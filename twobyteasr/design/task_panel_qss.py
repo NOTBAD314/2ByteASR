@@ -44,7 +44,7 @@ def status_tones(t) -> dict[str, tuple[str, str, str]]:
     for key, solid in solids.items():
         # A quieter fill when the theme's text cannot reach 4.5:1 on the first one.
         for amount in ((.15, .24) if light else (.24, .16, .08)):
-            soft = t.input_surface if key in {'pending', 'all'} else _blend(t.surface_elevated, solid, amount)
+            soft = t.input_surface if key in {'pending', 'all'} else _blend(t.control_background, solid, amount)
             ink = _readable(solid, soft, t.text)
             if contrast_ratio(ink, soft) >= 4.5:
                 break
@@ -55,7 +55,7 @@ def status_tones(t) -> dict[str, tuple[str, str, str]]:
 @emphasized
 def build_task_panel_qss(t) -> str:
     tones = status_tones(t)
-    hover = _blend(t.surface_elevated, t.text, .05 if t.is_light else .08)
+    hover = _blend(t.control_background, t.text, .05 if t.is_light else .08)
     root = 'QDialog#subtitleTaskPanel'
     chips = []
     for key, (solid, soft, ink) in tones.items():
@@ -73,13 +73,13 @@ def build_task_panel_qss(t) -> str:
     return f"""
 {build_candy_chrome_qss(root, t)}
 {root} QFrame#taskHead, {root} QFrame#taskTableCard, {root} QFrame#taskDetailCard {{
-    background: {t.surface_elevated}; border: 1px solid {t.border}; border-radius: 18px; }}
+    background: {t.control_background}; border: 1px solid {t.border}; border-radius: 18px; }}
 {root} QLabel#taskPhase {{ font-size: 18px; font-weight: 800; color: {t.text}; background: transparent; }}
 {root} QLabel#taskFraction {{ font-size: 15px; color: {t.text_secondary}; background: transparent; }}
 {root} QLabel#taskElapsed {{ background: {t.input_surface}; color: {t.text_muted}; border-radius: 12px;
     padding: 3px 11px; font-size: 12.5px; }}
 {root} QPushButton#taskPill {{ min-height: 28px; max-height: 28px; padding: 0 12px 0 6px; border-radius: 14px;
-    background: {t.surface_elevated}; color: {t.text}; border: 2px solid {t.border}; font-size: 13px; text-align: left; }}
+    background: {t.control_background}; color: {t.text}; border: 2px solid {t.border}; font-size: 13px; text-align: left; }}
 {root} QPushButton#taskPill:hover {{ background: {hover}; }}
 {root} QPushButton#taskPill:checked {{ background: {t.accent_soft}; color: {t.text}; font-weight: 700; }}
 {root} QToolButton#taskMore {{ min-height: 28px; max-height: 28px; padding: 0 12px; border-radius: 14px;
@@ -96,7 +96,7 @@ def build_task_panel_qss(t) -> str:
 {root} QLabel#taskCauseCount {{ font-weight: 800; font-size: 14px; }}
 {root} QLabel#taskCauseText {{ color: {t.text_secondary}; font-size: 13.5px; }}
 {root} QPushButton#taskCauseFilter {{ min-height: 26px; max-height: 26px; padding: 0 11px; border-radius: 12px;
-    background: {t.surface_elevated}; color: {t.accent_text}; border: 0; font-size: 12.5px; font-weight: 700; }}
+    background: {t.control_background}; color: {t.accent_text}; border: 0; font-size: 12.5px; font-weight: 700; }}
 {root} QPushButton#taskCauseFilter:hover {{ background: {t.accent_soft}; }}
 {root} QFrame#taskTableCard QHeaderView {{ background: transparent; border: 0; }}
 {root} QFrame#taskTableCard QHeaderView::section {{ background: transparent; color: {t.text_muted}; border: 0;
@@ -123,7 +123,7 @@ def build_task_panel_qss(t) -> str:
 {root} QLabel#taskWhy {{ color: {t.text_muted}; font-size: 13px; background: transparent; }}
 {root} QPushButton#taskAction, {root} QPushButton#taskPrimary, {root} QPushButton#taskDanger {{
     min-height: 36px; max-height: 36px; padding: 0 16px; border-radius: 14px; font-size: 14px;
-    background: {t.surface_elevated}; color: {t.text}; border: 2px solid {t.border}; }}
+    background: {t.control_background}; color: {t.text}; border: 2px solid {t.border}; }}
 {root} QPushButton#taskAction:hover, {root} QPushButton#taskDanger:hover {{ border-color: {t.border_strong}; }}
 {root} QPushButton#taskDanger {{ color: {danger[2]}; }}
 {root} QPushButton#taskDanger:hover {{ background: {danger[1]}; border-color: {danger[0]}; }}

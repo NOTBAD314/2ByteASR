@@ -8,10 +8,13 @@ from __future__ import annotations
 import contextvars
 import copy
 import json
+import dataclasses
 import os
 import re
 import time
 import uuid
+from collections.abc import Mapping
+from contextlib import nullcontext
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
@@ -19,10 +22,16 @@ from PySide6.QtCore import QObject, QThread, Signal, Slot
 from . import mcp_common as common
 from .mcp_bridge import BridgeError
 from .production_cut import CUT_OPERATIONS
+from .production_code import CODE_OPERATIONS
+from .production_edits import EDIT_OPERATIONS
+from .production_effects import EFFECT_READS
 from .production_handoff import HANDOFF_OPERATIONS
 from .production_chapters import CHAPTER_OPERATIONS
 from .production_layers import LAYER_OPERATIONS
+from .production_look import LOOK_OPERATIONS
 from .production_puppet import PUPPET_OPERATIONS
+from .production_sound import SOUND_OPERATIONS
+from .revision_book import Seen
 
 PROTOCOL = "native-production/1"
 OPERATIONS = frozenset({
@@ -31,9 +40,36 @@ OPERATIONS = frozenset({
     "start_glossary_proofread", "start_sentence_refine", "cleanup_stutter",
     "detect_speech_pauses", "apply_pause_cuts", "export_video",
     "get_review_summary", "get_job", "cancel_job",
-}) | LAYER_OPERATIONS | PUPPET_OPERATIONS | CUT_OPERATIONS | HANDOFF_OPERATIONS | CHAPTER_OPERATIONS  # production_layers, _puppet, _cut, _handoff
+}) | LAYER_OPERATIONS | PUPPET_OPERATIONS | CUT_OPERATIONS | HANDOFF_OPERATIONS | CHAPTER_OPERATIONS | (
+    EFFECT_READS | CODE_OPERATIONS | LOOK_OPERATIONS | SOUND_OPERATIONS | EDIT_OPERATIONS)       # each from the module of that name
 ACTIVE = frozenset({"queued", "running", "cancelling"})
+# What the page writes before every autosave (studio_ui._live_view_fields): where the person is looking. A job that
+# finishes after an autosave must not be refused for it.
+VIEW = frozenset({"zoom", "layout", "playhead_ms", "bilingual_mode", "follow_playhead", "timeline_snap_enabled",
+                  "timeline_view", "last_selected_cue", "scroll_ms", "timeline_tool", "timeline_track_heights"})
+DRAGS = ("_clip_drag", "_group_drag", "_drag", "_razor_drag", "_transition_drag")       # of the timeline
 DEFERRED = object()
+
+
+def fingerprint(project, besides=()) -> str:
+    """What the film is, as one text to compare: without where the person is looking, and without the undo history,
+    which every step makes longer (18 MB after 60 cuts in an hour) and which says nothing the revision does not.
+    ``besides``: more keys of ``studio_state`` to leave out."""
+    from ..projects.document_read import EDIT_JOURNAL_KEY
+    from ..recognition.recognition_input import project_content_revision
+    from ..timeline.studio_edit_sequence import persist_sequence
+
+    def plain(value):
+        if dataclasses.is_dataclass(value):
+            return {field.name: plain(getattr(value, field.name)) for field in dataclasses.fields(value)}
+        if isinstance(value, Mapping):
+            return {key: plain(item) for key, item in value.items()}
+        return [plain(item) for item in value] if isinstance(value, (list, tuple)) else value
+    persist_sequence(project)
+    state = project.studio_state
+    film = {field.name: plain(getattr(project, field.name)) for field in dataclasses.fields(project) if field.name != "studio_state"}
+    film["studio_state"] = {key: plain(state[key]) for key in list(state) if key not in VIEW and key not in (EDIT_JOURNAL_KEY, "review_risks", *besides)}
+    return project_content_revision(film)
 
 
 def safe_message(value) -> str:
@@ -166,16 +202,43 @@ class ProductionCore(QObject):
         if not project_id or project.project_id != project_id:
             raise BridgeError("wrong_project", "当前工程与请求不一致。")
         if isinstance(revision, bool) or not isinstance(revision, int) or revision != self.bridge.revision:
-            raise BridgeError("stale_revision", "工程已变化，请重新读取当前工程状态。")
+            raise BridgeError("stale_revision", f"工程已变化：现在是 revision {self.bridge.revision}，请求里是 {revision}。"
+                              "先用 get_cut_context 重新读字幕和时间轴，改过什么看 list_edits，再用新的 revision。")
         if idle:
             self.require_idle()
+        timeline = getattr(page, "timeline", None)
+        if permission == "allow_edits" and any(getattr(timeline, name, None) for name in DRAGS):
+            # a new track would move the lanes under a pointer that stands still
+            raise BridgeError("busy", "用户正在时间轴上拖动，这时写入会让他松手时落到别处。等几秒，重新读 revision 再试一次")
         return page, project
 
+    def require_known(self, project_id, revision, permission="allow_edits", idle=True):
+        """``require_project`` for a write that compares what it goes by itself (``refuse_clashes``): the user may have
+        edited since the AI read ``revision``. Also gives what the AI knows, a ``revision_book.Seen``."""
+        book = self.bridge.book
+        seen = book.known(project_id, revision)
+        page, project = self.require_project(project_id, self.bridge.revision if seen is not None else revision, permission, idle)
+        rows = book.look(project)
+        seen = seen or book.enter(Seen(project_id, revision, rows))
+        seen.catch_up(rows, self.bridge.revision)
+        return page, project, seen
+
+    @staticmethod
+    def refuse_clashes(clashes):
+        if clashes:
+            raise BridgeError("changed_by_user", "你读过以后用户改了这里，没有写入：" + "；".join(clashes) + "。用户的改动要留着："
+                              "先用 inspect_timeline_layers（给 start_s、end_s）重新读这一段，字幕和单独的声音用 get_cut_context，"
+                              "再用新的 revision 决定还要不要改。")
+
+    def meanwhile(self, seen, project) -> dict:
+        """For the answer of a write that went through: what the user changed and the AI has not read yet."""
+        told = seen.news(project) or ["工程动过，但片段和字幕没有变"] * (seen.at != self.bridge.revision)
+        return {"changed_meanwhile": told} if told else {}
+
     def snapshot(self, page, project):
-        from ..recognition.recognition_input import project_content_revision
         return {"project_id": project.project_id, "revision": self.bridge.revision,
                 "project_path": str(getattr(page.session, "project_path", "") or ""),
-                "project_fingerprint": project_content_revision(project.to_dict())}
+                "project_fingerprint": fingerprint(project)}
 
     def check_snapshot(self, snapshot):
         self.require_access()
@@ -208,7 +271,13 @@ class ProductionCore(QObject):
         if job.get("status") == "cancelling":
             status = "cancelled"
         self.cancel_callbacks.pop(job["job_id"], None)
-        return self.update_job(job, status=status, result=result, error=None)
+        left = {}
+        if status == "completed" and isinstance(result, dict) and "project_fingerprint" in result:
+            # What the job wrote moved the project on: the next call needs the revision it left, not where it started.
+            left = {key: result[key] for key in ("project_id", "revision", "project_path", "project_fingerprint")}
+            if job.get("revision") not in (None, left["revision"]):
+                left["started_at_revision"] = job["revision"]
+        return self.update_job(job, **left, status=status, result=result, error=None)
 
     def fail_job(self, job, exc):
         error = error_info(exc)
@@ -281,7 +350,8 @@ class ProductionCore(QObject):
             if callback is not None:
                 if check and job.get("project_id"):
                     self.check_snapshot(job)
-                result = callback(result, job)
+                with self.bridge.own_write(job.get("revision")):
+                    result = callback(result, job)
                 if result is DEFERRED:
                     return
             self.finish_job(job, result)
@@ -348,31 +418,51 @@ class ProductionCore(QObject):
                               or previous.get("export_dir") != current.get("export_dir")))
             text_revoked = (previous.get("allow_glossary") and not current.get("allow_glossary")
                             and kind in ("glossary_proofread", "stutter_cleanup", "recognition"))
-            write_revoked = edits_revoked and kind != "detect_speech_pauses" and kind != "export_video"
+            write_revoked = edits_revoked and kind not in ("detect_speech_pauses", "export_video", "render_preview")
             if job.get("status") in ACTIVE and (access_changed or export_revoked or text_revoked or write_revoked):
                 self.update_job(job, status="cancelling", message="原生MCP权限或范围已变化，正在取消任务。")
                 callback()
+
+    _last_write = None                      # the last call that changed the project, and its answer
 
     def dispatch(self, method, **params):
         if method not in OPERATIONS:
             raise BridgeError("unknown_method", method)
         self.require_access()
-        return getattr(self, "op_" + method)(**params)
+        call = (method, json.dumps(params, sort_keys=True, default=repr)) if params.get("revision") is not None else None
+        last, answer = self._last_write or (None, {})
+        if (call and call == last and answer["revision"] == self.bridge.revision
+                and answer.get("project_id") == getattr(getattr(self.bridge._page(), "project", None), "project_id", None)):
+            # a client that waited too long sends a call once more: it is written, and nothing happened since
+            return {**copy.deepcopy(answer), "already_written": True}
+        with self.bridge.own_write(params.get("revision")) if call else nullcontext():
+            answer = getattr(self, "op_" + method)(**params)
+        if isinstance(answer, dict) and "revision" in answer:
+            self.bridge.gave(answer.get("project_id"), answer["revision"])
+            if call and answer.get("undoable") is True and answer["revision"] != params["revision"]:
+                self._last_write = call, copy.deepcopy(answer)
+        return answer
 
 
 def production_service_type():
+    from .production_code import CodeOperations
     from .production_cut import CutOperations
+    from .production_edits import EditOperations
+    from .production_effects import EffectOperations
     from .production_handoff import HandoffOperations
     from .production_chapters import ChapterOperations
     from .production_layers import LayerOperations
+    from .production_look import LookOperations
     from .production_media import MediaOperations
     from .production_puppet import PuppetOperations
     from .production_recognition import RecognitionOperations
+    from .production_sound import SoundOperations
     from .production_text import TextOperations
 
     from .production_huazi import HuaziOperations
 
-    class ProductionService(HuaziOperations, ChapterOperations, CutOperations, HandoffOperations, LayerOperations, PuppetOperations, MediaOperations, RecognitionOperations, TextOperations,
+    class ProductionService(LookOperations, CodeOperations, SoundOperations, EditOperations, EffectOperations, HuaziOperations,
+                            ChapterOperations, CutOperations, HandoffOperations, LayerOperations, PuppetOperations, MediaOperations, RecognitionOperations, TextOperations,
                             ProductionCore):
         pass
 

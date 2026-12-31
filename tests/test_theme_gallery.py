@@ -184,7 +184,9 @@ def test_white_text_on_accent_or_status_fill_takes_the_theme_ink():
             if fills & {theme.accent, theme.accent_hover, theme.accent_pressed}:
                 assert not re.search(r"(?<![-\w])color:\s*(#ffffff|white)\b", body), (key, body[:120])
     warm = retheme_qss(APP_QSS, THEMES["warm"])
-    assert warm.count("#ffffff") + warm.count("white") > 10  # light themes keep white on their dark accents
+    # Light themes keep white on their dark accents. 2026-12-23: counts the text itself; the old count of every
+    # white in the sheet was mostly the white grounds of dropdowns, which are gone on purpose.
+    assert len(re.findall(r"(?<![-\w])color:\s*(?:#ffffff|white)\b", warm)) >= 3
 
 
 def test_workshop_score_bars_follow_the_theme(monkeypatch):

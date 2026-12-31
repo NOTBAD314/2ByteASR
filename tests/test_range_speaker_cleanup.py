@@ -1,5 +1,7 @@
 import os
 import copy
+import marshal
+import pytest
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
@@ -11,6 +13,8 @@ from twobyteasr.projects.studio_project import (SubtitleProject, StudioMedia, St
 from twobyteasr.projects.range_speakers import (register_range_speakers, orphan_range_speakers)
 from twobyteasr.recognition.range_recognition import (RangePayload, splice_range, apply_plan, history_entry)
 from twobyteasr.timeline.range_replace import ReplaceRangeCuesCommand
+from twobyteasr.projects import recognition_evidence_store as evidence
+from twobyteasr.projects.studio_runtime_state import DirtyDomain, state_for, encode_snapshot
 from twobyteasr.timeline.speaker_cleanup import CleanRangeSpeakersCommand
 
 APP = QApplication.instance() or QApplication([])
@@ -26,6 +30,76 @@ def project():
 def payload(task, *, start=1200, end=2500):
     return RangePayload(1000, 3000, cues=[StudioCue(task + '-cue', start, end, '新正文', 'S00')],
                         speakers=[StudioSpeaker('S00', 'S00')], speaker_scope=task)
+
+
+def test_external_range_roundtrip(tmp_path, monkeypatch):
+    from twobyteasr.diagnostics import event_log
+    doc = project()
+    key = 'independent_asr_runs'
+    original = [{'data': 'z' * 150000}]
+    doc.generation_metadata[key] = original
+    path = save_project(doc, tmp_path / 'external.2byteproj')
+    reads, events = [], []
+    read = evidence.read_field
+    monkeypatch.setattr(evidence, 'read_field', lambda folder, ref: reads.append(ref) or read(folder, ref))
+    monkeypatch.setattr(event_log, 'emit', lambda name, **kwargs: events.append(name))
+    for index in range(2):
+        reads.clear()
+        doc = load_project(path)
+        assert isinstance(doc.generation_metadata, evidence.EvidenceDirectory)
+        ref = doc.generation_metadata.refs[key]
+        before = doc.cues[0].id
+        stack = QUndoStack()
+        plan = splice_range(doc, (1000, 3000), payload(f'task-{index}'), foreign_speakers=True)
+        stack.push(ReplaceRangeCuesCommand(doc, plan, history_entry(plan)))
+        assert doc.cues[0].id != before and doc.cues[0].text == '新正文'
+        stack.undo()
+        assert doc.cues[0].id == before and isinstance(doc.generation_metadata, evidence.EvidenceDirectory)
+        stack.redo()
+        assert doc.cues[0].id != before and isinstance(doc.generation_metadata, evidence.EvidenceDirectory)
+        assert ref not in reads and key in doc.generation_metadata.refs
+        assert 'snapshot.rejected' not in events
+        save_project(doc, path)
+    assert load_project(path).generation_metadata[key] == original
+
+
+@pytest.mark.parametrize('scope', ['full', 'scoped', 'upgrade'])
+def test_lazy_nested_snapshots_and_rollback(tmp_path, monkeypatch, scope):
+    doc = project()
+    reads = []
+    def read(folder, ref):
+        reads.append((folder, ref))
+        return ['loaded']
+    monkeypatch.setattr(evidence, 'read_field', read)
+    nested = evidence.EvidenceDirectory({'data': [1]}, {'lazy': 'ref'}, tmp_path,
+                                        locations={'lazy': tmp_path / 'other'})
+    metadata = evidence.EvidenceDirectory({'items': [nested]}, {'outer': 'external'}, tmp_path)
+    doc.generation_metadata = metadata
+    assert marshal.loads(encode_snapshot(metadata))['outer'] == ['loaded']
+    assert marshal.loads(encode_snapshot({'rows': [(nested,)]}))['rows'][0][0]['lazy'] == ['loaded']
+    assert 'lazy' in nested.refs and 'outer' in metadata.refs
+    with pytest.raises(TypeError, match='builtins.object'):
+        encode_snapshot([nested, object()])
+    reads.clear()
+    state = state_for(doc)
+    options = dict(studio_state_keys=(), generation_metadata_keys=('items', 'outer'))
+    with pytest.raises(RuntimeError, match='abort'):
+        with state.transaction(doc, action_id='outer', dirty=DirtyDomain.PROJECT_METADATA,
+                               **({} if scope == 'full' else options)):
+            metadata['outer'] = ['changed']
+            nested['data'].append(2)
+            with state.transaction(doc, action_id='inner', dirty=DirtyDomain.PROJECT_METADATA,
+                                   **({} if scope == 'upgrade' else options)):
+                assert not reads
+                nested['lazy'].append('changed')
+                nested.locations.clear()
+                raise RuntimeError('abort')
+    restored = doc.generation_metadata
+    assert isinstance(restored, evidence.EvidenceDirectory) and restored.refs == {'outer': 'external'}
+    inner = restored['items'][0]
+    assert isinstance(inner, evidence.EvidenceDirectory) and inner['data'] == [1]
+    assert 'lazy' in inner.refs and len(reads) == 1
+    assert inner['lazy'] == ['loaded'] and reads == [(tmp_path / 'other', 'ref')] * 2
 
 
 def test_five_replacements_retire_previous_automatic_roster_and_undo_redo(tmp_path):

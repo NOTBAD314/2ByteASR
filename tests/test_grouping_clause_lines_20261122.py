@@ -71,7 +71,7 @@ def test_reference_keeps_passed_cuts_and_splits_the_long_line_evenly():
 def test_a_number_with_no_legal_cut_is_a_note_not_an_unfinished_range():
     from twobyteasr.subtitle_rules.ai_boundary_policy import (inspect, unsplittable_lengths,
                                                               select_model_boundary_domain)
-    q = BoundaryQuality('872498724987249')
+    q = BoundaryQuality('87249872498724987249')        # up to 17 stay whole without any note (2026-12-24)
     select_model_boundary_domain(q)
     issues = [x for x in inspect(q, [q.total]) if x['kind'] == 'length']
     assert issues and unsplittable_lengths(q, issues) == issues

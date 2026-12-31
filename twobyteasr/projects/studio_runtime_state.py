@@ -18,6 +18,9 @@ from enum import IntFlag, auto
 from operator import attrgetter
 from typing import TYPE_CHECKING, Callable, Iterable
 
+from ..diagnostics.event_log import emit, exception_info
+from .document_read import FieldDirectory
+from .recognition_evidence_store import EvidenceDirectory
 from ..timeline.studio_edit_sequence import EditSequence, sequence_of
 from ..timeline.interval_end_index import IntervalEndIndex
 
@@ -74,6 +77,19 @@ MEDIA_DOMAINS = (
     | DirtyDomain.VIDEO_COMPOSITION
 )
 TRACK_STRUCTURE = DirtyDomain.VIDEO_TRACKS | DirtyDomain.AUDIO_TRACKS
+# What an edit of captions can touch without a picture or a sound layer being another one.
+CAPTION_RECORDS = frozenset(('manual_caption_text', 'caption_timeline', 'term_word_overrides', 'cue_statuses',
+                             'translations', 'translation_records'))
+CAPTIONS_ALONE = (
+    CUE_DOMAINS
+    | DirtyDomain.CUE_SELECTION
+    | DirtyDomain.TIMELINE_INDEX
+    | DirtyDomain.TIMELINE_PIXELS
+    | DirtyDomain.NATIVE_SUBTITLE
+    | DirtyDomain.ADVANCED_PREVIEW
+    | DirtyDomain.QC
+    | DirtyDomain.AUTOSAVE
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,12 +133,14 @@ class SequenceState:
 
     @classmethod
     def capture(cls, sequence: EditSequence) -> "SequenceState":
+        from ..timeline.sequence_history import Ancestors
         return cls(
             source_path=str(sequence.source_path),
             source_duration_ms=int(sequence.source_duration_ms),
             empty_timeline=bool(sequence.empty_timeline),
             video_track_locked=bool(sequence.video_track_locked),
-            lineage=tuple((key, tuple(value)) for key, value in sequence.segment_lineage.items()),
+            lineage=tuple((key, value if isinstance(value, Ancestors) else tuple(value))
+                          for key, value in sequence.segment_lineage.items()),
             segments=tuple(
                 SegmentState(
                     id=str(item.id),
@@ -159,9 +177,21 @@ class StateDelta:
     caption_revision: object = None
     keyframe_change: object = None
     local_caption_state: bool = False
+    # The ID is used only synchronously against the still-live prior view.
+    # Do not retain another root in the delta log just to compute paint damage.
+    previous_tree_id: int = 0
+    local_geometry_ids: tuple[str, ...] = ()
+    preserves_media: bool = False
+    # Runtime notification only. Unified undo projects approved graph values
+    # as history_checkout without calling the original command again.
+    relinked_asset_ids: frozenset[str] = frozenset()
 
     def touches(self, domains: DirtyDomain) -> bool:
         return bool(self.dirty & domains)
+
+
+def is_media_relink(delta: StateDelta) -> bool:
+    return delta.action_id == "media_relink" or bool(getattr(delta, "relinked_asset_ids", ()))
 
 
 DeltaSubscriber = Callable[[StateDelta], None]
@@ -175,11 +205,14 @@ def _action_id(value: str) -> str:
 class ProjectStateRuntime:
     """Project-lifetime cue indexes plus one nested transaction coordinator."""
 
+    selection_wanted = None         # where the next step puts the selection, when it does not say so itself
+
     def __init__(self, project: "SubtitleProject") -> None:
         self.revision = 0
         self.language_source_revision = 0
         self.presentation_revision = 0
         self.playback_revision = 0
+        self.composition_revision = 0       # like playback_revision, but not for captions alone
         self.qc_revision = 0
         self.playback_invalidation = 'project_open'
         self._playback_plan = None
@@ -210,6 +243,7 @@ class ProjectStateRuntime:
         clone.language_source_revision = self.language_source_revision
         clone.presentation_revision = self.presentation_revision
         clone.playback_revision = self.playback_revision
+        clone.composition_revision = self.composition_revision
         clone.qc_revision = self.qc_revision
         clone.playback_invalidation = 'project_copy'
         clone._playback_plan = None
@@ -406,6 +440,7 @@ class ProjectStateRuntime:
         generation_metadata_keys: Iterable[str] = (),
         replace_generation_keys: Iterable[str] = (),
         replace_media: bool = False,
+        media_untouched: bool = False,
         replace_cues: bool = False,
         caption_switch=None,
     ) -> "StateTransaction":
@@ -425,6 +460,7 @@ class ProjectStateRuntime:
             generation_metadata_keys=generation_metadata_keys,
             replace_generation_keys=replace_generation_keys,
             replace_media=replace_media,
+            media_untouched=media_untouched,
             replace_cues=replace_cues,
             caption_switch=caption_switch,
         )
@@ -434,7 +470,6 @@ class ProjectStateRuntime:
             try:
                 subscriber(delta)
             except Exception as exc:  # state is committed; a UI failure must not corrupt it
-                from ..diagnostics.event_log import emit, exception_info
                 emit("view.failed", level="ERROR", result="failed", revision_after=delta.revision,
                      exception=exception_info(exc), consumer=getattr(subscriber,"__qualname__",type(subscriber).__name__))
                 self.subscriber_errors.append(
@@ -447,10 +482,42 @@ class ProjectStateRuntime:
                 )
 
 
+def _projected_ids(before, after):
+    """The captions that a view made straight from ``before`` changed; None: it was not, or it moved time too."""
+    if getattr(after, 'native_previous_tree_id', None) != id(before.tree) or after.native_translate:
+        return None
+    return after.native_removed | after.native_inserted | after.native_modified
+
+
+def _snapshot_tree(value, *, lazy):
+    if isinstance(value, EvidenceDirectory):
+        if lazy:
+            return value.snapshot(_json_snapshot)
+        value = dict(value.snapshot(dict))
+    if isinstance(value, FieldDirectory):
+        if lazy and value.name == 'generation_metadata':
+            return value.snapshot_metadata(_json_snapshot)
+        value = value.copy()
+    if type(value) is dict:
+        return {key: _snapshot_tree(item, lazy=lazy) for key, item in value.items()}
+    if type(value) in (tuple, list):
+        return type(value)(_snapshot_tree(item, lazy=lazy) for item in value)
+    from .edit_journal import JournalRecords
+    if type(value) is JournalRecords:       # one packed step of the history, never changed
+        return value if lazy else value.expand()
+    return marshal.loads(encode_snapshot(value)) if lazy else value
+
+
 def encode_snapshot(value):
     """Seal a data-only transaction value without invoking extension copy hooks."""
-    from .document_read import FieldDirectory
-    if isinstance(value,FieldDirectory):value=value.copy()
+    # Resolve the same complete input as a plain mapping. Report damaged
+    # attachments before falling back to a conversion of wrapper types.
+    if isinstance(value, (FieldDirectory, EvidenceDirectory)):
+        value = value.copy()
+    try:
+        return marshal.dumps(value)
+    except (ValueError, TypeError):
+        value = _snapshot_tree(value, lazy=False)
     try:
         return marshal.dumps(value)
     except (ValueError, TypeError) as exc:
@@ -464,7 +531,6 @@ def encode_snapshot(value):
             elif type(item) in (list,tuple):pending.extend(item)
             elif item is not None and type(item) not in (str,int,float,bool,bytes):
                 bad=type(item).__module__+'.'+type(item).__qualname__;break
-        from ..diagnostics.event_log import emit
         emit('snapshot.rejected',module='projects',result='failed',object_type=bad,
              inspected_objects=len(visited),values_included=False)
         raise TypeError("Project snapshot contains non-serializable runtime data: "+bad) from exc
@@ -472,7 +538,25 @@ def encode_snapshot(value):
 
 def _json_snapshot(value):
     """Copy data only; never call extension/Qt object's deepcopy hooks."""
-    return marshal.loads(encode_snapshot(value))
+    from .edit_journal import KEY, set_aside
+    value, history = set_aside(value)
+    try:
+        result = marshal.loads(marshal.dumps(value))
+    except (ValueError, TypeError):
+        result = _snapshot_tree(value, lazy=True)
+    if history is not None:
+        result[KEY] = history
+    return result
+
+
+def _restore_generation(metadata, snapshot):
+    for key, (present, value) in snapshot.items():
+        if present is None:
+            metadata.restore_ref(key, *value)
+        elif present:
+            metadata[key] = value
+        elif key in metadata:
+            del metadata[key]
 
 
 class StateTransaction(AbstractContextManager["StateTransaction"]):
@@ -496,6 +580,7 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
         generation_metadata_keys: Iterable[str] = (),
         replace_generation_keys: Iterable[str] = (),
         replace_media: bool = False,
+        media_untouched: bool = False,
         replace_cues: bool = False,
         caption_switch=None,
     ) -> None:
@@ -508,9 +593,12 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
         self.dirty = DirtyDomain(dirty)
         self.snapshot_cues = bool(snapshot_cues)
         self._replace_media = bool(replace_media)
+        # Only settings change what is seen or heard: no list of media is copied or looked through again.
+        self._media_untouched = bool(media_untouched)
         self._replace_state_keys = set(replace_state_keys)
         self.retained_razor = False
         self.timing_only_cue_ids = frozenset()
+        self.captions_alone = False     # the metadata it changes belongs to captions
         self._replace_cues = bool(replace_cues)
         self._cue_list_before = None
         self.affected_cue_ids = {str(item) for item in affected_cue_ids if str(item)}
@@ -525,7 +613,8 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             state.selected_cue_id if selection_before is None else str(selection_before)
         )
         self.selection_after = (
-            self.selection_before if selection_after is None else str(selection_after)
+            (self.selection_before if state.selection_wanted is None else state.selection_wanted)
+            if selection_after is None else str(selection_after)
         )
         self._parent: StateTransaction | None = None
         self._sequence_snapshot: EditSequence | None = None
@@ -578,6 +667,8 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
         ranges: Iterable[tuple[int, int]] = (),
     ) -> None:
         target = self._parent or self
+        if domains & MEDIA_DOMAINS:
+            target._media_untouched = False
         target.affected_cue_ids.update(str(item) for item in cue_ids if str(item))
         target.affected_sequence_ids.update(
             str(item) for item in sequence_ids if str(item)
@@ -598,10 +689,6 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             self._parent = active
             if self.dirty & DirtyDomain.PROJECT_METADATA:
                 active._adopt_metadata_scope(self._studio_state_keys)
-                for key in self._generation_keys:
-                    if key not in active._generation_snapshot:
-                        active._generation_snapshot[key]=(key in self.project.generation_metadata,
-                            _json_snapshot(self.project.generation_metadata.get(key)))
                 active._generation_keys |= self._generation_keys
             active.mark_dirty(
                 self.dirty,
@@ -669,13 +756,26 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
         if saved is not None:
             state=self._metadata_snapshot[1]
             for key,(present,value) in saved.items():
-                if present:state[key]=copy.deepcopy(value)
+                if present:state[key]=_json_snapshot(value)
                 else:state.pop(key,None)
         if generation_saved:
-            metadata=self._metadata_snapshot[2]
-            for key,(present,value) in generation_saved.items():
-                if present:metadata[key]=value
-                else:metadata.pop(key,None)
+            _restore_generation(self._metadata_snapshot[2], generation_saved)
+
+    def _caption_index_only(self, extra=DirtyDomain(0)):
+        """A managed caption splice is not a mutation of the edit sequence."""
+        if (not self.caption_switch or not self._replace_cues or self._replace_media
+                or self.affected_sequence_ids
+                or (self.dirty | extra) & (MEDIA_DOMAINS | DirtyDomain.SEQUENCE_STRUCTURE
+                    | DirtyDomain.CLIP_STATUS | DirtyDomain.ASSET_CATALOG
+                    | DirtyDomain.AUDIO_GAIN | DirtyDomain.VIDEO_KEYFRAMES)):
+            return False
+        before,after = self.caption_switch
+        if _projected_ids(before, after) is not None:
+            return True
+        if self._studio_state_keys or self._generation_keys or (self.dirty | extra) & DirtyDomain.PROJECT_METADATA:
+            return False
+        step = after if after.parent is before else before if before.parent is after else None
+        return bool(getattr(step, "split_ids", None) or getattr(step, "splice_ids", None))
 
     def _capture_domains(self, domains: DirtyDomain) -> None:
         if domains & DirtyDomain.CUE_MODEL:
@@ -684,7 +784,8 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             for key in keys:
                 if key not in self._entity_epoch_snapshot:
                     self._entity_epoch_snapshot[key]=self.state.entity_epochs.get(key)
-        if domains & SEQUENCE_DOMAINS and self._sequence_snapshot is None:
+        if (domains & SEQUENCE_DOMAINS and self._sequence_snapshot is None
+                and not self._caption_index_only(domains)):
             current = sequence_of(self.project)
             self._sequence_snapshot = current if self._replace_media else copy.deepcopy(current)
             self._sequence_before = SequenceState.capture(current)
@@ -731,10 +832,14 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             self._recipes_snapshot = copy.deepcopy(self.project.style_recipes)
         if domains & DirtyDomain.PROJECT_METADATA and self._metadata_snapshot is None and not self.caption_switch:
             if self._studio_state_keys is not None:
+                metadata = self.project.generation_metadata
                 for key in self._generation_keys:
                     if key not in self._generation_snapshot:
-                        value = self.project.generation_metadata.get(key)
-                        self._generation_snapshot[key]=(key in self.project.generation_metadata,
+                        if isinstance(metadata, EvidenceDirectory) and key in metadata.refs:
+                            self._generation_snapshot[key] = (None, (metadata.refs[key], metadata.locations.get(key)))
+                            continue
+                        value = metadata.get(key)
+                        self._generation_snapshot[key]=(key in metadata,
                             value if key in self._replace_generation_keys else _json_snapshot(value))
                 if self._studio_key_snapshot is None:
                     from .document_read import EDIT_JOURNAL_KEY,read_value
@@ -754,7 +859,7 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
                 )
         if domains & DirtyDomain.ASSET_CATALOG and self._media_pool_snapshot is None:
             self._media_pool_snapshot = copy.deepcopy(self.project.media_pool)
-        if domains & MEDIA_DOMAINS and not (getattr(self,'keyframe_change',None) or getattr(self,'clip_composition_before',None)):
+        if domains & MEDIA_DOMAINS and not self._media_untouched and not (getattr(self,'keyframe_change',None) or getattr(self,'clip_composition_before',None)):
             if self._media_pool_snapshot is None:
                 self._media_pool_snapshot = copy.deepcopy(self.project.media_pool)
             if self._video_tracks_snapshot is None:
@@ -775,9 +880,8 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             for cue, transform, generation in self._geometry_snapshot:
                 cue.transform = transform
                 cue.appearance_generation = generation
-        for key,(present,value) in self._generation_snapshot.items():
-            if present:self.project.generation_metadata[key]=value
-            else:self.project.generation_metadata.pop(key,None)
+        if self._metadata_snapshot is None:
+            _restore_generation(self.project.generation_metadata, self._generation_snapshot)
         if self._entity_epoch_snapshot is not None:
             for key,value in self._entity_epoch_snapshot.items():
                 if value is None:self.state.entity_epochs.pop(key,None)
@@ -819,7 +923,7 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
                 self.project.studio_state,
                 self.project.generation_metadata,
                 self.project.render_settings,
-            ) = copy.deepcopy(self._metadata_snapshot)
+            ) = self._metadata_snapshot
         if self._media_pool_snapshot is not None:
             self.project.media_pool = copy.deepcopy(self._media_pool_snapshot)
         own = (lambda value: value) if self._replace_media else copy.deepcopy
@@ -834,10 +938,24 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
         # Rollback replaces canonical objects; derived indexes must not retain
         # the objects from the failed transaction even though no commit emits.
         self.state.playback_revision += 1
+        self.state.composition_revision += 1
         self.state.playback_invalidation = 'transaction_rollback'
         self.state._playback_plan = None
 
     def _validate_and_commit(self) -> StateDelta:
+        selection_domains = DirtyDomain.CUE_SELECTION | DirtyDomain.TIMELINE_PIXELS | DirtyDomain.TRANSFORM
+        if (self.action_id == "select_cue" and self.dirty & DirtyDomain.CUE_SELECTION
+                and not self.dirty & ~selection_domains and not self.caption_switch
+                and not self.affected_sequence_ids and self._studio_state_keys is None
+                and not self._generation_keys and not self._replace_cues):
+            # Selecting is a real UI commit. It neither rewrites the document
+            # nor makes a pending media/word result stale. A nested writer
+            # widens the mask/scope and still takes the validated path below.
+            self.state.selected_cue_id = self.selection_after
+            self.state.commit_count += 1
+            return StateDelta(self.action_id, self.dirty, frozenset(self.affected_cue_ids),
+                              frozenset(), tuple(sorted(self.affected_ranges)),
+                              self.selection_before, self.selection_after, self.state.revision)
         if (not self.caption_switch and
                 (self.dirty == DirtyDomain.VIDEO_KEYFRAMES | DirtyDomain.AUTOSAVE
                  or self.action_id == 'history_head' and self.dirty == DirtyDomain.AUTOSAVE)):
@@ -860,7 +978,9 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             tuple(sorted(light.get('subtitle_track_visibility',{}).items())))
         old_visibility=getattr(self.project,'_editorial_visibility_signature',visibility)
         self.project._editorial_visibility_signature=visibility
-        if (not self.caption_switch and self.action_id != 'caption_editor_preview'
+        # A jump in the history puts back what was there, a caption end shortened for the next one included:
+        # planned again here, with less to go by than when it was shortened, it came back long (2026-12-24).
+        if (not self.caption_switch and self.action_id not in ('caption_editor_preview', 'history_checkout', 'history.checkout')
                 and self.project.generation_metadata.get('display_overlap_audit',{}).get('status') != 'user_undone'
                 and (self.dirty & (DirtyDomain.CUE_CONTENT|DirtyDomain.CUE_TIMING|DirtyDomain.CUE_MODEL)
                      or visibility!=old_visibility)):
@@ -883,7 +1003,10 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
                         if capture is not None:
                             capture(index,cue,changed[cue.id])
                         cue.end_ms,cue.transform=changed[cue.id]
-        if self.dirty & SEQUENCE_DOMAINS:
+        local_index = self._caption_index_only()
+        preserves_media = (local_index and not self._studio_state_keys and self.caption_switch[0].tree.max_end_ms
+                           == self.caption_switch[1].tree.max_end_ms)
+        if self.dirty & SEQUENCE_DOMAINS and not local_index:
             from ..timeline.studio_edit_sequence import runtime_of
 
             if not self.retained_razor:
@@ -901,7 +1024,7 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
                 and len({cue.id for cue in self.project.cues}) != len(self.project.cues)
             ):
                 raise ValueError("duplicate cue id in state transaction")
-        if self.dirty & STYLE_DOMAINS and not self.caption_switch:
+        if self.dirty & (DirtyDomain.CUE_STYLE if self.caption_switch else STYLE_DOMAINS):
             for style in self.project.styles:
                 style.validate()
             if self.project.style_recipes:
@@ -910,10 +1033,11 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
                 normalized = {}
                 for recipe_id, payload in self.project.style_recipes.items():
                     normalized[str(recipe_id)] = StyleRecipe.from_dict(payload).to_dict()
-                self.project.style_recipes = normalized
+                if not self.caption_switch or normalized != self.project.style_recipes:
+                    self.project.style_recipes = normalized
         if self.dirty & DirtyDomain.PROJECT_METADATA:
             self.project.media.validate()
-        if self.dirty & MEDIA_DOMAINS and not self.retained_razor:
+        if self.dirty & MEDIA_DOMAINS and not self.retained_razor and not self._media_untouched:
             from ..timeline.studio_media_pool import validate_media_graph
 
             if not (getattr(self,"keyframe_change",None) or getattr(self,"clip_composition_before",None)):
@@ -953,12 +1077,27 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             self.state.qc_revision += 1
         # A committed edit is the invalidation boundary, including undo/redo.
         # Selection, paint, QC and autosave alone do not rebuild media indexes.
-        if self.dirty & (MEDIA_DOMAINS | SEQUENCE_DOMAINS | CUE_DOMAINS
+        changed = self.dirty & ~CAPTIONS_ALONE
+        named = self._studio_state_keys is not None and {*self._studio_state_keys, *self._generation_keys}
+        if changed and not (changed == DirtyDomain.PROJECT_METADATA
+                            and (self.captions_alone or named and named <= CAPTION_RECORDS)):
+            self.state.composition_revision += 1
+        if not picked_only and self.dirty & (MEDIA_DOMAINS | SEQUENCE_DOMAINS | CUE_DOMAINS
                          | DirtyDomain.PROJECT_METADATA | DirtyDomain.AUDIO_GAIN
                          | DirtyDomain.TRANSFORM):
             self.state.playback_revision += 1
             self.state.playback_invalidation = self.action_id
             plan = getattr(self,'retained_playback_plan',None) if self.retained_razor else None
+            # A managed text edit invalidates pending lyric/alignment requests,
+            # but it cannot change the media graph or the timeline's duration.
+            # Retain the decoder map only for this proven narrow transaction.
+            if preserves_media or (own_words and not self.dirty & (
+                    MEDIA_DOMAINS | SEQUENCE_DOMAINS | DirtyDomain.CUE_TIMING |
+                    DirtyDomain.PROJECT_METADATA | DirtyDomain.AUDIO_GAIN)
+                    and not self.affected_sequence_ids):
+                previous = getattr(self.state, '_playback_plan', None)
+                if previous is not None and previous.project_identity == id(self.project):
+                    plan = previous
             if plan is not None:
                 plan.revision = self.state.playback_revision
             self.state._playback_plan = plan
@@ -976,21 +1115,35 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
                     decisions.pop(cue_id, None)
         self.state.commit_count += 1
         sequence_after = None
-        if self.dirty & SEQUENCE_DOMAINS:
+        if self.dirty & SEQUENCE_DOMAINS and not local_index:
             sequence_after = SequenceState.capture(sequence_of(self.project))
         ids = frozenset(self.affected_cue_ids)
+        local_geometry_ids = ()
         if self.caption_switch:
             from ..timeline.caption_revision import ChangedIds
             before, after = self.caption_switch
             local = after if after.parent is before else before if before.parent is after else None
+            local_ids = (getattr(local, 'split_ids', None) or getattr(local, 'splice_ids', None)
+                         or _projected_ids(before, after))
+            if local_ids and len(local_ids) <= 400 and not self.dirty & (MEDIA_DOMAINS | SEQUENCE_DOMAINS & ~DirtyDomain.TIMELINE_INDEX):
+                local_geometry_ids = tuple(local_ids)
             ids = getattr(self, 'caption_ids', None) or getattr(local, 'splice_ids', None)
             if ids is None:
                 ids = ChangedIds(before.tree, after.tree)
             self.state._pending_content_roots.append((ids, self.state.revision))
+        relinked = frozenset()
+        if self._media_pool_snapshot is not None and self.action_id in ('history_checkout', 'media_relink'):
+            from ..media.media_availability import changed_bindings
+            relinked = changed_bindings(self._media_pool_snapshot, self.project.media_pool,
+                                        explicit=self.action_id == 'media_relink')
         return StateDelta(
             action_id=self.action_id,
             dirty=self.dirty,
+            relinked_asset_ids=relinked,
             affected_cue_ids=ids,
+            previous_tree_id=id(before.tree) if self.caption_switch else 0,
+            local_geometry_ids=local_geometry_ids,
+            preserves_media=preserves_media,
             caption_revision=((self.caption_switch[1] if self.caption_switch else self.preserved_captions)
                               if all(k not in vars(self.project) for k in ('cues','studio_state','generation_metadata')) else None),
             affected_sequence_ids=frozenset(self.affected_sequence_ids),
@@ -1033,6 +1186,10 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
                     # An extension record outside the immutable schema still
                     # gets the formal writer's complete compatibility capture.
                     self._owner.retire()
+            if delta.relinked_asset_ids:
+                from ..media.media_availability import rebind_sources
+                rebind_sources(self.project, delta.relinked_asset_ids,
+                               superseded=getattr(self, 'superseded_media', None))
             self._end_owned_access()
             end_transaction(self, handle, committed=True)
             self.state.last_delta = delta

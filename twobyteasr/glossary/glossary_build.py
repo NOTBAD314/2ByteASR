@@ -892,10 +892,9 @@ def save_model_cache(cache: dict) -> None:
     if len(cache) > 60:
         for key in list(cache.keys())[:-60]:
             cache.pop(key, None)
+    from ..storage.atomic_files import write_text_atomic
     try:
-        path = _model_cache_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+        write_text_atomic(_model_cache_path(), json.dumps(cache, ensure_ascii=False))     # these answers were paid for
     except OSError:
         pass
 

@@ -92,12 +92,14 @@ def _page(**kw):
 
 def test_catalog_groups_titles_and_unique_ids():
     ids = [action.id for action in catalog.ACTIONS]
-    assert len(ids) == len(set(ids)) == 14     # 2026-12-09: + 提炼到知识库、选片汇总表
+    assert len(ids) == len(set(ids)) == 15     # 2026-12-09: + 提炼到知识库、选片汇总表; 2026-12-13: + AI 剪辑
     groups = dict(catalog.grouped())
-    assert [a.title for a in groups["文字"]] == ["AI 校对", "AI 清理", "AI 断句", "AI 生动标记", "翻译…",
-                                              "提炼到知识库…", "选片汇总表…"]
+    # 2026-12-23: four groups; what makes a document instead of changing the subtitles is 其他.
+    assert list(groups) == ["文字处理", "时间与识别", "画面与素材", "其他"]
+    assert [a.title for a in groups["文字处理"]] == ["AI 校对", "AI 清理", "AI 断句", "AI 生动标记", "翻译…"]
+    assert [a.title for a in groups["其他"]] == ["提炼到知识库…", "选片汇总表…"]
     assert [a.title for a in groups["时间与识别"]] == ["智能修轴", "重新识别", "对齐歌词…"]
-    assert [a.title for a in groups["画面"]][:3] == ["视频 OCR 扫字", "画面语境纠错", "按画面文字搜帧"]
+    assert [a.title for a in groups["画面与素材"]][:3] == ["视频 OCR 扫字", "画面语境纠错", "按画面文字搜帧"]
     assert all(action.caption and len(action.caption) <= 30 for action in catalog.ACTIONS)
 
 
@@ -192,7 +194,7 @@ def test_left_page_scope_rows_and_click(app, patched):
     QTest.qWait(10)
     assert panel.scope() == SELECTED                      # two selected → starts on 选中
     assert panel.scope_combo.itemText(1) == "选中 2 条"
-    assert len(panel.rows) == 14
+    assert set(panel.rows) == set(catalog.BY_ID)
     assert not panel.rows["proofread"].isEnabled()
     assert panel.rows["proofread"].caption.text() == "对整个工程运行"
     assert panel.rows["smart_align"].isEnabled()
@@ -286,3 +288,58 @@ def test_palette_recent_survives_a_new_window_and_columns_take_arrows(app, patch
     QTest.keyClick(palette.query, Qt.Key.Key_Left)
     assert palette.query.cursorPosition() == 1
     QTest.keyClick(palette.query, Qt.Key.Key_Escape)
+
+
+def test_left_page_is_compact_groups_with_every_action_and_its_whole_sentence(app, patched):
+    """2026-12-23 (user: big white plates with empty space): four groups of short rows; nothing is lost or cut off."""
+    from twobyteasr.studio.ai_actions_page import ROW, AiActionsPage
+    page = _page()
+    panel = AiActionsPage(page)
+    panel.resize(520, 260)                                   # a low window
+    panel.show()
+    QTest.qWait(10)
+    panel.set_scope(PROJECT)
+    assert set(catalog.SHORT) == set(catalog.BY_ID) and all(len(words) <= 10 for words in catalog.SHORT.values())
+    assert list(panel.group_cards) == list(catalog.GROUPS)
+    for action in catalog.ACTIONS:
+        row = panel.rows[action.id]
+        assert panel.group_cards[action.group].isAncestorOf(row) and row.height() == ROW
+        assert row.title.text() == action.title and action.caption in row.toolTip(), action.id
+        # The words under the pointer must not hide the row's tooltip with their own shorter one.
+        assert row.title.toolTip() == row.caption.toolTip() == ""
+        # Every action can be scrolled fully into view above the status line at the bottom.
+        panel.scroll.ensureWidgetVisible(row, 0, 4)
+        top = row.mapTo(panel, row.rect().topLeft()).y()
+        assert panel.scroll.y() <= top and top + row.height() <= panel.scroll.geometry().bottom() + 1, action.id
+        assert not panel.status_area.isVisible() or panel.scroll.geometry().bottom() < panel.status_area.y()
+    # Two columns where every name and its words fit whole, one in a narrow list; the same rows either way.
+    assert panel.columns == 2
+    assert not [row for row in panel.rows.values() if row.needed_width() > row.width()]
+    wide = panel.scroll.widget().sizeHint().height()
+    panel.resize(275, 260)
+    QTest.qWait(10)
+    assert panel.columns == 1 and panel.scroll.widget().sizeHint().height() > wide
+    assert panel.scroll.widget().width() <= panel.scroll.viewport().width()
+    # A click presses and runs; the row of a job that is running says so.
+    page._refine_worker = type("W", (), {"isRunning": lambda self: True})()
+    panel.refresh()
+    row = panel.rows["refine"]
+    assert row.property("busy") and row.caption.text() == "正在断句…" and not row.isEnabled()
+    page._refine_worker = None
+    panel.refresh()
+    assert not row.property("busy") and row.isEnabled() and row.caption.text() == catalog.SHORT["refine"]
+    QTest.mousePress(row, Qt.MouseButton.LeftButton, pos=row.rect().center())
+    assert row.property("pressed")
+    QTest.mouseRelease(row, Qt.MouseButton.LeftButton, pos=row.rect().center())
+    assert not row.property("pressed") and page.calls[-1] == ("refine", True, False)
+    panel.close()
+
+
+def test_every_word_of_the_page_has_english_and_japanese():
+    from twobyteasr import i18n
+    from twobyteasr.studio.ai_actions_page import GROUP_TONES
+    words = {*catalog.GROUPS, *catalog.SHORT.values(), *(hint for _tone, _role, hint in GROUP_TONES.values()),
+             *(text for action in catalog.ACTIONS for text in (action.title, action.caption, action.unsupported) if text)}
+    for language in ("en", "ja"):
+        table = i18n.language_table(language)
+        assert not sorted(word for word in words if not table.get(word)), language

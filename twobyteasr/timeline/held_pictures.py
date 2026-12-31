@@ -53,6 +53,31 @@ def begin_earlier(clip, asset, missing_ms) -> None:
     clip.effects = later(clip.effects, shift)
 
 
+COVERS = ('object_masks', 'redactions')     # a mask, a hidden patch: records with the stretch they work in
+
+
+def covered_ends(clip) -> dict:
+    """``{(list, index): (from the clip's start, to its end)}`` of its masks and hidden patches, read before a trim."""
+    return {(name, index): (int(record.get('start_ms') or 0) <= clip.source_in_ms,
+                            record.get('end_ms') is not None and record['end_ms'] >= clip.source_out_ms)
+            for name in COVERS for index, record in enumerate((clip.effects or {}).get(name) or ())}
+
+
+def cover_ends(clip, before) -> None:
+    """What ran to an end of the picture still does once that end is pulled out (2026-12-23): else the new
+    part of a cut-out was clear, and a patch over a name left it to be read."""
+    changed = {}
+    for (name, index), (first, last) in before.items():
+        record = clip.effects[name][index]
+        start = min(int(record.get('start_ms') or 0), clip.source_in_ms) if first else record.get('start_ms')
+        end = max(record['end_ms'], clip.source_out_ms) if last else record.get('end_ms')
+        if (start, end) != (record.get('start_ms'), record.get('end_ms')) and (first or last):
+            changed.setdefault(name, {})[index] = dict(record, start_ms=start, **({'end_ms': end} if last else {}))
+    if changed:
+        clip.effects = {**clip.effects, **{name: [rows.get(index, record) for index, record in enumerate(clip.effects[name])]
+                                           for name, rows in changed.items()}}
+
+
 def _rows(value, ms):
     """Keys: ``[ms, value, curve]`` rows, or records that carry their time."""
     rows = []

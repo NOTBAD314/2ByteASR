@@ -57,6 +57,10 @@ def _is_anonymous_speaker(name: str, speaker_id: str = "") -> bool:
     return False
 
 
+# What a change of the words leaves there: how they are timed and punctuated, not how they look.
+_NOTES_OF_A_TEXT = {"text_alignment", "manual_punctuation_epoch"}
+
+
 def _cue_has_manual_style(cue: Any) -> bool:
     """Return True when ``cue`` already carries a non-default or customized style."""
     style_id = str(getattr(cue, "style_id", "default") or "default").strip()
@@ -65,7 +69,7 @@ def _cue_has_manual_style(cue: Any) -> bool:
     base_preset = str(getattr(cue, "base_preset_id", "default") or "default").strip()
     if base_preset != "default":
         return True
-    if getattr(cue, "appearance_override", None):
+    if set(getattr(cue, "appearance_override", None) or ()) - _NOTES_OF_A_TEXT:
         return True
     if str(getattr(cue, "raw_ass_override", "") or "").strip():
         return True
@@ -393,7 +397,9 @@ def default_style_applier(
 
     preset_name = str(patch.get("name") or resolved_id)
     cues = list(getattr(project, "cues", ()))
-    eligible_ids = [str(c.id) for c in cues if not _cue_has_manual_style(c)]
+    from ..timeline.caption_locks import locked_ids
+    locked = locked_ids(project)
+    eligible_ids = [str(c.id) for c in cues if c.id not in locked and not _cue_has_manual_style(c)]
     skipped_manual = len(cues) - len(eligible_ids)
     if not eligible_ids:
         return {
@@ -442,18 +448,24 @@ def _apply_graduated_rules(project: Any, series: SeriesRecord) -> tuple[int, lis
     if not graduated_pairs:
         return 0, []
 
+    from ..timeline.caption_locks import locked_ids
     hits = 0
     applied_rules: list[str] = []
+    locked = locked_ids(project)
+    texts = {cue.id: str(cue.text or "") for cue in read_records_only(project) if cue.id not in locked}
+    changed: dict[str, str] = {}
     for src, dst in graduated_pairs:
         rule_hits = 0
-        for cue in getattr(project, "cues", ()):
-            text = str(getattr(cue, "text", "") or "")
+        for key, text in texts.items():
             if src in text:
-                cue.text = text.replace(src, dst)
+                texts[key] = changed[key] = text.replace(src, dst)
                 rule_hits += text.count(src)
         if rule_hits > 0:
             hits += rule_hits
             applied_rules.append(f"{src}→{dst}({rule_hits}处)")
+    if changed:                 # what hangs on the words (their times, marks, the translation's receipt) goes along
+        from ..timeline.studio_commands import BatchReplaceTextCommand, MutationOrigin
+        BatchReplaceTextCommand(project, changed, origin=MutationOrigin.SYSTEM).redo()
     return hits, applied_rules
 
 
@@ -684,8 +696,11 @@ def maybe_run_auto_pipeline(
     glossary_matcher: Callable[[Any, Sequence[str]], dict[str, Any]] | None = None,
     voiceprint_observations: Sequence[VoiceprintObservation] | None = None,
     style_applier: Callable[[Any, dict[str, Any]], dict[str, Any]] | None = None,
+    run: Callable[..., Any] | None = None,
 ) -> AutoPipelineReceipt | None:
-    """Run auto-pipeline once on an unexecuted newly delivered project when its scheme has it enabled."""
+    """Run auto-pipeline once on an unexecuted newly delivered project when its scheme has it enabled.
+
+    ``run(scheme, config, store)``: the way of a project that is open, one step of its history."""
     if project is None:
         return None
     if load_receipt(project) is not None:
@@ -719,6 +734,8 @@ def maybe_run_auto_pipeline(
     cfg = AutoPipelineConfig.from_dict(rec.pipeline)
     if not cfg.enabled:
         return None
+    if run is not None:
+        return run(rec, cfg, active_store)
 
     return run_auto_pipeline(
         project,

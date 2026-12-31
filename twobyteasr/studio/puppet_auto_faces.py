@@ -15,11 +15,13 @@ from __future__ import annotations
 import logging
 import queue
 import threading
+from contextlib import nullcontext
 
 from PySide6.QtCore import QTimer
 
 from ..i18n import tr
 from ..playback.puppet_layer import KEY, has_puppet
+from ..timeline.ai_review import Locked
 from ..timeline.studio_media_pool import primary_video_track_id
 from .puppet_stage_widgets import GlyphButton
 
@@ -72,8 +74,10 @@ def _timing(clip) -> tuple:
     return clip.timeline_in_ms, clip.timeline_out_ms, clip.source_in_ms, clip.source_out_ms
 
 
-def start(page, *, clip_id: str = '', speaker: str | None = None, ui: bool = False, done=None, provider=None) -> str:
-    """Begin a run; '' when it started, else why not (translated). ``speaker`` None: whom the clip's speech follows."""
+def start(page, *, clip_id: str = '', speaker: str | None = None, ui: bool = False, done=None, provider=None,
+          write=nullcontext) -> str:
+    """Begin a run; '' when it started, else why not (translated). ``speaker`` None: whom the clip's speech follows.
+    ``write``: as for ``puppet_import.import_file``."""
     from ..puppet import face_lines, store
     if busy(page):
         return tr('上一次的表情还没排完')
@@ -131,7 +135,7 @@ def start(page, *, clip_id: str = '', speaker: str | None = None, ui: bool = Fal
         dialog.setMinimumDuration(0)
         dialog.setAutoClose(False)
         dialog.setAutoReset(False)
-        dialog.canceled.connect(cancel.set)
+        dialog.canceled.connect(lambda: cancel.set())  # not the bound method: the thread lets go last
 
     def work():
         picks, error = [], ''
@@ -170,7 +174,7 @@ def start(page, *, clip_id: str = '', speaker: str | None = None, ui: bool = Fal
             from ..media.link_download import redact
             result.update(error=redact(error), message=tr('AI 没有回答：{error}', error=redact(error)))
         else:
-            result.update(_write(page, seen, picks, lines))
+            result.update(_write(page, seen, picks, lines, write))
             if error:
                 from ..media.link_download import redact
                 result['error'] = redact(error)
@@ -203,10 +207,10 @@ def start(page, *, clip_id: str = '', speaker: str | None = None, ui: bool = Fal
     return ''
 
 
-def _write(page, seen, picks, lines) -> dict:
+def _write(page, seen, picks, lines, write=nullcontext) -> dict:
     """The picks as acts on the clip as it is now: one undo step. A dict with placed, skipped and message."""
     from ..puppet import face_lines
-    from .puppet_commands import set_puppet_command
+    from .puppet_commands import LOCKED, set_puppet_command
     project, track_id, clip_id, doc, timing = seen
     if page.project is not project:
         return dict(message=tr('工程换了，表情没有写进去'), error=tr('工程换了'))
@@ -219,7 +223,11 @@ def _write(page, seen, picks, lines) -> dict:
         return dict(message=tr('AI 觉得这段字幕没有需要配表情的句子'))
     changed, placed, skipped = face_lines.placed(record, picks, lines, clip.source_in_ms, clip.source_out_ms)
     if placed:
-        page.undo_stack.push(set_puppet_command(project, track_id, clip_id, changed, tr(LABEL)))
+        try:
+            with write():
+                page.undo_stack.push(set_puppet_command(project, track_id, clip_id, changed, tr(LABEL)))
+        except Locked:
+            return dict(message=tr(LOCKED), error=tr(LOCKED))
         sync = getattr(page, '_sync_video_compositor', None)
         if sync is not None:
             sync(int(page.timeline.playhead_ms))

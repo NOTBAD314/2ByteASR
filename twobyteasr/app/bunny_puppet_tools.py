@@ -22,6 +22,24 @@ def _page(window):
     return _studio(window)
 
 
+def _off_locks(page, clip):
+    """What takes a while is written when nobody looks at the locks any more (``ai_review``): it is not started on a clip
+    that is seen while one lasts."""
+    from ..timeline.ai_review import stretches
+    from .bunny_tools import ToolError
+    for row in stretches(page.project):
+        if row['start_ms'] < clip.timeline_out_ms and clip.timeline_in_ms < row['end_ms']:
+            raise ToolError(f'用户锁住了 {row["start_ms"] / 1000:.1f}–{row["end_ms"] / 1000:.1f} 秒的「{row["what"]}」，这个片段那时也看得到，'
+                            '所以没有开始。要先由他在「AI 剪辑」窗口里解锁')
+
+
+def _kept(page):
+    """What is written later is hers too: the locks as they are then hold for it (one may be new, and a character that is
+    read in has no place before it is there)."""
+    from ..timeline.ai_review_commands import held
+    return lambda: held(page.project, page.undo_stack)
+
+
 def _target(page, args):
     """(track, clip) the call is about: ``clip`` by id, else the selected puppet, else the only one."""
     from ..studio.puppet_auto_faces import target
@@ -149,6 +167,7 @@ def _import(window, args):
         why = puppet_entry.refusal(page.project, found[0], found[2]) if found else '找不到这个片段'
         if why:
             raise ToolError(str(why))
+        _off_locks(page, clip)
         puppet_entry.open_entry(page, clip.id)
         if state != 'ready':
             return '木偶核心包还没装，软件在问小兔纸要不要下载；装好以后再叫兔白做一次'
@@ -170,7 +189,8 @@ def _import(window, args):
         puppet_entry.open_import(page)       # asks for the pack; the file is asked for again once it is there
         return '木偶核心包还没装，软件在问小兔纸要不要下载；装好以后再叫兔白导入一次'
     from ..studio import puppet_import
-    if not puppet_import.import_file(page, file, done=lambda clip_id: _watch(page, {'kind': 'made', 'clip': clip_id})):
+    if not puppet_import.import_file(page, file, done=lambda clip_id: _watch(page, {'kind': 'made', 'clip': clip_id}),
+                                     write=_kept(page)):
         raise ToolError('上一个木偶还没做好，等它做完')
     return f'开始导入「{file.name}」，放在播放头的位置，好了兔白会说（Ctrl+Z 可以撤销）'
 
@@ -201,20 +221,17 @@ def _fit(window, args):
     if clip.timeline_in_ms == start and clip.timeline_out_ms == end:
         return f'木偶片段已经是 {_clock(start)}–{_clock(end)}，不用改'
     before = page.undo_stack.index()
-    stack = page.undo_stack
-    stack.beginMacro('木偶片段对准' if '盖住' in what else '木偶片段改时间')
+    from ..studio.rehearsal import one_step
     try:
-        if clip.timeline_in_ms != start:
-            stack.push(clip_edit_command(project, track.id, 'move', clip_id=clip.id, start=start, page=page))
-        moved = next(item for item in track.clips if item.id == clip.id)
-        if moved.timeline_out_ms != end:
-            stack.push(clip_edit_command(project, track.id, 'trim', clip_id=clip.id, start=start, end=end, page=page))
+        with one_step(page.undo_stack, project, '木偶片段对准' if '盖住' in what else '木偶片段改时间') as step:
+            if clip.timeline_in_ms != start:
+                step.push(clip_edit_command(step.project, track.id, 'move', clip_id=clip.id, start=start, page=page))
+            moved = next(item for lane in step.project.video_tracks if lane.id == track.id
+                         for item in lane.clips if item.id == clip.id)
+            if moved.timeline_out_ms != end:
+                step.push(clip_edit_command(step.project, track.id, 'trim', clip_id=clip.id, start=start, end=end, page=page))
     except (ValueError, StopIteration) as error:
-        stack.endMacro()
-        if stack.index() > before:
-            stack.undo()
         raise ToolError(f'没改成：{error}') from None
-    stack.endMacro()
     return (f'木偶片段改成 {_clock(start)}–{_clock(end)}（{what}）；跟着说话和排表情要再做一次才会盖到新的时间（Ctrl+Z 可以撤销）',
             _pushed(page, before, '改木偶片段'))
 
@@ -246,6 +263,7 @@ def _speech(window, args):
                 return '这个木偶本来就没跟着说话'
             puppet_speech.wipe(session)
             return '清掉了木偶的说话动作（Ctrl+Z 可以撤销）', _pushed(page, before, '清掉说话动作')
+        _off_locks(page, clip)
         speaker, name = _speaker(page.project, args.get('speaker', puppet_speech.chosen(session)[0]))
         settings = dict(puppet_speech.chosen(session)[1])
         if args.get('strength') not in (None, ''):
@@ -253,7 +271,7 @@ def _speech(window, args):
                 settings['strength'] = min(max(float(args['strength']), .1), 1.)
             except (TypeError, ValueError):
                 raise ToolError('strength 填 0.1 到 1 之间的数') from None
-        if not puppet_speech.generate(session, speaker, settings):
+        if not puppet_speech.generate(session, speaker, settings, _kept(page)):
             raise ToolError('、'.join(said) or '没开始生成')
     finally:
         del session.say
@@ -267,9 +285,10 @@ def _auto_faces(window, args):
     from .bunny_tools import ToolError
     page = _page(window)
     track, clip = _target(page, args)
+    _off_locks(page, clip)
     speaker = None if args.get('speaker') in (None,) else _speaker(page.project, args.get('speaker'))[0]
     why = puppet_auto_faces.start(page, clip_id=clip.id, speaker=speaker,
-                                  done=lambda result: _watch(page, {'kind': 'faces', 'result': result}))
+                                  done=lambda result: _watch(page, {'kind': 'faces', 'result': result}), write=_kept(page))
     if why:
         raise ToolError(why)
     return '开始让文字 AI 读字幕挑表情（用小兔纸的 Key，按服务商计费），排好了兔白会说；已经有表演的地方不会动（Ctrl+Z 可以撤销）'
@@ -378,6 +397,9 @@ def _told(page, item, puppet_entry):
         clip = next((clip for track in getattr(project, 'video_tracks', ()) or () for clip in track.clips
                      if clip.id == item['clip']), None)
         if clip is None or 'puppet' not in (clip.effects or {}):
+            if not item['clip']:
+                from ..studio.puppet_commands import LOCKED
+                return ['角色没有放上去。' + LOCKED]
             return ['木偶没做成，工作台的提示里写了原因。'] if kind == 'make' else []
         document = _document(clip) or {}
         faces = '、'.join(str(face.get('name') or face['id']) for face in document.get('expressions') or ())

@@ -75,6 +75,11 @@ PAGE_CROSSFADE = Tween(180, APPLE_EASE)   # 2026-11-18 evening (user: too slow, 
 # far as it is and finishes in view: a click is answered within half a second either way.
 PAGE_SETTLE_QUIET_MS = 48
 PAGE_SETTLE_LIMIT_MS = 450
+# 2026-12-23 (user: the first opening of the model workshop still holds the old page for 0.7 s): its frame,
+# tabs and rows' places are complete at once, only the rows' cards are built one after another. The page goes
+# as it is, the compositor plays the push, and the cards are built meanwhile, under it.
+PAGE_FRAME_LIMIT_MS = 32
+PAGE_READ_LIMIT_MS = 200                # a page whose list is read again on every visit (the history)
 # A page shown before is not built again, but its show still queues small work (a status re-check,
 # badges): one quiet frame is waited for, at most this long, so that work does not land on the motion.
 PAGE_SHOWN_QUIET_LIMIT_MS = 80
@@ -154,20 +159,24 @@ MAX_LATE_FRAMES = 3
 # Panels slide out to their side and in from it (user: tool panel to the right, subtitle list left).
 PANEL_SLIDE_IN = Tween(285, SURFACE_EASE)
 PANEL_SLIDE_OUT = Tween(270, SURFACE_EASE)
-STUDIO_DIALOG = Tween(280, SURFACE_EASE)
+STUDIO_DIALOG = Tween(210, SURFACE_EASE)
 DIALOG_SURFACE_SCALE = 0.72
 
 # Dialogs and popovers grow out of the control that opened them and shrink back into it.
 DIALOG_IN = Spring(0.30, 1.0)                # 2026-11-18 evening: 0.42 -> 0.30 (quicker, still no bounce)
-DIALOG_OUT = Tween(160, EXIT_EASE)
+DIALOG_OUT = Tween(140, EXIT_EASE)
 # 2026-11-23 (user: windows open too slowly and not smoothly, and their parts arrive with gaps):
 # one fixed curve, as Home's motions, from a little smaller and solid within ~110 ms; no cascade.
-DIALOG_OPEN = Tween(260, APPLE_EASE)
-DIALOG_FADE_IN = Tween(110, FADE_EASE)
-DIALOG_START_SCALE = 0.9
-DIALOG_START_LEAN = 0.25
-SCRIM_IN = Tween(220, FADE_EASE)
-SCRIM_OUT = Tween(200, EXIT_EASE)
+# 2026-12-23 (user: the dim comes late and in steps, the corners change; popups open in 140-220 ms, close in
+# 100-160 ms and travel little): the panel and its dim share one length each way, so they arrive and leave
+# together; 260 -> 200 ms, from 0.96 instead of 0.9, and only a hint of the way from the pressed control.
+DIALOG_OPEN = Tween(200, APPLE_EASE)
+DIALOG_FADE_IN = Tween(90, FADE_EASE)
+DIALOG_START_SCALE = 0.96
+DIALOG_START_LEAN = 0.05
+SCRIM_IN = Tween(DIALOG_OPEN.ms, FADE_EASE)
+SCRIM_OUT = Tween(DIALOG_OUT.ms, FADE_EASE)
+SCRIM_ALPHA = 140                       # of 255, on the theme's ``media`` colour: every popup's dim
 DIALOG_MIN_SCALE = 0.25                 # never starts smaller than this, however small the button
 # 2026-11-19 (user: the settings and the tutorial open with no motion of their own): while a larger
 # dialog grows out of its button, its sections rise into place one after another, as page parts do.

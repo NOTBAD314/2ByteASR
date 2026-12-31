@@ -26,6 +26,8 @@ from contextlib import contextmanager
 from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPixmap, QRegion
 
+from ..playback.audio_playback_graph import tracks_with_solo
+
 # A patch bigger than this share of the widget costs about a full redraw.
 PATCH_AREA_SHARE = 0.6
 # More separate rectangles than this are merged into their bounding box.
@@ -35,6 +37,9 @@ PATCH_MAX_RECTS = 12
 PATCH_BLEED = 32
 # A selection or caption delta touching more cues than this redraws everything.
 PATCH_MAX_CUES = 400
+# Retain one scratch surface only during a moving viewport. Larger surfaces
+# still render at full resolution but do not stay resident between frames.
+PATCH_REUSE_BYTES = 16 * 1024 * 1024
 
 
 def _region_from_update_args(args):
@@ -60,6 +65,7 @@ class TimelineStaticDamageMixin:
     _static_layout_sig = None
     _static_patch_rect = None
     _static_patch_region = None
+    _moving_patch_surface = None
 
     # -------------------------------------------------- picture coordinates
     def _picture_view(self):
@@ -71,25 +77,33 @@ class TimelineStaticDamageMixin:
 
     @contextmanager
     def _in_picture(self, view):
-        """Geometry of a followed picture: its own start and its overscan."""
-        if view is None or not view[3] or self._render_extra_px:
-            yield
-            return
-        start, duration, _right, extra, _without = view
-        content = self._content_right() - self.TRACK_HEADER_WIDTH
+        """Use the pixel-aligned pan origin or the followed picture's overscan.
+
+        A caption publication between a pan and its settling redraw must compare
+        its layout and patch the same grid that was actually drawn. Keep the
+        input clock in milliseconds and restore it even if painting fails.
+        """
+        # Publications and damage computation can run outside paintEvent.
+        # Resolve each track geometry once for that read, then discard it.
+        switch = (view is not None and not self._render_extra_px
+                  and (view[3] or self._at_panned_picture(view)))
         before = self.visible_start_ms, self.visible_duration_ms, self.__dict__.get('_paint_geometry_cache')
-        self.visible_start_ms = start
-        self.visible_duration_ms = round(duration * (content + extra) / content)
-        self._render_extra_px = extra
-        if before[2] is not None:
+        if switch or before[2] is None:
             self._paint_geometry_cache = {}
         try:
+            if switch:
+                start, duration, _right, extra, _without = view
+                self.visible_start_ms = start
+                if extra:
+                    content = self._content_right() - self.TRACK_HEADER_WIDTH
+                    self.visible_duration_ms = round(duration * (content + extra) / content)
+                    self._render_extra_px = extra
             yield
         finally:
-            self._render_extra_px = 0
-            self.visible_start_ms, self.visible_duration_ms = before[:2]
-            if before[2] is not None:
-                self._paint_geometry_cache = before[2]
+            if switch:
+                self._render_extra_px = 0
+                self.visible_start_ms, self.visible_duration_ms = before[:2]
+            self._paint_geometry_cache = before[2]
 
     def _picture_rect(self):
         return QRect(0, 0, self.width() + self._render_extra_px, self.height())
@@ -139,18 +153,24 @@ class TimelineStaticDamageMixin:
         if len(ranges) > PATCH_MAX_CUES:
             self.update()
             return
-        if ranges:
+        if 1 < len(ranges) <= PATCH_MAX_RECTS:
+            # Old and new selections can be far apart. Keep the intervening
+            # captions out of both the query and blit.
+            with self._in_picture(self._picture_view()):
+                self._invalidate_picture_ranges(ranges, cue_ids, separate=True)
+        elif ranges:
             self.invalidate_ranges(ranges, cue_ids)
 
     # ------------------------------------------------------------- signature
-    def _static_layout_signature(self):
+    def _static_layout_signature(self, *, media_selection=None):
         """Everything besides cue content that the static picture depends on.
 
         None while a live gesture previews intervals (those paints are never
         patched). Cheap: a handful of rectangles and flags, no cue traversal.
         """
         if (self._drag or self._timing_preview or self.waveform_timing.gesture
-                or self._clip_drag is not None or self._group_drag is not None
+                or self._clip_drag is not None and not self._clip_drag.get('local_selection')
+                or self._group_drag is not None
                 or self._range_drag is not None or self._speaker_reorder_drag
                 or self._track_reorder_drag or self._segment_drag or self._marquee_rect is not None):
             return None
@@ -170,6 +190,7 @@ class TimelineStaticDamageMixin:
         ) if project is not None else ()
         end = self.visible_start_ms + self.visible_duration_ms
         rect = lambda r: (round(r.left(), 2), round(r.top(), 2), round(r.width(), 2), round(r.height(), 2)) if r is not None else None
+        selection = media_selection or self._drawn_media_selection()
         return (
             id(project), self.width(), self.height(),
             self.visible_start_ms, self.visible_duration_ms, self._content_right(),
@@ -182,10 +203,11 @@ class TimelineStaticDamageMixin:
             self.bilingual, self.waveform_visible, self.spectrogram_visible, self.word_times_visible,
             self.uncertain_edges_visible, self.sound_events_visible, self.filmstrip_visible,
             self.subtitle_target_language, self.tool_mode, visibility,
-            self._media_selection_key(), frozenset(self.selected_audio_clip_ids), self.selected_audio_track_id,
-            self.selected_track_header, self.selected_transition_id, self.selected_clip_edge,
+            selection, self.selected_audio_track_id,
+            self.selected_track_header, self.selected_transition_id,
             bool(getattr(self, '_highlight_preview_range', None)),
-            tuple((t.id, t.name, t.enabled, t.muted, t.soloed, t.locked)
+            tracks_with_solo(project) if project is not None else (),
+            tuple((t.id, t.name, t.enabled, t.muted, t.locked)
                   for t in (*project.video_tracks, *project.audio_tracks)) if project is not None else (),
             tuple(self._puppet_room().items()) if self._puppets_open else (),
         )
@@ -212,9 +234,28 @@ class TimelineStaticDamageMixin:
         # A dense overview draws merged spans of every visible cue; a patch
         # would have to recompute them all. Same rule as the full painter.
         content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
-        if getattr(self, '_static_dense_overview', False) or len(self.visible_cues()) > max(1_200, content_width * 2):
+        if getattr(self, '_static_dense_overview', False) or self._dense_picture_window(content_width):
             return False
         return self._paint_static_rects(image, palette, dpr, list(damage), view[4])
+
+    def _dense_picture_window(self, content_width):
+        """Count without thawing every visible caption just to test the LOD."""
+        limit = max(1_200, content_width * 2)
+        if len(self._cues_by_start) <= limit:
+            return False
+        tree = getattr(self, '_caption_tree', None)
+        if tree is not None and not self._timing_preview:
+            from itertools import islice
+            rows = tree.query_range(int(self.visible_start_ms), int(self.visible_start_ms + self.visible_duration_ms))
+            return next(islice(rows, int(limit), None), None) is not None
+        return len(self.visible_cues()) > limit
+
+    def _patch_needs_headers(self):
+        # A pan deliberately redraws the 4 px before the content divider for
+        # antialiasing. The header cards and button trays end 5 px before it.
+        # Keep the background and divider there, without rebuilding all labels.
+        patch = self._static_patch_rect
+        return not self._using_fixed_headers and (patch is None or patch.left() < self.TRACK_HEADER_WIDTH - 4)
 
     def _paint_static_rects(self, image, palette, dpr, rects, without, *, scrolled=False) -> bool:
         """Redraw logical ``rects`` of ``image`` at the current view.
@@ -247,10 +288,19 @@ class TimelineStaticDamageMixin:
             boxes = [bounds]
         bleed = math.ceil(PATCH_BLEED * dpr)
         canvas = bounds.adjusted(-bleed, -bleed, bleed, bleed).intersected(QRect(0, 0, width, height))
-        scratch = QPixmap(canvas.width(), canvas.height())
+        # Left and right edge patches span almost the full widget. Allocating
+        # and first-touching a multi-MB pixmap every step is costlier than
+        # clearing a warm surface. A small caption patch keeps its own size.
+        moving = scrolled or self._zoom_preview_wanted
+        scratch = self._moving_patch_surface if moving else None
+        if scratch is None or scratch.paintingActive() or scratch.size() != canvas.size() or scratch.devicePixelRatioF() != dpr:
+            scratch = QPixmap(canvas.size())
+            scratch.setDevicePixelRatio(dpr)
+            if moving:
+                self._moving_patch_surface = (scratch if canvas.width() * canvas.height() * 4 <= PATCH_REUSE_BYTES
+                                              else None)
         if scratch.isNull():
             return False
-        scratch.setDevicePixelRatio(dpr)
         # The painter clears the widget's own width; the overscan is cleared here.
         scratch.fill(QColor(palette.background) if self._render_extra_px else Qt.GlobalColor.transparent)
         to_logical = lambda box: QRectF(box.left() / dpr, box.top() / dpr, box.width() / dpr, box.height() / dpr)
@@ -267,31 +317,40 @@ class TimelineStaticDamageMixin:
         if rows.isEmpty():
             # No caption row: do not look up the whole window's cues.
             rows = QRegion(self.TRACK_HEADER_WIDTH, self.RULER_HEIGHT, 1, 1)
-        painter = QPainter(scratch)
-        painter.setFont(self.font())
-        painter.translate(-canvas.left() / dpr, -canvas.top() / dpr)
         # Outward rounding to whole device pixels can extend a caption-only
         # patch into the pinned filmstrip at fractional DPI. Cull against the
         # original logical edge, retaining the pixel-aligned blit below.
         viewport = self._track_viewport()
         if not scrolled and all(viewport.contains(QRectF(rect)) for rect in rects):
             logical = logical.intersected(viewport)
+        painter = QPainter(scratch)
         self._static_patch_rect = logical
         self._static_patch_region = region
+        previous_window = getattr(self, '_partition_time_window', None)
         try:
+            # Keep the whole visible set for LOD, joins and thumbnail requests,
+            # but skip shaping and rasterising cards outside this device.
+            if previous_window is None and logical.width() < self._content_right() * 0.8:
+                self._partition_time_window = (self._x_to_time(logical.left() - PATCH_BLEED) - 1,
+                                               self._x_to_time(logical.right() + PATCH_BLEED) + 1)
+            painter.setFont(self.font())
+            painter.translate(-canvas.left() / dpr, -canvas.top() / dpr)
             self._render_static(painter, palette, 0, without,
                                 patch=rows)
         finally:
+            self._partition_time_window = previous_window
             self._static_patch_rect = None
             self._static_patch_region = None
             if painter.isActive():
                 painter.end()
         painter = QPainter(image)
-        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
-        for box in boxes:
-            source = QRectF(box.translated(-canvas.left(), -canvas.top()))
-            painter.drawPixmap(to_logical(box), scratch, source)
-        painter.end()
+        try:
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+            for box in boxes:
+                source = QRectF(box.translated(-canvas.left(), -canvas.top()))
+                painter.drawPixmap(to_logical(box), scratch, source)
+        finally:
+            painter.end()
         return True
 
     def _video_lane_boxes(self):
@@ -342,6 +401,8 @@ class TimelineStaticDamageMixin:
     def _damage_selection_change(self, before) -> None:
         """Redraw cues whose selected look changed between ``before`` and now."""
         from ..timeline.selection_scope import SelectionMode
+        if getattr(self, '_outlined_media', None) != self._media_selection_key():
+            self._present_media_selection()     # choosing a caption lets go of the clips
         old_id, old_ids, old_scope = before
         scope = self.selection_scope
         explicit = (SelectionMode.EMPTY, SelectionMode.EXPLICIT_IDS)
@@ -469,11 +530,13 @@ class TimelineStaticDamageMixin:
         """
         view = self._picture_view()
         if (view and not view[3] and self._static_damage is not None
-                and not self._static_damage.isEmpty()
-                and self._static_layout_sig == self._static_layout_signature()):
-            self.repaint(self._static_damage)
-        else:
-            self.repaint()
+                and not self._static_damage.isEmpty()):
+            with self._in_picture(view):
+                same_layout = self._static_layout_sig == self._static_layout_signature()
+            if same_layout:
+                self.repaint(self._static_damage)
+                return
+        self.repaint()
 
     def _damage_time_span(self, start_ms, end_ms) -> None:
         """Damage all subtitle rows (and the translation row) between two times."""

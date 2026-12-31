@@ -64,10 +64,10 @@ def test_factory_endpoint_and_catalog_only_offer_latest_cloud_qwen(monkeypatch):
     assert calls==[("qwen31_filetrans",endpoint["url"])]
     assert "dashscope" not in ASR_API_PRESETS and "qwen_api" not in CANONICAL_MODEL_ORDER
     cloud=[m for m in MODELS if m.api_preset and str(ASR_API_PRESETS[m.api_preset]["model"]).startswith("qwen")]
-    # Two entries, one model family: Qwen Cloud (official international API)
-    # and 百炼, both on the latest Filetrans model.
-    assert [m.key for m in cloud]==["qwen_cloud_filetrans","qwen31_filetrans"]
-    assert {ASR_API_PRESETS[m.api_preset]["model"] for m in cloud}=={LATEST}
+    # Qwen Cloud (official international API) and 百炼 share the latest Filetrans model;
+    # Qwen-Audio-4-ASR (2026-12-31) is a choice of its own beside them.
+    assert {m.key:ASR_API_PRESETS[m.api_preset]["model"] for m in cloud}=={
+        "qwen_cloud_filetrans":LATEST,"qwen_audio_4":"qwen-audio-4-asr","qwen31_filetrans":LATEST}
     assert {"qwen_local","qwen_aligner"}<={m.key for m in MODELS}
     from twobyteasr.local_models.model_benchmarks import reference_api_model
     assert reference_api_model(LATEST,"accuracy","zh") is None

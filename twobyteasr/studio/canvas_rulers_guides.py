@@ -51,6 +51,7 @@ def snap_point(x, y, width, height, guides=(), tolerance=(6., 6.)):
 class CanvasRulers(QWidget):
     gutter = 18
     guides_changed = Signal()
+    lent = False                    # the picture is in another window to be watched (``review_player``)
 
     def __init__(self, picture, document_size=(1920, 1080)):
         self.floating = QApplication.platformName() == 'windows'
@@ -133,7 +134,7 @@ class CanvasRulers(QWidget):
         if not isValid(picture):
             self._gate_timer.stop(); self.hide()
             return
-        if not self.requested and self.isHidden():
+        if not (self.requested or self.safe_canvas) and self.isHidden():
             # 2026-12-08: switched off. Every divider step resized the picture and re-measured,
             # re-masked and repainted the hidden rulers; set_requested(True) measures again.
             self._gate_timer.stop()
@@ -141,16 +142,32 @@ class CanvasRulers(QWidget):
         origin = picture.mapToGlobal(QPoint()) if self.floating else QPoint()
         self.setGeometry(QRect(origin, picture.size()))
         self.redraw()
-        held = self.requested and self._held_back()
+        held = (self.requested or self.safe_canvas) and self._held_back()
         # 2026-12-04 (user: the rulers showed over the loading card, before the picture): they
         # come with the picture, once the project is open.
         if held != self._gate_timer.isActive():
             self._gate_timer.start() if held else self._gate_timer.stop()
-        visible = (self.requested and not held and (not self.guides_only or bool(self.guides))
+        visible = ((self.safe_canvas or (self.requested and (not self.guides_only or bool(self.guides)))) and not held and not self.lent
                    and (not self.floating or (picture.isVisible() and not picture.window().isMinimized())))
         self.setVisible(visible)
         if visible: self.raise_()
         elif self._editor is not None: self._editor.close()
+
+    def sync_safe_area(self):
+        from ..projects.caption_canvas import picture_size
+        self.safe_canvas = bool(self.project and self.project.studio_state.get('portrait_canvas'))
+        if self.project:
+            self.document_size = picture_size(self.project) or (1920,1080)
+        self._sync_geometry()
+
+    def safe_rect(self):
+        from ..caption_style.canvas_flow import safe_area
+        from ..caption_style.portrait_layout import fit
+        from PySide6.QtCore import QRectF
+        area = fit(QRectF(0,0,*self.document_size),QRectF(self.rect()))
+        return safe_area(area.width(),area.height()).translated(area.topLeft()).toAlignedRect()
+
+    safe_canvas = False
 
     def bind(self, project):
         if project is self.project: return
@@ -160,7 +177,7 @@ class CanvasRulers(QWidget):
             for row in project.studio_state.get('canvas_guides', []):
                 try: self.guides.append(Guide(**row))
                 except (TypeError, ValueError): continue
-        self._sync_geometry(); self.guides_changed.emit()
+        self.sync_safe_area(); self.guides_changed.emit()
 
     def persist(self):
         if self.project:
@@ -210,6 +227,12 @@ class CanvasRulers(QWidget):
             region |= QRegion(coord-3, 0, 7, self.height()) if line.axis == 'x' else QRegion(0, coord-3, self.width(), 7)
         chip = self._chip_rect()
         if chip is not None: region |= QRegion(chip.adjusted(-2, -2, 2, 2))
+        if self.safe_canvas:
+            if not self.requested:
+                region = QRegion()
+            rect = self.safe_rect()
+            region |= QRegion(rect.adjusted(-2,-2,2,2))-QRegion(rect.adjusted(2,2,-2,-2))
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, self.safe_canvas and not self.requested)
         if not region.isEmpty(): self.setMask(region)       # an empty mask would mean "all of it"
         self.update()
 
@@ -249,6 +272,12 @@ class CanvasRulers(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self); edge = self.edge
+        if self.safe_canvas:
+            painter.setPen(QPen(QColor('#73e7cd'), 2, Qt.DashLine))
+            painter.drawRect(self.safe_rect())
+            if not self.requested:
+                painter.end()
+                return
         painter.fillRect(0, 0, self.width(), edge, QColor('#1c2837'))
         painter.fillRect(0, 0, edge, self.height(), QColor('#1c2837'))
         font = painter.font(); font.setPixelSize(10); painter.setFont(font)

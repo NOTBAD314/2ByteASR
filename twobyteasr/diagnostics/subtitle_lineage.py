@@ -3,7 +3,8 @@ import hashlib
 
 
 def subtitle_lineage(project,cue_id):
-    from ..subtitle_rules.subtitle_translation import records_of,container_target
+    from ..subtitle_rules.subtitle_translation import read_records,container_target
+    from ..projects.document_read import read_value
     ordered=sorted(project.cues,key=lambda c:(c.start_ms,c.end_ms,c.id))
     i=next(i for i,c in enumerate(ordered) if c.id==cue_id);cue=ordered[i]
     lineage=(project.generation_metadata.get('segmentation_source_spans') or {}).get('cues',{}).get(cue.id,{})
@@ -24,7 +25,7 @@ def subtitle_lineage(project,cue_id):
                 'provider_source':decision.get('provider_source')},
             'polish':{k:polish.get(k) for k in ('input_text','validated_text','final_text','prompt_version',
                 'returned_edits','accepted_edits','rejected_edits','completed_no_change_edits','new_suspects','quality_state')}})
-    record=records_of(project).get(cue.id) or {}
+    record=read_records(project).get(cue.id) or {}
     context=[{'cue_id':c.id,'speaker_id':c.speaker_id,'start_ms':c.start_ms,'end_ms':c.end_ms,'text':c.text}
         for c in ordered[max(0,i-3):i+4]]
     return {'cue_id':cue.id,'source_segment_ids':[r['source_segment_id'] for r in sources],
@@ -35,6 +36,6 @@ def subtitle_lineage(project,cue_id):
             'context_sha':record.get('context_sha'),'target':record.get('target',container_target(project)),
             'provider':record.get('provider'),'model':record.get('model'),
             'note':'saved record; dialogue_context is reconstructed from this current revision, not the original HTTP request'},
-        'translation':record.get('text') or (project.generation_metadata.get('translations') or {}).get(cue.id,''),
+        'translation':record.get('text') or (read_value(project, 'generation_metadata', 'translations') or {}).get(cue.id,''),
         'translation_status':record.get('status'),'translation_origin':record.get('origin'),
         'manual_listening':'pending','reference_translation':'','human_verdict':''}

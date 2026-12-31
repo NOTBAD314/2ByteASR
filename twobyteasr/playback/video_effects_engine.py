@@ -1080,8 +1080,8 @@ def _edge_hole(alpha):
 
 
 def _rgb_display(frame, stream, size):
-    from .video_decode_worker import display_bgra
-    rgb = frame.reformat(format='rgb24', threads=1)
+    from .video_decode_worker import display_bgra, exact
+    rgb = frame.reformat(format='rgb24', threads=1, **exact(frame))
     return display_bgra(rgb, float(stream.sample_aspect_ratio or 1), size, copy=False)
 
 
@@ -1121,7 +1121,8 @@ def _source_picture(path, milliseconds, fps, size, preceding):
             if previous is None:
                 return None
             if preceding:
-                return previous.to_image().resize(size)
+                from .video_decode_worker import exact
+                return previous.to_image(**exact(previous)).resize(size)
             if previous.format.has_palette or any(part.is_alpha for part in previous.format.components):
                 return None
             width, height, bgra = _rgb_display(previous, stream, size)
@@ -1174,7 +1175,7 @@ def paint_source(painter, size, image, local, matrix, stage, *, motion=None):
             processed, placed, adjustment_transform.settings(stage.get('canvas_edges'))['edge_mode'])
     if stage.get('mask_records'):
         from .masked_picture import adjustment_result
-        processed = adjustment_result(image, processed, stage['mask_records'], stage['mask_source_ms'])
+        processed = adjustment_result(image, processed, stage['mask_records'], stage['mask_source_ms'], stage.get('frame_height'))
         local, matrix = QRectF(0, 0, *size), QTransform()
     return processed, local, matrix
 
@@ -1226,7 +1227,7 @@ def _placed_canvas(image, stage, placed):
         processed, placed, adjustment_transform.settings(stage.get('canvas_edges'))['edge_mode'])
     if stage.get('mask_records'):
         from .masked_picture import adjustment_result
-        processed = adjustment_result(image, processed, stage['mask_records'], stage['mask_source_ms'])
+        processed = adjustment_result(image, processed, stage['mask_records'], stage['mask_source_ms'], stage.get('frame_height'))
     return processed
 
 
@@ -1235,6 +1236,11 @@ def decorate_preview(page, layers, milliseconds):
         return layers
     from .playback_plan import playback_plan
     plan = playback_plan(page.project)
+    if (getattr(getattr(plan,'linked_preview',None),'plain',False)
+            and not page._video_transform_preview_overrides
+            and not getattr(page,'_video_effects_preview_overrides',None)
+            and all(not (layer.get('effects') or {}).keys()-{'blendMode','chromaKey'} for layer in layers)):
+        return layers
     if not hasattr(plan, '_catalog_index'):
         plan._catalog_index = (known_seams(page.project.studio_state.get('clip_transitions', ())),
             {(track.id, clip.id): clip for track in page.project.video_tracks for clip in track.clips})
@@ -1270,6 +1276,9 @@ def decorate_preview(page, layers, milliseconds):
             media = page.project.media
             if 0 < media.width < media.height and _portrait_stack(fx['catalog']['stack']):
                 fx['catalog'].update(portrait_aspect=media.width/media.height, preview_wide=True)
+            if 'mask_records' in fx['catalog']:         # the monitor draws smaller: how large the film is
+                from ..projects.caption_canvas import picture_size
+                fx['catalog']['frame_height'] = (picture_size(page.project) or (0, 0))[1]
             layer.update(transition_active=True, transition_fx=fx)
             layer['transform']['opacity'] = transform.get('opacity',1.) * fx['opacity']
     return layers

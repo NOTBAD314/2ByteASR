@@ -85,7 +85,7 @@ def show_tool_panel(page, page_id):
     if page_id == 'mask':
         return show_mask_section(page)
     index = page_index(page_id)
-    page._last_context_tab = index
+    page._last_context_tab = page._picked_tool_page = index
     stack = getattr(page, 'context_stack', None)
     if stack is not None and stack.currentWidget() is not page.context_drawer:
         stack.setCurrentWidget(page.context_drawer)
@@ -708,10 +708,11 @@ class ColorPageHost(QWidget):
         if self.panel is None:
             from .color_grading_ui import GradingPanel
             existing = getattr(self.page, '_color_panel', None)
-            panel = existing if existing is not None else GradingPanel(self.page)
-            # Embedded as a page: never a separate top-level window.
-            panel.setParent(self)
-            panel.setWindowFlags(Qt.WindowType.Widget)
+            # Made inside the page: moved into it afterwards, every control was styled a second time.
+            panel = existing if existing is not None else GradingPanel(self.page, self)
+            if panel.parent() is not self:
+                panel.setParent(self)
+                panel.setWindowFlags(Qt.WindowType.Widget)     # never a separate top-level window
             panel.setMinimumSize(0, 0)
             self.page._color_panel = panel
             self.layout_.addWidget(panel)

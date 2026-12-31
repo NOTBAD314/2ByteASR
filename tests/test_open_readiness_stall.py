@@ -81,7 +81,8 @@ def test_captions_prepared_one_by_one_count_as_progress():
     scene = SimpleNamespace(active=True, trace=lambda: state)
     page = SimpleNamespace(project=SimpleNamespace(media=SimpleNamespace(path=''), cues=[object()]),
                            video=SimpleNamespace(_paused=True, controller=None), _caption_scene=scene,
-                           _preview_path='ready.ass', audio_engine=SimpleNamespace(telemetry_snapshot=lambda: {}),
+                           _preview_path='ready.ass', audio_engine=SimpleNamespace(telemetry_snapshot=lambda: {},
+                               playback_readiness=lambda: SimpleNamespace(failed=False)),
                            _playback_buffers_ready=lambda: True,
                            _present_caption_scene=lambda: None, _studio_trace=lambda *a, **k: None)
     gate, failures = _gate(last_progress_age=20, completed={'读取工程', '建立时间轴', '准备播放器', '准备音频'})

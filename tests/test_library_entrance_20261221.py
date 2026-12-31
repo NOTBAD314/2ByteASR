@@ -146,3 +146,20 @@ def test_the_way_to_the_library_never_shows_through(opening):
     assert (final.width, final.height) == (under.width(), under.height()) and final.at['opacity'] == 1.0
     arrival.finish()
     assert stage.released
+
+
+def test_library_then_project_without_a_second_transition(opening, monkeypatch):
+    """The second request can take over before the library finishes animating."""
+    from twobyteasr.studio import loading_motion
+    view = opening.view
+    _enter(opening)
+    assert opening.running()
+    view.set_mode(library=False, path="fixture.2byteproj")
+    monkeypatch.setattr(loading_motion, 'usable', lambda _: False)
+    assert not view.play_entrance(None, None)
+    outline = dict(view.steps_view.outline, new_geometry=True)
+    view.part_source = lambda name: outline if name == 'outline' else None
+    view.light_parts({'建立时间轴'})
+    assert view._outline_seen
+    assert not opening.running() and view.motion is None
+    assert not view.play_exit()

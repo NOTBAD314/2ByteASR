@@ -105,7 +105,7 @@ def test_offscreen_selection_binds_geometry_when_playhead_arrives(monkeypatch):
     panel = SimpleNamespace(language=SimpleNamespace(currentData=lambda: 'original'),
                             sync_overlay=lambda: shown.append('layer'))
     no_op = lambda *args: None
-    overlay = SimpleNamespace(isHidden=lambda: True, setVisible=no_op, sync_to_video=no_op,
+    overlay = SimpleNamespace(isHidden=lambda: True, isVisible=lambda: False, setVisible=no_op, sync_to_video=no_op,
                               raise_=no_op, _schedule_compositor_publish=no_op)
     page = SimpleNamespace(_caption_scene=SimpleNamespace(active=True), _close_requested=False,
                            _cue_lookup=session._cue_lookup, selected_cue_id='a',

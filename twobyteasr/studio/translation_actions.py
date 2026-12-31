@@ -1,6 +1,8 @@
 """Explicit selected-cue translation actions and settings continuation."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from twobyteasr.projects.document_read import lookup_for_runtime
 
 from ..i18n import tr
@@ -23,6 +25,116 @@ def failure_hint(category):
                'total_timeout':'请求超时；已完成的合并与原文会保留。',
                'request_too_large':'连一句字幕都放不下：请在本地服务里把模型的上下文长度调大（建议 8192 以上）。',
                'cancelled':'请求已停止；已完成的合并与原文会保留。'}.get(str(category), ''))
+
+
+@dataclass(frozen=True)
+class PresentState:
+    """What the project holds now, each caption once: a failed attempt first, whatever text it still shows."""
+    counts: dict
+    failed: list
+    review: list
+    open: dict                      # the same counts without the captions on locked tracks: what a run can reach
+
+
+def present_state(project, target, attempted=(), locked=()) -> PresentState:
+    from ..subtitle_rules.subtitle_translation import DONE, FAILED, STATUSES, _source_cue_ids, read_records, statuses
+    from ..subtitle_rules.translation_failures import failure_rows, review_rows
+    # A failed retry leaves a translation that is still good in place and only notes the error. Without
+    # these ids the caption would be 「已翻译」 as soon as the window is opened again.
+    noted = {cue_id for cue_id, record in read_records(project).items() if record.get('last_error')}
+    failed = failure_rows(project, target=target, attempted=noted | set(attempted))
+    states = statuses(project, target=target)
+    for row in failed:                          # its text is still good: 保留现在的译文 settles it without a request
+        row['keepable'] = bool(row['kept']) and states.get(row['id']) == DONE
+    counts = dict.fromkeys((*STATUSES, 'review'), 0)
+    reachable = dict(counts)
+    failing = {row['id'] for row in failed}
+    review = [row for row in review_rows(project, target=target)
+              if row['id'] not in failing and states.get(row['id']) == DONE]
+    unsure = {row['id'] for row in review}
+    for cue_id in _source_cue_ids(project):
+        if cue_id in states:
+            state = FAILED if cue_id in failing else 'review' if cue_id in unsure else states[cue_id]
+            counts[state] += 1
+            reachable[state] += cue_id not in locked
+    return PresentState(counts, failed, review, reachable)
+
+
+def project_ids(project, cue_ids) -> list[str]:
+    """Project captions for ids that may be the timeline's own pieces of them."""
+    from ..timeline.studio_edit_sequence import source_cue_id_of
+    known = {cue.id for cue in project.cues}
+    return list(dict.fromkeys(cue_id if cue_id in known else source_cue_id_of(cue_id) for cue_id in cue_ids))
+
+
+def locked_captions(page, project, cue_ids=None, *, layer='translation') -> set:
+    """Those of ``cue_ids`` (None: of all captions) whose caption track, or the translation track, is locked."""
+    from ..subtitle_rules.subtitle_translation import locked_cue_ids
+    locked = locked_cue_ids(project, getattr(getattr(page, 'timeline', None), 'locked_speakers', None) or (), layer=layer)
+    return locked if cue_ids is None else locked & set(cue_ids)
+
+
+def locate_caption(page, cue_id: str) -> str:
+    """Select a caption in the list and on the timeline and move the playhead and the picture to it.
+
+    Returns what had to be changed, or what keeps it out of sight; '' when it is simply there.
+    """
+    model, said = getattr(page, 'cue_model', None), []
+    def listed():
+        return model is None or model.row_for_cue_id(cue_id) >= 0
+    video = getattr(page, 'video', None)
+    if video is not None and not getattr(video, '_paused', True):
+        video.set_paused(True)                  # else playback walks off the caption at once
+    if not listed():
+        if getattr(page, '_review_mode', False):
+            if callable(getattr(page, '_set_review_mode', None)):
+                page._set_review_mode(False)
+                said.append(tr('已退出审核模式'))
+        search = getattr(page, 'cue_search', None)
+        if str(getattr(model, 'query', '') or '').strip():
+            if search is not None:
+                search.clear()
+            if str(model.query or '').strip():
+                model.set_query('')
+            said.append(tr('已清空列表搜索'))
+        if model.filter_status != 'all' and not listed() and callable(getattr(page, '_activate_filter', None)):
+            page._activate_filter('all')
+            said.append(tr('列表已改为显示全部'))
+    index = (getattr(page, '_cue_jump_index', None) or {}).get(cue_id)
+    order = getattr(page, '_cue_jump_order', None) or ()
+    cue = order[index] if index is not None and index < len(order) else None
+    if cue is not None and callable(getattr(page, '_go_to_listed_cue', None)):
+        page._go_to_listed_cue(cue)
+        _reveal_on_timeline(page, cue)
+    else:
+        if callable(getattr(page, 'select_cue', None)):
+            page.select_cue(cue_id)
+        said.append(tr('这条字幕不在当前时间轴上，可能已经被剪掉'))
+    table = getattr(page, 'cue_table', None)
+    row = model.row_for_cue_id(cue.id if cue is not None else cue_id) if model is not None else -1
+    if table is not None and row >= 0:
+        # The selection marks the row before the controller's scroll step runs, which then skips it.
+        from PySide6.QtWidgets import QAbstractItemView
+        table.scrollTo(model.index(row, 3), QAbstractItemView.ScrollHint.EnsureVisible)
+    if cue is not None:
+        hidden = set(getattr(getattr(page, 'timeline', None), 'hidden_speakers', None) or ())
+        if cue.speaker_id in hidden:
+            from .studio_cue_table import _speaker_name
+            said.append(tr('它在隐藏的轨道「{name}」上，画面里看不到', name=_speaker_name(page.project, cue.speaker_id)))
+    return str(tr('；')).join(str(part) for part in said)
+
+
+def _reveal_on_timeline(page, cue) -> None:
+    """The seek only follows the playhead sideways; with many tracks the caption's own row can be out of view."""
+    timeline = getattr(page, 'timeline', None)
+    if timeline is None or not hasattr(timeline, '_track_layout'):
+        return
+    timeline.reveal_playhead(int(cue.start_ms))
+    tracks, _, _ = timeline._track_layout()
+    lane, view = tracks.get(cue.speaker_id), timeline._track_viewport()
+    if lane is not None and not (view.top() <= lane.top() and lane.bottom() <= view.bottom()):
+        bar = timeline.vertical_scrollbar
+        bar.setValue(bar.value() + round(lane.center().y() - view.center().y()))
 
 
 def capture_intent(page, ids, target):
@@ -57,11 +169,18 @@ def _refresh_cue_row(page, cue_id: str) -> None:
         model.refresh_cue(str(cue_id), (3, 4))
 
 
+def _pending_retranslations(page) -> set[str]:
+    # The page survives opening a different project or reopening the same file.
+    # Each live relay already holds its project. Keep no extra project reference here.
+    scope = (id(page.project), getattr(getattr(page, 'session', None), 'generation', None))
+    if getattr(page, '_retranslation_scope', None) != scope:
+        page._retranslation_scope = scope
+        page._retranslating_cue_ids = set()
+    return page._retranslating_cue_ids
+
+
 def _set_cue_retranslating(page, cue_id: str, active: bool) -> None:
-    inflight = getattr(page, '_retranslating_cue_ids', None)
-    if not isinstance(inflight, set):
-        inflight = set()
-        page._retranslating_cue_ids = inflight
+    inflight = _pending_retranslations(page)
     if active:
         inflight.add(str(cue_id))
     else:
@@ -84,11 +203,55 @@ def _canonical_cue_id(project, cue_id: str) -> str:
     return mapped if any(cue.id == mapped for cue in project.cues) else ''
 
 
-def _apply_single_retranslation(page, project, session_generation, cue_id: str, result) -> bool:
+def _locked(page, project, cue_id: str) -> bool:
+    """Whether this translation stays as it is because the caption or its track is locked; the page says so."""
+    from .studio_text_tools import locked_reason, split_locked
+    timeline = getattr(page, 'timeline', None)
+    _free, locked = split_locked(project, [cue_id], timeline, translation=True)
+    if locked:
+        _set_status(page, locked_reason(project, locked, timeline, translation=True))
+    return bool(locked)
+
+
+def source_revision(project):
+    """The writer's revision a request starts from; the window's own count without a writer."""
+    from ..projects.unified_document import attached
+    session = attached(project)
+    return (session.client.revision if session is not None else
+            getattr(getattr(project, '_studio_state_runtime', None), 'revision', None))
+
+
+def refused_write(outcome) -> str:
+    return str(outcome.get('error') or '') or str(tr('工程没有接受这次修改'))
+
+
+def kept_note(job) -> str:
+    """What the person can count on when an answer that was paid for did not reach the project."""
+    count = len(set(job.good) - job.settled) if job is not None and not job.error else 0
+    return str(tr('翻好的 {count} 条留在这台电脑上，设置没变时再翻译直接使用，不会重新付费。', count=count)) if count else ''
+
+
+def _apply_single_retranslation(page, project, session_generation, cue_id: str, result, job=None) -> bool:
+    try:
+        return _write_single_retranslation(page, project, session_generation, cue_id, result, job)
+    finally:
+        if job is not None:
+            job.finish()
+
+
+def _write_single_retranslation(page, project, session_generation, cue_id: str, result, job) -> bool:
+    def current():
+        return (not getattr(page, '_close_requested', False)
+                and getattr(page, 'project', None) is project
+                and getattr(getattr(page, 'session', None), 'generation', None) == session_generation)
+
+    if not current():
+        return False
     _set_cue_retranslating(page, cue_id, False)
-    if (getattr(page, '_close_requested', False)
-            or getattr(page, 'project', None) is not project
-            or getattr(getattr(page, 'session', None), 'generation', None) != session_generation):
+    if not current():  # Refreshing the row can synchronously notify other Qt slots.
+        return False
+    if job is not None and not job.owns(project):
+        _set_status(page, tr('工程保存位置已更改，未写入旧请求的译文。请在原工程核对，暂勿重发。'))
         return False
     if isinstance(result, Exception):
         from ..providers.provider_diagnostics import redact_diagnostics
@@ -97,9 +260,12 @@ def _apply_single_retranslation(page, project, session_generation, cue_id: str, 
         _set_status(page, hint or tr('重翻此句失败：{error}', error=detail))
         _refresh_cue_row(page, cue_id)
         return False
+    if _locked(page, project, cue_id):                       # locked while the request was running
+        _refresh_cue_row(page, cue_id)
+        return False
     from ..subtitle_rules.subtitle_translation import apply_translation_result
     from .studio_bilingual import ApplyTranslationSnapshotCommand
-    before, after = apply_translation_result(project, result, commit=False)
+    before, after = apply_translation_result(project, result, commit=False, locked=locked_captions(page, project))
     if cue_id in result.translations and before != after:
         command = ApplyTranslationSnapshotCommand(
             project,
@@ -112,15 +278,42 @@ def _apply_single_retranslation(page, project, session_generation, cue_id: str, 
         stack = getattr(page, 'undo_stack', None)
         if stack is None and hasattr(page, 'session'):
             stack = getattr(page.session, 'undo_stack', None)
-        if stack is not None:
-            stack.push(command)
-        else:
-            command.redo()
+        # Only an owned, successfully journalled answer is evidence of recovery.
+        reply_recorded = bool(job is not None and job.owner and not job.error and cue_id in job.good)
+        outcome = command.outcome
+        try:
+            if stack is not None:
+                stack.push(command)
+            else:
+                command.redo()
+        except (RuntimeError, ValueError) as error:     # a refused write must not end as an unhandled error
+            outcome.update(applied=False, error=error)
         _refresh_cue_row(page, cue_id)
-        _set_status(page, tr('已重翻此句，可 Ctrl+Z 撤销'))
+        if not outcome['applied']:
+            _set_status(page, ' · '.join(filter(None, (str(tr('翻译结果未写入：{error}', error=refused_write(outcome))),
+                                                     kept_note(job)))))
+            return False
+        if job is not None:
+            job.written((cue_id,), source_revision(project))
+        # Application and durable recovery are independent. A journal error
+        # can also mean the primary failed but a rescue copy survived.
+        if current():
+            if job is None or not job.error:
+                _set_status(page, tr('已重翻此句，可 Ctrl+Z 撤销'))
+            elif reply_recorded:
+                _set_status(page, tr('先保存，暂勿重发。译文已显示，回复已有记录，但应用状态写入失败。'
+                                     '请保存工程，保存失败请另存，确认前不要关闭。'))
+            else:
+                _set_status(page, tr('先保存，暂勿重发。译文已显示，但恢复记录写入异常，重开后可能无法取回。'
+                                     '请立即保存工程，保存失败请另存，确认前不要关闭。'))
         return True
+    if job is not None:
+        job.left(result.discarded)
     if cue_id in result.discarded:
-        _set_status(page, tr('原文已变化，未覆盖此次译文'))
+        why = result.discarded[cue_id]
+        _set_status(page, tr('这条字幕所在的轨道已锁定，没有改动；先解锁再试。') if why == 'locked'
+                    else tr('这条译文刚刚改过，没有覆盖') if why.startswith('translation_')
+                    else tr('原文已变化，未覆盖此次译文'))
         _refresh_cue_row(page, cue_id)
         return False
     if result.failed:
@@ -148,8 +341,12 @@ def _retranslate_single_cue(page, cue_id: str, *, provider=None, sync: bool = Fa
     if cue is None or not str(cue.text or '').strip():
         _set_status(page, tr('当前字幕原文为空，无需重翻'))
         return False
-    inflight = getattr(page, '_retranslating_cue_ids', None)
-    if isinstance(inflight, set) and canonical in inflight:
+    if _locked(page, project, canonical):
+        return False
+    if locked_captions(page, project, (canonical,)):
+        _set_status(page, tr('这条字幕所在的轨道已锁定，没有改动；先解锁再试。'))
+        return False
+    if canonical in _pending_retranslations(page):
         return False
 
     from ..subtitle_rules.subtitle_translation import (
@@ -168,16 +365,23 @@ def _retranslate_single_cue(page, cue_id: str, *, provider=None, sync: bool = Fa
         except Exception:  # noqa: BLE001 - gentle status hint, no modal crash
             _set_status(page, tr('未配置文字 AI 服务，无法重翻此句；请先在 AI 设置中配置。'))
             return False
-        if local_translation.chosen() is None and text_ai_key_missing(settings, 'polish'):
-            _set_status(page, failure_hint('auth_config'))
-            return False
         try:
+            if local_translation.chosen() is None:
+                from ..providers.asr_provider_snapshot import resolve_provider_snapshot, snapshot_in_settings
+                # Check and use the same role. Editing group can change the shared profile.
+                if settings.get('models') and snapshot_in_settings(settings) is None:
+                    role = resolve_provider_snapshot(settings, stage='polish')
+                    if role.configuration_source != 'legacy-provider-profile':
+                        settings = role.execution_settings()
+                if text_ai_key_missing(settings, 'polish'):
+                    _set_status(page, failure_hint('auth_config'))
+                    return False
             active_provider = local_translation.translation_provider(settings)
         except Exception as exc:  # noqa: BLE001 - gentle status hint
             _set_status(page, failure_hint(getattr(exc, 'category', '')) or tr('当前文字翻译服务不可用，请检查 AI 设置。'))
             return False
 
-    source = translation_source(project)
+    source = translation_source(project, locked_ids=locked_captions(page, project))
     if source.cue(canonical) is None:
         _set_status(page, tr('该句不属于源语言字幕轨，无法重翻'))
         return False
@@ -193,6 +397,8 @@ def _retranslate_single_cue(page, cue_id: str, *, provider=None, sync: bool = Fa
     style_prompt = project_style_prompt(project, target)   # the same tone as the whole-project run
     session_generation = getattr(getattr(page, 'session', None), 'generation', None)
 
+    from ..subtitle_rules.translation_jobs import TranslationJob
+    job = TranslationJob(source.project_id, revision=source_revision(project), project=project)
     _set_cue_retranslating(page, canonical, True)
     _set_status(page, tr('正在重翻此句…'))
 
@@ -211,47 +417,33 @@ def _retranslate_single_cue(page, cue_id: str, *, provider=None, sync: bool = Fa
                 max_items=1,
                 entrypoint='studio_single_retranslate',
                 style_prompt=style_prompt,
+                job=job,
             )
         except Exception as exc:  # noqa: BLE001 - delivered back to UI status bar
             return exc
+        finally:
+            job.finish()
 
     if sync:
         result = run_translation()
-        return _apply_single_retranslation(page, project, session_generation, canonical, result)
+        return _apply_single_retranslation(page, project, session_generation, canonical, result, job)
 
-    import threading
-    from PySide6.QtCore import QObject, Signal
-    from shiboken6 import isValid
-
-    class _Relay(QObject):
-        finished = Signal(object)
-
-    parent = page if isinstance(page, QObject) else None
-    relay = _Relay(parent)
+    from PySide6.QtCore import QObject
+    from .background_job import BackgroundJob
     relays = getattr(page, '_single_retranslate_relays', None)
     if not isinstance(relays, list):
         relays = []
         page._single_retranslate_relays = relays
-    relays.append(relay)
 
-    def finish(result) -> None:
+    def finish(kind, result):
         if relay in relays:
             relays.remove(relay)
-        try:
-            _apply_single_retranslation(page, project, session_generation, canonical, result)
-        finally:
-            if isValid(relay):
-                relay.deleteLater()
+        if kind == 'done':
+            _apply_single_retranslation(page, project, session_generation, canonical, result, job)
 
-    relay.finished.connect(finish)
-
-    def work() -> None:
-        result = run_translation()
-        if isValid(relay):
-            relay.finished.emit(result)
-
-    thread = threading.Thread(target=work, name=f'retranslate-{canonical}', daemon=True)
-    thread.start()
+    relay = BackgroundJob(page if isinstance(page, QObject) else None, lambda _cancelled, _report: run_translation(),
+                          finish, name=f'retranslate-{canonical}', at_once=True)
+    relays.append(relay)
     return True
 
 
@@ -269,10 +461,14 @@ def translate_selected(page, *, merge=False, cue_id=None, provider=None, sync: b
         from ..app.settings_lifecycle import activate
         if activate(getattr(page, '_translation_dialog', None)):
             return
-        from ..timeline.studio_commands import merge_cues_command
+        from ..timeline.studio_commands import made_by, merge_cues_command
         ids = page.selected_cue_ids()
+        if locked_captions(page, page.project, [_canonical_cue_id(page.project, cue_id) for cue_id in ids]):
+            _set_status(page, tr('轨道已锁定，请先解锁'))
+            return
         if len(ids) >= 2:
-            page.undo_stack.push(merge_cues_command(page.project, ids, page.cue_controller.model_changed))
+            if not page.cue_controller.merge_captions(ids):
+                return
         else:
             before = tuple((cue.id, cue.text) for cue in page.project.cues)
             page.cue_controller.merge_next()
@@ -295,11 +491,15 @@ def add_actions(page, menu):
     reason.setEnabled(False)
     menu.setToolTipsVisible(True)
     def refresh():
+        from shiboken6 import isValid
+        if not isValid(action):                 # the menu was filled again; its new entries have their own refresh
+            menu.aboutToShow.disconnect(refresh)
+            return
         enabled = bool(page.project and page.selected_cue_ids())
         message = '' if enabled else tr('请先选取字幕' if page.project else '请先打开工程')
         if enabled:
-            from ..subtitle_rules.subtitle_translation import records_of
-            records = records_of(page.project)
+            from ..subtitle_rules.subtitle_translation import read_records
+            records = read_records(page.project)
             missing = sum(len((records.get(key) or {}).get('merge_missing') or ()) for key in page.selected_cue_ids())
             if missing:
                 message = tr('合并字幕有 {count} 段缺译；已有译文已保留，可在此补译。', count=missing)

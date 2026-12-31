@@ -31,7 +31,7 @@ $bad = @($files | Where-Object {
     $relative = $_.FullName.Substring($payload.Length + 1)
     $privateFolder = $relative -match '(^|[\\/])(\.git|__pycache__|\.pytest_cache|\.mimosa|tmp|logs|reports)([\\/]|$)'
     $projectFolder = $relative -match '(^|[\\/])Projects([\\/]|$)'
-    $projectCode = $relative -match '^twobyteasr[\\/]projects[\\/].+\.py$'
+    $projectCode = $relative -match '^twobyteasr[\\/]projects[\\/](.+\.py|project_fields\.json)$'
     $privateFolder -or ($projectFolder -and -not $projectCode) -or
     $_.Extension -in @('.log', '.2byteproj', '.2byteasr', '.pyc', '.pyo') -or
     $_.Name -in @('secrets.json', 'secrets.dat', '.env')

@@ -33,7 +33,7 @@ from ..i18n import tr
 from . import bunny_lore, bunny_persona
 from .bunny_side import SideView as ThreadView
 from .bunny_nest import Nest
-from .bunny_side_chat import SideChat
+from .bunny_side_chat import SideChat, _built_studio
 from .bunny_side_parts import ChatButton, Detail, SideLabel
 from .tour_mascot import MarkedLabel, MascotVoice, Typewriter, marker_colors
 
@@ -733,10 +733,6 @@ def chat_sheet(t, family: str) -> str:
         f"QPushButton#bunnyAttach:hover {{ border: 1px solid {t.danger}; }}"
         f"QLabel#bunnySteps {{ {body} background: {_rgba(t.accent, 0.08)}; color: {t.text}; border: 0; border-radius: 10px;"
         f" padding: 5px 10px; font-size: 13px; }}"
-        f"QMenu#bunnyReasoningMenu {{ {body} background: {t.surface_elevated}; color: {t.text}; border: 2px solid {t.accent};"
-        f" border-radius: 14px; padding: 6px; font-size: 14px; }}"
-        f"QMenu#bunnyReasoningMenu::item {{ padding: 6px 14px 6px 28px; border-radius: 10px; }}"
-        f"QMenu#bunnyReasoningMenu::item:selected {{ background: {_rgba(t.accent, 0.16)}; color: {t.text}; }}"
         f"QLineEdit#bunnyChatInput, QPlainTextEdit#bunnyChatInput {{ {body} background: {t.input_surface}; color: {t.text};"
         f" border: 1px solid {t.border}; border-radius: {min(radius, 14)}px; padding: 2px 8px; font-size: 14px; }}"
         f"QLineEdit#bunnyChatInput:focus, QPlainTextEdit#bunnyChatInput:focus {{ border: 1px solid {t.accent}; }}"
@@ -1541,10 +1537,8 @@ class BunnyChat(SideChat, QWidget):
 
     def _reasoning_menu(self):
         from PySide6.QtGui import QAction, QActionGroup
-        from PySide6.QtWidgets import QMenu
-        menu = QMenu(self)
-        menu.setObjectName('bunnyReasoningMenu')
-        menu.setStyleSheet(chat_sheet(self.theme, self.family))
+        from ..design.studio_theme import create_studio_menu
+        menu = create_studio_menu(self)           # the look of every menu (2026-12-23): it had one of its own
         group = QActionGroup(menu)
         for level in REASONING_LEVELS:
             action = QAction(str(tr(REASONING_LABELS[level])), menu, checkable=True)
@@ -1684,13 +1678,23 @@ class BunnyChat(SideChat, QWidget):
         self.refresh_suggestions()
         self.relayout()
 
-    def _dialog_line(self, rich_text: str):
+    def _dialog_line(self, rich_text: str, *, reserve=False):
         from .tour_mascot import balanced_width
         from . import ui_zoom
         label = self.box.label
         label.ensurePolished()
         width = self.box.text_width(ui_zoom.px(self.DIALOG_WIDTH))
-        label.setFixedWidth(balanced_width(rich_text, label.font(), width) if rich_text else width)
+        # Reserve just the first line's measurement for the following display.
+        # A font, zoom or content change must still reflow the label.
+        key = rich_text, label.font(), width
+        prior = self.__dict__.pop('_reserved_dialog_width', None)
+        if prior is not None and prior[0] == key:
+            measured = prior[1]
+        else:
+            measured = balanced_width(*key) if rich_text else width
+        if reserve:
+            self._reserved_dialog_width = key, measured
+        label.setFixedWidth(measured)
         label.setText(rich_text)
 
     @staticmethod
@@ -2054,6 +2058,24 @@ class BunnyChat(SideChat, QWidget):
             motion.arrive(owner, self.mascot)
             self.puck.resume()
 
+    def _mascot_input(self):
+        # A resting mascot gets alternate beats. Mouse tracking changes gaze and
+        # touch state even before a sticker, a hop or a drag starts.
+        now = time.perf_counter()
+        if now < self.__dict__.get('_mascot_input_next', 0) or self._owner_suspended:
+            return
+        window = self.window_
+        pages = getattr(window, 'pages', None)
+        home = getattr(window, 'settings_scroll', None)
+        if home is None or pages is None or pages.currentWidget() is not home:
+            return
+        self._mascot_input_next = now + .08
+        # A rub can return to the same point between two idle cursor samples.
+        # Use Home's existing activity gate, without delaying explicit navigation.
+        window._interaction_busy_until = max(window.__dict__.get('_interaction_busy_until', 0), now + .25)
+        if not self.mascot.reduced_motion and not self.mascot.held_still:
+            self.mascot.keep_lively(.25)
+
     def eventFilter(self, watched, event):  # noqa: N802 - Qt override
         kind = event.type()
         if watched is getattr(self, 'input', None):       # the input exists before the bunny does
@@ -2079,6 +2101,7 @@ class BunnyChat(SideChat, QWidget):
         elif watched is getattr(self, 'mascot', None) and self.puck is not None and kind in (
                 QEvent.Type.MouseButtonPress, QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease,
                 QEvent.Type.MouseButtonDblClick):
+            self._mascot_input()
             if self.puck.mouse(event):
                 return True
             if kind == QEvent.Type.MouseMove and self.touch is not None:
@@ -2511,7 +2534,10 @@ class BunnyChat(SideChat, QWidget):
             self._line_total += 1
         if self.collapsed and self.puck is not None:
             self.puck.note_bubble(self._pending + list(self._detail_after), self._answering)
-        self._next_line()
+        try:
+            self._next_line()
+        finally:
+            self.__dict__.pop('_reserved_dialog_width', None)
 
     # ------------------------------------------------------------ pointing at any control (2026-11-22)
     def spotlight_for(self, widget):
@@ -2703,9 +2729,13 @@ class BunnyChat(SideChat, QWidget):
         """The dialog box height a reply needs at its fullest (2026-11-19). Each of its sentences is
         laid in the box the way it will be shown and measured; the label shows the first sentence
         after (``_next_line`` types it there next)."""
+        self.__dict__.pop('_reserved_dialog_width', None)
         if not lines:
             return 0
         from .tour_mascot import marked_html
+        if len(lines) == 1:
+            self._dialog_line(marked_html(lines[0], self._colors, keep_words=True), reserve=True)
+            return self._box_height()
         tallest = 0
         said: list = []
         for line in lines:
@@ -2714,7 +2744,7 @@ class BunnyChat(SideChat, QWidget):
             else:
                 said, _before = self._together(said, line)
             tallest = max(tallest, self._box_height())
-        self._dialog_line(marked_html(lines[0], self._colors, keep_words=True))
+        self._dialog_line(marked_html(lines[0], self._colors, keep_words=True), reserve=True)
         return tallest
 
     def _new_card(self, rows) -> 'DetailCard':
@@ -3334,10 +3364,19 @@ class BunnyChat(SideChat, QWidget):
             self._native_session.puppets = self._native_puppets
             self._native_session.traces = self.__dict__.setdefault('_native_traces', {})
             self._last_tool_state = state
+        self.note_moment()
         return bunny_persona.build_messages(
             question, features=self.features, core=bunny_lore.CORE,
-            entries=self._knowledge_for(question), state=state,
+            entries=self._knowledge_for(question), state={**state, **self._here},
             history=history, hidden_tools=() if sees else ('look_screen',), inner=self.inner_state(question))
+
+    def note_moment(self):
+        """Where the user is as they say something, for 「这里」 and 「这个」; it stays when the film plays on."""
+        from .bunny_tools import moment
+        try:
+            self._here = moment(self.window_)
+        except Exception:  # noqa: BLE001 - seeing less is never a failure
+            self._here = {}
 
     def inner_state(self, question: str = '') -> dict:
         """How 兔白 is for this question (2026-11-28): style, uneasy, meme, plan, bond."""
@@ -3423,6 +3462,8 @@ class BunnyChat(SideChat, QWidget):
         self._looked = False             # one lookup per question at most
         self._tool_rounds = 0            # rounds of tools she ran for this question
         self._later = []                 # windows her tools open once she has answered
+        if getattr(self.window_, '_bunny_late', None):      # refused after the last question was cancelled: not of this one
+            self.window_._bunny_late = [run for run in self.window_._bunny_late if not run.over]
         self._thin_nudged = False  # legacy text-only providers
         self._format_retried = False     # one more chance for a reply that was not the JSON object
         self._escalated = False          # think_harder used for this question
@@ -3672,12 +3713,12 @@ class BunnyChat(SideChat, QWidget):
             self._native_session.remember(turn['content'])
         self._history.append(turn)
         self._note_mood(reply)
-        from .bunny_tools import TOOLS, edit_context
+        from .bunny_tools import TOOLS, edit_context, moved
         current_context = edit_context(self.window_) if reply.tools else self._request_context
         # A playback-driven selection change does not retarget a numbered request.
         explicit = all(n in ('edit_cue','replace_text','shift_timing','apply_style','select_cue')
                        and type(a.get('number')) is int for n,a in reply.tools)
-        changed = self._request_context!=current_context
+        changed = moved(self._request_context, current_context, reply.tools)
         if changed and explicit:
             changed = (self._request_context[:2]!=current_context[:2] or self._request_context[3:]!=current_context[3:])
         if changed and any(TOOLS[name].acts or TOOLS[name].edit or name=='local_mcp' for name, _ in reply.tools):
@@ -3786,8 +3827,8 @@ class BunnyChat(SideChat, QWidget):
 
     # ------------------------------------------------------------ step 3: 「帮我做」 and 「撤销兔白刚才做的」
     def _apply_agent_buttons(self):
-        from .bunny_tools import pending_summary, pending_details
         if self._show_pending and self._pending_edits:
+            from .bunny_tools import pending_summary, pending_details
             review = getattr(self, '_hands_pending', None)
             label = str(tr('帮我做：{what}')).format(what=review[3] if review else pending_summary(self._pending_edits, self.window_))
             shown = str(tr('帮我做')) if review and len(self._pending_edits)>1 else label
@@ -3817,13 +3858,13 @@ class BunnyChat(SideChat, QWidget):
     def _run_pending(self):
         """The user pressed 「帮我做」 on edits she proposed: they run now, one undo batch."""
         from . import bunny_permissions
-        from .bunny_tools import edit_context, run_turn
+        from .bunny_tools import edit_context, moved, run_turn
         pending, self._pending_edits = list(self._pending_edits), []
         self._show_pending = False
         self.do_button.hide()
         review = getattr(self, '_hands_pending', None)
         self._hands_pending = None
-        if self._pending_context != edit_context(self.window_) or (review and (
+        if moved(self._pending_context, edit_context(self.window_), pending) or (review and (
                 review[2] != bunny_permissions.load() or review[4] != self._generation or
                 tuple(pending) != review[0].tools)):
             self.say(bunny_persona.BunnyReply(lines=['工程、选中字幕、设置或术语库已经变了，请重新告诉兔白要改什么。'], mood='sorry'))
@@ -3878,7 +3919,7 @@ class BunnyChat(SideChat, QWidget):
         question = bunny_subtasks.question_text(sub, getattr(self, '_question', ''))
         self._turn_messages = bunny_persona.build_messages(
             question, features=self.features, core=CORE, entries=self._knowledge_for(sub.goal),
-            state=app_state(self.window_, self.ready), history=[], hidden_tools=() if sees else ('look_screen',),
+            state={**app_state(self.window_, self.ready), **self._here}, history=[], hidden_tools=() if sees else ('look_screen',),
             inner=self.inner_state(''))
         self._question_at = len(self._turn_messages) - 1
         self._tool_rounds = 0
@@ -4083,8 +4124,38 @@ class BunnyChat(SideChat, QWidget):
         self._log([line for line in receipts if '还没做' not in line], result.undo)
         receipts = [*prior_receipts, *receipts]
         images = [*prior_images, *images]
+        from .bunny_mcp import late_waiting
+        generation = self._generation
+
+        def go_on():
+            # A press the locks refuse takes back every step since it: nothing else of hers may be written meanwhile, and
+            # whether the rest runs is decided by how the press ended (2026-12-23).
+            if generation != self._generation:
+                return
+            if late_waiting(self.window_):
+                QTimer.singleShot(30, self, go_on)
+                return
+            self._after_gui_tools(reply, turn, now, background, rest, self._late_told(receipts), images, confirmed,
+                                  studio, prior, prior_save, press)
+        go_on()
+
+    def _late_told(self, receipts):
+        """What a lock took back is not done, whatever was said before."""
+        from .bunny_mcp import late_refused
+        told = late_refused(self.window_, receipts)
+        self.action_log.extend(line for line in told if line not in receipts)
+        for before, now in zip(receipts, told):         # 「兔白做过什么」 had it as done
+            entry = next((entry for entry in reversed(self.log_entries) if before in entry['receipts']), None)
+            if now != before and entry is not None:
+                entry['receipts'][entry['receipts'].index(before)] = now
+        return told
+
+    def _after_gui_tools(self, reply, turn, now, background, rest, receipts, images, confirmed, studio, prior, prior_save,
+                         press):
+        from . import bunny_progress
         if any('：没做成。' in line for line in receipts):
-            receipts.extend(f'- {n}：前一步失败，未执行' for n,_ in rest)
+            skipped = [item[0] if isinstance(item, tuple) else item for item in background] + [name for name, _ in rest]
+            receipts.extend(f'- {name}：前一步失败，未执行' for name in skipped)
             background, rest = [], []
         if rest:
             from .bunny_hands import continue_mixed
@@ -4167,6 +4238,7 @@ class BunnyChat(SideChat, QWidget):
         self._continue_tool_turn(turn, receipts, background, images)
 
     def _continue_tool_turn(self, turn, receipts, background, images):
+        receipts = self._late_told(receipts)
         if getattr(self, '_sub_queue', None) and getattr(self, '_sub', None) is None:
             # 2026-11-22: her subtasks run now, each in a clean context; this round goes on with their results.
             self._sub_parent = {'turn': turn, 'receipts': list(receipts), 'background': background, 'images': images,
@@ -4447,8 +4519,7 @@ class BunnyChat(SideChat, QWidget):
 
     def watch_tick(self):
         """Once a second: tell how her AI 断句 went, and follow the user to another project's chat."""
-        from .bunny_tools import _built
-        page = _built(self.window_, 'studio')
+        page = _built_studio(self.window_)
         if page is not None and getattr(page, '_bunny_refine_watch', None) and not self.busy:
             from .bunny_subtitle_tools import refine_report
             lines = refine_report(page)
@@ -4479,8 +4550,7 @@ class BunnyChat(SideChat, QWidget):
             self._restore_chat(key)
 
     def _project_key(self) -> str:
-        from .bunny_tools import _built
-        page = _built(self.window_, 'studio')
+        page = _built_studio(self.window_)
         project = getattr(page, 'project', None)
         if project is None:
             return 'home'

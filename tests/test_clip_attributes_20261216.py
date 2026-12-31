@@ -129,3 +129,21 @@ def test_every_effect_the_program_knows_is_copied_or_left_on_purpose():
     own = {'parentRef', 'trackMatte', 'matteSource', 'puppet', 'contentLayer', 'nestedSequence', 'camera3d', 'fxLayer', 'colorAdjustmentV1',
            'adjustmentTransform', 'affectBelow', 'adjustBelow', 'cropEditing', 'cropDraft', MOTION, 'video_keyframe_modifiers'}
     assert set(EFFECTS) - {name for group in GROUPS for name in group[3]} == own
+
+
+def test_the_command_list_copies_the_chosen_sound(project):
+    """QA 2026-12-26: it asked for a name the timeline does not have and always said to choose a clip first."""
+    from types import SimpleNamespace
+    from twobyteasr.studio.clipboard_history import copy_clip
+    from twobyteasr.studio.studio_source_monitor import selection_from_mime
+    sound = next(clip for track in project.audio_tracks for clip in track.clips if clip.linked_video_clip_id == 'two')
+    said = []
+    page = SimpleNamespace(project=project, _selected_video_clip=lambda: (None, None), _show_studio_hint=said.append,
+                           timeline=SimpleNamespace(selected_audio_clip_ids=set()))
+    assert not copy_clip(page) and said
+    page.timeline.selected_audio_clip_ids = {sound.id}
+    assert copy_clip(page)
+    held = selection_from_mime(project, QApplication.clipboard().mimeData())
+    assert (held.asset_id, held.source_in_ms, held.source_out_ms, held.mode) == (
+        sound.asset_id, sound.source_in_ms, sound.source_out_ms, 'audio')
+    QApplication.clipboard().clear()

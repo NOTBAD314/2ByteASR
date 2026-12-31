@@ -2,10 +2,13 @@
 视频, and two panel details (the grading values ignore the wheel; the effects list has no
 "nothing here yet" line and scrolls with the page)."""
 import os
+from pathlib import Path
+
+import pytest
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from .test_w2e_object_mask_and_tracking import await_gui, drag, movie, studio_masks  # noqa: F401
+from .test_w2e_object_mask_and_tracking import await_gui, drag, movie, on_canvas, studio_masks  # noqa: F401
 
 
 def test_the_timeline_tool_turns_mask_drawing_on_and_alt_switches_the_shape(studio_masks):
@@ -79,6 +82,63 @@ def test_the_bubble_of_a_chosen_mask_has_room_for_every_button(studio_masks):
         button = dock.buttons[key]
         assert button.height() >= button.sizeHint().height() - 6 and button.width() >= button.sizeHint().width() - 6, key
     assert all(bubble.contains(dock.rect_of(key)) for key in ('track', 'use_mosaic', 'use_cutout', 'reselect'))
+    dock.reflect(control.current(), control.tool, False)
+    assert dock.place(size.__class__(527, 322), control.object_rect())
+    assert not dock.islands['bubble'].isHidden() and not dock.buttons['static'].isHidden()
+    assert not dock.islands['bubble'].geometry().intersects(dock.islands['hint'].geometry())
+
+
+@pytest.fixture
+def interface_font():
+    """The interface font itself: offscreen has no fonts, and there every letter is as wide as a Chinese character."""
+    from PySide6.QtGui import QFontDatabase
+    from PySide6.QtWidgets import QApplication
+    from twobyteasr.design.typography import application_font
+    app = QApplication.instance() or QApplication([])                    # noqa: F841 (fonts need one)
+    number = QFontDatabase.addApplicationFont(str(Path(__file__).resolve().parents[1]/'assets/fonts/SourceHanSansSC-Medium.otf'))
+    assert number >= 0
+    yield application_font()
+    QFontDatabase.removeApplicationFont(number)
+
+
+def test_no_word_on_the_bubble_is_cut_at_any_size_or_language(interface_font):
+    """2026-12-23: once an object was tracked, 导出 PNG, 范围与边缘 and 抠出到新轨道 shared one line too short
+    for them. The dock is drawn from 0.85 to 1.25 times the draft with the size of the picture."""
+    from unittest.mock import MagicMock
+    from PySide6.QtGui import QFontMetricsF
+    from PySide6.QtWidgets import QApplication, QWidget
+    from twobyteasr.i18n import translate
+    from twobyteasr.studio.object_mask_panel import CanvasDock
+    app = QApplication.instance()
+    canvas = QWidget()
+    canvas.setFont(interface_font)
+    dock = CanvasDock(canvas, MagicMock())
+    assert QFontMetricsF(dock.buttons['png']._font()).horizontalAdvance('l') < 6            # letters, not empty boxes
+    cut = []
+    for scale in (.85, 1., 1.25):
+        for language in ('zh-CN', 'en', 'ja'):
+            dock.scale = scale
+            dock._build()
+            for button in dock.buttons.values():
+                button.setText(translate(button.text(), language) if button.text() else '')
+            for tracked in (False, True):
+                dock._kinds = dict(adjustment=False, cutout=False, tracked=tracked)
+                for key in ('bake', 'track_backward', 'track_forward'):          # another state of the panel
+                    dock.buttons[key].setVisible(False)
+                dock._show_folded(False)
+                dock.islands['bubble'].setVisible(True)
+                dock._put('bubble', 0, 0, dock._size('bubble'))
+                assert dock.buttons['use_cutout'].isHidden() is not tracked
+                for key in ('static', 'fixed', 'track', 'png', 'range', 'use_cutout'):
+                    button = dock.buttons[key]
+                    icon = button.p(button.icon_size) + button.p(button.gap) if button.icon_name else 0
+                    # What the button paints; below that the words end in "…".
+                    needs = 1 + 2*button.p(button.pad) + icon + QFontMetricsF(button._font()).horizontalAdvance(button.text())
+                    if not button.isHidden() and button.width() < needs:
+                        cut.append((scale, language, tracked, key, button.text(), button.width(), round(needs, 1)))
+    canvas.deleteLater()
+    app.processEvents()
+    assert not cut, cut
 
 
 def test_the_mask_page_is_withdrawn_into_the_video_page(studio_masks):
@@ -91,6 +151,85 @@ def test_the_mask_page_is_withdrawn_into_the_video_page(studio_masks):
     assert page.video_clip_controls.isAncestorOf(page.video_chroma_card)
     show_tool_panel(page, 'mask')
     assert page.context_drawer.currentIndex() == page.video_transform_tab_index and card.is_expanded()
+
+
+def test_modifiers_hide_only_bubble_and_restore_after_release(studio_masks, monkeypatch):
+    from PySide6.QtCore import QEvent, QPoint, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QLineEdit
+    page, c = studio_masks
+    page.resize(2100, 1300)
+    c.set_tool('rect')
+    drag(c, (26, 23), (50, 54))
+    canvas, tap = c.canvas, c._alt_tap
+    dock = canvas.dock
+    monkeypatch.setattr(tap, '_ours', lambda: True)
+    canvas.setFocus()
+    await_gui(lambda: not dock.islands['bubble'].isHidden() and canvas.dock_shown)
+    bubble = dock.islands['bubble']
+    original = bubble.geometry()
+    old = (page.undo_stack.index(), c.seg_epoch, c.current(), id(c.frame))
+
+    def press(key, mods=Qt.NoModifier, receiver=canvas, repeat=False):
+        tap.eventFilter(receiver, QKeyEvent(QEvent.KeyPress, key, mods, '', repeat))
+
+    def release(key):
+        tap.eventFilter(canvas, QKeyEvent(QEvent.KeyRelease, key, Qt.NoModifier))
+
+    press(Qt.Key_Alt, receiver=QLineEdit(canvas))
+    release(Qt.Key_Alt)
+    assert not canvas.modifier_down and c.tool == 'rect'
+    press(Qt.Key_Shift)
+    press(Qt.Key_Alt, Qt.ShiftModifier)
+    release(Qt.Key_Shift)
+    await_gui(bubble.isHidden)
+    assert not dock.covers(original.center()) and not dock.islands['shapes'].isHidden()
+    assert not dock.islands['hint'].isHidden()
+    release(Qt.Key_Alt)
+    press(Qt.Key_Alt)
+    press(Qt.Key_Alt, repeat=True)
+    release(Qt.Key_Alt)
+    press(Qt.Key_Alt)
+    tap.pressed -= 1
+    release(Qt.Key_Alt)
+    await_gui(lambda: not bubble.isHidden())
+    assert c.tool == 'rect' and old == (page.undo_stack.index(), c.seg_epoch, c.current(), id(c.frame))
+
+    start, finish = original.center(), original.center() + QPoint(30, 30)
+    press(Qt.Key_Shift)  # No paint turn before mouse press.
+    QTest.mousePress(canvas, Qt.LeftButton, Qt.ShiftModifier, start)
+    release(Qt.Key_Shift)
+    await_gui(bubble.isHidden)
+    assert canvas.start and canvas.drag_op == 'add'
+    from PySide6.QtGui import QMouseEvent
+    event = QMouseEvent(QEvent.MouseButtonRelease, finish.toPointF(), finish.toPointF(),
+                        Qt.LeftButton, Qt.NoButton, Qt.NoModifier)
+    tap.eventFilter(page.window().windowHandle(), event)
+    assert canvas.start  # The native window sees the release before forwarding it to the widget.
+    QTest.mouseRelease(canvas, Qt.LeftButton, pos=finish)
+    await_gui(lambda: not bubble.isHidden() and not bubble.geometry().contains(finish))
+    assert page.undo_stack.index() == old[0]+1 and c.current().keys[0].shape.kind == 'bitmap'
+    press(Qt.Key_Alt)
+    QTest.mousePress(canvas, Qt.LeftButton, Qt.AltModifier, start)
+    assert canvas.drag_op == 'subtract'
+    QTest.mouseRelease(canvas, Qt.LeftButton, pos=finish)
+    release(Qt.Key_Alt)
+    assert c.tool == 'rect' and page.undo_stack.index() == old[0]+2
+    press(Qt.Key_Alt)
+    QTest.mousePress(canvas, Qt.LeftButton, Qt.AltModifier, start)
+    tap.eventFilter(page.window(), QEvent(QEvent.WindowDeactivate))
+    release(Qt.Key_Alt)
+    QTest.mouseRelease(canvas, Qt.LeftButton, pos=finish)
+    assert c.tool == 'rect' and not canvas.bubble_hidden() and page.undo_stack.index() == old[0]+2
+    c.set_tool('pen')
+    QTest.mouseClick(canvas, Qt.LeftButton, pos=start)
+    await_gui(bubble.isHidden)
+    QTest.keyClick(canvas, Qt.Key_Backspace)
+    await_gui(lambda: not bubble.isHidden())
+    press(Qt.Key_Shift)
+    c.reset()
+    assert not canvas.modifier_down and c._alt_tap is None
 
 
 def test_the_grading_values_ignore_the_wheel():
@@ -115,3 +254,64 @@ def test_the_grading_values_ignore_the_wheel():
         QApplication.sendEvent(widget, event)
     assert (slider.value(), spin.value()) == before
     holder.close()
+
+
+def test_drag_layer_keeps_edits_local_and_cancels(studio_masks, monkeypatch):
+    from PySide6.QtCore import QEvent, QPoint, Qt
+    from PySide6.QtTest import QTest
+    from twobyteasr.studio.object_mask_ui import MaskGestureLayer
+
+    page, c = studio_masks
+    canvas = c.canvas
+    canvas.gesture = MaskGestureLayer(canvas)
+    assert canvas.gesture.windowFlags() & Qt.WindowTransparentForInput
+    assert canvas.gesture.testAttribute(Qt.WA_TransparentForMouseEvents)
+    before = page.undo_stack.index()
+    start, finish = on_canvas(c, 20, 20), on_canvas(c, 59, 51)
+    c.set_tool('rect')
+    QTest.mousePress(canvas, Qt.LeftButton, pos=start)
+    assert canvas.separate_gesture()
+    with monkeypatch.context() as patch:
+        def unexpected(*_args, **_kwargs):
+            raise AssertionError('drag requested the full guide or committed an edit')
+        for method in ('defer_paint', 'paint_layers', 'reflect', '_write'):
+            patch.setattr(c, method, unexpected)
+        for x in range(10):
+            QTest.mouseMove(canvas, finish + QPoint(x, 0))
+        assert canvas.end == canvas.normalized((finish + QPoint(9, 0)).toPointF())
+        assert page.undo_stack.index() == before
+    QTest.keyClick(canvas, Qt.Key_Escape)
+    QTest.mouseRelease(canvas, Qt.LeftButton, pos=finish)
+    assert c.opened and not canvas.separate_gesture() and page.undo_stack.index() == before
+    c.set_tool('ellipse')
+    QTest.mousePress(canvas, Qt.LeftButton, pos=start)
+    QTest.mouseMove(canvas, QPoint(-8, -5))
+    assert canvas.end == (0., 0.)
+    c._alt_tap.eventFilter(page.window(), QEvent(QEvent.WindowDeactivate))
+    QTest.mouseRelease(canvas, Qt.LeftButton, pos=finish)
+    assert not canvas.separate_gesture() and page.undo_stack.index() == before
+    drag(c, (20, 20), (59, 51))
+    assert c.current().keys[0].shape.kind == 'ellipse'
+    assert page.undo_stack.index() == before + 1 and not canvas.separate_gesture()
+    c.set_tool('pen')
+    for point in (start, finish, on_canvas(c, 22, 53)):
+        QTest.mouseClick(canvas, Qt.LeftButton, pos=point)
+        assert canvas.separate_gesture()
+    QTest.keyClick(canvas, Qt.Key_Return)
+    assert not canvas.separate_gesture() and c.current().keys[0].shape.kind == 'pen'
+    assert page.undo_stack.index() == before + 2
+
+    slider = c.panel.sliders['expand']
+    slider.setSliderDown(True)
+    for value in range(1, 6):
+        slider.setValue(value)
+        assert canvas.edge_preview and canvas.bubble_hidden()
+    assert page.undo_stack.index() == before + 2
+    QTest.keyClick(slider, Qt.Key_Escape)
+    assert canvas.edge_preview is None and not slider.isSliderDown()
+    assert page.undo_stack.index() == before + 2 and slider.value() == c.current().expand
+    slider.setSliderDown(True)
+    slider.setValue(4)
+    slider.setSliderDown(False)
+    assert page.undo_stack.index() == before + 3 and c.current().expand == 4
+    assert not canvas.separate_gesture() and not canvas.bubble_hidden()

@@ -212,13 +212,12 @@ def test_restored_local_source_does_not_invent_a_remote_task_clock():
 def test_theme_guidance_has_no_unrelated_presets(tmp_path):
     from twobyteasr.caption_design.authored_prompt import assemble
     from twobyteasr.caption_design.caption_creative_pipeline import ThemeLedger
-    from twobyteasr.caption_design.caption_reference_search import queries_for,prompt_evidence
+    from twobyteasr.caption_design.caption_reference_search import prompt_evidence
     ledger=ThemeLedger(tmp_path,'塞尔达主题')
     prompt,receipt=assemble(ledger,direction={'name':'方向','design':'字与环纹'},artifact_identity='a')
     assert 'CRT用持续缓慢扫描' not in prompt
     assert 'verified_components' not in receipt['components']
-    assert not any(f['path'].endswith('material-caption.md') for f in receipt['skills']['files'])
-    assert queries_for('塞尔达主题')[0].startswith('Nintendo')
+    assert receipt['skills']['techniques']==[]
     ledger.value['reference_search']={'status':'cached','translation':['旧禁止'], 'sources':[]}
     assert 'translation' not in prompt_evidence(ledger)
     from twobyteasr.caption_design.design_recovery import implementation_message

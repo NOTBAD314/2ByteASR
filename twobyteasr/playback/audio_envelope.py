@@ -68,6 +68,7 @@ def envelope_filter(envelopes, *, origin_ms, end_ms=None, clock_rate=1., channel
         value = f'{clock}val(ch)*({expression})*pow(10,({summed})/20)'
         return f"aformat=channel_layouts={channels}c,aeval={_filter_option(value)}:c=same,"
     # aeval evaluates t for every sample; frame-evaluated volume introduced
-    # audible steps at a short seam. Normalize layout before channel indexing.
+    # audible steps at a short seam. Normalize layout before channel indexing, and keep it (c=same):
+    # without that aeval names no layout and an AAC export refuses the whole mix.
     values='|'.join(f'val({index})*({expression})' for index in range(channels))
-    return f"aformat=channel_layouts={channels}c,aeval=exprs='{values}',"
+    return f"aformat=channel_layouts={channels}c,aeval=exprs='{values}':c=same,"

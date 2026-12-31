@@ -3,6 +3,21 @@ import time
 from .studio_render import parse_ffmpeg_out_time_seconds
 
 
+def rising(progress, low=0., high=100.):
+    """Give one step of a stage its own share of that stage; a late line never moves it back."""
+    if progress is None:
+        return None
+    top = [low]
+
+    def report(payload):
+        raw = payload.get('percent')
+        if raw not in (None, ''):
+            top[0] = max(top[0], low + (high - low) * min(100., max(0., float(raw))) / 100)
+            payload = dict(payload, percent=f'{top[0]:.3f}')
+        progress(payload)
+    return report
+
+
 class ExportProgress:
     def __init__(self, duration, *, raster=False, advanced=False, static_advanced=False):
         self.duration = max(.001, duration)

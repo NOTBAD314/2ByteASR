@@ -33,6 +33,19 @@ TOO_SHORT = '导出范围不到一帧画面，请把入点和出点拉开一点�
 MIN_RANGE_MS = 50
 
 
+def captions_end_ms(project):
+    """How far to the right captions moved together may reach; 0 when no length is known.
+
+    The film's own length, or the end of its picture and sound on the timeline when captions keep
+    timeline time and that is later (the film was moved, copied or parted). 2026-12-27: this was read
+    from the film's length, which was right only because saving wrongly stretched it to the timeline's.
+    """
+    film = int(project.media.duration_ms or 0)
+    if film and project.render_settings.get('_cue_domain') == 'timeline':
+        return max(film, picture_end_ms(project))
+    return film
+
+
 def picture_end_ms(project):
     """Where the video and audio end on the project clock; subtitles may run on past it (2026-11-22).
 
@@ -89,6 +102,15 @@ def set_range(project, start, end, undo_stack=None):
         def redo(self): self.apply(after)
         def undo(self): self.apply(before)
 
+    if undo_stack is None:
+        from .unified_document import attached
+        if attached(project) is not None:
+            # The range belongs to the document. Never put it only into
+            # the Python mirror when invoked without an explicit stack.
+            ref = vars(project).get("_studio_history_ref")
+            undo_stack = ref() if ref else None
+            if undo_stack is None or getattr(undo_stack.page, "project", None) is not project:
+                raise RuntimeError("请从当前工作台设置导出范围")
     command = RangeCommand()
     if undo_stack is not None:
         undo_stack.push(command)

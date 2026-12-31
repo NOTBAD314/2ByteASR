@@ -69,8 +69,9 @@ def warm_lexicon():
     the proofreading page when it happened during its first match."""
     try:
         _tokens("预热")
-        from .text_similarity import phonetic_text
+        from .text_similarity import compact_phrase_readings, phonetic_text
         phonetic_text("预热")
+        compact_phrase_readings()
     except Exception:
         pass
 

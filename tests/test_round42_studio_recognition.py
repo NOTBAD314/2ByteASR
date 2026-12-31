@@ -59,6 +59,10 @@ def _page(monkeypatch, tmp_path) -> SubtitleStudioPage:
     page.project.cues = [StudioCue("cue-old", 0, 4_000, "旧正式字幕", style_id="default")]
     page._media_ingest_state = "READY"
     page._empty_playback_state = False
+    from twobyteasr.projects.unified_document import attached, bind, release
+    if attached(page.project) is not None:      # the lines above put the film and its caption in behind the writer
+        release(page.project)
+        bind(page.project)
     return page
 
 

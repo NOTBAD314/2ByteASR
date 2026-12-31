@@ -236,6 +236,11 @@ class CoverEditor(QDialog):
         draft = self.library.draft()
         if draft and draft.get('kind') == '2bytecover':
             action('restore', '恢复草稿', lambda:self.open_document(self.library.root/draft['file'],draft=True))
+            earlier = [row for row in self.library.drafts() if row['kind'] == '2bytecover' and row['file'] != draft['file']]
+            for number, row in enumerate(earlier, 1):
+                what = Path(str(row.get('filename') or '')).stem or tr('未命名')
+                action(f'restore{number}', tr('恢复更早的草稿：{name}（{when}）', name=what, when=time.strftime('%m-%d %H:%M', time.localtime(row['time']))),
+                       lambda file=row['file']: self.open_document(self.library.root/file, draft=True))
         action('lock', '锁定 / 解锁', self.toggle_lock)
         action('sidebar', '图层 / 属性', lambda: self.sidebar.setVisible(not self.sidebar.isVisible()))
         from .cover_pro_menu import install_workbench
@@ -275,7 +280,7 @@ class CoverEditor(QDialog):
             set_click_menu(button, menu)
             return button
         self.file_button = menu_button('文件', 'fa5s.file', ('new', 'open', 'save_as', None, 'background', 'export_jpeg'))
-        self.template_button = menu_button('模板', 'fa5s.th-large', ('templates', 'save_template', 'restore'))
+        self.template_button = menu_button('模板', 'fa5s.th-large', ('templates', 'save_template', *(key for key in self.cover_actions if key.startswith('restore'))))
         self.toolbar.addWidget(group(self.file_button, self.template_button))
         self.undo_button = icon_button('fa5s.undo', '撤销 Ctrl+Z', size=30, icon_size=14)
         self.undo_button.clicked.connect(self.undo)

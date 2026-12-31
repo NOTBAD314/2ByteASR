@@ -8,6 +8,10 @@ Reading keeps ``<name>.last-good`` up to date. A damaged file is replaced by tha
 bytes stay beside it as ``<name>.damaged-<time>``, and a one-line notice lets the window say so.
 Without a copy the reader still gets its defaults, but the damaged bytes are set aside before
 anything is written over them. A file another program is holding is never taken for a damaged one.
+
+2026-12-25: a file that vanished (a sync tool, a quarantine) comes back from its copy too: it used to be
+answered with defaults, and the next save replaced the copy as well. So whoever deletes a file on purpose
+calls ``forget``. A save that leaves less than half of what was there keeps the fuller copy.
 """
 from __future__ import annotations
 
@@ -25,6 +29,8 @@ _log = logging.getLogger(__name__)
 _UNSEEN: dict[str, float] = {}   # files this process could not read, and when; see write()
 _UNSEEN_LOCK = threading.Lock()
 BUSY_WAITS = (.02, .05, .1, .2)  # a virus scanner or a sync tool lets go within this
+FULLER_COPIES = 3
+GONE = '(gone)'
 
 
 def json_object(raw: bytes) -> dict:
@@ -87,14 +93,46 @@ def remember(path, raw: bytes, *, newer_than=None) -> None:
                     return
             except FileNotFoundError:
                 pass
-        write_bytes_atomic(spare, raw, flush=False)
+        _keep_fuller(spare, raw)
+        write_bytes_atomic(spare, raw)      # on the disk too: after a power failure it was the same length, all zeros
     except OSError:
         _log.info('没有更新备份 %s', spare, exc_info=True)
 
 
-def set_aside(path, raw: bytes) -> Path:
-    """The damaged bytes under their own name, on disk before anything replaces the original."""
+def _keep_fuller(spare: Path, raw: bytes) -> None:
+    """One wrong but well-formed save must not leave the shrunken content as the only copy."""
+    try:
+        old = spare.read_bytes()
+    except OSError:
+        return
+    if len(old) < 512 or len(raw) * 2 >= len(old):
+        return
+    stem = spare.name + '-fuller-'
+    fuller = sorted(spare.parent.glob(stem + '*'))
+    if any(path.read_bytes() == old for path in fuller):
+        return
+    write_bytes_atomic(spare.with_name(stem + datetime.now().strftime('%Y%m%d-%H%M%S-%f')), old)
+    for path in fuller[:max(0, len(fuller) - FULLER_COPIES + 1)]:
+        path.unlink(missing_ok=True)
+
+
+def forget(path) -> None:
+    """Delete a file for good, with every copy of it: the user asked for it to be gone."""
     path = Path(path)
+    for name in (path, good_path(path), notice_path(path), *path.parent.glob(path.name + '.last-good-fuller-*'),
+                 *path.parent.glob(path.name + '.damaged-*')):
+        name.unlink(missing_ok=True)
+
+
+def set_aside(path, raw: bytes) -> Path:
+    """The damaged bytes under their own name, on disk before anything replaces the original; the same bytes once."""
+    path = Path(path)
+    for known in path.parent.glob(path.name + '.damaged-*'):
+        try:
+            if known.stat().st_size == len(raw) and known.read_bytes() == raw:
+                return known
+        except OSError:
+            continue
     aside = path.with_name(path.name + '.damaged-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
     with aside.open('xb') as saved:
         saved.write(raw)
@@ -103,19 +141,23 @@ def set_aside(path, raw: bytes) -> Path:
     return aside
 
 
-def leave_notice(path, aside: Path, *, restored: bool) -> None:
+def leave_notice(path, aside: Path | None, *, restored: bool) -> None:
+    """``aside``: the damaged file, None when the file was gone."""
     try:
-        write_bytes_atomic(notice_path(path), (aside.name + ('\nrestored' if restored else '')).encode('utf-8'))
+        write_bytes_atomic(notice_path(path), ((aside.name if aside else GONE) + ('\nrestored' if restored else '')).encode('utf-8'))
     except OSError:
         _log.warning('无法保存恢复提示', exc_info=True)
 
 
 def take_notice(path):
-    """(damaged file, whether a good copy replaced it) once, or None. Only the window calls this."""
+    """(damaged file or None when it was gone, whether a good copy replaced it) once, or None. Only the window calls this."""
     path = Path(path)
     notice = notice_path(path)
     try:
         name, _, state = notice.read_text(encoding='utf-8').partition('\n')
+        if name == GONE:
+            notice.unlink()
+            return None, state.strip() == 'restored'
         if not name.startswith(path.name + '.damaged-') or Path(name).name != name:
             return None
         notice.unlink()
@@ -127,18 +169,36 @@ def take_notice(path):
         return None
 
 
+def make_room(path, decode=json_object) -> Path | None:
+    """Move a damaged file aside when no spare copy can replace it, so that the next save starts a new one.
+
+    For a store whose writers refuse a file they cannot read; ``write`` does this by itself."""
+    path = Path(path)
+    raw = _bytes(path)
+    if raw is None or _decoded(raw, decode)[1] or good_copy(path, decode)[0] is not None:
+        return None
+    aside = set_aside(path, raw)
+    if _bytes(path) != raw:             # somebody saved it meanwhile
+        aside.unlink(missing_ok=True)
+        return None
+    path.unlink()
+    leave_notice(path, aside, restored=False)
+    _log.warning('%s 损坏，也没有备份，原件移到 %s', path, aside)
+    return aside
+
+
 def _seen(path: Path, seen: bool) -> None:
     key, now = str(path), time.monotonic()
     with _UNSEEN_LOCK:
         if not seen:
             _UNSEEN[key] = now
-        elif now - _UNSEEN.get(key, now) > 5:
+        elif now - _UNSEEN.get(key, now) > 1.5:
             # Not sooner: one save reads a file several times, and the first answer was defaults.
             del _UNSEEN[key]
 
 
 def load(path, decode=json_object):
-    """The file's payload, None when there is no file.
+    """The file's payload, None when there is no file and no spare copy of it.
 
     Raises OSError while another program holds it and ValueError when it is damaged; both only
     when there is no spare copy to answer with."""
@@ -153,7 +213,16 @@ def load(path, decode=json_object):
         return payload
     if raw is None:
         _seen(path, True)
-        return None
+        good, payload = good_copy(path, decode)
+        if good is not None:
+            try:
+                if _bytes(path) is None:
+                    write_bytes_atomic(path, good)
+                    leave_notice(path, None, restored=True)
+                    _log.warning('%s 不见了，已换回上一次能用的内容', path)
+            except OSError:
+                _log.warning('暂时无法放回 %s', path, exc_info=True)
+        return payload
     payload, readable = _decoded(raw, decode)
     if not readable and _just_written(path):
         time.sleep(.025)                # a writer without an atomic replace may be half way
@@ -188,21 +257,27 @@ def _just_written(path: Path) -> bool:
         return False
 
 
-def write(path, raw: bytes, decode=json_object) -> Path:
-    """Replace the file and its spare copy. Never over content nobody has read."""
+def write(path, raw: bytes, decode=json_object, *, private=False) -> Path:
+    """Replace the file and its spare copy. Never over content nobody has read.
+
+    ``private``: keys and memories. What the user takes out of them must not stay in a fuller copy."""
     path = Path(path)
     current = _bytes(path)
     with _UNSEEN_LOCK:
-        unseen = _UNSEEN.pop(str(path), None) is not None
+        unseen = str(path) in _UNSEEN       # until a reading succeeds: the caller may keep its defaults for hours
     aside = None
     if current is not None and current != raw:
         if not _decoded(current, decode)[1]:
             aside = set_aside(path, current)
         elif unseen:
             # The caller started from defaults because the file was locked; saving those would
-            # drop everything in it. The next attempt reads it first.
-            raise OSError(f'{path.name} 刚才被别的程序占用，没有读到原来的内容；为避免盖掉它，这次没有保存，请再试一次')
+            # drop everything in it.
+            raise OSError(f'{path.name} 刚才被别的程序占用，没有读到原来的内容；为避免盖掉它，这次没有保存。请再试一次，不行就重新打开程序')
     write_bytes_atomic(path, raw)
+    if private:
+        for fuller in path.parent.glob(path.name + '.last-good-fuller-*'):
+            fuller.unlink(missing_ok=True)
+        good_path(path).unlink(missing_ok=True)
     remember(path, raw)
     if aside is not None:
         leave_notice(path, aside, restored=False)
@@ -210,5 +285,5 @@ def write(path, raw: bytes, decode=json_object) -> Path:
     return path
 
 
-def write_json(path, payload, *, indent=2) -> Path:
-    return write(path, (json.dumps(payload, ensure_ascii=False, indent=indent) + '\n').encode('utf-8'))
+def write_json(path, payload, decode=json_object, *, indent=2, private=False) -> Path:
+    return write(path, (json.dumps(payload, ensure_ascii=False, indent=indent) + '\n').encode('utf-8', 'whole-characters'), decode, private=private)

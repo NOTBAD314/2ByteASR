@@ -47,6 +47,21 @@ def _refresh_timeline(page):
         pool.refresh(page.project)
 
 
+def _listed(page, project, command, what, about) -> str:
+    """Do ``command`` as one undo step that is a row of the AI's list; the row's id."""
+    from ..studio.rehearsal import one_step
+    from ..timeline import edit_ledger
+    from ..timeline.edit_ledger_commands import NEWER, Writing
+    if edit_ledger.newer(project):
+        raise BridgeError("newer_project", NEWER)
+    with one_step(page.undo_stack, project, command.text()) as step:
+        writing = Writing(step.project, step.push)
+        step.push(command)
+        change = writing.note(what, about=about)
+        writing.close()
+    return change["id"]
+
+
 class HandoffOperations:
     """Mixed into the production service next to the cut, layer and media operations."""
 
@@ -138,9 +153,9 @@ class HandoffOperations:
         command, info = handoff_call(lambda: ah.overlay_command(
             project, path, start_s=start_s, duration_s=duration_s, in_s=in_s, position=position, scale=scale,
             opacity=opacity, fit=fit, audio=bool(audio), track=track, label=tr("AI 叠加画面")))
-        page.undo_stack.push(command)
+        edit_id = _listed(page, project, command, f"叠加画面：{path.stem}", f"overlay:{path.stem}")
         _refresh_timeline(page)
-        return {**self.snapshot(page, project), **info, "applied": True, "undoable": True}
+        return {**self.snapshot(page, project), **info, "edit_id": edit_id, "applied": True, "undoable": True}
 
     def op_import_lottie(self, project_id, revision, path, start_s=0.0):
         from ..studio.lottie_actions import measure
@@ -148,6 +163,6 @@ class HandoffOperations:
         page, project = self.require_project(project_id, revision)
         source = file_arg(path, "path")
         command, info = handoff_call(lambda: ah.lottie_command(project, source, start_s=start_s, measure=measure))
-        page.undo_stack.push(command)
+        edit_id = _listed(page, project, command, f"Lottie 动画：{source.stem}", f"lottie:{source.stem}")
         _refresh_timeline(page)
-        return {**self.snapshot(page, project), **info, "applied": True, "undoable": True}
+        return {**self.snapshot(page, project), **info, "edit_id": edit_id, "applied": True, "undoable": True}

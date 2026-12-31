@@ -195,7 +195,9 @@ def paint_folder_media_clip(
     flush_right: bool = False,
     fold: bool | None = None,
 ):
-    """One video clip: full-bleed 16:9 cells, a source-colour bottom line, its name over them."""
+    """One video clip: full-bleed 16:9 cells, a source-colour bottom line, its name over them.
+
+    The timeline never asks for ``selected``: it draws the outline over its kept picture."""
     from .media_clip_folder import (
         clip_shape, format_clip_duration, media_colors, paint_clip_name,
         paint_video_card, paint_video_card_finish, thumbnail_cells, thumbnail_height,
@@ -314,6 +316,11 @@ def paint_video_track_header(
                      active=active, disabled=action == 'more' and locked)
 
 
+def speed_label(name: str, rate: float) -> str:
+    """Keep the speed visible when the right end of a long filename is elided."""
+    return name if rate == 1. else f'{rate:.6g}×  {name}'
+
+
 def paint_video_track(
     painter: QPainter,
     sequence: EditSequence,
@@ -342,24 +349,28 @@ def paint_video_track(
     mattes=None,
     folds=None,
     names: dict[str, str] | None = None,
+    paint_header: bool = True,
+    outline: bool = True,
+    rates: dict[str, float] | None = None,
 ) -> None:
-    """``folds(track id, clip id, effects)``: the ``fold`` of a clip's name (``paint_name_pill``).
+    """``outline``: False when the caller draws the selection itself. ``folds(track id, clip id, effects)``: the ``fold`` of a clip's name (``paint_name_pill``).
     ``names``: what to call a source whose file name says nothing (a text or shape layer's is a hash)."""
     video_fill = QColor(getattr(palette, "video_clip", "") or mix(palette.track_background, palette.clip_selected_border, 0.35))
     # The timeline already painted the empty canvas and time grid. Only the
     # actual clip shapes below may cover it.
-    paint_video_track_header(
-        painter,
-        palette,
-        track,
-        track_id=track_id,
-        track_name=track_name,
-        enabled=enabled,
-        muted=muted,
-        locked=locked,
-        hovered_action=hovered_action or ("locked" if lock_hovered else ""),
-        role_label=role_label,
-    )
+    if paint_header:
+        paint_video_track_header(
+            painter,
+            palette,
+            track,
+            track_id=track_id,
+            track_name=track_name,
+            enabled=enabled,
+            muted=muted,
+            locked=locked,
+            hovered_action=hovered_action or ("locked" if lock_hovered else ""),
+            role_label=role_label,
+        )
 
     painter.save()
     painter.setClipRect(QRectF(header_width, track.top(), max(0.0, content_right - header_width), track.height()))
@@ -415,13 +426,15 @@ def paint_video_track(
             continue
         if paint_stats is not None and track.top()+8 < paint_stats.get('viewport_height', float('inf')):
             paint_stats['video_items'] = paint_stats.get('video_items', 0) + 1
-        selected = segment.id == selected_id or segment.id in (selected_ids or set())
+        selected = outline and (segment.id == selected_id or segment.id in (selected_ids or set()))
         source = segment.source_path or sequence.source_path
         offline = source in offline_sources
         name_text = (names or {}).get(source) or Path(source).name or "源视频"
         if offline:
             name_text = f"媒体脱机 · {name_text}"
         name_text = matte_mark(segment.id, (effects or {}).get(segment.id), mattes) + name_text
+        if rates:
+            name_text = speed_label(name_text, rates.get(segment.id, 1.))
         previous, following = by_out.get(segment.timeline_in_ms), by_in.get(segment.timeline_out_ms)
         previous = None if previous is segment else previous
         following = None if following is segment else following
@@ -478,19 +491,21 @@ def paint_project_video_track(
     paint_stats: dict | None = None,
     mattes=None,
     folds=None,
+    paint_header: bool = True,
 ) -> None:
-    paint_video_track_header(
-        painter,
-        palette,
-        track,
-        track_id=video_track.id,
-        track_name=video_track.name,
-        enabled=video_track.enabled,
-        muted=video_track.muted,
-        locked=video_track.locked,
-        hovered_action=hovered_action,
-        role_label=role_label,
-    )
+    if paint_header:
+        paint_video_track_header(
+            painter,
+            palette,
+            track,
+            track_id=video_track.id,
+            track_name=video_track.name,
+            enabled=video_track.enabled,
+            muted=video_track.muted,
+            locked=video_track.locked,
+            hovered_action=hovered_action,
+            role_label=role_label,
+        )
     painter.save()
     painter.setClipRect(
         QRectF(
@@ -525,6 +540,7 @@ def paint_project_video_track(
         label = matte_mark(clip.id, clip.effects, mattes) + clip_label(clip, (asset,) if asset else ())
         if offline:
             label = f"离线 · {label}"
+        label = speed_label(label, clip.playback_rate)
         previous, following = by_out.get(in_ms), by_in.get(out_ms)
         previous = None if previous is clip else previous
         following = None if following is clip else following

@@ -56,6 +56,14 @@ def refuses_whole_task(error) -> bool:
     return status in {401, 402, 404}
 
 
+def stopped_by_refusal(category, abort_event, cancelled) -> bool:
+    """A waiting request was told to stop because another batch of its step was refused.
+
+    The transport reports it like the user pressing cancel, which ends the whole recording.
+    """
+    return category == 'cancelled' and abort_event is not None and abort_event.is_set() and not cancelled
+
+
 def stopped_message(kind: str, done: int, total: int, reason) -> str:
     """Said for the recording that met the refusal. Its finished pieces are already stored."""
     head = ('识别服务的账户余额不足' if kind == BALANCE else 'API Key 不对或已经失效')
@@ -72,4 +80,4 @@ def waiting_message(kind: str) -> str:
 
 
 __all__ = ['BALANCE', 'KEY', 'BALANCE_CATEGORIES', 'BALANCE_TEXT', 'KEY_CATEGORIES', 'account_refusal',
-           'http_status', 'refuses_whole_task', 'stopped_message', 'waiting_message']
+           'http_status', 'refuses_whole_task', 'stopped_by_refusal', 'stopped_message', 'waiting_message']

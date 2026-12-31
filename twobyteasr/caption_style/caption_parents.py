@@ -252,16 +252,18 @@ class CaptionParentCommand(QUndoCommand):
         self.project, self.changed = project, changed
         ids = {str(identity).removesuffix(_COMPANION) for identity in cue_ids}
         working = copy.copy(project)
-        working.cues = [copy.deepcopy(cue) if cue.id in ids else cue for cue in project.cues]
+        from ..projects.document_read import caption_list
+        working.cues = [copy.deepcopy(cue) if cue.id in ids else cue for cue in caption_list(project)]
         working.studio_state = dict(project.studio_state)
         mutate(working)
         self.before, self.after = self._read(project, ids), self._read(working, ids)
 
     @staticmethod
     def _read(project, ids):
+        from ..projects.document_read import read_selected
         receipts = _receipts(project)
         return {cue.id: (copy.deepcopy((receipts.get(cue.id) or {}).get(parenting.KEY)), copy.deepcopy(cue.transform))
-                for cue in project.cues if cue.id in ids}
+                for cue in read_selected(project, ids)}
 
     def _apply(self, rows):
         from ..projects.studio_runtime_state import DirtyDomain
@@ -296,6 +298,34 @@ def release_command(project, cue_ids, project_ms, *, changed=None, text='解除�
 
 
 # ---- edits that take a parent away
+
+def hand_over(project, handover):
+    """Give the captions of cut clips the pieces they are on screen with now (``parenting.Handover``)."""
+    refs = {key: ref for key, receipt in _receipts(project).items() if (ref := receipt.get(parenting.KEY))}
+    if refs:
+        _store(project, {cue.id: ref for cue in project.cues if cue.id in refs
+                         and (ref := handover.ref(refs[cue.id], cue.start_ms, cue.end_ms)) is not refs[cue.id]})
+
+
+def handed_over(root, handover):
+    """``hand_over`` for a caption revision: the revision after it, ``root`` itself when nothing changes."""
+    import marshal
+    from types import MappingProxyType
+    from ..timeline.caption_revision import editable
+    from ..timeline.managed_caption_fields import with_rows
+    boundaries, rows = {}, []
+    for key, raw in root.parents().items():
+        row = root.tree.get_by_id(key)
+        if (ref := handover.ref(raw, row.start_ms, row.end_ms)) is not raw:
+            receipt, override = root.row_state(key)
+            boundaries[key] = marshal.dumps(({**receipt, parenting.KEY: ref}, override), 2)
+            rows.append(editable(row))
+    if not rows:
+        return root
+    after = with_rows(root, rows)
+    after.boundaries = MappingProxyType(boundaries)
+    return after
+
 
 class KeepChildren(QUndoCommand):
     """An edit that removes parents, and what keeps their layers and captions in place: one undo step."""
@@ -333,6 +363,17 @@ class KeepChildren(QUndoCommand):
         self.command.undo()
 
 
+def _stored_parents(project):
+    """The parent of every receipt that has one."""
+    receipts = _receipts(project)
+    # A long caption document knows its bindings. Listing its receipts moves the words of every caption
+    # through every cut made so far: Q and W held the window for seconds on 2,000 captions.
+    known = getattr(receipts, 'stored_parents', None)
+    if known is not None:
+        return list(known().values())
+    return [receipt[parenting.KEY] for receipt in receipts.values() if receipt.get(parenting.KEY)]
+
+
 def keep_children(project, command, project_ms):
     """``command``, or a step around it when it takes a parent away.
 
@@ -341,11 +382,18 @@ def keep_children(project, command, project_ms):
     if leaves is None:
         return command
     family = parenting.Family.of(project)
-    captions = [receipt[parenting.KEY] for receipt in _receipts(project).values() if receipt.get(parenting.KEY)]
+    # On an indexed document this is a proof over the base and the edited
+    # boundaries. Iterating all receipts would replay every timeline edit.
+    captions = _stored_parents(project)
     refs = [clip.effects[parenting.KEY] for clip in family.clips.values() if (clip.effects or {}).get(parenting.KEY)]
     if not refs and not captions:
         return command
     after = parenting.Family(leaves(), project.media_pool)
+    if handed := getattr(command, 'handed', None):
+        # A cut parent may now be represented by a surviving child.
+        captions = [raw for raw in captions if (ref := parenting.ref_of(raw)) is None
+                    or handed.isdisjoint(one['clip_id'] for one in parenting.each_of(ref))]
+        refs = [clip.effects[parenting.KEY] for clip in after.clips.values() if (clip.effects or {}).get(parenting.KEY)]
     if any(after.rig(ref) is None and family.rig(ref) is not None for ref in (*refs, *captions)):
         return KeepChildren(project, command, project_ms)
     return command

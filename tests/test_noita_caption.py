@@ -27,17 +27,10 @@ def test_all_directions_portable_and_semantic(tmp_path):
             assert restored[key]==t[key]
 
 
-def test_noita_wins_over_negative_ice_reference_and_is_in_prompt():
-    from twobyteasr.caption_design.caption_reference_catalog import component_style
-    from twobyteasr.caption_design.caption_reference_search import queries_for
-    from twobyteasr.caption_design.design_guidance import load_design_guidance
+def test_the_stone_plate_is_offered_to_every_subject_by_its_look():
     from twobyteasr.caption_design.caption_components import capability_text
-    prompt='Noita 炼金字幕，避免之前冰主题错误'
-    assert component_style(prompt)=='noita'
-    assert queries_for(prompt)[0].startswith('Noita')
-    guidance,receipt=load_design_guidance(prompt)
-    assert receipt['theme']=='Noita' and any('noita-caption' in f['path'] for f in receipt['files'])
-    assert 'version:8' in capability_text('noita') and '实心' in guidance
+    row=next(line for line in capability_text().splitlines() if line.startswith('3. '))
+    assert 'version:10' in row and all(direction in row for direction in DIRECTIONS) and 'Noita' not in row
 
 
 def test_quality_and_every_edit_invalidate_without_mutating_source():

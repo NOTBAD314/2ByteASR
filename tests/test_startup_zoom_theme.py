@@ -22,12 +22,13 @@ def test_dark_themes_never_leave_input_states_white():
     from twobyteasr.design.main_ui_theme import APP_QSS
     from twobyteasr.design.qss_retheme import retheme_qss
     from twobyteasr.design.ui_theme import THEMES
-    assert "background-color: #ffffff" in APP_QSS
+    # 2026-12-23: those rules are gone from the base sheet (they also kept every closed dropdown white in
+    # the light themes). A white literal some page still writes becomes the theme's own control ground.
+    assert "background-color: #ffffff" not in APP_QSS
     for key, theme in THEMES.items():
-        sheet = retheme_qss(APP_QSS, theme)
-        if theme.surface_elevated.lower() != "#ffffff":  # the light theme's raised surface is white
-            assert "background-color: #ffffff" not in sheet.lower(), key
-        assert f"background-color: {theme.surface_elevated}" in sheet, key
+        sheet = retheme_qss("QComboBox:hover { background-color: #ffffff; }", theme)
+        assert "#ffffff" not in sheet.lower(), key
+        assert f"background-color: {theme.control_background}" in sheet, key
 
 
 def test_zoom_scales_stylesheet_geometry_but_keeps_hairlines():

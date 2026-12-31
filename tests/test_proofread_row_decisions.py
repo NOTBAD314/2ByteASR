@@ -135,14 +135,15 @@ def test_complete_alias_with_one_changed_letter_is_preserved_but_single_characte
 
 def test_view_reuses_unchanged_row_layout(workspace, monkeypatch):
     page, _ = workspace
+    from twobyteasr.glossary import proofread_blocks
     called = []
-    actual = page.list._row_height
-    def height(row):
-        called.append(row["cue_id"])
-        return actual(row)
-    monkeypatch.setattr(page.list, "_row_height", height)
+    actual = proofread_blocks.line_units
+    def units(text, marks):
+        called.append(text)
+        return actual(text, marks)
+    monkeypatch.setattr(proofread_blocks, "line_units", units)
     page._dismiss_group("stable-90", 0)
-    assert set(called) == {"stable-90"}
+    assert set(called) == {"古龙和火龙来了"}
 
 
 def test_newer_saved_term_flags_remain_readable_and_disabled_terms_stay_disabled():

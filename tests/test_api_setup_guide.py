@@ -25,6 +25,13 @@ def test_every_exposed_provider_has_its_own_guide_file():
         assert not text.startswith('（找不到教程文件'), guide.guide_file
         # A guide is dated by its own links (2026-10-18: Claude, checked that day).
         dates = {link.checked for link in guide.links} or {catalog.CHECKED}
+        if guide.mai_channel and guide.key != 'openrouter_word' and len(dates)>1:
+            assert dates == {catalog.CHECKED, catalog.MAI_CHECKED}
+            dates.remove(catalog.CHECKED)
+        if guide.key == 'openrouter_word':
+            assert dates == {catalog.CHECKED, catalog.MAI_CHECKED}
+            assert 'MAI-Transcribe 2.5 部分 ' + catalog.MAI_CHECKED in text
+            dates.remove(catalog.MAI_CHECKED)
         assert len(dates) == 1, guide.guide_file
         assert '最后核对：' + dates.pop() in text, guide.guide_file
 
@@ -67,14 +74,19 @@ def test_guide_links_are_official_and_dated():
     official = re.compile(r'^https://([a-z0-9.-]+\.)?(mosi\.cn|aliyun\.com|xfyun\.cn|groq\.com|openai\.com|'
                           r'openrouter\.ai|microsoft\.com|deepseek\.com|google\.dev|x\.ai|qwencloud\.com|'
                           r'alibabacloud\.com|azure\.com|google\.com|chatgpt\.com|antigravity\.google|'
-                          r'claude\.com|anthropic\.com|vercel\.com)/')
+                          r'claude\.com|anthropic\.com|qianwenai\.com|vercel\.com|byteplus\.com|elevenlabs\.io)/')
     for guide in catalog.ALL_GUIDES:
         for link in guide.links:
             assert official.match(link.url), link.url
             # Guides added after the 10-14 check carry the day their own links were checked.
-            expected = (guide.links[0].checked if guide.key in ('claude', 'qwen_audio_flash')
+            expected = (guide.links[0].checked if guide.key in ('claude', 'qwen_audio_4', 'qwen_audio_flash')
                         else catalog.CHECKED)
             # MAI 2.5 channels (2026-12-04): links rechecked that day carry the new date, older ones keep theirs.
+            # The three recording services (2026-12-31): the interface page is one link among them, never the site.
+            if guide.key in catalog.RECORDING_SERVICES:
+                assert link.checked == catalog.RECORDING_CHECKED
+                assert (link.label == '接口文档') == (link.url == catalog.RECORDING_SERVICES[guide.key].docs)
+                continue
             assert link.checked == expected or (guide.mai_channel and link.checked == catalog.MAI_CHECKED)
 
 

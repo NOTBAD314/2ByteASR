@@ -1,7 +1,7 @@
 """A draft, an explicit scope and one undoable motion application."""
 from __future__ import annotations
 
-from twobyteasr.projects.document_read import read_cues
+from twobyteasr.projects.document_read import read_cues, read_records_only
 
 import copy
 from dataclasses import replace
@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QLabel, QPushButton, QHBoxLayout, QSizePolicy, QTo
 from ..design.studio_theme import StudioComboBox
 from ..i18n import tr
 from .effect_dsl import builtin_effects, validate_effect
-from .motion_application import motion_command
+from .motion_application import authored_motion_tracks, motion_command, overrides_style_motion
 from .word_animation import WORD_MODES, word_part, build_word_animation
 
 
@@ -33,7 +33,7 @@ def _shared_rasterizer():
 
 
 class MotionSample(QLabel):
-    def __init__(self, parent, shared=False):
+    def __init__(self, parent, shared=False, *, corner_radius=7):
         super().__init__(parent)
         self.setMinimumHeight(64)
         self.setMaximumHeight(84)
@@ -41,7 +41,7 @@ class MotionSample(QLabel):
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         self.setMinimumWidth(0)
         self.setObjectName('motionPreview')
-        self.set_corner_radius(7)
+        self.set_corner_radius(corner_radius)
         self.clock = QElapsedTimer()
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.PreciseTimer)
@@ -86,6 +86,7 @@ class MotionSample(QLabel):
 
     def set_corner_radius(self, radius):
         self._corner_radius = int(radius)
+        self._backdrop_cache = None
         self.refresh_theme_palette()
 
     def refresh_theme_palette(self):
@@ -97,12 +98,14 @@ class MotionSample(QLabel):
         from ..design.ui_theme import theme_definition
         top, bottom = preview_stage(theme_definition(theme_key()))
         theme = theme_definition(theme_key())
-        self.setStyleSheet(f'QLabel#motionPreview {{ border-radius: {self._corner_radius}px; background: qlineargradient('
+        sheet = (f'QLabel#motionPreview {{ border-radius: {self._corner_radius}px; background: qlineargradient('
                            f'x1:0, y1:0, x2:0, y2:1, stop:0 {top}, stop:1 {bottom}); }}'
                            f' QToolButton#motionStageReplay {{ background: {theme.accent}; border: 0; border-radius: 15px; }}'
                            f' QPushButton#motionStageMore {{ background: rgba(0, 0, 0, 110); border: 0; border-radius: 15px;'
                            f' min-width: 30px; max-width: 30px; min-height: 30px; max-height: 30px; padding: 0; }}'
                            f' QPushButton#motionStageMore:hover {{ background: {theme.accent}; }}')
+        if self.styleSheet() != sheet:
+            self.setStyleSheet(sheet)
         if getattr(self, 'replay_button', None) is not None:
             import qtawesome as qta
             self.replay_button.setIcon(qta.icon('fa5s.redo-alt', color=theme.text_on_accent))
@@ -178,6 +181,30 @@ class MotionSample(QLabel):
         # Render at device pixels: high-DPI screens otherwise show soft cards.
         logical_width, logical_height = max(100, logical_width), max(1, logical_height)
         width, height = round(logical_width*dpr), round(logical_height*dpr)
+        prepared = self._prepare_frame(snap, logical_width, width, height, dpr)
+        image = self.rasterizer.native_frame(prepared, local, width, height)
+        backdrop = self._fitted_backdrop(width, height)
+        if backdrop is not None:
+            composed = backdrop.copy()
+            painter = QPainter(composed)
+            painter.drawImage(0, 0, image)
+            painter.end()
+            image = composed
+        elif self.phases or self.tag:
+            image = image.copy()
+        if self.phases:
+            self._paint_phases(image, local, duration, dpr)
+        if self.tag:
+            self._paint_tag(image, dpr)
+        return image
+
+    def _prepare_frame(self, snap, logical_width, width, height, dpr):
+        # Scale geometry once per snapshot and display size. Snapshot maps
+        # can be edited in place, so compare their content, not just identity.
+        key = (snap.stable_hash(), logical_width, width, height, dpr, self.font_pixel_size)
+        cached = getattr(self, '_frame_geometry', None)
+        if cached is not None and cached[0] == key:
+            return cached[1]
         # This is a local composition using the selected cue and its measured
         # intervals. Placement is centered only inside this labelled preview.
         from .caption_font_faces import font_metadata_from_snapshot, qt_family
@@ -203,24 +230,17 @@ class MotionSample(QLabel):
                          shadow={**snap.shadow, **{k:float(snap.shadow.get(k, 0))*ratio for k in ('offsetX','offsetY','blur','spread')}},
                          glow={**snap.glow, 'blur':float(snap.glow.get('blur', 0))*ratio})
         prepared = SimpleNamespace(snapshot=sample, snapshot_hash=sample.stable_hash())
-        image = self.rasterizer.native_frame(prepared, local, width, height)
-        backdrop = self._fitted_backdrop(width, height)
-        if backdrop is not None:
-            composed = backdrop.copy()
-            painter = QPainter(composed)
-            painter.drawImage(0, 0, image)
-            painter.end()
-            image = composed
-        elif self.phases or self.tag:
-            image = image.copy()
-        if self.phases:
-            self._paint_phases(image, local, duration, dpr)
-        if self.tag:
-            self._paint_tag(image, dpr)
-        return image
+        self._frame_geometry = key, prepared
+        return prepared
 
     def set_backdrop(self, image, shade=.28):
         """2026-12-04 (user): play on the source video's current picture (None: the plain stage)."""
+        # showEvent also reattaches the current still. Reuse its fitted
+        # picture, even on the live stage, until the image or tint changes.
+        key = (image.cacheKey() if image is not None else None, shade)
+        if getattr(self, '_backdrop_key', None) == key:
+            return
+        self._backdrop_key = key
         self.backdrop, self.backdrop_shade = image, shade
         self._backdrop_cache = None
         if self.isVisible():
@@ -322,8 +342,7 @@ class MotionWorkflow:
         # 2026-12-04 (user's pick D): the preview is a stage on top. A tile under the pointer
         # plays there on this cue's own words; 「这条字幕的动效」 with the 入场 / 停留 / 出场 strip
         # follows, then the catalog (「换入场动效」), where 「更多预设…」 now sits.
-        page.motion_sample = MotionSample(page)
-        page.motion_sample.set_corner_radius(12)
+        page.motion_sample = MotionSample(page, corner_radius=12)
         page.motion_sample.font_pixel_size = 26
         page.motion_sample.stage_heights = STAGE_HEIGHTS
         page.motion_sample.setFixedHeight(STAGE_HEIGHTS[0])
@@ -413,7 +432,10 @@ class MotionWorkflow:
         finally:
             self.page._updating_style_ui = previous
 
-    def targets(self):
+    def targets(self, *, records_only=False):
+        # Counts and application IDs need only scalar fields. Word timing
+        # still uses the full cue, including its recognition evidence.
+        rows = read_records_only if records_only else read_cues
         page = self.page
         project = page.project
         current = page.session._cue_lookup.get(page.selected_cue_id)
@@ -421,11 +443,18 @@ class MotionWorkflow:
             return []
         scope = page.motion_scope.currentData()
         if scope == 'all':
-            return list(read_cues(project))
+            return list(rows(project))
         if scope == 'speaker':
-            return [c for c in read_cues(project) if c.speaker_id == current.speaker_id]
+            return [c for c in rows(project) if c.speaker_id == current.speaker_id]
         if scope == 'selected':
-            ids = set(page.selected_cue_ids())
+            ordered = page.selected_cue_ids()
+            from ..projects.document_read import root_of
+            root = root_of(project)
+            if root is not None:
+                from ..timeline.caption_revision import editable
+                return [row if records_only else editable(row)
+                        for key in ordered if (row := root.tree.get_by_id(key)) is not None]
+            ids = set(ordered)
             return [c for c in read_cues(project) if c.id in ids]
         return [current]
 
@@ -466,9 +495,9 @@ class MotionWorkflow:
         self.draft_changed()
 
     def update_status(self, *_):
-        targets = self.targets()
-        eligible = [c for c in targets if self.supported(c)]
         mode = self.page.motion_word_mode.currentData()
+        targets = self.targets(records_only=mode not in WORD_MODES)
+        eligible = [c for c in targets if self.supported(c)]
         self.page.motion_word_color.setEnabled(mode in WORD_MODES - {'word_reveal'})
         message = ''
         if len(eligible) != len(targets):
@@ -520,8 +549,9 @@ class MotionWorkflow:
         from .caption_layer_transform import layer_values
         recipe_id=layer_values(cue,'translation').get('style_id',cue.style_id) if language=='translation' else cue.style_id
         recipe = page.project.style_recipes.get(recipe_id, {})
-        authored = recipe.get('visualGraph', {}).get('motionGraph', {}).get('tracks')
-        if authored and not effect.get('motion_override') and entry in WORD_MODES | {'none'}:
+        authored = authored_motion_tracks(recipe.get('visualGraph'))
+        # Same rule as preview and export: a compat entrance is not a choice.
+        if authored and not overrides_style_motion(effect, authored):
             page._set_combo_data(page.effect_preset, 'visual_graph')
         else:
             page._set_combo_data(page.effect_preset, 'none' if entry in WORD_MODES else entry)
@@ -628,30 +658,37 @@ class MotionWorkflow:
             return
         if sample is None:self._saved_sample=key if saved and trial is None else None
         if trial or not saved:
-            project = copy.copy(project)
-            project.cues = [copy.copy(c) for c in project.cues]
-            if hasattr(project, '_studio_state_runtime'):
-                del project._studio_state_runtime
-            command = motion_command(project, [cue.id],
+            # Hovering a card needs just this effect and row. Copying the
+            # project loans its history and materializes all caption DTOs.
+            from collections import ChainMap
+            from ..projects.document_read import EvidenceReadView
+            from ..timeline.studio_edit_sequence import source_cue_id_of
+            from .motion_application import compose_cue_motion
+            draft = copy.copy(cue)
+            view = EvidenceReadView(project)
+            view.effects = ChainMap({}, project.effects)
+            draft.effect_id, draft.transform = compose_cue_motion(
+                cue, view.effects, language=page.motion_language.currentData(),
                 motion=trial[0] if trial else self.motion_effect() if self.pending_motion else None,
                 words=trial[1] if trial else self.word_settings())
-            if command:
-                project.effects = command.after_effects
-                next(c for c in project.cues if c.id == cue.id).effect_id = command.after[cue.id][1]
+            # Legacy clip projections still resolve their source row for
+            # acoustic word timing. A direct cue is already that row.
+            if source_cue_id_of(draft.id) == draft.id:
+                view.cues = (draft,)
+            self._show(view, draft.id, sample, resolved_cue=draft)
+            return
         self._show(project, cue.id, sample)
 
-    def _show(self, project, cue_id, sample=None):
+    def _show(self, project, cue_id, sample=None, *, resolved_cue=None):
         from .visual_snapshot import build_visual_cue_snapshot
         from ..projects.document_read import read_cue_by_id
-        cue = read_cue_by_id(project,cue_id)
+        cue = resolved_cue if resolved_cue is not None else read_cue_by_id(project, cue_id)
         if cue is None:return
         if self.page.motion_language.currentData()=='translation':
             from .caption_layer_transform import displayed_layer
             companion=displayed_layer(project,cue,'translation')
             if companion is not None:
-                project=copy.copy(project)
-                project.__dict__.pop('_studio_state_runtime',None)
-                project.cues=[companion];cue=companion;cue_id=cue.id
+                cue=companion;cue_id=cue.id
         effect = validate_effect(project.effects.get(cue.effect_id, {}))
         def length(part):
             return part.get('duration', 0)+part.get('delay', 0) if part['type'] not in WORD_MODES | {'none'} else 0
@@ -666,7 +703,7 @@ class MotionWorkflow:
         page = self.page
         if self._applying or page._updating_style_ui:
             return
-        targets = [c.id for c in self.targets() if self.supported(c)]
+        targets = [c.id for c in self.targets(records_only=True) if self.supported(c)]
         if not targets:
             self.update_status()
             return
@@ -678,6 +715,10 @@ class MotionWorkflow:
         try:
             if command:
                 page.session.undo_stack.push(command)
+            # Binding the inspector is deferred when hidden. A later word
+            # edit must compose with the committed stages, never replay an
+            # already applied draft from the style recipe controls.
+            self.pending_motion = False
             page._load_style_inspector()
         finally:
             self._applying=False

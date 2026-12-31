@@ -1,6 +1,7 @@
 """Progressive viewport filmstrips, fair across clips and independent of playback."""
 from bisect import bisect_left
 from collections import OrderedDict
+from contextlib import ExitStack
 from dataclasses import dataclass
 import hashlib
 import json
@@ -11,6 +12,9 @@ import time
 
 from PySide6.QtCore import QObject,QRectF,Qt,Signal,QTimer
 from PySide6.QtGui import QImage,QPixmap,QColor,QPen,QPainter,QPainterPath
+
+from ..system.cpu_load import CpuLoad
+from ..system.resource_governor import GLOBAL_RESOURCE_GOVERNOR, ResourceKind
 
 
 @dataclass(frozen=True)
@@ -49,6 +53,71 @@ def filmstrip_tiles(left,right,visible_left,visible_right,source_in,source_out,h
     return result
 
 
+class _FilmstripReader:
+    """Owned by the viewport thread, including the last partially used iterator."""
+
+    def __init__(self, av, source):
+        from ..storage.storage_service import cache_lease
+
+        self.decoder = self.previous = None
+        with ExitStack() as stack:
+            stack.enter_context(cache_lease(source))
+            # Opening, stream selection or codec setup may fail independently.
+            self.container = av.open(source, timeout=(3., 3.))
+            stack.callback(self.container.close)
+            self.stream = self.container.streams.video[0]
+            self.stream.codec_context.thread_count = 4
+            self.stream.codec_context.thread_type = 'AUTO'
+            self.stream.codec_context.skip_frame = 'NONKEY'
+            self.resources = stack.pop_all()
+
+    def _end_decode(self):
+        decoder, self.decoder = self.decoder, None
+        self.previous = None
+        if decoder is not None:
+            decoder.close()
+
+    def close(self):
+        try:
+            self._end_decode()
+        finally:
+            self.resources.close()
+
+    def read(self, at_ms, exact, cache, generation):
+        """Preserve the existing adjacent-frame reuse and source PTS selection."""
+        from ..playback.video_decode_worker import display_bgra
+
+        stream, container = self.stream, self.container
+        stream.codec_context.skip_frame = 'DEFAULT' if exact else 'NONKEY'
+        origin = (container.start_time or 0) / 1e6
+        target = at_ms / 1000
+        prior = self.previous if exact else None
+        if prior and at_ms >= prior[1] and 0 <= target - prior[2] <= 2:
+            frame = prior[0]
+        else:
+            self._end_decode()
+            container.seek(int((target + origin) / stream.time_base), stream=stream, backward=True)
+            self.decoder = container.decode(stream)
+            frame = next(self.decoder, None)
+        if exact:
+            while frame is not None and frame.pts is not None and float(frame.pts * frame.time_base) - origin < target - .001:
+                if cache._cancelled(generation):
+                    break
+                cache.metrics['source_frames'] += 1
+                frame = next(self.decoder, None)
+        if cache._cancelled(generation) or frame is None:
+            self._end_decode()
+            return None
+        pts = float(frame.pts * frame.time_base) - origin
+        if exact:
+            self.previous = frame, at_ms, pts
+        else:
+            self._end_decode()
+        cache.metrics['source_frames'] += 1
+        stamp_ms = round(float(frame.pts * frame.time_base) * 1000 - (container.start_time or 0) / 1000)
+        return stamp_ms, display_bgra(frame, float(stream.sample_aspect_ratio or 1), cache.tile)
+
+
 class FilmstripCache(QObject):
     updated=Signal(str)
     image_failed = Signal(str, int, str)
@@ -59,8 +128,9 @@ class FilmstripCache(QObject):
     MAX_FAILED_ATTEMPTS=3
     RETRY_DELAY_S=2.0
 
-    def __init__(self,parent=None,*,cache_root=None,memory_bytes=32*1024*1024):
+    def __init__(self,parent=None,*,cache_root=None,memory_bytes=32*1024*1024,tile_width=128):
         super().__init__(parent)
+        self.tile=(tile_width,tile_width*9//16)     # px a picture is decoded to: larger where it is shown large
         from ..projects.studio_project import studio_data_root
         self.root=Path(cache_root) if cache_root else studio_data_root()/'filmstrip-v3'
         self.limit=memory_bytes;self.bytes=0;self.memory=OrderedDict();self.identities={}
@@ -69,9 +139,13 @@ class FilmstripCache(QObject):
         self.closed=False;self.paused=False;self.generation=0;self.view_key=None
         self._suspended=False;self._deferred_views=None
         self._playing=False;self._worker_paused=False
+        self._reader_epoch = 0
         self.last_source=''
         self.trace=[];self.started=time.perf_counter();self.view_changed=self.started
         self.views=();self.refined=set();self.idle_cursor={};self.last_idle=0.;self.interacting=False
+        owner = getattr(getattr(parent, "_fx_page", None), "_resource_governor", None)
+        self.governor = owner if hasattr(owner, "wait_for_refinement") else GLOBAL_RESOURCE_GOVERNOR
+        self.load=CpuLoad();self.load_asked=0.
         self.samples={}
         # Sorted per-source index over ``samples`` for nearest-cell lookups;
         # rebuilt after ``_samples_version`` changes (paint never rescans).
@@ -97,17 +171,40 @@ class FilmstripCache(QObject):
         self._quiet_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._quiet_timer.setSingleShot(True);self._quiet_timer.setInterval(250)
         self._quiet_timer.timeout.connect(self._resume_idle)
+        from .index_backend import enabled, Link
+        self.index_link = Link(self) if enabled() else None
         self.thread=threading.Thread(target=self._work,daemon=True,name='viewport-filmstrip')
         self.thread.start();self.destroyed.connect(lambda *_:self.close())
 
     def identity(self,source):
+        if self.index_link:
+            return self.index_link.identity(source)
         now=time.monotonic();entry=self.identities.get(source)
         if entry and now-entry[0]<1:return entry[1]
-        try:
-            path=Path(source);stat=path.stat()
-            value=hashlib.sha256(f'{path.resolve()}|{stat.st_mtime_ns}|{stat.st_size}|srgb-v1'.encode()).hexdigest()[:24]
-        except OSError:value=hashlib.sha256(str(source).encode()).hexdigest()[:24]+'-missing'
+        if entry:
+            # Known already: the painting goes on with it and another thread looks whether the file is still the same.
+            # Looking here held the window for 0.4 s on a busy disk, once a second (2026-12-26).
+            self.identities[source]=(now,entry[1])
+            from ..projects import request_log
+            request_log.run(lambda:self._look_again(source,entry[1]))
+            return entry[1]
+        value=self._read_identity(source)
         self.identities[source]=(now,value)
+        return value
+
+    def _look_again(self,source,known):
+        value=self._read_identity(source)
+        if value!=known and not self.closed:
+            self.identities[source]=(time.monotonic(),value)
+            self.updated.emit('batch')
+
+    @staticmethod
+    def _read_identity(source):
+        try:
+            from ..system.cache_identity import file_revision
+            path=Path(source)
+            value=hashlib.sha256(f'{path.resolve()}|{file_revision(path, allow_scan=False)}|srgb-v2'.encode()).hexdigest()[:24]
+        except OSError:value=hashlib.sha256(str(source).encode()).hexdigest()[:24]+'-missing'
         return value
 
     def _decode_source(self,source):
@@ -127,16 +224,16 @@ class FilmstripCache(QObject):
             return str(optimized)
         return source
 
-    def key(self,source,source_ms,width=128,lod_ms=1000):
-        return f'{self.identity(source)}-t{max(0,int(source_ms))}-{width}x72-lod{int(lod_ms)}-srgb3'
+    def key(self,source,source_ms,*,lod_ms=1000):
+        return f'{self.identity(source)}-t{max(0,int(source_ms))}-{self.tile[0]}x{self.tile[1]}-lod{int(lod_ms)}-srgb3'
 
-    def get(self,source,source_ms,width=128,*,request_missing=True,lod_ms=1000):
+    def get(self,source,source_ms,*,request_missing=True,lod_ms=1000):
         if self._suspended:
             cached=self.identities.get(source)
             if cached is None:return None
             identity=cached[1]
         else:identity=self.identity(source)
-        key=f'{identity}-t{max(0,int(source_ms))}-{width}x72-lod{int(lod_ms)}-srgb3'
+        key=f'{identity}-t{max(0,int(source_ms))}-{self.tile[0]}x{self.tile[1]}-lod{int(lod_ms)}-srgb3'
         image=self.memory.get(key)
         if image is None:
             # Keep old coarse cells visible while the current LOD is filled.
@@ -195,6 +292,9 @@ class FilmstripCache(QObject):
         # Compatibility for callers with explicit short source spans. Production
         # passes pixel-derived FilmstripView cells, never a whole second range.
         views=tuple(v if isinstance(v,FilmstripView) else FilmstripView(v[0],tuple(range(max(0,int(v[1])//1000)*1000,int(v[2]),1000))) for v in views)
+        if not self.index_link:
+            for source in {v.source for v in views}:
+                self.identities.pop(source, None)
         view_key=tuple((self.identity(v.source),v.visible,v.prefetch,v.owner,v.source_in_ms,v.source_out_ms,v.lod_ms) for v in views)
         if view_key==self.view_key:
             # A playhead move reprioritizes unfinished cells without throwing
@@ -208,14 +308,20 @@ class FilmstripCache(QObject):
         for job in tuple(self._cutout_jobs.values()):
             job.cancel()
         wanted={}
+        if self.index_link:
+            self.index_link.priorities(views)
         for view in views:
             visible=tuple(dict.fromkeys(view.visible))
             representatives={visible[i] for i in (0,len(visible)//2,len(visible)-1)} if visible else set()
             has_prior=bool(self.samples.get(self.identity(view.source)))
             for source_ms in visible+view.prefetch:
                 priority=0 if source_ms in representatives and not has_prior else 1 if source_ms in visible else 2
+                if self.index_link and priority==2 and visible:
+                    forward=source_ms>visible[-1]
+                    if forward!=(self.index_link.direction>0):
+                        continue
                 key=self.key(view.source,source_ms,lod_ms=view.lod_ms)
-                value=(priority,view.source,max(0,int(source_ms)),128,view.owner or view.source,abs(source_ms-view.focus_ms),view.lod_ms)
+                value=(priority,view.source,max(0,int(source_ms)),self.tile[0],view.owner or view.source,abs(source_ms-view.focus_ms),view.lod_ms)
                 if key not in wanted or priority<wanted[key][0]:wanted[key]=value
         with self.condition:
             self.view_key=view_key;self.wanted=wanted;self.generation+=1
@@ -256,6 +362,9 @@ class FilmstripCache(QObject):
             self.note_activity();self.condition.notify_all()
 
     def set_playing(self,playing):
+        if self.index_link:
+            active = self.index_link.pool.playing
+            (active.add if playing else active.discard)(self.index_link)
         self._set_busy('_playing',bool(playing))
 
     def note_activity(self):
@@ -283,10 +392,14 @@ class FilmstripCache(QObject):
             if self.closed or self._playing or self.interacting or not self._suspended:return
             self._suspended=False
             views,self._deferred_views=self._deferred_views,None
+            shown=self.view_key
             if views is not None:self.set_view(views)
             self.condition.notify_all()
-        self.changed_sources.add(None)
-        self.updated.emit('resume')
+        # No other cells were asked for and none arrived: the picture has every cell there is. A click used to
+        # draw all visible filmstrips again here, a quarter of a second later.
+        if self.view_key!=shown or self.changed_sources:
+            self.changed_sources.add(None)
+            self.updated.emit('resume')
 
     def _accept(self,key,image,generation):
         if self.closed or self._suspended or generation!=self.generation or key not in self.wanted:return
@@ -319,8 +432,29 @@ class FilmstripCache(QObject):
                 self._samples_version[identity]=self._samples_version.get(identity,0)+1
         if not self.paused and not self.timer.isActive():self.timer.start()
 
+    def retire_project(self):
+        """Revoke source demand, including a deferred view during playback.
+
+        Native readers are thread-affine. Invalidate now and wake that owner,
+        even if paused. A new viewport must not defeat a pending retirement.
+        Content-addressed pixmaps and their normal memory budget stay intact.
+        """
+        self.set_view(())
+        with self.condition:
+            self._deferred_views = None
+            self.view_key = self.views = ()
+            self.wanted = {}
+            self.generation += 1
+            self._reader_epoch += 1
+            self.condition.notify_all()
+
     def close(self):
-        with self.condition:self.closed=True;self.condition.notify_all()
+        with self.condition:
+            self.closed = True
+            link, self.index_link = self.index_link, None
+            self.condition.notify_all()
+        if link is not None:
+            link.release()
         if self._cutout_pool is not None:
             self._cutout_pool.shutdown(wait=False, cancel_futures=True)
 
@@ -337,13 +471,14 @@ class FilmstripCache(QObject):
         """Lazy one-at-a-time refinement/seconds, never a startup prerequisite."""
         now=time.perf_counter()
         if self.interacting or now-self.view_changed<5 or now-self.last_idle<.2:return None
-        # This thread owns its decoder. Don't spend even idle decode budget
-        # while the machine is busy with rendering/recognition/other work.
-        import psutil
-        if psutil.cpu_percent()>40:return None
-        self.last_idle=now
         pending=[(key,job) for key,job in self.wanted.items() if job[0]<2 and key not in self.refined and key not in self.failed]
         if pending:
+            # This thread owns its decoder. Don't spend even idle decode budget
+            # while the machine is busy with rendering/recognition/other work.
+            if now-self.load_asked<.5:return None
+            self.load_asked=now
+            if self.load.percent()>40:return None
+            self.last_idle=now
             owners=sorted({job[4] for key,job in pending})
             owner=next((s for s in owners if s>self.last_source),owners[0])
             key,job=next(item for item in pending if item[1][4]==owner)
@@ -356,24 +491,41 @@ class FilmstripCache(QObject):
         # Keep containers open across turns. Sparse viewport cells seek directly
         # to nearby keyframes; don't decode hundreds of invisible frames between
         # cells. This is a preview cache, not an exact frame extraction service.
-        import ctypes,sys
-        if sys.platform=='win32':
-            kernel=ctypes.WinDLL('kernel32');kernel.GetCurrentThread.restype=ctypes.c_void_p
-            kernel.SetThreadPriority.argtypes=[ctypes.c_void_p,ctypes.c_int]
-            # Background mode also starves disk I/O and made cold first paint
-            # take seconds. Below-normal CPU plus explicit playback suspension
-            # is sufficient without globally throttling each media read.
-            kernel.SetThreadPriority(kernel.GetCurrentThread(),-1)
+        # Never with a lower priority: on a busy machine the thread is then not scheduled while it
+        # holds the interpreter lock, and the window stands still for seconds. It is suspended
+        # during playback and refines only on an idle machine instead.
         import av
         self.root.mkdir(parents=True,exist_ok=True)
-        containers=OrderedDict()
-        container_leases={}
-        decoders={}
+        readers = OrderedDict()
+        epoch = self._reader_epoch
+
+        def retire(key):
+            reader = readers.pop(key, None)
+            if reader is not None:
+                try:
+                    reader.close()
+                except Exception as exc:
+                    # Failure to close one source must not leak the others.
+                    self.metrics['errors'] += 1
+                    if len(self.trace) < 4096:
+                        self.trace.append(dict(error=type(exc).__name__, stage='reader_close'))
+
+        def retire_all():
+            for key in tuple(readers):
+                retire(key)
+
         try:
             while True:
+                if epoch != self._reader_epoch:
+                    epoch = self._reader_epoch
+                    retire_all()  # no GUI lock held during PyAV or storage cleanup
                 with self.condition:
-                    while (self._suspended or self._worker_paused) and not self.closed:self.condition.wait()
+                    while ((self._suspended or self._worker_paused) and not self.closed
+                           and epoch == self._reader_epoch):
+                        self.condition.wait()
                     if self.closed:return
+                    if epoch != self._reader_epoch:
+                        continue
                     now=time.perf_counter()
                     jobs=[(key,value) for key,value in self.wanted.items()
                           if key not in self.completed and key not in self.failed
@@ -394,19 +546,52 @@ class FilmstripCache(QObject):
                         owners=sorted({v[4] for k,v in jobs if rank(v)==priority_rank})
                         owner=next((s for s in owners if s>self.last_source),owners[0])
                         key,job=min((item for item in jobs if rank(item[1])==priority_rank and item[1][4]==owner),key=lambda item:(item[1][2],item[1][5]))
+                        if self.index_link:
+                            key,job=min((item for item in jobs if rank(item[1])==priority_rank and item[1][4]==owner),key=lambda item:item[1][5])
                         priority=job[0]
                     self.last_source=owner;generation=self.generation
+                    # A pending call owns this link until it observes cancellation.
+                    link = self.index_link
+                # Only offscreen prefetch. Visible/exact samples and explicit
+                # requests keep their current order. Hold no decoder/view lock.
+                if priority == 2 and not self.governor.wait_for_refinement(
+                        ResourceKind.THUMBNAIL_PREFETCH,
+                        cancelled=lambda: self._cancelled(generation)):
+                    continue
                 job_started=time.perf_counter()
                 try:
+                    if link:
+                        from ..media.animated_gif import is_frame_image
+                        if not is_frame_image(job[1]):
+                            try:
+                                link.batch(key,job,generation)
+                            except InterruptedError:
+                                pass
+                            except OSError as exc:
+                                if not link.closed and 'worker stopped' in str(exc):
+                                    link.failed.emit(str(exc))
+                                raise
+                            continue
                     destination=self.root/(key+'.jpg')
                     if destination.is_file():
                         from ..storage.storage_service import register_cache
                         register_cache(destination, 'thumbnail', producer='video_filmstrip', source=job[4])
-                    image=QImage(str(destination)) if priority<3 and destination.is_file() else QImage()
-                    if not image.isNull():
-                        metadata=destination.with_suffix('.json')
-                        if metadata.is_file() and json.loads(metadata.read_text('utf8')).get('exact'):self.refined.add(key)
-                        self.metrics['disk_hits']+=1;self._deliver(key,image,generation);continue
+                    if priority < 3 and destination.is_file():
+                        from ..system.cache_identity import checksum
+                        try:
+                            record=json.loads(destination.with_suffix('.json').read_text('utf8'))
+                            if (isinstance(record,dict) and record.get('key')==key
+                                    and record.pop('proof',None)==checksum(record)):
+                                data=destination.read_bytes()
+                                if hashlib.sha256(data).hexdigest()==record.get('sha256'):
+                                    image=QImage.fromData(data,'JPG')
+                                    if not image.isNull():
+                                        if record.get('exact'):self.refined.add(key)
+                                        self.metrics['disk_hits']+=1
+                                        self._deliver(key,image,generation)
+                                        continue
+                        except (OSError,ValueError,TypeError,RecursionError):
+                            pass
                     if self._cancelled(generation):continue
                     source=job[1]
                     from ..media.animated_gif import is_frame_image
@@ -420,7 +605,7 @@ class FilmstripCache(QObject):
                         if tile is None:
                             frames = GifFrames(source)
                             try:
-                                tile = frames.frame_at(job[2], (128, 72))[0]
+                                tile = frames.frame_at(job[2], self.tile)[0]
                             finally:
                                 frames.close()
                         w, h, pixels = tile
@@ -437,69 +622,28 @@ class FilmstripCache(QObject):
                         with self.condition:self.retry_after[key]=time.perf_counter()+1.0
                         continue
                     handle_key=(decode_source,identity)
-                    if handle_key not in containers:
-                        # 3s 开窗余量：波形全量解码与缩略图常共用优化副本，
-                        # 冷盘/IO 风暴下 1s 超时曾把整批可视格打成永久失败。
-                        from ..storage.storage_service import cache_lease
-                        lease=cache_lease(decode_source);lease.__enter__()
-                        try:
-                            container=av.open(decode_source,timeout=(3.,3.))
-                        except Exception:
-                            lease.__exit__(None,None,None)
-                            raise
-                        container_leases[handle_key]=lease
-                        stream=container.streams.video[0]
-                        # Full-frame decoding is required for dense subsecond
-                        # samples; frame threading avoids serial slice-only H264.
-                        stream.codec_context.thread_count=4
-                        stream.codec_context.thread_type='AUTO'
-                        stream.codec_context.skip_frame='NONKEY'
-                        containers[handle_key]=(container,stream)
-                        self.metrics['opens']+=1
-                        while len(containers)>4:
-                            old_handle,old_container=containers.popitem(last=False)
-                            old_container[0].close()
-                            container_leases.pop(old_handle).__exit__(None,None,None)
-                            decoders.pop(old_handle,None)
-                    containers.move_to_end(handle_key)
-                    if self._cancelled(generation):continue
-                    container,stream=containers[handle_key]
-                    exact = priority != 0
-                    stream.codec_context.skip_frame='DEFAULT' if exact else 'NONKEY'
-                    origin=container.start_time or 0
-                    self.metrics['batches']+=1
-                    target=job[2]/1000
-                    prior=decoders.get(handle_key) if exact else None
-                    if prior and job[2]>=prior[2] and 0<=target-prior[3]<=2:
-                        decoder,frame=prior[:2]
-                    else:
-                        stale=decoders.pop(handle_key,None)
-                        if stale is not None:stale[0].close()
-                        container.seek(int((target+origin/1e6)/stream.time_base),stream=stream,backward=True)
-                        decoder=container.decode(stream)
-                        frame=next(decoder,None)
-                    if exact:
-                        while frame is not None and frame.pts is not None and float(frame.pts*frame.time_base)-origin/1e6 < target-.001:
-                            if self._cancelled(generation):break
-                            self.metrics['source_frames']+=1
-                            frame=next(decoder,None)
+                    if handle_key not in readers:
+                        readers[handle_key] = _FilmstripReader(av, decode_source)
+                        self.metrics['opens'] += 1
+                        if len(readers) > 4:
+                            retire(next(iter(readers)))
+                    readers.move_to_end(handle_key)
                     if self._cancelled(generation):
-                        self.metrics['cancelled']+=1
-                        decoders.pop(handle_key,None)
-                        decoder.close()
                         continue
-                    if frame is None:
+                    exact = priority != 0
+                    self.metrics['batches'] += 1
+                    try:
+                        result = readers[handle_key].read(job[2], exact, self, generation)
+                    except Exception:
+                        retire(handle_key)
+                        raise
+                    if self._cancelled(generation):
+                        self.metrics['cancelled'] += 1
+                        continue
+                    if result is None:
                         self._fail(key,'eof_before_target')
                         continue
-                    pts_seconds=float(frame.pts*frame.time_base)-origin/1e6
-                    if exact:decoders[handle_key]=(decoder,frame,job[2],pts_seconds)
-                    else:
-                        decoders.pop(handle_key,None)
-                        decoder.close()
-                    self.metrics['source_frames']+=1
-                    from ..playback.video_decode_worker import display_bgra
-                    w,h,pixels=display_bgra(frame,float(stream.sample_aspect_ratio or 1),(128,72))
-                    if self._cancelled(generation):continue
+                    stamp_ms, (w, h, pixels) = result
                     image=QImage(pixels,w,h,w*4,QImage.Format_ARGB32).copy()
                     # Deliver before JPEG/disk work, independently for each clip.
                     self.metrics['decoded']+=1
@@ -508,19 +652,31 @@ class FilmstripCache(QObject):
                     if priority<4:self._deliver(key,image,generation)
                     else:self.completed.add(key)
                     if len(self.trace)<4096:self.trace.append(dict(ms=round((time.perf_counter()-self.started)*1000,2),owner=owner,
-                        requested_ms=job[2],pts_ms=round(float(frame.pts*frame.time_base)*1000-origin/1000),priority=priority,generation=generation,lod_ms=job[6],exact=exact,
+                        requested_ms=job[2],pts_ms=stamp_ms,priority=priority,generation=generation,lod_ms=job[6],exact=exact,
                         job_ms=round((time.perf_counter()-job_started)*1000,2)))
                     if not self._cancelled(generation):
-                        temporary=self.root/(key+'.part')
-                        if image.save(str(temporary),'JPG',82):
-                            temporary.replace(destination)
-                            from ..storage.storage_service import register_cache
-                            register_cache(destination,'thumbnail',source=source,producer='video_filmstrip')
-                            destination.with_suffix('.json').write_text(json.dumps({'exact':exact,'requested_ms':job[2],'lod_ms':job[6],
-                                'pts_ms':round(float(frame.pts*frame.time_base)*1000-origin/1000)}),encoding='utf8')
-                            register_cache(destination.with_suffix('.json'), 'thumbnail', producer='video_filmstrip', source=job[4])
+                        import uuid
+                        from ..system.cache_identity import checksum, digest_file
+                        temporary=self.root/(key+'.'+uuid.uuid4().hex+'.part')
+                        note=temporary.with_suffix('.json.part')
+                        try:
+                            if image.save(str(temporary),'JPG',82):
+                                row=dict(key=key,exact=exact,requested_ms=job[2],lod_ms=job[6],
+                                         pts_ms=stamp_ms,sha256=digest_file(temporary))
+                                note.write_text(json.dumps(dict(row,proof=checksum(row))),encoding='utf8')
+                                if self._cancelled(generation):continue
+                                temporary.replace(destination)
+                                note.replace(destination.with_suffix('.json'))
+                                from ..storage.storage_service import register_cache
+                                register_cache(destination,'thumbnail',source=source,producer='video_filmstrip')
+                                register_cache(destination.with_suffix('.json'), 'thumbnail', producer='video_filmstrip', source=job[4])
+                        finally:
+                            temporary.unlink(missing_ok=True)
+                            note.unlink(missing_ok=True)
                 except Exception as exc:
                     self.metrics['errors']+=1
+                    if self._cancelled(generation):
+                        continue
                     self._fail(key,exc)
                     from ..media.animated_gif import is_frame_image
                     if is_frame_image(job[1]) and not self._cancelled(generation):
@@ -530,8 +686,7 @@ class FilmstripCache(QObject):
                             return
                     if len(self.trace)<4096:self.trace.append(dict(error=str(exc),key=key,generation=generation))
         finally:
-            for container,stream in containers.values():container.close()
-            for lease in container_leases.values():lease.__exit__(None,None,None)
+            retire_all()
 
     def paint_cutout(self, painter, source, clip_id, records, cells):
         from concurrent.futures import ThreadPoolExecutor

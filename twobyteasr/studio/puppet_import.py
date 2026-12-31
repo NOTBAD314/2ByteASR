@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import threading
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -26,6 +27,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog
 from ..i18n import tr
 from ..projects.studio_project import VideoTransform
 from ..timeline import picture_padding
+from ..timeline.ai_review import Locked
 from ..timeline.studio_media_commands import media_graph_command
 from ..timeline.studio_media_pool import (add_media_asset, add_video_clip, create_video_track, primary_video_track_id,
                                           track_by_id)
@@ -132,7 +134,7 @@ def placed_command(project, imported, name, track_id, at_ms, length_ms=None):
             track = create_video_track(working, synchronize=False)      # on top; pictures need no sound lane
         where['track_id'] = track.id
         clip_id = where['clip_id'] = add_video_clip(working, track.id, still.asset_id, timeline_in_ms=start,
-                                                    source_out_ms=None if length_ms is None else span,
+                                                    source_out_ms=span,
                                                     audio_enabled=False).id
         clip = next(clip for clip in track_by_id(working, track.id).clips if clip.id == clip_id)
         fps = project_fps(working)
@@ -172,8 +174,9 @@ def start(page) -> None:
         import_file(page, path)
 
 
-def import_file(page, path, *, done=None) -> bool:
-    """Read the file in a thread and place it, a PSD rigged."""
+def import_file(page, path, *, done=None, write=nullcontext) -> bool:
+    """Read the file in a thread and place it, a PSD rigged. ``write``: what the placing runs in; an AI's raises ``Locked``
+    when the user locked what the character would cover, and then ``done('')`` is called."""
     path = Path(path)
 
     def work(stopped):
@@ -182,7 +185,7 @@ def import_file(page, path, *, done=None) -> bool:
         if stopped():
             raise InterruptedError
         return filed(imported, stopped, rig), imported.name
-    return _run(page, work, done)
+    return _run(page, work, done, write)
 
 
 def read(path):
@@ -207,11 +210,11 @@ def _check_engine() -> None:
         raise CannotImport(str(exc)) from exc           # already a translated sentence
 
 
-def _run(page, work, done=None) -> bool:
+def _run(page, work, done=None, write=nullcontext) -> bool:
     if getattr(page, puppet_entry.RUNNING, False):
         page._show_studio_hint(tr('上一个木偶还没做好'))
         return False
-    _Importing(page, work, done)
+    _Importing(page, work, done, write)
     return True
 
 
@@ -239,10 +242,10 @@ def _work(work, stopped, outcome):
 class _Importing(QObject):
     """One import: the thread, the progress window that shows itself when it takes long, and the result."""
 
-    def __init__(self, page, work, done):
+    def __init__(self, page, work, done, write=nullcontext):
         super().__init__(page)
         from ..app.busy_dialog import BusyDialog
-        self.page, self.project, self.done = page, page.project, done
+        self.page, self.project, self.done, self.write = page, page.project, done, write
         setattr(page, puppet_entry.RUNNING, True)
         # The thread holds neither the page nor this object: either may be gone before it ends.
         self.stopped, self.outcome = threading.Event(), {}
@@ -281,7 +284,16 @@ class _Importing(QObject):
             return
         made, name = self.outcome['made']
         try:
-            command = _put(page, made, name)
+            with self.write():
+                command = _put(page, made, name)
+        except Locked:                              # it was shown for a moment
+            from .puppet_commands import LOCKED
+            page.timeline.refresh_media_graph()
+            page._refresh_edit_playback_state()
+            page._show_studio_hint(tr(LOCKED))
+            if self.done is not None:
+                self.done('')
+            return
         except Exception:
             _log.exception('a character could not be put in the project')
             puppet_entry.notice(page, tr('没有导入角色'), tr('出了意外的问题，详细情况已写进程序日志'))

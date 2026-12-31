@@ -34,7 +34,9 @@ def test_an_open_list_stands_off_the_panel_in_every_theme(key):
     theme = THEMES[key]
     lifted, soft = popup_tokens(theme), soft_tokens(theme)
     if theme.is_light:
-        # White on an off-white panel; the edge does the separating.
+        # 2026-12-23, on purpose: no longer white (user: menus are big white boxes). A soft ground of the
+        # theme's own family, a shade off the panel, with a fine edge.
+        assert lifted.sheet != '#ffffff'
         assert contrast_ratio(lifted.sheet, theme.panel) >= 1.05
         assert contrast_ratio(lifted.edge, lifted.sheet) >= 1.6
     else:

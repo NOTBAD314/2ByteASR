@@ -298,6 +298,11 @@ class CompletionTodoSection(QFrame):
         self.refresh_theme_palette()
 
     # --- facts -----------------------------------------------------------
+    def set_open_gaps(self, present):
+        """Nothing to check among the subtitles is not nothing to check: speech may lack one."""
+        bind_text(self.idle_note, '有声音还没有配上字幕，可在字幕工作台的「语音缺口与时间核对」逐处试听' if present
+                  else '没有需要检查的字幕')
+
     def set_ai(self, *, enabled, unfinished=0):
         self.ai_card.action.setEnabled(enabled)
         if unfinished:

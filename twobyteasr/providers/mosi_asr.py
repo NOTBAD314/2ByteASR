@@ -35,6 +35,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 from .qwen31_asr import ASRProtocolError
+from . import response_json
 
 PROVIDER = 'mosi_moss_pro'
 PROTOCOL = 'mosi_transcriptions'
@@ -227,8 +228,9 @@ def classify_http_error(status_code: int, body) -> tuple[str, str]:
 
 def _json(response):
     try:
-        return response.json()
-    except Exception:
+        value = response_json.http_json(response)
+        return value if isinstance(value, dict) else {}
+    except (ValueError, TypeError):
         return {}
 
 
@@ -251,6 +253,13 @@ def validate_result(payload) -> None:
     segments = payload.get('segments')
     if segments is not None and not isinstance(segments, list):
         raise ASRProtocolError('MOSS Pro 结果 segments 不是数组', 'parse_failed')
+    if not isinstance(payload.get('text', ''), str) or (segments is None and 'text' not in payload):
+        raise ASRProtocolError('MOSS Pro 缺少有效的转写内容', 'parse_failed')
+    for item in segments or ():
+        if not isinstance(item, dict) or not isinstance(item.get('text'), str):
+            raise ASRProtocolError('MOSS Pro segment missing text', 'parse_failed')
+        if item.get('speaker') is not None and type(item['speaker']) not in (str, int):
+            raise ASRProtocolError('MOSS Pro 说话人编号格式错误', 'parse_failed')
 
 
 # Ends up to this far past the request's audio are MOSI's usual rounding:
@@ -284,8 +293,10 @@ def usable_segments(payload, duration: float) -> tuple[list, dict]:
             repair['segments'] += 1
             repair['invalid'] += 1
             continue
-        if not str(row.get('text') or '').strip():
-            continue
+        if not isinstance(row.get('text'), str):
+            raise ASRProtocolError('MOSS Pro segment missing text', 'parse_failed')
+        if not row['text'].strip():
+            continue  # Explicit silence in an otherwise usable paid result.
         repair['segments'] += 1
         start, end = row.get('start'), row.get('end')
         if not (_seconds(start) and _seconds(end)):
@@ -296,7 +307,9 @@ def usable_segments(payload, duration: float) -> tuple[list, dict]:
             repair['latest_end'] = round(end if latest is None else max(latest, end), 3)
             if end < start:
                 kind = 'reversed'
-            elif start >= duration - .02 or end <= 0:
+            elif end == start:
+                kind = 'invalid'
+            elif start >= duration or end <= 0:
                 kind = 'outside'
             else:
                 kind = ('clipped' if end > duration + END_TOLERANCE_SECONDS or start < -END_TOLERANCE_SECONDS
@@ -454,16 +467,20 @@ def result_rows(payload, *, offset: float, duration: float) -> list:
     """Provider segments -> reference rows on the task clock (offset added once)."""
     from ..recognition.asr import _api_transcription_rows
     segments = []
-    for row in payload.get('segments') or []:
-        text = str(row.get('text') or '')
+    for index, row in enumerate(payload.get('segments') or []):
+        if not isinstance(row, dict) or not isinstance(row.get('text'), str):
+            raise ValueError(f"MOSS Pro segments[{index}]: invalid text")
+        text = row['text']
         if not text.strip():
             continue
         segment = {'start': float(row['start']), 'end': float(row['end']), 'text': text, 'confidence': 0.78,
                    'confidence_available': False, 'confidence_source': 'adapter_compatibility_default'}
         if row.get('speaker') not in (None, ''):
-            segment['speaker'] = str(row['speaker'])
+            segment['speaker'] = row['speaker']
         segments.append(segment)
-    converted = {'text': str(payload.get('text') or ''), 'segments': segments, 'words': [],
+    if not isinstance(payload.get('text', ''), str):
+        raise ValueError('MOSS Pro: invalid transcript text')
+    converted = {'text': payload.get('text', ''), 'segments': segments, 'words': [],
                  'timestamp_source': 'mosi_native'}
     return _api_transcription_rows(converted, dict(start=offset, end=offset + duration))
 
@@ -552,8 +569,9 @@ def submit(audio, endpoint, *, client, state_path: Path, state: dict, check=lamb
             category = 'submission_uncertain'
         raise ASRProtocolError(message, category)
     body = _json(response)
-    task_id = str(body.get('task_id') or body.get('id') or '')
-    if not task_id:
+    try:
+        task_id = response_json.task_identifier(body, aliases=('task_id', 'id'))
+    except response_json.AmbiguousResponse:
         state.update(status='SUBMITTING', http_status=response.status_code)
         _save(state_path, state)
         raise ASRProtocolError('MOSI 回应缺少任务编号，无法确认是否受理；已阻止自动重复提交。', 'submission_uncertain')
@@ -626,6 +644,10 @@ def poll(endpoint, *, client, state_path: Path, state: dict, duration: float, ch
         if response.status_code != 200:
             category, message = classify_http_error(response.status_code, body)
             raise ASRProtocolError(message + '任务编号已保存，未重新提交。', 'poll_failed' if category == 'server_error' else category)
+        try:
+            response_json.task_identifier(body, expected=state['task_id'], aliases=('task_id', 'id'))
+        except response_json.AmbiguousResponse as exc:
+            raise ASRProtocolError('MOSI 查询结果与已受理任务不符，已保留任务编号。') from exc
         status = str(body.get('status') or '')
         if status not in STATUSES:
             raise ASRProtocolError(f'MOSI 返回了未知任务状态：{status or "空"}', 'invalid_response')
@@ -663,8 +685,16 @@ def _load_state(root: Path) -> dict:
             if (root/'submission-parameters.json').is_file():
                 raise ASRProtocolError('远端提交记录缺失，无法确认是否受理；已阻止自动重复提交。','submission_uncertain')
             return {}
-        value=json.loads(path.read_text('utf8'))
+        value=response_json.loads(path.read_text('utf8'))
         if not isinstance(value,dict):raise ValueError('task record must be an object')
+        if 'status' in value and not isinstance(value['status'], str):
+            raise ValueError('task record has invalid status')
+        if value.get('task_id') is not None:
+            value['task_id'] = response_json.task_identifier(value)
+        elif value.get('status') not in {'PREPARED', 'SUBMITTING', 'UPLOAD_INCOMPLETE',
+                                          UPLOAD_CANCELLED, 'REJECTED', 'FAILED', 'UNKNOWN'}:
+            # Losing only the ID must not turn a paid job back into a fresh request.
+            raise ValueError('task receipt lost its ID')
         return value
     except ValueError as exc:
         raise ASRProtocolError('远端提交记录损坏；请核对服务商任务后恢复，未自动重复提交。','submission_uncertain') from exc
@@ -673,8 +703,10 @@ def _load_state(root: Path) -> dict:
 def _prepared_state(root: Path, *, progress, restart_terminal, segment=None) -> dict:
     """The request's saved state, ready to resume or submit. Raises when the
     request must not be sent again without the user's confirmation."""
+    from .cloud_asr_jobs import check_native_resume
     root.mkdir(parents=True, exist_ok=True)
     state = _load_state(root)
+    check_native_resume(root / 'result.json', state.get('task_id'))
     if state.get('status') in {'SUBMITTING','UPLOAD_INCOMPLETE'} and not state.get('task_id'):
         if not restart_terminal:
             raise ASRProtocolError('上次上传是否被 MOSI 受理无法确认；为避免重复收费，需先到 MOSI 控制台核对，'
@@ -762,19 +794,48 @@ def _wait_request(audio, endpoint, root: Path, state: dict, *, client, check, pr
     finally:
         if timings is not None:
             timings['remote_wait_and_result_seconds'] = _phase_clock() - began
-    _save(raw_path, payload)
+    from .cloud_asr_jobs import save_native_result
+    save_native_result(raw_path, payload, state['task_id'])
     from .api_usage import record_api_call
     record_api_call(stage='asr', provider=endpoint.get('provider', ''), model=MODEL, request_mode='mosi_async',
                     usage=payload.get('usage') if isinstance(payload, dict) else None)
     return payload
 
 
+def _cached_result(root):
+    path = root / 'result.json'
+    if not path.is_file():
+        return None
+    from .cloud_asr_jobs import read_native_result
+    damaged_state = False
+    try:
+        state = _load_state(root) if (root / 'task.json').is_file() else {}
+    except ASRProtocolError as exc:
+        if exc.category != 'submission_uncertain':
+            raise
+        damaged_state = True
+        state = {}
+    try:
+        payload = read_native_result(path, state.get('task_id'), require_receipt=damaged_state)
+        validate_result(payload)
+        if state.get('task_id'):
+            response_json.task_identifier(payload, expected=state['task_id'], aliases=('id', 'task_id'))
+        return payload
+    except (ValueError, ASRProtocolError) as exc:
+        if getattr(exc, 'category', None) == 'submission_uncertain':
+            raise
+        if state.get('task_id') and state.get('status') not in {'FAILED', 'UNKNOWN'}:
+            return None  # _submit_request reuses this task, then polls it again.
+        raise ASRProtocolError('已保存的 MOSI 结果无法核对，未重新提交。', 'submission_uncertain') from None
+
+
 def _chunk(audio, endpoint, root: Path, *, client, check, progress, sleep, max_wait, restart_terminal, segment=None):
     """One request on its own: cached result, or resume / submit and wait."""
     check()
-    if (root / 'result.json').is_file():
+    cached = _cached_result(root)
+    if cached is not None:
         progress('cached_result', 0, 1)
-        return json.loads((root / 'result.json').read_text('utf8'))
+        return cached
     state = _prepared_state(root, progress=progress, restart_terminal=restart_terminal, segment=segment)
     state = _submit_request(audio, endpoint, root, state, client=client, check=check, progress=progress, sleep=sleep,
                             max_wait=max_wait)
@@ -792,6 +853,75 @@ def _request_dir(root: Path, index: int, start: int, end: int) -> Path:
     return root / f'request-{index:03d}-{start}-{end}'
 
 
+def _saved_requests(root, length, *, streaming=False, restart_terminal=False, proposed=()):
+    """Validate saved sample ranges against durable requests before replanning.
+
+    A missing plan is not evidence that an existing upload never happened.
+    Only reconstruct a complete, unambiguous partition. Streaming plans may
+    be prefixes, so they need their original boundaries before resuming.
+    """
+    try:
+        stored = response_json.loads((root / 'plan.json').read_bytes())['requests']
+        saved = [(item['start'], item['end']) for item in stored]
+        # Streamed audio can use up to one extra second of storage at the tail.
+        limit = length + (16000 if streaming else 0)
+        if (not isinstance(stored, list) or not saved or saved[0][0] != 0
+                or any(type(a) is not int or type(b) is not int or not 0 <= a < b <= limit for a, b in saved)
+                or any(a[1] != b[0] for a, b in zip(saved, saved[1:]))
+                or (not streaming and saved[-1][1] != length)):
+            saved = []
+    except (OSError, ValueError, KeyError, TypeError):
+        saved = []
+
+    retained = []
+    old_failures = []
+    uncertain = ASRProtocolError('已保存的分片范围与远端任务不符，未重复提交。', 'submission_uncertain')
+    for folder in root.glob('request-*'):
+        if not folder.is_dir():
+            continue
+        previous_failure = False
+        if not (folder / 'result.json').is_file():
+            state = _load_state(folder)
+            if not state:
+                if (folder / 'result-receipt.json').is_file():
+                    raise uncertain
+                continue
+            terminal = state.get('status') in {'FAILED', 'UNKNOWN'}
+            if not content_blocked(state):
+                if terminal and restart_terminal:
+                    continue
+                previous_failure = state.get('status') == 'FAILED'
+                uncertain_upload = state.get('status') in {'SUBMITTING', 'UPLOAD_INCOMPLETE'}
+                if not state.get('task_id') and not terminal and not uncertain_upload:
+                    continue
+        match = re.fullmatch(r'request-[0-9]+-([0-9]+)-([0-9]+)', folder.name)
+        if not match:
+            raise uncertain
+        bounds = tuple(map(int, match.groups()))
+        if previous_failure and bounds not in saved:
+            old_failures.append(bounds)
+        else:
+            retained.append(bounds)
+    for start, end in old_failures:
+        # A user-confirmed restart can replace an old FAILED request with
+        # shorter ones. It is superseded only by an entire recorded range.
+        parts = [(a, b) for a, b in saved if start <= a < b <= end]
+        if not parts or parts[0][0] != start or parts[-1][1] != end or not set(parts).issubset(retained):
+            retained.append((start, end))
+    if len(set(retained)) != len(retained):
+        raise uncertain
+    if set(retained).issubset(saved):
+        return saved
+    if not saved and set(retained).issubset(proposed):
+        return list(proposed)
+    retained.sort()
+    if (retained[0][0] == 0 and retained[-1][1] == length
+            and all(a < b for a, b in retained)
+            and all(a[1] == b[0] for a, b in zip(retained, retained[1:]))):
+        return retained
+    raise uncertain
+
+
 def _request_ranges(samples, root: Path, restart_terminal: bool, resplit_blocked: bool = False) -> list:
     """Requests for this task.
 
@@ -804,25 +934,24 @@ def _request_ranges(samples, root: Path, restart_terminal: bool, resplit_blocked
     """
     resplit_blocked = False  # Legacy flag cannot resend service safety refusals.
     fresh = samples.ranges if getattr(samples, "prepared_pcm", False) else plan_ranges(samples)
-    try:
-        saved = [(int(row['start']), int(row['end']))
-                 for row in json.loads((root / 'plan.json').read_text('utf8'))['requests']]
-    except (OSError, ValueError, KeyError, TypeError):
-        return fresh
-    if (not saved or saved == fresh or saved[0][0] != 0 or saved[-1][1] != len(samples)
-            or any(a[1] != b[0] for a, b in zip(saved, saved[1:]))):
+    saved = _saved_requests(root, len(samples), restart_terminal=restart_terminal, proposed=fresh)
+    if not saved or saved == fresh:
         return fresh
     ranges = []
     for index, (start, end) in enumerate(saved):
         folder = _request_dir(root, index, start, end)
+        if (folder / 'result.json').is_file():
+            # Validate the cached answer in prepare_job before any new uploads.
+            ranges.append((start, end))
+            continue
         state = _load_state(folder)
         if content_blocked(state):
             ranges.append((start, end))
             continue
         status = state.get('status')
-        blocked = status in {'FAILED', 'UNKNOWN'} or (status == 'SUBMITTING' and not state.get('task_id'))
-        if ((folder / 'result.json').is_file() or (state.get('task_id') and not blocked)
-                or (blocked and not restart_terminal)):
+        blocked = status in {'FAILED', 'UNKNOWN'} or (
+            status in {'SUBMITTING', 'UPLOAD_INCOMPLETE'} and not state.get('task_id'))
+        if (state.get('task_id') and not blocked) or (blocked and not restart_terminal):
             ranges.append((start, end))
         else:
             ranges.extend((start + a, start + b) for a, b in plan_ranges(samples[start:end]))
@@ -916,31 +1045,36 @@ def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, 
     ``gap_row`` marker in its place. Recovery uses a local model, with the
     refusal category retained. The old resplit flag is accepted and ignored.
     """
-    resplit_blocked = False  # Preserve refused requests for local recovery only.
     import numpy as np
-    from concurrent.futures import ThreadPoolExecutor
     from . import network_policy
-    from .cloud_asr_jobs import job_root
-    from ..recognition.speaker_evidence import scope_request_speakers
-    client = client or network_policy
+    from .cloud_asr_jobs import own_job
+
     prepared = bool(getattr(audio, 'prepared_pcm', False))
     samples = audio if prepared else np.asarray(audio)
     if not prepared and (samples.ndim != 1 or not len(samples) or not np.isfinite(samples).all()):
         raise ASRProtocolError('MOSS Pro 云端输入必须是有效的 16kHz 单声道音频。', 'input_limit')
     endpoint = dict(endpoint, url=normalize_api_base(endpoint.get('url')))
-    root = job_root(audio, endpoint, cache_root, same_request=same_requests(endpoint))
+    with own_job(audio, endpoint, cache_root, same_request=same_requests(endpoint)) as root:
+        return _transcribe_owned(samples, endpoint, root, client or network_policy, check, progress,
+                                 sleep, max_wait, restart_terminal, on_rows, parallel, on_timing,
+                                 upload_parallel, adaptive_ceiling)
+
+
+def _transcribe_owned(samples, endpoint, root, client, check, progress, sleep, max_wait,
+                      restart_terminal, on_rows, parallel, on_timing, upload_parallel, adaptive_ceiling):
+    from concurrent.futures import ThreadPoolExecutor
+    from ..recognition.speaker_evidence import scope_request_speakers
+
+    prepared = bool(getattr(samples, 'prepared_pcm', False))
+    resplit_blocked = False  # Preserve refused requests for local recovery only.
     prior=[]
     if prepared:
         ranges=samples.ranges
-        try:prior=json.loads((root/'plan.json').read_text('utf8')).get('requests') or []
-        except (OSError,ValueError):prior=[]
-        if prior:
-            if (prior[0]['start']!=0 or any(a['end']!=b['start'] for a,b in zip(prior,prior[1:]))
-                    or len(prior)>len(ranges)):
-                raise ASRProtocolError('已保存分片计划不一致，未重新提交。','input_limit')
-            ranges.known.update({index:(int(row['start']),int(row['end'])) for index,row in enumerate(prior)})
-        elif any(root.glob('request-*/task.json')):
-            raise ASRProtocolError('已存在远端任务但分片计划缺失，未重复上传。','submission_uncertain')
+        saved = _saved_requests(root, len(samples), streaming=True, restart_terminal=restart_terminal)
+        if len(saved) > len(ranges) or (saved and len(saved) < len(ranges) and saved[-1][1] >= len(samples)):
+            raise ASRProtocolError('已保存分片计划不一致，未重新提交。','input_limit')
+        ranges.known.update(enumerate(saved))
+        prior = [dict(start=a, end=b) for a, b in saved]
     else:
         ranges=_request_ranges(samples,root,restart_terminal,resplit_blocked)
     total=len(ranges)
@@ -1023,10 +1157,11 @@ def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, 
         folder = _request_dir(root, index, start, end)
         segment = (index + 1, total, start / 16000, end / 16000)
         note = (lambda state, done=0, size=0, details=None, index=index: board.report(index, state, done, size, details))
-        if (folder / 'result.json').is_file():
+        cached = _cached_result(folder)
+        if cached is not None:
             note('cached_result')
             timings[index]['cache_hit'] = True
-            finish(index, folder, json.loads((folder / 'result.json').read_text('utf8')))
+            finish(index, folder, cached)
             timing(index, 'completed')
             return None
         try:
@@ -1049,6 +1184,9 @@ def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, 
             yield from known_jobs
             for index in range(len(prior),total):
                 start,end=ranges[index]
+                previous = plan['requests'][-1]['end'] if index else 0
+                if start != previous or not start < end <= len(samples) + 16000:
+                    raise ASRProtocolError('新分片与已保存的时间范围不相接，未重复提交。', 'submission_uncertain')
                 plan['requests'].append(dict(start=start,end=end))
                 _save(root/'plan.json',plan)  # before a submission may exist
                 job=prepare_job(index,start,end)

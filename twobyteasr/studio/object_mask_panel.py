@@ -16,7 +16,7 @@ from time import monotonic
 import numpy as np
 from PIL import Image, ImageChops, ImageFilter
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import (QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient,
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient,
                            QRegion, QTransform)
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QSizePolicy, QToolButton, QVBoxLayout, QWidget)
@@ -958,14 +958,16 @@ class MaskPanel(QFrame):
         box.addWidget(self.state_card)
         # 追踪整段, with ▾ for one side only: one button to the eye, two to the hand.
         self.split, line = _row(page, 0)
-        both = reg('both', _wide(Btn(self.split, '追踪整段', 'pri', height=56, size=17.5, radius=12, icon='target',
+        both = reg('both', _wide(Btn(self.split, '动态追踪', 'plain', height=40, size=15, radius=12, icon='target',
                                       icon_size=23, corners='left', gap=8)), lambda: controller.track('both'),
                    '从当前这一帧往两边自动跟，写成轮廓关键帧（在「蒙版与效果关键帧」里看和删）。')
         line.addWidget(both, 1)
-        line.addWidget(reg('track_menu', Btn(self.split, '', 'pri', height=56, radius=12, icon='down', icon_size=19,
+        line.addWidget(reg('track_menu', Btn(self.split, '', 'plain', height=40, radius=12, icon='down', icon_size=19,
                                              corners='right', divider=True, fixed_width=52, pad=0), self._track_menu,
                            '只往一边追'))
         box.addWidget(self.split)
+        self.range_note = _label(page, '默认双向追踪。可在「边缘」设置起止时间。', 'maskStatus', wrap=True)
+        box.addWidget(self.range_note)
         self.sides, line = _row(page, 8)
         for direction, words, before, after in (('backward', '只往开头追', 'tb', None), ('forward', '只往结尾追', None, 'tf')):
             widget = reg(direction, _wide(Btn(self.sides, words, height=40, icon=before, icon_after=after, icon_size=12, pad=8)),
@@ -1045,7 +1047,9 @@ class MaskPanel(QFrame):
             widget.setKeyboardTracking(False)
             widget.valueChanged.connect(lambda value, field=field: controller.style(field, value))
             slider.valueChanged.connect(lambda value, field=field: self._slid(field, value))
-            slider.sliderReleased.connect(lambda field=field: controller.style(field, self.sliders[field].value()))
+            slider.sliderReleased.connect(lambda field=field: self._release_slider(field))
+            if kind:
+                slider.installEventFilter(self)
             holder = EdgeRow(parent, kind, text, ends, slider, widget) if kind else SliderRow(parent, text, slider, widget)
             self.controls[field], self.sliders[field], self.slider_rows[field] = widget, slider, holder
             into.addWidget(holder)
@@ -1092,6 +1096,8 @@ class MaskPanel(QFrame):
         row.setToolTip('把这个对象单独抠成一个新图层，放到新的视频轨上，可以移动、缩放。')
         self.controls['extract'] = self.tiles['cutout'] = row
         box.addWidget(row)
+        box.addWidget(reg('apply_fixed', Btn(page, '应用蒙版', height=36), controller.apply_fixed,
+                          '在原片段固定轮廓，画面继续播放。可在「边缘」设置生效时间。'))
         row = UseRow(page, USE_ROW_TITLES['adjust'], USE_HINTS['adjust'], icon='sliders')
         row.setAccessibleName(USE_TITLES['adjust'])
         row.setObjectName('objectMask_adjust')
@@ -1176,12 +1182,29 @@ class MaskPanel(QFrame):
         last.addWidget(self.keys_button)
         group.box.addWidget(holder)
         box.addWidget(group)
+        from ..i18n import tr
+        from ..media.sam2_preheat import POLICIES, POLICY_HINTS
+        self.warm_box = QComboBox(page)
+        for index, (policy, name) in enumerate(POLICIES.items()):
+            self.warm_box.addItem('SAM 2.1 · ' + str(tr(name)), policy)
+            self.warm_box.setItemData(index, str(tr(POLICY_HINTS[policy])), Qt.ToolTipRole)
+        self.warm_box.setCurrentIndex(self.warm_box.findData(controller.warm_policy))
+        self.warm_box.currentIndexChanged.connect(lambda: controller.set_warm_policy(self.warm_box.currentData(), save=True))
+        self.warm_box.setToolTip('什么时候载入 SAM 2.1。会记住你的选择，设置的「高级设置」里也能改。不会下载模型。')
+        box.addWidget(self.warm_box)
         unload = reg('unload', Btn(page, '释放显存', 'ghost', height=28, size=12.5, radius=7, pad=9, icon='cpu',
                                    icon_size=14), controller.release_engine,
-                     'SAM 2.1 载入后占用约 1 GB 显存，闲置 30 分钟才自动退出，这样来回切换页面不用重新载入。\n'
-                     '点这里立刻释放；下次 AI 选取或追踪时再载入（约十几秒）。')
+                     'SAM 2.1 载入后占用约 1.5 GB 显存。影片开着就一直留着，识别或别的大模型要用显卡时会先让出，做完再载入。'
+                     '离开工作台 30 分钟后自动退出。\n点这里立刻释放；下次用蒙版工具、AI 选取或追踪时再载入（约十几秒）。')
         unload.hide()
-        box.addWidget(unload, 0, Qt.AlignRight)
+        load = reg('load', Btn(page, '载入', 'ghost', height=28, size=12.5, radius=7, pad=9, icon='cpu', icon_size=14),
+                   controller.load_engine, '现在就把 SAM 2.1 载入显存，约占 1.5 GB。')
+        self.engine_line = _label(page, '')
+        holder, last = _row(page, 8)
+        last.addWidget(self.engine_line, 1)
+        last.addWidget(load)
+        last.addWidget(unload)
+        box.addWidget(holder)
         self.actions.hide()
 
         new = reg('new', _wide(Btn(self, '新蒙版：按这里，再到画面上拖框', 'dash', height=46, size=14, radius=12, icon='plus',
@@ -1250,6 +1273,8 @@ class MaskPanel(QFrame):
         menu = QMenu(self)
         for direction, words in (('backward', '◂  只往开头追'), ('forward', '只往结尾追  ▸')):
             menu.addAction(words, lambda direction=direction: self.parent_controller.track(direction))
+        menu.addAction('设置追踪区间…', lambda: self.set_tab('edge'))
+        menu.addAction('追踪整个片段', self.parent_controller.track_whole)
         anchor = self.controls['track_menu']
         menu.exec(anchor.mapToGlobal(QPoint(anchor.width()-menu.sizeHint().width(), anchor.height()+2)))
 
@@ -1257,13 +1282,29 @@ class MaskPanel(QFrame):
         self.parent_controller.track_summary = None
         self.parent_controller.reflect()
 
-    def _slid(self, field, value):
+    def _release_slider(self, field):
+        controller = self.parent_controller
+        canvas = controller.canvas
+        if canvas and canvas.edge_source:
+            name, mask, frame = canvas.edge_source[:3]
+            if name != field or controller.current() is not mask or controller.frame is not frame:
+                canvas.cancel_edge()
+                return
+            canvas.end_gesture()
+            controller.defer_paint()
+        controller.style(field, self.sliders[field].value())
+
+    def _slid(self, field, value, *, cancel=False):
         box = self.controls[field]
         box.blockSignals(True)
         box.setValue(value)
         box.blockSignals(False)
+        if cancel:
+            return
         if not self.sliders[field].isSliderDown():
             self.parent_controller.style(field, value)
+        elif field in ('expand', 'edge', 'feather') and self.parent_controller.canvas:
+            self.parent_controller.canvas.preview_edge(field, value)
 
     def _page_grew(self, low=0, high=0):
         if monotonic() < self._reveal_until:
@@ -1421,6 +1462,16 @@ class MaskPanel(QFrame):
         return row
 
     def eventFilter(self, watched, event):
+        if isinstance(watched, LineSlider) and watched.isSliderDown():
+            escape = event.type() in (QEvent.KeyPress, QEvent.ShortcutOverride) and event.key() == Qt.Key_Escape
+            if escape or event.type() in (QEvent.FocusOut, QEvent.WindowDeactivate, QEvent.Hide, QEvent.UngrabMouse):
+                canvas = self.parent_controller.canvas
+                if canvas and canvas.edge_source:
+                    if event.type() != QEvent.ShortcutOverride:
+                        canvas.cancel_edge()
+                    if escape:
+                        event.accept()
+                        return True
         if event.type() == QEvent.MouseButtonPress and getattr(watched, 'mask_id', None):
             self.parent_controller.select(watched.mask_id)
             return True
@@ -1451,9 +1502,18 @@ class MaskPanel(QFrame):
                 self.mask_rows[mask.id] = row
                 if row.reselect is not None:
                     self.controls['reselect'] = row.reselect
-                    row.slot.addWidget(self.actions)
-                    self.actions.show()
-            self._paint_rows()
+                    def attach(card=row):
+                        if self.mask_rows.get(card.mask_id) is card:
+                            card.slot.addWidget(self.actions)
+                            self.actions.show()
+                    if getattr(controller, '_postpone_previews', False):
+                        # Let the just-published selection reach the player
+                        # before reparenting the entire tabbed inspector.
+                        QTimer.singleShot(0, row, attach)
+                    else:
+                        attach()
+            if not getattr(controller, '_postpone_previews', False):
+                self._paint_rows()
         for row in self.mask_rows.values():
             row.trash.setEnabled(not busy)
             if getattr(row, 'follow', None) is not None:
@@ -1589,7 +1649,7 @@ class MaskPanel(QFrame):
         if key != self._tab_for:
             self._tab_for = key
             # A cut-out layer opens on 用途: that is where 「只看抠出层」 and 「字幕在它后面」 are.
-            self.set_tab('use' if cutout else 'track')
+            self.set_tab('use' if cutout or still else 'track')
             if key is not None:
                 # The card gets its place, and the page its length, over the next few turns of the
                 # event loop: follow it for a moment, then leave the scrolling to the user.
@@ -1603,21 +1663,34 @@ class MaskPanel(QFrame):
         self.tabs['use'].setText('用途' if use == 'none' else '用途 · ' + USE_SHORT.get(use, use))
         # The draft's 用途 page has no sentence above the rows; one appears only for what is unusual.
         self.use_note.setText(('静止帧：这个轮廓在整个片段里都有效，不用追踪。' if still else '') + (
-                              '这是抠出来的新图层，已经在自己的轨道上。' if cutout else
+                              '只显示蒙版内的画面。关闭独显即可查看合成。' if cutout else
                               '现在只是选区，画面还没变。点一个才生效，再点一次取消。' if use == 'none' else
                               '点另一个可以换；再点一次当前的就取消，回到只是选区。'))
         self.use_note.setVisible(still or cutout)
         self.slider_rows['strength'].setVisible(use in ('mosaic', 'blur'))
         self.slider_rows['strength'].caption.setText('模糊强度' if use == 'blur' else '打码强度')
 
-    def reflect(self, masks, selected, defaults, busy):
+    def reflect_engine(self):
         controller = self.parent_controller
+        from ..i18n import tr
         label = controller.engine_label()
         self.engine_badge.setText(label)
-        self.engine_badge.set_short(controller.engine_label(short=True).replace('GPU', '显卡'))
-        self.engine_badge.setToolTip(label)
+        self.engine_badge.set_short(controller.engine_label(short=True))
+        self.engine_badge.setToolTip(controller.engine_words())
+        if hasattr(self, 'engine_line'):
+            from ..media.sam2_preheat import STATES
+            state, known = controller.engine_state(), controller.model_selects()
+            self.engine_line.setText('SAM 2.1 · ' + str(tr(STATES[state])) if known or state == 'ready' else label)
+            self.engine_line.setToolTip(controller.engine_words())
+            self.controls['load'].setVisible(known and state != 'ready')
+            self.controls['load'].setEnabled(state != 'loading')
+            self.controls['unload'].setVisible(state == 'ready')
+
+    def reflect(self, masks, selected, defaults, busy):
+        controller = self.parent_controller
+        self.reflect_engine()
         self.reflect_head(busy)
-        self.engine_offer.offer()
+        self.engine_offer.offer(controller._engine_status())
         options = [(mask.id, f'蒙版 {index+1}') for index, mask in enumerate(masks)]
         if [self.selector.itemData(index) for index in range(self.selector.count())] != [None, *(key for key, _ in options)]:
             self.selector.blockSignals(True)
@@ -1675,17 +1748,20 @@ class MaskPanel(QFrame):
         if not self.controls[controller.tool].isChecked():
             self.controls[controller.tool].setChecked(True)
         from ..media import sam2_engine
-        self.light_download.setVisible(idle and sam2_engine.status() == 'ready' and not sam2_engine.light_file_present())
+        self.light_download.setVisible(idle and controller._engine_status() == 'ready' and not sam2_engine.light_file_present())
         self.light_download.setEnabled(not busy and not getattr(controller.page, '_sam2_setup_active', False))
         self.step_bar.setEnabled(not busy)
         self.step_box.setEnabled(not busy)
         self.controls['unload'].setVisible(controller.engine_loaded())
         self.controls['unload'].setEnabled(not busy and controller.seg_job is None)
         self.motion_box.setEnabled(not busy)
+        self.controls['apply_fixed'].setVisible(not adjustment and bool(selected))
+        self.controls['apply_fixed'].setEnabled(not busy)
+        self.controls['apply_fixed'].setText('取消抠图效果' if cutout else '应用蒙版')
         self.controls['extract'].setEnabled(bool(selected) and not cutout and not busy and not adjustment)
         for key in (*DIRECTIONS, 'track_menu', 'delete', 'positive', 'negative', 'reselect'):
             self.controls[key].setEnabled(bool(selected) and not busy)
-        if self._previews is not None:
+        if self._previews is not None and not getattr(controller, '_postpone_previews', False):
             self.set_previews(self._previews)
 
 
@@ -1730,13 +1806,58 @@ class Island(QWidget):
         if self.look == 'card':
             ground = QColor(pal().card)
             ground.setAlpha(250)
-            painter.setPen(QPen(QColor(0, 0, 0, 40), 1))
+            painter.setPen(QPen(QColor(pal().bd), 1))
             painter.setBrush(ground)
         else:
             painter.setPen(Qt.NoPen)
             painter.setBrush(kit.DarkPal.bar)
         radius = min(px(self.radius, self.scale), box.height()/2)
         painter.drawRoundedRect(box, radius, radius)
+        painter.end()
+
+
+class UseTool(Btn):
+    """One use of the mask on the picture's panel: an icon with its word under it. Chosen, the tile fills with
+    the theme's soft accent, gets an edge and a small tick, so it is told apart without reading."""
+
+    def __init__(self, parent, text, icon, scale):
+        super().__init__(parent, text, 'bare', height=46, size=11.5, radius=9, pad=2, icon=icon, icon_size=19, scale=scale)
+        self.setCheckable(True)
+
+    def sizeHint(self):
+        words = QFontMetricsF(kit.font_px(self.font(), self.text_px*self.scale, True)).horizontalAdvance(self.text())
+        return QSize(round(max(words, self.p(self.icon_size))) + 2*self.p(self.pad), self.p(self.h))
+
+    def paintEvent(self, event):
+        c = pal()
+        painter = QPainter(self)
+        painter.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        box = QRectF(self.rect()).adjusted(.75, .75, -.75, -.75)
+        radius, chosen = self.p(self.radius), self.isChecked()
+        if chosen:
+            painter.setPen(QPen(QColor(c.g), 1.3))
+            painter.setBrush(QColor(c.gs))
+            painter.drawRoundedRect(box, radius, radius)
+        elif self.hot or self.underMouse() or self.isDown():
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(c.tone).darker(106) if self.isDown() and c.light else QColor(c.tone))
+            painter.drawRoundedRect(box, radius, radius)
+        ink = QColor(c.gd if chosen else c.tx if self.hot or self.underMouse() else c.tx2)
+        size = self.p(self.icon_size)
+        font = kit.font_px(self.font(), self.text_px*self.scale, chosen)
+        painter.setFont(font)
+        line = QFontMetricsF(font).height()
+        top = box.top() + (box.height() - size - self.p(2) - line)/2
+        kit.draw_icon(painter, self.icon_name, box.center().x()-size/2, top, size, ink)
+        painter.setPen(ink)
+        painter.drawText(QRectF(self.rect().left(), top+size+self.p(2), self.width(), line), Qt.AlignCenter, self.text())
+        if chosen:
+            mark = self.p(12)
+            spot = QRectF(box.right()-mark*.72, box.top()-mark*.02, mark*.78, mark*.78)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(c.g))
+            painter.drawEllipse(spot)
+            kit.draw_icon(painter, 'check', spot.x()+spot.width()*.14, spot.y()+spot.height()*.14, spot.width()*.72, c.on_g, 3.4)
         painter.end()
 
 
@@ -1750,8 +1871,10 @@ class CanvasDock(QWidget):
     the guide layer and asks it which button a point is on.
     """
 
-    BUBBLE_USES = (('mosaic', 0, 0, 1), ('blur', 0, 1, 1), ('grade', 0, 2, 1), ('cover', 0, 3, 1),
-                   ('replace', 1, 0, 1), ('foreground', 1, 1, 1), ('cutout', 1, 2, 2))
+    BUBBLE_USES = ('mosaic', 'blur', 'grade', 'cover', 'replace', 'foreground', 'cutout')
+    USE_ICONS = dict(mosaic='mosaic', blur='blur', grade='grade', cover='cover', replace='palette', foreground='behind',
+                     cutout='cutout')
+    RESULT_SECONDS = 5.
 
     def __init__(self, canvas, controller):
         super().__init__(canvas)
@@ -1764,11 +1887,16 @@ class CanvasDock(QWidget):
         self.fits = False
         self.hint_text = ''
         self.sides_open = False
+        # 2026-12-23: folded, the panel keeps its head and the main actions. None: it folds by itself where
+        # the whole of it would lie on the object or not fit; the chevron decides otherwise.
+        self.folded, self.folded_now = None, False
+        self._result = None             # (status text before a click here, until when its outcome is shown)
         self.compact = False
         self.arrow = None
         self._state = None
         # The bubble can be dragged away from the object; it goes back when another mask is chosen.
         self.offset, self._offset_for = QPoint(), None
+        self.avoid = None
         self.bubble_home = QPoint()
         self.buttons, self.islands = {}, {}
         self._build()
@@ -1781,7 +1909,7 @@ class CanvasDock(QWidget):
             frame.setParent(None)
             frame.deleteLater()
         DS = self.scale
-        c = pal()
+        c = self._colours = pal()
         self.setStyleSheet(f'''
             QWidget#maskDock QLabel {{ background: transparent; border: none; color: {c.tx}; }}
             QWidget#maskDock QLabel#dockTitle {{ font-weight: 700; font-size: {px(14.5, DS)}px; }}
@@ -1836,63 +1964,84 @@ class CanvasDock(QWidget):
             controller.page.undo_stack.undo, '撤销（Ctrl+Z）')
         add(box, 'freeze', Btn(frame, '静止帧', 'dark', height=42, radius=11, pad=13, icon='snow', icon_size=16, bold=False,
                                scale=DS), controller.freeze,
-            '把这一帧定住，放到上方轨道（Ctrl+Shift+K）：之后框选的是这张画面，不用追踪，片段可以拖长')
+            '有选区时抠出透明静态图片，否则定住整帧。拖片段边缘可延长（Ctrl+Shift+K）')
         add(box, 'new', Btn(frame, '新蒙版', 'dark', height=42, radius=11, pad=13, icon='plus', icon_size=16, bold=False,
                             scale=DS), controller.new_mask, '放开当前蒙版，下一次拖框画新的（Esc 也可以）')
         add(box, 'done', Btn(frame, '完成', 'white', height=42, size=15.5, radius=11, pad=17, icon='check', icon_size=19,
                              icon_width=2.4, scale=DS), lambda: controller.page.object_mask_button.setChecked(False),
             '退出对象蒙版工具（Esc）')
 
-        # ---- the bubble next to the chosen object
-        frame, box = island('bubble', 'card', 15, QVBoxLayout, (11, 11, 11, 11), 9)
-        frame.setFixedWidth(d(276))
+        # ---- the panel next to the chosen object (2026-12-23): its name and state; what is mostly wanted, in
+        # one row with one coloured button; the uses as icon tools; the rest in quiet words.
+        frame, box = island('bubble', 'card', 15, QVBoxLayout, (11, 10, 11, 10), 8)
+        frame.setFixedWidth(d(286))
         head = QHBoxLayout()
-        head.setSpacing(d(7))
+        head.setSpacing(d(5))
         self.dot = kit.Dot(frame, 10, scale=DS)
         head.addWidget(self.dot)
+        head.addSpacing(d(2))
         self.name = label(frame, name='dockTitle')
         head.addWidget(self.name)
+        head.addSpacing(d(2))
         self.chip = Chip(frame, '', 'plain', scale=DS)
         head.addWidget(self.chip)
         head.addStretch(1)
         for key, icon, action, tip, tint in (
-                ('reselect', 'refresh', lambda: controller.panel.reselect(), '重选：在这一帧重新框选这个蒙版', None),
+                ('reselect', 'refresh', lambda: controller.panel.reselect(), '重新选取：在这一帧重新框选这个蒙版', None),
                 ('eye', 'eye', self._eye, '在预览里暂时隐藏 / 显示这个蒙版', None),
+                ('fold', 'up', self._toggle_fold, '收起用途，只留常用的几个 / 展开', None),
                 ('trash', 'trash', controller.delete, '删除这个蒙版（可撤销）', c.r)):
+            if key == 'trash':                      # set apart from what is pressed often
+                head.addSpacing(d(9))
             add(head, key, Btn(frame, '', 'bare', height=26, radius=8, pad=0, icon=icon, icon_size=16, fixed_width=26,
                                icon_colour=tint, scale=DS), action, tip)
         box.addLayout(head)
+        actions = QHBoxLayout()
+        actions.setSpacing(d(6))
+        add(actions, 'static', _wide(Btn(frame, '抠为图片', 'pri', height=36, size=13, pad=4, scale=DS)),
+            controller.freeze_selection, '把选中的对象抠成透明的静态图片，放到新轨道；拖动片段边缘可延长', 10)
+        add(actions, 'bake', _wide(Btn(frame, '固化为透明图片', 'pri', height=36, size=13, pad=4, scale=DS)),
+            lambda: controller.freeze_selection(bake=True), '写入透明度并加入素材库，撤销可恢复蒙版', 10)
+        add(actions, 'fixed', _wide(Btn(frame, '应用蒙版', 'tone', height=36, size=13, pad=4, scale=DS)),
+            controller.apply_fixed, '在原片段固定当前轮廓，视频照常播放。可在「边缘」设置生效时间', 9)
+        track = QHBoxLayout()
+        track.setSpacing(0)
+        add(track, 'track', _wide(Btn(frame, '动态追踪', 'tone', height=36, size=13, pad=4, corners='left', scale=DS)),
+            lambda: controller.track('both'), '从这一帧往前后两边追踪，写成轮廓关键帧', 1)
+        add(track, 'track_more', Btn(frame, '', 'tone', height=36, icon='down', icon_size=14, corners='right',
+                                     divider=True, fixed_width=24, pad=0, scale=DS), self._toggle_sides, '只往一边追')
+        actions.addLayout(track, 12)
+        box.addLayout(actions)
         row = QHBoxLayout()
-        row.setSpacing(0)
-        add(row, 'track', _wide(Btn(frame, '追踪整段', 'pri', height=48, size=16.5, radius=11, icon='target', icon_size=21,
-                                    corners='left', gap=7, scale=DS)), lambda: controller.track('both'),
-            '从这一帧往前后两边追踪，写成轮廓关键帧', 1)
-        add(row, 'track_more', Btn(frame, '', 'pri', height=48, radius=11, icon='down', icon_size=18, corners='right',
-                                   divider=True, fixed_width=44, pad=0, scale=DS), self._toggle_sides, '只往一边追')
-        box.addLayout(row)
-        row = QHBoxLayout()
-        row.setSpacing(d(5))
+        row.setSpacing(d(6))
         for direction, words, before, after in (('backward', '只往开头追', 'tb', None), ('forward', '只往结尾追', None, 'tf')):
-            add(row, 'track_' + direction, _wide(Btn(frame, words, height=34, size=13, icon=before, icon_after=after,
-                                                      icon_size=11, pad=4, scale=DS)),
+            add(row, 'track_' + direction, _wide(Btn(frame, words, 'tone', height=32, size=12.5, icon=before, icon_after=after,
+                                                      icon_size=11, pad=4, bold=False, scale=DS)),
                 lambda direction=direction: controller.track(direction), DIRECTIONS[direction], 1)
         box.addLayout(row)
-        self.use_caption = label(frame, '用途（点一个才生效，再点取消）', 'dockCaption')
+        self.use_caption = label(frame, name='dockCaption')
         box.addWidget(self.use_caption)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(d(5))
-        grid.setVerticalSpacing(d(5))
-        for column in range(4):
-            grid.setColumnStretch(column, 1)
-        for use, line, column, span in self.BUBBLE_USES:
-            button = Btn(frame, '抠出到新轨道' if use == 'cutout' else USE_SHORT[use], height=32, size=13, radius=8, pad=2,
-                         icon='cutout' if use == 'cutout' else None, icon_size=15, gap=5, bold=None, scale=DS)
-            button.setCheckable(use != 'cutout')
-            button.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-            add(None, 'use_' + use, button, lambda use=use: self._use(use),
-                USE_TITLES.get(use, use) + ('' if use == 'cutout' else '；再点一次取消'))
-            grid.addWidget(button, line, column, 1, span)
-        box.addLayout(grid)
+        tools = QHBoxLayout()
+        tools.setSpacing(d(2))
+        for use in self.BUBBLE_USES:
+            if use == 'cutout':
+                continue
+            button = _wide(UseTool(frame, USE_SHORT[use], self.USE_ICONS[use], DS))
+            add(tools, 'use_' + use, button, lambda use=use: self._use(use), f'{USE_TITLES.get(use, use)}：{USE_HINTS[use]}。再点一次取消', 1)
+        box.addLayout(tools)
+        rest = QHBoxLayout()
+        rest.setSpacing(d(4))
+        add(rest, 'png', Btn(frame, '导出 PNG', 'ghost', height=28, size=12.5, radius=8, pad=7, icon='download', icon_size=15,
+                             gap=4, scale=DS), controller.export_object, '导出透明 PNG，可选原画布尺寸或裁剪到对象边界')
+        add(rest, 'range', Btn(frame, '范围与边缘', 'ghost', height=28, size=12.5, radius=8, pad=7, icon='sliders', icon_size=15,
+                               gap=4, scale=DS), self._open_range, '在右边设置追踪和生效的时间、羽化、扩张')
+        rest.addStretch(1)
+        box.addLayout(rest)
+        # A line of its own, there once the object is tracked: beside the two above, all three lost words
+        # (「抠出到新…」), in every language and at every size.
+        button = _wide(Btn(frame, '抠出到新轨道', 'tone', height=30, size=12.5, radius=8, pad=4, icon='cutout', icon_size=15, gap=4,
+                           scale=DS))
+        add(box, 'use_cutout', button, lambda: self._use('cutout'), USE_TITLES['cutout'] + '：' + USE_HINTS['cutout'])
 
         # ---- tracking: a ring that stays with the object
         frame, box = island('progress', 'card', 28, margins=(7, 6, 8, 6), spacing=10)
@@ -1955,9 +2104,43 @@ class CanvasDock(QWidget):
         self.sides_open = not self.sides_open
         self.controller.defer_paint()
 
+    def _toggle_fold(self):
+        self.folded = not self.folded_now
+        self.controller.defer_paint()
+
+    def _open_range(self):
+        controller = self.controller
+        show = getattr(controller.page, 'show_tool_panel', None)
+        if callable(show):
+            show('mask')
+        controller.panel.set_tab('edge')
+        QTimer.singleShot(0, controller.panel, controller.panel._reveal)
+
+    def pressed(self, key):
+        """A button of the panel was clicked: what comes of it is said on the picture too, not only on the right."""
+        if self.controller.panel is not None and key not in ('eye', 'fold', 'track_more', 'trash'):
+            self._result = (self.controller.panel.status.text(), monotonic() + self.RESULT_SECONDS)
+            QTimer.singleShot(int(self.RESULT_SECONDS*1000)+60, self, self.controller.defer_paint)
+
+    def result_words(self):
+        if self._result is None:
+            return ''
+        before, until = self._result
+        if monotonic() > until:
+            self._result = None
+            return ''
+        now = self.controller.panel.status.text()
+        return now if now != before else ''
+
+    def tip_at(self, pos):
+        """The tooltip of the button under ``pos``; the canvas shows it, since nothing here is a real widget."""
+        button = self.button_at(pos)
+        return (button.toolTip(), self.rect_of(next(key for key, item in self.buttons.items() if item is button))) if button else ('', QRect())
+
     def signature(self):
         """What the picture of the dock depends on besides the masks themselves."""
-        return (self.offset.x(), self.offset.y(), self.sides_open, self.run_title.text(), self.run_detail.text(),
+        return (self.parentWidget().bubble_hidden(), self.avoid, self.offset.x(), self.offset.y(),
+                self.sides_open, self.folded, self.result_words(), self.run_title.text(), self.run_detail.text(),
                 self.absent_detail.text(), self.strip_now.text(), self.compact)
 
     # ---- state
@@ -1979,6 +2162,8 @@ class CanvasDock(QWidget):
         else:
             words = ('点击落锚 · 双击闭合 · 轻按 Alt 换形状 · Esc 退出' if shape == 'pen' else
                      '拖框重画 · Shift 加选 · Alt 减选 · 轻按 Alt 换形状 · Esc 退出')
+        if not busy:
+            words = self.result_words() or words
         self.hint_text = words
         for name in ('box', 'rect', 'ellipse', 'pen'):
             button = self.buttons['shape_' + name]
@@ -1990,10 +2175,12 @@ class CanvasDock(QWidget):
         self.buttons['freeze'].setVisible(c.target is not None and not still and not busy)
         if (mask.id if chosen else None) != self._offset_for:
             self._offset_for, self.offset, self.sides_open = (mask.id if chosen else None), QPoint(), False
+            if self.folded is False:                # opened for that object only; folded stays folded
+                self.folded = None
         # While it tracks the picture is left alone, as in the draft: only the ring and the bar.
         self.islands['shapes'].setVisible(not busy)
         self.islands['corner'].setVisible(not busy)
-        self.islands['bubble'].setVisible(chosen and not busy)
+        self.islands['bubble'].setVisible(chosen and not busy and not self.parentWidget().bubble_hidden())
         self.islands['progress'].setVisible(info is not None and not looking)
         self.islands['absent'].setVisible(looking)
         self.islands['strip'].setVisible(busy)
@@ -2009,18 +2196,23 @@ class CanvasDock(QWidget):
             self.buttons['eye'].set_icon('eyeoff' if hidden else 'eye')
             adjustment = c.on_adjustment()
             cutout = mask.use == 'cutout'
-            for use, *_ in self.BUBBLE_USES:
+            from ..timeline.freeze_frame import is_freeze
+            can_bake = cutout and still and is_freeze(c.target[2]) and len(mask.keys) == 1
+            self.buttons['static'].setVisible(not adjustment and not can_bake)
+            self.buttons['bake'].setVisible(can_bake)
+            self.buttons['fixed'].setVisible(not adjustment and not cutout)
+            self._kinds = dict(adjustment=adjustment, cutout=cutout, tracked=len(mask.keys) > 1 and not still)
+            for use in self.BUBBLE_USES:
                 button = self.buttons['use_' + use]
-                allowed = not adjustment or use in ('mosaic', 'blur')
-                button.setVisible(allowed)
-                button.setChecked(mask.use == use)
+                button.setChecked(use != 'cutout' and mask.use == use)
                 button.setEnabled(not cutout)
             for direction in ('backward', 'forward'):
                 self.buttons['track_' + direction].setVisible(self.sides_open and not still)
             self.buttons['track'].setVisible(not still)
             self.buttons['track_more'].setVisible(not still)
             self.buttons['track_more'].set_icon('up' if self.sides_open else 'down')
-            self.use_caption.setText('这是抠出来的图层，已在自己的轨道上' if cutout else '用途（点一个才生效，再点取消）')
+            self.use_caption.setText('此层只显示蒙版内的画面')
+            self._show_folded(bool(self.folded))
         if info is not None:
             self.ring.set_state('run', info.get('percent'))
             lead, _, pace = info['short'].partition(' · ')
@@ -2031,6 +2223,18 @@ class CanvasDock(QWidget):
             self.strip_bar.set_span((low, high, first, last), live, absent)
             self.strip_now.setText(info['now'])
             self.strip_end.setText(info['end'])
+
+    def _show_folded(self, folded):
+        """The head and the main actions alone, or with the uses and the rest below them."""
+        self.folded_now = folded
+        adjustment, cutout, tracked = (self._kinds[key] for key in ('adjustment', 'cutout', 'tracked'))
+        for use in self.BUBBLE_USES:
+            allowed = not cutout and (not adjustment or use in ('mosaic', 'blur')) and (use != 'cutout' or tracked)
+            self.buttons['use_' + use].setVisible(allowed and not folded)
+        self.buttons['png'].setVisible(not adjustment and not folded)
+        self.buttons['range'].setVisible(not folded)
+        self.use_caption.setVisible(cutout and not folded)
+        self.buttons['fold'].set_icon('down' if folded else 'up')
 
     def _size(self, name, width=None):
         frame = self.islands[name]
@@ -2065,7 +2269,7 @@ class CanvasDock(QWidget):
         False when even the top row does not fit (a very small picture): nothing is drawn then.
         """
         wanted = dock_scale(size.width())
-        if wanted != self.scale:
+        if wanted != self.scale or self._colours is not pal():      # another size, or another theme
             self.scale = wanted
             self._build()
             if self._state is not None:
@@ -2105,32 +2309,36 @@ class CanvasDock(QWidget):
         for name in ('bubble', 'progress'):
             if not shown(name):
                 continue
+            box = anchor.toRect() if anchor is not None else None
+            room = QRect(8, top_edge, size.width()-16, max(1, bottom_edge-top_edge))
+            avoid = self.avoid if name == 'bubble' else None
             wanted = self._size(name)
-            room = QRect(8, top_edge, max(1, size.width()-16-wanted.width()), max(1, bottom_edge-top_edge-wanted.height()))
-            side = None
-            if anchor is None:
-                spot = QPoint(size.width()-wanted.width()-16, top_edge+8)
+            if name == 'bubble':
+                # 2026-12-23: never on the object while there is a place beside it. The uses give way first,
+                # on a short picture and next to an object that leaves little room; the chevron brings them back.
+                spot, side, covered = self._spot(wanted, room, box, avoid)
+                if self.folded is None and (covered or wanted.height() > room.height()):
+                    self._show_folded(True)
+                    small = self._size(name)
+                    tried = self._spot(small, room, box, avoid)
+                    if tried[2] < covered or wanted.height() > room.height():
+                        wanted, (spot, side, covered) = small, tried
+                    else:
+                        self._show_folded(False)
+                elif wanted.height() > room.height():
+                    self._show_folded(True)
+                    wanted = self._size(name)
+                    spot, side, covered = self._spot(wanted, room, box, avoid)
+                if wanted.height() > room.height() or wanted.width() > room.width():
+                    self.islands[name].hide()
+                    continue
             else:
-                box = anchor.toRect()
-                middle = box.center().y() - wanted.height()//2
-                if box.right() + 16 + wanted.width() <= size.width() - 8:
-                    spot, side = QPoint(box.right() + 16, middle), 'left'
-                elif box.left() - 16 - wanted.width() >= 8:
-                    spot, side = QPoint(box.left() - 16 - wanted.width(), middle), 'right'
-                elif box.bottom() + 12 + wanted.height() <= bottom_edge:
-                    spot = QPoint(box.center().x() - wanted.width()//2, box.bottom() + 12)
-                else:
-                    spot = QPoint(box.center().x() - wanted.width()//2, box.top() - 12 - wanted.height())
-            clamp = lambda point: QPoint(min(max(point.x(), room.left()), room.left()+room.width()),
-                                         min(max(point.y(), room.top()), room.top()+room.height()))
+                spot, side, covered = self._spot(wanted, room, box, avoid)
+            clamp = lambda point: QPoint(min(max(point.x(), room.left()), max(room.left(), room.right()+1-wanted.width())),
+                                         min(max(point.y(), room.top()), max(room.top(), room.bottom()+1-wanted.height())))
             if name == 'bubble':
                 self.bubble_home = spot
-                moved = clamp(spot + self.offset)
-                # Pulled aside it stays there, until the object itself moves under it.
-                if anchor is None or not QRect(moved, wanted).intersects(anchor.toRect()):
-                    spot = moved
-            spot = clamp(spot)
-            if name == 'bubble':
+                spot = clamp(spot + self.offset)
                 self.offset = spot - self.bubble_home         # a drag never carries it off the picture
                 if side is not None and not self.offset.manhattanLength():
                     # The little arrow of the draft: it points at the object while the bubble sits beside it.
@@ -2138,6 +2346,34 @@ class CanvasDock(QWidget):
                     self.arrow = (side, QPointF(spot.x() if side == 'left' else spot.x()+wanted.width(), at))
             self._put(name, spot.x(), spot.y(), wanted)
         return True
+
+    @staticmethod
+    def _spot(wanted, room, box, avoid=None):
+        """(where a piece of ``wanted`` size goes, which side of the object its arrow is on, how many pixels of the
+        object it covers). Beside the object, then under or above it, then the corners: the first that covers
+        nothing, else the one that covers least."""
+        def clamp(point):
+            return QPoint(min(max(point.x(), room.left()), max(room.left(), room.right()+1-wanted.width())),
+                          min(max(point.y(), room.top()), max(room.top(), room.bottom()+1-wanted.height())))
+        if box is None:
+            return clamp(QPoint(room.right()-wanted.width()-8, room.top()+8)), None, 0
+        middle, centre = box.center().y() - wanted.height()//2, box.center().x() - wanted.width()//2
+        choices = [(QPoint(box.right()+16, middle), 'left'), (QPoint(box.left()-16-wanted.width(), middle), 'right'),
+                   (QPoint(centre, box.bottom()+12), None), (QPoint(centre, box.top()-12-wanted.height()), None),
+                   (room.topRight() - QPoint(wanted.width()-1, 0), None), (room.topLeft(), None),
+                   (room.bottomRight() - QPoint(wanted.width()-1, wanted.height()-1), None),
+                   (room.bottomLeft() - QPoint(0, wanted.height()-1), None)]
+        best = None
+        for order, (point, side) in enumerate(choices):
+            spot = clamp(point)
+            rect = QRect(spot, wanted)
+            overlap = rect.intersected(box)
+            covered = overlap.width()*overlap.height() if not overlap.isEmpty() else 0
+            under = avoid is not None and rect.adjusted(-8, -8, 8, 8).contains(avoid)
+            score = (covered, under, order)
+            if best is None or score < best[0]:
+                best = score, spot, side if spot.x() == point.x() and not covered else None
+        return best[1], best[2], best[0][0]
 
     def island_at(self, pos):
         """Name of the piece under ``pos`` (picture coordinates)."""
@@ -2190,9 +2426,9 @@ class CanvasDock(QWidget):
                 continue
             box = QRectF(frame.geometry())
             radius = min(px(frame.radius, self.scale), box.height()/2)
-            for grow, alpha in ((10, 10), (6, 16), (3, 24)):
-                painter.setBrush(QColor(0, 0, 0, alpha))
-                painter.drawRoundedRect(box.adjusted(-grow, -grow+5, grow, grow+5), radius+grow, radius+grow)
+            for grow in range(12, 0, -1):
+                painter.setBrush(QColor(0, 0, 0, 5))
+                painter.drawRoundedRect(box.adjusted(-grow, -grow+4, grow, grow+4), radius+grow, radius+grow)
         painter.restore()
         self.render(painter, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)
         if self.arrow is not None and not self.islands['bubble'].isHidden():

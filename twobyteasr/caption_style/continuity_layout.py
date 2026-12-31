@@ -137,3 +137,67 @@ class ContinuityLayout:
             if deadline is not None and perf_counter() >= deadline:
                 break
         return self.offsets
+
+def canvas_leases(project, snapshots):
+    """One vertical lease per bilingual owner. Never evict an active caption."""
+    from .collision_layout import CollisionLayout, visual_bounds
+    from .canvas_flow import protected_boxes, safe_area
+    from .bilingual_layout import is_companion
+
+    pins = project.studio_state.get('portrait_canvas',{}).get('pins',{})
+    groups = {}
+    warnings = []
+    for s in snapshots:
+        key = s.cue_id[:-3] if is_companion(s.cue_id) else s.cue_id
+        groups.setdefault(key, []).append(s)
+    rows = []
+    for key, group in groups.items():
+        bounds = QRectF()
+        parts = []
+        for s in group:
+            if s.resolved_caption.requires_split:
+                warnings.append(f'{key} 文字超出画布，请拆句')
+            if s.style_recipe.get('webTheme') and s.collision_bounds is None:
+                warnings.append(f'{key} 请先量测主题边界')
+            box = QRectF(*s.collision_bounds) if s.collision_bounds is not None else visual_bounds(s)
+            if any(box.intersects(p) for p in parts):
+                warnings.append(f'{key} 双语间距不足，请调整两行间距')
+            parts.append(box)
+            bounds = bounds.united(box)
+        rows.append((key not in pins and not any(s.position_locked for s in group),group[0].start_ms,key,bounds,group))
+    offsets, placed, previous = {}, [], {}
+    # Reserve manual locks before earlier automatic captions which overlap them.
+    for movable,start,key,box,group in sorted(rows,key=lambda row:row[:3]):
+        first = group[0]
+        end = first.end_ms
+        w,h = first.playres_x,first.playres_y
+        safe = safe_area(w,h)
+        gap = max(2.,8*h/1080)
+        occupied = list(protected_boxes(project,start,end,w,h))
+        occupied.extend(other for a,b,other in placed if a<end and b>start)
+        relevant = [r for r in occupied if box.left()<r.right()+gap and box.right()>r.left()-gap]
+        lane = (first.speaker,first.continuity_track)
+        prior = previous.get(lane)
+        target = box.bottom()
+        if movable and prior and 0 <= start-prior[0] <= 250 and not first.continuity_break:
+            target = prior[1]
+        candidates = {box.bottom()-pins.get(key,0.)*h}
+        if movable:
+            candidates.update([target,safe.bottom(),safe.top()+box.height()])
+            for other in relevant:
+                candidates.update([other.top()-gap,other.bottom()+gap+box.height()])
+        result = None
+        for bottom in sorted(candidates,key=lambda y:(abs(y-target),y)):
+            test = box.translated(0,bottom-box.bottom())
+            if (safe.adjusted(-.001,-.001,.001,.001).contains(test)
+                    and all(test.bottom()<=r.top()-gap+.001 or test.top()>=r.bottom()+gap-.001 for r in relevant)):
+                result = test
+                break
+        if result is None:
+            reason = '锁定位置冲突，请解除锁定' if not movable else '没有安全空位，请拆句或改用全景'
+            warnings.append(f'{key} {reason}')
+            result = box
+        placed.append((start,end,result))
+        previous[lane] = (end,result.bottom())
+        offsets.update((s.cue_id,box.top()-result.top()) for s in group)
+    return CollisionLayout(offsets,tuple(dict.fromkeys(warnings)))

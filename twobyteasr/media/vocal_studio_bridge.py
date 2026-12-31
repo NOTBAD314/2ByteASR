@@ -16,6 +16,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from ..runtime_paths import get_runtime_paths
+from ..system.gpu_room import wanted
 from ..system.platform_media import ffmpeg_tool
 from ..system.processes import external_python_environment, popen_hidden_subprocess, stop_process_tree
 
@@ -314,7 +315,8 @@ def separate_pcm(runtime, source, frames, mode, output, work, control):
         control.run([ffmpeg, '-v', 'error', '-i', str(source), '-i', str(target), '-filter_complex',
                      '[1:a]volume=-1[inverse];[0:a][inverse]amix=inputs=2:normalize=0', *wav, str(output / 'input_other.wav')], work)
     else:
-        control.run(build_command(runtime, source, mode, output, work / 'model-work'), work, stages=True, extra=job_environment(runtime))
+        with wanted('vocals'):
+            control.run(build_command(runtime, source, mode, output, work / 'model-work'), work, stages=True, extra=job_environment(runtime))
         report = json.loads((output / 'input_separation.json').read_text(encoding='utf-8'))
         decoded = report['timeline']['decoded']
         if (decoded['rate'], decoded['frames']) != (RATE, frames) or report['placement']['wav_start_relative_to_video_samples'] != 0:

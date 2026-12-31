@@ -18,6 +18,7 @@ from ..app.ui_zoom import px
 from ..design.combo_items import set_choice_enabled
 from ..design.studio_theme import apply_secondary_surface_theme, create_studio_menu
 from ..design.themed_icons import install_themed_icon
+from ..design.widget_teardown import delete_tree_before_collection
 from ..design.vocal_split_qss import build_vocal_split_qss
 from ..i18n import bind_text, tr
 from ..media import vocal_model_download, vocal_studio_install
@@ -206,6 +207,8 @@ class TimeField(QLineEdit):
 class MixDialog(QDialog):
     """「人声分离」 (draft B, 2026-12-17: frame the part on the wave, listen, then place it) and 「BGM 自动闪避」."""
 
+    __del__ = delete_tree_before_collection
+
     def __init__(self, page):
         super().__init__(page)
         self.page, self.project = page, page.project
@@ -232,13 +235,17 @@ class MixDialog(QDialog):
         self.space = QShortcut(QKeySequence(Qt.Key.Key_Space), self)
         self.space.activated.connect(self.toggle_audition); self.space.setEnabled(False)
         foot = self._build_foot(); self.split_tab(); self.mix_tab(); layout.addWidget(foot)
+        self.quality = None
+        self.quality_slot = QWidget()
+        self.tabs.addWidget(self.quality_slot)
         self.fill_lanes(); self.update_runtime()
         self.chrome = RoundedWindow(self, root, title_areas=[top], buttons=self.window_buttons)
         self.tabs.currentChanged.connect(self._tab_shown); self._tab_shown(0)
         self.resize(880 + 2 * SHADOW, 560 + 2 * SHADOW)
         self.poller = QTimer(self, interval=90); self.poller.timeout.connect(self.collect)
         self.waves = QTimer(self, interval=700); self.waves.timeout.connect(self._draw_source)
-        getattr(page.undo_stack, 'documentIndexChanged', page.undo_stack.indexChanged).connect(self.refresh_project)
+        changed = getattr(page.undo_stack, 'documentIndexChanged', page.undo_stack.indexChanged)
+        self._history_connection = changed.connect(self.refresh_project)
         self.shortcut = QShortcut(QKeySequence.StandardKey.Undo, self)
         self.shortcut.activated.connect(self.undo)
         video = getattr(page, 'video', None)
@@ -266,6 +273,17 @@ class MixDialog(QDialog):
         self.tab_buttons.button(0).setChecked(True)
         self.tab_buttons.idClicked.connect(self.tabs.setCurrentIndex)
         row.addStretch(1)
+        # A project-wide review action. Keep the two existing editing modes
+        # together and remember which one to return to after inspection.
+        from ..i18n import ui_literal
+        self.quality_button = QPushButton(ui_literal('混音检查'))
+        self.quality_button.setObjectName('splitTab')
+        self.quality_button.setCheckable(True)
+        self.quality_button.setToolTip(ui_literal('定位人声被盖住、爆音和静音，先试听再采用。再点一次返回。'))
+        self.quality_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        install_themed_icon(self.quality_button, 'fa5s.headphones', 'accent')
+        self.quality_button.clicked.connect(lambda on: self.tabs.setCurrentIndex(2 if on else self._editor_tab))
+        row.addWidget(self.quality_button)
         self.window_buttons = WindowButtons(self, bar); row.addWidget(self.window_buttons)
         return bar
 
@@ -298,9 +316,35 @@ class MixDialog(QDialog):
             self.status.style().unpolish(self.status); self.status.style().polish(self.status)
 
     def _tab_shown(self, index):
-        self.tab_buttons.button(index).setChecked(True)
+        self.quality_button.setChecked(index == 2)
+        if index == 2:
+            self.tab_buttons.setExclusive(False)
+            for button in self.tab_buttons.buttons():
+                button.setChecked(False)
+            self.tab_buttons.setExclusive(True)
+        else:
+            self._editor_tab = index
+            self.tab_buttons.button(index).setChecked(True)
         if index:
             self.audition.pause()
+        if index == 2:
+            if self.quality is None:
+                from .mix_quality_panel import MixQualityPage
+                layout = QVBoxLayout(self.quality_slot)
+                layout.setContentsMargins(0, 0, 0, 0)
+                self.quality = MixQualityPage(self)
+                layout.addWidget(self.quality)
+            if self.quality.report:
+                self.quality.propose()
+            else:
+                self.say('先检查当前能听到的音轨。分析只在本机进行，不会改动素材。')
+        elif self.quality is not None:
+            self.quality.player.pause()
+            self.status.setToolTip('')
+            if index == 0:
+                self.runtime_details()
+            else:
+                self.say('可手动编辑关键帧，也可以到「混音检查」先试听再采用。')
         self._show_actions()
 
     def _show_actions(self):
@@ -503,7 +547,10 @@ class MixDialog(QDialog):
         self.audition.play()
 
     def _project_plays(self, paused):
-        if not paused: self.audition.pause()
+        if not paused:
+            self.audition.pause()
+            if self.quality is not None:
+                self.quality.player.pause()
 
     def _seek(self, time_ms):
         self.audition.seek(time_ms - self.region()[0])
@@ -610,7 +657,10 @@ class MixDialog(QDialog):
             grid.addWidget(QLabel(label), index // 3, index % 3 * 2); grid.addWidget(widget, index // 3, index % 3 * 2 + 1)
         layout.addLayout(grid)
         self.apply_duck = QPushButton('从对白生成闪避'); self.reset_duck = QPushButton('清除闪避')
-        layout.addLayout(_row(self.apply_duck, self.reset_duck))
+        self.smart_mix = QPushButton('智能混音')
+        self.smart_mix.setToolTip('平衡对白、压低背景，并按所有可听轨的采样峰值预留余量。再次点击关闭。')
+        self.smart_mix.clicked.connect(lambda: self.checked(self.start_smart_mix))
+        layout.addLayout(_row(self.apply_duck, self.reset_duck, self.smart_mix))
         self.kind = QComboBox(); self.kind.addItem('手动音量', 'manual'); self.kind.addItem('自动闪避', 'duck')
         layout.addLayout(_row(QLabel('编辑包络（两条增益相加）'), self.kind))
         self.editor = CurveEditor(); layout.addWidget(self.editor, 1)
@@ -651,6 +701,8 @@ class MixDialog(QDialog):
         self.reload_editor(); self.update_mix_actions()
 
     def update_mix_actions(self):
+        from .highlight_mix import current
+        self.smart_mix.setText('关闭智能混音' if current(self.page, self.project) else '智能混音')
         target = self.target.currentData(); dialogue = self.dialogue.currentData()
         editable = bool(target and not audio_track_locked(self.project, target))
         self.apply_duck.setEnabled(editable and bool(dialogue and dialogue != target))
@@ -691,8 +743,13 @@ class MixDialog(QDialog):
         if self.page.project is self.project and self.page.undo_stack.canUndo(): self.page.undo_stack.undo()
 
     def refresh_project(self):
+        from shiboken6 import isValid
+        if self._history_connection is None or not isValid(self.page.undo_stack):
+            return
         if self.page.project is not self.project:
             self.reject(); return
+        if self.quality is not None:
+            self.quality.changed()
         start, end = self.region(); duration = self.duration(); whole = (start, end) == (0, self.range_wave.duration)
         region = (0, duration) if whole or start >= duration else (start, min(end, duration))
         if duration != self.range_wave.duration:
@@ -728,8 +785,8 @@ class MixDialog(QDialog):
         self.say(tr('正在准备…')); self._show_actions(); self.poller.start()
 
     def _lock(self, busy):
-        for widget in (self.source, self.mode, self.options, self.range_from, self.range_to, self.range_wave, self.mix_page,
-                       *self.tab_buttons.buttons()): widget.setEnabled(not busy)
+        for widget in (self.source, self.mode, self.options, self.range_from, self.range_to, self.range_wave, self.mix_page, self.quality_slot,
+                       self.quality_button, *self.tab_buttons.buttons()): widget.setEnabled(not busy)
 
     def collect(self):
         if self.page.project is not self.project:
@@ -750,7 +807,21 @@ class MixDialog(QDialog):
             self.stop.setEnabled(False); self.say(tr('正在停…'))
 
     def done(self, result):
-        self.cancel_active(); self.poller.stop(); self.waves.stop(); self.audition.unload(); super().done(result)
+        if self._history_connection is not None:
+            self.disconnect(self._history_connection)
+            self._history_connection = None
+        if self.quality is not None:
+            self.quality.close_session()
+        self.poller.stop()
+        self.waves.stop()
+        self.audition.unload()
+        if self.cancel_job:
+            self.cancel_job()
+        self._control.clear()
+        # A closing view must not retain a failed future, a Qt callback, or
+        # an unclaimed preview pair while the audio worker is winding down.
+        self.on_success = self.cancel_job = self.job = None
+        super().done(result)
 
     def start_download(self):
         mode = self.mode.currentData()
@@ -809,6 +880,11 @@ class MixDialog(QDialog):
                 if lane: combo.setCurrentIndex(combo.findData(lane))
             self.say(tr('已放进时间轴：{count} 条音轨，原声在这一段自动静音 · Ctrl+Z 一次撤销', count=len(persisted.files)))
         self.start_job(lambda control: stems.persist_stems(result, path, control), finished)
+
+    def start_smart_mix(self):
+        from .highlight_mix import start
+        settings = DuckingSettings(**{key: widget.value() for key, widget in self.controls.items()})
+        start(self, settings, get_runtime_paths().cache_root / 'vocal-studio')
 
     def start_duck(self):
         import numpy as np

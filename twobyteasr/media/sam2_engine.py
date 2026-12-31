@@ -9,8 +9,10 @@ update. Without the file, a CUDA runtime, or the worker, callers keep their olde
 from __future__ import annotations
 
 import atexit
+from contextlib import contextmanager
 import os
 import json
+import logging
 from functools import lru_cache
 from pathlib import Path
 import subprocess
@@ -39,7 +41,11 @@ VRAM_MB = 1536
 # The worker (and its video memory) goes away after this long unused. 2026-12-04 (user): 150 s
 # meant another ten-second load after a short while on another page; half an hour now, and the
 # panel has a 「释放显存」 button for giving the memory back sooner.
+# 2026-12-23 (user): it is not loaded twice in one session of work. An open film keeps it
+# (``keep``); the half hour counts from leaving the workbench. The low-memory setting gives it
+# back after two quiet minutes instead.
 IDLE_SECONDS = 1800
+SMALL_IDLE_SECONDS = 120
 START_SECONDS = 180
 # A small object is followed in a square crop this many times its size (2026-12-06). Since
 # 2026-12-08 the crop moves with the object instead of giving way to the whole picture.
@@ -59,10 +65,15 @@ PROBE_AREA = 3.
 PROBE_COLOUR = .75          # histogram intersection, 64 RGB bins
 REPLY_SECONDS = 120
 
+_log = logging.getLogger(__name__)
 _lock = threading.Lock()
 _engine = None
 _refused = ''               # why this machine cannot run it; decided once per app run
 _exit_hooked = False
+_leaving = threading.Lock() # held until a worker that was given up is gone; taken before _lock, never inside it
+LEAVE_SECONDS = 5.          # about how long a job waits for that at most, whatever hangs
+_uses = 0                   # selections and tracking runs under way: the worker is not given up beneath them
+_small = False              # 节省显存: one picture's features, no tracking model until it is used, back early
 
 
 def _paths():
@@ -161,11 +172,16 @@ class Engine:
         self.resized_output = False
         self.device = ''
         self.ready = False          # the model is loaded and the worker has said so
+        self.retired = False
+        self.startup_ms = {}
+        self.preparation_ms = {}
         self.cached = False         # the last selection reused the picture's encoded features
         self.busy = threading.RLock()
         self.used = time.monotonic()
         self.log = None
         self._reaper = None
+        self.gentle = False         # loading ahead of any request: below normal priority
+        self.small = False          # keep as little in video memory as possible
         self.light_source = None    # callable giving the tracking model's file, asked when the worker starts
         self._viewport = self._last_view_seed = self._light = self._side = None
         self._steady, self._thumb, self._area, self._probe = 0, None, 0, None
@@ -174,6 +190,7 @@ class Engine:
     # ---- process
     def _start(self):
         from ..system.processes import popen_hidden_subprocess
+        started = time.perf_counter()
         self.log = tempfile.TemporaryFile(prefix='2byteasr-sam2-')
         command = list(self.command)
         try:
@@ -181,12 +198,22 @@ class Engine:
         except Exception:
             light = None
         if light:
-            # Both models are loaded and run once before the worker says it is ready (2026-12-08).
+            # Ready means the selection model has run once; this one follows in the worker's quiet
+            # moments, or as soon as tracking asks for it (2026-12-23).
             command += ['--light', str(light)]
+        if self.gentle:
+            command.append('--gentle')
+        if self.small:
+            command.append('--small')
+        launch = time.perf_counter()
         self.process = popen_hidden_subprocess(
             command, purpose='SAM 2.1 object mask worker', log_command=['SAM 2.1 object mask worker'],
             cwd=self.cwd, env=self.environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log)
+        created = time.perf_counter()
         try:
+            if self.retired:
+                self._kill()
+                raise EngineError('SAM 2.1 已释放')
             header, _ = self._read(START_SECONDS)
         except Exception:
             self.close()
@@ -195,6 +222,10 @@ class Engine:
             reason = str(header.get('error') or 'failed to start')
             self.close()
             raise EngineError(reason)
+        timings = dict(header.get('startup_ms') or {})
+        entry = timings.pop('entry', created)
+        self.startup_ms = dict(timings, host=(launch-started)*1000, spawn=(created-launch)*1000,
+                               python=max(0., entry-created)*1000, total=(time.perf_counter()-started)*1000)
         self.device = str(header.get('device') or '')
         self.stream_supported = bool(header.get('nvdec'))
         self.batch_supported = bool(header.get('batch'))
@@ -206,11 +237,27 @@ class Engine:
     def start(self):
         """Make sure the worker is running; loading the model takes around ten seconds."""
         with self.busy:
+            if self.retired:
+                raise EngineError('SAM 2.1 已释放')
             if self.process is None or self.process.poll() is not None:
                 self.close()
                 self._start()
             self.used = time.monotonic()
             self._watch_idle()
+
+    def hurry(self):
+        """Somebody waits for the model now: a load that started quietly goes on at normal priority."""
+        gentle, self.gentle = self.gentle, False
+        process = self.process
+        if not gentle or self.ready or process is None:
+            return
+        try:
+            import psutil
+            parent = psutil.Process(process.pid)
+            for item in (parent, *parent.children(recursive=True)):
+                item.nice(psutil.NORMAL_PRIORITY_CLASS if os.name == 'nt' else 0)
+        except Exception:
+            pass
 
     def _read(self, seconds):
         process = self.process
@@ -239,12 +286,12 @@ class Engine:
         except Exception:
             return ''
 
-    def _kill(self):
+    def _kill(self, deadline=None):
         process = self.process
         if process is not None and process.poll() is None:
             try:
                 from ..system.processes import stop_process_tree
-                stop_process_tree(process)
+                stop_process_tree(process, deadline_monotonic=deadline)
             except Exception:
                 process.kill()
 
@@ -282,15 +329,20 @@ class Engine:
     def _watch_idle(self):
         if self._reaper is not None:
             self._reaper.cancel()
-        self._reaper = threading.Timer(IDLE_SECONDS, self._idle)
+        self._reaper = threading.Timer(self.idle_seconds(), self._idle)
         self._reaper.daemon = True
         self._reaper.start()
+
+    def idle_seconds(self):
+        return SMALL_IDLE_SECONDS if self.small else IDLE_SECONDS
 
     def _idle(self):
         if self.busy.acquire(blocking=False):
             try:
-                if time.monotonic() - self.used >= IDLE_SECONDS - 1:
+                if time.monotonic() - self.used >= self.idle_seconds() - 1:
                     self.close()
+                elif self.process is not None:
+                    self._watch_idle()          # kept meanwhile: count again
             finally:
                 self.busy.release()
 
@@ -305,6 +357,7 @@ class Engine:
         self._close_input()
         process, self.process = self.process, None
         self.ready = False
+        self.gentle = False
         if self._reaper is not None:
             self._reaper.cancel()
             self._reaper = None
@@ -335,6 +388,12 @@ class Engine:
             raise ValueError('expected RGB uint8 frame')
         return rgb, int(rgb.shape[1]), int(rgb.shape[0])
 
+    def prepare(self, rgb):
+        rgb, width, height = self._picture(rgb)
+        reply, _ = self._ask(dict(op='prepare', width=width, height=height), memoryview(rgb).cast('B'))
+        self.preparation_ms = reply['selection_ms']
+        self.prepared_cached = bool(reply.get('cached'))
+
     def segment(self, rgb, points=(), box=None, *, candidates=False):
         """The object's soft alpha (h, w) uint8. With ``candidates``: [(alpha, predicted IoU or None)], every answer the
         model had for a single positive point, or the one it chose when it had no choice."""
@@ -347,6 +406,7 @@ class Engine:
         payload = (memoryview(rgb).cast('B'),)
         reply, body = self._ask(header, payload)
         self.cached = bool(reply.get('cached'))
+        self.selection_ms = reply.get('selection_ms', {})
         scores = reply.get('candidates') if candidates else None
         if isinstance(scores, list) and scores and len(body) == len(scores)*width*height:
             masks = np.frombuffer(body, np.uint8).reshape(len(scores), height, width)
@@ -578,6 +638,40 @@ class Engine:
                 pass
 
 
+KERNEL_CACHE_BYTES = 768 * 1024**2
+
+
+def _own_kernel_cache(environment, cache_root):
+    """Keep what the graphics driver works out for this model's kernels in a folder of our own.
+
+    Measured 2026-12-23, RTX 5070 Ti, driver 621.47, torch 2.11+cu128. PyTorch does carry native code for this card
+    (all 404 of its kernel modules, no PTX at all), and still the driver works each module over again before its first
+    use: 0.3 to 4.5 seconds each, 43 modules and about 210 MB seen for one box. Switching translation off
+    (``CUDA_DISABLE_JIT``) does not stop it. It gave this about sixteen seconds in each process and loaded the rest as
+    it is, without keeping it: three starts on one folder added 10, 26 and 7 files, never the same one twice. So every
+    start did the next sixteen seconds' worth until, after four or more, everything was here. ``_kernel_threads``
+    shortens that.
+
+    The driver knows the files by the code, the card and itself, works them out again after a change of any of these,
+    and drops the oldest when the folder reaches its limit: so its documentation says; no change was tried here. Each
+    file is written as soon as its module is ready, and stays when the worker is ended by force."""
+    folder = Path(cache_root) / 'sam2-gpu-kernels'
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return                                  # the driver's own folder, as before
+    environment.setdefault('CUDA_CACHE_PATH', str(folder))
+    environment.setdefault('CUDA_CACHE_MAXSIZE', str(KERNEL_CACHE_BYTES))
+
+
+def _kernel_threads(environment):
+    """Let the driver work the kernels over on several cores; left alone it uses one.
+
+    A documented setting of the CUDA driver, for this one process. Measured 2026-12-23 with eight threads and an empty
+    folder: the first nine modules in 3.9 seconds instead of 16, and every file byte for byte the same as with one."""
+    environment.setdefault('CUDA_BINARY_LOADER_THREAD_COUNT', str(max(1, min(8, (os.cpu_count() or 1) - 2))))
+
+
 def shared():
     """The app's engine when SAM 2.1 can run here, else None. Starting it is left to first use."""
     global _engine, _exit_hooked
@@ -592,9 +686,14 @@ def shared():
             paths = _paths()
             environment = sanitized_child_environment()
             environment['TQDM_DISABLE'] = '1'
+            _own_kernel_cache(environment, paths.cache_root)
+            _kernel_threads(environment)
             _engine = Engine([runtime_python(), '-B', '-X', 'utf8', '-I', worker_script(), '--model', model_path()],
                              environment=environment, cwd=str(paths.install_root))
             _engine.light_source = lambda: tracking_weights('standard')
+            _engine.small = _small
+            from ..system import gpu_room
+            gpu_room.on_wanted(make_way)
         return _engine
 
 
@@ -605,13 +704,49 @@ def loaded() -> bool:
                 and engine.process.poll() is None)
 
 
-def warm() -> bool:
+def set_small(small):
+    """「节省显存」 on or off, for the running worker too: its idle time counts from now."""
+    global _small
+    _small = bool(small)
+    engine = _engine
+    if engine is not None and engine.small != _small:
+        engine.small = _small
+        if engine.ready and engine.process is not None:
+            engine.used = time.monotonic()
+            engine._watch_idle()
+
+
+def keep():
+    """A film is open in the workbench: the idle time does not run (2026-12-23, no second load in one session)."""
+    engine = _engine
+    if engine is not None and engine.ready and not engine.small:
+        engine.used = time.monotonic()
+
+
+def unused_for() -> float:
+    """Seconds since the last answer of the worker, or since it was kept."""
+    engine = _engine
+    return time.monotonic() - engine.used if engine is not None else 0.
+
+
+def hurry():
+    """The user reached for the mask tool, or drew a box, while the model was being loaded quietly."""
+    engine = _engine
+    if engine is not None:
+        engine.hurry()
+
+
+def warm(gentle=False) -> bool:
     """Load the model ahead of the first selection (the mask page calls this from a thread when
     it opens), so the ten seconds are spent while the user is still drawing. Quiet: a failure
     here is found again, and reported, by the selection itself."""
+    from ..system import gpu_room
     engine = shared()
-    if engine is None:
+    # Asked after the engine is there: a job that starts now finds and closes it, one that started before is seen.
+    if engine is None or gpu_room.busy():
         return False
+    if not engine.ready:
+        engine.gentle = gentle
     try:
         engine.start()
     except Exception as error:
@@ -619,6 +754,98 @@ def warm() -> bool:
             refuse('no-gpu')
         return False
     return True
+
+
+# What has to be free before the model is loaded ahead of a request, by how long it has been put off.
+# Measured 2026-12-23: the worker takes about 1.5 GB of video memory. MiB of video memory, GiB of memory.
+ROOM = {'still': (VRAM_MB + 2560, 6), 'patient': (VRAM_MB + 768, 4), 'urgent': (VRAM_MB + 128, 2.5)}
+
+
+def preheat_block(observe, stage='still'):
+    """('', '') when the model may be loaded now, else (what is in the way, the numbers behind it).
+
+    ``stage`` 'still': the first tries, only on a machine with nothing else to do. 'patient': it has
+    waited long enough, so a busy graphics card no longer counts, only missing room does. 'urgent': the
+    mask tool is open or under the pointer; the next box would load the model anyway.
+    Called only on a worker thread.
+    """
+    from ..system import gpu_room
+    from ..system.memory_budget import memory_status
+    if status() != 'ready':
+        return 'missing', ''
+    if gpu_room.busy():
+        return 'room', ''
+    if stage != 'urgent':
+        from ..system.vram_scheduler import shared_scheduler
+        state = shared_scheduler().snapshot()
+        if state['active'] or state['waiting']:
+            return 'queue', ''
+    video, memory = ROOM[stage]
+    now = memory_status()
+    free = min(now['available'], now.get('commit_available', now['available'])) / 1024**3
+    if free < memory:
+        return 'memory', f'{free:.1f} GB / {memory:g} GB'
+    device = observe()
+    if 'free_vram_bytes' not in device:
+        # Missing telemetry never implies a free GPU; a request, or a long wait, tries all the same.
+        return ('unknown', '') if stage == 'still' else ('', '')
+    if device['free_vram_bytes'] < video * 1024**2:
+        return 'video', f"{device['free_vram_bytes']/1024**3:.1f} GB / {video/1024:.1f} GB"
+    if stage == 'still' and (device.get('gpu_percent', 100) >= 35 or device.get('encoder_percent', 100) > 0
+                             or device.get('decoder_percent', 100) >= 5):
+        return 'busy', f"{device.get('gpu_percent', 100)}%"
+    return '', ''
+
+
+def can_prewarm(observe):
+    """Whether this is a quiet moment to load the model behind the user's back."""
+    return not loaded() and not preheat_block(observe)[0]
+
+
+def prewarm(urgent=False, gentle=None):
+    """``gentle``: below normal priority; left out, everything but an urgent load is."""
+    from ..system.vram_scheduler import shared_scheduler
+    scheduler = shared_scheduler()
+    state = scheduler.snapshot()
+    if not urgent and (state['active'] or state['waiting']):
+        return False
+    try:
+        with scheduler.lease('object-mask:prewarm', VRAM_MB, priority=0 if urgent else -10, timeout=20 if urgent else 0):
+            ready = warm(gentle=not urgent if gentle is None else gentle)
+        if ready:
+            # What cleans the answer up (``smart_object_mask``) is not loaded inside the first click.
+            try:
+                import cv2  # noqa: F401
+            except ImportError:
+                pass
+            from ..timeline.object_masks import load_tools
+            load_tools()
+        return ready
+    except (TimeoutError, ValueError):
+        return False
+
+
+def prepare_frame(rgb, cancelled):
+    """Best effort only. Never queue behind another GPU user or restart a released worker."""
+    from ..system.vram_scheduler import shared_scheduler
+    engine = _engine
+    scheduler = shared_scheduler()
+    state = scheduler.snapshot()
+    if not engine or cancelled() or state['active'] or state['waiting']:
+        return False
+    try:
+        with scheduler.lease('object-mask:prepare', VRAM_MB, priority=-10, timeout=0):
+            if not engine.busy.acquire(blocking=False):
+                return False
+            try:
+                if cancelled() or engine is not _engine or not loaded():
+                    return False
+                engine.prepare(rgb)
+                return not cancelled()
+            finally:
+                engine.busy.release()
+    except (TimeoutError, ValueError, EngineError):
+        return False
 
 
 def refuse(reason):
@@ -630,14 +857,74 @@ def refuse(reason):
 
 def shutdown():
     global _engine
+    held = _leaving.acquire(timeout=LEAVE_SECONDS)
+    try:
+        with _lock:
+            engine, _engine = _engine, None
+        _retire(engine)
+    finally:
+        if held:
+            _leaving.release()
+
+
+@contextmanager
+def using():
+    """Around a selection or a tracking run, from before it asks for the worker."""
+    global _uses
     with _lock:
-        engine, _engine = _engine, None
-    if engine is not None:
+        _uses += 1
+    try:
+        yield
+    finally:
+        with _lock:
+            _uses -= 1
+
+
+def make_way():
+    """Recognition or another large model is about to load (``system.gpu_room``, on its thread): the worker
+    goes, loaded or still loading, unless somebody works with it right now. True when it did.
+
+    A second job that starts meanwhile waits here too: it hears "nothing to give" only once the memory is free."""
+    global _engine
+    if not _leaving.acquire(timeout=LEAVE_SECONDS+1):
+        _log.warning('SAM 2.1 is still being closed; the job goes on without waiting for it')
+        return False
+    try:
+        with _lock:
+            if _engine is None or _uses:
+                return False
+            engine, _engine = _engine, None
+        _retire(engine, at_once=True)
+        return True
+    finally:
+        _leaving.release()
+
+
+def _retire(engine, at_once=False):
+    """Close a worker nobody can reach any more. ``at_once``: end it without asking it to quit first. Returns
+    within about LEAVE_SECONDS even when the process cannot be ended or its last request never returns."""
+    if engine is None:
+        return
+    # A background encode may still be using shared_input and the pipe.
+    # Stop the worker before waiting on a long startup read at app exit.
+    engine.retired = True
+    if at_once or not engine.busy.acquire(timeout=.25):
+        process, limit = engine.process, time.monotonic()+LEAVE_SECONDS
+        engine._kill(limit)
+        if (process is not None and process.poll() is None
+                or not engine.busy.acquire(timeout=max(.25, limit-time.monotonic()))):
+            _log.warning('SAM 2.1 could not be closed in %g seconds and is left alone', LEAVE_SECONDS)
+            return
+    try:
         engine.close()
+    finally:
+        engine.busy.release()
 
 
+@contextmanager
 def lease(*, timeout=.25):
     """Video memory for one click or one tracking run; other GPU work waits its turn."""
     from ..system.vram_scheduler import shared_scheduler
-    return shared_scheduler().lease('object-mask:SAM2', VRAM_MB, timeout=timeout)
+    with using(), shared_scheduler().lease('object-mask:SAM2', VRAM_MB, timeout=timeout) as held:
+        yield held
 

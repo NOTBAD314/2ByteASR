@@ -95,7 +95,7 @@ MOTION_OUTPUT_SCHEMA={'type':'object','required':['version','runtime','tracks'],
     'properties':{'version':{'enum':[1,2,3,4]},'atmosphere':ATMOSPHERE_SCHEMA,'runtime':{'const':'gsap'},
         'buildMs':{'type':'number','minimum':0,'maximum':1600},
         'resolveMs':{'type':'number','minimum':0,'maximum':1000},
-        'timingProfile':{'enum':['readable-pixel']},
+        'timingProfile':{'enum':['readable-pixel','natural']},
         'tracks':{'type':'array','minItems':1,'maxItems':128,'items':{'type':'object',
             'required':['selector','phase','from','to'],'properties':{
                 'selector':{'type':'string','pattern':SELECTOR.pattern,
@@ -122,8 +122,9 @@ MOTION_OUTPUT_SCHEMA.update({
     'if': {'properties': {'version': {'enum': [3,4]}}},
     'allOf':[{'if':{'properties':{'version':{'const':4}}},'then':{'required':['atmosphere']},
               'else':{'properties':{'atmosphere':{'not':{}}}}}],
-    'then': {'properties': {'timingProfile': {'not':{}}}},
+    'then': {'properties': {'timingProfile': {'const':'natural'}}},
     'else': {'properties': {
+        'timingProfile': {'const':'readable-pixel'},
         'buildMs': {'maximum': 800}, 'resolveMs': {'maximum': 500},
         'tracks': {'maxItems': 64, 'items': {'properties': {'from': _LEGACY_STATE, 'to': _LEGACY_STATE}}},
     }},
@@ -163,7 +164,8 @@ def validate_motion_spec(value, *, cue_html=None, duration_ms=3000):
     if version==4:
         result['atmosphere']=validate_atmosphere(value.get('atmosphere'))
     if 'timingProfile' in value:
-        if value['version']!=2 or value['timingProfile']!='readable-pixel':raise ValueError('timingProfile需要v2 readable-pixel')
+        if value['timingProfile']!=('natural' if value['version'] in (3,4) else 'readable-pixel') or value['version']==1:
+            raise ValueError('timingProfile需要v2 readable-pixel，或 v3/v4 natural')
         result['timingProfile']=value['timingProfile']
     tracks=value.get('tracks')
     track_limit, breathe_limit = (128,24) if version in (3,4) else (64,8)

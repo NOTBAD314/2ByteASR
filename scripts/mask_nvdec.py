@@ -118,6 +118,8 @@ class VideoReader:
                                 or any(p.line_size < frame.width for p in frame.planes)):
                             raise ValueError('NVDEC format changed')
                         matrix = frame.colorspace if frame.colorspace != 2 else context.colorspace
+                        # FFmpeg copies the picture on the default stream; this non-blocking stream has to wait for it.
+                        cuda.wait_stream(torch.cuda.default_stream())
                         rgb = convert(frame, size, matrix, (frame.color_range or context.color_range)==2)
                         # Never allow a hardware surface to be recycled while CUDA reads it.
                         cuda.synchronize()

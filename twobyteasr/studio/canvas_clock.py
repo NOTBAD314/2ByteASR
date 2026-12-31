@@ -25,6 +25,44 @@ _STEADY_CLOCK_SOURCES = frozenset(
      "property_change", "mpv_property_change", "legacy_property_poll"})
 
 
+def sync_monitor_limit(canvas, requested, decoder_rate):
+    """One effective project rate for picture and audio when the decoder reaches its cap.
+
+    Keep the requested UI choice for the next clip. Do not write this constraint to media.
+    """
+    factor = getattr(canvas, '_source_rate_multiplier', 1.)
+    previous = getattr(canvas, '_limited_preview_request', None)
+    limited = abs(requested * factor - decoder_rate) > 1e-8
+    if previous is None and not limited:
+        return
+    canvas._limited_preview_request = requested if limited else None
+    page = getattr(canvas, '_studio_page', lambda: None)()
+    if page is None or getattr(page, 'video', None) is not canvas:
+        return
+    actual = decoder_rate / factor if limited else requested
+    page._shuttle_speed = actual
+    box = getattr(page, 'speed_box', None)
+    if box is None:
+        return
+    from ..i18n import tr
+    blocked = box.blockSignals(True)
+    try:
+        old = getattr(box, '_limit_label', None)
+        if old is not None:
+            index, text, tip = old
+            box.setItemText(index, text)
+            box.setToolTip(tip)
+            box._limit_label = None
+        index = box.findData(requested)
+        if limited and index >= 0 and index == box.currentIndex():
+            box._limit_label = (index, box.itemText(index), box.toolTip())
+            box.setItemText(index, tr('预览 {rate}×*', rate=f'{actual:.3g}'))
+            box.setToolTip(tr('所选预览 {wanted}× 与片段速度叠加后超出播放器范围。当前预览 {actual}×，离开该片段后自动恢复。工程和导出速度不变。',
+                              wanted=f'{requested:g}', actual=f'{actual:.5g}'))
+    finally:
+        box.blockSignals(blocked)
+
+
 class CanvasClockMixin:
     def set_external_clock_provider(self, provider, *, enabled: bool = False) -> None:
         """Bind an audio-only source clock without creating a second UI clock."""
@@ -225,6 +263,8 @@ class CanvasClockMixin:
         previous, self._startup_state = self._startup_state, str(state)
         if previous != self._startup_state:
             self._request_native_region_sync(recheck=True)
+        if self._startup_state == "READY":
+            self._binding_retry_open = False
         page = self._studio_page()
         trace = getattr(page, "_studio_trace", None)
         if callable(trace) and previous != self._startup_state:
@@ -459,6 +499,17 @@ class CanvasClockMixin:
         self._project_source_in_ms = int(source_in_ms)
         self._project_playback_rate = max(0.01, float(playback_rate or 1.0))
 
+    def set_list_shift(self, shift_ms: int) -> None:
+        """The loaded edit list shows project time ``t`` at its own time ``t + shift_ms``."""
+        self.set_project_time_mapping(enabled=bool(shift_ms), timeline_in_ms=max(0, -shift_ms),
+                                      source_in_ms=max(0, shift_ms))
+
+    def move_project_clock(self, delta_ms: float) -> None:
+        """An edit moved the film while the player plays on: same picture, other project time."""
+        self._playback_clock.shift(delta_ms)
+        self._base_time = self._clamp_position(self._base_time + delta_ms / 1000.0)
+        self._position_trace_samples.clear()     # a step back here is no replay
+
     @property
     def clock_domain(self) -> str:
         """Time domain of ``position_changed``: ``project`` or ``source``.
@@ -482,13 +533,19 @@ class CanvasClockMixin:
         """
         value=max(.01,float(value or 1.0))
         if abs(value-getattr(self,'_source_rate_multiplier',1.0))<.0001:return
-        rate=self._playback_rate
+        rate = getattr(self, '_limited_preview_request', None) or self._playback_rate
         position=self.visual_position()
         self._source_rate_multiplier=value
         if self.controller:
             speed=self._decoder_speed(rate)
             post=getattr(self.controller,'post_set_speed',None)
-            if not callable(post) or not post(speed):self.controller.set_speed(speed)
+            if callable(post):
+                if not post(speed):
+                    self._request_player_recovery('speed_submission_rejected')
+                    return
+            else:
+                self.controller.set_speed(speed)
+            sync_monitor_limit(self, rate, speed)
             snapshot=self._playback_clock.set_local_state(position*1000,playback_rate=speed,reason='clip_rate_change')
             self._adopt_playback_snapshot(snapshot,emit=False)
 

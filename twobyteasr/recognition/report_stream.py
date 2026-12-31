@@ -38,6 +38,20 @@ class _Reader:
     def __init__(self, data, cancel):
         self.data = data
         self.cancel = cancel
+        self._decoded = None
+        self._byte = self._char = 0
+        self._text = None
+
+    def _begin_scan(self):
+        data, cancel = self.data, self.cancel
+        # A bounded UTF-8 window lets the C decoder locate one complete
+        # value and validate it in one pass. Huge journals stay mmap-only.
+        _check(cancel)
+        if len(data) <= 8 * 1024 * 1024:
+            self._text = data[:].decode("utf-8")
+            self._decoder = json.JSONDecoder()
+        else:
+            self._text = None
 
     def next(self, pos):
         return _SPACE.match(self.data, pos).end()
@@ -59,6 +73,15 @@ class _Reader:
             return self._match(_STRING, pos)
         if first not in (b'{', b'['):
             return self._match(_PRIMITIVE, pos)
+        if self._text is not None and pos >= self._byte:
+            gap = self.data[self._byte:pos]
+            start = self._char + len(gap.decode("utf-8"))
+            value, end = self._decoder.raw_decode(self._text, start)
+            # Page addresses remain byte offsets, including BOM and astral characters.
+            self._byte = pos + len(self._text[start:end].encode("utf-8"))
+            self._char = end
+            self._decoded = pos, self._byte, value
+            return self._byte
         stop = min(len(self.data), pos + _MAX_VALUE_BYTES)
         cursor = pos + 1
         depth = 1
@@ -77,6 +100,10 @@ class _Reader:
         return cursor
 
     def decode(self, start, end):
+        if self._decoded is not None and self._decoded[:2] == (start, end):
+            value = self._decoded[2]
+            self._decoded = None
+            return value
         return json.loads(self.data[start:end])
 
     def array(self, pos):
@@ -93,6 +120,7 @@ class _Reader:
             pos = self.require(pos, b',')
 
     def members(self, visit, visit_item):
+        self._begin_scan()
         pos = 3 if self.data[:3] == b'\xef\xbb\xbf' else 0
         pos = self.require(self.next(pos), b'{')
         seen = set()
@@ -144,7 +172,7 @@ class ReportPages:
     arrays: dict[str, list[tuple[int, int]]]
 
     def read(self, name, first, count, *, cancel=None):
-        with _open(self.path) as (reader, identity):
+        with _open(self.path, cancel) as (reader, identity):
             if identity != self.identity:
                 raise ValueError("报告已变化，请重新打开")
             for start, end in self.arrays.get(name, ())[first:first + count]:

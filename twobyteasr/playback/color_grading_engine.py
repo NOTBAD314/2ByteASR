@@ -142,7 +142,7 @@ def parse_cube(data):
 
 
 @lru_cache(maxsize=4)
-def _read_cube(path, mtime, size):
+def _read_cube(path, revision, size):
     if size > 32 * 1024 * 1024:
         raise ValueError('LUT 超过 32 MiB')
     data = Path(path).read_bytes()
@@ -152,7 +152,12 @@ def _read_cube(path, mtime, size):
 def load_cube(path, digest=None):
     path = Path(path).resolve(strict=True)
     stat = path.stat()
-    actual, cube = _read_cube(str(path), stat.st_mtime_ns, stat.st_size)
+    from ..system.cache_identity import file_revision
+    try:
+        revision = file_revision(path, allow_scan=False)
+    except OSError:
+        revision = object()  # unique key: validate the bytes on every call
+    actual, cube = _read_cube(str(path), revision, stat.st_size)
     if digest is not None and actual != digest:
         raise ValueError(f'LUT 已改变，请重新导入：{path.name}')
     return dict(path=str(path), sha256=actual, strength=1.), cube
@@ -430,7 +435,7 @@ def _shader_service():
     return session
 
 
-def adjustment(painter, effects, local_ms, opacity=1., *, source_ms=None, geometry=None, motion=None):
+def adjustment(painter, effects, local_ms, opacity=1., *, source_ms=None, geometry=None, motion=None, frame_height=None):
     """Grade the canvas painted so far, then place it by the layer's own transform.
 
     ``geometry`` is the layer's (local, matrix) from ``layer_geometry`` in device pixels,
@@ -443,7 +448,7 @@ def adjustment(painter, effects, local_ms, opacity=1., *, source_ms=None, geomet
         return
     stamp = local_ms if source_ms is None else source_ms
     records = effects.get('object_masks') or ()
-    masks = adjustment_masks(records) if records else ()
+    masks = adjustment_masks(records, painter.device().height()/frame_height if frame_height else 1.) if records else ()
     active = [mask for mask in masks if mask.active_at(stamp)]
     if masks and not active:
         return
@@ -470,7 +475,7 @@ def adjustment(painter, effects, local_ms, opacity=1., *, source_ms=None, geomet
         if placed is not None:
             result = adjustment_transform.warp(result, placed, adjustment_transform.settings(effects)['edge_mode'])
         if masks:
-            result = adjustment_result(original, result, records, stamp)
+            result = adjustment_result(original, result, records, stamp, frame_height)
     painter.save()
     try:
         painter.resetTransform()
@@ -481,7 +486,7 @@ def adjustment(painter, effects, local_ms, opacity=1., *, source_ms=None, geomet
         painter.restore()
 
 
-def decorate_layers(layers, milliseconds):
+def decorate_layers(layers, milliseconds, frame_height=None):
     result = []
     for layer in layers:
         effects = layer.get('effects') or {}
@@ -491,7 +496,8 @@ def decorate_layers(layers, milliseconds):
                           or dynamic(effects.get(LOOKS)))
             stamp = max(0, milliseconds-layer['timeline_in_ms']) if moving else 0
             fx = dict(color_pass=True, effects=effects, local_ms=stamp, moving=moving,
-                      mask_source_ms=layer.get('source_ms', stamp) if effects.get('object_masks') else 0, prior=layer.get('transition_fx'))
+                      mask_source_ms=layer.get('source_ms', stamp) if effects.get('object_masks') else 0, prior=layer.get('transition_fx'),
+                      frame_height=frame_height)
             layer = dict(layer, transition_active=True, transition_fx=fx)
         result.append(layer)
     return result
@@ -526,7 +532,7 @@ def install_preview_painter():
                 return previous(painter, size, image, local, matrix, prior, opacity=opacity, mode=mode)
             if effects.get(ADJUSTMENT):
                 return adjustment(painter, effects, stamp, opacity, source_ms=fx.get('mask_source_ms', stamp),
-                                  geometry=(local, matrix), motion=fx.get('motion'))
+                                  geometry=(local, matrix), motion=fx.get('motion'), frame_height=fx.get('frame_height'))
             image = color_image(image, effects, stamp, fx.get('mask_source_ms'))
             prior = fx['prior']
             if fx.get('motion'):        # a shape or text layer with an open shutter

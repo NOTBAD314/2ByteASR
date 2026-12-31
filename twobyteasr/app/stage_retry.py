@@ -55,12 +55,20 @@ def _settings(project,report,options,stage):
 def execute_unit(project,report,options,unit,token):
     from ..recognition.processing_recovery import digest
     result=copy.deepcopy(unit);stage=unit['stage'];token.raise_if_cancelled()
-    locked=set(project.studio_state.get('locked_cue_ids',()))
+    from ..subtitle_rules.subtitle_translation import locked_cue_ids
+    locked=locked_cue_ids(project,layer='translation' if stage=='translation' else 'original')
     if any(c.id in locked or getattr(c,'locked',False) for c in project.cues if c.id in unit.get('cue_ids',())):
-        return {**result,'status':'blocked','retryable':False,'reason':'失败范围有锁定字幕，请解锁后重试；原文保留'}
+        return {**result,'status':'blocked','retryable':False,'reason':'失败范围有锁定字幕，请解锁字幕或它的轨道后重试；原文保留'}
     if not input_matches(project,unit['input']):raise ValueError('重试输入已改变')
-    configured,settings,provider=_settings(project,report,options,stage)
-    result.update(status='running',provider=provider.public_identity(),attempts=int(unit.get('attempts',0))+1)
+    # Line breaking that failed in the workbench failed on the service set now, not on the recognition's.
+    workbench=':grouping:refine-' in str(unit.get('key') or '')
+    configured,settings,provider=_settings(project,{} if workbench else report,None if workbench else options,stage)
+    # Preserve the provider's cache identity. Only its persisted receipt
+    # needs the array form used by the Rust document and the JSON journal.
+    identity = dict(provider.public_identity())
+    if isinstance(identity.get('capabilities'), tuple):
+        identity['capabilities'] = list(identity['capabilities'])
+    result.update(status='running', provider=identity, attempts=int(unit.get('attempts', 0)) + 1)
     if stage=='polish':
         import subtitle_core as core
         from ..recognition.transcript_data import SpeechSegment
@@ -70,6 +78,25 @@ def execute_unit(project,report,options,unit,token):
         row=SpeechSegment(record_id,parts[0]['start_ms']/1000,parts[-1]['end_ms']/1000,p['text'],1.,[],
             speaker=parts[0]['speaker_id'],moss_text=p['text'],primary_source='current_edited_text',
             caption_arbitration={'retry_mapping_hint':unit.get('failure_detail') or unit.get('reason')})
+        # A failed original record may already contain several completed
+        # requests. Carry those exact receipts across the Studio boundary.
+        from ..recognition.processing_recovery import _polish_detail, _input_text
+        from ..recognition.polish_input_windows import UNCERTAIN
+        refs = unit.get('evidence_refs') or ()
+        source = project.asr_evidence.get(refs[0], {}) if len(refs) == 1 else {}
+        saved = unit.get('details') or {}
+        latest = saved.get(record_id) or saved.get(str(record_id)) or _polish_detail(source)
+        if 'windows' in latest:
+            interval = [source.get('start_ms'), source.get('end_ms')]
+            if (interval != unit.get('source_range_ms') or not all(type(v) is int for v in interval)
+                    or digest(_input_text(source)) != unit.get('source_text_sha256')
+                    or latest.get('input_text') != row.text
+                    or any(part['speaker_id'] != row.speaker for part in parts)):
+                return {**result, 'status':'blocked', 'retryable':False, 'reason':'分段与当前字幕不匹配，未重发'}
+            row.start, row.end = (v / 1000 for v in interval)
+            row.caption_arbitration['terminology_polish'] = copy.deepcopy(latest)
+        elif latest.get('failure_category') in UNCERTAIN or unit.get('reason') in UNCERTAIN:
+            return {**result, 'status':'blocked', 'retryable':False, 'reason':'无法确认上次请求是否已受理，未重发'}
         context=configured.create_runtime_context(core,cancellation_token=token)
         context.asr_settings_snapshot=settings;context.provider_snapshots={'polish':provider}
         from ..subtitle_rules.subtitle_translation import translation_source

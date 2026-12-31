@@ -18,11 +18,13 @@ from pathlib import Path
 import sqlite3
 
 from ..storage.sqlite_paths import read_only_uri
+from ..system.cache_identity import checksum, file_revision
+from ..system.cache_receipt import read_receipt, write_receipt
 import threading
 import time
 import uuid
 
-SCHEMA = 1
+SCHEMA = 2
 MEMORY_BYTES = 16 * 1024 * 1024
 DISK_BYTES = 1024 * 1024 * 1024
 MAX_ASSET_BYTES = 512 * 1024 * 1024
@@ -88,13 +90,19 @@ def _root():
 
 def _identity(source):
     stat = source.stat()
-    return dict(path=str(source), size=stat.st_size, mtime_ns=stat.st_mtime_ns, schema=SCHEMA)
+    return dict(path=str(source), size=stat.st_size, mtime_ns=stat.st_mtime_ns,
+                revision=file_revision(source), schema=SCHEMA)
 
 
 def _manifest(path):
+    proof = read_receipt(path.with_suffix('.frames.json'), 'animation-2')
+    if proof.get('database') != file_revision(path):
+        raise ValueError('图片缓存未完成或已被替换')
     with closing(sqlite3.connect(read_only_uri(path), uri=True)) as db:
         data = json.loads(db.execute('select json from metadata').fetchone()[0])
-        if db.execute('select count(*) from frames').fetchone()[0] != data['frame_count']:
+        if (proof.get('metadata') != checksum(data)
+                or proof['database'] != file_revision(path)
+                or db.execute('select count(*) from frames').fetchone()[0] != data['frame_count']):
             raise ValueError('GIF 帧缓存不完整')
         return data
 
@@ -149,13 +157,12 @@ def _gif_delays(source):
 def still_tile(path):
     """One filmstrip tile per version of a still. Animated formats return None."""
     source = Path(path).resolve()
-    stat = source.stat()
     with _build_locks[hash(source) % len(_build_locks)]:
-        return _still_tile(source, stat.st_size, stat.st_mtime_ns)[0]
+        return _still_tile(source, file_revision(source))[0]
 
 
 @lru_cache(maxsize=128)  # <= 4.5 MiB of BGRA bytes, never a full-resolution image
-def _still_tile(source, size, modified):
+def _still_tile(source, revision):
     from PIL import Image, ImageOps
     with _build_slots, Image.open(source) as image:
         if image.format == 'GIF' or getattr(image, 'is_animated', False):
@@ -168,6 +175,8 @@ def _still_tile(source, size, modified):
             tile = tile.convert('RGBA')
         tile.thumbnail((128, 72), Image.Resampling.LANCZOS)
         tile = tile.convert('RGBA')
+        if revision != file_revision(source):
+            raise ValueError('生成缩略图时素材发生变化')
         return (tile.width, tile.height, tile.tobytes('raw', 'BGRA')), rotated
 
 
@@ -188,7 +197,7 @@ def frame_metadata(source):
         else:
             durations = [STILL_IMAGE_DURATION_MS]
             with _build_locks[hash(source) % len(_build_locks)]:
-                _, rotated = _still_tile(source, identity['size'], identity['mtime_ns'])
+                _, rotated = _still_tile(source, identity['revision'])
             if rotated:
                 width, height = height, width
             if max(width, height) > STILL_IMAGE_MAX_SIDE:
@@ -221,9 +230,9 @@ def prepare_gif(path, *, cancelled=None):
         if target.is_file():
             try:
                 data = _manifest(target)
-                if data['identity'] == identity:
+                if data['identity'] == identity == _identity(source):
                     return target, data
-            except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
+            except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, RecursionError):
                 pass
         root.mkdir(parents=True, exist_ok=True)
         temporary = root / f'{key}.{uuid.uuid4().hex}.building'
@@ -242,7 +251,7 @@ def prepare_gif(path, *, cancelled=None):
                 size = None
                 db.execute('create table frames (id integer primary key, png blob not null)')
                 db.execute('create table metadata (json text not null)')
-                starts, durations, elapsed, stored = [], [], 0, 0
+                starts, durations, hashes, elapsed, stored = [], [], [], 0, 0
                 index = 0
                 while True:
                     _cancel(cancelled)
@@ -268,6 +277,7 @@ def prepare_gif(path, *, cancelled=None):
                     buffer = io.BytesIO()
                     rgba.save(buffer, format='PNG', compress_level=1)
                     payload = buffer.getvalue()
+                    hashes.append(hashlib.sha256(payload).hexdigest())
                     stored += len(payload)
                     if stored > MAX_ASSET_BYTES or index >= 100_000:
                         raise ValueError('GIF 帧缓存超过 512 MB 或 10 万帧，请先缩小或裁短素材')
@@ -282,7 +292,7 @@ def prepare_gif(path, *, cancelled=None):
                     durations, elapsed = [STILL_IMAGE_DURATION_MS], STILL_IMAGE_DURATION_MS
                 data = dict(identity=identity, width=size[0], height=size[1],
                     frame_starts_ms=starts, frame_durations_ms=durations, duration_ms=elapsed,
-                    frame_count=index, loop=loop, compressed_bytes=stored,
+                    frame_count=index, loop=loop, compressed_bytes=stored, frame_sha256=hashes,
                     preparation_ms=round((time.perf_counter()-started)*1000, 2))
                 db.execute('insert into metadata values (?)', (json.dumps(data),))
                 db.commit()
@@ -293,8 +303,12 @@ def prepare_gif(path, *, cancelled=None):
                 os.replace(temporary, target)
             except PermissionError:
                 # An identical complete cache can already be open on Windows.
-                if not target.is_file() or _manifest(target)['identity'] != identity:
+                data = _manifest(target)
+                if data['identity'] != identity:
                     raise
+            else:
+                write_receipt(target.with_suffix('.frames.json'), 'animation-2',
+                              dict(database=file_revision(target), metadata=checksum(data)))
             with _prune_lock:
                 _prune(root, target)
             return target, data
@@ -318,6 +332,7 @@ def _prune(root, keep):
         if used + size > DISK_BYTES:
             try:
                 item.unlink()
+                item.with_suffix('.frames.json').unlink(missing_ok=True)
             except OSError:
                 pass  # Active SQLite readers retain their cache on Windows.
         else:
@@ -336,6 +351,13 @@ class GifFrames:
         self.cache = OrderedDict()
         self.memory_bytes = max(0, int(memory_bytes))
         self.cached_bytes = self.loads = 0
+
+    def current(self):
+        identity = self.metadata['identity']
+        try:
+            return file_revision(identity['path']) == identity['revision']
+        except OSError:
+            return False
 
     def frame_at(self, source_ms, max_size=None):
         """Return BGRA pixels, unwrapped start/end and frame id for a demand."""
@@ -360,7 +382,7 @@ class GifFrames:
         pixels = self.cache.get(key)
         if pixels is None:
             row = self.db.execute('select png from frames where id=?', (index,)).fetchone()
-            if row is None:
+            if row is None or hashlib.sha256(row[0]).hexdigest() != self.metadata['frame_sha256'][index]:
                 raise ValueError('GIF 帧缓存损坏，请重新导入素材以重建')
             with Image.open(io.BytesIO(row[0])) as image:
                 image = image.convert('RGBA')

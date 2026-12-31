@@ -76,6 +76,8 @@ class ExportRunLog:
         self._started = time.monotonic()
         self._process_logs = []
         self.job = job
+        from .render_coverage import CoverageLog
+        self.coverage = CoverageLog()
         binary = Path(ffmpeg).resolve()
         try:
             stat = binary.stat()
@@ -113,6 +115,14 @@ class ExportRunLog:
             job_id=self.job.export_context['job_id'], monotonic_seconds=time.monotonic()-self._started, event=event, payload=payload)
         data = (json.dumps(redact_diagnostics(record), ensure_ascii=False) + '\n').encode('utf8')
         with self._lock:
+            if isinstance(payload, dict):
+                self.coverage.observe(event, payload)
+                if event in ('static_cuda_failure','static_ffmpeg_cuda_failure','parallel_retry',
+                             'transition_cuda_fallback','native_effects_fallback','packet_fallback',
+                             'export_route_fallback','packet_table_distrusted','smart_gop_fallback'):
+                    self.job.completion_metadata.pop('first_frame_seconds', None)
+                    self.job.completion_metadata.pop('first_progress_seconds', None)
+                    self.job.completion_metadata.pop('first_frame_basis', None)
             if self._event_bytes + len(data) > EVENT_BYTES:
                 self._dropped_events += 1
                 return
@@ -159,6 +169,9 @@ class ExportRunLog:
                 fps=fps, duration=self.job.duration_seconds, encoder=encoder,
                 context=dict(project=self.job.export_project_data, start_seconds=self.job.start_seconds))
         self._process_logs.append(log)
+        if encoder in final_encoders and purpose in {'ffmpeg studio render', 'advanced preview/render child'}:
+            from .export_steps import encoder_started
+            encoder_started()
         return log
 
     def _capture_filter_scripts(self, argv, identity, pid, cwd):
@@ -199,6 +212,12 @@ class ExportRunLog:
     def finish(self, error=None):
         for log in self._process_logs:
             log.finish()
+        from .export_steps import current_steps
+        steps = current_steps()
+        if steps is not None:
+            state = steps.state()
+            self.manifest['steps'] = [dict(step=step, seconds=seconds) for step, seconds in state['finished']]
+            self.manifest['last_step'] = dict(step=state['step'], seconds=state['step_seconds'])
         failure = None
         if error is not None:
             source = error
@@ -219,6 +238,9 @@ class ExportRunLog:
                 traceback=''.join(traceback.format_exception(type(error), error, error.__traceback__)))
             self.job.export_context['failure'] = failure
         self.manifest.update(failure=failure, published=bool(self.job.completion_metadata.get('output_path')))
+        coverage = self.coverage.finish(self.job.completion_metadata, failure)
+        self.manifest['render_coverage'] = coverage
+        self.note('render_coverage', coverage)
         if self.job.export_context.get('preview_warning'):
             self.manifest['preview_warning'] = self.job.export_context['preview_warning']
         self.note('job_finished', dict(error_type=type(error).__name__ if error else None,
@@ -400,6 +422,10 @@ class LoggedPipe:
 
 def begin_export_log(ffmpeg, job):
     logger = ExportRunLog(ffmpeg, job)
+    from .export_steps import current_steps
+    steps = current_steps()
+    if steps is not None:
+        steps.run_log = logger
     return logger, _CURRENT.set(logger)
 
 

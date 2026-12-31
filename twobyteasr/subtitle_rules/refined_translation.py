@@ -94,9 +94,18 @@ class RefineReport:
                 "requests": self.requests, "problems": list(self.problems), "cancelled": self.cancelled}
 
 
+STEP = "step:"
+
+
 def refine_key(literal_key: str, literal: str) -> str:
     raw = json.dumps([REFINE_VERSION, literal_key, literal], ensure_ascii=False, separators=(",", ":"))
     return "refine:" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
+
+
+def step_key(result, messages: Sequence[Mapping]) -> str:
+    """One exact request of the second or third step."""
+    raw = json.dumps([REFINE_VERSION, result.provider, result.model, list(messages)], ensure_ascii=False, separators=(",", ":"))
+    return STEP + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
 
 def _cached(cache: Mapping | None, key: str) -> dict | None:
@@ -155,33 +164,39 @@ def polish_messages(batch, issues: Mapping[str, list[str]], *, label: str, style
             {"role": "user", "content": json.dumps(body, ensure_ascii=False, separators=(",", ":"))}]
 
 
-def _items(payload: Any) -> list:
+def _items(payload: Any, ids: Sequence[str]) -> dict[str, Mapping]:
+    """Only a unique row can assess a draft or replace it."""
     from .subtitle_translation import _payload_items
-    rows = _payload_items(payload)
-    return [row for row in rows or () if isinstance(row, Mapping)]
+    wanted, seen = set(ids), set()
+    unique: dict[str, Mapping] = {}
+    for row in _payload_items(payload) or ():
+        key = row.get("id") if isinstance(row, Mapping) else None
+        if not isinstance(key, str) or key not in wanted:
+            continue
+        if key in seen:
+            unique.pop(key, None)
+        else:
+            seen.add(key)
+            unique[key] = row
+    return unique
 
 
 def parse_issues(payload: Any, ids: Sequence[str]) -> dict[str, list[str]]:
-    wanted = set(ids)
     found: dict[str, list[str]] = {}
-    for row in _items(payload):
-        cue_id = str(row.get("id") or "")
-        if cue_id not in wanted:
-            continue
+    for cue_id, row in _items(payload, ids).items():
         raw = row.get("issues")
-        if isinstance(raw, str):
-            raw = [raw]
-        found[cue_id] = [str(item).strip() for item in raw or () if str(item or "").strip()][:6]
+        if isinstance(raw, str) and raw.strip():
+            raw = [raw]  # legacy single issue
+        if isinstance(raw, list) and all(isinstance(item, str) and item.strip() for item in raw):
+            found[cue_id] = [item.strip() for item in raw[:6]]
     return found
 
 
 def parse_polished(payload: Any, ids: Sequence[str]) -> dict[str, str]:
-    wanted = set(ids)
     out: dict[str, str] = {}
-    for row in _items(payload):
-        cue_id = str(row.get("id") or "")
+    for cue_id, row in _items(payload, ids).items():
         text = row.get("translation", row.get("text"))
-        if cue_id in wanted and isinstance(text, str):
+        if isinstance(text, str):
             out[cue_id] = text
     return out
 
@@ -200,9 +215,15 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
                   cancel_check: Callable[[], bool], progress: Callable[[int, int, str], None] | None = None,
                   emit: Callable[..., None] | None = None, terms: Callable[[str], list] | None = None,
                   style_prompt: str = "", knowledge: str = "", workers: int = 1, max_items: int = 20,
-                  max_chars: int = 2400, timeout: float = 180.0) -> RefineReport:
-    """Reflect on and polish ``result``'s finished, non-cached-literal lines in place."""
-    from .subtitle_translation import TARGET_LABELS, clean_translation, normalize_target, validate_translation
+                  max_chars: int = 2400, timeout: float = 180.0, names=(),
+                  paid: Callable[[str, list, Callable], Any] | None = None,
+                  groups: Sequence[Sequence[str]] = ()) -> RefineReport:
+    """Reflect on and polish ``result``'s finished, non-cached-literal lines in place.
+
+    ``paid(key, captions, ask)`` stands between a request and its answer, so that a paid one outlives a stopped run;
+    ``groups`` are the captions of reviews that are still under way for such a run."""
+    from .subtitle_translation import (TARGET_LABELS, clean_translation, normalize_target, number_doubts,
+                                       validate_translation)
     label = TARGET_LABELS.get(normalize_target(target), target)
     emit = emit or (lambda *_a, **_k: None)
     terms = terms or (lambda _cue_id: [])
@@ -216,6 +237,24 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
     order = {cue_id: index for index, cue_id in enumerate(result.requested)}
     work.sort(key=lambda row: order.get(row[0], len(order)))
     report.attempted = len(work)
+
+    def answer_to(messages: list, schema: Mapping, operation: str, ids: list[str]) -> tuple[str, Any]:
+        owner, key = client(), step_key(result, messages)
+
+        def ask(stopped):
+            if cancel_check():
+                raise RuntimeError("cancelled before dispatch")
+            return _call(owner, messages, schema, timeout=timeout, cancel_check=stopped, operation=operation)
+        if paid is None:
+            return key, ask(cancel_check)
+        kept = cache.get(key) if cache is not None else None
+        return key, kept["answer"] if kept else paid(key, ids, ask)
+
+    def refused(cue_id: str, source: str, literal: str, text: str) -> str | None:
+        """Why the literal line stays. Polishing never trades a clear number for a doubtful one."""
+        rules = dict(target=target, source_language=source_language, terms=terms(cue_id))
+        return validate_translation(source, text, names=names, **rules) or (
+            "number_unsure" if number_doubts(source, text, **rules) and not number_doubts(source, literal, **rules) else None)
 
     def pool_of(cue_id: str):
         return result.translations if cue_id in result.translations else result.suggestions
@@ -233,8 +272,7 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
     pending: list[tuple[str, str, str]] = []
     for row in work:
         hit = _cached(cache, refine_key(keys.get(row[0], ""), row[2]))
-        if hit is not None and validate_translation(row[1], hit["text"], target, source_language,
-                                                    terms=terms(row[0])) is None:
+        if hit is not None and refused(*row, hit["text"]) is None:
             put(row[0], clean_translation(hit["text"]), list(hit.get("issues") or ()), True)
             report.cache_hits += 1
         else:
@@ -255,6 +293,12 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
             cache[refine_key(keys.get(cue_id, ""), literal)] = {"text": text, "issues": issues,
                                                                  "version": REFINE_VERSION}
 
+    def forget(*steps: str) -> None:
+        """The lines of a batch are remembered one by one now."""
+        for key in steps:
+            if cache is not None:
+                cache.pop(key, None)
+
     def run(batch_no: int, batch: list[tuple[str, str, str]]) -> None:
         if cancel_check():
             report.cancelled = True
@@ -265,9 +309,8 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
         try:
             with lock:
                 report.requests += 1
-            payload = _call(client(), reflect_messages(batch, label=label, style_prompt=style_prompt,
-                                                       knowledge=knowledge, terms=term_rows),
-                            REFLECT_SCHEMA, timeout=timeout, cancel_check=cancel_check, operation="reflect")
+            review, payload = answer_to(reflect_messages(batch, label=label, style_prompt=style_prompt,
+                                                         knowledge=knowledge, terms=term_rows), REFLECT_SCHEMA, "reflect", ids)
             emit("refine_reflect", batch=batch_no, ids=ids, output=payload)
             issues = parse_issues(payload, ids)
         except Exception as exc:  # noqa: BLE001 - this batch keeps its literal lines
@@ -281,14 +324,22 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
                 done[0] += len(ids)
             emit("refine_error", batch=batch_no, step="reflect", error=str(exc)[:600])
             return
+        if cancel_check():
+            report.cancelled = True
+            return
         to_polish = [row for row in batch if issues.get(row[0])]
         with lock:
             for cue_id, _source, literal in batch:
-                if not issues.get(cue_id):
+                if cue_id not in issues:
+                    # Only an explicit empty list means the model endorsed the draft.
+                    report.kept_literal[cue_id] = "reflect_missing_or_invalid"
+                    emit("refine_rejected", id=cue_id, reason="reflect_missing_or_invalid")
+                elif not issues[cue_id]:
                     report.unchanged.append(cue_id)
                     remember(cue_id, literal, literal, [])
             done[0] += len(batch) - len(to_polish)
         if not to_polish:
+            forget(review)
             return
         if cancel_check():
             report.cancelled = True
@@ -297,9 +348,8 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
         try:
             with lock:
                 report.requests += 1
-            payload = _call(client(), polish_messages(to_polish, issues, label=label, style_prompt=style_prompt,
-                                                      knowledge=knowledge, terms=term_rows),
-                            POLISH_SCHEMA, timeout=timeout, cancel_check=cancel_check, operation="polish")
+            polish, payload = answer_to(polish_messages(to_polish, issues, label=label, style_prompt=style_prompt,
+                                                        knowledge=knowledge, terms=term_rows), POLISH_SCHEMA, "polish", [])
             emit("refine_polish", batch=batch_no, ids=[row[0] for row in to_polish], output=payload)
             polished = parse_polished(payload, [row[0] for row in to_polish])
         except Exception as exc:  # noqa: BLE001
@@ -313,11 +363,13 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
                 done[0] += len(to_polish)
             emit("refine_error", batch=batch_no, step="polish", error=str(exc)[:600])
             return
+        if cancel_check():
+            report.cancelled = True
+            return
         with lock:
             for cue_id, source, literal in to_polish:
                 text = clean_translation(polished.get(cue_id, ""))
-                reason = "missing" if not text else validate_translation(source, text, target, source_language,
-                                                                         terms=terms(cue_id))
+                reason = "missing" if not text else refused(cue_id, source, literal, text)
                 if reason:
                     report.kept_literal[cue_id] = reason
                     emit("refine_rejected", id=cue_id, reason=reason, offered=text)
@@ -325,9 +377,20 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
                     put(cue_id, text, issues[cue_id], False)
                     remember(cue_id, literal, text, issues[cue_id])
             done[0] += len(to_polish)
+        forget(review, polish)
         tick(3, f"已完成 {done[0]}/{total} 条")
 
-    batches = list(plan_batches(pending, max_items=max_items, max_chars=max_chars))
+    def planned():
+        """Captions whose review was paid for stay together as they were asked; the others are cut anew."""
+        rows = {row[0]: row for row in pending}
+        reviews = [value.get("ids") for key, value in (cache.items() if paid is not None and cache is not None else ())
+                   if key.startswith(STEP) and isinstance(value, Mapping)]
+        for ids in (*groups, *reviews):
+            if ids and all(cue_id in rows for cue_id in ids):
+                yield [rows.pop(cue_id) for cue_id in ids]
+        yield from plan_batches(list(rows.values()), max_items=max_items, max_chars=max_chars)
+
+    batches = list(planned())
     workers = max(1, min(4, int(workers or 1)))
     if workers == 1 or len(batches) <= 1:
         for number, batch in enumerate(batches, 1):
@@ -340,7 +403,7 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="subtitle-refine") as pool:
             for future in [pool.submit(run, number, batch) for number, batch in enumerate(batches, 1)]:
                 future.result()
-        report.cancelled = report.cancelled or cancel_check()
+    report.cancelled = report.cancelled or cancel_check()
     emit("refine_finished", summary=report.summary())
     tick(3, "已取消，已完成的保留" if report.cancelled else "完成")
     return report

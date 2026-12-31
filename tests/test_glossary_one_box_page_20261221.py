@@ -106,7 +106,7 @@ def test_the_page_shows_one_box_and_few_buttons(make_page):
     page = make_page()
     library(page, rows=(('倾斜', '倾泻', '技能'), ('光合', '光合', '技能')))
     words = {button.text() for button in seen(page)}
-    assert words == {'新建词库', '用别人做好的', '识别时用这本', '分享', '', '记住', '让 AI 上网找', '选一个文件',
+    assert words == {'新建词库', '兔白记忆', '用别人做好的', '识别时用这本', '分享', '', '记住', '让 AI 上网找', '选一个文件',
                      '全部分类', '只看原文'}
     assert page.word_box.isVisibleTo(page) and not page.word_box.has_text()
 
@@ -118,6 +118,16 @@ def test_the_old_controls_are_gone(make_page):
                  'ai_menu_button', 'library_footer', 'learned_title', 'official_stats', 'selected_type',
                  'selected_avatar', 'display_segment', 'suspicious_chip', 'reference_chip'):
         assert not hasattr(page, name), name
+
+
+def test_memory_entry_available_without_selecting_a_library(make_page, monkeypatch):
+    from twobyteasr.glossary import adaptive_ui
+    opened = []
+    monkeypatch.setattr(adaptive_ui, "open_memory", opened.append)
+    page = make_page()
+    assert page.memory_button.isVisibleTo(page)
+    page.memory_button.click()
+    assert opened == [page]
 
 
 def test_the_name_and_one_number_stand_above_the_box(make_page):

@@ -129,8 +129,16 @@ class CueKeyTrack(_CueStrip):
         super().keyPressEvent(event)
 
     def paintEvent(self, _event):
-        theme = _theme()
         painter = QPainter(self)
+        if not painter.isActive():
+            return
+        try:
+            self._draw_contents(painter, _event)
+        finally:
+            painter.end()
+
+    def _draw_contents(self, painter, _event):
+        theme = _theme()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         paint_lane(painter, QRectF(self.rect()), bottom=self.last)
         middle = self.height() / 2
@@ -257,9 +265,11 @@ class CaptionMotionList(LaneSplit, QWidget):
             self.pick(None, None)
         self.update_tracks()
 
-    def refresh(self):
-        cue, lang, stamp = self.editor.target()
-        if cue is not self.cue or lang != self.lang:
+    def refresh(self, *, target=None):
+        cue, lang, stamp = target or self.editor.target()
+        identity = (id(self.panel.page.project), getattr(cue, 'id', None), lang)
+        if identity != getattr(self, '_identity', None):
+            self._identity = identity
             self.picked = None
             self.editor.set_open(False)
         self.cue, self.lang, self.stamp = cue, lang, stamp

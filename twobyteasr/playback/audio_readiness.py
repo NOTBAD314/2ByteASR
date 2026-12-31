@@ -31,6 +31,8 @@ def audio_readiness(request, observation, *, sync_inflight=False, default_bps=19
         return AudioReadiness(False, True, 'output_device_failed:'+error)
     if request.get('paused', True) and sync_inflight:
         return AudioReadiness(False, False, 'control_pending')
+    if observation.get('retiring_output'):
+        return AudioReadiness(False, False, 'retiring_output')
     if (observation.get('requested_audio_path', observation.get('source_path')) != request.get('source_path')
             or tuple(observation.get('transport_generation') or ()) != tuple(request.get('transport_generation') or ())):
         return AudioReadiness(False, False, 'old_observation')

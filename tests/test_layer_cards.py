@@ -9,7 +9,7 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 
 from twobyteasr.playback import adjustment_transform, layer_crop
-from .studio_layers import add_adjustment, letterboxed, select, studio
+from .studio_layers import planted, add_adjustment, letterboxed, select, studio
 from .test_w2e_object_mask_and_tracking import await_gui
 
 
@@ -165,6 +165,7 @@ def test_feather_slider_and_switch_row_keep_their_behaviour(tmp_path, monkeypatc
         count = page.undo_stack.count()
         drag(frame, 'top', 0, 20)                                    # a locked track's frame does not drag
         assert page.undo_stack.count() == count and frame.dragging is None
+        planted(page)
 
 
 def test_one_click_removes_the_bars_and_fills_the_canvas(tmp_path, monkeypatch):
@@ -198,6 +199,7 @@ def test_no_bars_still_fills_and_a_locked_track_keeps_its_clip(tmp_path, monkeyp
         count = page.undo_stack.count()
         assert not cards.write_crop(dict(left=30))
         assert 'crop' not in current(page).effects and page.undo_stack.count() == count
+        planted(page)
 
 
 def test_adjustment_layer_has_its_own_card_and_can_become_a_control_layer(tmp_path, monkeypatch):

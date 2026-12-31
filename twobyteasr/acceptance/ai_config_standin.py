@@ -43,7 +43,7 @@ class AiConfigStandin:
                     request = json.loads(body['messages'][-1]['content'])
                 except (ValueError, KeyError):
                     request = {}
-                grouped = 'total_length' in request
+                grouped = 'total_length' in request or 'max_chars' in request
                 owner.requests.append({'model': model, 'credential_label': credential,
                                        'kind': 'grouped' if grouped else 'connection_test'})
                 if model == 'model-failed-check':
@@ -53,7 +53,8 @@ class AiConfigStandin:
                     return
                 if model in owner.releases:
                     owner.releases[model].wait(30)
-                answer = {'boundaries': [request['total_length']]} if grouped else {'ok': True, 'text': '兔白字幕'}
+                answer = ({'lines': request['text'].replace('／', '').split('\n')} if 'max_chars' in request else
+                          {'boundaries': [request['total_length']]} if grouped else {'ok': True, 'text': '兔白字幕'})
                 self.reply({'choices': [{'message': {'role': 'assistant', 'content': json.dumps(answer, ensure_ascii=False)},
                                          'finish_reason': 'stop'}], 'usage': {'total_tokens': 24}})
 

@@ -93,8 +93,12 @@ class StaticCaptionPreparation:
             if stalled and sampled != index and self.trace:
                 sampled = index
                 # No locals or subtitle bodies: only thread identity and frames.
-                frames = sys._current_frames()
-                stacks = {thread.name: ''.join(traceback.format_stack(frames[thread.ident])[-20:])
+                from ..diagnostics.gui_stall_watchdog import python_stacks
+                try:
+                    frames = python_stacks()
+                except (OSError, ValueError):
+                    frames = {}
+                stacks = {thread.name: '\n'.join(reversed(frames[thread.ident]))
                           for thread in threading.enumerate() if thread.ident in frames}
                 resources={}
                 try:

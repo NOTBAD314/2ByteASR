@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass, replace
 from fractions import Fraction
-from math import ceil
 from pathlib import Path
 
 from .cuda_effect_route import Unsupported
+from .cut_frames import GUARD, clip_frames, frame_count, snapped_source
 from .static_caption_clock import Presentation
 from .gpu_caption_layers import INPUT
 
@@ -25,17 +25,18 @@ class Cut:
         return self.grid.stamp(sample)
 
 
-def anchor(previous, first, last, path, media, grid):
+def anchor(previous, first, last, path, media, ahead, grid, rate):
     # Adjacent razor slices with an unchanged source clock must not each
-    # round a sub-frame tie independently on a jittered recording.
-    source = grid.nearest(media)
+    # judge a picture stamped beside a frame edge on a jittered recording.
     if previous and previous.path == path and previous.last == first:
         source = previous.source + first - previous.first
+    else:
+        source = grid.on_screen(media, ahead, rate, last-first)
     return Cut(first, last, path, source, grid)
 
 
 def plan(job):
-    from .export_filtergraph import _DEFAULTS, _transform, direct_video_layout, snap_subframe_gap
+    from .export_filtergraph import _DEFAULTS, _transform, direct_video_layout
     from .native_frame_windows import _stream_shape
     from .cuda_effect_route import _fixed_disk
     from .mp4_source_ranges import truncation_check
@@ -67,22 +68,21 @@ def plan(job):
         raise Unsupported('ordinary geometry is not a single opaque base')
     start = Fraction(str(job.start_seconds or 0))
     rate = Fraction(str(s.fps)).limit_denominator(100100)
-    count = ceil(Fraction(str(job.duration_seconds)) * rate)
+    count = frame_count(job.duration_seconds, rate)
     w, h = s.width or graph['width'], s.height or graph['height']
-    paths = {a['asset_id']: a['canonical_source'] for a in graph['media_pool']}
+    assets = {a['asset_id']: a for a in graph['media_pool']}
     missing = truncation_check(graph, job)
     if rate != 60 or w * h > 1920 * 1080 or w % 2 or h % 2:
         raise Unsupported('device interval route is bounded to even HD output')
     cuts = []
     seen = {}
+    loose = set()
     identities = {}
     clocks = {}
     offset = None
     edge = 0
     for clip in layout['base']:
-        a = max(0, ceil((Fraction(clip['timeline_in_ms'], 1000) - start) * rate))
-        b = min(count, ceil((Fraction(clip['timeline_out_ms'], 1000) - start) * rate))
-        a = snap_subframe_gap(a, edge, clip['timeline_in_ms'], start, rate)
+        a, b = clip_frames(clip, start, rate, count, edge)
         if a >= b:
             continue
         if (
@@ -93,7 +93,7 @@ def plan(job):
             or (clip.get('effects') or {}).get('blendMode', 'normal') != 'normal'
         ):
             raise Unsupported('gaps, transformed or time-dependent inputs retain the standard path')
-        path = paths[clip['asset_id']]
+        path = assets[clip['asset_id']]['canonical_source']
         shape = seen.get(path)
         if shape is None:
             f = Path(path)
@@ -116,18 +116,19 @@ def plan(job):
             deviations = grid.ticks * (float(rate) / grid.scale) - np.arange(len(grid.ticks))
             if np.max(np.abs(deviations)) > 0.2:
                 raise Unsupported('source samples do not stay in phase with the output rate')
+            if np.max(np.abs(deviations)) > float(GUARD*rate):
+                loose.add(path)
             seen[path] = shape
             identities[str(f.resolve())] = (disk.st_dev, disk.st_ino, disk.st_size, disk.st_mtime_ns)
-        origin = max(start + a / rate, Fraction(clip['timeline_in_ms'], 1000))
-        delta = Fraction(clip['source_in_ms'] - clip['timeline_in_ms'], 1000)
-        media = origin + delta
+        delta = clip['source_in_ms'] - clip['timeline_in_ms']
+        media, ahead = snapped_source(clip, assets[clip['asset_id']], start + a / rate, rate, 1)
         if media < 0 or media + Fraction(b - a, 1) / rate > shape[2] + shape[7].delay - Fraction(2, 1) / rate:
             raise Unsupported('source needs held tail frames')
         grid = shape[7]
         if media < grid.delay or grid.mux != 0:
             raise Unsupported('source needs a leading hold or has nonzero mux origin')
-        previous = cuts[-1] if cuts and offset == delta else None
-        cut = anchor(previous, a, b, path, media, grid)
+        previous = cuts[-1] if cuts and offset == delta and path in loose else None
+        cut = anchor(previous, a, b, path, media, ahead, grid, rate)
         offset = delta
         cut.stamp(b)
         cuts.append(cut)
@@ -317,6 +318,16 @@ def enabled(job):
     return os.environ.get('TWOBYTEASR_TRANSITION_CUDA') != '0'
 
 
+def lanes_that_fit(device, available, required, requested):
+    """Three lanes were let in at 5 GiB of card memory and ``required`` (3 GiB) of main memory. The same amount for each lane, below that
+    as well; a lane that does not fit after all gives way (``parallel_video_export``)."""
+    from .lane_budget import MOST, load_lanes
+    gib = 1024**3
+    beside = load_lanes(device, requested)
+    return min((device.get('free_vram_bytes', 0) - gib//2) // (3*gib//2), (available - gib) * 3 // max(1, required - gib),
+               beside if beside < MOST else 6)      # five and six are there for who asks
+
+
 def attempt(ffmpeg, job, *, progress=None, cancelled=None, trace=None, sparse=None):
     from .gpu_caption_layers import _tools_present, padded, MAX_STATES
     from .parallel_video_export import render_parallel_native, requested_segments, SourceChanged
@@ -343,16 +354,14 @@ def attempt(ffmpeg, job, *, progress=None, cancelled=None, trace=None, sparse=No
             spec.update(sparse=sparse, padded=(padded(spec['width']), padded(spec['height'])))
         budget = temporary_space_estimate(job)
         free = shutil.disk_usage(Path(job.output_path).resolve().parent).free
-        device = device_observation()
-        if (
-            free < budget['required_bytes']
-            or psutil.virtual_memory().available < budget['required_memory_bytes']
-            or device.get('free_vram_bytes', 0) < 5 * 1024**3
-            or device.get('encoder_percent', 100) >= 75
-        ):
+        from .lane_budget import settled
+        requested = requested_segments(job)
+        device = settled(device_observation, requested)
+        room = lanes_that_fit(device, psutil.virtual_memory().available, budget['required_memory_bytes'], requested)
+        if free < budget['required_bytes'] or room < 1:
             raise Unsupported('insufficient hardware or workspace headroom')
         lanes = 4 if sparse and spec['count'] >= 7200 else 3
-        workers = min(spec['count'], requested_segments(job) or lanes)
+        workers = min(spec['count'], requested or lanes, room)
         if spec['count'] >= 7200:
             # Reduce decoder pools before dropping all the way to two
             # encoders. Keep space for the caption scaler and NVENC output.

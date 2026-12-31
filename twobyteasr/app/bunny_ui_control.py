@@ -407,10 +407,24 @@ def place(window, args):
         return None
 
 
+LISTEN_REFUSAL = '智能听校里的决定要由人听过原声以后自己按，兔白不能代为决定'
+
+
+def _in_listen_check(widget):
+    """Inside the listen-check strip, list or editor: every control there is the person's own."""
+    while widget is not None:
+        if widget.objectName() in ('listenStrip', 'listenPanel', 'listenEditor'):
+            return True
+        widget = widget.parentWidget()
+    return False
+
+
 def _press(window, args) -> str:
-    from PySide6.QtCore import QTimer
+    from .bunny_mcp import late
     from .bunny_tools import ToolError
     element = _resolve(window, args, PRESS_KINDS)
+    if _in_listen_check(element.widget):
+        raise ToolError(LISTEN_REFUSAL)
     if not element.enabled:
         why = _plain(element.widget.toolTip())
         raise ToolError(f'「{element.label}」现在是灰的，按不了' + (f'（{why[:60]}）' if why else ''))
@@ -430,10 +444,11 @@ def _press(window, args) -> str:
         return f'选中了列表里的「{element.label}」'
     if _commits(element):
         window._bunny_press = Press(element)
-    # A moment later: a dialog it opens runs its own loop and must not block this turn.
-    QTimer.singleShot(0, widget, widget.click)
-    return (f'按下了{KIND_WORDS[element.kind]}「{element.label}」（马上生效；要确认结果，下一轮用 ui_snapshot 或 look_screen 看，'
+    said = (f'按下了{KIND_WORDS[element.kind]}「{element.label}」（马上生效；要确认结果，下一轮用 ui_snapshot 或 look_screen 看，'
             '弹出的窗口也会在快照里）')
+    # A moment later: a dialog it opens runs its own loop and must not block this turn.
+    late(window, widget.click, said, owner=widget)
+    return said
 
 
 def _press_variant(tool, window, args):
@@ -538,8 +553,11 @@ def _wanted(element: Element, raw):
 
 
 def _set(window, args):
+    from .bunny_mcp import late
     from .bunny_tools import ToolError, UndoRecord
     element = _resolve(window, args, SET_KINDS)
+    if _in_listen_check(element.widget):
+        raise ToolError(LISTEN_REFUSAL)
     if not element.enabled:
         raise ToolError(f'「{element.label}」现在是灰的，改不了')
     if 'value' not in args:
@@ -582,8 +600,9 @@ def _set(window, args):
         except RuntimeError:
             return f'「{element.label}」已经不在了，没法改回去'
         return ''
-    return (f'「{element.label}」从 {_shown(element, before)} 改成了 {_shown(element, after)}（可以撤销）',
-            UndoRecord('call', restore, 0))
+    said = f'「{element.label}」从 {_shown(element, before)} 改成了 {_shown(element, after)}（可以撤销）'
+    late(window, lambda: None, said)                    # a slider may write what it shows a moment later
+    return said, UndoRecord('call', restore, 0)
 
 
 def _set_variant(tool, window, args):
@@ -626,6 +645,9 @@ def _command_owner(window, action):
     from PySide6.QtWidgets import QApplication
     if QApplication.instance() is not None and QApplication.activeModalWidget() is not None:
         return None, '请先处理当前对话框，再运行命令；可以用 ui_snapshot 查看对话框'
+    if action.scope == 'studio.listen':
+        # A listen decision says "a person heard this". It is taken with the person's own key or button.
+        return None, LISTEN_REFUSAL
     if action.scope.startswith('studio'):
         page = _built(window, 'studio')
         if page is None or current_page(window) != '字幕工作台':
@@ -685,7 +707,7 @@ def _action(args):
 
 
 def _run_command(window, args):
-    from PySide6.QtCore import QTimer
+    from .bunny_mcp import late
     from .bunny_tools import ToolError, UndoRecord
     action = _action(args)
     callback, owner = _command_owner(window, action)
@@ -697,14 +719,16 @@ def _run_command(window, args):
         from ..subtitle_rules.chinese_script import to_simplified
         request = to_simplified(getattr(window,'_bunny_question','')).casefold()
         controller=getattr(owner,'cue_controller',None)
-        video_mode=bool(controller and controller.explicit_edit_target() is None and controller._video_edit_mode())
+        trims=action.id in ('trim_start','trim_end')
+        video_mode=bool(controller and (not controller.caption_trim_mode() if trims else
+                                        controller.explicit_edit_target() is None and controller._video_edit_mode()))
         if action.id=='split_at_playhead':
             if (not re.search(r'分割|拆分|切开|split|ctrl\s*\+\s*k',request)
                     or not re.search(r'(?:所有|全部|全|各)(?:未锁定?)?(?:视频)?轨|all (?:unlocked )?(?:video )?tracks|ctrl\s*\+\s*k',request)
                     or re.search(r'不要|别|不准|取消|不能|do not|don.t',request)):
                 raise ToolError('分割所有轨道不能代替剪掉指定时间段，未执行。请用 cut_range。')
         elif re.search(r'视频|影片|画面|音画|空白|停顿|静音|片段|video|clip|silence|映像|動画',request):
-            if action.id not in ('trim_start','trim_end') or not video_mode:
+            if not trims or not video_mode:
                 raise ToolError('这个快捷键现在会改字幕，不能用来剪视频。剪掉一段时间请用 cut_range。')
         elif video_mode or not re.search(r'字幕|句|条|caption|cue|subtitle|行',request):
             raise ToolError('未确认当前修剪对象，未执行。')
@@ -723,10 +747,10 @@ def _run_command(window, args):
             raise ToolError(f'界面缩放未生效，读回 {actual}%')
         return f'界面缩放已核对为 {actual}%'
     if action.id in MODAL_COMMANDS or not action.scope.startswith('studio'):
-        QTimer.singleShot(0, callback)
-        if action.id in MODAL_COMMANDS:
-            return f'「{action.label}」打开了（马上出现；里面的按钮可以接着用 ui_snapshot / ui_press 操作）'
-        return f'做了「{action.label}」（马上生效；要确认就再 ui_snapshot 看）'
+        said = (f'「{action.label}」打开了（马上出现；里面的按钮可以接着用 ui_snapshot / ui_press 操作）' if action.id in MODAL_COMMANDS
+                else f'做了「{action.label}」（马上生效；要确认就再 ui_snapshot 看）')
+        late(window, callback, said)
+        return said
     stack = getattr(owner, 'undo_stack', None)
     before = stack.index() if stack is not None else None
     result = callback()

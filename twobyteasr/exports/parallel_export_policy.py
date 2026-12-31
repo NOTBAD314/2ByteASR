@@ -53,13 +53,16 @@ def parallel_decision(job, ffmpeg_path=None):
         result['available_memory_bytes'] = psutil.virtual_memory().available
     except (ImportError, OSError):
         result['reason'] = 'available memory could not be verified'; return result
-    if result['available_memory_bytes'] < estimate['required_memory_bytes']:
+    native = job.export_context.get('native_windows')
+    # The native routes count main memory for each session below.
+    if not native and result['available_memory_bytes'] < estimate['required_memory_bytes']:
         result['reason'] = 'available memory is below the two-session budget'; return result
     if result['free_disk_bytes'] < estimate['required_bytes']:
         result['reason'] = 'temporary disk cannot hold two video segments and the staged output'; return result
     if ffmpeg_path:
         from .export_acceleration import device_observation,history_key,read_history
-        device=device_observation();result['device_observation']=device
+        from .lane_budget import settled
+        device=settled(device_observation,requested);result['device_observation']=device
         if not device.get('unavailable'):
             try:result['history_key']=history_key(job,device,ffmpeg_path)
             except (OSError,ValueError):pass
@@ -73,16 +76,21 @@ def parallel_decision(job, ffmpeg_path=None):
         desired=requested or 1
         result.update(segments=max(1,min(capacity,desired)),reason='independent CPU effect frame ranges' if requested else 'preserve the single-stream encode')
         return result
-    native = job.export_context.get('native_windows')
     if native:
+        from .lane_budget import MOST, load_lanes
         device = result.get('device_observation') or {}
         pixels = native['width'] * native['height']
         frames = float(job.duration_seconds) * float(job.settings.fps)
         per_session = max(384*1024**2, pixels*180)
-        capacity = min(4, int(device.get('free_vram_bytes',0))//per_session,
-                       int(result['available_memory_bytes'])//max(512*1024**2,pixels*100))
-        if (capacity < 2 or device.get('encoder_percent',100) >= 75
-                or device.get('decoder_percent',100)>=85 or device.get('gpu_percent',100)>=90):
+        cuts = native.get('cut_parallel')
+        if cuts:
+            per_session = max(per_session, 1024**3)
+        capacity = min(6 if cuts else 4, int(device.get('free_vram_bytes',0))//per_session,
+                       (int(result['available_memory_bytes'])-1024**3)//max(512*1024**2,pixels*100))
+        beside = load_lanes(device, requested)
+        if beside < MOST:
+            capacity = min(capacity, beside)
+        if capacity < 2:
             result['reason'] = 'insufficient device headroom for additional sessions'
             return result
         from .export_acceleration import read_history
@@ -90,7 +98,12 @@ def parallel_decision(job, ffmpeg_path=None):
         if automatic and history.get('session_failure_until',0) > __import__('time').time():
             result['reason'] = 'recent concurrent session failure'
             return result
-        if native.get('windows'):
+        if cuts:
+            capacity = min(capacity, len(native['windows']))
+            # Four sessions already saturate the high quality encoder. Keep
+            # five and six available as explicit upper bounds.
+            suggested = min(4, len(native['windows']))
+        elif native.get('windows'):
             suggested = min(4, len(native['windows']))
         elif native.get('shader_gpu'):
             runs = native.get('runs', ())

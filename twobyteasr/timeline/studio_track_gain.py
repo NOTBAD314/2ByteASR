@@ -32,6 +32,35 @@ def audio_track_locked(project, track_id):
     return any(video_track_locked(project, t) for t in project.video_tracks if t.id in owners)
 
 
+def linked_video_track(project, track_id):
+    """The video track this sound is linked to (a locked one first), or None: locking the picture locks its sound."""
+    from .studio_clip_edit import video_track_locked
+    owners = {g.video_track_id for g in project.av_track_groups if g.linked and g.audio_track_id == track_id}
+    return min((t for t in project.video_tracks if t.id in owners),
+               key=lambda t: not video_track_locked(project, t), default=None)
+
+
+def lock_words(project, track_id):
+    """``(text, values)``: what the lock of a sound track does, and which video track it goes with."""
+    from .studio_clip_edit import video_track_locked
+    video = linked_video_track(project, track_id)
+    if video is None:
+        return '锁定或解锁音频轨', {}
+    if video_track_locked(project, video):
+        return '声音跟着视频轨 {video} 一起锁定，请在 {video} 上解锁', dict(video=video.name or video.id)
+    return '锁定或解锁音频轨。锁定视频轨 {video} 时，它的声音也会一起锁定', dict(video=video.name or video.id)
+
+
+def toggle_lock_command(project, track_id):
+    """One undo step that locks or unlocks this sound track and nothing else."""
+    from .studio_media_commands import TrackStateCommand
+    locked = next(t for t in project.audio_tracks if t.id == track_id).locked
+
+    def mutate(working):
+        next(t for t in working.audio_tracks if t.id == track_id).locked = not locked
+    return TrackStateCommand(project, '解锁音频轨' if locked else '锁定音频轨', mutate)
+
+
 def gain_amplitude(db):
     value = float(db)
     # Each control is bounded; their sum is an audio chain, not another control.

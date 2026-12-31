@@ -4,7 +4,7 @@ import pytest
 from twobyteasr.studio import space_ui
 from twobyteasr.timeline import layer3d, space_commands, space_math
 
-from .studio_layers import studio
+from .studio_layers import planted, studio
 
 
 @pytest.fixture
@@ -155,3 +155,23 @@ def test_a_locked_track_greys_the_rows(page):
     page.project.video_tracks[0].locked = True
     rows.refresh()
     assert not rows.switch.isEnabled() and not rows.depth.isEnabled() and not rows.facing[0].isEnabled()
+    planted(page)
+
+
+def test_leaving_a_box_unchanged_writes_nothing_wherever_the_playhead_went(page):
+    """The caret in a box keeps its number while the film plays on. That number is of an earlier moment, not an edit."""
+    rows = select(page)
+    rows.switch.click()
+    rows.keys['position_z'].refresh(force=True)
+    rows.keys['position_z'].toggle()
+    page.timeline.playhead_ms = 800
+    typed(rows.depth, 500.)
+    page.timeline.playhead_ms = 400
+    rows.follow(force=True)
+    before, count = stored(page), page.undo_stack.count()
+    for box in (rows.depth, rows.turn_x, rows.turn_y, *rows.facing):
+        page.timeline.playhead_ms = 600
+        box.editingFinished.emit()
+        assert page.undo_stack.count() == count and stored(page) == before
+    typed(rows.turn_x, 20.)                                      # one that is typed is written, and only that one
+    assert page.undo_stack.count() == count+1 and stored(page) == dict(before, rotation_x=20.)

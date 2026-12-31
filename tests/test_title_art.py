@@ -1,8 +1,8 @@
 import pytest
 
-from twobyteasr.caption_design.atelier_direction import palette, build_score
+from tests.old_drafts import build_score, palette, shape_type
 from twobyteasr.caption_design.precision_score import compile_scene
-from twobyteasr.caption_design.title_art import shape_type, read_skill
+from twobyteasr.caption_design.title_art import read_skill
 
 
 def test_role_and_full_coverage(monkeypatch):

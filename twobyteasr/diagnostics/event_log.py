@@ -12,6 +12,7 @@ from collections import Counter, deque
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
+from functools import lru_cache
 import base64
 import hashlib
 import zlib
@@ -306,9 +307,14 @@ def context(**fields):
         _CONTEXT.reset(token)
 
 
-def recorder():
+@lru_cache(maxsize=1)
+def _diagnostics_module():
     from . import editor_diagnostics
-    return editor_diagnostics._INSTANCE
+    return editor_diagnostics
+
+
+def recorder():
+    return _diagnostics_module()._INSTANCE
 
 
 def emit(event_name, *, level="INFO", result="observed", message=None, **fields):
@@ -378,7 +384,7 @@ _JOURNAL_KINDS = _HOT_PLAYBACK | _SAMPLED | {"command.result", "operation.start"
 
 
 def _journal_bytes(value):
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf8")
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf8", "replace")
 
 
 def _journal_line(row, disk):
@@ -802,6 +808,13 @@ class EventStore:
                    thread=sanitizer.string(thread), project_id=None, task_id=None, operation_id=None,
                    revision_before=None, revision_after=None, duration_ms=None, source=None, module="legacy", result="observed")
         row.update(data)
+        if not isinstance(row["result"], str):
+            row["reported_result"] = row["result"]
+            row["result"] = "observed"
+        task_id = row["task_id"]
+        if task_id is not None and not isinstance(task_id, str):
+            row["reported_task_id"] = task_id
+            row["task_id"] = str(task_id) if type(task_id) is int else None
         row.update(event_name=event_name, kind=str(kind), level=level,
                    message=sanitizer.string(message or _LABELS.get(event_name, "技術狀態記錄")), sequence=sequence)
         # Only the local journal is sparse. Rehydrate the nullable envelope
@@ -814,7 +827,7 @@ class EventStore:
         if len(line) > MAX_EVENT_BYTES:
             self.losses["truncated_events"] += 1
             row = dict({k:row[k] for k in _TRUNCATED_KEEP}, truncated=True, original_fields=list(row)[:64])
-            line = (json.dumps(row, ensure_ascii=False, separators=(",", ":"))+"\n").encode("utf8")
+            line = _journal_bytes(row) + b"\n"
         return row, line
 
     def _cook_pending(self, share=False):

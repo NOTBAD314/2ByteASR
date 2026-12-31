@@ -23,9 +23,12 @@ import copy
 import json
 import re
 import wave
+from bisect import bisect_right
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Sequence
+from functools import lru_cache
 
 ROUGH_CUT_MARKS_KEY = "rough_cut_marks"
 ROUGH_CUT_LINKED_KEY = "rough_cut_linked_video"
@@ -183,6 +186,7 @@ def normalize_reason(reason: Any, *, default: str = REASON_FILLER) -> str:
     return default
 
 
+@lru_cache(maxsize=8192)
 def _source_cue_id(cue_id: str) -> str:
     """Resolve a projected derived cue id (e.g. ``cue-1@seg``) back to source id."""
     text = str(cue_id or "").strip()
@@ -389,9 +393,12 @@ def merge_suggested_marks(
         return 0
     marks = get_rough_cut_marks(project)
     added = 0
+    from .cut_safety import waiting
+    from .rough_cut_timeline import INTERVALS
+    waits = waiting((getattr(project, "studio_state", None) or {}).get(INTERVALS))
     for raw_id, raw_reason in suggestions.items():
         cue_id = str(raw_id or "").strip()
-        if not cue_id:
+        if not cue_id or "cue:" + cue_id in waits:          # many at once never settles what waits for a person
             continue
         existing = _lookup_mark(marks, cue_id)
         if existing is not None and existing.get("keep") is True and not overwrite_kept:
@@ -497,9 +504,12 @@ def set_reason_enabled(project: Any, reason: str, enabled: bool) -> int:
             off[clean] = sorted(set(off.get(clean, [])) | set(ids))
         changed = len(ids)
     else:
+        from .cut_safety import waiting
+        from .rough_cut_timeline import INTERVALS
+        waits = waiting(state.get(INTERVALS))
         for cid in off.pop(clean, []):
             entry = marks.get(cid)
-            if entry is not None and entry.get("reason") == clean and entry.get("keep") is True:
+            if "cue:" + cid not in waits and entry is not None and entry.get("reason") == clean and entry.get("keep") is True:
                 marks[cid] = {"reason": clean, "keep": False}
                 changed += 1
     _write_marks(project, marks)
@@ -552,12 +562,9 @@ def _subtract_intervals(
 
 
 def _has_overlap(intervals: Sequence[tuple[int, int]], start: int, end: int) -> bool:
-    for a, b in intervals:
-        if a < end and b > start:
-            return True
-        if a >= end:
-            break
-    return False
+    """All callers supply disjoint, merged ranges with increasing end times."""
+    index = bisect_right(intervals, start, key=lambda item: item[1])
+    return index < len(intervals) and intervals[index][0] < end
 
 
 def _project_timeline_cues(project: Any) -> list[Any]:
@@ -574,12 +581,29 @@ def _project_timeline_cues(project: Any) -> list[Any]:
 def _default_word_bounds_lookup(project: Any) -> Callable[[Any], tuple[int, int] | None]:
     if project is None:
         return lambda _cue: None
+    from ..recognition.cue_word_alignment import cue_words, evidence_tokens, TokenAlignmentIndex
+    from ..timeline.studio_caption_timeline import independent_captions, KEY
+    from ..projects.document_read import evidence_view, read_cues
+    independent = (hasattr(project, "render_settings") and independent_captions(project)
+                   and KEY in project.studio_state)
+    # Independent words already live on the edited clock. Never borrow
+    # project.cues (or a writable receipt directory) just to look them up:
+    # that would detach the entire journal on every first assistant visit.
+    sources = {} if independent else {c.id: c for c in read_cues(project)}
+    if independent:
+        project = evidence_view(project)
+    fallback = None
+    if not independent and hasattr(project, "asr_evidence"):
+        if not project.asr_evidence and not project.studio_state.get("term_word_overrides"):
+            return lambda _cue: None
+        if any(not c.evidence_refs for c in sources.values()):
+            records, pending, derived = evidence_tokens(project, list(project.asr_evidence))
+            fallback = records, pending, derived, TokenAlignmentIndex(records)
 
     def lookup(cue: Any) -> tuple[int, int] | None:
         try:
-            from ..recognition.cue_word_alignment import cue_words
-
-            words, _reason = cue_words(project, cue)
+            source = sources.get(_source_cue_id(cue.id), cue)
+            words, _reason = cue_words(project, cue, fallback_evidence=fallback, source_cue=source)
         except Exception:
             return None
         if not words:
@@ -766,6 +790,36 @@ def compute_rough_cut_ranges(
     )
 
 
+def _published_word_bounds(project, root):
+    """Cache measured spans for one published root, never choices or cut ranges.
+
+    Marks, locks, protection and margins are re-evaluated on every request.
+    A changed receipt bank, replaced evidence row or borrowed editable
+    project falls back to live word alignment.
+    """
+    from weakref import ref
+    attrs = vars(project)
+    owner = attrs["_formal_owner"]
+    base = getattr(root, "base", None) or root
+    directory = owner.banks.get("studio_state")
+    if (directory is None or directory.structural_change() or owner.watched
+            or not owner.knows_evidence("root", base, attrs.get("asr_evidence", {}))):
+        attrs.pop("_rough_word_bounds", None)
+        return None
+    prior = attrs.get("_rough_word_bounds")
+    if prior is None or prior[0]() is not root:
+        prior = attrs["_rough_word_bounds"] = (ref(root), {})
+    spans = prior[1]
+    lookup = _default_word_bounds_lookup(project)
+
+    def measured(cue):
+        if cue.id not in spans:
+            spans[cue.id] = lookup(cue)
+        return spans[cue.id]
+
+    return measured
+
+
 def plan_project_rough_cut(
     project: Any,
     *,
@@ -783,17 +837,38 @@ def plan_project_rough_cut(
     data = project.studio_state.get(INTERVALS)
     guards = []
     duration = timeline_duration_ms(project)
+    from ..projects.document_read import published_root
+    root = published_root(project) if word_bounds_fn is None else None
+    # The read-only planner needs IDs, speaker, text and word references,
+    # not an editable clone of every style and transform.
+    cues = (root.tree if root is not None and project.render_settings.get('_cue_domain') == 'timeline'
+            else _project_timeline_cues(project))
+    marks = get_rough_cut_marks(project)
     if data:
-        snapshot = capture(project, highlight_pad=data.get("pad", 0))
+        snapshot = capture(project, highlight_pad=data.get("pad", 0), projected=cues, marks=marks)
         if data.get("stamp") != snapshot.stamp:
             return RoughCutPlan(stale=True)
         duration = snapshot.duration
         guards.extend(data["guards"])
-        gaps = [(g["start_ms"], g["end_ms"]) for g in data["gaps"] if g["decision"] == "remove"]
+        # A tick on a row that waits for a person counts only with that person's yes, whoever put it there.
+        from .cut_safety import unsettled
+        blanks, lines = unsettled(data, marks, _lookup_mark)
+        if lines:
+            marks = {**marks, **{cid: dict(_lookup_mark(marks, cid), keep=True) for cid in lines}}
+        if blanks:
+            data = dict(data, gaps=[dict(g, decision="review") if g["id"] in blanks else g for g in data["gaps"]])
+        gaps = [(a, b) for g in data["gaps"] if g["decision"] == "remove"
+                for a, b in g.get("cuts") or ((g["start_ms"], g["end_ms"]),)]
         guards.extend((g["start_ms"], g["end_ms"]) for g in data["gaps"] if g["decision"] != "remove")
+        # A long stretch goes only in part: what it leaves is as safe as a line that stays.
+        guards.extend(span for g in data["gaps"] if g["decision"] == "remove" and g.get("cuts")
+                      for span in _subtract_intervals([(g["start_ms"], g["end_ms"])], g["cuts"]))
+        # The unified list omits kept gaps. Preserve them when joining
+        # neighbouring cuts or extending a boundary to remove a tiny tail.
+        listed = {g["id"] for g in data["gaps"]}
+        guards.extend((r["start_ms"], r["end_ms"]) for r in data.get("records", ())
+                      if not r.get("cue_id") and r["id"] not in listed)
         extra_cut_ranges = [*extra_cut_ranges, *gaps]
-    cues = _project_timeline_cues(project)
-    marks = get_rough_cut_marks(project)
     bound = locked_until(project, cues)
     if bound:
         guards.append((0, bound))
@@ -802,6 +877,8 @@ def plan_project_rough_cut(
         # cut expanded to word edges. The individual mark remains reversible.
         guards.extend((c.start_ms, c.end_ms) for c in cues
                       if (_lookup_mark(marks, c.id) or {}).get("keep", True))
+    if root is not None and cues is root.tree:
+        word_bounds_fn = _published_word_bounds(project, root)
     plan = compute_rough_cut_ranges(
         cues,
         marks,
@@ -814,7 +891,12 @@ def plan_project_rough_cut(
         min_cut_ms=min_cut_ms,
         word_bounds_fn=word_bounds_fn,
     )
-    if duration and plan.total_cut_ms >= duration:
+    # A protected inter-sentence gap must not be consumed by bridging.
+    # Reject an effectively empty film instead of cutting all its speech.
+    only_gap = (data and plan.cut_ranges and not plan.kept_cue_ids
+                and plan.cut_ranges[0][0] == 0 and plan.cut_ranges[-1][1] == duration
+                and duration - plan.total_cut_ms < min_fragment_ms)
+    if duration and (plan.total_cut_ms >= duration or only_gap):
         return RoughCutPlan(blocked="合并剪口后会删掉整片，请先还原需要保留的片段。")
     if bound and not plan.cut_ranges:
         return RoughCutPlan(blocked="锁定字幕及其前段不能波纹删除。")
@@ -1086,6 +1168,9 @@ def analyze_cues_with_ai(
     pause_analysis: Mapping[str, Any] | None = None,
     highlights_only: bool = False,
     background_ids: Iterable[str] = (),
+    background_enabled: bool = False,
+    retry_intervals: Mapping[str, Any] | None = None,
+    paragraph_mode: bool = False,
 ) -> RoughCutAnalysisResult:
     """Use the selected text provider. The model receives no paths or media."""
     from .rough_cut_timeline import TimelineInput, analyze, capture
@@ -1120,8 +1205,59 @@ def analyze_cues_with_ai(
 
         provider = provider_for_stage(settings, "polish", sender=post)
 
+    if ("paragraphs" in retry_intervals if retry_intervals else paragraph_mode):
+        from .rough_paragraphs import analyze as analyze_paragraphs
+        return analyze_paragraphs(snapshot,provider,tightness,cancel_check,progress,pause_analysis,
+                                  highlights_only=highlights_only,background_ids=background_ids,
+                                  background_enabled=background_enabled,retry_intervals=retry_intervals)
     return analyze(snapshot, provider, tightness, window_size, overlap, cancel_check, progress,
-                   pause_analysis, highlights_only=highlights_only, background_ids=set(background_ids))
+                   pause_analysis, highlights_only=highlights_only, background_ids=set(background_ids),
+                   background_enabled=background_enabled, retry_intervals=retry_intervals)
+
+
+def selectable(row):
+    from .rough_cut_decisions import FAILURES
+    return (row["decision"] != "keep" or row.get("restored")) and not (
+        row.get("protected") or row.get("status") in (*FAILURES,"protected"))
+
+
+def change_selection(project, changes):
+    from .rough_cut_timeline import INTERVALS
+    state = project.studio_state
+    data = state.get(INTERVALS, {})
+    marks = get_rough_cut_marks(project)
+    gaps = {x["id"]: x for x in data.get("gaps", ())}
+    off = state.get(ROUGH_CUT_REASONS_OFF_KEY, {})
+    picked = set(data.get("paragraph_picks", ()))
+    from . import cut_safety as safety
+    # One row is one person's yes (a passage counts as one); many at once leave out what waits for that.
+    asked = [r for r in data.get("records", ()) if changes.get(r["id"]) and selectable(r)
+             and safety.limit(r, data.get("level", "")) == safety.CONFIRM]
+    if asked and (len(asked) == 1 or len({r.get("paragraph") or r["id"] for r in asked}) == 1):
+        safety.confirm(data, asked, "row")
+    waits = {r["id"] for r in asked if not safety.allowed(data, r)}
+    safety.take_back(data, {safety.key_of(r) for r in data.get("records", ()) if changes.get(r["id"]) is False})
+    for row in data.get("records") or gaps.values():
+        key = row["id"]
+        if key not in changes or not selectable(row) or key in waits:
+            continue
+        cid = row.get("cue_id")
+        checked = changes[key]
+        if "paragraphs" in data:
+            if checked:
+                picked.add(key)
+            else:
+                picked.discard(key)
+        if cid:
+            marks[cid] = dict(keep=not checked, reason=normalize_reason(row["reason"], default=REASON_MANUAL))
+            for ids in off.values():
+                if cid in ids:
+                    ids.remove(cid)
+        elif key in gaps:
+            gaps[key].update(decision="remove" if checked else "keep", restored=not checked)
+    if "paragraphs" in data:
+        data["paragraph_picks"] = sorted(picked)
+    _write_marks(project, marks)
 
 
 def merge_analysis_result(project, result):
@@ -1137,20 +1273,50 @@ def merge_analysis_result(project, result):
     for cid in previous.get("auto", tuple(marks)):
         if cid in marks and not marks[cid]["keep"] and marks[cid]["reason"] != REASON_MANUAL:
             del marks[cid]
+    old_picks = set(previous.get("paragraph_picks", ()))
+    # Drop only the old paragraph selections. Retry below restores matching
+    # ones as a unit, including the silent spans between the spoken rows.
+    for old in previous.get("records", ()) if old_picks else ():
+        if old["id"] in old_picks and old.get("cue_id"):
+            key = old["cue_id"]
+            if key in marks and not marks[key]["keep"]:
+                del marks[key]
+            else:
+                old_picks.discard(old["id"])
     auto = {}
+    # Behaviour suggestions need a human selection. Leave the per-sentence
+    # workflow intact and never silently arm a whole block of speech.
+    paragraphs = "paragraphs" in result.intervals
     for cid, reason in result.suggestions.items():
-        if _lookup_mark(marks, cid) is None:
+        if not paragraphs and _lookup_mark(marks, cid) is None:
             auto[cid] = reason
             marks[cid] = {"keep": False, "reason": reason}
-    _write_marks(project, marks)
     data = copy.deepcopy(result.intervals)
     data["auto"] = list(auto)
+    if paragraphs:
+        for gap in data["gaps"]:
+            if gap["decision"] == "remove":
+                gap["decision"] = "review"
     if previous.get("media_stamp") == data["media_stamp"]:
         restored = {r["id"] for r in previous.get("gaps", ()) if r.get("restored")}
         for gap in data["gaps"]:
             if gap["id"] in restored:
                 gap.update(decision="keep", restored=True, reason="手动保留")
+    retry = data.pop("_retry", False)
+    if paragraphs or previous.get("paragraphs"):
+        # A legacy manual override may otherwise stay active behind a
+        # disabled checkbox. Fail closed for protected or invalid decisions.
+        from .rough_cut_decisions import FAILURES
+        for row in data.get("records", ()):
+            cid = row.get("cue_id")
+            if cid and (row.get("protected") or row["decision"]=="keep" or row.get("status") in FAILURES):
+                mark = _lookup_mark(marks,cid)
+                if mark and not mark["keep"]:
+                    marks[cid] = dict(mark,keep=True)
+    _write_marks(project, marks)
     state[INTERVALS] = data
+    if retry and old_picks and previous.get("stamp")==data["stamp"]:
+        change_selection(project,dict.fromkeys(old_picks,True))
     return len(auto) + sum(g["decision"] == "remove" for g in data["gaps"])
 
 
@@ -1160,6 +1326,9 @@ def set_gap_cut(project, gap_id, marked):
     for gap in data.get("gaps", ()):
         if gap["id"] == gap_id and (gap["decision"] != "keep" or gap.get("restored")):
             gap.update(decision="remove" if marked else "keep", restored=not marked)
+            from . import cut_safety as safety
+            rows = [r for r in data.get("records", ()) if r["id"] == gap_id]
+            safety.confirm(data, rows, "row") if marked else safety.take_back(data, {gap_id})
             return True
     return False
 

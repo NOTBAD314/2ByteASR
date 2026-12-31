@@ -5,7 +5,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QUndoCommand
 from PySide6.QtWidgets import QApplication
 
 
@@ -27,16 +26,17 @@ class SplitStep:
     split: bool = False
 
 
-class CaptionSplitSession(QUndoCommand):
+class CaptionSplitSession:
+    """What the editor tries out before Finish. It is taken back, then given to the history as one step."""
+    label = '编辑并按文字光标切割字幕'
+
     def __init__(self, project, target, review_anchor_id=''):
-        super().__init__('编辑并按文字光标切割字幕')
         self.project = project
         self.root = target
         self.review_anchor_id = review_anchor_id
         self.steps = []
         self.future = []
         self.ids = {target.cue_id}
-        self.first_redo = True
         from ..subtitle_rules.current_issues import LEGACY_INPUTS, legacy_review_inputs
         self.legacy_absent = LEGACY_INPUTS not in project.studio_state
         self.legacy_input = {key: list(value) for key, value in legacy_review_inputs(project).items()}
@@ -53,28 +53,28 @@ class CaptionSplitSession(QUndoCommand):
         self.future.clear()
         self.ids.update(c.id for c in getattr(step.command, '_after_cues', ()))
 
-    def _replay(self, forward):
+    def commit(self, stack):
+        """The history has to see the project as it was: the trial steps used to stay in it, and the
+        history recorded nothing. A refusal puts the trial back, so that no typing is lost."""
         from ..projects.studio_runtime_state import state_for, DirtyDomain
-        runtime = state_for(self.project)
-        with runtime.transaction(self.project, action_id='caption_editor_commit',
+        from .rehearsal import one_step
+        self.cancel()
+        # The views already show these captions: the same local refresh as in the trial is enough.
+        with preview_changes(self.project):
+            try:
+                with one_step(stack, self.project, self.label) as together:
+                    together.run_again = True
+                    for step in self.steps:
+                        together.push(step.command)
+                if together.refused:
+                    raise ValueError('字幕轨道已锁定，未修改。')
+            except Exception:
+                for step in self.steps:
+                    step.command.redo()
+                raise
+        with state_for(self.project).transaction(self.project, action_id='caption_editor_commit',
                 dirty=DirtyDomain.AUTOSAVE, affected_cue_ids=self.ids, snapshot_cues=False):
-            for step in (self.steps if forward else reversed(self.steps)):
-                (step.command.redo if forward else step.command.undo)()
-            if not forward:
-                self._restore_legacy_container()
-
-    def redo(self):
-        if self.first_redo:
-            self.first_redo = False
-            from ..projects.studio_runtime_state import state_for, DirtyDomain
-            with state_for(self.project).transaction(self.project, action_id='caption_editor_commit',
-                    dirty=DirtyDomain.AUTOSAVE, affected_cue_ids=self.ids, snapshot_cues=False):
-                pass
-        else:
-            self._replay(True)
-
-    def undo(self):
-        self._replay(False)
+            pass
 
     def cancel(self):
         from ..projects.studio_runtime_state import state_for, DirtyDomain
@@ -148,7 +148,7 @@ class CaptionSplitEditorMixin:
             position = py_position(text, cursor.position())
             if qt_position(text, position) != cursor.position():
                 raise ValueError('请把光标移到完整字符之间')
-            view = self.session.runtime.cue_by_id.get(cue.id, cue)
+            view = self.session.runtime.read_by_id.get(cue.id, cue)
             playhead = self.timeline.playhead_ms if self.subtitle_edit_card.split_playhead.isChecked() else None
             shown = text
             from ..subtitle_rules.punctuation_style import add_mode_editing, editor_position, editor_value
@@ -281,9 +281,13 @@ class CaptionSplitEditorMixin:
     def _finish_split_session(self):
         session = self._caption_split_session
         self._stage_split_editor_text()
-        self._caption_split_session = None
         if session.steps:
-            self.undo_stack.push(session)
+            try:
+                session.commit(self.undo_stack)
+            except (RuntimeError, ValueError) as error:
+                self._caption_split_notice(str(error))
+                return False
+        self._caption_split_session = None
         self._finish_caption_draft()
         if self._review_mode:
             self._restore_visible_review_selection()

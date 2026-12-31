@@ -194,7 +194,7 @@ def candidates(paths, files):
             relative=path.relative_to(studio/'mpv-overlays')
             if len(relative.parts)<2 or not re.fullmatch(r'[0-9a-f]{32}',relative.parts[0]):continue
             session=studio/'mpv-overlays'/relative.parts[0];owner=load(session/'owner.json')
-            known=bool(re.fullmatch(r'(?:web-)?overlay-\d+-(?:sync-)?\d+\.rgba',path.name)) or (path.parent.name in {'caption-prepared','caption-scenes'} and re.fullmatch(r'(?:(?:native-)?[0-9a-f]+(?:-[01])?|native-[0-9a-f]+-\d+-[01])\.rgba',path.name))
+            known=bool(re.fullmatch(r'(?:web-)?overlay-\d+-(?:(?:sync-)?\d+|gap)\.rgba',path.name)) or (path.parent.name in {'caption-prepared','caption-scenes'} and re.fullmatch(r'(?:(?:native-)?[0-9a-f]+(?:-[01])?|native-[0-9a-f]+-\d+-[01])\.rgba',path.name))
             if owner.get('producer')=='mpv_overlay_session' and owner.get('schema')==1:
                 if not isinstance(owner.get('pid'),int) or not isinstance(owner.get('create_time'),(float,int)) or owner['pid']<1 or owner['create_time']<=0:continue
                 identity=f"{owner['pid']}:{owner['create_time']:.6f}"

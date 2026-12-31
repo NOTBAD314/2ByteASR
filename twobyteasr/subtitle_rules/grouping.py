@@ -3,7 +3,7 @@
 import copy
 from functools import wraps
 from itertools import accumulate
-from .grouping_quality import enabled as _quality_enabled, quality_for_segments, cues_from_quality, SourceIndex, QUALITY_VERSION
+from .grouping_quality import enabled as _quality_enabled, film_names, quality_for_segments, cues_from_quality, SourceIndex, QUALITY_VERSION
 from .grouping_quality_request import QualityRetryBudget, retry_quality_windows
 from contextvars import ContextVar
 _PACK_POOL = ContextVar("grouping_pack_pool", default=None)
@@ -117,8 +117,12 @@ def _texts_at(text, boundaries):
     return SourceIndex.build(text).pieces(boundaries)
 
 
-def _retain_grouping_range(rows, error, batch_id=None, *, split=True):
-    """A data rejection preserves exactly this range at source boundaries."""
+def _retain_grouping_range(rows, error, batch_id=None, *, split=True, tokens=()):
+    """A data rejection preserves exactly this range at source boundaries.
+
+    ``tokens``: the timed words of these rows. A long row is still cut to a
+    readable length, and only a measured word says when that cut is heard.
+    """
     from .grouping_contract import attach_grouping_spans, GroupingContractError
     from ..providers.asr_provider_snapshot import GroupedBatchResult
     message = redact_runtime_secrets(error)
@@ -135,7 +139,7 @@ def _retain_grouping_range(rows, error, batch_id=None, *, split=True):
     candidate = None
     try:
         if split:
-            candidate = _locally_split_retained(rows, cues)
+            candidate = _locally_split_retained(rows, cues, **({'tokens': tokens} if tokens else {}))
         cues = attach_grouping_spans(rows, candidate if candidate is not None else cues)
     except (GroupingContractError, ValueError) as split_error:
         # 2026-11-26: the fallback itself must not fail the task. When the
@@ -247,10 +251,10 @@ def _reconcile_grouping_playback(results, batches, position=None):
             retained.add((batch_id, source_id))
 
 
-def _locally_split_retained(rows, cues):
+def _locally_split_retained(rows, cues, tokens=()):
     from .language_rules import active_task_language
     if (active_task_language() or "").split("-")[0] != "zh":
-        return _locally_split_retained_japanese(rows, cues)
+        return _locally_split_retained_japanese(rows, cues, **({'tokens': tokens} if tokens else {}))
     profile = _current_language_profile()
     result = []
     for row, cue in zip(rows, cues):
@@ -258,16 +262,16 @@ def _locally_split_retained(rows, cues):
                 and row.end - row.start <= profile.max_seconds):
             result.append(cue)
             continue
-        quality = quality_for_segments([row])
-        if not quality.total:
+        quality = quality_for_segments([row], tokens)
+        if not quality.total or quality.intact_overhang(0, quality.total):
             result.append(cue)
             continue
-        split, _, _ = cues_from_quality([row], [quality.total], quality=quality)
+        split, _, _ = cues_from_quality([row], [quality.total], tokens, quality=quality)
         result.extend(split)
     return result
 
 
-def _locally_split_retained_japanese(rows, cues):
+def _locally_split_retained_japanese(rows, cues, tokens=()):
     """Japanese retained range: over-long source lines are split on legal phrase edges.
 
     2026-11-25 (Ninja Spy, 785 of 794 lines retained): a retained 30-character
@@ -294,7 +298,7 @@ def _locally_split_retained_japanese(rows, cues):
                                               hard_max=int(profile.hard_max))
                 if candidates is None:
                     return None
-                pieces, _receipt = local_only(run, candidates, hard_max=int(profile.hard_max),
+                pieces, _receipt = local_only(run, candidates, firered_tokens=tokens, hard_max=int(profile.hard_max),
                                               preferred=int(profile.preferred), max_seconds=float(profile.max_seconds))
                 result.extend(pieces)
                 run = []
@@ -415,6 +419,78 @@ def _restore_grouped_source(segments, cues):
     return True
 
 
+def _read_grouped_cache(items, segments, tokens=(), speech=()):
+    return recheck_grouped_clocks(deserialize_cues(items), segments, tokens, speech)
+
+
+def recheck_grouped_clocks(cues, segments, tokens=(), speech=()):
+    """Keep paid decisions. Rebuild only obsolete derived times on the original cuts."""
+    from .grouping_quality import CLOCK_RULE
+    if not any('domain=acoustic_before_display' in str(getattr(c, 'timing_basis', ''))
+               and f'clock={CLOCK_RULE};' not in str(c.timing_basis) for c in cues):
+        return cues
+    if not _validate_grouped_sources(segments, cues):
+        return cues
+    from ..recognition.evidence_windows import EvidenceWindows
+    from .text_rules import content_exact
+    if segments and isinstance(segments[0], dict):
+        from subtitle_core import deserialize_segments
+        segments = deserialize_segments(segments)
+    # Whole-film cache rows are interleaved. Walk each speaker's own text
+    # once and close windows only at boundaries shared with the raw source.
+    spoken, displayed = {}, {}
+    for segment in segments:
+        spoken.setdefault(segment.speaker, []).append(segment)
+    for cue in cues:
+        displayed.setdefault(cue.speaker, []).append(cue)
+    token_index, region_index = EvidenceWindows(tokens), EvidenceWindows(speech)
+    for speaker, source in spoken.items():
+        lane = displayed.get(speaker, [])
+        first = low = high = letters = shown = 0
+        for at, segment in enumerate(source, 1):
+            letters += len(content_exact(segment.text))
+            if at - first < 32 and at != len(source):
+                continue
+            while high < len(lane) and shown < letters:
+                shown += len(content_exact(lane[high].text))
+                high += 1
+            if shown == letters and high > low:
+                part = source[first:at]
+                window = (min(r.start for r in part) - 2., max(r.end for r in part) + 2.)
+                _recheck_clock_window(lane[low:high], part, token_index.between(*window), region_index.between(*window))
+                first, low = at, high
+    return cues
+
+
+def _recheck_clock_window(cues, segments, tokens, speech):
+    from .grouping_quality import cues_from_quality, quality_for_segments
+    from .grouping_acoustics import grouping_acoustic_evidence
+    from .text_rules import content_exact
+
+    cursor, offsets = 0, []
+    for cue in cues:
+        cursor += len(content_exact(cue.text))
+        offsets.append(cursor)
+    try:
+        quality = quality_for_segments(segments, tokens, acoustic_evidence=grouping_acoustic_evidence(
+            segments, tokens, speech))
+        fresh, _, _ = cues_from_quality(segments, offsets, tokens, quality=quality, repair=False,
+                                        review_filter=lambda _: [])
+        if [(c.text.strip(), c.speaker) for c in fresh] != [(c.text.strip(), c.speaker) for c in cues]:
+            raise ValueError('clock recheck would change a validated source')
+    except (KeyError, ValueError, TypeError, IndexError):
+        add_review_item(cues[0].start, '旧断句时间待复核', '无法按原断点核对时间，已保留上次通过的文字和时间。',
+                        priority=3, severity='warning')
+        return cues
+    for cue, clock in zip(cues, fresh):
+        for field in ('start', 'end', 'start_timing_basis', 'end_timing_basis', 'timing_basis'):
+            setattr(cue, field, getattr(clock, field))
+        vars(cue).pop('acoustic_word_spans', None)
+        if hasattr(clock, 'acoustic_word_spans'):
+            cue.acoustic_word_spans = clock.acoustic_word_spans
+    return cues
+
+
 def _validate_grouped_sources(segments, cues, **kwargs):
     from .grouping_contract import grouped_result_is_valid
     return grouped_result_is_valid(segments, cues, **kwargs)
@@ -523,9 +599,21 @@ def _pack_grouping_turns(packing_order,use_ai,language,token_windows,max_rows,ma
                 body.append(row)
         queue_turn(body, local=False)
     if remote_rows:
-        batches.extend(('mixed', part, False) for part in split_items_for_api(remote_rows,
-            max_cues=max_rows,max_chars=max_chars))
+        if language == 'zh':
+            from .sentence_heads import split_at_pauses
+            parts = split_at_pauses(remote_rows, max_cues=max_rows, max_chars=max_chars)
+        else:
+            parts = split_items_for_api(remote_rows, max_cues=max_rows, max_chars=max_chars, spoken_on=_spoken_on)
+        batches.extend(('mixed', part, False) for part in parts)
     return _PackedGroupingBatches(batches, turn_count=len(turns))
+
+
+def _spoken_on(left, right):
+    """The speaker goes on without a pause. No request can join two captions across the edge of its batch."""
+    from .ai_boundary_policy import CLAUSE_PAUSE_SECONDS
+    # Two rows that start together are two copies of one line, not one after the other.
+    return (left.speaker == right.speaker and left.start < right.start < left.end + CLAUSE_PAUSE_SECONDS
+            and not str(left.text or '').rstrip().endswith(('。', '！', '？', '!', '?', '…')))
 
 
 def _clear_short_utterance(batch, firered_tokens=()):
@@ -865,7 +953,7 @@ def fallback_group(segment_batch, firered_tokens=(), speech_regions=()):
 @_source_bound_candidate
 def conservative_ai_fallback(segment_batch, firered_tokens=(), speech_regions=()):
     return _retain_grouping_range(segment_batch, 'AI 断句未完成，保留来源字幕。',
-                                  getattr(_batch_trace, 'batch_id', None))
+                                  getattr(_batch_trace, 'batch_id', None), tokens=firered_tokens)
 
 
 @_source_bound_candidate
@@ -893,24 +981,23 @@ def call_grouping_api(
     from .segmentation_profiles import current_profile,word_spans
     language_profile=current_profile()
     if language_profile.strategy!='cjk':
-        if abort_event is not None and abort_event.is_set():
-            from ..recognition.service import CancelledError
-            raise CancelledError('断句已取消。')
         if language_profile.strategy=='conservative':
             return [] if _messages_only else retain_source_utterances(segment_batch,language_profile)
         from ..providers.asr_provider_snapshot import task_provider_snapshot,GroupedBatchResult
         from .grouping_contract import capture_grouping_source,validate_grouping_result
         batch=[(str(s.segment_id),[w[2] for w in word_spans(s.text)]) for s in segment_batch]
+        refused=abort_event is not None and abort_event.is_set()     # then the local word rules, without a request
+        snapshot=None if refused or _messages_only else provider_snapshot or task_provider_snapshot('group')
         if language_profile.code=='ko':
             from . import korean_segmentation as owner
             if _messages_only:return owner.build_ai_messages(batch)
-            result=owner.group_korean_with_ai(segment_batch,firered_tokens,provider_snapshot or task_provider_snapshot('group'))
+            result=owner.group_korean_with_ai(segment_batch,firered_tokens,snapshot)
         else:
             from . import english_segmentation as owner
             from .european_text import lexicon
             lex=lexicon(language_profile.code) if language_profile.code!='en' else None
             if _messages_only:return owner.build_ai_messages(batch,lex)
-            result=owner.group_english_with_ai(segment_batch,firered_tokens,provider_snapshot or task_provider_snapshot('group'),lexicon=lex)
+            result=owner.group_english_with_ai(segment_batch,firered_tokens,snapshot,lexicon=lex)
         validate_grouping_result(segment_batch, result)
         from .ai_boundary_policy import provenance
         valid = all(getattr(cue, 'grouping_origin', '') != 'unresolved' for cue in result)
@@ -954,7 +1041,7 @@ def call_grouping_api(
         return conservative_ai_fallback(segment_batch, firered_tokens, speech_regions)
 
     hard_break_offsets = sorted(
-        hard_break_character_offsets(segment_batch, firered_tokens)
+        hard_break_character_offsets(segment_batch, firered_tokens, undecided_heads=_quality_enabled())
     )
     source_text = "".join(segment.text for segment in segment_batch)
     total_length = display_length(source_text)
@@ -998,7 +1085,7 @@ def call_grouping_api(
     protected_source_offsets = set(
         source_segment_character_offsets(segment_batch)
         if protect_all_source_boundaries
-        else protected_source_boundary_offsets(segment_batch)
+        else protected_source_boundary_offsets(segment_batch, undecided_heads=_quality_enabled())
     )
     protected_ids = set(protected_after_segment_ids)
     protected_ids.update(left.segment_id for left, right in zip(segment_batch, segment_batch[1:])
@@ -1009,6 +1096,12 @@ def call_grouping_api(
         if segment.segment_id in protected_ids:
             protected_source_offsets.add(running_offset)
     protected_source_offsets = sorted(protected_source_offsets)
+    # What the caller itself asked to keep; a pause the program measured may be weighed again (boundary_refine.breaths).
+    promised_offsets, running_offset = set(source_segment_character_offsets(segment_batch)) if protect_all_source_boundaries else set(), 0
+    for segment in segment_batch[:-1]:
+        running_offset += display_length(segment.text)
+        if segment.segment_id in set(protected_after_segment_ids):
+            promised_offsets.add(running_offset)
     pause_hints = [
         {"offset": offset, "gap_ms": int(round(gap * 1000))}
         for offset, gap in sorted(
@@ -1115,7 +1208,7 @@ def call_grouping_api(
             with python_cpu_section():
                 request_quality = quality_for_segments(segment_batch, firered_tokens,
                     protected=set(hard_break_offsets) | set(protected_source_offsets),
-                    acoustic_evidence=acoustic_evidence)
+                    acoustic_evidence=acoustic_evidence, promised=promised_offsets)
                 from .ai_boundary_policy import select_model_boundary_domain
                 request_quality.mai_pause_aware = mai_pause_aware
                 select_model_boundary_domain(request_quality)
@@ -1161,6 +1254,10 @@ def call_grouping_api(
             unit=_current_language_profile().unit,origin='built_in_language_profile',hard_max_is_target=False)
         if prompt_language == "zh":
             from .segmentation_profiles import profile_for
+            own = _current_language_profile()
+            if own.hard_max != profile_for("zh").hard_max or own.intact_max != profile_for("zh").intact_max:
+                request_body['length_policy']['origin'] = 'user'
+            request_body['length_policy']['intact_max'] = own.intact_max
             request_body['length_policy']['latin_visible_character_max'] = profile_for("en").hard_max
             request_body['length_policy']['mixed'] = 'CJK uses the CJK budget; Latin runs and spaces use the Latin budget proportionally'
         from .ai_boundary_policy import indivisible_spans
@@ -1175,12 +1272,14 @@ def call_grouping_api(
             if not _messages_only:
                 record_run_event('grouping_constraint_preflight', batch_index=batch_index,
                     conflicts=request_body['indivisible_length_conflicts'])
-            prompt += (" indivisible_length_conflicts 是不可拆且超过上限的已知局部冲突。"
-                       "保留其完整文字与两端，完成其他范围，不尝试在冲突内部创造断点。")
+            if not uses_marked_breaks(prompt_language):     # the Chinese answer has no offsets
+                prompt += (" indivisible_length_conflicts 是不可拆且超过上限的已知局部冲突。"
+                           "保留其完整文字与两端，完成其他范围，不尝试在冲突内部创造断点。")
             if conflicts == [(0, total_length)] and not _messages_only:
                 if batch_diagnostics is not None:
                     batch_diagnostics['fallback_reason'] = 'indivisible_unit'
-                return _retain_grouping_range(segment_batch, '不可拆单元超过断句上限，需核对识别证据。', batch_index)
+                return _retain_grouping_range(segment_batch, '不可拆单元超过断句上限，需核对识别证据。', batch_index,
+                                              tokens=firered_tokens)
         request_body['source_timing'] = [dict(source_id=s.segment_id,
             basis=s.caption_arbitration.get('word_timing',{}).get('basis','source_segment'),
             reliable_internal_timing=s.caption_arbitration.get('word_timing',{}).get('basis')
@@ -1200,15 +1299,15 @@ def call_grouping_api(
                         reliable_internal_timing=observed == display_length(segment.text),
                         measured_content_count=observed, content_count=display_length(segment.text),
                         word_bases=sorted({w["basis"] for w in words}))
-    from .grouping_request import uses_flash_grouping
-    wire_body = request_body
-    if (prompt_language == "zh" and "marked_text" in request_body
-            and uses_flash_grouping(snapshot)):
-        from .grouping_request import flash_grouping_request
-        wire_body = flash_grouping_request(request_body, request_quality)
-        prompt += ("\n逐个检查 needs_split 中的区间 [起点,终点)，在区间内部选择足够的‹N›。"
-                   "区间端点不是答案。先按空格、从句和完整动宾结构选点，避免拆开定中短语、助动词和谓语。"
-                   "最后从0开始逐条核对相邻断点间的长度，除不可拆单元外，超限就继续分。")
+    from .grouping_request import uses_marked_breaks, written_lines_request, LINES_SCHEMA
+    writes_lines = uses_marked_breaks(prompt_language)
+    wire_body, answer_schema = request_body, GROUPING_SCHEMA
+    if writes_lines:
+        # 2026-12-23: the model writes the lines; offsets stay local.
+        wire_body = written_lines_request(
+            request_body, request_quality.required if request_quality is not None else (),
+            getattr(request_quality, 'undecided_heads', None))
+        answer_schema = LINES_SCHEMA
     messages = [
         {"role": "system", "content": prompt},
         {"role": "user", "content": json.dumps(wire_body, ensure_ascii=False, separators=(',', ':'))},
@@ -1228,13 +1327,16 @@ def call_grouping_api(
         context = get_runtime_context()
         task_binding = runtime_task_binding(context)
         dependency = None
-        if _cache_context is not None:
+        journal = (context.task_journal if not context.shard_id and not context.recognition_snapshot else None)
+        if _cache_context is not None or journal is not None:
             dependency = {'protocol': 'speaker-labelled-protected-boundaries-v2-packed',
                           'segments': _grouping_dependency_segments(child), 'messages': build_messages(child)}
         checkpoint = None
-        if dependency is not None and context.task_journal is not None and not context.shard_id:
+        if journal is not None:
             from ..recognition.grouping_checkpoint import range_dependency, range_key
-            checkpoint = (range_key(context, child_id), range_dependency(context, dependency, snapshot))
+            scope = dict(dependency, protected=sorted(protected_after_segment_ids or ()),
+                         protect_all=bool(protect_all_source_boundaries), timeline=firered_tokens, speech=speech_regions)
+            checkpoint = (range_key(context, child_id), range_dependency(context, scope, snapshot))
 
         def validate_child(values):
             return _validate_grouped_sources(child, values,
@@ -1249,9 +1351,10 @@ def call_grouping_api(
 
         check_cancelled()
         if checkpoint and context.resume and not context.force_refresh_group_cache:
-            receipt = context.task_journal.load_artifact(*checkpoint)
+            receipt = journal.load_artifact(*checkpoint)
             if receipt:
-                cached = GroupedBatchResult(deserialize_cues(receipt['cues']), origin=receipt['origin'],
+                cached = GroupedBatchResult(_read_grouped_cache(
+                    receipt['cues'], child, firered_tokens, speech_regions), origin=receipt['origin'],
                     validated=True, data_validated=True, result_status=receipt['result_status'])
                 if validate_child(cached):
                     extend_review_items(receipt['reviews'])
@@ -1280,18 +1383,19 @@ def call_grouping_api(
         with capture_review_items() as reviews:
             try:
                 result = execute() if _cache_context is None else run_cached_api_batch('grouped',_cache_context,
-                    dependency, execute, encoder=serialize_cues,decoder=deserialize_cues,
+                    dependency, execute, encoder=serialize_cues,
+                    decoder=lambda rows: _read_grouped_cache(rows, child, firered_tokens, speech_regions),
                     fallback_categories=('断句回退',),provider_snapshot=snapshot,diagnostics=child_diag,
                     validator=validate_child)
             except GroupingContractError as error:
                 if error.category in {'stale_source', 'source_identity'}:
                     raise
-                result = _retain_grouping_range(child, error, child_id)
+                result = _retain_grouping_range(child, error, child_id, tokens=firered_tokens)
         check_cancelled()
         extend_review_items(reviews)
         if checkpoint and _grouping_range_is_complete(result, True):
             key, binding = checkpoint
-            context.task_journal.publish(key, dict(cues=serialize_cues(result),
+            journal.publish(key, dict(cues=serialize_cues(result),
                 origin=result.origin, result_status=result.result_status, reviews=reviews), binding)
         if batch_diagnostics is not None and getattr(result,'origin','') == 'fallback':
             reason = child_diag.get('fallback_reason') or 'child_failed'
@@ -1310,15 +1414,35 @@ def call_grouping_api(
             _read_only_context=child[0].caption_arbitration.get('grouping_read_only_context',_read_only_context),
             _source_offsets=_source_offsets)
 
+    def budget_messages(child):
+        rows = build_messages(child)
+        # The answer repeats the text, so the text is counted twice: a request that
+        # fits always leaves room for its whole answer.
+        if not writes_lines:
+            return rows
+        text = json.loads(rows[-1]['content'])['text']
+        answer_tokens = int(1.3*len(text))+60
+        if len(child) > 1 and answer_tokens > snapshot.max_output_tokens:
+            from ..providers.provider_input_budget import InputBudgetError
+            raise InputBudgetError(dict(operation='group', answer_tokens=answer_tokens,
+                                        max_output_tokens=snapshot.max_output_tokens), ['回答放不进输出上限'])
+        return [*rows, dict(role='assistant', content=text)]
+
+    def failures_of(result, child):
+        if _grouping_range_is_complete(result, True):
+            return []
+        return getattr(result, 'failed_children', None) or [dict(
+            source_segment_ids=[r.segment_id for r in child], start=min(r.start for r in child),
+            end=max(r.end for r in child), reason="子批未通过，保留此范围原文。")]
+
     if not _packed:
         from ..providers.provider_input_budget import pack_items
-        packed,rejected=pack_items(segment_batch,build_messages,
-            operation='group',max_tokens=snapshot.max_output_tokens,schema=GROUPING_SCHEMA)
+        packed,rejected=pack_items(segment_batch,budget_messages,
+            operation='group',max_tokens=snapshot.max_output_tokens,schema=answer_schema)
         if rejected or len(packed)>1:
             rejected_ids={item.segment_id for item,_ in rejected}
             by_first={batch[0].segment_id:batch for batch in packed}
-            combined=[]
-            all_validated=True
+            combined, incomplete = [], []
             child_count=0
             pool = _PACK_POOL.get()
             def process_child(batch,number):
@@ -1330,13 +1454,62 @@ def call_grouping_api(
                     return result,reviews
                 finally:
                     _PACK_POOL.reset(token)
+            def oversized(item):
+                from .grouping_quality_request import split_request_source
+                from .grouping_contract import attach_grouping_spans
+                from .ai_boundary_policy import blocking_issues, select_model_boundary_domain
+                if not _quality_enabled() or _split_depth >= 4:
+                    return _retain_grouping_range([item], "超出断句输入预算，保留来源。", batch_index, tokens=firered_tokens)
+                context = _read_only_context or {}
+                try:
+                    pieces = split_request_source(item, budget_messages, schema=answer_schema,
+                        max_tokens=snapshot.max_output_tokens, tokens=firered_tokens,
+                        global_start=(_source_offsets or {}).get(item.segment_id, source_global_starts[item.segment_id]),
+                        context_before=context.get("before", ""), context_after=context.get("after", ""))
+                except ValueError as error:
+                    return _retain_grouping_range([item], str(error), batch_index)
+                if not 1 < len(pieces) <= 32:
+                    return _retain_grouping_range([item], "超长来源超出安全分批范围。", batch_index)
+                cuts, cursor, accepted, origins = [], 0, True, []
+                for n, child in enumerate(pieces, 1):
+                    answer = run_child([child], f"{batch_index}.source-{item.segment_id}-{n}", packed=True)
+                    accepted = accepted and bool(getattr(answer, "validated", False))
+                    for cue in answer:
+                        cursor += display_length(cue.text)
+                        cuts.append(cursor)
+                        origins.append((getattr(cue, "grouping_origin", "") or "ai_accepted",
+                                        getattr(cue, "grouping_boundary_receipt", None)))
+                if not accepted:
+                    return _retain_grouping_range([item], "子段尚未全部通过，保留此来源原稿。", batch_index)
+                try:
+                    # Request seams are not editorial permission to cut. Inspect all
+                    # returned positions on the intact original clock and word map.
+                    from .grouping_acoustics import grouping_acoustic_evidence
+                    from .ai_boundary_policy import provenance
+                    quality = quality_for_segments([item], firered_tokens,
+                        acoustic_evidence=grouping_acoustic_evidence([item], firered_tokens, speech_regions))
+                    quality.mai_pause_aware = mai_pause_aware
+                    select_model_boundary_domain(quality)
+                    cues, _, issues = cues_from_quality([item], cuts, firered_tokens, repair=False, quality=quality)
+                    if blocking_issues(issues):
+                        return _retain_grouping_range([item], "跨请求接缝未通过完整来源检查。", batch_index)
+                    attach_grouping_spans([item], cues)
+                except ValueError as error:
+                    return _retain_grouping_range([item], str(error), batch_index)
+                for cue, (origin, receipt), left, right in zip(cues, origins, [0, *cuts], cuts):
+                    cue.grouping_origin = origin
+                    cue.grouping_boundary_receipt = dict(receipt or {}, content_start=left, content_end=right,
+                                                           source_id=item.segment_id)
+                origin, status = provenance(cues, True)
+                return GroupedBatchResult(cues, validated=True, data_validated=True, origin=origin, result_status=status)
+
             futures = {part[0].segment_id:pool.submit(process_child,part,n)
                        for n,part in enumerate(packed,1)} if pool is not None else {}
             for item in segment_batch:
                 if item.segment_id in rejected_ids:
-                    combined.extend(_retain_grouping_range([item],
-                        '来源字幕超出模型请求预算，保留原文与时间。', batch_index))
-                    all_validated = False
+                    part = oversized(item)
+                    combined.extend(part)
+                    incomplete.extend(failures_of(part, [item]))
                 elif item.segment_id in by_first:
                     child_count+=1
                     if futures:
@@ -1344,17 +1517,89 @@ def call_grouping_api(
                         extend_review_items(reviews)
                     else:
                         child_result = run_child(by_first[item.segment_id],f'{batch_index}.{child_count}',packed=True)
-                    all_validated=all_validated and bool(getattr(child_result,'validated',False))
+                    incomplete.extend(failures_of(child_result, by_first[item.segment_id]))
                     combined.extend(child_result)
             if not _restore_grouped_source(segment_batch,combined):
                 raise ValueError('分批断句未保持完整正文与顺序。')
             from .ai_boundary_policy import provenance
-            origin,status=provenance(combined,all_validated)
-            return GroupedBatchResult(combined,validated=all_validated,origin=origin,result_status=status)
+            origin, status = provenance(combined, not incomplete)
+            combined_result = GroupedBatchResult(combined, validated=not incomplete, origin=origin, result_status=status)
+            combined_result.failed_children = incomplete
+            return combined_result
+    # A rejected parent must not be submitted again to discover the same
+    # split, spending the only retry on an already successful first half.
+    from ..providers.local_caption_retry import LocalGroupingIsolation
+    from ..recognition.grouping_checkpoint import range_dependency, SplitPlan
+    owner = get_runtime_context()
+    partition = None
+    if (owner.task_journal is not None or _cache_context) and batch_index is not None:
+        split_binding = range_dependency(owner, {
+            "protocol": "confirmed-grouping-split-v1", "messages": messages,
+            "segments": _grouping_dependency_segments(segment_batch),
+            "protected": sorted(protected_after_segment_ids or ()), "protect_all": bool(protect_all_source_boundaries),
+            "timeline": firered_tokens, "speech": speech_regions, "depth": _split_depth,
+        }, snapshot)
+        partition = SplitPlan(owner, _cache_context, batch_index, split_binding)
+
+    def halves(category, *, retry_child, remember=True):
+        midpoint = len(segment_batch) // 2
+        if remember and partition is not None:
+            partition.save(midpoint, category)
+        record_run_event(
+            "llm_structured_batch_split", stage="grouped", batch_index=batch_index, batch_total=batch_total,
+            split_depth=_split_depth + 1, source_cue_count=len(segment_batch), resumed=not remember,
+            child_cue_counts=[midpoint, len(segment_batch) - midpoint], category=category)
+        child_cues, incomplete = [], []
+        for part, child in enumerate((segment_batch[:midpoint], segment_batch[midpoint:]), 1):
+            if abort_event is not None and abort_event.is_set():
+                child_result = conservative_ai_fallback(child, firered_tokens, speech_regions)
+            else:
+                child_result = run_child(child, f'{batch_index}.{part}', retry_child=retry_child)
+            incomplete.extend(failures_of(child_result, child))
+            child_cues.extend(child_result)
+        if batch_diagnostics is not None:
+            batch_diagnostics['retry_reason'] = category
+            if not incomplete:
+                batch_diagnostics['fallback_reason'] = None
+        from .ai_boundary_policy import provenance
+        origin, status = provenance(child_cues, not incomplete)
+        answer = GroupedBatchResult(child_cues, validated=not incomplete, origin=origin, result_status=status)
+        answer.failed_children = incomplete
+        return answer
+
+    def held_request():
+        if batch_diagnostics is not None:
+            batch_diagnostics["fallback_reason"] = 'submission_uncertain'
+        add_review_item(segment_batch[0].start, '断句回退',
+            '无法确认上次请求是否已经受理，已保留原文与时间。请核对后再重新请求。',
+            priority=3, severity='warning', batch_index=batch_index)
+        result = GroupedBatchResult(conservative_ai_fallback(segment_batch, firered_tokens, speech_regions),
+                                    origin='fallback', data_validated=True)
+        result.failed_children = [dict(source_segment_ids=[r.segment_id for r in segment_batch],
+            start=min(r.start for r in segment_batch), end=max(r.end for r in segment_batch),
+            reason='submission_uncertain')]
+        return result
+
+    if partition is not None and owner.resume and not (owner.force_refresh_group_cache or owner.force_refresh_api_cache):
+        plan = partition.load()
+        if (len(segment_batch) > 1 and _split_depth < STRUCTURED_SPLIT_MAX_DEPTH and isinstance(plan, dict)
+                and type(plan.get('midpoint')) is int and plan['midpoint'] == len(segment_batch)//2
+                and isinstance(plan.get('reason'), str)
+                and plan.get('reason') in LocalGroupingIsolation.categories | {'text_mutation_rejected'}):
+            # A saved split is not permission for more paid requests. Keep
+            # remote retries under the caller's existing task-wide budget.
+            local = isinstance(_format_isolation, LocalGroupingIsolation)
+            return halves(plan['reason'], retry_child=not local, remember=False)
+        if plan is not None and plan != dict(midpoint=0, reason='rejected'):
+            return held_request()
+
+    from ..providers.local_caption_retry import local_caption_endpoint
+    remote = getattr(snapshot, 'kind', '') == 'http' and not local_caption_endpoint(snapshot)
+    track_request = partition is not None and remote
     group_settings = snapshot.endpoint()
     provider = provider_for_stage(snapshot.execution_settings(), "group", sender=post_chat_completion)
     print(
-        f"   [断句] batch={batch_index} {snapshot.provider}/{snapshot.model} · {snapshot.transport}（数字 boundaries，原文不可变）"
+        f"   [断句] batch={batch_index} {snapshot.provider}/{snapshot.model} · {snapshot.transport}（{'分行文字' if writes_lines else '数字 boundaries'}，原文不可变）"
     )
     last_error = None
     last_category = "request_error"
@@ -1369,11 +1614,20 @@ def call_grouping_api(
         if batch_diagnostics:
             diag["scheduler_queue_wait_ms"] = batch_diagnostics.get("scheduler_queue_wait_ms", 0)
         attempt_started = time.perf_counter()
+        submitted = answered = False
         try:
             _retry_budget.raise_if_rejected('grouped', snapshot.fingerprint)
             cancellation = get_runtime_context().cancellation_token
             if cancellation is not None:
                 cancellation.raise_if_cancelled()
+            if track_request:
+                # Only a new explicit request can supersede an in-flight POST.
+                # A completed range or batch receipt takes precedence on reopen.
+                try:
+                    partition.save(0, 'submission_uncertain')
+                except OSError:
+                    return held_request()
+            submitted = True
             content = provider.complete(
                 working_messages,
                 stage="grouped",
@@ -1392,8 +1646,9 @@ def call_grouping_api(
                 response_format={"type": "json_object"},
                 structured_retry_system_prompt=None,
                 structured_retry_max_tokens=(),
-                json_schema=GROUPING_SCHEMA,
+                json_schema=answer_schema,
             )
+            answered = True
             diag["raw_response_length"] = len(content)
             diag["raw_response_sha256"] = hashlib.sha256(str(content).encode("utf-8")).hexdigest()
             # The answer is only boundary numbers; a short redacted excerpt makes a
@@ -1405,10 +1660,14 @@ def call_grouping_api(
             # 2026-10-18: the Japanese prompt says the bars of segmented_text decide;
             # a missing closing total_length is added for every language.
             boundary_offsets, returned = parse_grouping_response(
-                content, source_text, bars_win=prompt_language == "ja",
+                content, source_text, bars_win=prompt_language == "ja", lines_only=writes_lines,
                 closing_added=lambda total: record_run_event(
                     "grouping_closing_boundary_added", batch_index=batch_index,
-                    attempt=attempt, total_length=total))
+                    attempt=attempt, total_length=total),
+                realigned=lambda missing, extra: record_run_event(
+                    "grouping_lines_realigned", batch_index=batch_index, attempt=attempt,
+                    missing_characters=missing, extra_characters=extra),
+                places=request_quality.likely_line_ends() if writes_lines and request_quality is not None else ())
             if japanese_candidate_set is not None:
                 # A pick between marks moves to the nearest mark instead of
                 # failing the batch (2026-11-25: 3/13 batches of 1.json).
@@ -1435,7 +1694,7 @@ def call_grouping_api(
                     with python_cpu_section():
                         quality = quality_for_segments(segment_batch, firered_tokens,
                             protected=set(hard_break_offsets) | set(protected_source_offsets),
-                            acoustic_evidence=acoustic_evidence)
+                            acoustic_evidence=acoustic_evidence, promised=promised_offsets)
                         quality.mai_pause_aware = mai_pause_aware
                         select_model_boundary_domain(quality)
                         if inherited_allowed is not None:
@@ -1454,17 +1713,19 @@ def call_grouping_api(
                 snapped_boundaries = list(model_boundaries)
                 from .grouping_request import uses_marked_breaks
                 if uses_marked_breaks(prompt_language):
-                    from .ai_boundary_policy import break_candidates, place_on_marks, blocked_evidence_edges
-                    marks = (sorted(set(quality.allowed) | {total_length}) if inherited_allowed is not None
-                             else break_candidates(quality))
-                    snapped_boundaries, off_marks = place_on_marks(
-                        snapped_boundaries, marks, right=total_length,
-                        immutable=quality.hard_lexical_interiors | blocked_evidence_edges(quality), quality=quality)
-                    if off_marks:
-                        record_run_event('grouping_boundary_snapped', batch_index=batch_index,
-                            rule='nearest_offered_mark', moves=[dict(model=a, final=b) for a, b in off_marks])
+                    # 2026-12-23: a line end the model wrote is a decision, not a
+                    # number it copied one off. Moving it to the nearest offered mark
+                    # made 真的能 | 从我的项目 into 真的 | 能从我的项目.
+                    from .ai_boundary_policy import trust_agreed_seams
+                    trust_agreed_seams(quality, snapped_boundaries)
+                    quality.written_lines = True
                 snapped_boundaries, _moves = snap_offset_errors(quality, snapped_boundaries,
                     record=record_run_event, batch_index=batch_index)
+                from .sentence_heads import settle_heads
+                snapped_boundaries, chosen_heads = settle_heads(quality, snapped_boundaries)
+                if chosen_heads:
+                    record_run_event('grouping_sentence_heads_settled', batch_index=batch_index,
+                                     choices=[dict(pause=a, cut=b) for a, b in chosen_heads.items()])
                 # Required cuts (speaker change, protected source edge) are measured
                 # locally; a missing one is put back rather than failing the answer.
                 missing = sorted(quality.required - set(snapped_boundaries))
@@ -1476,8 +1737,16 @@ def call_grouping_api(
                     provider=provider, snapshot=snapshot, schema=GROUPING_SCHEMA,
                     budget=_quality_budget, record=record_run_event, batch_index=batch_index,
                     source_spans=segment_payload,receipts=boundary_receipts,statuses=retry_statuses,
-                    cancel_check=lambda: bool(abort_event is not None and abort_event.is_set()) or bool(
-                        getattr(get_runtime_context().cancellation_token,"is_cancelled",False)))
+                    cancel_check=lambda: bool(getattr(get_runtime_context().cancellation_token,"is_cancelled",False)),
+                    refused=lambda: abort_event is not None and abort_event.is_set())
+                # 2026-12-23: a cut two words away from a real sentence end or
+                # pause is no hard error, so the round above never sent it. The
+                # same evidence is weighed here for whole paths, without a request.
+                if prompt_language == 'zh' and inherited_allowed is None:
+                    from .boundary_refine import refine_boundaries
+                    with python_cpu_section():
+                        boundary_offsets = refine_boundaries(quality, boundary_offsets,
+                            record=record_run_event, batch_index=batch_index)
                 # 2026-11-22 (user: 99.9% without human edits): an AI subtitle
                 # editor rereads the finished lines as text and may move breaks,
                 # kept only when a blind two-order judge prefers it. Off unless
@@ -1518,7 +1787,7 @@ def call_grouping_api(
                     review_filter=lambda issues: [x for x in blocking_issues(issues)
                                                   if x not in unsplittable_lengths(quality, issues)
                                                   and not is_retained_overlimit(x, overlimit_receipts)])
-                annotate(result, model_boundaries, boundary_offsets, boundary_receipts)
+                annotate(result, model_boundaries, boundary_offsets, boundary_receipts, quality)
                 original_by_span = {(start, end): row for start, end, row in
                     zip([0, *source_cuts[:-1]], source_cuts, segment_batch)}
                 for cue in result:
@@ -1644,6 +1913,11 @@ def call_grouping_api(
                 record_run_event("text_ai_terminal_failure", stage="grouped",
                     category=last_category, error=redact_runtime_secrets(exc))
                 raise
+            from ..providers.account_refusal import http_status, refuses_whole_task, stopped_by_refusal
+            stopped = stopped_by_refusal(last_category, abort_event,
+                                         bool(getattr(get_runtime_context().cancellation_token, "is_cancelled", False)))
+            if stopped:
+                last_category, last_error = "configuration_error", "另一批已被服务端拒绝，本批没有等到回答"
             if batch_diagnostics is not None:
                 batch_diagnostics["fallback_reason"] = last_category
             diag.update(validator_result=last_category if content else "not_run",
@@ -1652,7 +1926,28 @@ def call_grouping_api(
             record_run_event("asr_provider_request", **diag)
             if last_category == "cancelled":
                 raise CancelledError("断句任务已取消。") from exc
-            from ..providers.account_refusal import http_status, refuses_whole_task
+            if stopped:
+                break
+            from ..providers.provider_input_budget import caption_delivery_uncertain
+            # A bad answer is still a completed request. Preserve the in-flight
+            # marker before any correction, split, or automatic resume can run.
+            report = getattr(exc, 'report', None)
+            report = report if isinstance(report, dict) else {}
+            started = answered or any(report.get(k) for k in ('usage', 'reported_usage', 'total_tokens',
+                'completion_tokens', 'partial', 'response_started', 'received_content'))
+            size_refusal = (last_category in {'request_too_large', 'payload_too_large', 'transport_length'}
+                            and http_status(exc) in {400, 413, 422})
+            if caption_delivery_uncertain(exc) or (remote and submitted and
+                    (started or not (size_refusal or refuses_whole_task(exc)))):
+                if partition is not None and not track_request:
+                    partition.save(0, 'submission_uncertain')
+                record_run_event('grouping_api_fallback', batch_index=batch_index, category=last_category,
+                                 delivery='submission_uncertain', automatic_retry=False)
+                return held_request()
+            if track_request:
+                partition.save(0, 'rejected')
+            if last_category in {'request_too_large', 'payload_too_large', 'transport_length'}:
+                break
             if refuses_whole_task(exc):
                 if abort_event is not None:
                     abort_event.set()
@@ -1661,8 +1956,12 @@ def call_grouping_api(
                     "立即保留本地自然语句边界，不再重复请求。"
                 )
                 break
+            if (isinstance(_format_isolation, LocalGroupingIsolation) and len(segment_batch) > 1
+                    and last_category in _format_isolation.categories):
+                break
             if last_category in {
-                "structured_empty_response",
+                "structured_empty_response", "empty_response", "provider_no_body",
+                "reasoning_only", "ambiguous_response", "conflicting_final",
                 "structured_output_truncated",
                 "structured_output_truncated_before_answer",
             }:
@@ -1677,18 +1976,19 @@ def call_grouping_api(
             if delay is None:
                 break
             if attempt < GROUPING_API_RETRIES:
+                # An error can contain the provider's own text. Do not feed it
+                # back or send the same broken request for a third attempt.
+                correction = None
+                if content or last_category in {'parse_failure', 'format_mismatch', 'structured_output_schema'}:
+                    correction = dict(role="user", content=(
+                        "上一次断句没有通过核对。只返回约定的单个完整 JSON 对象，"
+                        "不要输出推理、代码块或解释。逐字保留原文，按原顺序完整覆盖每一句。"))
+                    if working_messages[-1] == correction:
+                        break
                 if not _retry_budget.take():
                     break
-                if content:
-                    working_messages = messages + [
-                        {
-                            "role": "user",
-                            "content": (
-                                f"上一次结果未通过本地校验：{exc}。"
-                                "请只修正这个问题，重新返回完整 JSON。"
-                            ),
-                        },
-                    ]
+                if correction:
+                    working_messages = [*messages, correction]
                 record_run_event(
                     "llm_request_retry",
                     stage="grouped",
@@ -1710,7 +2010,9 @@ def call_grouping_api(
     _format_isolation = format_isolation_for(_format_isolation, snapshot, 'group', language_profile.code,
                                              last_category, len(segment_batch), _split_depth)
     managed = _format_isolation is not None and last_category in _format_isolation.categories
-    isolate_pair = managed and _format_isolation.admit(last_category, len(segment_batch),
+    local_limit = (isinstance(_format_isolation, LocalGroupingIsolation)
+                   and _split_depth >= STRUCTURED_SPLIT_MAX_DEPTH)
+    isolate_pair = managed and not local_limit and _format_isolation.admit(last_category, len(segment_batch),
         expired=_retry_budget.expired, aborted=abort_event is not None and abort_event.is_set())
     if isolate_pair or (not managed and (quality_rebatch or (
         last_category in {
@@ -1721,29 +2023,7 @@ def call_grouping_api(
         and len(segment_batch) > 1
         and _split_depth < STRUCTURED_SPLIT_MAX_DEPTH
     ))):
-        midpoint = len(segment_batch) // 2
-        record_run_event(
-            "llm_structured_batch_split",
-            stage="grouped",
-            batch_index=batch_index,
-            batch_total=batch_total,
-            split_depth=_split_depth + 1,
-            source_cue_count=len(segment_batch),
-            child_cue_counts=[midpoint, len(segment_batch) - midpoint],
-            category=last_category,
-        )
-        child_cues = []
-        all_validated=True
-        for part,child in enumerate((segment_batch[:midpoint],segment_batch[midpoint:]),1):
-            child_result=run_child(child,f'{batch_index}.{part}',retry_child=not (quality_rebatch or isolate_pair))
-            all_validated=all_validated and bool(getattr(child_result,'validated',False))
-            child_cues.extend(child_result)
-        if batch_diagnostics is not None:
-            batch_diagnostics['retry_reason'] = last_category
-            if all_validated:batch_diagnostics['fallback_reason'] = None
-        from .ai_boundary_policy import provenance
-        origin,status=provenance(child_cues,all_validated)
-        return GroupedBatchResult(child_cues,validated=all_validated,origin=origin,result_status=status)
+        return halves(last_category, retry_child=not (quality_rebatch or isolate_pair))
 
     print(f"   [警告] 断句连续失败，当前失败范围保守保留原边界：{last_error}")
     record_run_event(
@@ -1844,7 +2124,8 @@ def _escalate_failed_grouping(jobs, results, fallback_reasons, ordered_segments,
     from ..providers.subtitle_request_policy import (retry_thinking, escalation_cue_limit,
                                                      task_escalation_enabled)
     from .ai_boundary_policy import provenance
-    candidates = [job for job in jobs if not job[-1] and fallback_reasons.get(job[0]) in GROUPING_ESCALATION_CATEGORIES]
+    candidates = [job for job in jobs if not job[-1] and not getattr(results[job[0]], 'failed_children', None)
+                  and fallback_reasons.get(job[0]) in GROUPING_ESCALATION_CATEGORIES]
     if not candidates:
         return set(), []
     categories = {}
@@ -1909,7 +2190,9 @@ def _escalate_failed_grouping(jobs, results, fallback_reasons, ordered_segments,
                     value = run_cached_api_batch('grouped', cache_context,
                         dict(dependency, batch=_grouping_dependency_segments(half), thinking_escalation=level,
                              protected_after=sorted(protected)),
-                        run, encoder=serialize_cues, decoder=deserialize_cues,
+                        run, encoder=serialize_cues,
+                        decoder=lambda rows: _read_grouped_cache(rows, half, dependency['firered_tokens'],
+                                                                 dependency['speech_regions']),
                         fallback_categories=('断句回退',), provider_snapshot=escalated, diagnostics=diag,
                         validator=lambda values, half=half, protected=protected: _validate_grouped_sources(half, values,
                             protect_all_source_boundaries=protect_all_source_boundaries,
@@ -1941,6 +2224,17 @@ def _escalate_failed_grouping(jobs, results, fallback_reasons, ordered_segments,
     return resolved, extra_reviews
 
 
+def _knowing_the_film(group):
+    """Names that occur whole elsewhere in the film guide every batch, retry and the last check."""
+    @wraps(group)
+    def grouped(segments, *args, **kwargs):
+        segments = list(segments)
+        with film_names(list(kwargs.get('packing_segments') or ())+segments):
+            return group(segments, *args, **kwargs)
+    return grouped
+
+
+@_knowing_the_film
 def group_subtitles(
     segments,
     firered_tokens=(),
@@ -2014,7 +2308,16 @@ def group_subtitles(
     for segment in ordered_segments:
         speaker = segment.speaker or "S00"
         speaker_groups.setdefault(speaker, []).append(segment)
-    interrupted_after = set()
+    # Adjacent ASR rows have been stripped independently. In a mixed-language
+    # character batch, "a test." + "The weather" would otherwise become
+    # "a test.The weather". Keep the source edge instead of adding any text.
+    import re
+    interrupted_after = {
+        left.segment_id for left, right in zip(ordered_segments, ordered_segments[1:])
+        if right.start - left.end >= .12
+        and re.search(r"[A-Za-z]+\s+[A-Za-z]{3,}[.!?]$", left.text)
+        and re.match(r"[A-Z][a-z]+\s", right.text)
+    }
     for speaker, speaker_segments in speaker_groups.items():
         for left, right in zip(speaker_segments, speaker_segments[1:]):
             left_index = global_position[left.segment_id]
@@ -2116,7 +2419,8 @@ def group_subtitles(
         if journal is not None and owner.resume and not owner.force_refresh_group_cache:
             receipt = journal.load_artifact(checkpoint_key, checkpoint_binding)
             if receipt:
-                cached = GroupedBatchResult(deserialize_cues(receipt['cues']), origin=receipt['origin'],
+                cached = GroupedBatchResult(_read_grouped_cache(
+                    receipt['cues'], batch, batch_tokens, batch_speech), origin=receipt['origin'],
                     validated=receipt['validated'], data_validated=True, result_status=receipt['result_status'])
                 if _validate_grouped_sources(batch, cached, **validation_args):
                     require_active()
@@ -2153,8 +2457,10 @@ def group_subtitles(
                 context['before'] = [*outside.get('before',()),*context['before']][-2:]
             if last+3 > len(ordered_segments):
                 context['after'] = [*context['after'],*outside.get('after',())][:2]
+            from ..providers.local_caption_retry import LocalGroupingIsolation
             return call_grouping_api(
                 batch,
+                _format_isolation=LocalGroupingIsolation.for_batch(snapshot, len(batch)),
                 protect_all_source_boundaries=protect_all_source_boundaries,
                 protected_after_segment_ids=batch_protected,
                 firered_tokens=batch_tokens,
@@ -2178,7 +2484,9 @@ def group_subtitles(
                     dependency,
                     run_group_batch,
                     encoder=serialize_cues,
-                    decoder=(lambda values: GroupedBatchResult(deserialize_cues(values), origin='local_fast', validated=True)) if local_fast else deserialize_cues,
+                    decoder=(lambda values: GroupedBatchResult(deserialize_cues(values), origin='local_fast',
+                                validated=True)) if local_fast else (
+                                lambda rows: _read_grouped_cache(rows, batch, batch_tokens, batch_speech)),
                     fallback_categories=("断句回退",),
                     provider_snapshot=snapshot,
                     validator=lambda values: _validate_grouped_sources(batch, values, **validation_args),
@@ -2188,7 +2496,7 @@ def group_subtitles(
             except GroupingContractError as error:
                 if error.category in {'stale_source', 'source_identity'}:
                     raise
-                batch_cues = _retain_grouping_range(batch, error, index)
+                batch_cues = _retain_grouping_range(batch, error, index, tokens=batch_tokens)
         require_active()
         elapsed_seconds = time.perf_counter() - started_at
         record_run_event(
@@ -2343,11 +2651,20 @@ def group_subtitles(
                     for position, cue in enumerate(cues)
                     if (getattr(cue, 'grouping_boundary_receipt', None) or {}).get('requires_review')}
                 with python_cpu_section():
-                    final_quality_issues=[x for x in blocking_issues(
-                        inspect(quality_for_segments(ordered_segments,firered_tokens),offsets))
+                    final_quality = quality_for_segments(ordered_segments,firered_tokens)
+                    # A breath a batch read across (跟我们 | 叠呀) is no lost cut.
+                    from .boundary_refine import breaths_read_across
+                    final_quality.required -= breaths_read_across(final_quality, cues, offsets)
+                    final_quality_issues=[x for x in blocking_issues(inspect(final_quality,offsets))
                         if not (x['kind'] == 'length' and (x['start'], x['end']) in reviewed_spans)]
             else:
-                cues, _, final_quality_issues = cues_from_quality(ordered_segments, offsets, firered_tokens, record=record_run_event)
+                # The local quality pass runs after all validated batches.
+                # Its readability rules must not undo an explicit source lock.
+                protected = source_segment_character_offsets(ordered_segments) if protect_all_source_boundaries else set()
+                if protected:
+                    offsets = sorted(set(offsets) | {i for i in protected if 0 < i < cursor})
+                cues, _, final_quality_issues = cues_from_quality(
+                    ordered_segments, offsets, firered_tokens, protected=protected, record=record_run_event)
     elif not use_ai:
         if _restore_grouped_source(ordered_segments, copy.deepcopy(cues)):
             cues = _contract_safe_pass('merge_same_speaker_dangling_cues', merge_same_speaker_dangling_cues,
@@ -2369,7 +2686,7 @@ def group_subtitles(
     if postprocess_fallback:
         record_run_event("grouping_postprocess_rejected", reason="source_contract_failed")
         if use_ai:
-            cues = _retain_grouping_range(ordered_segments, '最终来源校验未通过，保留来源字幕。')
+            cues = _retain_grouping_range(ordered_segments, '最终来源校验未通过，保留来源字幕。', tokens=firered_tokens)
         else:
             cues = fallback_group(ordered_segments, firered_tokens, speech_regions)
         add_review_item(ordered_segments[0].start, "断句回退",
@@ -2382,8 +2699,15 @@ def group_subtitles(
     elif not _validate_grouped_sources(ordered_segments, cues):
         postprocess_fallback = True
         cues = fallback_group(ordered_segments, firered_tokens, speech_regions)
+    if protect_all_source_boundaries and not _validate_grouped_sources(
+            ordered_segments, cues, protect_all_source_boundaries=True):
+        postprocess_fallback = True
+        cues = _retain_grouping_range(ordered_segments, '保留受保护的来源边界。', split=False)
+        validate_grouping_result(ordered_segments, cues, protect_all_source_boundaries=True)
     for cue_id, cue in enumerate(cues, 1):
         cue.cue_id = cue_id
+        from ..providers.asr_provider_snapshot import strip_boundary_space
+        cue.text = strip_boundary_space(cue.text)
     from .grouping_contract import attach_grouping_spans
     attach_grouping_spans(ordered_segments,cues)
     finalize_marks.append(('source_contract', time.perf_counter()))
@@ -2421,6 +2745,9 @@ def group_subtitles(
                            for item in localized.values())
             continue
         if retained_ranges:
+            continue
+        if not postprocess_fallback and getattr(value, 'failed_children', None):
+            pending.extend(dict(item, batch_id=index) for item in value.failed_children)
             continue
         details = [getattr(cue, 'grouping_boundary_receipt', {}) for cue in value
                    if getattr(cue, 'grouping_origin', '') == 'source_retained_after_local_rejection']

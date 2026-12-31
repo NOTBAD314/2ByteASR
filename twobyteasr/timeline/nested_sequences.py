@@ -14,7 +14,8 @@ same picture. The clip says what it is in ``clip.effects['nestedSequence'] = {'i
 in ``video_metadata['nestedSequence']``. Nothing else in the project format changes.
 
 The inner clips keep their ids and their media stays in the project's media pool. Their sound stays
-on the main timeline. Clips on the recording track are not nested: that track is the captions' clock.
+on the main timeline and goes where the nest goes (``nest_sound``). Clips on the recording track are
+not nested: that track is the captions' clock.
 An adjustment layer inside a nest changes only what is below it in the nest.
 """
 from __future__ import annotations
@@ -22,6 +23,8 @@ from __future__ import annotations
 import copy
 import uuid
 from dataclasses import asdict
+
+from .code_clips import KEY as CODE
 
 KEY = "nestedSequences"
 CLIP_KEY = "nestedSequence"
@@ -46,8 +49,26 @@ def nest_id(effects):
     return str(raw.get("id") or "") if isinstance(raw, dict) else ""
 
 
+def picture_ids(project):
+    return {a.asset_id: sid for a in getattr(project, 'media_pool', ())
+            if (sid := (a.video_metadata or {}).get(CLIP_KEY))}
+
+
+def host_id(project, clip, pictures=None):
+    """Earlier pool insertions retained only the media marker. Reading them must not edit the file."""
+    if clip is None:
+        return ''
+    explicit = nest_id(clip.effects)
+    if explicit:
+        return explicit
+    if pictures is None:
+        pictures = picture_ids(project)
+    return pictures.get(clip.asset_id, '')
+
+
 def host_clips(project, sequence_id):
-    return [(track, clip) for track in project.video_tracks for clip in track.clips if nest_id(clip.effects) == sequence_id]
+    pictures = picture_ids(project)
+    return [(t, c) for t in project.video_tracks for c in t.clips if host_id(project, c, pictures) == sequence_id]
 
 
 def _located(project, clip_ids):
@@ -71,7 +92,11 @@ def refusal(project, clip_ids):
         return "主录像轨上的片段决定字幕时间，不能嵌套；请先把它们移到其他轨道"
     if any(video_track_locked(project, track) for _index, track, _clip in found):
         return "轨道已锁定，请先解锁"
-    return ""
+    from .nest_sound import cannot_stay
+    if reason := cannot_stay(project, clip_ids):
+        return reason
+    from .nested_instances import boundary_reason
+    return boundary_reason(project, found)
 
 
 def _working(project):
@@ -168,9 +193,8 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     Returns ``(command, {'sequence_id', 'track_id', 'clip_id'})``. ValueError when they cannot be nested.
     """
     from ..projects.studio_project import VideoClip
-    from . import clip_matte, parenting
-    from .studio_media_pool import (can_detach_clip_audio, detach_clip_audio, prune_emptied_tracks,
-                                    remove_video_clip, sync_linked_av_contract)
+    from . import clip_matte, nest_sound, parenting
+    from .studio_media_pool import prune_emptied_tracks, remove_video_clip, sync_linked_av_contract
     reason = refusal(project, clip_ids)
     if reason:
         raise ValueError(reason)
@@ -180,13 +204,20 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     start = min(clip.timeline_in_ms for _index, _track, clip in found)
     end = max(clip.timeline_out_ms for _index, _track, clip in found)
     mattes = clip_matte.for_nest(working, ids, start, end)          # 轨道遮罩: what cuts these layers goes in with them
-    for _index, track, clip in [*found, *(_located(working, mattes["remove"])[0])]:
-        if not can_detach_clip_audio(working, track.id, clip.id):
-            detach_clip_audio(working, track.id, clip.id)          # the sound stays on the main timeline
+    if mattes["remove"]:
+        from .nested_instances import caption_lock_reason
+        reason = caption_lock_reason(project, mattes["remove"])
+        if reason:
+            raise ValueError(reason)
+    leaving = ids | mattes["remove"]
+    nest_sound.stay(working, leaving)
     family = parenting.Family.of(working)
     for _index, _track, clip in found:
         ref = family.parent_of(clip.id)
-        if ref is not None and ref["clip_id"] not in ids:
+        inside = [one for one in parenting.each_of(ref) if one["clip_id"] in ids] if ref is not None else []
+        if inside and ref != parenting.one_of(inside):
+            clip.effects = {**clip.effects, parenting.KEY: parenting.one_of(inside)}
+        elif ref is not None and not inside:
             parenting.release(working, clip.id, playhead_ms)        # a parent outside the nest: stay where it is
     for _index, _track, clip in mattes["bring"]:
         ref = parenting.ref_of((clip.effects or {}).get(parenting.KEY))
@@ -197,6 +228,14 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     record = dict(version=VERSION, id=sequence_id, name=str(name or "").strip()[:60] or _next_name(working),
                   duration_ms=end - start, video_tracks=_inner_tracks(_with_mattes(found, mattes), start),
                   clip_transitions=_inner_transitions(working, ids))
+    for turn in record[TRANSITIONS]:
+        for key in ('start_ms', 'end_ms'):
+            if key in turn:
+                turn[key] -= start
+    from .nested_graph import check
+    check(working, sequence_id, overrides={sequence_id: record},
+          forbidden=((working.studio_state.get('nestedEditor') or {}).get('sequence_id'),))
+    nest_sound.verify_locked(project, working, leaving)
     record["render"] = (render or _default_render)(working, record)
     before, left = parenting.Family.of(working), set()
     for _index, track, clip in [*found, *(_located(working, mattes["remove"])[0])]:
@@ -218,6 +257,7 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     sync_linked_av_contract(working)
     prune_emptied_tracks(working, left)                            # the tracks the nest left empty, now that it has its own
     working.studio_state[KEY] = {**records(working), sequence_id: record}
+    nest_sound.verify_locked(project, working, leaving)
     return _command(project, working, LABEL), dict(sequence_id=sequence_id, track_id=track.id, clip_id=host.id)
 
 
@@ -236,11 +276,17 @@ def subproject(project, sequence_id):
     record = record_of(project, sequence_id)
     if record is None:
         raise KeyError(sequence_id)
+    from .nested_graph import check
+    editor = project.studio_state.get('nestedEditor') or {}
+    ancestors = list(editor.get('ancestors', ()))
+    if editor.get('sequence_id'):
+        ancestors.append(editor['sequence_id'])
+    check(project, sequence_id, forbidden=ancestors)
     payload = project.to_dict()
     opened = {key: _digest_of(value) for key, value in records(project).items()}      # to see later what changed inside
     state = {KEY: copy.deepcopy(records(project)), TRANSITIONS: copy.deepcopy(record.get(TRANSITIONS) or []),
-             "nestedEditor": {"sequence_id": record["id"], "name": record["name"], "opened": opened}}
-    for key in ("canvas_background", "project_name"):
+             "nestedEditor": {"sequence_id": record["id"], "name": record["name"], "opened": opened, "ancestors": ancestors}}
+    for key in ("canvas_background", "project_name", CODE):
         if key in project.studio_state:
             state[key] = copy.deepcopy(project.studio_state[key])
     payload.update(cues=[], audio_tracks=[], av_track_groups=[], video_tracks=copy.deepcopy(record["video_tracks"]),
@@ -271,23 +317,29 @@ def write_back_command(project, sequence_id, edited, *, render=None, label=EDIT_
             asset.canonical_source, asset.fingerprint, asset.duration_ms = (source.canonical_source, source.fingerprint,
                                                                             source.duration_ms)
     working.studio_state[KEY] = {**records(working), **inside}
+    if edited.studio_state.get(CODE):                             # clips drawn from code inside: what they were drawn from
+        working.studio_state[CODE] = {**(working.studio_state.get(CODE) or {}), **copy.deepcopy(edited.studio_state[CODE])}
     tracks = [asdict(track) for track in edited.video_tracks if track.clips]
     duration = max((clip["timeline_out_ms"] for track in tracks for clip in track["clips"]), default=0)
     if duration <= 0:
         raise ValueError("嵌套序列里没有片段了")
     updated = dict(copy.deepcopy(record), video_tracks=tracks, duration_ms=duration,
                    clip_transitions=copy.deepcopy(edited.studio_state.get(TRANSITIONS) or []))
+    from .nested_instances import validate_write, refresh_parents
+    parents, lengths = validate_write(project, working, edited, updated, inside)
     updated["render"] = (render or _default_render)(working, updated)
     for asset in working.media_pool:
         if (asset.video_metadata or {}).get(CLIP_KEY) == sequence_id:
             asset.canonical_source, asset.fingerprint, asset.duration_ms = (updated["render"]["path"],
                                                                             updated["render"]["digest"], duration)
-    for _track, clip in host_clips(working, sequence_id):
-        if clip.source_out_ms > duration:                             # the nest got shorter: so does its clip
-            rate = (clip.timeline_out_ms - clip.timeline_in_ms) / max(1, clip.source_out_ms - clip.source_in_ms)
-            clip.source_out_ms = max(clip.source_in_ms + 1, duration)
-            clip.timeline_out_ms = clip.timeline_in_ms + max(1, round((clip.source_out_ms - clip.source_in_ms) * rate))
+    # An edited descendant can also have instances on the main timeline.
+    for sid, end in lengths.items():
+        for _track, clip in host_clips(working, sid):
+            if clip.source_out_ms > end:
+                clip.source_out_ms = end
+                clip.timeline_out_ms = clip.timeline_in_ms + round((end - clip.source_in_ms) / clip.playback_rate)
     working.studio_state[KEY] = {**records(working), sequence_id: updated}
+    refresh_parents(working, parents)
     return _command(project, working, label)
 
 

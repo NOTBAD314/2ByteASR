@@ -12,6 +12,7 @@ from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
+from ..i18n import tr
 from . import ai_actions as catalog
 from .ai_actions_page import AiActionRow, theme_qss as page_qss
 
@@ -148,7 +149,7 @@ class AiCommandPalette(QWidget):
         self._refresh_reasons()
 
     def _update_scope_chip(self) -> None:
-        self.scope_chip.setText("范围：" + catalog.scope_label(self.page, self._scope))
+        self.scope_chip.setText(str(tr("范围：{scope}", scope=catalog.scope_label(self.page, self._scope))))
 
     def _refresh_status(self) -> None:
         lines = catalog.status_lines(self.page)
@@ -219,12 +220,13 @@ class AiCommandPalette(QWidget):
                 layout.addWidget(divider)
             columns = QHBoxLayout()
             columns.setSpacing(10)
-            for index, (title, actions) in enumerate(catalog.grouped()):
+            for index, groups in enumerate(catalog.columns()):
                 column = QVBoxLayout()
                 column.setSpacing(2)
-                header(title, column)
-                for action in actions:
-                    add_row(action, column, index, compact=True)
+                for title, actions in groups:
+                    header(title, column)
+                    for action in actions:
+                        add_row(action, column, index, compact=True)
                 column.addStretch(1)
                 columns.addLayout(column, 1)
             layout.addLayout(columns)

@@ -53,6 +53,12 @@ def _damage(path, choose, *, garbage=False):
     return path
 
 
+@pytest.fixture
+def decoded(monkeypatch):
+    """The full decode of a source, which an export asks for once its packet table proved wrong (test_packet_index_20261223)."""
+    monkeypatch.setattr(export_media, '_packet_index', lambda *args: None)
+
+
 @pytest.fixture(scope='module')
 def clean(tmp_path_factory):
     return _source(tmp_path_factory.mktemp('damaged') / 'clean.mp4', 20)
@@ -78,7 +84,7 @@ def _expected(index, seconds):
 
 
 @pytest.mark.parametrize('kind', DAMAGE)
-def test_damaged_packet_is_skipped_and_reads_match_the_index(tmp_path, clean, kind):
+def test_damaged_packet_is_skipped_and_reads_match_the_index(tmp_path, clean, decoded, kind):
     damage, frames = DAMAGE[kind]
     path = _damage(shutil.copyfile(clean, tmp_path / f'{kind}.mp4'), **damage)
     # Same failure the user saw, from the strict container.decode() loop.
@@ -118,7 +124,7 @@ def test_damaged_start_holds_the_first_decodable_picture(tmp_path, clean):
                       rejected_packets=(5,), damaged_head=True).target(0) == 1
 
 
-def test_clip_starting_behind_a_damaged_keyframe_restarts_shortly_before(tmp_path):
+def test_clip_starting_behind_a_damaged_keyframe_restarts_shortly_before(tmp_path, decoded):
     path = _damage(_source(tmp_path / 'long.mp4', 50), lambda key, s: key and s == 40)
     index = probe_media(FFMPEG, path)
     reference = _reference(path)
@@ -173,7 +179,7 @@ def test_studio_export_route_finishes_over_the_damage(tmp_path, clean, kind, sta
     assert [r['rejected_packets'] for r in rows if r.get('status') == 'damaged_source'] == [1]
 
 
-def test_preflight_receipt_and_run_log_record_the_damage(tmp_path, clean, monkeypatch):
+def test_preflight_receipt_and_run_log_record_the_damage(tmp_path, clean, decoded, monkeypatch):
     from types import SimpleNamespace
     from twobyteasr.exports import export_run_log
     path = _damage(shutil.copyfile(clean, tmp_path / 'p.mp4'), **DAMAGE['p-frame'][0])

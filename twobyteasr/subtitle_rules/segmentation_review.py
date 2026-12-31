@@ -2,6 +2,8 @@
 
 from collections import defaultdict
 
+from ..projects.document_read import read_cues, read_fields, read_value
+
 VERSION = 1
 RECORDS = 'segmentation_review_records'
 
@@ -22,9 +24,9 @@ def current_boundaries(project):
     from .grouping_quality import BoundaryQuality, INDEPENDENT_RESPONSES
     from .sentence_refine_ranges import _spoken_gap
 
-    receipts = project.studio_state.get('caption_timeline', {}).get('instances', {})
-    manual = set(project.studio_state.get('ai_sentence_refine', {}).get('protected_after_cue_ids', ()))
-    ordered = sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+    receipts = read_fields(project, 'studio_state').get('caption_timeline', {}).get('instances', {})
+    manual = set(read_value(project, 'studio_state', 'ai_sentence_refine', {}).get('protected_after_cue_ids', ()))
+    ordered = sorted(read_cues(project), key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
     run = []
     for left, right in zip(ordered, ordered[1:]):
         ltext, rtext = content_exact(left.text), content_exact(right.text)
@@ -66,9 +68,9 @@ def current_boundaries(project):
 def history_rows(project):
     from .sentence_refine_history import map_grouping_window
 
-    state = project.studio_state.get('ai_sentence_refine', {})
+    state = read_value(project, 'studio_state', 'ai_sentence_refine', {})
     verified = state.get('verified_history', {})
-    fingerprint = project.generation_metadata.get('media_identity', {}).get('fingerprint')
+    fingerprint = read_value(project, 'generation_metadata', 'media_identity', {}).get('fingerprint')
     by_id = None
     for window in state.get('historical_windows', ()):
         if window.get('project_id') != project.project_id:
@@ -78,7 +80,7 @@ def history_rows(project):
         if (not cues and fingerprint == window.get('media_fingerprint')
                 and receipt.get('basis') == 'independent_transcription_review'):
             if by_id is None:
-                by_id = {cue.id: cue for cue in project.cues}
+                by_id = {cue.id: cue for cue in read_cues(project)}
             targets = [by_id.get(row[0]) for row in receipt.get('cues', ())]
             if targets and all(targets) and _same_text_review_sources(project, window, receipt, targets):
                 cues = tuple(targets)
@@ -98,7 +100,7 @@ def _same_text_review_sources(project, window, receipt, targets):
     if not ids or not expected or start is None or end is None:
         return False
     models = set()
-    for run in project.generation_metadata.get(KEY, ()):
+    for run in read_value(project, 'generation_metadata', KEY, ()):
         scope = run.get('coverage_ms', ())
         if (run.get('execution_id') not in ids or run.get('status') != 'completed'
                 or run.get('role') != 'text_verification'
@@ -118,7 +120,7 @@ def transcription_disagreements(project, cue_ids=None):
     from .sentence_refine_ranges import refinement_limits
     from .segmentation_profiles import project_language_tag
 
-    state = project.studio_state.get('ai_sentence_refine', {})
+    state = read_value(project, 'studio_state', 'ai_sentence_refine', {})
     disputed = {key for row in state.get('range_results', ())
                 if row.get('category') == 'asr_text_disagreement'
                 for key in row.get('cue_ids', ())}
@@ -127,7 +129,7 @@ def transcription_disagreements(project, cue_ids=None):
         return disputed
     _, limit, count = refinement_limits(language)
     selected = set(cue_ids) if cue_ids is not None else None
-    for cue in project.cues:
+    for cue in read_cues(project):
         if selected is not None and cue.id not in selected:
             continue
         if not cue.text.strip().isdigit() or count(cue.text) <= limit:
@@ -140,7 +142,7 @@ def transcription_disagreements(project, cue_ids=None):
 
 
 def retryable_refine_ids(project, history=None):
-    state = project.studio_state.get('ai_sentence_refine', {})
+    state = read_value(project, 'studio_state', 'ai_sentence_refine', {})
     failed = set(state.get('failed_cue_ids', ()))
     if history is None:
         history = ([cue.id for cue in mapped] for _, mapped, status in history_rows(project)
@@ -211,16 +213,27 @@ def update_records(project, rows):
     """Save source anchors and observed state without duplicating cue text."""
     from ..recognition.cue_word_alignment import cue_words
 
-    previous = project.studio_state.get(RECORDS, {})
+    from ..projects.unified_document import attached
+    state = read_fields(project,'studio_state')
+    owner = attached(project)
+    previous = state.get(RECORDS, {})
+    if owner is not None:
+        # A QC view may be refreshed while opening export settings. A
+        # derived observation must not change the accepted revision.
+        # Explicit review decisions are committed separately by Studio.
+        previous = getattr(owner,'observed_segmentation',previous)
+    if not previous and not rows:
+        return
     next_records = {key: dict(row, status='not_reproduced', cue_ids=[])
                     if row['status'] in {'actionable', 'handled'} else row
                     for key, row in previous.items()}
-    cues = {cue.id: cue for cue in project.cues}
-    asr_state = project.studio_state.get('ai_sentence_refine', {})
+    wanted={key for row in rows for key in row.cue_ids}
+    cues = {cue.id: cue for cue in read_cues(project) if cue.id in wanted}
+    asr_state = read_value(project, 'studio_state', 'ai_sentence_refine', {})
     history = {row['range_id']: row for row in asr_state.get('historical_windows', ())}
-    identity = project.generation_metadata.get('media_identity', {})
-    spans = project.generation_metadata.get('segmentation_source_spans', {}).get('cues', {})
-    manual = project.studio_state.get('manual_caption_text', {})
+    identity = read_value(project, 'generation_metadata', 'media_identity', {})
+    spans = read_value(project, 'generation_metadata', 'segmentation_source_spans', {}).get('cues', {})
+    manual = read_value(project, 'studio_state', 'manual_caption_text', {})
     for row in rows:
         old = previous.get(row.issue_id, {})
         if old.get('input_version') == row.input_version and old.get('status') == row.disposition:
@@ -254,5 +267,7 @@ def update_records(project, rows):
             resolution={'task_id': solution.get('task_id'), 'basis': solution.get('basis', 'verified_range_recheck')}
                 if row.disposition == 'verified' else
                 {'basis': 'user_confirmation'} if row.disposition == 'handled' else {})
-    if next_records != previous:
+    if owner is not None:
+        owner.observed_segmentation = next_records
+    elif next_records != previous:
         project.studio_state[RECORDS] = next_records

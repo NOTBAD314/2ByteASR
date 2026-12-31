@@ -11,6 +11,7 @@ import time
 from email.utils import formatdate
 from urllib.parse import urlencode, urlsplit
 
+from . import response_json
 from .qwen31_asr import ASRProtocolError
 
 URL = 'wss://iat.cn-huabei-1.xf-yun.com/v1'
@@ -39,31 +40,47 @@ class DynamicTranscript:
         self.complete = False
 
     def consume(self, packet):
-        header = packet.get('header') or {}
+        if not isinstance(packet, dict) or not isinstance(packet.get('header'), dict):
+            raise ASRProtocolError('Spark 响应缺少帧头')
+        header = packet['header']
+        if type(header.get('status')) is not int or header['status'] not in (0, 1, 2):
+            raise ASRProtocolError('Spark 响应帧状态非法')
         if header.get('code', 0) != 0:
             raise ASRProtocolError(f"Spark业务错误 {header.get('code')}：{header.get('message','')}", 'provider_error')
         result = (packet.get('payload') or {}).get('result') or {}
         if result.get('text'):
             try:
-                content = json.loads(base64.b64decode(result['text'], validate=True).decode('utf8'))
-            except (ValueError, UnicodeError) as exc:
+                content = response_json.loads(base64.b64decode(result['text'], validate=True))
+                if not isinstance(content, dict):
+                    raise ValueError('Spark content')
+            except (ValueError, TypeError, UnicodeError) as exc:
                 raise ASRProtocolError('Spark业务结果不是有效base64 JSON') from exc
             if content.get('ret', 0) not in (0, '0'):
                 raise ASRProtocolError(f"Spark解码业务ret={content['ret']}", 'provider_error')
             sn = content.get('sn')
-            if not isinstance(sn, int):
+            if type(sn) is not int or sn < 0:
                 raise ASRProtocolError('Spark动态文本缺少业务sn')
+            # A corrupt replacement must not erase an earlier accepted range.
+            if not isinstance(content.get('ws'), list):
+                raise ASRProtocolError('Spark 词列表格式非法')
+            words = []
+            for row in content['ws']:
+                choices = row.get('cw') if isinstance(row, dict) else None
+                if (not isinstance(choices, list) or not choices or not isinstance(choices[0], dict)
+                        or not isinstance(choices[0].get('w'), str)):
+                    raise ASRProtocolError('Spark 词条缺少文字')
+                words.append(choices[0]['w'])
+            text = ''.join(words)
             pgs = content.get('pgs', result.get('pgs', 'apd'))
             if pgs == 'rpl':
                 rg = content.get('rg', result.get('rg'))
-                if not isinstance(rg, list) or len(rg) != 2 or not all(isinstance(n,int) for n in rg) or rg[0] > rg[1]:
+                if not isinstance(rg, list) or len(rg) != 2 or not all(type(n) is int and n >= 0 for n in rg) or rg[0] > rg[1]:
                     raise ASRProtocolError('Spark替换范围rg非法')
                 for previous in list(self.parts):
                     if rg[0] <= previous <= rg[1]:
                         del self.parts[previous]
             elif pgs != 'apd':
                 raise ASRProtocolError('Spark不支持的动态修订类型')
-            text = ''.join(str((ws.get('cw') or [{}])[0].get('w', '')) for ws in content.get('ws', []))
             self.parts[sn] = text
             self.raw_results.append(dict(sn=sn, rst=content.get('rst',result.get('rst')),
                                          decoded=content, envelope={k:v for k,v in result.items() if k!='text'}))
@@ -93,7 +110,7 @@ def transcribe(audio, endpoint, *, check=lambda:None, connection_factory=None):
         raise ASRProtocolError('Spark适配器要求spark_asr_v2', 'configuration_error')
     requested = endpoint.get('requested_language') or 'auto'
     if endpoint.get('strict_language') and requested not in {'auto', 'zh'}:
-        raise ASRProtocolError('目前的 Spark 端點固定使用普通話，請選擇支援指定語言的模型。', 'configuration_error')
+        raise ASRProtocolError('当前的 Spark 端点固定使用普通话，请选择支持指定语言的模型。', 'configuration_error')
     pcm = (np.clip(np.asarray(audio, dtype=np.float64), -1, 1)*32767).astype('<i2').tobytes()
     check()
     ca, _ = ca_bundle()
@@ -148,10 +165,18 @@ def transcribe(audio, endpoint, *, check=lambda:None, connection_factory=None):
             total += len(raw)
             if total > 8*1024*1024:
                 raise ASRProtocolError('Spark响应超过8MB上限', 'response_limit')
-            state.consume(json.loads(raw))
+            try:
+                state.consume(response_json.loads(raw))
+            except ValueError as exc:
+                raise ASRProtocolError('Spark 响应不是唯一有效的 JSON 对象') from exc
         if not fully_sent.is_set():
             raise ASRProtocolError('Spark 提前结束，尾部音频未完整发送；本块未缓存为成功','incomplete_upload')
-        return state.result()
+        result = state.result()
+        # A terminal frame and a complete upload are both required. Mark
+        # ownership before socket.close can wake the cancelling dispatcher.
+        from .adaptive_chunks import mark_reply_drained
+        mark_reply_drained()
+        return result
     finally:
         stop.set();socket.close();sender.join(timeout=2)
         save_speaker_evidence(endpoint.get('audit_root',''),endpoint.get('audit_request','request')+'-spark-original',

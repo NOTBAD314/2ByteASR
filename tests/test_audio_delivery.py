@@ -138,6 +138,26 @@ def test_fade_preserves_mono_and_applies_per_sample(tmp_path,tones):
     assert rms(.94,.99)<rms(.55,.65)*.2
 
 
+@pytest.mark.parametrize('sources',[(0,),(0,1)])
+@pytest.mark.parametrize('volume_line',[False,True])
+def test_a_faded_sound_still_has_a_layout_the_aac_encoder_takes(tmp_path,tones,sources,volume_line):
+    """A film is exported without a channel count unless one is chosen. A fade left the mix with two channels of no
+    named layout, and AAC refused the whole export (2026-12-23)."""
+    from twobyteasr.exports.audio_export import compile_audio_mix
+    job=edited_job(tmp_path,tones)
+    layers=[dict(job.audio_graph['segments'][0],source_path=tones[index]) for index in sources]
+    layers[-1]['audio_envelopes']=[dict(start_ms=0,end_ms=500,role='in',curve='linear')]
+    if volume_line:
+        layers[-1]['audio_envelopes'].append(dict(start_ms=0,end_ms=1000,role='track_gain',
+            points=[[0,0.,'linear'],[1000,-6.,'linear']]))
+    inputs,filters,label=compile_audio_mix(FFMPEG,job,layers,input_offset=0)
+    output=tmp_path/'淡入.m4a'
+    subprocess.run([str(FFMPEG),'-v','error','-y',*inputs,'-filter_complex',';'.join(filters),'-map',label,'-c:a','aac',
+        str(output)],check=True,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+    stream=probe_audio(FFMPEG,output)['streams'][0]
+    assert stream['codec_name']=='aac' and stream['channel_layout'] in ('mono','stereo')
+
+
 @pytest.mark.parametrize('depth',[16,24,32])
 def test_pcm_options_are_real_stream_properties(tmp_path,tones,depth):
     job=edited_job(tmp_path,tones)

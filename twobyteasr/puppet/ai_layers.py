@@ -95,7 +95,10 @@ def model_state() -> str:
 def piece_mask(rgba, piece, *, stopped=lambda: False) -> np.ndarray:
     """What SAM 2.1 takes the piece for, (h, w) uint8, cleaned up and cut to what is drawn. The first call starts the
     model, some ten seconds; a later one on the same picture takes a fraction of a second. For a thread."""
-    return _cleaned(_asked(_shown(rgba), rgba.shape[:2], piece, stopped), piece, rgba[..., 3])
+    from ..media import sam2_engine
+    with sam2_engine.using():       # from before the worker is asked for until it has answered
+        mask = _asked(_shown(rgba), rgba.shape[:2], piece, stopped)
+    return _cleaned(mask, piece, rgba[..., 3])
 
 
 def _shown(rgba):
@@ -283,26 +286,28 @@ def decompose(rgba, wanted, *, masks=None, progress=None, stopped=None, seams=Tr
         piece['name'] = str(piece.get('name') or '').strip() or tr('图层 {n}', n=number)
         piece['tag'] = str(piece.get('tag') or '')
     found, rgb = [], None
-    for index, piece in enumerate(pieces):
-        progress(.5*index/len(pieces), tr('正在找「{name}」', name=piece['name']))
-        mask = masks[index] if masks is not None else None
-        if mask is None:
-            rgb = _shown(rgba) if rgb is None else rgb
-            mask = _cleaned(_asked(rgb, alpha.shape, piece, stopped), piece, alpha)
-        elif np.shape(mask) != alpha.shape:
-            raise CannotDecompose(tr('「{name}」的蒙版和图片大小不一样', name=piece['name']))
-        mask = np.asarray(mask) > 127
-        twin = next((other for other, theirs in found if _overlap(mask, theirs) > SAME), None)
-        if np.count_nonzero(mask & (alpha > 8)) < max(16, LEAST*drawn):
-            words = tr('图上没有找到「{name}」，请换个位置点', name=piece['name'])
-        elif twin is not None:
-            words = tr('「{name}」和「{other}」选中的是同一块，请给其中一个多点几下', name=piece['name'], other=twin['name'])
-        else:
-            found.append((piece, mask))
-            continue
-        if not piece.get('auto'):
-            raise CannotDecompose(words)
-        notes.append(tr('没有单独拆出「{name}」', name=piece['name']))
+    from ..media import sam2_engine
+    with sam2_engine.using():       # recognition that starts now does not take the model between two pieces
+        for index, piece in enumerate(pieces):
+            progress(.5*index/len(pieces), tr('正在找「{name}」', name=piece['name']))
+            mask = masks[index] if masks is not None else None
+            if mask is None:
+                rgb = _shown(rgba) if rgb is None else rgb
+                mask = _cleaned(_asked(rgb, alpha.shape, piece, stopped), piece, alpha)
+            elif np.shape(mask) != alpha.shape:
+                raise CannotDecompose(tr('「{name}」的蒙版和图片大小不一样', name=piece['name']))
+            mask = np.asarray(mask) > 127
+            twin = next((other for other, theirs in found if _overlap(mask, theirs) > SAME), None)
+            if np.count_nonzero(mask & (alpha > 8)) < max(16, LEAST*drawn):
+                words = tr('图上没有找到「{name}」，请换个位置点', name=piece['name'])
+            elif twin is not None:
+                words = tr('「{name}」和「{other}」选中的是同一块，请给其中一个多点几下', name=piece['name'], other=twin['name'])
+            else:
+                found.append((piece, mask))
+                continue
+            if not piece.get('auto'):
+                raise CannotDecompose(words)
+            notes.append(tr('没有单独拆出「{name}」', name=piece['name']))
     if stopped():
         raise InterruptedError
     if not found:

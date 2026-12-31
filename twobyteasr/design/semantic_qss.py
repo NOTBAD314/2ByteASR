@@ -27,13 +27,13 @@ QPushButton#workspaceNav:checked {{ background: {t.accent_tint}; color: {t.text}
 QFrame#historySidebar {{ background: {t.panel}; border: 1px solid {t.border}; }}
 QFrame#historyContent {{ background: {t.surface}; border: 1px solid {t.border}; }}
 QFrame#historyCard {{ background: {t.surface}; border: 1px solid {t.border}; }}
-QFrame#historyCard:hover {{ background: {t.surface_elevated}; border-color: {t.border_strong}; }}
+QFrame#historyCard:hover {{ background: {t.control_background}; border-color: {t.border_strong}; }}
 QFrame#historyMetric {{ background: {t.panel}; border: 1px solid {t.border}; }}
 QFrame#historyPipelineStrip {{ background: {t.panel}; border: 1px solid {t.border}; }}
 QLabel#historyTitle {{ color: {t.text}; font-size: 22px; font-weight: 800; }}
 QLabel#historyItemTitle {{ color: {t.text}; font-weight: 600; }}
 QLabel#historyMetaChip, QLabel#historySummaryPill, QLabel#historyResourcePill {{
-    background: {t.surface_elevated}; color: {t.text_secondary}; {chip} }}
+    background: {t.control_background}; color: {t.text_secondary}; {chip} }}
 QLabel#historyMetaChipWarn, QLabel#historyMetaChipReview, QLabel#historyReviewPill,
 QLabel#historyStageStatusWarn {{ background: {t.warning_soft}; color: {t.warning}; {chip} }}
 QLabel#historyStageStatusGood {{ background: {t.success_soft}; color: {t.success}; {chip} }}
@@ -42,7 +42,7 @@ QLabel#historyStatusGood {{ background: {t.success_soft}; color: {t.success}; {p
 QLabel#historyStatusWarn {{ background: {t.warning_soft}; color: {t.warning}; {pill} }}
 QLabel#historyStatusError {{ background: {t.danger_soft}; color: {t.danger}; {pill} }}
 QPushButton#historyDetails, QPushButton#historySecondary {{
-    background: {t.surface_elevated}; color: {t.text}; border: 1px solid {t.border_strong};
+    background: {t.control_background}; color: {t.text}; border: 1px solid {t.border_strong};
     border-radius: 8px; padding: 7px 14px; font-weight: 500; }}
 QPushButton#historyDetails:hover, QPushButton#historySecondary:hover {{ background: {t.selected}; border-color: {t.text_muted}; }}
 QPushButton#historyPrimary {{ background: {t.accent}; color: {t.text_on_accent}; border: 1px solid {t.accent};
@@ -52,13 +52,13 @@ QPushButton#historyRawToggle {{ background: transparent; color: {t.danger}; bord
     border-radius: 8px; padding: 6px 11px; font-weight: 500; }}
 QFrame#historyInfoSection {{ background: {t.panel}; border: 1px solid {t.border}; }}
 QFrame#historyReviewSection {{ background: {t.warning_soft}; border: 1px solid {t.border}; border-left: 3px solid {t.warning}; }}
-QLabel#categoryChip {{ background: {t.surface_elevated}; color: {t.text_secondary}; {chip} }}
+QLabel#categoryChip {{ background: {t.control_background}; color: {t.text_secondary}; {chip} }}
 QLabel#statusBadgeGood {{ background: {t.success_soft}; color: {t.success}; {chip} }}
 QLabel#statusBadgeWarn {{ background: {t.warning_soft}; color: {t.warning}; {chip} }}
-QLabel#statusBadgeMuted {{ background: {t.surface_elevated}; color: {t.text_muted}; {chip} }}
-QLabel#termLibraryBadge {{ background: {t.surface_elevated}; color: {t.text_secondary}; {chip} }}
+QLabel#statusBadgeMuted {{ background: {t.control_background}; color: {t.text_muted}; {chip} }}
+QLabel#termLibraryBadge {{ background: {t.control_background}; color: {t.text_secondary}; {chip} }}
 QFrame#batchStrip {{ background: {t.panel}; border: 1px solid {t.border}; }}
-QPushButton#glossaryChip {{ background: {t.surface_elevated}; color: {t.text}; border: 1px solid {t.border_strong};
+QPushButton#glossaryChip {{ background: {t.control_background}; color: {t.text}; border: 1px solid {t.border_strong};
     border-radius: 8px; font-family: {UI_FONT_STACK}; font-weight: 500; }}
 QPushButton#glossaryChip:hover {{ background: {t.selected}; border-color: {t.text_muted}; }}
 """
@@ -67,8 +67,8 @@ QPushButton#glossaryChip:hover {{ background: {t.selected}; border-color: {t.tex
 def pill_palette(t) -> dict[str, tuple[str, str, str]]:
     """(fill, text, border) for painted table pills, by semantic state."""
     return {
-        "category": (t.surface_elevated, t.text_secondary, t.border),
+        "category": (t.control_background, t.text_secondary, t.border),
         "confirmed": (t.success_soft, t.success, t.success_soft),
-        "reference": (t.surface_elevated, t.text_secondary, t.border),
+        "reference": (t.control_background, t.text_secondary, t.border),
         "hidden": (t.panel, t.disabled, t.border),
     }

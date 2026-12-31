@@ -22,6 +22,7 @@ def main(output_directory, fixture):
     from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
     from twobyteasr.recognition.shard_identity import namespace_result, STRIDE
     from twobyteasr.recognition.streaming_recognition import ShardResult
+    from twobyteasr.acceptance.line_answers import answer, full_request, recorded_cuts, replayed
     from twobyteasr.subtitle_rules import grouping
     from twobyteasr.subtitle_rules.grouping_quality import QUALITY_VERSION
     from twobyteasr.subtitle_rules.language_rules import language_scope
@@ -56,10 +57,14 @@ def main(output_directory, fixture):
                 grouping, "CLOUD_BATCH_WORKERS", workers), patch.object(grouping, "PARALLEL_CLOUD_BATCHES", True):
             for index, shard in enumerate(fixture["shards"]):
                 active_shard = shard["id"]
-                traces = {tuple(batch["source_segment_ids"]): batch for batch in shard["batches"]}
+                recorded = recorded_cuts(shard["batches"], shard["segments"])
+                source_texts = {row["segment_id"]: row["text"] for row in shard["segments"]}
 
                 def complete(messages, **options):
                     body = json.loads(messages[1]["content"])
+                    wire = body
+                    if "windows" not in body:
+                        body = full_request(body, events)
                     if "windows" in body:
                         round_number = body["round"]
                         answers = []
@@ -75,14 +80,12 @@ def main(output_directory, fixture):
                                          source_text=body["source_text"], retry="failed_constraints" in body))
                     if "failed_constraints" in body:
                         return json.dumps(dict(boundaries=body["current_boundaries"]))
-                    ids = tuple(row["id"] for row in body["segments"])
-                    trace = traces[ids]
-                    if body["source_text"] != trace["source_text"]:
+                    if body["source_text"] != "".join(source_texts[row["id"]] for row in body["segments"]):
                         raise ValueError("Recorded source identity changed during replay.")
                     if fixture.get("reverse_completion"):
                         import time
-                        time.sleep((len(traces)-trace["batch_index"])*.001)
-                    return json.dumps(dict(boundaries=trace["model_boundaries"]))
+                        time.sleep((len(sources)-body["segments"][0]["id"] % len(sources))*.0002)
+                    return answer(wire, replayed(body, recorded))
 
                 context = RuntimeContext(task_language="zh", requested_language="zh",
                     enable_domain_terms=False, provider_snapshot=snapshot, shard_id=shard["id"])

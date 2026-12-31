@@ -1,4 +1,7 @@
-"""Loading ownership, save continuation and external intake without native UI."""
+"""Loading ownership and external intake without native UI.
+
+Opening a project while a save runs is in test_studio_manual_save, on the real save queue.
+"""
 from __future__ import annotations
 from contextlib import nullcontext
 from pathlib import Path
@@ -8,7 +11,6 @@ import time
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal
-from PySide6.QtGui import QUndoStack
 
 from twobyteasr.studio.studio_readiness import StudioReadiness
 from twobyteasr.app.desktop_intake import DesktopIntake
@@ -65,9 +67,9 @@ def gate_fixture():
               _studio_trace=lambda *a,**k:None)
     owner = NS(_reject_studio_loading=loading.abort)
     page.window = lambda:owner
-    page.project_controller = NS(dirty_guard=NS(confirm=lambda _:False),
+    page.project_controller = NS(dirty_guard=NS(confirm=lambda *_a,**_k:False),
         _open_project_steps=lambda *a,**k:calls.append('hydrate') or iter(()))
-    gate = NS(page=page,loading=loading,active=True,ready=False,path=loading.path,
+    gate = NS(_close_recovery_choice=lambda:None,page=page,loading=loading,active=True,ready=False,path=loading.path,
               generation=1,loading_generation=1,timer=Timer(),steps=None,
               on_ready=lambda:calls.append('callback'),expected_result_ref=None,
               mark=lambda _:None,profile={},finished=NS(emit=lambda:calls.append('finished')))
@@ -95,7 +97,7 @@ def test_reject_B_revokes_A_reader_player_tick_and_finish():
 def test_new_C_during_B_confirmation_keeps_C_callback_and_identity():
     gate,calls=gate_fixture()
     gate.loading.generation=2;gate.loading.path=str(Path('B').resolve())
-    def prompt(_):
+    def prompt(_,**_k):
         gate.loading.generation=3;gate.loading.path=str(Path('C').resolve())
         gate.generation=gate.loading_generation=3;gate.path=gate.loading.path;gate.active=True
         gate.on_ready=lambda:calls.append('C')
@@ -192,7 +194,7 @@ def test_retained_ready_cannot_rebind_an_active_other_load(tmp_path):
     assert not calls and gate.loading.state=='cancelled'
 
 
-def test_missing_primary_still_waits_for_actual_video_and_audio(monkeypatch):
+def test_missing_primary_waits_for_the_picture_and_lets_audio_follow(monkeypatch):
     from twobyteasr.studio import studio_readiness
     gate,calls=gate_fixture()
     now=time.perf_counter()
@@ -200,24 +202,26 @@ def test_missing_primary_still_waits_for_actual_video_and_audio(monkeypatch):
     class Project: pass
     gate.page.project=Project()
     gate.page.project.media=NS(path='');gate.page.project.cues=[];gate.page.project.video_tracks=[object()]
-    gate.page.audio_engine=NS(telemetry_snapshot=lambda:{'state':'BUFFERING'})
+    gate.page.audio_engine=NS(telemetry_snapshot=lambda:{'state':'BUFFERING'},playback_readiness=lambda:NS(failed=False))
     gate.page._playback_buffers_ready=lambda:ready['audio']
     gate.page._preview_path=None
-    gate.completed={'创建工作台界面','读取工程','建立时间轴'}
+    gate.loading.completed=gate.completed={'创建工作台界面','读取工程','建立时间轴'}
+    skipped=[];gate.loading.skip=lambda stage,why:skipped.append(stage)
     gate.started=gate.last_tick=gate.last_progress=now
     gate.profile={'gui_gaps_ms':[]};gate.hydrated=True;gate.painted=True
     gate.TASKS=StudioReadiness.TASKS;gate._player_start_failure=lambda:''
     gate._set_stage_label=lambda _:None;gate.mark=gate.completed.add
     gate.requested_file_identity=None;gate._finish=lambda:calls.append('delivered')
-    gate._failed_stage=lambda:'fixture';gate.fail=lambda *a:pytest.fail(str(a))
+    gate._failed_stage=lambda:'fixture';gate.fail=lambda *a,**k:pytest.fail(str(a)+str(k))
     monkeypatch.setattr(studio_readiness,'player_surface_ready',lambda _:ready['video'])
+    monkeypatch.setattr(studio_readiness,'first_frame_caption_cues',lambda _:[])
     monkeypatch.setattr(studio_readiness,'QTimer',NS(singleShot=lambda *a:None))
     gate._tick()
     assert '准备播放器' not in gate.completed and '准备音频' not in gate.completed and not calls
     ready['video']=True;gate._tick()
-    assert '准备播放器' in gate.completed and '准备音频' not in gate.completed and not calls
-    ready['audio']=True;gate._tick()
-    assert calls==['delivered']
+    # The picture is enough to open; sound that is not ready is never called ready.
+    assert '准备播放器' in gate.completed and calls==['delivered']
+    assert '准备音频' not in gate.completed and skipped==['准备音频'] and gate.profile['audio_ready'] is False
 
 
 def test_no_media_subtitle_placeholder_is_ready_but_online_video_still_waits():
@@ -320,22 +324,6 @@ class SavingPage(QObject):
         self._autosave_timer=QTimer(self);self._manual_save_in_progress=False
 
 
-@pytest.mark.parametrize('decision',['latest','cancel','replace_session'])
-def test_save_continuation_is_latest_only_and_revocable(decision):
-    from twobyteasr.projects.studio_save import manual_save_scope,defer_navigation_until_saved,cancel_navigation_after_save
-    page=SavingPage();calls=[]
-    with manual_save_scope(page):
-        assert defer_navigation_until_saved(page,lambda:calls.append('A'))
-        assert defer_navigation_until_saved(page,lambda:calls.append('B'))
-        QCoreApplication.processEvents()
-        assert not calls
-        if decision=='cancel':cancel_navigation_after_save(page)
-        if decision=='replace_session':page.session.generation+=1
-    page.manual_save_finished.emit();QCoreApplication.processEvents()
-    page.manual_save_finished.emit();QCoreApplication.processEvents()
-    assert calls==(['B'] if decision=='latest' else [])
-
-
 def test_rejected_close_preserves_loading_and_its_timer():
     from twobyteasr.app.ui import MainWindow
     gate,calls=gate_fixture();gate.page._readiness=gate
@@ -348,51 +336,6 @@ def test_rejected_close_preserves_loading_and_its_timer():
     assert gate.active and gate.loading.active and gate.timer.running
 
 
-def test_main_open_during_save_does_not_start_loading_and_resumes_latest():
-    from twobyteasr.app.ui import MainWindow
-    from twobyteasr.projects.studio_save import manual_save_scope
-    page=SavingPage();page._studio_trace=lambda *a,**k:None
-    calls=[]
-    window=NS(built_page=lambda _:page,_open_subtitle_studio=lambda path,**kw:calls.append(path))
-    window.studio_page=page
-    window.open_studio_project=MethodType(MainWindow.open_studio_project,window)
-    with manual_save_scope(page):
-        window.open_studio_project('A');window.open_studio_project('B')
-        assert not calls and not hasattr(window,'_studio_loading_session')
-    page.manual_save_finished.emit();QCoreApplication.processEvents()
-    assert calls==['B']
-
-
-@pytest.mark.parametrize('failed',[False,True])
-def test_real_save_controller_signals_after_publication_or_error_ui(monkeypatch,tmp_path,failed):
-    from twobyteasr.projects import studio_save
-    from twobyteasr.projects.studio_project import SubtitleProject,StudioMedia
-    from twobyteasr.projects.studio_project_controller import StudioProjectController
-    page=SavingPage();project=SubtitleProject(media=StudioMedia(''))
-    page.session.project=page.project=project
-    page.session.project_path=tmp_path/'save.2byteproj'
-    page.session.undo_stack=QUndoStack(page)
-    page.save_state=Label(page)
-    page._capture_studio_state=lambda:None
-    page._schedule_autosave=lambda:None
-    page._autosave_deadline=NS(mark_succeeded=lambda:None)
-    order=[]
-    monkeypatch.setattr(studio_save,'capture_manual_save',lambda *a:NS(updated_at='saved-fixture'))
-    def persist(*a,**k):
-        studio_save.defer_navigation_until_saved(page,lambda:order.append('open-A'))
-        studio_save.defer_navigation_until_saved(page,lambda:order.append('open-B'))
-        assert page._manual_save_in_progress and not order
-        if failed:raise OSError('controlled save failure')
-        return page.session.project_path
-    monkeypatch.setattr(studio_save,'persist_with_progress',persist)
-    controller=StudioProjectController(page,page.session)
-    controller.save(message_box_fn=lambda *a:order.append('error-presented'))
-    assert not page._manual_save_in_progress
-    assert order==(['error-presented'] if failed else [])
-    QCoreApplication.processEvents()
-    assert order==(['error-presented','open-B'] if failed else ['open-B'])
-
-
 def test_cold_continuation_declining_proofread_save_retires_its_card():
     from twobyteasr.app.ui import MainWindow
     page=SavingPage();loading=Loading('A')
@@ -402,12 +345,12 @@ def test_cold_continuation_declining_proofread_save_retires_its_card():
     assert not loading.active and loading.state=='cancelled'
 
 
-def test_cold_continuation_invalid_result_fails_its_card(monkeypatch):
-    from twobyteasr.app.ui import MainWindow
+def test_opening_with_an_invalid_result_fails_its_card(monkeypatch):
     from twobyteasr.recognition import recognition_result
-    loading=Loading('A');errors=[]
-    loading.fail=lambda stage,error:errors.append((stage,error))
-    window=NS(built_page=lambda _:object(),_studio_loading_session=loading)
+    gate,calls=gate_fixture();errors=[]
+    gate.page.project_path='A';gate.expected_result_ref={'fixture':True}
+    gate.fail=lambda stage,error,**k:errors.append((stage,error))
     monkeypatch.setattr(recognition_result,'verify_result_reference',lambda *a,**k:(_ for _ in ()).throw(ValueError('identity mismatch')))
-    MainWindow._open_subtitle_studio(window,'A',expected_result_ref={'fixture':True})
+    gate.ready=True;gate._finish()
     assert errors==[('核对识别结果','identity mismatch')]
+    assert not calls and gate.loading.deliveries==0

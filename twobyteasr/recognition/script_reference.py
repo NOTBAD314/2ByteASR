@@ -28,6 +28,7 @@ from typing import Any, Iterable, Sequence
 
 from .cue_word_alignment import content_positions
 from .script_match import ScriptMatch, _CJK, _fold, _key
+from ..providers import ai_journal
 
 MAX_AI_REFERENCE_CHARS = 14000
 MAX_AI_CUES_PER_BATCH = 80
@@ -1008,6 +1009,7 @@ def build_ai_reference_messages(
     ]
 
 
+@ai_journal.one_press
 def ai_diff_script_against_cues(
     cues: Sequence[Any],
     reference_text: str,
@@ -1044,19 +1046,20 @@ def ai_diff_script_against_cues(
         if cancel_check is not None and cancel_check():
             break
         batch = cue_rows[offset : offset + MAX_AI_CUES_PER_BATCH]
-        payload = provider.structured_complete(
-            build_ai_reference_messages(batch, ref_raw),
-            AI_REFERENCE_SCHEMA,
-            stage="polish",
-            operation_kind="script_reference_diff",
-            max_tokens=4000,
-            temperature=0.1,
-            timeout=(8, 120),
-            cancel_check=cancel_check,
-            enable_thinking=False,
-        )
-        if not isinstance(payload, dict) or not isinstance(payload.get("fixes"), list):
-            raise ValueError("文字 AI 没有按约定格式返回校对建议")
+        with ai_journal.asking('script_reference'):
+            payload = provider.structured_complete(
+                build_ai_reference_messages(batch, ref_raw),
+                AI_REFERENCE_SCHEMA,
+                stage="polish",
+                operation_kind="polish",
+                max_tokens=4000,
+                temperature=0.1,
+                timeout=(8, 120),
+                cancel_check=cancel_check,
+                enable_thinking=False,
+            )
+            if not isinstance(payload, dict) or not isinstance(payload.get("fixes"), list):
+                raise ValueError("文字 AI 没有按约定格式返回校对建议")
         if payload.get("summary"):
             summaries.append(str(payload["summary"]).strip())
 

@@ -14,6 +14,8 @@ def run_fixture(tmp_path, monkeypatch, text, *, language='en', snapshot=None, jo
     import subtitle_core as core
     import moss_firered_pipeline as pipeline
     from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
+    # Every test's film has the same silent content; results are found by content, so each needs its own cache.
+    monkeypatch.setattr('twobyteasr.recognition.cache.CACHE_ROOT',str(tmp_path/'cache'))
     source=Path(source_path) if source_path else tmp_path/'input.wav'
     duration=370.361
     if not source.is_file():

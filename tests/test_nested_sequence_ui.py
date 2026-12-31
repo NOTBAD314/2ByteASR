@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QMenu
 from twobyteasr.caption_style import caption_parents
 from twobyteasr.timeline import nested_sequences as nests
 
-from .studio_layers import opened, studio
+from .studio_layers import opened, save_page, studio
 from .test_nested_sequences import add_matte, clips, painted, previewed
 from .test_w2e_object_mask_and_tracking import await_gui
 
@@ -121,7 +121,7 @@ def test_a_deleted_nest_picture_is_drawn_again_when_the_project_opens(boxes, tmp
     info = nest_selection(page, {red, green})
     before = painted(page.project, 400), previewed(page.project, 400)
     picture = Path(nests.record_of(page.project, info['sequence_id'])['render']['path'])
-    saved = save_project(page.project, tmp_path/'nested.2byteproj')
+    saved = save_page(page, tmp_path/'nested.2byteproj')
     picture.unlink()
     threads, gate, draw = [], threading.Event(), nested_render.render_graph
 
@@ -155,7 +155,7 @@ def test_a_nest_from_another_computer_uses_this_computers_folder(boxes, tmp_path
     here = record['render']['path']
     elsewhere = str(tmp_path/'another-computer'/'nested-renders'/Path(here).name)
     nest_asset(page.project, info['sequence_id']).canonical_source = record['render']['path'] = elsewhere
-    saved = save_project(page.project, tmp_path/'moved.2byteproj')
+    saved = save_page(page, tmp_path/'moved.2byteproj')
     with opened(saved, monkeypatch) as again:
         asset = nest_asset(again.project, info['sequence_id'])
         await_gui(lambda: asset.canonical_source == here and not asset.offline,

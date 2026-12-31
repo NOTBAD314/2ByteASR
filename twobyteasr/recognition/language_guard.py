@@ -162,6 +162,11 @@ def confirmed_mixed_reading(audio, context, row):
             continue
         if normalize_language(saved.get('requested_language')) != normalize_language(context.requested_language):
             continue
+        if saved.get('guard_samples'):
+            from .transcript_acceptance import digest
+            key = digest([start + offset_ms*16, end + offset_ms*16, row.get('text')])
+            if key in saved['guard_samples'] and pcm_digest(audio[start:end]) == saved['guard_samples'][key]:
+                return True
         if (start + offset_ms*16, end + offset_ms*16) != (saved.get('start_sample'), saved.get('end_sample')):
             continue
         if (saved.get('language_guard') or {}).get('original_text') != row.get('text'):

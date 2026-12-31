@@ -233,8 +233,8 @@ def main(cache=None) -> None:
         jobs=[job for job in jobs if str(job['segment_id']) not in reused]
         _emit('checkpoints_reused', completed_chunks=len(reused), total_chunks=len(all_jobs))
         if reused:
-            ready=[dict(reused[str(job['segment_id'])],offset=job['offset'],duration=job['duration'])
-                   for job in all_jobs if str(job['segment_id']) in reused]
+            ready=[{k:v for k,v in dict(reused[str(job['segment_id'])],offset=job['offset'],duration=job['duration']).items()
+                    if k!='sound_frames'} for job in all_jobs if str(job['segment_id']) in reused]
             _emit('batch_completed',completed_chunks=len(reused),total_chunks=len(all_jobs),
                 elapsed_ms=0.,reused=True,rows=[] if all_jobs[0].get('piece_map') else ready)
         if not jobs:
@@ -259,6 +259,7 @@ def main(cache=None) -> None:
     profile_gpu = os.environ.get('TWOBYTEASR_PROFILE_FIRERED_GPU') == '1'
     telemetry['gpu_synchronised_timing'] = profile_gpu
     prefetch = None
+    take_sound = None
     restores=[]
     heartbeat_stop=threading.Event()
     heartbeat_state=dict(began=time.monotonic(),phase='loading',completed_chunks=len(reused),total_chunks=len(all_jobs),
@@ -337,6 +338,13 @@ def main(cache=None) -> None:
         measure(model.model,'get_token_timestamp_torchaudio','alignment_ms',cuda=True)
         restores.append((model,"_get_and_fix_timestamp",model._get_and_fix_timestamp))
         timestamp_receipts=_install_timestamp_receipts(model)
+        # What the encoder heard in every frame, kept from this same pass: it answers later
+        # whether a word was really said without decoding anything twice (sound_evidence.py).
+        # Pieces packed together for gaps have no clock of the recording, so nothing is kept.
+        take_sound=None
+        if not all_jobs[0].get('piece_map'):
+            from twobyteasr.recognition.sound_evidence import capture
+            take_sound,release_sound=capture(model)
         if cuda and profile_gpu:
             measure(torch.Tensor,'cuda','cpu_to_gpu_ms',cuda=True)
         extractor=model.feat_extractor
@@ -412,6 +420,7 @@ def main(cache=None) -> None:
                     pending = (next_offset, len(upcoming), prefetch.submit(prepare, upcoming))
                 if prepared[0] is None:
                     raise RuntimeError('missing input features')
+                if take_sound:take_sound(())     # nothing left over from a recheck of the batch before
                 with torch.inference_mode():
                     values=model.transcribe_features(prepared)
                 if len(values)!=len(batch) or {str(v.get('uttid')) for v in values}!={str(j['segment_id']) for j in batch}:
@@ -429,6 +438,7 @@ def main(cache=None) -> None:
                 _emit('concurrency_reduced',batch_size=batch_size,error_type=type(exc).__name__)
                 continue
             by_id={str(value.get('uttid')):value for value in values}
+            frames=take_sound(prepared[4]) if take_sound and len(prepared)>4 else {}
             batch_rows=[]
             for index,job in enumerate(batch):
                 value=by_id[str(job['segment_id'])]
@@ -441,13 +451,15 @@ def main(cache=None) -> None:
                     row['local_audio_recheck'] = _recheck_degenerate_audio(model, job, checking)
                 elif recheck_silence and silence_only(row):
                     row = _recheck_silence(model, job, row, timestamp_receipts, checking)
+                if str(job['segment_id']) in frames:row['sound_frames']=frames[str(job['segment_id'])]
                 results.append(row)
                 if checkpoint_root and checkpoint_identity and 'silence_recheck' not in row:
                     saved=save_row(checkpoint_root,job,checkpoint_identity,row)
                     _emit('checkpoint_saved' if saved else 'checkpoint_not_reusable',
                         path=saved, segment_id=job['segment_id'],alignment_status=row['alignment_status'],
                         timestamp_source=row['timestamp_source'])
-                batch_rows.append(dict(row,offset=job['offset'],duration=job['duration']))
+                batch_rows.append({k:v for k,v in dict(row,offset=job['offset'],duration=job['duration']).items()
+                                   if k!='sound_frames'})
             offset+=len(batch)
             elapsed_ms=(time.perf_counter()-tick)*1000
             telemetry['batches'].append({'size':len(batch),'elapsed_ms':round(elapsed_ms,3),
@@ -476,6 +488,7 @@ def main(cache=None) -> None:
         heartbeat_stop.set();heartbeat.join(timeout=1)
         if prefetch is not None:
             prefetch.shutdown(wait=True, cancel_futures=True)
+        if take_sound:release_sound()
         for owner,name,original in reversed(restores):setattr(owner,name,original)
         if dtype_probe is not None:
             functional, original = dtype_probe

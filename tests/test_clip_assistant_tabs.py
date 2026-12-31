@@ -1,4 +1,4 @@
-"""剪辑助手: 文稿粗剪 / 找值得剪的片段 / 压缩口播停顿 share one row on top (2026-11-30)."""
+"""剪辑助手: 剪掉多余的 / 找值得剪的片段 share one row on top (2026-11-30, two tools since 2026-12-22)."""
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
@@ -15,24 +15,24 @@ def test_tool_row_is_on_top_and_switches_tools():
     panel.show()
     APP.processEvents()
     layout = panel.layout()
-    assert layout.indexOf(panel.tool_tabs) < layout.indexOf(panel.rough_cut_bar)
+    assert layout.indexOf(panel.tool_tabs) < layout.indexOf(panel.cut_panel)
     assert panel.tool_tabs.isVisible() and panel.clips_tab_button.isVisible()
     assert panel.rough_tab_button.isChecked()
-    assert panel.rough_cut_bar.isVisible() and not panel.clip_tools.isVisible()
+    assert panel.cut_panel.isVisible() and not panel.clip_tools.isVisible()
 
     panel.clips_tab_button.click()
     APP.processEvents()
     assert panel.clips_tab_button.isChecked() and not panel.rough_tab_button.isChecked()
-    assert panel.clip_tools.isVisible() and not panel.rough_cut_bar.isVisible()
+    assert panel.clip_tools.isVisible() and not panel.cut_panel.isVisible()
+    assert not panel.pause_area.isVisible()
 
-    panel.pauses_tab_button.click()
-    APP.processEvents()
-    assert panel.pauses_tab_button.isChecked() and not panel.clips_tab_button.isChecked()
-
-    panel.rough_tab_button.click()
-    APP.processEvents()
-    assert panel.rough_tab_button.isChecked()
-    assert panel.rough_cut_bar.isVisible() and not panel.clip_tools.isVisible()
+    for tool in ("pauses", "rough"):            # both old names lead to the one tool
+        panel.set_tool("clips")
+        panel.set_tool(tool)
+        APP.processEvents()
+        assert panel.rough_tab_button.isChecked() and not panel.clips_tab_button.isChecked()
+        assert panel.cut_panel.isVisible() and not panel.clip_tools.isVisible()
+        assert not panel.rough_cut_bar.isVisible()
     panel.close()
 
 
@@ -46,13 +46,13 @@ def test_deferred_rough_cut_opens_without_hidden_controls_and_binds_latest_proje
     panel.set_project_status(None)
     panel.show()
     APP.processEvents()
-    assert panel.rough_cut_bar.isVisible() and not panel.controls_ready and not built
+    assert panel.cut_panel.isVisible() and not panel.controls_ready and not built
     project = SubtitleProject(media=StudioMedia(path="current.mp4", duration_ms=30000))
     panel.set_project_status(project)
     assert not panel.controls_ready
-    panel.pauses_tab_button.click()
+    panel.clips_tab_button.click()
     APP.processEvents()
-    assert panel.pause_area.isVisible() and panel._project is project
+    assert panel.clip_tools.isVisible() and panel._project is project
     panel.set_tool("rough")
     panel.set_tool("clips")
     APP.processEvents()

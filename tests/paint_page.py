@@ -31,14 +31,16 @@ def kernel_or_skip():
 @contextmanager
 def paint_page(tmp_path, monkeypatch, *, size=SIZE, start='brush', change=None):
     """A page with a 480 × 270 paint layer above the film, selected, the brush in the hand; (page, card)."""
-    from tests.studio_layers import select, studio
+    from tests.studio_layers import clip_with, select, studio, write
     from twobyteasr.timeline.media_generators import CreateGeneratorCommand, GeneratorSpec
     with studio(tmp_path, monkeypatch) as page:
         before = {clip.id for track in page.project.video_tracks for clip in track.clips}
         page.undo_stack.push(CreateGeneratorCommand(page.project, GeneratorSpec('paint', width=size[0], height=size[1], duration_ms=4000), 0, ''))
         track, clip = next((track, clip) for track in page.project.video_tracks for clip in track.clips if clip.id not in before)
         if change is not None:
-            change(clip)
+            clip_id = clip.id
+            write(page, lambda project: change(clip_with(project, clip_id)))
+            track, clip = next((track, clip) for track in page.project.video_tracks for clip in track.clips if clip.id == clip_id)
         card = page.paint_card
         card.pen.change(**copy.deepcopy(DEFAULTS))      # the pen is kept between windows, so between tests too
         card._lay_brushes()

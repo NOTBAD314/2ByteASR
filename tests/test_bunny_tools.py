@@ -737,6 +737,12 @@ def test_the_thinking_chip_says_the_level_in_a_word(app, chat_env):
     labels = [action.text() for action in menu.actions()]
     assert labels == [bunny_chat.REASONING_LABELS[level] for level in bunny_chat.REASONING_LEVELS]
     assert [action.isChecked() for action in menu.actions()] == [level == 'high' for level in bunny_chat.REASONING_LEVELS]
+    # 2026-12-23: the shared look of every menu, and no rule of the chat's own that would win over it.
+    from twobyteasr.design.control_tokens import menu_qss
+    from twobyteasr.design.theme_manager import theme_key
+    from twobyteasr.design.ui_theme import theme_definition
+    assert menu_qss(theme_definition(theme_key())).strip() in menu.styleSheet()
+    assert 'QMenu' not in bunny_chat.chat_sheet(chat.theme, chat.family)
     menu.actions()[bunny_chat.REASONING_LEVELS.index('max')].trigger()
     assert chat.reasoning == 'max' and chat.reasoning_button.text() == '最深'
     menu.close()

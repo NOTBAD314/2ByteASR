@@ -12,7 +12,6 @@ from __future__ import annotations
 from ..diagnostics.studio_events import observed, revision as read_project_revision
 from ..diagnostics.text_work import operation_measured
 
-from collections import Counter
 from dataclasses import asdict, dataclass, fields, is_dataclass
 import hashlib
 import json
@@ -58,6 +57,7 @@ from .studio_text_tools import (
     clock_ms,
     find_occurrences,
     format_preview_row,
+    locked_caption_ids,
     scope_cue_ids,
     values_from_occurrences,
     occurrence_conflicts,
@@ -121,6 +121,10 @@ def _dataclass_json(value):
     raise TypeError(f'Object of type {type(value).__name__} is not JSON serializable')
 
 
+# Written by a save, a recovery point or a click, and never part of what an answer rests on (QA F87).
+VIEW_ONLY = ('timeline_view', 'selected_video_track_id')
+
+
 @dataclass(frozen=True)
 class PreviewBinding:
     project: object
@@ -153,8 +157,12 @@ class PreviewBinding:
         for key in ('review_risks', 'last_selected_cue', 'playhead_ms', 'zoom',
                 'scroll_ms', 'bilingual_mode', 'follow_playhead',
                 'timeline_snap_enabled', 'timeline_tool',
-                'timeline_track_heights', 'layout'):
+                'timeline_track_heights', 'layout', *VIEW_ONLY):
             state.pop(key, None)
+        return payload
+
+    @staticmethod
+    def _digest_fields(payload):
         return payload
 
     @classmethod
@@ -166,11 +174,11 @@ class PreviewBinding:
         state = dict(payload.get('studio_state',{}))
         for key in ('review_risks','last_selected_cue','playhead_ms','zoom','scroll_ms',
                     'bilingual_mode','follow_playhead','timeline_snap_enabled','timeline_tool',
-                    'timeline_track_heights','layout'):
+                    'timeline_track_heights','layout',*VIEW_ONLY):
             state.pop(key,None)
         payload['studio_state']=state
         evidence = payload.pop('asr_evidence', None)
-        digest = hashlib.sha256(json.dumps(payload, ensure_ascii=False,
+        digest = hashlib.sha256(json.dumps(cls._digest_fields(payload), ensure_ascii=False,
             sort_keys=True, default=_dataclass_json).encode('utf8'))
         digest.update(_evidence_digest(project, evidence, trust_rows=trust_rows).encode('ascii'))
         return digest.hexdigest()
@@ -238,6 +246,7 @@ class TextReplaceBinding(PreviewBinding):
     mode: str = 'both'
     tracks: tuple | None = None
     entries: tuple = ()
+    track_locks: bool = True
 
     @classmethod
     def _document_fingerprint(cls, project, *, trust_rows=False):
@@ -245,18 +254,20 @@ class TextReplaceBinding(PreviewBinding):
         return text_key(project)
 
     @classmethod
-    def capture(cls, project, *, snapshot=None):
+    def capture(cls, project, *, snapshot=None, track_locks=True):
         from ..projects.studio_runtime_state import state_for
         from .text_search_snapshot import text_key
-        key = snapshot.key if snapshot is not None else text_key(project)
+        key = snapshot.key if snapshot is not None else text_key(project,track_locks=track_locks)
         return cls(project, project.project_id, state_for(project).revision,
                    key, key, snapshot.mode if snapshot else 'both',
-                   snapshot.tracks if snapshot else None, snapshot.entries if snapshot else ())
+                   snapshot.tracks if snapshot else None, snapshot.entries if snapshot else (),
+                   track_locks)
 
     def matches(self, project):
         from .text_search_snapshot import text_key
         return (project is self.project and project.project_id == self.project_id
-                and text_key(project,mode=self.mode,tracks=self.tracks) == self.document_fingerprint)
+                and text_key(project,mode=self.mode,tracks=self.tracks,
+                             track_locks=self.track_locks) == self.document_fingerprint)
 
 
 class _GlossaryReviewThread(QThread):
@@ -279,13 +290,16 @@ class _GlossaryReviewThread(QThread):
             self.failed.emit(str(exc))
 
 
-def _locked_ids(page) -> list[str]:
+def _locked_ids(page) -> frozenset[str]:
+    """Captions locked one by one or by their track; ``translation`` stands for a locked translation track."""
     project = page.session.project if page is not None else None
     if project is None:
         return []
-    state = getattr(project, "studio_state", {}) or {}
-    raw = state.get("locked_cue_ids") if isinstance(state, dict) else []
-    return [str(item) for item in (raw or [])]
+    from ..timeline.caption_locks import locked_ids
+    from .translation_actions import locked_captions
+    from ..timeline.studio_caption_timeline import locked_caption_speakers
+    tracks=locked_caption_speakers(project,page if getattr(page,'timeline',None) else None)
+    return frozenset(locked_ids(project,page) | locked_captions(page,project,layer='original') | ({'translation'} & tracks))
 
 
 def _scope_cue_ids(page, scope: str) -> list[str]:
@@ -318,12 +332,20 @@ def _search_replace_learning(page, needle: str, replacement: str) -> dict | None
     }
 
 
+def _history_tip(stack):
+    # At the undo limit, accepting an edit evicts the oldest command and
+    # leaves index() unchanged. Keep the old Python wrapper for identity only.
+    index = stack.index()
+    return stack.command(index - 1) if index else None
+
+
 def replace_next(page, *, needle: str, replacement: str, scope: str) -> bool:
     """Replace the next occurrence at/after the current cue (wraps around)."""
     if not needle or page.session.project is None:
         return False
     cue_ids = _scope_cue_ids(page, scope)
-    hits = find_occurrences(page.session.project, cue_ids, needle, replacement, case_sensitive=True)
+    hits = find_occurrences(page.session.project, cue_ids, needle, replacement, case_sensitive=True,
+                            locked_ids=_locked_ids(page))
     if not hits:
         return False
     current = page.session.selected_cue_id
@@ -334,7 +356,9 @@ def replace_next(page, *, needle: str, replacement: str, scope: str) -> bool:
         start = ordered.index(current) if current in ordered else -1
         target_id = ordered[(start + 1) % len(ordered)]
     cue = next(item for item in page.session.project.cues if item.id == target_id)
-    page.session.undo_stack.push(SetCueFieldsCommand(
+    stack = page.session.undo_stack
+    before = _history_tip(stack)
+    stack.push(SetCueFieldsCommand(
         page.session.project,
         target_id,
         {"text": cue.text.replace(needle, replacement, 1)},
@@ -348,6 +372,8 @@ def replace_next(page, *, needle: str, replacement: str, scope: str) -> bool:
         ),
         learning_meta=_search_replace_learning(page, needle, replacement),
     ))
+    if _history_tip(stack) is before:
+        return False
     page.select_cue(target_id)
     return True
 
@@ -356,12 +382,26 @@ def replace_all(page, *, needle: str, replacement: str, scope: str) -> tuple[int
     """Replace every occurrence in scope; one undo step."""
     if not needle or page.session.project is None:
         return 0, 0
-    cue_ids = _scope_cue_ids(page, scope)
-    hits = find_occurrences(page.session.project, cue_ids, needle, replacement, case_sensitive=True)
+    from ..projects.document_read import read_records_only
+    project = page.session.project
+    if scope == SCOPE_ALL and needle != ",":
+        # This command uses literal, case-sensitive manuscript text. The
+        # matcher still owns lexical protection, locks and the final spans.
+        cue_ids = [c.id for c in read_records_only(project) if needle in c.text]
+        if not cue_ids:
+            return 0, 0
+    else:
+        cue_ids = _scope_cue_ids(page, scope)
+    hits = find_occurrences(project, cue_ids, needle, replacement, case_sensitive=True,
+                            locked_ids=_locked_ids(page))
+    if not hits:
+        return 0, 0
     values = values_from_occurrences(page.session.project, hits)
     if not values:
         return 0, 0
-    page.session.undo_stack.push(BatchReplaceTextCommand(
+    stack = page.session.undo_stack
+    before = _history_tip(stack)
+    stack.push(BatchReplaceTextCommand(
         page.session.project,
         values,
         needle=needle,
@@ -374,6 +414,9 @@ def replace_all(page, *, needle: str, replacement: str, scope: str) -> tuple[int
         ),
         learning_meta=_search_replace_learning(page, needle, replacement),
     ))
+    # A rejected writer edge creates no undo entry. Never report it as applied.
+    if _history_tip(stack) is before:
+        return 0, 0
     return len(hits), len(values)
 
 
@@ -393,6 +436,12 @@ def apply_occurrences(
         return 0, 0
     if occurrence_conflicts(hits):
         return 0, 0
+    # Locks may have changed since the preview. Reject the checked set together.
+    from ..timeline.caption_locks import locked_ids
+    for layer in ('original','translation'):
+        keys = {h.cue_id for h in hits if getattr(h.target,'layer','original') == layer}
+        if keys and locked_ids(page.session.project, page, keys, layer=layer):
+            return 0, 0
     if review_receipt is not None:
         review_receipt={**copy.deepcopy(review_receipt),'applied_changes':len(hits),
             'selected_changes':[{'cue_id':hit.cue_id,'span':list(hit.span),'from':hit.original,
@@ -403,7 +452,14 @@ def apply_occurrences(
         entries={entry.key:entry for entry in binding.entries if entry.key in wanted}
     else:
         entries = entry_lookup(page.session.project, targets=[hit.target for hit in hits])
+    from .replace_targets import stored_replacement
     values = values_from_occurrences(page.session.project, hits, entries=entries)
+    for key in list(values):
+        entry = entries[key]
+        if entry.target.storage == 'translation':
+            values[key] = stored_replacement(entry.target, values[key])
+            if values[key] == entry.text:
+                del values[key]
     if not values:
         return 0, 0
     hits = [hit for hit in hits if hit.target_key in values and
@@ -413,8 +469,13 @@ def apply_occurrences(
         review_receipt['selected_changes'] = [dict(cue_id=hit.cue_id, target=entries[hit.target_key].target.to_dict(),
             span=list(hit.span), **{'from': hit.original, 'to': hit.replacement}, source=hit.source,
             default_selected=hit.default_selected) for hit in hits]
+    from .find_marks import picture_values
     from .subtitle_text_targets import stored_values
+    values, verbatim = picture_values(page.session.project, hits, entries, values)
     values, entries, end_marks = stored_values(page.session.project, values, entries)
+    shown_as_typed = {storage: {entries[key].target.cue_id: value for key, value in verbatim.items()
+                                if entries[key].target.storage == storage} if verbatim is not None else None
+                      for storage in ('cue', 'translation')}
     translation_values = {entries[key].target.cue_id: (text, entries[key].target.language)
                           for key, text in values.items() if entries[key].target.storage == 'translation'}
     cue_values = {entries[key].target.cue_id: text for key, text in values.items()
@@ -438,8 +499,11 @@ def apply_occurrences(
         glossary_ids=glossary_ids,
         review_receipt=review_receipt,
         end_marks=end_marks,
+        verbatim=shown_as_typed['cue'],
+        verbatim_translations=shown_as_typed['translation'],
     )
-    return len([hit for hit in hits if hit.target_key in result.changed]), len(result.changed)
+    changed = result.changed
+    return sum(hit.target_key in changed for hit in hits), len(changed)
 
 
 
@@ -516,6 +580,12 @@ def replace_card_html(text: str, hits: list[TextOccurrence], colors: dict[str, s
             f'</tr></table>')
 
 
+def _found_by(row) -> str:
+    """How 智能查找 came to these words, such as 同音; '' for words written as they were typed."""
+    from .smart_search_job import LEVELS
+    return ' / '.join(dict.fromkeys(str(tr(name)) for hit in row if (name := LEVELS.get(hit.reason, ''))))
+
+
 class _PreviewRowDelegate(QStyledItemDelegate):
     """Paints a row's rich text next to the normal check box; plain rows draw as before."""
 
@@ -580,24 +650,36 @@ def _option_chip(text: str, *, checked: bool = False) -> QPushButton:
 CUE_PREFILL_PREFERENCE = 'find_prefills_current_cue'
 
 
-def cue_prefill_enabled(page) -> bool:
+# 2026-12-27: 「智能查找」, off unless turned on in the card, then kept.
+SMART_FIND_PREFERENCE = 'find_smart'
+
+
+def _find_preference(page, name) -> bool:
     read = getattr(page, '_studio_preferences', None)
     try:
-        return callable(read) and read().get(CUE_PREFILL_PREFERENCE) is True
+        return callable(read) and read().get(name) is True
     except Exception:  # noqa: BLE001 - a preference read never stops the card from opening
         return False
 
 
-def save_cue_prefill(enabled) -> None:
+def _save_find_preference(name, enabled) -> None:
     from ..app.application_settings import _write_settings_json
 
     def update(payload):
         existing = payload.get('studio_preferences')
         preferences = dict(existing) if isinstance(existing, dict) else {}
-        preferences[CUE_PREFILL_PREFERENCE] = bool(enabled)
+        preferences[name] = bool(enabled)
         payload['studio_preferences'] = preferences
 
     _write_settings_json(update)
+
+
+def cue_prefill_enabled(page) -> bool:
+    return _find_preference(page, CUE_PREFILL_PREFERENCE)
+
+
+def save_cue_prefill(enabled) -> None:
+    _save_find_preference(CUE_PREFILL_PREFERENCE, enabled)
 
 
 def _chip_row(chips) -> QWidget:
@@ -862,6 +944,31 @@ class _TextPreviewDialog(QDialog):
     def _do_apply_preview(self) -> None:
         self._apply_checked()
 
+    def _creator_button(self):
+        button = QPushButton("创作者记忆")
+        button.setObjectName("creatorMemory")
+        button.setAutoDefault(False)
+        button.clicked.connect(self._open_creator)
+        return button
+
+    def _open_creator(self):
+        from .creator_review import open_review
+        open_review(self, self._page.session.project, page=self._page)
+
+    def _offer_committed(self, hits, extras):
+        self._creator_choice = None
+        receipt = extras.get("review_receipt") or {}
+        entity = receipt.get("kind") in {
+            "project_entity_confirmation", "project_entity_confirmation_review", "recognition_entity_review"}
+        if not hits or not (entity or extras.get("learn_pair") or
+                            all(h.source == "local_confirmed" for h in hits)):
+            return
+        if len({(h.original, h.replacement) for h in hits}) != 1:
+            return
+        from .creator_review import offer_text
+        hit = hits[0]
+        offer_text(self, hit.original, hit.replacement, hit.cue_id, entity)
+
     def _apply_checked(self) -> None:
         if self._preview_binding is None or not self._preview_binding.matches(self._page.session.project):
             self.status_label.setText("工程或文字已改变，请重新预览；本次没有修改字幕。")
@@ -898,6 +1005,7 @@ class _TextPreviewDialog(QDialog):
         finally:
             self._applying=False
         if total:
+            self._offer_committed(hits, extras)
             result = self._page._last_text_edit_result
             self._page._show_studio_hint(tr('已替换 {hits} 处，涉及 {cues} 条字幕 / {texts} 条文本（可 Ctrl+Z 一次撤销）',
                 hits=total, cues=result.cue_count, texts=cue_count))
@@ -1085,7 +1193,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self._defer_project = defer_project
         self._presented_project = None
         self._return_focus = None
-        self._skipped = Counter()
+        self._forget_ticks()
         self._replacement_summary = None
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -1099,6 +1207,14 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
         self.title_bar, self.target_summary, self.close_button = card.title_bar(self._title, self.reject)
+        self.batch_button = QPushButton(tr("多规则整理…"))
+        self.batch_button.setObjectName("findQuietButton")
+        self.batch_button.setAutoDefault(False)
+        self.batch_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        bind_text(self.batch_button, "保存多组替换和格式规则，先逐句比对再采用", property="toolTip")
+        self.batch_button.clicked.connect(self._open_batch_edit)
+        self.title_bar.layout().insertWidget(self.title_bar.layout().count() - 1, self.batch_button)
+        self._batch_edit = None
         column.addWidget(self.title_bar)
         layout = QVBoxLayout()
         layout.setContentsMargins(16, 2, 16, 14)
@@ -1129,7 +1245,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         fields.setSpacing(8)
         self.find_edit = QLineEdit()
         self.find_edit.setToolTip(tr(
-            "只输入半角逗号可搜索各种逗号；输入实际标点可精确匹配。句号不是逗号，数字里的分隔符不受影响。"))
+            "只输入半角逗号可搜索各种逗号；其他标点按你输入的全角或半角查找。数字、时间、网址和名称里的符号不会被当成标点。"))
         bind_text(self.find_edit, '要查找的文字，例如：尼奈', property='placeholderText')
         self.replace_edit = QLineEdit()
         bind_text(self.replace_edit, '替换为，例如：她', property='placeholderText')
@@ -1160,8 +1276,22 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self.case_box = _option_chip("区分大小写")
         self.word_box = _option_chip("全词匹配")
         self.regex_box = _option_chip("正则表达式")
+        self.width_box = _option_chip("全角半角一起找")
+        bind_text(self.width_box, '打「！」也找到「!」，打「。」也找到「.」；字母和数字同样', property='toolTip')
         self.body_box = _option_chip("仅正文")
-        for box in (self.case_box, self.word_box, self.regex_box, self.body_box, self.lock_box):
+        # 2026-12-27: the search engine (caption_search) answers; without its program there is no such option.
+        from .caption_search import program
+        self._smart_available = program() is not None
+        self.smart_box = _option_chip('智能查找')
+        install_themed_icon(self.smart_box, 'fa5s.magic', 'secondary')
+        bind_text(self.smart_box, '也找繁简、数字写法、拼音、同音、容易听错的字和词库里的别名。'
+                  '不是照原样写的结果会标明是怎么找到的，要自己勾选才会替换。', property='toolTip')
+        if not self._smart_available:
+            self.smart_box.hide()       # it is shown with the card, not here: it has no parent yet
+        self.smart_box.setChecked(_find_preference(self._page, SMART_FIND_PREFERENCE))
+        self.smart_box.toggled.connect(lambda on: _save_find_preference(SMART_FIND_PREFERENCE, on))
+        self.regex_box.toggled.connect(lambda on: self.smart_box.setEnabled(not on))   # a pattern says exactly what it means
+        for box in (self.smart_box, self.case_box, self.word_box, self.regex_box, self.width_box, self.body_box, self.lock_box):
             box.toggled.connect(self._queue_live_search)
         self.project_entity_box = _option_chip(tr('记录为本工程已确认实体'))
         bind_text(self.project_entity_box, '确认只用于本素材；其它出现位置仍需逐项预览，不写入全局词库。', property='toolTip')
@@ -1183,7 +1313,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         for box in (self.body_box, self.project_entity_box, self.cue_prefill_box):
             box.toggled.connect(lambda *_args: self._show_more_options(False))
         self._more_options_open = False
-        layout.addWidget(_chip_row((self.lock_box, self.case_box, self.word_box, self.regex_box,
+        layout.addWidget(_chip_row((self.lock_box, self.smart_box, self.case_box, self.word_box, self.regex_box, self.width_box,
                                     self.body_box, self.project_entity_box, self.cue_prefill_box,
                                     self.more_options_button)))
         self._show_more_options(False)
@@ -1196,9 +1326,21 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         card_layout.setContentsMargins(6, 6, 6, 6)
         card_layout.setSpacing(4)
         self._add_results(card_layout)
+        self.preview.itemChanged.connect(self._note_tick)
         head = card_layout.itemAt(0).layout()
         head.setContentsMargins(8, 2, 2, 0)
+        self.mark_note, self._mark_text, (self.mark_style_button, self.mark_write_button) = card.mark_note(
+            ("改标点显示…", "先写进文稿"))
+        bind_text(self.mark_write_button, '把现在显示的标点写进全部字幕的文字；Ctrl+Z 一步恢复', property='toolTip')
+        self.mark_style_button.clicked.connect(self._change_punctuation_style)
+        self.mark_write_button.clicked.connect(self._write_shown_marks)
+        card_layout.insertWidget(1, self.mark_note)
         self.status_label.setWordWrap(False)
+        self.smart_note = QLabel()
+        self.smart_note.setObjectName('findSmartNote')
+        self.smart_note.setWordWrap(True)
+        self.smart_note.hide()
+        card_layout.insertWidget(1, self.smart_note)
         self.preview.setObjectName("findResultCards")
         self.preview.setSpacing(2)
         self.preview.setFrameShape(QFrame.Shape.NoFrame)
@@ -1207,7 +1349,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self.preview.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.preview.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._empty_row, self._empty_hint = card.empty_row()
-        bind_text(self._empty_hint, '也可以在字幕里选字后右键「批量替换相同文字…」')
+        self._show_smart_note([])
         card_layout.addWidget(self._empty_row)
         layout.addWidget(self.result_card, 1)
         yield from budget.checkpoint()
@@ -1225,6 +1367,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self.key_hint = card.key_hints((("↓", "切到替换"), ("Enter", "替换所选"), ("Esc", "关闭")))
         actions.addWidget(self.key_hint)
         actions.addStretch(1)
+        self.creator_button = self._creator_button()
+        actions.addWidget(self.creator_button)
         self.next_button = QPushButton("替换下一个")
         self.next_button.setObjectName("findQuietButton")
         self.next_button.clicked.connect(self._do_replace_next)
@@ -1250,6 +1394,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self.project_entity_box.setEnabled(self.text_targets.mode_value()=='original')
         self._update_target_summary()
         self.finished.connect(self._restore_focus)
+        if (locks := getattr(getattr(self._page, 'timeline', None), 'subtitle_lock_changed', None)) is not None:
+            locks.connect(self._track_locks_changed)
         if not defer_project:
             getattr(self._page.session.undo_stack, 'captionsIndexChanged', self._page.session.undo_stack.indexChanged).connect(self._external_text_change)
             self._stack_connected = True
@@ -1421,7 +1567,26 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         if getattr(self, '_clear_preview_after_hide', False):
             self._clear_closed_preview()
 
+    def _open_batch_edit(self):
+        from .batch_edit_dialog import BatchEditDialog
+        if self._page.session.project is None:
+            return
+        if self._batch_edit is None:
+            self._batch_edit = BatchEditDialog(self._page)
+            self._batch_edit.finished.connect(self._batch_finished)
+        # The modeless plan can still be open when Find is invoked again.
+        self._batch_edit.inherit_targets(self.text_targets, self._current_scope())
+        self._return_focus = None
+        self.reject()
+        self._batch_edit.show()
+        self._batch_edit.raise_()
+
+    def _batch_finished(self, _result):
+        self._batch_edit = None
+
     def retire_project(self):
+        if self._batch_edit is not None:
+            self._batch_edit.reject()
         self._return_focus = None
         self.reject()
         self._presented_project = None
@@ -1479,10 +1644,13 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             return
         rows = self.preview.count() if self._preview_hits else 0
         if not rows and getattr(self,'_keep_result_height',False):return
-        self.layout().activate()
+        for layout in (self.result_card.layout(), self.root.layout(), self.layout()):
+            layout.activate()       # from the inside out: a line just shown or hidden counts already
+        # The options wrap to a second line where one is too narrow; a plain size hint counts one line.
+        wrapped = self.layout().totalMinimumHeightForWidth(self.width())
         if rows:
             self.setMaximumHeight(16777215)
-            fixed = self.height() - self.preview.height()
+            fixed = wrapped - self.preview.minimumSizeHint().height()
             limit, wanted, spacing = px(360), 0, self.preview.spacing()
             for index in range(rows):
                 wanted += self.preview.sizeHintForRow(index) + 2 * spacing
@@ -1490,7 +1658,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
                     break
             target = fixed + min(wanted + 2 * self.preview.frameWidth() + 4, limit)
         else:
-            target = self.minimumSizeHint().height()
+            # The wrapped lines need the height for this width; the plain minimum leaves it out and cut the hint in half.
+            target = max(self.minimumSizeHint().height(), self.layout().totalMinimumHeightForWidth(self.width()))
         screen = self.screen()
         if screen is not None:
             target = min(target, screen.availableGeometry().height() - px(40))
@@ -1543,7 +1712,29 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
                 self.case_box.isChecked(), self.word_box.isChecked(), self.regex_box.isChecked(),
                 self.body_box.isChecked(), self.lock_box.isChecked(), self.text_targets.mode_value(),
                 self.text_targets.track.currentData(),
-                self._scope_query_key(),getattr(self._page.session,'generation',None))
+                self._scope_query_key(),getattr(self._page.session,'generation',None),self.width_box.isChecked(),self._smart_on())
+
+    def _smart_on(self) -> bool:
+        return self.smart_box.isChecked() and not self.regex_box.isChecked() and self._smart_available
+
+    def _show_smart_note(self, hits, left_out='') -> None:
+        """Under the count: what 智能查找 found but did not tick, and the everyday words it left out.
+        Beside an empty list: what else there is to try."""
+        smart = self._smart_on()
+        guessed = sum(not hit.default_selected for hit in hits) if smart else 0
+        if guessed and left_out:
+            bind_text(self.smart_note, '{count} 处不是照原样写的，没有替你勾选。太常见而没列出的词：{words}',
+                      count=guessed, words=left_out)
+        elif guessed:
+            bind_text(self.smart_note, '{count} 处不是照原样写的，没有替你勾选。', count=guessed)
+        elif left_out:
+            bind_text(self.smart_note, '太常见而没列出的词：{words}', words=left_out)
+        self.smart_note.setVisible(bool(guessed or left_out))
+        if (self.find_edit.text().strip() and not hits and not smart and self._smart_available
+                and not self.regex_box.isChecked()):
+            bind_text(self._empty_hint, '没有照原样写的。打开「智能查找」还能找同音、听错的字、繁简和拼音')
+        else:
+            bind_text(self._empty_hint, '也可以在字幕里选字后右键「批量替换相同文字…」')
 
     def _apply_from_keyboard(self) -> None:
         if not self.find_edit.text():
@@ -1577,10 +1768,11 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         return replace_card_html(text, [hit], colors)
 
     def _preview_rows(self, hits: list[TextOccurrence]) -> list[list[TextOccurrence]]:
-        # One card per cue: two matches in one sentence are ticked together.
-        rows: dict[str, list[TextOccurrence]] = {}
+        # One card per cue: two matches in one sentence are ticked together. What 智能查找 only guessed has
+        # a card of its own beside words written as typed, so ticking one never takes the other along.
+        rows: dict[tuple, list[TextOccurrence]] = {}
         for hit in hits:
-            rows.setdefault(hit.target_key, []).append(hit)
+            rows.setdefault((hit.target_key, hit.default_selected), []).append(hit)
         return list(rows.values())
 
     def _rows_html(self, row: list[TextOccurrence], text: str, colors) -> str:
@@ -1594,6 +1786,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             speaker = next((s.name for s in project.speakers if s.id == entry.speaker_id), entry.speaker_id or "")
             parts = [target_label(entry.target)] if self.text_targets.mode_value() != "original" else []
             meta = " · ".join(dict.fromkeys(part for part in (*parts, speaker) if part))
+        found = _found_by(row)
+        meta = " · ".join(part for part in (meta, found) if part)
         return replace_card_html(text, row, colors, meta)
 
     def _show_more_options(self, open_: bool) -> None:
@@ -1614,9 +1808,23 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             return extras
         needle = self.find_edit.text().strip()
         replacement = self.replace_edit.text().strip()
-        from .studio_text_tools import STANDALONE_SEARCH_PUNCTUATION
-        if needle in STANDALONE_SEARCH_PUNCTUATION:
+        from .find_marks import is_mark_text
+        if is_mark_text(needle):
             return extras  # punctuation edits do not teach terminology
+        spellings = list(dict.fromkeys(hit.original for hit in hits)) if self._smart_on() else [needle]
+        if spellings != [needle]:
+            # The words that were changed are the evidence, not the ones typed to find them.
+            if not replacement:
+                return extras
+            if self.project_entity_box.isChecked():
+                from ..glossary.project_entity_confirmations import confirmation_receipt
+                project = self._page.session.project
+                extras["review_receipt"] = {**confirmation_receipt(project, spellings[0], replacement, {h.cue_id for h in hits}),
+                                            'aliases': spellings}
+                extras["glossary_ids"] = project.glossary_ids
+            elif len(spellings) == 1:
+                extras["learn_pair"] = (spellings[0], replacement)
+            return extras
         if needle and replacement:
             if self.project_entity_box.isChecked():
                 from ..glossary.project_entity_confirmations import confirmation_receipt
@@ -1645,14 +1853,10 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         if getattr(self,'_search_pending',False) or self._preview_query != self._query():
             self.start_text_search(action='apply')
             return
-        # Per cue, how many rows were left unticked: after the apply those are what remains.
-        self._skipped = (Counter(hit.target_key for hit in self._preview_hits)
-                         - Counter(hit.target_key for hit in self._checked_hits()))
         super()._apply_checked()
 
     def _after_apply(self, total: int, cue_count: int) -> None:
         self._keep_result_height=True
-        self._restore_skipped = self._skipped
         if total:
             result = self._page._last_text_edit_result
             self._replacement_summary = (total, result.cue_count, cue_count)
@@ -1675,6 +1879,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             self._preview_hits = []
             self._preview_row_hits = []
             self.preview.clear()
+            self._show_smart_note([])
             self._refresh_status()
             return
         self._refresh_status()
@@ -1686,15 +1891,23 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
     def _refresh_status(self, *_args) -> None:
         needle = self.find_edit.text()
         enabled = bool(needle) and self._page.session.project is not None
+        deleting = bool(needle) and not self.replace_edit.text()
+        bind_text(self.replace_edit, '留空将删除勾选的文字' if deleting else '替换为，例如：她',
+                  property='placeholderText')
+        bind_text(self.next_button, '删除下一处' if deleting else '替换下一个')
+        bind_text(self.key_hint.words[1], '删除所选' if deleting else '替换所选')
         self.next_button.setEnabled(enabled)
         has_rows=self.preview.count()>0
         self.select_all_button.setVisible(has_rows)
         self.select_none_button.setVisible(has_rows)
         checked=(len(self._checked_hits()) if self._preview_binding is not None and not getattr(self,'_search_pending',False) else 0)
-        if checked:bind_text(self.all_button,'替换 {value0} 处',value0=checked)
-        else:bind_text(self.all_button,'替换所选')
+        if checked:
+            bind_text(self.all_button, '删除 {value0} 处' if deleting else '替换 {value0} 处', value0=checked)
+        else:
+            bind_text(self.all_button, '删除所选' if deleting else '替换所选')
         self.all_button.setEnabled(not getattr(self,'_search_pending',False)
             and self._preview_binding is not None and bool(checked))
+        self._show_mark_note(needle)
         self._show_list(bool(self._preview_hits))
         broken = enabled and self.regex_box.isChecked() and not self._pattern_ok(needle)
         if self.find_edit.property("regexError") != broken:
@@ -1719,15 +1932,66 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
                 bind_text(self.status_label, '正在查找…')
             return
         self.count_badge.set_count(len(hits))
-        if not hits:
+        if not checked:
             self.next_button.setEnabled(False)
         if self._show_replacement_summary():
             return
         if not hits:
             bind_text(self.status_label, '没有匹配的字幕')
             return
+        if deleting and checked:
+            bind_text(self.status_label, '替换为空，按 Enter 将删除勾选的 {value0} 处文字', value0=checked)
+            return
         bind_text(self.status_label, '匹配 {cues} 条字幕 · {texts} 条文本 · {hits} 处',
                   cues=len({h.cue_id for h in hits}), texts=len({h.target_key for h in hits}), hits=len(hits))
+
+    # ---------------------------------------------------------- marks
+    def _show_mark_note(self, needle):
+        """In words: marks only the picture has, marks the picture hides, and signs left out of the matches."""
+        from ..subtitle_rules.punctuation_style import MODE_ADD, MODE_LABELS, mode_from_state
+        from ..projects.document_read import read_fields
+        from .find_marks import is_mark_text
+        project = self._page.session.project
+        lines, drawn, hidden = [], 0, False
+        if (project is not None and self._preview_binding is not None and self._preview_query == self._query()
+                and not getattr(self, '_search_pending', False)):
+            hits = self._preview_hits
+            mode = mode_from_state(read_fields(project, 'studio_state'))
+            drawn = sum(hit.automatic for hit in hits)
+            hidden = bool(hits) and mode != MODE_ADD and self._picture_hides(hits[0], mode)
+            if drawn:
+                lines.append(tr('{count} 处是「添加标点」画上去的，文稿里没有。可以直接替换；想整片不要，改标点显示。', count=drawn))
+            elif hidden:
+                lines.append(tr('这个标点在文稿里有，画面按「{mode}」不显示。', mode=tr(MODE_LABELS[mode])))
+            left_out = getattr(self, '_left_out', 0)
+            if left_out and (is_mark_text(needle) or self.regex_box.isChecked()):
+                lines.append(tr('另有 {count} 处在数字、网址或名称里，没有列出；要改就连前后的字一起找，例如 1~3。', count=left_out))
+        self._mark_text.setText('\n'.join(lines))
+        self.mark_note.setVisible(bool(lines))
+        self.mark_style_button.setVisible(bool(drawn or hidden))
+        self.mark_write_button.setVisible(bool(drawn))
+
+    @staticmethod
+    def _picture_hides(hit, mode):
+        from ..subtitle_rules.punctuation_style import style_text
+        from .find_marks import is_mark_text
+        return is_mark_text(hit.original) and not any(
+            char in style_text('字' + hit.original + '字', mode).text for char in hit.original.strip())
+
+    def _change_punctuation_style(self):
+        from .studio_punctuation import open_style_dialog
+        open_style_dialog(self._page)
+        self._queue_live_search()
+
+    def _write_shown_marks(self):
+        from .studio_punctuation import WritePunctuationCommand, permanent_changes
+        project = self._page.session.project
+        changes = permanent_changes(project, page=self._page) if project is not None else ()
+        if not changes:
+            return
+        self._page.session.undo_stack.push(WritePunctuationCommand(project, changes))
+        self._page._show_studio_hint(tr('标点已写进 {count} 条字幕的文字（可 Ctrl+Z 撤销）', count=len(changes)))
+        self._queue_live_search()
 
     def _show_replacement_summary(self):
         if self._replacement_summary is None:
@@ -1779,6 +2043,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         current = self._page.session.selected_cue_id
         hit = next((h for h in hits if h.cue_id == current), hits[0] if hits else None)
         ok = apply_occurrences(self._page, [hit], title=needle, binding=self._preview_binding)[0] if hit else 0
+        if ok:
+            self._offer_committed([hit], self._apply_extras([hit]))
         if ok and hit.target is not None:
             from .subtitle_text_targets import navigate_target
             navigate_target(self._page, hit.target)
@@ -1800,7 +2066,17 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         # The first show connects this signal. Register the slot before
         # prewarming so the connection cannot invalidate Qt's polish state.
         if self.isVisible() and not self._applying:
+            # The stack may announce this very apply on the next GUI turn.
+            # Its fresh preview already validates the query and document
+            # fingerprint again before publishing, even across async slices.
+            if self._replacement_summary and self._search_pending:
+                return
             self._queue_live_search()
+
+    @Slot()
+    def _track_locks_changed(self):
+        if self.lock_box.isChecked():
+            self._external_text_change(0)
 
     def done(self, result):
         from ..playback.playback_gc_budget import note_gui_interaction
@@ -1830,6 +2106,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         if not self._defer_project:
             self._text_snapshot=None
         self._entry_by_key={}
+        self._forget_ticks()
         self._preview_hits=[]
         self._preview_row_hits=[]
         self._preview_binding=None
@@ -1902,7 +2179,8 @@ class GlossaryReviewDialog(_TextPreviewDialog):
         self.all_button = QPushButton("应用所选预览")
         self.all_button.setProperty("studioPrimary", True)
         self.all_button.clicked.connect(self._do_apply_preview)
-        self._add_footer(layout, leading=(self.preview_button,), trailing=(self.all_button,))
+        self.creator_button = self._creator_button()
+        self._add_footer(layout, leading=(self.preview_button, self.creator_button), trailing=(self.all_button,))
         self._finish_setup()
 
     def _terms_controls(self) -> QVBoxLayout:
@@ -2181,6 +2459,8 @@ class GlossaryReviewDialog(_TextPreviewDialog):
         dialog.open()
 
     def _term_association_saved(self, identity, source, canonical):
+        from .creator_review import offer_text
+        offer_text(self, source, canonical, str(identity), True)
         owner=self._page.window()
         library=getattr(getattr(owner,'term_library_page',None),'library',None)
         notify=getattr(library,'_notify_library_changed',None)

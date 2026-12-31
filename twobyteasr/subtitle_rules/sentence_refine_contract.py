@@ -15,6 +15,10 @@ class RefineError(ValueError):
         self.category = category
 
 
+class _DuplicateRow(dict):
+    pass
+
+
 def _unique_object(pairs):
     result = {}
     duplicates = []
@@ -22,14 +26,16 @@ def _unique_object(pairs):
         if key in result:
             duplicates.append(key)
         result[key] = value
+    if '_candidate_cue_ids' in result or '_duplicate_fields' in result:
+        raise RefineError('模型返回保留字段', 'structure_error')
     if duplicates:
         # A damaged row can be refused without discarding independent rows.
         # Conflicting top-level objects still have no trusted interpretation.
         if 'cue_id' not in result:
             raise RefineError(f"返回 JSON 有重复字段 {duplicates[0]}", "duplicate_field")
         ids = list(dict.fromkeys(value for key, value in pairs if key == 'cue_id' and isinstance(value, str)))
-        return {'cue_id': ids[0] if len(ids) == 1 else '', '_duplicate_fields': duplicates,
-                '_candidate_cue_ids': ids}
+        return _DuplicateRow(cue_id=ids[0] if len(ids) == 1 else '',
+                             _duplicate_fields=duplicates, _candidate_cue_ids=ids)
     return result
 
 
@@ -63,7 +69,11 @@ def parse_response(content):
         raise RefineError("模型没有返回正文", "empty_response")
     if len(content) > 1_000_000:
         raise RefineError("返回内容超过安全解析大小", "response_too_large")
-    text = content.lstrip("\ufeff").strip()
+    from ..providers.response_json import AmbiguousResponse, final_content
+    try:
+        text = final_content(content)
+    except AmbiguousResponse as exc:
+        raise RefineError(str(exc), "reasoning_only") from exc
     stack = []
     candidates = []
     quoted = escaped = False
@@ -101,18 +111,33 @@ def parse_response(content):
                              parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
     except RefineError:
         raise
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise RefineError(f"JSON 格式错误，位置 {getattr(exc, 'pos', '?')}") from exc
     if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
         raise RefineError("顶层必须包含 results 数组", "structure_error")
     if any(not isinstance(row, dict) for row in payload["results"]):
         raise RefineError("results 中存在非对象结果", "structure_error")
+    # Only a direct result can own a damaged row. A nested cue_id must
+    # never make a duplicate in metadata look like a separate result.
+    pending = [v for k, v in payload.items() if k != 'results']
+    for row in payload['results']:
+        if not isinstance(row, _DuplicateRow):
+            pending.extend(row.values())
+    while pending:
+        item = pending.pop()
+        if isinstance(item, _DuplicateRow):
+            raise RefineError('嵌套对象有重复字段', 'duplicate_field')
+        if isinstance(item, dict):
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
     repairs = []
     if raw != text:
         repairs.append("已提取唯一完整 JSON")
     if raw != repaired:
         repairs.append("已移除字符串以外的尾逗号")
-    return payload["results"], repairs
+    # The duplicate marker is parser-local. Snapshots contain plain JSON types.
+    return [dict(row) if isinstance(row, _DuplicateRow) else row for row in payload["results"]], repairs
 
 
 def boundary_candidates(text, language="", terms=()):
@@ -182,6 +207,9 @@ def boundary_candidates(text, language="", terms=()):
 def decode_boundary_ids(row, candidates):
     """Legacy offsets remain valid only if they pass the same candidate rules."""
     result = dict(row)
+    for key in ('split_after_chars', 'space_after_chars'):
+        if key in row and (not isinstance(row[key], list) or any(type(v) is not int for v in row[key])):
+            raise RefineError('断点必须是整数数组', 'structure_error')
     if "break_after" in row:
         ids = row["break_after"]
         if not isinstance(ids, list) or any(not isinstance(item, str) or item not in candidates for item in ids):

@@ -227,3 +227,19 @@ def test_gradients_survive_becoming_shapes(way, space):
     one = np.frombuffer(kernel.render_text(described, *size, content_layer.LAYOUT), np.uint8).astype(int)
     two = np.frombuffer(kernel.render_shapes(cs.frame_json(shape, 0), *size, content_layer.LAYOUT), np.uint8).astype(int)
     assert one.any() and np.abs(one - two).mean() <= .1, 'the ramps of the two kernels agree'
+
+
+def test_the_fonts_of_a_films_titles_are_read_before_the_first_one_is_due(monkeypatch):
+    needs()
+    done = []
+    monkeypatch.setattr(text_fonts, '_ready', set())
+    monkeypatch.setattr(text_fonts, '_reading', set())
+    monkeypatch.setattr(text_fonts, 'prepare', lambda fonts, told=None: bool(done.append(list(fonts))) or True)
+    effects = [None, {}, {content_layer.KEY: title()}, {content_layer.KEY: title('同一种字体')}, {content_layer.KEY: {'kind': 'shape'}}]
+    assert text_fonts.read_ahead(effects)
+    assert [len(fonts) for fonts in done] == [1]                                 # one font, however many titles use it
+    text_fonts._reading.update(text_fonts._name(font) for font in done[0])
+    assert not text_fonts.read_ahead(effects) and len(done) == 1                 # on its way: no second worker
+    text_fonts._ready.update(text_fonts._name(font) for font in done[0])
+    text_fonts._reading.clear()
+    assert not text_fonts.read_ahead(effects) and not text_fonts.read_ahead([None, {}]) and len(done) == 1

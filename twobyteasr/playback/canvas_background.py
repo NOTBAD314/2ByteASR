@@ -8,6 +8,7 @@ project and older app version means). The preview compositor and the export rast
 """
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
@@ -16,7 +17,6 @@ from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter
 KEY = 'canvas_background'
 MODES = ('black', 'blur', 'color', 'image')
 DEFAULT = dict(mode='black', blur=60, dim=38, colors=['#3b4a36', '#1f2a24', '#101512'], image='')
-_images: dict[tuple[str, int, int], QImage] = {}
 
 
 def _level(value, fallback):
@@ -97,18 +97,21 @@ def colors_from(picture: QImage) -> list[str]:
     return result
 
 
-def _image(path) -> QImage | None:
-    try:
-        file = Path(path)
-        stat = file.stat()
-    except (OSError, ValueError):
-        return None
-    key = (str(file), stat.st_mtime_ns, stat.st_size)
-    if key not in _images:
-        _images.clear()
-        _images[key] = QImage(str(file)).convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
-    image = _images[key]
+@lru_cache(maxsize=1)
+def _read_image(file, revision):
+    image = QImage(str(file)).convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
     return None if image.isNull() else image
+
+
+def _image(path) -> QImage | None:
+    from ..system.cache_identity import file_revision
+    file = Path(path)
+    try:
+        revision = file_revision(file, allow_scan=False)
+    except (OSError, ValueError):
+        # No trusted version on this volume. Decode without memoizing.
+        return _read_image.__wrapped__(file, None)
+    return _read_image(file, revision)
 
 
 def paint(painter: QPainter, width, height, setting, picture: QImage | None = None) -> None:

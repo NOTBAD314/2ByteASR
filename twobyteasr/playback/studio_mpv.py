@@ -19,6 +19,8 @@ from typing import Any, Callable, Iterable, Mapping
 
 from ..system.processes import popen_hidden_subprocess, sanitized_child_environment
 from ..diagnostics.playback_probe import mark as playback_mark
+from . import seek_margin
+from .player_commands import PlayerCommands
 from .platform_mpv import (
     native_video_arguments, open_mpv_ipc, unix_ipc_path, cleanup_unix_ipc,
     preview_scale_filter, preview_scale_value,
@@ -30,6 +32,8 @@ ADVANCED_OVERLAY_ID = 1
 TRANSFORM_OVERLAY_ID = 2
 VIDEO_TRANSFORM_OVERLAY_ID = 3
 SEEK_COVER_OVERLAY_ID = 4
+NO_END = float('inf')        # post_seek(source_out_ms=NO_END): what follows runs to the end of the file
+LANDS_EARLY_S = .005         # an exact seek is answered with the first picture from this long before the place
 # 2026-11-30: outlines of the Studio redaction editor.
 REDACTION_OVERLAY_ID = 5
 # How far after the container start an unprobed recording may put its first
@@ -37,12 +41,23 @@ REDACTION_OVERLAY_ID = 5
 UNPROBED_FIRST_PICTURE_LIMIT_S = 1.5
 
 
+_WAITING_FOR_FILE = object()
+
+
 class MpvUnavailableError(RuntimeError):
     pass
 
 
+class _RetiredPlayerCommand(Exception):
+    """A revoked operation has no reply and must not publish applied state."""
+
+
 class MpvIPCTimeoutError(RuntimeError):
     pass
+
+
+class MpvStartingError(RuntimeError):
+    """The new process has not made its connection yet; it is not an outage."""
 
 
 class MpvRecoveryExhaustedError(RuntimeError):
@@ -120,6 +135,9 @@ def mpv_startup_arguments(
         "--no-config",
         "--idle=yes",
         "--keep-open=yes",
+        # A new player shows its first picture and waits for Play. Running from
+        # the first load, it left the position the page was waiting for.
+        "--pause=yes",
         "--hr-seek-demuxer-offset=0.35",
         # With automatic probing mpv may treat the MP4 edit-list origin
         # as zero, while PyAV/ffprobe rebase to the container start.
@@ -321,8 +339,53 @@ class _MpvCommandActor:
     drains those events instead of the GUI polling six properties in sequence.
     """
 
+    QUEUE_LIMIT = 64
+    RESERVED = frozenset({'seek', 'pause', 'loadfile', 'source-out', 'speed', 'audio-output',
+                          'frame-readiness', 'subtitle-media-ready', 'volume', 'video-mask', 'failure-park',
+                          *(f'overlay:{slot}' for slot in range(REDACTION_OVERLAY_ID + 1))})
     MAX_TRANSPORT_FAILURES = 3
     OUTAGE_BUDGET_S = 4.0
+    # Silence this long is worth a question on the second connection.
+    QUIET_S = 0.5
+    # The process answers but its core does not. Time the card takes from it
+    # is not charged to OUTAGE_BUDGET_S; these only end a player that never
+    # comes back: on a card nobody can read, and on one known to be short.
+    UNREADABLE_CARD_BUDGET_S = 15.0
+    # Also for a core that is seen running, a machine too crowded to answer at
+    # once, and a file the core has to leave while it is still being read.
+    SHORT_CARD_BUDGET_S = 60.0
+    # A new process has to load and create its device before it can listen.
+    START_BUDGET_S = 15.0
+
+    # Halves of one question: since when something is unanswered with nothing
+    # heard, and since when the process itself is known to live through it.
+    controller = None
+    _probe = None
+    _transport_failures = 0
+    _outage_started = None
+    _asked_at = None
+    _busy_since = None
+    _liveness = None
+    _activity = None
+    _looked_at = _ran_at = _core_ran_at = float('-inf')
+    _seek_left_at = float('-inf')                 # until the player says again whether it stands at an end
+    # Asking again for a picture that is still unproven.
+    _frame_owed_for = _settled_frame = None
+    _frame_due = 0.0
+    _frame_wait = FRAME_AGAIN_S = 0.25
+    _heard_at = 0.0
+    _last_restart = 0.0
+    _active_late = None
+    _seek_reply_due: int | None = None  # -1 while setting pause/out, then the matching IPC id
+    _opening: dict[int, str] = {}                 # what was sent to be opened, by the question it was sent with
+    _given_up: dict[int, tuple] = {}              # replaced, never changed in place
+    _standing: dict[str, Any] = {}                # of the player, not of one of its files
+    _awaiting = False
+    _starting = False
+    _created_at = 0.0
+    _card_short = False
+    _busy_budget = UNREADABLE_CARD_BUDGET_S
+    _excused_for = 0.0
 
     OBSERVED_PROPERTIES = (
         "video-out-params",
@@ -335,6 +398,7 @@ class _MpvCommandActor:
         "time-pos",
         "playback-time",
         "core-idle",
+        "paused-for-cache",
         "video-frame-info",
         "video-codec",
         "hwdec-current",
@@ -370,6 +434,9 @@ class _MpvCommandActor:
         self._pipe = None
         self._read_buffer = b""
         self._ever_connected = False
+        self._probe = None
+        self._probe_timeouts = 0
+        self._rejected_count = 0
         self._degraded = False
         self._reconnect_attempts = 0
         self._last_error = ""
@@ -388,6 +455,7 @@ class _MpvCommandActor:
         # completes the 75 ms heartbeat constantly; a wedged process leaves
         # this stale even though the OS still reports the process as running.
         self._last_exchange_ok_ts = time.monotonic()
+        self._created_at = time.perf_counter()
         self._source_generation = self.controller.source_epoch
         self._seek_target: float | None = None
         self._seek_poll_until = 0.0
@@ -406,6 +474,10 @@ class _MpvCommandActor:
             from .windows_poll_timer import _TimerAPI
             self._wake_api = _TimerAPI()
             self._wake_event = self._wake_api.event(manual=False)
+        self._next_heartbeat = time.perf_counter()
+        self._start_thread()
+
+    def _start_thread(self):
         self._thread = threading.Thread(
             target=self._run,
             daemon=True,
@@ -469,6 +541,12 @@ class _MpvCommandActor:
                     for item in self._requests
                     if item.done is not None or item.coalesce_key != request.coalesce_key
                 )
+            # Each transport key occupies at most one slot. Reserve those
+            # slots even during an overlay/diagnostic flood.
+            if len(self._requests) >= self.QUEUE_LIMIT and request.coalesce_key not in self.RESERVED:
+                self._rejected_count += 1
+                request.discard()
+                return False
             if request.foreground:
                 insert_at = next(
                     (
@@ -503,6 +581,9 @@ class _MpvCommandActor:
         with self._condition:
             if self._stopping:
                 raise RuntimeError("mpv actor is stopping")
+            if len(self._requests) >= self.QUEUE_LIMIT:
+                self._rejected_count += 1
+                raise RuntimeError('mpv actor queue full')
             self._requests.append(request)
             self._submitted_count += 1
             self._queue_peak = max(self._queue_peak,len(self._requests))
@@ -545,19 +626,164 @@ class _MpvCommandActor:
             "source_generation": self._source_generation,
             "actor_sequence": self._property_sequence,
             "seconds_since_exchange": round(time.monotonic() - self._last_exchange_ok_ts, 3),
+            "last_exchange_ok_ts": self._last_exchange_ok_ts,
             "instance_id": self.controller.instance_id,
             "connection_generation": self._connection_generation,
             "media_epoch": self.controller._subtitle_binding_epoch,
             "transport_failures": self._transport_failures,
+            "heartbeat_timeouts": self._probe_timeouts,
+            "queue_rejections": self._rejected_count,
+            "active_command_id": getattr(getattr(self, '_active_ticket', None), 'command_id', None),
+            "queue_depth": len(self._requests),
+            "queue_peak": self._queue_peak,
+            "heartbeat_pending": self._probe is not None,
             "recovery_exhausted": self.recovery_exhausted(),
+            "busy": self._busy_since is not None or self._starting,
+            "busy_seconds": round(time.perf_counter() - self._busy_since, 3) if self._busy_since is not None else 0.0,
+            "core_ran_at": self._core_ran_at if self._core_ran_at > 0 else None,
             "last_media_progress": getattr(self, '_last_media_progress', None),
+            "last_restart": self._last_restart,
             "last_file_loaded": getattr(self, '_last_file_loaded', None),
         }
 
     def recovery_exhausted(self):
         started = getattr(self, '_outage_started', None)
+        busy = self._busy_since
+        # A readable card with room excuses nothing: only OUTAGE_BUDGET_S counts there.
         return (getattr(self, '_transport_failures', 0) >= self.MAX_TRANSPORT_FAILURES
-                or started is not None and time.monotonic() - started >= self.OUTAGE_BUDGET_S)
+                or started is not None and time.monotonic() - started >= self.OUTAGE_BUDGET_S
+                or busy is not None and time.perf_counter() - busy >= self._busy_budget)
+
+    # ---- slow or gone
+    def _player_time(self):
+        clock = getattr(getattr(self.controller, 'transport', None), 'clock', None)
+        return time.monotonic() if clock is None else clock.now()
+
+    def _tell(self, data):
+        self._pipe.write(data)
+        if self._asked_at is None:
+            self._asked_at = time.perf_counter()
+
+    def _heard(self, payload):
+        """Whatever arrives, the player's core lives: nothing speaks for it."""
+        path = self._opening.pop(payload.get('request_id'), None)
+        if path is not None:
+            self.controller._note_entry(payload, path)
+        self._late_reply(payload)
+        now = self._heard_at = time.perf_counter()
+        self._asked_at = now if self._probe is not None or self._awaiting else None
+        if getattr(getattr(self, '_active_request', None), 'coalesce_key', '') == 'failure-park':
+            return  # The canvas has given this player up; its last pause does not bring it back.
+        self._transport_failures = 0
+        self._outage_started = None
+        if 'event' not in payload:
+            self.mark_exchange_ok()
+        self._end_busy('answered')
+
+    def _late_reply(self, payload):
+        """What mpv answers after its question was given up, it did. Do not have it done again."""
+        given = self._given_up.get(payload.get('request_id')) if self._given_up else None
+        if given is None or payload.get('error') not in (None, 'success'):
+            return
+        self._given_up = {key: value for key, value in self._given_up.items() if key != payload['request_id']}
+        ticket, late = given
+        if self.controller.transport.answered_late(ticket):
+            if self._seek_reply_due == payload['request_id']:
+                self._seek_reply_due = None
+            late(payload)
+
+    def _end_busy(self, result):
+        self._starting = False
+        busy, self._busy_since = self._busy_since, None
+        clock = getattr(getattr(self.controller, 'transport', None), 'clock', None)
+        if clock is not None:
+            clock.release()
+        liveness, self._liveness = self._liveness, None
+        if liveness is not None:
+            liveness.close()
+        if busy is not None:
+            from ..diagnostics.event_log import emit
+            emit('player.busy', module='mpv', result=result, card_short=self._card_short,
+                 duration_ms=round((time.perf_counter() - busy) * 1000),
+                 instance_id=getattr(self.controller, 'instance_id', None))
+
+    def _judge(self):
+        """Ask the process itself when its core has been silent for a while.
+
+        True while the process answers for a silent core, or is seen running.
+        Then the queue rests: what mpv has been sent it will still do, so
+        nothing goes behind it, and newer requests replace older ones here.
+        Only a process that does neither, or a core that stands still for no
+        reason known here, is on OUTAGE_BUDGET_S.
+        """
+        now = time.perf_counter()
+        asked = self._asked_at
+        if self._pipe is None or asked is None or now - asked < self.QUIET_S:
+            return False
+        from . import card_pressure
+        liveness = self._liveness                  # closing, on another thread, takes it away
+        if liveness is None:
+            from .player_liveness import PlayerLiveness
+            card_pressure.current(fresh=True)
+            liveness = self._liveness = PlayerLiveness(lambda: open_mpv_ipc(self.controller._pipe_path, timeout=.05))
+            self._ran_at = self._core_ran_at = self._looked_at = float('-inf')
+        if self._outage_started is None:
+            self._outage_started = time.monotonic() - (now - asked)
+        clock = getattr(getattr(self.controller, 'transport', None), 'clock', None)
+        answered = liveness.poll(now)
+        if now - self._looked_at >= .25:
+            self._look_at_process(now)
+        if not answered and now - self._ran_at > liveness.FRESH_S:
+            if self._busy_since is not None:
+                self._busy_since = None
+                if clock is not None:
+                    clock.release()
+            return False
+        card = card_pressure.current()
+        self._card_short = card.short
+        excused = (card.short or not card.known or not answered or liveness.slow(now)
+                   or now - self._core_ran_at <= liveness.FRESH_S
+                   or getattr(self.controller, 'old_file_holds', float)() > 0.0)
+        if self._busy_since is None:
+            self._excused_for = 0.0
+        if excused:
+            # What excused the silence at its start may be over before the silence is.
+            self._excused_for = max(self._excused_for, self.SHORT_CARD_BUDGET_S if card.short
+                                    else self.UNREADABLE_CARD_BUDGET_S)
+        self._busy_budget = self._excused_for if excused else float('inf')
+        if self._busy_since is None:
+            self._busy_since = asked
+            self._transport_failures = 0
+            if clock is not None:
+                clock.hold(now - asked)
+            from ..diagnostics.event_log import emit
+            emit('player.busy', module='mpv', result='started', card_short=card.short,
+                 card_free_bytes=card.free, card_load=card.load,
+                 instance_id=getattr(self.controller, 'instance_id', None))
+        if excused:
+            # Only the time since it last showed that it lives counts.
+            lived = max(self._ran_at, liveness.answered_at if answered else asked)
+            self._outage_started = max(self._outage_started, time.monotonic() - (now - lived))
+        if now - asked >= 2 * self.QUIET_S:
+            self.mark_degraded('mpv core busy')
+        return True
+
+    def _look_at_process(self, now):
+        """Cycles tell a process that waits for its turn from one that stands still."""
+        self._looked_at = now
+        activity = self._activity
+        if activity is None:
+            activity = self._activity = self.controller.process_activity()
+        ran = activity.ran()
+        if ran is not None:
+            if ran[0]:
+                self._ran_at = now
+            if ran[1]:
+                self._core_ran_at = now
+
+    def _resting(self):
+        """The core is behind, or the process is not listening yet."""
+        return (self._busy_since is not None or self._starting) and not self.recovery_exhausted()
 
     def invalidate_observations(self, reason='transport_invalid'):
         self._frame_witness_request = None
@@ -595,6 +821,8 @@ class _MpvCommandActor:
         with self._properties_lock:
             self._property_sequence += 1
             self._properties[str(name)] = value
+            if name in ('pause', 'speed'):
+                self._standing = {**self._standing, name: value}
             if str(name) in {"time-pos", "playback-time"} and value is not None:
                 changed=self._position_observation.get('position')!=value or self._position_observation.get('source_generation')!=self._source_generation
                 playback_mark("mpv_time_pos", media_ms=float(value)*1000, generation=self._source_generation)
@@ -610,8 +838,8 @@ class _MpvCommandActor:
                     "seek_target": self._seek_target,
                     "seek_completed": (getattr(self, '_seek_event_generation', -1) == self._source_generation
                                        and getattr(self, '_seek_completed_generation', -1) == self._source_generation),
-                    "paused": bool(self._properties.get('pause', True)),
-                    "playback_rate": float(self._properties.get('speed') or 1.),
+                    "paused": bool(self._properties.get('pause', self._standing.get('pause', True))),
+                    "playback_rate": self.controller.current_speed(),
                     "seeking": bool(self._properties.get('seeking', False)),
                 }
                 if changed:notification=dict(self._position_observation)
@@ -630,7 +858,9 @@ class _MpvCommandActor:
         self._seek_target = max(0.0, float(target))
         self._seek_event_generation = -1
         self._seek_completed_generation = -1
-        self._seek_poll_until = time.monotonic()+.35
+        self._seek_reply_due = -1 if getattr(self, '_active_ticket', None) is not None else None
+        self._seek_left_at = time.monotonic()
+        self._seek_poll_until = self._seek_left_at+.35
         self._frame_witness_request = None
         self._frame_restart_evidence = None
         self._reconnect_frame_anchor = None
@@ -639,12 +869,44 @@ class _MpvCommandActor:
             self._frame_observation = {'status': 'awaiting_restart',
                                       'source_generation': self._source_generation}
 
+    def stands_at_end(self) -> bool:
+        """At the end of the file or its out-point, and not on the way to another place.
+
+        2027-01-01: at a seam the seek to the next clip was 12 ms old when play was asked for. The player had not
+        yet said that it had left the end, so play went back to the old end: over a second of deleted film."""
+        return bool(self.properties().get('eof-reached')) and time.monotonic() - self._seek_left_at > 1.
+
+    def _enforce_source_out(self, witness):
+        """A seek tolerance or a settled restart cannot extend a half-open clip."""
+        if witness.get('status') != 'ready':
+            return
+        # The GUI can shorten this file while an IPC query is in flight,
+        # before the actor applies file-local-options/end. A new load has
+        # its own media epoch. An explicit (epoch, None) removes the limit.
+        limit = (getattr(self.controller, '_source_out_request', None)
+                 or getattr(self.controller, '_source_out_applied', None))
+        if not limit or limit[0] != witness.get('media_epoch') or limit[1] is None:
+            return
+        if float(witness['position']) >= limit[1] / 1000:
+            witness.update(status='outside_source_out', source_out_ms=limit[1])
+
     def frame_observation(self) -> dict[str, Any]:
         with self._properties_lock:
+            # Recheck cached evidence too. Once rejected it needs a fresh query.
+            self._enforce_source_out(self._frame_observation)
             return dict(self._frame_observation)
 
     def _queue_frame_witness(self) -> None:
-        """Start a bounded witness after a real, acknowledged restart.
+        """Start a bounded witness after a real, acknowledged restart."""
+        request = self._frame_request()
+        if request is None:
+            return
+        self._frame_restart_evidence = dict(request)
+        self._frame_witness_request = request
+        self._schedule_frame_witness(request)
+
+    def _frame_request(self):
+        """What the picture has to belong to.
 
         An event received before the matching seek/load ACK cannot certify
         that request. The queued query is fenced again before and after IPC.
@@ -656,7 +918,7 @@ class _MpvCommandActor:
         if (getattr(self, '_stopping', False) or seek.get('generation') != generation
                 or not seek.get('perf_counter')
                 or seek.get('perf_counter') == getattr(self, '_frame_ack_before_seek', None)):
-            return
+            return None
         request = dict(generation=generation, media_epoch=media_epoch, seek=seek,
                        restarted=restarted, attempts=0, queued=False, signature=None,
                        connection_generation=getattr(self, '_connection_generation', 0))
@@ -665,9 +927,37 @@ class _MpvCommandActor:
             # Revalidate this media's current position, without borrowing a
             # previous load's proof or weakening the first-target check.
             request['reconnect_target'] = self.property('time-pos', None)
-        self._frame_restart_evidence = dict(request)
+        return request
+
+    def _ask_for_owed_frame(self):
+        """Nothing but this proof ends the wait for a picture, so it may not depend on one answer.
+
+        Events bring it at once. When an answer was lost to a stall, or the
+        event came before its command was acknowledged, a paused player says
+        nothing more by itself: ask again, less and less often.
+        """
+        now = time.perf_counter()
+        if now < self._frame_due:
+            return
+        self._frame_due = now + self.FRAME_AGAIN_S
+        if self.frame_observation().get('status') == 'ready' or not self.controller._subtitle_media_path:
+            return
+        request = getattr(self, '_frame_witness_request', None)
+        if request is None or not self._frame_witness_current(request):
+            request = self._frame_request()
+        if request is None:
+            return
+        owed = request['generation'], request['media_epoch'], request['seek']['perf_counter']
+        if owed != self._frame_owed_for:
+            self._frame_owed_for, self._frame_wait = owed, self.FRAME_AGAIN_S
+            return
+        if request['queued'] or not self._picture_reported():
+            return
+        request['attempts'] = min(request['attempts'], self.FRAME_WITNESS_QUERY_LIMIT-1)
         self._frame_witness_request = request
         self._schedule_frame_witness(request)
+        self._frame_due = now + self._frame_wait
+        self._frame_wait = min(2.0, self._frame_wait * 2)
 
     FRAME_WITNESS_QUERY_LIMIT = 4
 
@@ -725,17 +1015,21 @@ class _MpvCommandActor:
         if not self._frame_witness_current(request):
             self._frame_witness_request = None
             return
+        signature = self._picture_reported()
+        if signature and signature != request['signature']:
+            request['signature'] = signature
+            self._schedule_frame_witness(request)
+
+    def _picture_reported(self):
+        """What the player last said about its picture; None while it says that there is none."""
         state = self.properties()
         frame = state.get('video-frame-info')
         from .frame_readiness import same_media_path
         if (not isinstance(frame, dict) or not frame or state.get('seeking')
                 or state.get('time-pos') is None
                 or not same_media_path(state.get('path'), self.controller._subtitle_media_path)):
-            return
-        signature = (state.get('path'), state.get('time-pos'), repr(frame))
-        if signature != request['signature']:
-            request['signature'] = signature
-            self._schedule_frame_witness(request)
+            return None
+        return state.get('path'), state.get('time-pos'), repr(frame)
 
     def _capture_frame_witness(self, generation, media_epoch, seek, restarted, *, reconnect_target=None):
         connection_generation = getattr(self, '_connection_generation', 0)
@@ -789,9 +1083,20 @@ class _MpvCommandActor:
                 # Unprobed source (proxy, older project): a seek to the file
                 # start shows its first picture wherever a recording puts it.
                 on_target = target <= float(position) <= target + UNPROBED_FIRST_PICTURE_LIMIT_S
-            if (isinstance(frame, dict) and frame and position is not None and not state['seeking']
-                    and same_media_path(state['path'], self.controller._subtitle_media_path)
-                    and on_target):
+            shown = (isinstance(frame, dict) and frame and position is not None and not state['seeking']
+                     and same_media_path(state['path'], self.controller._subtitle_media_path))
+            if shown and not on_target:
+                # A player that still shows the same command settled a second
+                # later has nothing nearer: the film's last picture, or the
+                # next one of a recording with gaps between its pictures.
+                command = generation, media_epoch, seek['perf_counter']
+                settled = self._settled_frame
+                if settled is None or settled[0] != command:
+                    self._settled_frame = command, started
+                elif started - settled[1] >= 1.0:
+                    on_target = True
+                    witness['landed'] = position
+            if shown and on_target:
                 witness['status'] = 'ready'
             else:
                 witness['status'] = 'frame_or_target_not_ready'
@@ -801,6 +1106,7 @@ class _MpvCommandActor:
         witness['query_ms'] = (witness['queried_at']-started)*1000
         if current():
             with self._properties_lock:
+                self._enforce_source_out(witness)
                 self._frame_observation = witness
                 if witness['status'] == 'ready':
                     self._proven_frame_identity = (generation, media_epoch, seek['perf_counter'])
@@ -823,6 +1129,10 @@ class _MpvCommandActor:
             self._outage_started=None
             self._degraded=False
             self.mark_exchange_ok()
+        if name == 'playback-restart':
+            self._last_restart = time.monotonic()
+        if name in {'start-file', 'file-loaded', 'end-file'}:
+            self.controller._note_file_event(name, payload.get('playlist_entry_id'))
         if name in {'file-loaded', 'playback-restart'}:
             actual = str(self.property('path', '') or '')
             intended = str(self.controller._subtitle_media_path or '')
@@ -845,9 +1155,12 @@ class _MpvCommandActor:
                 prepared['started'] = True
             elif prepared['started']:
                 prepared['ready'] = True
-        if name == 'seek':
+        # During a replacement, the player can still be draining events from
+        # its preceding seek. They cannot certify this generation's position.
+        if name == 'seek' and self._seek_reply_due is None:
             self._seek_event_generation = self._source_generation
-        elif (name == 'playback-restart'
+            self._seek_completed_generation = -1
+        elif (name == 'playback-restart' and self._seek_reply_due is None
               and getattr(self, '_seek_event_generation', -1) == self._source_generation):
             self._seek_completed_generation = self._source_generation
         if name in {'start-file','file-loaded','end-file','shutdown','playback-restart'} or (name=='property-change' and payload.get('name') in {'pause','idle-active','speed','mute'}):
@@ -862,6 +1175,8 @@ class _MpvCommandActor:
         if name == 'playback-restart':
             self._queue_frame_witness()
         if payload.get("event") == "property-change" and payload.get("name"):
+            if payload['name'] == 'eof-reached':
+                self._seek_left_at = float('-inf')
             self._remember_property(
                 str(payload["name"]), payload.get("data"), source="property_change"
             )
@@ -874,19 +1189,31 @@ class _MpvCommandActor:
         if self.recovery_exhausted():
             raise MpvRecoveryExhaustedError('mpv transport recovery budget exhausted')
         reconnected = self._ever_connected
-        deadline = time.monotonic() + min(1.5, max(0.1, timeout))
+        budget = min(1.5, max(0.1, timeout))
+        give_up = time.monotonic() + budget
         last_error: OSError | None = None
-        while time.monotonic() < deadline and not self._stopping:
+        while time.monotonic() < give_up and not self._stopping:
             try:
-                self._pipe = open_mpv_ipc(self.controller._pipe_path, timeout=max(0.01, deadline - time.monotonic()))
+                self._pipe = open_mpv_ipc(self.controller._pipe_path, timeout=max(0.01, give_up - time.monotonic()))
                 break
             except OSError as exc:
                 last_error = exc
                 time.sleep(0.025)
         if self._pipe is None:
+            waited = time.perf_counter() - self._created_at
+            if not self._ever_connected and self.controller.running and waited < self.START_BUDGET_S:
+                self._starting = True
+                self.controller.transport.clock.hold(waited)
+                raise MpvStartingError('mpv is still starting')
+            self._starting = False
             raise RuntimeError(f"mpv IPC pipe did not become ready: {last_error}")
         self._connection_generation += 1
+        self._seek_event_generation = self._seek_completed_generation = -1
         self._read_buffer = b''
+        self._given_up = {}
+        self._asked_at = None
+        failures, outage = self._transport_failures, self._outage_started
+        deadline = self._player_time() + budget
         try:
             self._subscribe_properties(deadline)
             if self._ever_connected:
@@ -908,6 +1235,8 @@ class _MpvCommandActor:
                 self.controller._needs_media_reload = True
         except BaseException:
             self._drop_pipe()
+            # Half a handshake is no recovery: the next try is on the same bill.
+            self._transport_failures, self._outage_started = failures, outage
             raise
 
     def _subscribe_properties(self, deadline):
@@ -922,15 +1251,23 @@ class _MpvCommandActor:
             messages.append(json.dumps({"command": command, "request_id": request_id}).encode("utf-8") + b"\n")
         if not messages:
             return
-        self._pipe.write(b"".join(messages))
+        previous, self._awaiting = self._awaiting, True
+        try:
+            self._tell(b"".join(messages))
+            self._read_subscriptions(pending, deadline)
+        finally:
+            self._awaiting = previous
+
+    def _read_subscriptions(self, pending, deadline):
         while pending:
-            remaining = deadline - time.monotonic()
+            remaining = deadline - self._player_time()
             if remaining <= 0:
                 raise MpvIPCTimeoutError("mpv connection handshake timed out")
             line = self._readline_with_timeout(remaining, deadline=deadline)
             if not line:
                 raise BrokenPipeError("mpv IPC pipe closed during connection")
             payload = json.loads(line.decode("utf-8"))
+            self._heard(payload)
             request = pending.pop(payload.get("request_id"), None)
             if request is not None:
                 self.mark_exchange_ok()
@@ -941,7 +1278,10 @@ class _MpvCommandActor:
 
     def _drop_pipe(self) -> None:
         pipe = self._pipe
+        self._probe = None
         self._pipe = None
+        self._asked_at = None
+        self._end_busy('disconnected')
         self._read_buffer = b""
         with self._properties_lock:
             frame = self._frame_observation
@@ -962,7 +1302,7 @@ class _MpvCommandActor:
         if pipe is None:
             raise RuntimeError("mpv IPC pipe is not open")
         if deadline is None:
-            deadline = time.monotonic() + max(0.01, timeout)
+            deadline = self._player_time() + max(0.01, timeout)
         while not self._stopping:
             active = getattr(self, '_active_request', None)
             if active is not None and active.cancelled:
@@ -970,7 +1310,11 @@ class _MpvCommandActor:
             if b"\n" in self._read_buffer:
                 line, self._read_buffer = self._read_buffer.split(b"\n", 1)
                 return line + b"\n"
-            remaining = deadline - time.monotonic()
+            # Counted in player time, which rests while the process answers
+            # for a busy core: the reply is on its way, behind the card.
+            if self._judge() and self.recovery_exhausted():
+                raise MpvRecoveryExhaustedError('mpv core did not come back')
+            remaining = deadline - self._player_time()
             if remaining <= 0:
                 raise MpvIPCTimeoutError(f"mpv IPC response timed out after {timeout:.3f}s")
             if hasattr(pipe, 'read_ready'):
@@ -1119,33 +1463,49 @@ class _MpvCommandActor:
         self._active_poll_receipt = receipt
         # Named-pipe reads are blocking, but mpv always returns one response for
         # every command. The actor owns that wait; the GUI never does for posts.
-        deadline=time.monotonic()+max(.01,timeout)
+        deadline=self._player_time()+max(.01,timeout)
         tracked = values[:1] in (['loadfile'], ['seek'], ['stop'])
         from ..diagnostics.event_log import emit
         identity = dict(command_id=values[0] if values else 'unknown', request_id=request_id,
             instance_id=getattr(self.controller, 'instance_id', None),
             connection_generation=getattr(self, '_connection_generation', 0),
             media_epoch=getattr(self.controller, '_subtitle_binding_epoch', None))
+        ticket = getattr(self, '_active_ticket', None)
+        if ticket is not None:
+            identity.update(transport_id=ticket.command_id, revision=ticket.revision, source_epoch=ticket.source_epoch)
         if tracked:
             emit('player.ipc', module='mpv', result='submitted', **identity)
+        if tracked and values[0] == 'loadfile':
+            self._opening = dict([*self._opening.items(), (request_id, values[1])][-16:])
+        if category in {'seek', 'loadfile'}:
+            self._seek_reply_due = request_id
+            self._seek_event_generation = self._seek_completed_generation = -1
+        waiting, self._awaiting = self._awaiting, True
         try:
-            pipe.write((json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"))
+            self._tell((json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"))
             while True:
-                if time.monotonic()>=deadline:
+                if self._player_time()>=deadline:
                     raise MpvIPCTimeoutError(f'mpv response deadline expired after {timeout:.3f}s')
                 response = self._readline_with_timeout(timeout,deadline=deadline)
-                if time.monotonic()>=deadline:
-                    raise MpvIPCTimeoutError(f'mpv response deadline expired after {timeout:.3f}s')
                 parsed = json.loads(response.decode("utf-8")) if response else {}
                 if not response:
                     raise BrokenPipeError('mpv IPC pipe closed')
+                probed = self._accept_probe(parsed)
+                self._heard(parsed)
+                if self._player_time()>=deadline:
+                    raise MpvIPCTimeoutError(f'mpv response deadline expired after {timeout:.3f}s')
+                if probed:
+                    continue
                 if parsed.get("request_id") == request_id:
                     self.mark_exchange_ok()
+                    self.controller.transport.progressed()
                     if parsed.get("error") not in {None, "success"}:
                         error = MpvCommandError(values, parsed.get("error"))
                         self._command_error_count += 1
                         self._last_command_error = str(error)
                         raise error
+                    if self._seek_reply_due == request_id:
+                        self._seek_reply_due = None
                     receipt['status'] = 'acknowledged'
                     if tracked:
                         emit('player.ipc', module='mpv', result='completed', **identity)
@@ -1153,11 +1513,15 @@ class _MpvCommandActor:
                 if 'event' in parsed:
                     self._handle_event(parsed)
         except (OSError, RuntimeError, ValueError) as exc:
+            late = self._active_late
+            if late is not None and ticket is not None and isinstance(exc, MpvIPCTimeoutError):
+                self._given_up = dict([*self._given_up.items(), (request_id, (ticket, late))][-16:])
             if not isinstance(exc, MpvCommandError) or tracked:
                 emit('player.ipc', module='mpv', result='failed',
                      error_code=ipc_error_category(exc), **identity)
             raise
         finally:
+            self._awaiting = waiting
             self._active_poll_receipt = previous
             sink = getattr(self, '_poll_attempt_sink', None)
             if sink is not None:
@@ -1172,8 +1536,22 @@ class _MpvCommandActor:
         if not self.is_actor_thread():
             raise RuntimeError("mpv IPC exchange attempted outside actor")
         values = list(command)
+        if (getattr(getattr(self, '_active_request', None), 'coalesce_key', '') == 'failure-park'
+                and values == ['set_property', 'pause', True]):
+            # One bounded stop on the existing pipe, even if normal retry
+            # credit is exhausted. Never reconnect or replay other commands.
+            return self._exchange_on_pipe(values, timeout=timeout)
         attempts = []
+        ticket = getattr(self, '_active_ticket', None)
+        fallback = None
+        if values[:1] == ['loadfile']:
+            guard = getattr(self.controller, '_decode_guard', None)
+            if guard is not None:
+                values, fallback = guard.prepare(values)
         for attempt in range(2):
+            sent_on = None
+            if ticket is not None and not self.controller.transport.current(ticket):
+                raise _RetiredPlayerCommand
             try:
                 if self.recovery_exhausted():
                     raise MpvRecoveryExhaustedError('mpv transport recovery budget exhausted')
@@ -1184,8 +1562,15 @@ class _MpvCommandActor:
                     self._open_pipe(timeout)
                 # Reconnect replay in _open_pipe has its own commands. Only
                 # this exchange's attempts belong to its independent receipt.
+                if ticket is not None:
+                    if not self.controller.transport.current(ticket):
+                        raise _RetiredPlayerCommand
+                    timeout = min(timeout, max(.01, ticket.deadline - self._player_time()))
+                sent_on = self._pipe
                 with self._poll_attempt_scope(attempts):
                     response = self._exchange_on_pipe(values, timeout=timeout)
+                if fallback is not None:
+                    guard.accepted(fallback, self._observation_media_epoch)
                 if values[:1] == ["get_property"] and len(values) > 1:
                     self._remember_property(
                         str(values[1]), response.get("data"), source="heartbeat"
@@ -1206,7 +1591,21 @@ class _MpvCommandActor:
                 self._outage_started = None
                 self._degraded = False
                 raise
+            except (MpvRecoveryExhaustedError, MpvStartingError):
+                # Queued work cannot spend the outage budget again or revoke
+                # the last probe while the canvas is confirming a failure.
+                raise
             except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as exc:
+                if isinstance(exc, MpvIPCTimeoutError) and sent_on is not None and self._pipe is sent_on:
+                    # Delivery is ambiguous. Retire only this command. Keep
+                    # the duplex stream for the probe and never repeat a
+                    # mutation or infer a dead child from its 2 s deadline.
+                    self.mark_degraded('mpv command deadline expired')
+                    if self._outage_started is None:
+                        self._outage_started = time.monotonic()
+                    self._probe = None
+                    exc._ipc_poll_receipt = self._poll_summary(attempts)
+                    raise
                 self._degraded = True
                 self._last_error = f"{type(exc).__name__}: {exc}"
                 self._transport_failures = getattr(self, '_transport_failures', 0) + 1
@@ -1221,6 +1620,62 @@ class _MpvCommandActor:
                 self._reconnect_attempts += 1
                 time.sleep(0.05)
         raise RuntimeError("mpv IPC retry exhausted")
+
+    def _accept_probe(self, reply):
+        probe = getattr(self, '_probe', None)
+        if probe is None or reply.get('request_id') != probe[0]:
+            return False
+        self._probe = None
+        _, deadline, epoch, generation, sequence = probe
+        # A complete reply proves liveness, even after a deadline. Never
+        # rewind the clock from a late or superseded heartbeat.
+        self.mark_exchange_ok()
+        self._degraded = False
+        self._outage_started = None
+        self._transport_failures = 0
+        self._last_error = ''
+        if (reply.get('error') == 'success' and time.monotonic() < deadline
+                and epoch == self.controller._subtitle_binding_epoch == self._observation_media_epoch
+                and generation == self.controller.source_epoch == self._source_generation
+                and sequence == self.position_observation().get('actor_sequence')):
+            self._remember_property('time-pos', reply.get('data'), source='heartbeat')
+        return True
+
+    def _send_probe(self, observation):
+        # An in-flight get_property must not serialize a seek behind a
+        # decoder stall. Both the idle drain and regular IPC match its ID.
+        now = time.monotonic()
+        if self._probe is not None:
+            if now < self._probe[1] or self._busy_since is not None:
+                return
+            self._probe_timeouts += 1
+            # The actor may have been occupied by another command. A more
+            # recent acknowledged exchange already proves this pipe alive.
+            if (self._last_exchange_ok_ts <= self._probe[1] - .5
+                    and time.perf_counter() - self._heard_at >= self.QUIET_S):
+                # An unanswered question is time that passed, not a broken
+                # connection: _judge decides what the silence means.
+                if self._outage_started is None:
+                    self._outage_started = now
+                if self._asked_at is not None and time.perf_counter() - self._asked_at >= 2 * self.QUIET_S:
+                    self.mark_degraded('mpv heartbeat timed out')
+                if self.recovery_exhausted():
+                    # A late final probe can still veto the pending rebuild.
+                    # Its expired position will never enter the clock.
+                    return
+        self.controller._request_id += 1
+        request_id = self.controller._request_id
+        self._probe = (request_id, now + .5, self.controller._subtitle_binding_epoch,
+                       self._source_generation, observation.get('actor_sequence'))
+        try:
+            self._tell((json.dumps(dict(command=['get_property', 'time-pos'],
+                                        request_id=request_id)) + "\n").encode())
+        except OSError as exc:
+            self.mark_degraded(str(exc))
+            self._transport_failures += 1
+            if self._outage_started is None:
+                self._outage_started = now
+            self._drop_pipe()
 
     def _heartbeat(self) -> None:
         if not self.controller.running:
@@ -1241,9 +1696,12 @@ class _MpvCommandActor:
                     and time.monotonic() - observation["observed_monotonic_ts"] < .035
                     and self.seconds_since_exchange() < .25):
                 return
-            # This response also drains every queued property-change event from
-            # the persistent observed client connection.
-            self.controller._send(["get_property", "time-pos"], timeout=0.5)
+            if callable(getattr(self._pipe, 'write', None)):
+                self._send_probe(observation)
+            else:
+                # Initial connection and broken pipes retain the bounded
+                # handshake and desired-state replay on the actor thread.
+                self.controller._send(["get_property", "time-pos"], timeout=0.5)
         except (OSError, RuntimeError, ValueError, json.JSONDecodeError):
             pass
 
@@ -1271,7 +1729,11 @@ class _MpvCommandActor:
                 if line:
                     event = json.loads(line.decode('utf8'))
                     if 'event' in event:
+                        self._heard(event)
                         self._handle_event(event)
+                    else:
+                        self._accept_probe(event)
+                        self._heard(event)
         except (OSError,ValueError,AttributeError):
             return  # The existing heartbeat performs transport recovery.
 
@@ -1297,64 +1759,85 @@ class _MpvCommandActor:
                     ctypes.windll.winmm.timeEndPeriod(1)
 
     def _run_loop(self) -> None:
-        next_heartbeat = time.monotonic()
-        while True:
-            request = None
-            waiting_pipe = None
-            with self._condition:
-                timeout = max(0.0, next_heartbeat - time.monotonic())
-                if not self._requests and not self._stopping:
-                    if self._wake_event is not None and hasattr(self._pipe, 'wait_activity'):
-                        waiting_pipe = self._pipe
-                    else:
-                        event_interval=.004 if self._pipe is not None and not self.property('pause',True) else .075
-                        self._condition.wait(min(event_interval, timeout))
-                if self._requests:
-                    request = self._requests.popleft()
-                elif self._stopping:
-                    break
-            if waiting_pipe is not None:
-                try:
-                    waiting_pipe.wait_activity(self._wake_event, timeout)
-                except OSError:
-                    self._drop_pipe()
-                with self._condition:
-                    if self._requests or self._stopping:
-                        continue
-            if request is not None:
-                request_started = time.perf_counter()
-                try:
-                    # A newer media event may already be waiting in the pipe.
-                    # Consume it before an old GUI raster's valid_when guard.
-                    self._drain_property_events()
-                    self._active_request = request
-                    if not request.cancelled:
-                        request.result = request.callback()
-                except BaseException as exc:
-                    request.error = exc
-                    request.discard()
-                finally:
-                    self._active_request = None
-                    ended = time.perf_counter()
-                    with self._condition:
-                        self._completed_count += 1
-                        self._request_samples.append((1000*(request_started-request.submitted_at),
-                            1000*(ended-request_started),request.error is not None))
-                    if request.done is not None:
-                        request.done.set()
-            now = time.monotonic()
-            self._drain_property_events()
-            # A frame event can enqueue a prepared caption while draining.
-            # Publish that foreground work before an otherwise due heartbeat
-            # starts another blocking IPC exchange in front of it.
-            with self._condition:
-                foreground_pending=bool(self._requests and self._requests[0].foreground)
-            if foreground_pending:continue
-            interval=.008 if now<self._seek_poll_until else .075
-            if (now >= next_heartbeat or next_heartbeat-now>interval) and not self._stopping:
-                self._heartbeat()
-                next_heartbeat = time.monotonic() + interval
+        while self._step():
+            pass
         self._drop_pipe()
+
+    def _idle_wait(self, pipe, timeout):
+        """Sleep until the player speaks, a request arrives or ``timeout`` ends."""
+        if pipe is None:
+            interval = .004 if self._pipe is not None and not self.property('pause', True) else .075
+            with self._condition:
+                if not self._requests and not self._stopping:
+                    self._condition.wait(min(interval, timeout))
+            return
+        try:
+            pipe.wait_activity(self._wake_event, timeout)
+        except OSError:
+            self._drop_pipe()
+
+    def _step(self) -> bool:
+        """One turn: at most one request, then whatever the player has said."""
+        request = None
+        resting = self._resting()
+        with self._condition:
+            if self._requests and not resting:
+                request = self._requests.popleft()
+            elif self._stopping:
+                return False
+        if request is None:
+            # Paced on perf_counter. monotonic() moves in 15.6 ms steps here,
+            # so an 8 ms cadence measured with it repeats or skips whole steps.
+            timeout = max(0.0, self._next_heartbeat - time.perf_counter())
+            pipe = self._pipe if self._wake_event is not None and hasattr(self._pipe, 'wait_activity') else None
+            self._idle_wait(pipe, timeout)
+            with self._condition:
+                if self._stopping or self._requests and not resting:
+                    return True
+        else:
+            self._execute(request)
+        self._drain_property_events()
+        self._judge()
+        if not self._resting():
+            self._ask_for_owed_frame()
+        # A frame event can enqueue a prepared caption while draining.
+        # Publish that foreground work before an otherwise due heartbeat
+        # starts another blocking IPC exchange in front of it.
+        with self._condition:
+            if self._requests and self._requests[0].foreground and not self._resting():
+                return True
+        interval = .008 if time.monotonic() < self._seek_poll_until else .075
+        # A new seek shortens a pending idle wait. It never makes a probe
+        # due at once: a prompt reply would then send the next one, and
+        # this thread would hold the interpreter against the window.
+        now = time.perf_counter()
+        self._next_heartbeat = min(self._next_heartbeat, now + interval)
+        if now >= self._next_heartbeat and not self._stopping:
+            self._heartbeat()
+            self._next_heartbeat = time.perf_counter() + interval
+        return True
+
+    def _execute(self, request):
+        started = time.perf_counter()
+        try:
+            # A newer media event may already be waiting in the pipe.
+            # Consume it before an old GUI raster's valid_when guard.
+            self._drain_property_events()
+            self._active_request = request
+            if not request.cancelled:
+                request.result = request.callback()
+        except BaseException as exc:
+            request.error = exc
+            request.discard()
+        finally:
+            self._active_request = None
+            ended = time.perf_counter()
+            with self._condition:
+                self._completed_count += 1
+                self._request_samples.append((1000*(started-request.submitted_at),
+                    1000*(ended-started), request.error is not None))
+            if request.done is not None:
+                request.done.set()
 
     def request_metrics(self, *, include_raw=False):
         from ..diagnostics.playback_metrics import distribution
@@ -1414,10 +1897,19 @@ class _MpvCommandActor:
                 request.done.set()
         if self._thread.is_alive() and not self.is_actor_thread():
             self._thread.join(timeout=1.0)
+        activity, self._activity = self._activity, None
+        if activity is not None:
+            activity.close()
 
 
 class MpvController:
     """Own one mpv child process and serialize commands through its named pipe."""
+
+    # Which file mpv has open, by the number it gives every load, and the one
+    # the page waits for.
+    _load_entry = _open_entry = _loaded_entry = None
+    _entry_paths: dict[int, str] = {}
+    _leaving_since: float | None = None
 
     def __init__(
         self,
@@ -1436,7 +1928,9 @@ class MpvController:
         self._process_factory = process_factory
         self._process: subprocess.Popen | None = None
         self.instance_id = uuid.uuid4().hex
+        self.transport = PlayerCommands(self.instance_id)
         self.graphics_level = None
+        self._decode_guard = None
         self.graphics_adapter = ("", "")
         self.graphics_proven = False
         self.graphics_proven_at = None
@@ -1469,6 +1963,7 @@ class MpvController:
         # last executed remove covered. See overlay_may_show().
         self._overlay_offered: dict[int, int] = {}
         self._overlay_cleared: dict[int, int] = {}
+        self._overlay_owed: dict[int, int] = {}         # removes a newer picture took the place of in the queue, and what was offered then
         self._seek_apply_lock = threading.Lock()
         self._seek_applied: dict[str, Any] = {}
         # Picture decoded under the gap mask for the clip after the gap.
@@ -1477,6 +1972,74 @@ class MpvController:
     @property
     def running(self) -> bool:
         return self._process is not None and self._process.poll() is None
+
+    def process_activity(self):
+        from .process_activity import ProcessActivity
+        return ProcessActivity(self._process)
+
+    def _note_file_event(self, name, entry) -> None:
+        if name == 'start-file':
+            self._open_entry, self._leaving_since = entry, None
+        elif name == 'file-loaded':
+            self._loaded_entry = self._open_entry
+        elif entry == self._open_entry:
+            self._open_entry = self._leaving_since = None
+
+    def _load_accepted(self, reply) -> None:
+        self._load_entry = (reply.get('data') or {}).get('playlist_entry_id')
+
+    def _note_entry(self, reply, path) -> None:
+        """Which file mpv gave this number to: also one the user has left since, for mpv may hang in that one."""
+        entry = (reply.get('data') or {}).get('playlist_entry_id')
+        if entry is not None:
+            self._entry_paths = {known: kept for known, kept in self._entry_paths.items()
+                                 if known in (self._open_entry, self._load_entry)}
+            self._entry_paths[entry] = path
+
+    def old_file_holds(self) -> float:
+        """Seconds since mpv was asked to leave the file that it still has open.
+
+        mpv ends a file only after that file's last read has returned. Reading
+        slowly shows here too, so this alone does not say that the player is lost.
+        """
+        since = self._leaving_since
+        return 0.0 if since is None or self._open_entry is None else max(1e-3, time.perf_counter() - since)
+
+    def opens_other_file(self) -> bool:
+        """What is asked for now reads nothing that the file mpv cannot leave reads."""
+        old, new = self._entry_paths.get(self._open_entry), self._subtitle_media_path
+        if not old or not new:
+            return False
+        if self._compared[:2] != (old, new):
+            from .media_sources import files_of
+            self._compared = old, new, files_of(old).isdisjoint(files_of(new))
+        return self._compared[2]
+
+    _compared = None, None, False
+
+    def old_file_is_readable(self) -> bool:
+        """The file that mpv cannot leave can be read by somebody else, so the hang is mpv's own."""
+        now, check = time.perf_counter(), self._file_check
+        if check is None or check.asked < (self._leaving_since or 0.0) or (
+                check.readable is False and now - check.asked >= 5.0):
+            path = self._entry_paths.get(self._open_entry)
+            if not path or '://' in path:
+                return False
+            from .media_sources import FileCheck, files_of
+            check = self._file_check = FileCheck(files_of(path))
+        # mpv gets a moment too, should the drive have just come back.
+        return bool(check.readable) and now - check.asked >= 1.0
+
+    _file_check = None
+
+    def shows_wanted_file(self) -> bool:
+        """The film asked for last is the one mpv is in; its place on the time axis can be believed."""
+        return not self.transport.waiting('load') and (self._load_entry is None or self._loaded_entry == self._load_entry)
+
+    def at_rest(self) -> bool:
+        """mpv has done what it was asked, as far as it says: nothing is opening, seeking or under way."""
+        return ((self._load_entry is None or self._loaded_entry == self._load_entry)
+                and not self.transport.waiting() and not self.observed_properties().get('seeking'))
 
     @property
     def exit_code(self) -> int | None:
@@ -1493,9 +2056,11 @@ class MpvController:
         """
         if not self.running or self._actor is None:
             return False
-        return (self._actor._thread.is_alive() and not self._actor._degraded
-                and not self._actor.recovery_exhausted()
-                and self._actor.seconds_since_exchange() <= max_silence_s)
+        actor = self._actor
+        if not actor._thread.is_alive() or actor.recovery_exhausted():
+            return False
+        return (actor._busy_since is not None or actor._starting
+                or not actor._degraded and actor.seconds_since_exchange() <= max_silence_s)
 
     @property
     def source_epoch(self) -> int:
@@ -1512,6 +2077,7 @@ class MpvController:
             path = Path(log_path)
             log_path = str(path.with_name(path.stem+'-'+self.instance_id[:10]+path.suffix))
         self._log_path = str(log_path)
+        self._decode_guard = None
         graphics = None
         if sys.platform == "win32":
             from .mpv_graphics import adapter, remembered
@@ -1519,18 +2085,28 @@ class MpvController:
             if self.graphics_level is None:
                 self.graphics_level = remembered(self.graphics_adapter)
             graphics = self.graphics_adapter[0], self.graphics_level
+            if self.graphics_level == 0 and log_path and not os.environ.get('TWOBYTEASR_DIAGNOSTIC_HWDEC'):
+                from .mpv_decode_guard import DecodeGuard
+                self._decode_guard = DecodeGuard(log_path)
         from .mpv_motion import script_path as motion_script_path
         motion_script = motion_script_path()
         self.motion_script_loaded = motion_script is not None
         self.motion_table_active = False
+        args = mpv_startup_arguments(
+            self.executable, window_id, self._pipe_path, log_path=log_path,
+            scripts=() if motion_script is None else (motion_script,), graphics=graphics,
+        )
+        from .owned_frames import Frames, enabled
+        self._retire_frame_mapping()
+        self.owned_frames = Frames() if enabled() and window_id else None
         try:
+            if self.owned_frames:
+                args = self.owned_frames.command(args, log_path)
             with _without_system_error_boxes():
                 self._process = popen_hidden_subprocess(
-                    mpv_startup_arguments(
-                        self.executable, window_id, self._pipe_path, log_path=log_path,
-                        scripts=() if motion_script is None else (motion_script,), graphics=graphics,
-                    ),
+                    args,
                     purpose="mpv studio preview",
+                    ends_with_program=True,     # a hung one does not notice that its window is gone
                     process_factory=self._process_factory,
                     env=mpv_environment(),
                     cwd=str(self.executable.parent),
@@ -1539,10 +2115,22 @@ class MpvController:
                     stderr=subprocess.DEVNULL,
                 )
         except BaseException:
+            self._retire_frame_mapping()
             if os.name != "nt":
                 cleanup_unix_ipc(self._pipe_path)
             raise
         self._actor = _MpvCommandActor(self)
+
+    def _send_ticket(self, command: Iterable[Any], late) -> dict[str, Any]:
+        """``late`` is called with the reply should it come after this gave it up, if the command still counts."""
+        actor = self._actor
+        if actor is None:
+            return self._send(command)
+        actor._active_late = late
+        try:
+            return self._send(command)
+        finally:
+            actor._active_late = None
 
     def _send(self, command: Iterable[Any], timeout: float = 2.0) -> dict[str, Any]:
         if not self.running:
@@ -1568,8 +2156,15 @@ class MpvController:
         started = time.perf_counter()
         try:
             def perform():
+                frames = getattr(self, 'owned_frames', None)
+                if frames and values[0] in ('loadfile', 'seek'):
+                    epoch = frames.begin()
+                    # Serialize the fence and command on the existing actor connection.
+                    actor.exchange(['script-message', 'studio-frame-epoch', str(epoch)], timeout=timeout)
                 if values[:1] == ['loadfile']:
                     actor._observation_media_epoch = self._subtitle_binding_epoch
+                if values[0] in ('loadfile', 'stop') and self._open_entry is not None and self._leaving_since is None:
+                    self._leaving_since = time.perf_counter()
                 return actor.exchange(values, timeout=timeout)
             return actor.call(perform, timeout)
         finally:
@@ -1588,6 +2183,8 @@ class MpvController:
         deferred: bool = False,
         on_discard=None,
         any_media: bool = False,
+        ticket=None,
+        load_target=None,
     ) -> bool:
         """Run ``callback`` on the player's thread while it is about the film it was asked for; with ``any_media``
         also after the next film began to load."""
@@ -1596,22 +2193,50 @@ class MpvController:
         actor = self._actor
         media_epoch = self._subtitle_binding_epoch
         original_callback = callback
+        if ticket is None and coalesce_key in {'loadfile', 'pause', 'speed', 'frame-step'}:
+            kind = coalesce_key
+            if kind == 'loadfile':
+                kind = 'load' if self._subtitle_media_path else 'clear'
+            ticket = self.transport.issue(kind, self.source_epoch, target_seconds=load_target)
+        if ticket is not None:
+            original_discard = on_discard
+            def on_discard():
+                self.transport.finish(ticket, 'cancelled')
+                if original_discard is not None:
+                    original_discard()
+
         def callback():
-            if self._actor is not actor or media_epoch != self._subtitle_binding_epoch and not any_media:
+            if (self._actor is not actor or media_epoch != self._subtitle_binding_epoch and not any_media
+                    or ticket is not None and not self.transport.current(ticket)):
                 if on_discard is not None:
                     on_discard()
                 return None
             with context(**submitted_context):
                 try:
-                    return original_callback()
+                    if ticket is not None and isinstance(actor, _MpvCommandActor):
+                        actor._active_ticket = ticket
+                    result = original_callback()
+                    if ticket is not None and result is not _WAITING_FOR_FILE:
+                        self.transport.finish(ticket, 'completed')
+                    return result
+                except _RetiredPlayerCommand:
+                    if on_discard is not None:
+                        on_discard()
+                    return None
                 except (OSError, RuntimeError, ValueError) as exc:
                     from ..diagnostics.event_log import emit
-                    self._last_async_failure = dict(media_epoch=media_epoch,
-                        category=ipc_error_category(exc), command_id=coalesce_key)
+                    if ticket is not None:
+                        self.transport.finish(ticket, 'timeout' if isinstance(exc, MpvIPCTimeoutError) else 'failed')
+                    if media_epoch == self._subtitle_binding_epoch:
+                        self._last_async_failure = dict(media_epoch=media_epoch,
+                            category=ipc_error_category(exc), command_id=coalesce_key)
                     emit('player.async_failed', module='mpv', result='failed',
                          instance_id=self.instance_id, media_epoch=media_epoch,
                          error_code=ipc_error_category(exc), command_id=coalesce_key)
                     raise
+                finally:
+                    if ticket is not None and isinstance(actor, _MpvCommandActor):
+                        actor._active_ticket = None
         if actor is None:
             if on_discard is not None: on_discard()
             return False
@@ -1722,7 +2347,13 @@ class MpvController:
 
     def actor_status(self) -> dict[str, Any]:
         actor = self._actor
-        return actor.status() if actor is not None else {
+        if actor is not None:
+            guard = self._decode_guard
+            return dict(actor.status(), transport=self.transport.status(),
+                        software_rebinds=guard.count if guard is not None else 0,
+                        last_software_rebind_epoch=guard.last_epoch if guard is not None else None)
+        return {
+            "transport": self.transport.status(),
             "degraded": not self.running,
             "reconnect_attempts": 0,
             "last_error": "mpv actor unavailable",
@@ -1763,6 +2394,30 @@ class MpvController:
                 snapshot['native_tail_unavailable'] = True
         return snapshot
 
+    def requested_speed(self):
+        with self._desired_lock:
+            command = self._desired_commands.get('speed')
+            return float(command[-1]) if command else None
+
+    def current_speed(self):
+        """What it plays at, or will as soon as it reads the last command. mpv names a value only when it changes."""
+        wished = self.requested_speed()
+        if wished is not None and self.transport.waiting('speed'):
+            return wished
+        actor = self._actor
+        known = getattr(actor, '_standing', {}).get('speed')
+        return float(known or wished or 1.0)
+
+    def requested_volume(self):
+        with self._desired_lock:
+            command = self._desired_commands.get('volume')
+            return float(command[-1]) if command else None
+
+    def requested_pause(self):
+        with self._desired_lock:
+            command = self._desired_commands.get('pause')
+            return bool(command[-1]) if command else None
+
     def _remember_desired(self, key: str, command: Iterable[Any]) -> None:
         with self._desired_lock:
             self._desired_commands[str(key)] = list(command)
@@ -1787,8 +2442,12 @@ class MpvController:
                 return
             if str(key) not in self._REPLAYABLE_DESIRED_KEYS:
                 continue
+            if key == 'pause' and not command[-1]:
+                # The canvas owns resume and its PCM/frame gate. Reconnecting
+                # the same child does not authorize an old unpause.
+                continue
             try:
-                remaining = .75 if deadline is None else min(.75, deadline - time.monotonic())
+                remaining = .75 if deadline is None else min(.75, deadline - actor._player_time())
                 if remaining <= 0:
                     raise MpvIPCTimeoutError('mpv desired-state restore timed out')
                 actor._exchange_on_pipe(command, timeout=remaining)
@@ -1805,28 +2464,56 @@ class MpvController:
         accurate: bool = True,
         generation: int = 0,
         source_out_ms: int | None = None,
+        _ticket=None,
     ) -> bool:
         mode = "absolute+exact" if accurate else "absolute+keyframes"
         target = max(0.0, float(seconds))
         command = ["seek", target, mode]
         epoch = self._subtitle_binding_epoch
+        if generation and int(generation) < self.source_epoch:
+            return False
         generation = max(int(generation), self.source_epoch)
         self._advance_source_epoch(generation)
+        ticket = _ticket or self.transport.issue('seek', generation, target_seconds=target,
+                                                  source_out_ms=source_out_ms)
+        if not self.transport.current(ticket):
+            return False
+        if _ticket is not None:
+            self.transport.file_open(_ticket)
+        self._gap_prepared = None
+        sent = self._seek_sent = threading.Event()
         limited = source_out_ms is not None and self._subtitle_media_ready
-        limit_key = (epoch,source_out_ms)
+        end_ms = None if source_out_ms == NO_END else source_out_ms
+        limit_key = (epoch, end_ms)
         if limited:
             self._source_out_request = limit_key
             self._source_out_epoch = epoch
         def discard_limit():
-            if limited and getattr(self,'_source_out_request',None)==limit_key:
-                self._source_out_request=None
+            # A replacement may request the same end on the same file.
+            # Only release the reservation made by this particular seek.
+            if limited and getattr(self, '_source_out_request', None) is limit_key:
+                self._source_out_request = None
+
+        def applied(_reply=None):
+            with self._seek_apply_lock:
+                if epoch != self._subtitle_binding_epoch or generation != self.source_epoch:
+                    return False
+                self._seek_applied = {
+                    "generation": int(generation),
+                    "target": target,
+                    "command_id": ticket.command_id,
+                    "revision": ticket.revision,
+                    "perf_counter": time.perf_counter(),
+                }
+            return True
 
         def perform_seek() -> dict[str, Any]:
             if epoch != self._subtitle_binding_epoch or generation < self.source_epoch:
                 return {}
             if self._subtitle_media_path and not self._subtitle_media_ready:
-                self._pending_media_seek=(epoch,target,bool(accurate),generation)
-                return {}  # file-loaded will submit the current seek once
+                self._pending_media_seek = (epoch, target, bool(accurate), generation, ticket, source_out_ms)
+                self.transport.wait_for_file(ticket)
+                return _WAITING_FOR_FILE
             actor = self._actor
             if actor is not None:
                 actor.begin_seek(generation, target)
@@ -1847,7 +2534,7 @@ class MpvController:
                 try:
                     self._send(["set_property","pause",True])
                     if getattr(self, '_source_out_applied', None) != limit_key:
-                        self._send(self._source_out_command(source_out_ms))
+                        self._send(self._source_out_command(end_ms))
                         self._source_out_applied = limit_key
                 except (OSError,RuntimeError,ValueError):
                     self._source_out_applied = None
@@ -1858,25 +2545,36 @@ class MpvController:
                     self._send(["set_property", "pause", True])
                 except Exception:
                     pass
-            result = self._send(command)
+            if not self.transport.current(ticket):
+                return {}
+            result = self._send_ticket(command, applied)
+            sent.set()
+            if not self.transport.current(ticket):
+                return {}
             if eof and not limited:
                 try:
                     self._send(["frame-step"])
                 except Exception:
                     pass
-            with self._seek_apply_lock:
-                self._seek_applied = {
-                    "generation": int(generation),
-                    "target": target,
-                    "perf_counter": time.perf_counter(),
-                }
-            return result
+            return result if self.transport.current(ticket) and applied() else {}
 
         return self._post(
             perform_seek,
+            ticket=ticket,
             coalesce_key="seek",
             on_discard=discard_limit,
         )
+
+    def let_seek_go(self, seconds=.006):
+        """Lend the interpreter to the player's thread until the last seek is with the player.
+
+        A window busy with an edit takes the interpreter back at every reply
+        that thread waits for: the seek then left 15 to 30 ms after it was
+        posted, all of it standstill. Not answering in time changes nothing.
+        """
+        sent = getattr(self, '_seek_sent', None)
+        actor = self._actor
+        return bool(sent is not None and actor is not None and not actor.is_actor_thread() and sent.wait(seconds))
 
     def _load_output_options(self, options=None, source_audio_stream=None):
         """Read last user intent at execution, not at queued-load creation."""
@@ -1899,8 +2597,16 @@ class MpvController:
         target = os.path.abspath(os.fspath(media_path))
         self._begin_subtitle_media(target)
         epoch = self._subtitle_binding_epoch
+        def perform_load():
+            if epoch != self._subtitle_binding_epoch:
+                return None
+            result = self._send_ticket(['loadfile', target, 'replace', -1,
+                                        self._load_output_options(seek_margin.option(target))],
+                                       self._load_accepted)
+            self._load_accepted(result)
+            return result
         return self._post(
-            lambda: self._send(['loadfile', target, 'replace', -1, self._load_output_options()]) if epoch == self._subtitle_binding_epoch else None,
+            perform_load,
             coalesce_key="loadfile",
             foreground=True,
         )
@@ -1912,6 +2618,7 @@ class MpvController:
         *,
         generation: int,
         paused: bool | None = None,
+        keep_paused: bool | None = None,
         source_audio_stream: int | None = None,
         streaming: bool = False,
         stream_audio: bool = False,
@@ -1922,6 +2629,9 @@ class MpvController:
         A separate ``loadfile`` followed by ``seek`` races mpv's asynchronous
         file initialization. The seek can be rejected before ``file-loaded``
         and leave PlaybackClock waiting forever for an acknowledgement.
+
+        ``paused`` holds the file now playing as well. ``keep_paused`` is what
+        the user last asked for, whose own command this load may overtake.
         """
 
         if streaming:
@@ -1951,10 +2661,31 @@ class MpvController:
             command[-1].update({'vd-queue-enable': 'yes', 'vd-queue-max-samples': '12',
                                 'vd-queue-max-bytes': '192MiB', 'vd-queue-max-secs': '0.20',
                                 'hwdec-extra-frames': '14'})
+            from . import card_pressure
+            if card_pressure.current().memory_short:
+                # Ten 4K surfaces are 120 MB a full card would have to evict.
+                # The next load on a card with room reads ahead as usual.
+                command[-1].update({'vd-queue-max-samples': '4', 'vd-queue-max-bytes': '64MiB',
+                                    'hwdec-extra-frames': '6'})
         if paused is not None:
             self._remember_desired('pause', ['set_property', 'pause', bool(paused)])
+        elif keep_paused is not None:
+            self._remember_desired('pause', ['set_property', 'pause', bool(keep_paused)])
         if source_audio_stream is not None:
             command[-1].update(aid=str(int(source_audio_stream) + 1), sid='no', pause='yes')
+
+        def applied(reply):
+            with self._seek_apply_lock:
+                if epoch != self._subtitle_binding_epoch or generation != self.source_epoch:
+                    return False
+                self._load_accepted(reply)
+                self._seek_applied = {
+                    "generation": int(generation),
+                    "target": target,
+                    "perf_counter": time.perf_counter(),
+                    "command": "loadfile-start",
+                }
+            return True
 
         def perform_load_at() -> dict[str, Any]:
             if epoch != self._subtitle_binding_epoch:
@@ -1967,25 +2698,21 @@ class MpvController:
                 self._send(['set_property', 'pause', bool(paused)])
             if epoch != self._subtitle_binding_epoch:
                 return {}
-            command[-1] = self._load_output_options(command[-1], source_audio_stream)
+            command[-1] = self._load_output_options(
+                command[-1] if streaming else {**command[-1], **seek_margin.option(source)}, source_audio_stream)
             if streaming:
                 # Choose the single PCM lane as part of the new source load.
                 # A preceding aid property change applies to the retiring file.
                 command[-1]['aid'] = '1' if stream_audio else 'no'
-            result = self._send(command)
-            if epoch != self._subtitle_binding_epoch:
+            result = self._send_ticket(command, applied)
+            ticket = getattr(actor, '_active_ticket', None)
+            if ticket is not None and not self.transport.current(ticket) or not applied(result):
                 return {}
-            with self._seek_apply_lock:
-                self._seek_applied = {
-                    "generation": int(generation),
-                    "target": target,
-                    "perf_counter": time.perf_counter(),
-                    "command": "loadfile-start",
-                }
             return result
 
         return self._post(
             perform_load_at,
+            load_target=target,
             coalesce_key="loadfile",
             foreground=True,
         )
@@ -2062,8 +2789,9 @@ class MpvController:
             if self._gap_prepared is not prepared or actor is None:
                 return None  # the gap ended, or another clip is next now
             prepared['connection'] = actor._connection_generation
+            reply = self._send(['seek', target, 'absolute+exact'])
             prepared['sent'] = True
-            return self._send(['seek', target, 'absolute+exact'])
+            return reply
         # Not foreground: must stay behind the park command posted just before.
         return self._post(prepare, coalesce_key='gap-prepare')
 
@@ -2087,6 +2815,10 @@ class MpvController:
         self._advance_source_epoch(generation)
         self._remember_desired('pause', ['set_property', 'pause', bool(paused)])
         prepared = self._take_gap_prepared(target)
+        if paused and prepared is not None and target != prepared['target']:
+            # The running handover allowance may span two 60 fps pictures.
+            # A paused frame must land at the exact requested position.
+            prepared = None
         if prepared is not None:
             self._video_masked = False  # lifted by the same actor request below
 
@@ -2114,6 +2846,7 @@ class MpvController:
         actor.begin_seek(generation, target)
         # This seek already ran and finished during the gap; no further
         # 'playback-restart' will arrive to say so.
+        actor._seek_reply_due = None
         actor._seek_event_generation = actor._seek_completed_generation = actor._source_generation
         self._send_video_mask(False)
         result = self._send(['set_property', 'pause', bool(paused)])
@@ -2137,9 +2870,19 @@ class MpvController:
         return self._post(lambda: self._send_video_mask(value),
                           coalesce_key='video-mask', foreground=True)
 
+    def post_failure_park(self) -> bool:
+        # _post fences both the actor instance and the media epoch. This
+        # dedicated key carries no queue deadline: the final pause must run
+        # after an already-sent unpause, even if the decoder took seconds.
+        command = ['set_property', 'pause', True]
+        self._remember_desired('pause', command)
+        return self._post(lambda: self._send(command), coalesce_key='failure-park', foreground=True)
+
     def post_set_paused(self, paused: bool, *, position_seconds: float | None = None) -> bool:
         value = bool(paused)
         command = ["set_property", "pause", value]
+        media = self._subtitle_binding_epoch
+        source_epoch = self.source_epoch
 
         def perform() -> dict[str, Any]:
             # 2026-09-02 修复：EOF 停机态下解除暂停不会重启解码（黑屏无声）。
@@ -2150,7 +2893,7 @@ class MpvController:
                 actor = self._actor
                 eof = False
                 try:
-                    eof = bool(actor.properties().get("eof-reached")) if actor is not None else False
+                    eof = actor is not None and actor.stands_at_end()
                 except Exception:
                     eof = False
                 if eof:
@@ -2165,15 +2908,26 @@ class MpvController:
                         self._send(["seek", max(0.0, position - 0.05), "absolute+exact"])
                     except Exception:
                         pass
-            result = self._send(command)
+            result = self._send_ticket(command, lambda _reply: self._post(hold_here, coalesce_key='pause-position'))
+            hold_here()
+            playback_mark("mpv_pause_applied",paused=value,source_epoch=self._source_epoch)
+            return result
+
+        def hold_here():
             # 2026-11-26 修复：离开工作台或重开工程时，stop/clear 之后才执行到
             # 这条暂停任务；mpv 已空载（idle-active），对齐 seek 必被拒绝
             # （command_rejected），整条暂停任务随之记成失败。没有已加载
             # 媒体就只设暂停，不再补 seek；下一次 loadfile 会自带起点。
-            if value and position_seconds is not None and self._subtitle_media_path:
-                self._send(["seek", max(0., position_seconds), "absolute+exact"])
-            playback_mark("mpv_pause_applied",paused=value,source_epoch=self._source_epoch)
-            return result
+            # 2026-12-23（诊断包：剪辑点换源后 1–55 毫秒内按暂停，seek 被拒绝）：
+            # loadfile 会马上返回，文件还没打开，这时的 seek 必被拒绝，画面不会对齐到
+            # 暂停的位置。与 post_seek 一样先记着，文件打开后补一次；已换成别的媒体就不补。
+            if (value and position_seconds is not None and self._subtitle_media_path
+                    and media == self._subtitle_binding_epoch and source_epoch == self.source_epoch):
+                target = max(0., position_seconds)
+                if self._subtitle_media_ready:
+                    self._send(["seek", target, "absolute+exact"])
+                elif not (self._pending_media_seek and self._pending_media_seek[0] == media):
+                    self._pending_media_seek = (media, target, True, self.source_epoch)
 
         self._remember_desired("pause", command)
         return self._post(
@@ -2198,7 +2952,7 @@ class MpvController:
         self._source_out_request = key
         self._source_out_epoch = epoch
         def discarded():
-            if self._source_out_request == key:
+            if self._source_out_request is key:
                 self._source_out_request = None
         def apply():
             if epoch != self._subtitle_binding_epoch or self._source_out_request != key:
@@ -2222,7 +2976,7 @@ class MpvController:
         command = ["set_property", "speed", actual]
         self._remember_desired("speed", command)
         return self._post(
-            lambda: self._send(command),
+            lambda: self._send_ticket(command, lambda _reply: None),
             coalesce_key="speed",
         )
 
@@ -2371,17 +3125,24 @@ class MpvController:
                 max(1, int(geometry.get("display_height") or geometry["height"])),
             ])
         self._offer_overlay(overlay)
+        media_epoch = self._subtitle_binding_epoch
         def publish():
             applied=False
             receipt=None
             try:
-                if valid_when is not None and not valid_when():return
                 boundary=getattr(self,'_caption_boundary_publisher',None)
                 cue_id=geometry.get('cue_id')
-                if overlay!=SEEK_COVER_OVERLAY_ID and boundary is not None and cue_id and not boundary.allows(cue_id):return
+                if (media_epoch != self._subtitle_binding_epoch or valid_when is not None and not valid_when()
+                        or overlay!=SEEK_COVER_OVERLAY_ID and boundary is not None and cue_id and not boundary.allows(cue_id)):
+                    # Too late to be shown. The remove it took the place of still has to happen, or the picture
+                    # before it stands over the film for good (2026-12-23).
+                    if (offered := self._overlay_owed.pop(overlay, None)) is not None:
+                        self.remove_overlay(overlay, offered=offered)
+                    return
                 if on_started is not None:on_started()
                 response = self._send(command)
                 receipt = response.get('_ipc_poll_receipt') if isinstance(response, dict) else None
+                self._overlay_owed.pop(overlay, None)
                 self._record_visual_applied(overlay, True)
                 applied=True
             except BaseException as error:
@@ -2403,6 +3164,7 @@ class MpvController:
             foreground=overlay in {ADVANCED_OVERLAY_ID,SEEK_COVER_OVERLAY_ID},
             deferred=overlay not in {ADVANCED_OVERLAY_ID,SEEK_COVER_OVERLAY_ID},
             on_discard=discarded if on_applied is not None or on_metrics is not None else None,
+            any_media=True,             # ``publish`` looks itself: after the next film it only does the owed remove
         )
 
     def post_remove_overlay(self, overlay_id: int, *, cue_id=None) -> bool:
@@ -2422,6 +3184,7 @@ class MpvController:
             deferred=overlay not in {ADVANCED_OVERLAY_ID,SEEK_COVER_OVERLAY_ID},
             # The canvas forgets the slot when it asks: dropped, the picture would stand on the next film for good.
             any_media=True,
+            on_discard=lambda: self._overlay_owed.__setitem__(overlay, offered),
         )
 
     def load(self, media_path: str | os.PathLike[str]) -> None:
@@ -2430,10 +3193,13 @@ class MpvController:
         self._send(["loadfile", source, "replace"])
 
     def _begin_subtitle_media(self, source):
+        self._gap_prepared = None
         self._subtitle_binding_epoch += 1
+        self.transport.bind(self._subtitle_binding_epoch, bool(source))
         self._subtitle_media_path = source
         self._subtitle_media_ready = False
         self._pending_media_seek = None
+        self._load_entry = None
         self._studio_subtitle_sid = None
         self._studio_subtitle_path = ""
         self._desired_subtitle_path = ''
@@ -2462,10 +3228,12 @@ class MpvController:
         epoch = self._subtitle_binding_epoch
         source = self._subtitle_media_path
         def bind():
-            if epoch != self._subtitle_binding_epoch or not source:
-                return
+            if (epoch != self._subtitle_binding_epoch or not source
+                    or self._load_entry is not None and self._loaded_entry != self._load_entry):
+                return  # The file that opened was replaced meanwhile; its own event follows.
             actual = str(self.get_property('path', '') or '')
-            if not actual or os.path.normcase(os.path.abspath(actual)) != os.path.normcase(os.path.abspath(source)):
+            if (epoch != self._subtitle_binding_epoch or not actual
+                    or os.path.normcase(os.path.abspath(actual)) != os.path.normcase(os.path.abspath(source))):
                 return
             self._subtitle_media_ready = True
             self._needs_media_reload = False
@@ -2479,8 +3247,11 @@ class MpvController:
                 actor.mark_exchange_ok()
             pending=getattr(self,'_pending_media_seek',None)
             self._pending_media_seek=None
-            if pending is not None and pending[0]==epoch:
-                self.post_seek(pending[1],accurate=pending[2],generation=pending[3])
+            if pending is not None and pending[0] == epoch and pending[3] == self.source_epoch:
+                ticket, limit = pending[4:] if len(pending) > 4 else (None, None)
+                if ticket is None or self.transport.current(ticket):
+                    self.post_seek(pending[1], accurate=pending[2], generation=pending[3],
+                                   source_out_ms=limit, _ticket=ticket)
             if self._desired_subtitle_path:
                 self.set_subtitle_file(self._desired_subtitle_path)
         self._post(bind, coalesce_key='subtitle-media-ready')
@@ -2684,6 +3455,7 @@ class MpvController:
         if offered is None:
             offered = self._overlay_offered.get(overlay, 0)
         self._send(["overlay-remove", overlay])
+        self._overlay_owed.pop(overlay, None)
         self._record_visual_applied(overlay, False)
         with self._visual_apply_lock:
             self._overlay_cleared[overlay] = max(offered, self._overlay_cleared.get(overlay, 0))
@@ -2716,7 +3488,25 @@ class MpvController:
         response = self._send(["get_property", str(name)])
         return response.get("data", default)
 
+    def close_soon(self) -> None:
+        """End the process now and wait for that elsewhere: for the UI thread."""
+        process = self._process
+        if process is not None and process.poll() is None:
+            try:
+                process.terminate()
+            except OSError:
+                pass  # close() has its own second way
+        threading.Thread(target=self.close, name='studio-player-close', daemon=True).start()
+
+    def _retire_frame_mapping(self) -> None:
+        frames = getattr(self, 'owned_frames', None)
+        self.owned_frames = None
+        if frames is not None:
+            frames.close()
+
     def close(self) -> None:
+        self.transport.close()
+        self._retire_frame_mapping()
         self._position_observer=None
         boundary=getattr(self,'_caption_boundary_publisher',None)
         if boundary is not None:boundary.close();self._caption_boundary_publisher=None
@@ -2737,8 +3527,16 @@ class MpvController:
                 process.terminate()
                 process.wait(timeout=2.0)
             except (OSError, subprocess.TimeoutExpired):
-                process.kill()
-                process.wait(timeout=2.0)
+                try:
+                    process.kill()
+                    process.wait(timeout=2.0)
+                except subprocess.TimeoutExpired:
+                    # Ended, but one of its threads is inside a read of a drive
+                    # that does not answer. The next player does not need it gone.
+                    from ..diagnostics.event_log import emit
+                    emit('player.process', module='mpv', result='lingering', instance_id=self.instance_id,
+                         player_pid=getattr(process, 'pid', None))
+                    threading.Thread(target=process.wait, name='studio-player-reaper', daemon=True).start()
         if os.name != "nt":
             cleanup_unix_ipc(self._pipe_path)
 

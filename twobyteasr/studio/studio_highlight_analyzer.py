@@ -21,6 +21,7 @@ from .studio_danmaku import (
 )
 from ..timeline.studio_edit_sequence import HighlightCandidate, _string_list
 from ..projects.studio_project import StudioCue, SubtitleProject, analysis_transcript_cues
+from ..providers import ai_journal
 
 
 GENERIC_SYSTEM_PROMPT = """你是录播剪辑助手。输入是原始素材时间上的字幕和带时间的观众弹幕，不含画面或音频。
@@ -32,7 +33,7 @@ GENERIC_SYSTEM_PROMPT = """你是录播剪辑助手。输入是原始素材时�
 重复口头禅、单句惊叹、念礼物、刷屏、无结果的预告或缺上下文的片段一律不选。弹幕峰值只作旁证。
 切点要落在完整句子或话轮边缘，不要从半句话切入、在问题后切断回答、把另一话题或长空白凑进来。不要跨越未提供的字幕。
 明确写出「什么预期被哪句话改变、为什么值得看」，拒绝「很精彩、气氛热烈」这类通用理由。
-title 用一句话说具体内容；clip_reason 一两句解释具体看点，避免统计、空话和重复分析过程。
+title 用一句话说具体内容，尽量不超过 20 个字；clip_reason 只写一句话，说出最值得看的一点，不超过 45 个字，避免统计、空话和重复分析过程。
 事件没有字幕支持时，仅概括实际观众反应，recommended_range 必须为 null。
 推荐范围与搜索上下文严格分开。先找铺垫、关键话语、必要回应，再用对应字幕 id 确定边界。
 recommended_range 为 {"start_ref":"字幕id", "end_ref":"字幕id"} 或 null；不编造秒数、不按固定长度切割。
@@ -725,23 +726,31 @@ def rank_candidates_with_llm(project, locals_, *, runtime_settings=None, skill=N
                "preferred_length_seconds": [int(min_seconds),int(max_seconds)],
                "windows": [window_payload(project, item) for item in offered]}
     provider = provider_for_stage(settings, "polish", sender=post)
-    content = provider.complete(
-        [{"role": "system", "content": GENERIC_SYSTEM_PROMPT},
-         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
-        # Override a saved polish=off profile only on this request. Leave
-        # space for reasoning plus structured output within the same call.
-        max_tokens=12288, temperature=0.2, timeout=(15, 120), enable_thinking='high',
-        reasoning_user_override=True,
-        response_format={"type": "json_object"}, stage="studio_highlight",
-        structured_retry_system_prompt=GENERIC_SYSTEM_PROMPT, json_schema=schema, cancel_check=cancel_check)
+    with ai_journal.asking('highlights', project_id=project.project_id, judge=False) as kept:
+        content = provider.complete(
+            [{"role": "system", "content": GENERIC_SYSTEM_PROMPT},
+             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
+            # Override a saved polish=off profile only on this request. Leave
+            # space for reasoning plus structured output within the same call.
+            max_tokens=12288, temperature=0.2, timeout=(15, 120), enable_thinking='high',
+            reasoning_user_override=True,
+            response_format={"type": "json_object"}, stage="studio_highlight",
+            structured_retry_system_prompt=GENERIC_SYSTEM_PROMPT, json_schema=schema, cancel_check=cancel_check)
     from .highlight_quality import editorial_pass
     if receipt is not None:
         trace = getattr(provider, 'last_invocation_trace', None) or {}
         boundary = trace.get('response_boundary') or {}
         receipt['compatibility'] = boundary.get('thinking_compatibility')
-    parsed = parse_highlight_payload(content, offered, project=project)
+        receipt['empty_response'] = content is None or (isinstance(content,str) and not content.strip())
+    try:
+        parsed = parse_highlight_payload(content, offered, project=project)
+    except Exception as error:
+        kept.refuse(error)
+        raise
     ranked = editorial_pass(parsed, min_seconds=min_seconds, max_seconds=max_seconds,
                             limit=target_count, by_ai=True)
+    if parsed and not ranked:
+        kept.refuse(ValueError('nothing left'))
     if receipt is not None:
         receipt['rejected'] = max(0, min(len(parsed), target_count) - len(ranked))
     return ranked
@@ -749,7 +758,7 @@ def rank_candidates_with_llm(project, locals_, *, runtime_settings=None, skill=N
 
 def analyze_highlights(project, *, danmaku_path="", mode="subtitles_xml", runtime_settings=None,
                        target_count=8, min_seconds=30, max_seconds=180, ai_service="", model="",
-                       post=None, cancel_check=None, progress=None, danmaku_offset_ms=0):
+                       post=None, cancel_check=None, progress=None, danmaku_offset_ms=0, audio_peaks=None, waveform=None):
     from .highlight_evidence import prepare_evidence
     from .studio_danmaku import DanmakuEvent
     project = highlight_transcript_project(project)
@@ -762,9 +771,17 @@ def analyze_highlights(project, *, danmaku_path="", mode="subtitles_xml", runtim
         if progress:
             progress(label, percent)
     checkpoint("正在读取素材依据", 0)
-    skill = HighlightSkillAdapter.discover()
+    offline = mode == 'local'
+    if offline:
+        from .highlight_links import file_identity
+        initial = file_identity(project.media.path)
+        xml_stamp = file_identity(danmaku_path)
+        # Sort the detached analysis view only. Never mutate source subtitles.
+        if any(b.start_ms<a.start_ms for a,b in zip(project.cues,project.cues[1:])):
+            project.cues = sorted(project.cues,key=lambda c:(c.start_ms,c.end_ms))
+    skill = HighlightSkillAdapter() if offline else HighlightSkillAdapter.discover()
     danmaku = None
-    if danmaku_path and mode in {"xml", "subtitles_xml"}:
+    if danmaku_path and mode in {"xml", "subtitles_xml", "local"}:
         danmaku = parse_danmaku_xml(danmaku_path, cancel_check=cancel_check,
                                    progress=lambda label,p:checkpoint(label,round(p*.2)))
         duration = int(project.media.duration_ms or 0)
@@ -775,7 +792,50 @@ def analyze_highlights(project, *, danmaku_path="", mode="subtitles_xml", runtim
     if mode == 'xml' and danmaku is None:
         raise ValueError("请先导入弹幕 XML")
     checkpoint("正在寻找观众反应和对话", 25)
-    locals_ = discover_local_candidates(project, danmaku)
+    from .highlight_signals import thin, fuse, read_peaks, summary
+    filtered = thin(danmaku)
+    locals_ = discover_local_candidates(project, filtered)
+    if mode == 'xml':
+        peaks, note = [], '仅弹幕模式，未读字幕和音频'
+    elif audio_peaks is not None:
+        if offline:
+            from .highlight_signals import checked_peaks
+            peaks,note = checked_peaks(audio_peaks,project.media.duration_ms)
+        else:
+            peaks, note = audio_peaks, '' if audio_peaks else '无波形数据'
+    else:
+        try:
+            peaks, note = read_peaks(waveform, project, checkpoint)
+        except (OSError, ValueError, IndexError, KeyError, TypeError, AttributeError):
+            peaks, note = [], '源波形读取失败'
+    checkpoint("正在匹配对话和反应时间", 40)
+    from .highlight_semantics import dialogue_pairs
+    matches = dialogue_pairs(project.cues)
+    sounds, review_info = {}, {}
+    plan, scenes = None, {}
+    if offline:
+        from .highlight_discourse import analyze
+        from .highlight_visual import review as visual_review
+        plan = analyze(project.cues,matches,peaks,max_seconds,checkpoint)
+        from .highlight_acoustics import review
+        try:
+            sounds, review_info = review(project, matches, checkpoint, plan.review_order)
+        except (OSError, ValueError, RuntimeError):
+            checkpoint("声音分析不可用，保留字幕线索", 53)
+            review_info = dict(model='未运行', note='原声不可用，使用字幕和已有信号')
+        checkpoint("正在定位原片画面",54)
+        top = sorted(plan.episodes,key=lambda i:-plan.episodes[i].score)
+        try:
+            scenes, visual = visual_review(project, [*top,*plan.review_order], checkpoint)
+        except (OSError,ImportError,ValueError,RuntimeError):
+            checkpoint("画面抽样不可用，保留其他线索",54)
+            visual = dict(selected=0,checked=0,changes=0,windows=[],note="画面解码失败")
+        if file_identity(project.media.path) != initial:
+            raise ValueError("分析中原片已更换")
+    locals_, signals = fuse(project, filtered, locals_, peaks, note, matches=matches, sounds=sounds,
+                            plan=plan, scenes=scenes)
+    signals['local_review'] = review_info
+    signals['spam'] = danmaku.count-filtered.count if danmaku else 0
     prepare_evidence(project, locals_, danmaku, offset_ms=int(danmaku_offset_ms))
     checkpoint("正在整理剪辑建议", 55)
     llm_status, llm_error = 'not_needed', ''
@@ -783,15 +843,18 @@ def analyze_highlights(project, *, danmaku_path="", mode="subtitles_xml", runtim
     # remain local signals, never a license to invent an event.
     offered = [item for item in locals_ if any(r['kind']=='subtitle' for r in item.evidence_rows)
                or len(window_payload(project, item)['evidence']) >= 2]
-    if not offered:
+    if offline:
+        llm_status = 'local_only'
+        ranked = candidates_from_local(project, locals_, limit=target_count, max_seconds=max_seconds)
+    elif not offered:
         if project.cues and not locals_:
             llm_status = 'no_signal'
         ranked = candidates_from_local(project, locals_, limit=target_count, max_seconds=max_seconds)
     else:
+        receipt = {}
         try:
             checkpoint("正在请求高强度推理，核对铺垫、关键变化和收尾" if project.cues
                        else "正在归纳弹幕讨论的主题，核对引用", 60)
-            receipt = {}
             ranked = rank_candidates_with_llm(project, offered, runtime_settings=runtime_settings, skill=skill,
                 target_count=target_count, min_seconds=min_seconds, max_seconds=max_seconds,
                 ai_service=ai_service, model=model, post=post, cancel_check=cancel_check, receipt=receipt)
@@ -824,10 +887,31 @@ def analyze_highlights(project, *, danmaku_path="", mode="subtitles_xml", runtim
         except Exception as exc:
             checkpoint("正在保留本地建议", 85)
             ranked = candidates_from_local(project, locals_, limit=target_count, max_seconds=max_seconds)
+            if receipt.get("empty_response") and project.cues:
+                # An empty answer cannot establish whether an excerpt continues
+                # beyond its first or last transcript row. Preserve review
+                # access while requiring the user to set any exposed edge.
+                first = min(c.start_ms for c in project.cues)
+                last = max(c.end_ms for c in project.cues)
+                duration = project.media.duration_ms
+                for item in ranked:
+                    if item.clip_range and ((first>250 and item.source_in_ms<=first)
+                           or (last<duration-250 and item.source_out_ms>=last)):
+                        item.range_status = "unconfirmed"
+                        item.key_moment_ms,item.key_moment_ref = None,""
+                        item.boundary_refs = []
+                        item.reason = item.clip_reason = "没有收到 AI 回答，片段碰到字幕摘录的边缘，请查看现场后设置起止。"
+                        item.validate()
             from ..providers.provider_diagnostics import redact_diagnostics
             llm_status, llm_error = 'local_fallback', ' '.join(str(redact_diagnostics(str(exc))).split())[:240]
+    if offline:
+        from .highlight_fusion import modalities
+        signals.update(discourse=plan.report, visual_review=visual)
+        signals["modalities"] = modalities(project,signals,ranked)
+        if file_identity(project.media.path) != initial or file_identity(danmaku_path) != xml_stamp:
+            raise ValueError("分析中原片或弹幕已更换")
     checkpoint("分析完成", 100)
-    return dict(skill_found=skill.found, skill_path=skill.path, local_count=len(locals_),
+    return dict(signals=signals, signal_summary=summary(signals, llm_status, llm_error), skill_found=skill.found, skill_path=skill.path, local_count=len(locals_),
                 source_path=project.media.path, source_duration_ms=project.media.duration_ms,
                 danmaku_count=danmaku.count if danmaku else 0,
                 danmaku_duration_ms=danmaku.duration_ms if danmaku else 0,

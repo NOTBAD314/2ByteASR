@@ -88,9 +88,11 @@ def test_link_both_ways_toggle_and_forward_from_a_hole(timeline):
 def test_small_body_not_stolen_by_neighbour(timeline):
     t = timeline
     t.set_visible_window(0, 180000)
-    x = point(t, 'V2', 4800)
-    assert t._trim_radius(t.project.video_tracks[1].clips[0]) == 0
+    x = point(t, 'V2', 3000)
+    # 2026-12-23: 22 px wide, it has ends of its own now; its middle is still its own, not its neighbour's.
+    assert 0 < t._trim_radius(t.project.video_tracks[1].clips[0]) < t.VIDEO_CLIP_TRIM_HANDLE_PX
     assert t._media_edge_at(x) is None
+    assert t._media_edge_at(point(t, 'V2', 4800)) == ('V2', 'v2a', 'trim_right')
     QTest.mousePress(t, Qt.LeftButton, Qt.NoModifier, x)
     assert t._clip_drag['mode'] == 'move' and t.selected_segment_ids == {'v2a'}
     QTest.mouseRelease(t, Qt.LeftButton, Qt.NoModifier, x)

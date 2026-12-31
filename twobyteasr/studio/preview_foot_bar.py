@@ -2,8 +2,12 @@
 
 2026-12-20 (user, toolbar layout 甲): these are about the picture, so they left the timeline bar and stand right
 under it. It is a row of the preview's own layout, not something drawn over the picture: on Windows the picture is a
-native window and nothing of Qt's shows above it. The bar is as dark as the picture in every theme, so its colours are
-worked out from the theme's picture colour (``tray_colours``), not from the light surfaces.
+native window and nothing of Qt's shows above it.
+
+2026-12-23 (user: a black strip across a light window): the bar was as dark as the picture in every theme. Now it is
+the timeline bar's own ground and its controls are that bar's buttons, so the two rows under the picture read as one
+place; only the picture itself stays dark. The user can also put these controls into the playback capsule or hide them
+(``picture_bar_layout``): ``give`` lends 画质 and 音量 to the capsule, ``take_back`` puts them where they were.
 
 The controls are the page's own (``page.preview_scale_box``, ``page.volume_slider``, ``page.ruler_button``), moved
 here by ``timeline_bar_jia``; 保存当前帧 and 制作封面 are behind 「截图」 (``toolbar_more_menu.fill_capture_menu``).
@@ -16,7 +20,7 @@ It never asks the column to be wider, and nothing in it is drawn cut.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QSettings, QSize, Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QToolButton
 
 from ..i18n import bind_text, tr
@@ -24,27 +28,45 @@ from ..i18n import bind_text, tr
 HEIGHT = 36
 VOLUME_WIDTH, VOLUME_NARROW, VOLUME_TIGHT = 92, 56, 44
 STEPS = ('volume', 'caption', 'words', 'tight', 'fold')         # what a narrow column takes, in this order
+VOLUME_KEY, VOLUME_START = 'studio/play_volume', 70             # UI state (QSettings), not the settings schema
 
 
 def foot_colours(theme=None) -> dict:
-    """The bar's colours for ``theme`` (the current one when omitted): dark ground, light ink."""
+    """The bar's colours for ``theme`` (the current one when omitted): the timeline bar's ground and buttons."""
     from ..design.tray_colours import tray_colours
-    from ..design.ui_theme import blend_hex, contrast_ratio
+    from ..design.ui_theme import blend_hex, theme_definition
+    if theme is None:
+        from ..design.theme_manager import theme_key
+        theme = theme_definition(theme_key())
     tray = tray_colours(theme)
-    ground = tray.picture
-    lit = max((tray.accent, tray.accent_text, blend_hex(tray.accent, '#ffffff', 0.35)),
-              key=lambda colour: (contrast_ratio(colour, ground) >= 3.0, -abs(contrast_ratio(colour, ground) - 5.0)))
     return dict(
-        ground=ground,
-        edge=blend_hex(ground, '#ffffff', 0.14),
-        chip=blend_hex(ground, '#ffffff', 0.10),
-        chip_hover=blend_hex(ground, '#ffffff', 0.17),
-        line=blend_hex(ground, '#ffffff', 0.24),
-        ink=blend_hex('#ffffff', ground, 0.10),
-        mute=blend_hex('#ffffff', ground, 0.34),
-        lit=lit,                                    # the accent where it has to read on the dark ground
-        accent=tray.accent, on_accent=tray.on_accent,
+        ground=theme.shell,
+        edge=tray.tray_line,
+        chip=tray.capsule,
+        chip_hover=blend_hex(tray.capsule, tray.ink, 0.08),
+        chip_down=blend_hex(tray.capsule, tray.ink, 0.15),
+        line=tray.button_line,
+        lip=tray.lip,
+        ink=tray.ink,
+        mute=tray.ink_mute,
+        lit=tray.accent_text,                       # the accent as a line or a glyph on the bar's ground
+        track=tray.track,
+        knob='#ffffff' if tray.light else blend_hex(tray.ink, tray.window, 0.08),
+        accent=tray.accent, on_accent=tray.on_accent, accent_deep=tray.accent_deep,
     )
+
+
+def slider_rules(slider: str, c: dict) -> str:
+    """播放音量, the same on every ground it stands on (``slider``: the selector that names it)."""
+    return f"""
+{slider} {{ background: transparent; min-height: 18px; }}
+{slider}::groove:horizontal {{ height: 6px; border: 0; border-radius: 3px; background: {c['track']}; }}
+{slider}::sub-page:horizontal {{ background: {c['accent']}; border-radius: 3px; }}
+{slider}::add-page:horizontal {{ background: {c['track']}; border-radius: 3px; }}
+{slider}::handle:horizontal {{ image: none; width: 10px; height: 10px; margin: -5px 0;
+    border: 3px solid {c['accent']}; border-radius: 8px; background: {c['knob']}; }}
+{slider}::handle:horizontal:hover {{ border-color: {c['accent_deep']}; }}
+"""
 
 
 def _caret(colour: str) -> str:
@@ -58,8 +80,8 @@ def foot_qss(theme=None) -> str:
     its buttons and keep the page's look."""
     c = foot_colours(theme)
     caret = _caret(c['mute'])
-    chip = (f"background: {c['chip']}; color: {c['ink']}; border: 1px solid {c['line']}; border-radius: 8px;"
-            " font-size: 12px; font-weight: 800;")
+    chip = (f"background: {c['chip']}; color: {c['ink']}; border: 1px solid {c['line']};"
+            f" border-bottom: 2px solid {c['line']}; border-radius: 8px; font-size: 12px; font-weight: 800;")
     bar = 'QFrame#previewFootBar'
     quality, slider = f'{bar} > QComboBox#previewScaleBox', f'{bar} > QSlider'
     held, button, segment = f'{bar} > QFrame#footChip', f'{bar} > QToolButton#footChipButton', f'{bar} > QFrame#footSegment'
@@ -68,38 +90,82 @@ def foot_qss(theme=None) -> str:
 {bar} > QLabel, {held} > QLabel, {segment} > QLabel {{ background: transparent; border: 0; color: {c['mute']};
     font-size: 12px; font-weight: 800; }}
 {quality} {{ {chip}
-    min-height: 24px; max-height: 24px; padding: 0 2px 0 9px; }}
+    min-height: 23px; max-height: 23px; padding: 0 2px 0 9px; }}
 {quality}:hover {{ background: {c['chip_hover']}; border-color: {c['line']}; }}
 {quality}:focus {{ background: {c['chip']}; border-color: {c['lit']}; }}
 {quality}::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right;
     width: 16px; height: 16px; margin-right: 4px; border: 0; border-radius: 0; background: transparent; }}
 {quality}::drop-down:hover {{ background: transparent; }}
 {quality}::down-arrow, {quality}::down-arrow:on {{ image: url({caret}); width: 9px; height: 9px; }}
-{slider} {{ background: transparent; min-height: 18px; }}
-{slider}::groove:horizontal {{ height: 5px; border: 0; border-radius: 2px; background: {c['line']}; }}
-{slider}::sub-page:horizontal {{ background: {c['lit']}; border-radius: 2px; }}
-{slider}::add-page:horizontal {{ background: {c['line']}; border-radius: 2px; }}
-{slider}::handle:horizontal {{ image: none; width: 13px; height: 13px; margin: -4px 0;
-    border: 0; border-radius: 6px; background: #ffffff; }}
-{slider}::handle:horizontal:hover {{ background: {c['ink']}; }}
+{slider_rules(slider, c).strip()}
 {held} {{ {chip} }}
 {held}:hover {{ background: {c['chip_hover']}; }}
 {held}[active="true"] {{ border-color: {c['lit']}; }}
 {held} > QToolButton, {button} {{
-    color: {c['ink']}; font-size: 12px; font-weight: 800; min-height: 24px; max-height: 24px; min-width: 0; }}
+    color: {c['ink']}; font-size: 12px; font-weight: 800; min-height: 23px; max-height: 23px; min-width: 0; }}
 {held} > QToolButton {{ background: transparent; border: 0; border-radius: 0; padding: 0 18px 0 0; }}
-{held} > QToolButton:hover, {held} > QToolButton:pressed {{ background: transparent; border: 0; color: #ffffff; }}
+{held} > QToolButton:hover, {held} > QToolButton:pressed {{ background: transparent; border: 0; color: {c['ink']}; }}
 {button} {{ {chip} padding: 0 18px 0 8px; }}
-{button}:hover, {button}:pressed {{ background: {c['chip_hover']}; border-color: {c['line']}; }}
+{button}:hover {{ background: {c['chip_hover']}; border-color: {c['line']}; }}
+{button}:pressed {{ background: {c['chip_down']}; border-color: {c['line']}; }}
 {held} > QToolButton::menu-indicator, {button}::menu-indicator {{ image: url({caret}); subcontrol-origin: padding;
     subcontrol-position: right center; right: 6px; width: 9px; height: 9px; }}
 {segment} {{ {chip} }}
 {segment} > QToolButton {{ background: transparent; color: {c['ink']}; border: 0;
-    border-radius: 6px; padding: 0; min-width: 24px; max-width: 24px; min-height: 20px; max-height: 20px;
+    border-radius: 6px; padding: 0; min-width: 24px; max-width: 24px; min-height: 19px; max-height: 19px;
     font-size: 12px; font-weight: 600; }}
 {segment} > QToolButton:hover {{ background: {c['chip_hover']}; }}
 {segment} > QToolButton:checked {{ background: {c['accent']}; color: {c['on_accent']}; }}
 """
+
+
+def saved_volume() -> int:
+    """播放音量 as the user left it."""
+    try:
+        level = int(float(QSettings('2ByteASR', '2ByteASR').value(VOLUME_KEY, VOLUME_START)))
+    except (TypeError, ValueError):
+        return VOLUME_START
+    return min(100, max(0, level))
+
+
+class PlayVolume(QObject):
+    """What goes with the 播放音量 slider: the level the user chose is there after a restart, and the speaker beside
+    it silences playback and brings the level back.
+
+    Only a hand on a slider is remembered (``actionTriggered``: drag, click, wheel, keys). A level set by the program
+    or a click on the speaker is not, so a silence of a moment is not still there tomorrow."""
+
+    def __init__(self, slider):
+        super().__init__(slider)
+        self.slider = slider
+        self.kept = 0                               # what the speaker brings back
+        self.follow(slider)
+
+    def follow(self, slider) -> None:
+        """``slider`` sets the volume too: the page's own, or one in a menu or a panel."""
+        slider.actionTriggered.connect(lambda _action: self.remember(slider.sliderPosition()))
+
+    def remember(self, level: int) -> None:
+        self.kept = 0
+        QSettings('2ByteASR', '2ByteASR').setValue(VOLUME_KEY, int(level))
+
+    def glyph(self, label) -> None:
+        """``label`` is the speaker beside a slider: a click mutes, the next one restores."""
+        bind_text(label, '播放音量：点一下静音，再点恢复原来的音量', property='toolTip')
+        label.setCursor(Qt.CursorShape.PointingHandCursor)
+        label.clicked.connect(self.toggle)
+        self.slider.valueChanged.connect(label.show_volume)
+        label.show_volume(self.slider.value())
+
+    def toggle(self) -> None:
+        level = self.slider.value()
+        if level:
+            self.kept = level
+            self.slider.setValue(0)
+            return
+        level = self.kept or VOLUME_START           # dragged to 0 by hand: there is no level to go back to
+        self.remember(level)
+        self.slider.setValue(level)
 
 
 class _IconLabel(QLabel):
@@ -110,19 +176,35 @@ class _IconLabel(QLabel):
     def __init__(self, name, parent=None):
         super().__init__(parent)
         self.name = name
+        self.colour = ''
         self.setFixedSize(16, 16)
 
     def tint(self, colour: str) -> None:
         from ..design.themed_icons import colored_icon
+        self.colour = colour
         ratio = self.devicePixelRatioF()
         pixmap = colored_icon(self.name, colour).pixmap(QSize(14, 14), ratio)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setPixmap(pixmap)
 
+    def show_volume(self, level: int) -> None:
+        """The speaker, crossed out while nothing is heard."""
+        name = 'fa5s.volume-up' if level else 'fa5s.volume-mute'
+        if name != self.name:
+            self.name = name
+            if self.colour:
+                self.tint(self.colour)
+
+    def mousePressEvent(self, event):  # noqa: N802 - Qt override
+        if event.button() != Qt.MouseButton.LeftButton:
+            super().mousePressEvent(event)
+        # A left click stays here: passed on, a menu this glyph stands in takes it as a choice and closes.
+
     def mouseReleaseEvent(self, event):  # noqa: N802 - Qt override
-        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+        if event.button() != Qt.MouseButton.LeftButton:
+            super().mouseReleaseEvent(event)
+        elif self.rect().contains(event.position().toPoint()):
             self.clicked.emit()
-        super().mouseReleaseEvent(event)
 
 
 class ViewCountSwitch(QFrame):
@@ -176,7 +258,7 @@ class _ActiveWatch(QFrame):
         self.button = button
         row = QHBoxLayout(self)
         row.setContentsMargins(8, 0, 0, 0)
-        row.setSpacing(5)
+        row.setSpacing(1)                                   # Qt centres the word with a space on each side of it
         self.glyph = _IconLabel('fa5s.ruler-combined', self)
         self.glyph.setToolTip(button.toolTip())
         self.glyph.clicked.connect(button.click)
@@ -220,6 +302,8 @@ class PreviewFootBar(QFrame):
         self.row = QHBoxLayout(self)
         self.row.setContentsMargins(10, 0, 10, 0)
         self.row.setSpacing(8)
+        self.proxy_button = None
+        self.quality = None                                 # 预览画质, where this computer has a choice of it
         self.volume_icon = self.ruler_chip = self.view_switch = self.capture_button = self.fold_button = None
         self.level = 0
         self._sheet = None
@@ -237,7 +321,7 @@ class PreviewFootBar(QFrame):
             self.row.setContentsMargins(side, 0, side, 0)
             self.row.setSpacing(gap)
         folded = level >= 5 and self.fold_button is not None
-        for held in (self.ruler_chip, self.view_switch, self.capture_button):
+        for held in (self.ruler_chip, self.view_switch, self.capture_button, self.proxy_button):
             if held is not None and held.isHidden() != folded:
                 held.setVisible(not folded)
         if self.fold_button is not None and self.fold_button.isHidden() == folded:
@@ -289,15 +373,29 @@ class PreviewFootBar(QFrame):
         page, row = self.page, self.row
         quality = getattr(page, 'preview_scale_box', None)
         if quality is not None:
+            self.quality = None if quality.isHidden() else quality          # the Mac video sink has one size only
             row.addWidget(quality)
         slider = getattr(page, 'volume_slider', None)
         if slider is not None:
             self.volume_icon = _IconLabel('fa5s.volume-up', self)
-            bind_text(self.volume_icon, '播放音量', property='toolTip')
+            self.volume_icon.setObjectName('pictureVolumeGlyph')
+            page.play_volume.glyph(self.volume_icon)
             row.addWidget(self.volume_icon)
             slider.setFixedWidth(VOLUME_WIDTH)
             slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)        # arrows and Space stay the Studio's shortcuts
             row.addWidget(slider)
+        # An optional seek proxy is a picture control. Keep the same button
+        # and menu when the flat timeline toolbar is rebuilt or the foot folds.
+        preview = getattr(page, 'proxy_preview', None)
+        if preview is not None:
+            button = self.proxy_button = preview.button
+            button.setObjectName('footChipButton')
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.setFixedHeight(26)
+            bind_text(button, '代理')
+            bind_text(button, '代理预览', property='accessibleName')
+            row.addWidget(button)
+            button.show()
         row.addStretch(1)
         ruler = getattr(page, 'ruler_button', None)
         if ruler is not None:
@@ -308,16 +406,35 @@ class PreviewFootBar(QFrame):
             row.addWidget(self.view_switch)
         if getattr(page, 'save_frame_button', None) is not None or getattr(page, 'make_cover_button', None) is not None:
             row.addWidget(self._capture())
-        if any(held is not None for held in (self.ruler_chip, self.view_switch, self.capture_button)):
+        if any(held is not None for held in (self.ruler_chip, self.view_switch, self.capture_button, self.proxy_button)):
             row.addWidget(self._fold())
         # A control that was polished on the timeline bar keeps that look after the move (seen in the real
-        # window: a white 画质 box on this dark bar) until its style is worked out again.
-        for moved in (quality, slider, ruler):
+        # window: the other bar's 画质 box) until its style is worked out again.
+        for moved in (quality, slider, ruler, self.proxy_button):
             if moved is not None:
                 moved.style().unpolish(moved)
                 moved.style().polish(moved)
                 moved.updateGeometry()
         self._tint()
+        self.refit()
+
+    # ------------------------------------------------------------------ lent to the playback capsule
+    def lent(self) -> list:
+        """画质 and 音量 with its glyph, in the order they stand."""
+        return [widget for widget in (self.quality, self.volume_icon, getattr(self.page, 'volume_slider', None))
+                if widget is not None]
+
+    def give(self) -> list:
+        moved = self.lent()
+        for widget in moved:
+            self.row.removeWidget(widget)
+        return moved
+
+    def take_back(self) -> None:
+        for index, widget in enumerate(self.lent()):
+            self.row.insertWidget(index, widget)
+            widget.show()
+        self.level = 0
         self.refit()
 
     def _capture(self) -> QToolButton:
@@ -343,10 +460,11 @@ class PreviewFootBar(QFrame):
         from ..design.tool_menu import set_click_menu
         from .toolbar_more_menu import fill_picture_menu
         page = self.page
-        button = self.fold_button = QToolButton(self)
+        button = self.fold_button = page.picture_fold_button = QToolButton(self)
         button.setObjectName('footChipButton')
-        bind_text(button, '标尺、3D 视图和截图', property='toolTip')
-        bind_text(button, '标尺、3D 视图和截图', property='accessibleName')
+        title = '代理、标尺、3D 视图和截图' if self.proxy_button is not None else '标尺、3D 视图和截图'
+        bind_text(button, title, property='toolTip')
+        bind_text(button, title, property='accessibleName')
         button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         button.setIconSize(QSize(13, 13))
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -359,7 +477,7 @@ class PreviewFootBar(QFrame):
     def _tint(self) -> None:
         from ..design.themed_icons import colored_icon
         colours = foot_colours()
-        if self.volume_icon is not None:
+        if self.volume_icon is not None and self.volume_icon.parentWidget() is self:
             self.volume_icon.tint(colours['mute'])
         if self.ruler_chip is not None:
             self.ruler_chip.colours = colours

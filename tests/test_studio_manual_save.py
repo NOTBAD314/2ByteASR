@@ -3,6 +3,7 @@ import json
 import threading
 import time
 from pathlib import Path
+from types import MethodType, SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QTimer
@@ -17,7 +18,9 @@ from twobyteasr.projects.studio_project import (
 )
 from twobyteasr.projects.studio_project_controller import StudioProjectController
 from twobyteasr.projects.studio_revisions import StudioRevisionStore
-from twobyteasr.projects.studio_save import capture_manual_save
+from twobyteasr.projects.studio_save import (
+    cancel_navigation_after_save, capture_manual_save, defer_navigation_until_saved,
+)
 from twobyteasr.projects.studio_session import StudioSession
 
 
@@ -216,12 +219,17 @@ def test_queue_video_finishes_after_workspace_closed(page, monkeypatch, tmp_path
     output = tmp_path / 'out'
     kind = 'audio' if scenario == 'audio' else 'video'
     job = RenderJob('', '', str(output), RenderSettings(output_kind=kind))
+    monkeypatch.setattr(workspace, '_request', lambda _: SimpleNamespace(build=lambda: job))
     monkeypatch.setattr(workspace, '_job', lambda _: job)
+    if kind == 'audio':
+        from twobyteasr.exports import audio_export_ui
+        monkeypatch.setattr(audio_export_ui, 'is_audio', lambda _: True)
     monkeypatch.setattr(workspace, 'export_target', lambda: SimpleNamespace(full_path=output))
     monkeypatch.setattr(workspace, '_confirm_export_preferences', lambda: None)
     target = page.session.project_path
     try:
-        workspace._enqueue()
+        assert workspace._enqueue()
+        workspace._queue_worker.join(5)
         assert len(queue.jobs()) == 1
         workspace.release_preview()
         workspace.deleteLater()
@@ -435,3 +443,74 @@ def test_dont_save_in_the_leave_prompt_leaves_at_once(page, monkeypatch):
     page._confirm_leave_project = StudioProjectFlowMixin._confirm_leave_project.__get__(page)
     StudioProjectFlowMixin._request_return_library(page)
     assert left == [True]
+
+
+@pytest.fixture
+def saving_page(page, monkeypatch):
+    """A page whose formal save is on the disk thread until page.release is set."""
+    import twobyteasr.projects.studio_project as persistence
+    original = persistence._atomic_json_blob_write
+    page.release, started = threading.Event(), threading.Event()
+    page.fail_write = False
+    def write(path, content):
+        started.set()
+        page.release.wait(5)
+        if page.fail_write:
+            raise OSError('controlled save failure')
+        return original(path, content)
+    monkeypatch.setattr(persistence, '_atomic_json_blob_write', write)
+    page.save()
+    assert started.wait(2)
+    yield page
+    page.release.set()
+
+
+def _finish_save(page):
+    page.release.set()
+    drain(page)
+    QApplication.processEvents()
+    QApplication.processEvents()
+
+
+@pytest.mark.parametrize('decision', ['latest', 'cancel', 'replace_session'])
+def test_save_continuation_is_latest_only_and_revocable(saving_page, decision):
+    page, calls = saving_page, []
+    assert defer_navigation_until_saved(page, lambda: calls.append('A'))
+    assert defer_navigation_until_saved(page, lambda: calls.append('B'))
+    QApplication.processEvents()
+    assert not calls
+    if decision == 'cancel':
+        cancel_navigation_after_save(page)
+    if decision == 'replace_session':
+        page.session.generation += 1
+    _finish_save(page)
+    assert calls == (['B'] if decision == 'latest' else [])
+
+
+def test_main_open_during_save_does_not_start_loading_and_resumes_latest(saving_page):
+    from twobyteasr.app.ui import MainWindow
+    page, calls = saving_page, []
+    page._studio_trace = lambda *_args, **_kwargs: None
+    window = SimpleNamespace(built_page=lambda _: page, studio_page=page,
+                             _open_subtitle_studio=lambda path, **_kwargs: calls.append(path))
+    window.open_studio_project = MethodType(MainWindow.open_studio_project, window)
+    window.open_studio_project('A')
+    window.open_studio_project('B')
+    assert not calls and not hasattr(window, '_studio_loading_session')
+    _finish_save(page)
+    assert calls == ['B']
+
+
+@pytest.mark.parametrize('failed', [False, True])
+def test_opening_after_a_save_waits_for_it_and_stays_put_when_it_fails(saving_page, failed):
+    """A failed save keeps the user on the project that is not on disk yet."""
+    page, order = saving_page, []
+    page.fail_write = failed
+    page.errors = SimpleNamespace(append=lambda _text: order.append('error-presented'))
+    defer_navigation_until_saved(page, lambda: order.append('open-A'))
+    defer_navigation_until_saved(page, lambda: order.append('open-B'))
+    assert page._manual_save_in_progress and not order
+    _finish_save(page)
+    assert not page._manual_save_in_progress
+    assert order == (['error-presented'] if failed else ['open-B'])
+    assert page.undo_stack.isClean() is not failed

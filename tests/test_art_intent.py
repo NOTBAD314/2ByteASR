@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 import pytest
 from twobyteasr.caption_design.authored_prompt import assemble
-from twobyteasr.caption_design.caption_reference_catalog import is_ice
+from twobyteasr.caption_design.material_intent import requested
 
 
 def prompt(text, source=False):
@@ -14,9 +14,9 @@ def prompt(text, source=False):
     'Metal Gear Solid', 'Office hours', 'Frozen style', 'no glass texture or metal lettering',
     '不要冰，不要把字做成冰晶', '拒绝厚重的金属质感', '透明但没有玻璃质感'])
 def test_subject_is_not_a_material(subject):
-    assert not is_ice(subject)
+    assert 'ice' not in requested(subject)
     text=prompt(subject)
-    for old in ('至少有四层', '同一块硬质体', '字封存在同一块', '500 到 1200', '仅供选用的材质参考'):
+    for old in ('至少有四层', '同一块硬质体', '字封存在同一块', '500 到 1200'):
         assert old not in text
     assert '每一层材质、描边、厚度' not in prompt(subject,True)
 
@@ -26,9 +26,9 @@ def test_subject_is_not_a_material(subject):
     ('做火焰字','fire'),('lettering made of ice','ice'),('no flames, glass lettering','glass'),
     ('原神风格，字面用冰晶材质，不要裂纹','ice')])
 def test_only_user_requested_material(text,kind):
-    from twobyteasr.caption_design.material_intent import requested
     assert kind in requested(text)
-    assert '仅供选用的材质参考' in prompt(text)
+    # The words reach the author as written; how to draw the material is a technique it may pick.
+    assert text in prompt(text) and '材质与反光' in prompt(text)
     assert '同一块硬质体' not in prompt(text,True)
 
 

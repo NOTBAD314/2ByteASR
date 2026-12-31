@@ -255,6 +255,46 @@ def test_local_permissions_and_automatic_frame(monkeypatch):
     assert worker._images == ('frame',)
 
 
+@pytest.mark.parametrize('sees,allowed', [(True, True), (False, True), (True, False)])
+def test_pictures_of_a_tool_reach_her_ai(monkeypatch, sees, allowed):
+    """look_at_timeline answers with pictures: they go with the next request, never into the text. Without the user's
+    permission to look, a card she drew comes back without its pictures."""
+    from PySide6.QtCore import QBuffer, QByteArray
+    from PySide6.QtGui import QImage
+    from mcp import types
+    from twobyteasr.app import bunny_mcp, bunny_permissions, bunny_vision
+    monkeypatch.setattr(bunny_permissions, 'load', lambda: dict(bunny_permissions.DEFAULTS, see_screen=allowed))
+    image, data = QImage(320, 180, QImage.Format.Format_RGB32), QByteArray()
+    image.fill(0x336699)
+    stream = QBuffer(data)
+    stream.open(QBuffer.OpenModeFlag.WriteOnly)
+    image.save(stream, 'PNG')
+    import base64
+    picture = types.ImageContent(type='image', data=base64.b64encode(bytes(data)).decode(), mimeType='image/png')
+
+    class Server:
+        async def call_tool(self, name, arguments):
+            return types.CallToolResult(content=[types.TextContent(type='text', text='{"revision": 3}'), picture, picture])
+    monkeypatch.setattr(bunny_mcp, '_server', Server)
+    shown = []
+    monkeypatch.setattr(bunny_mcp, 'on_gui', lambda worker, method, **values: shown.append((method, values)))
+    worker = SimpleNamespace(session=native.Session('看看', sees=sees), _images=(), isInterruptionRequested=lambda: False)
+    said = json.loads(native.worker_call(worker, 'local_mcp', {'name': 'look_at_timeline', 'arguments': {'times_s': [1, 2]}}))
+    assert said['revision'] == 3 and 'base64' not in json.dumps(said)
+    if not sees:
+        assert not worker._images and not shown and '看不了图' in said['pictures_note']
+        return
+    if not allowed:
+        assert not worker._images and not shown and '截图' in said['pictures_note'] and '照常放' in said['pictures_note']
+        return
+    assert [method for method, _ in shown] == ['_show', '_show']
+    turn = bunny_vision.with_images({'role': 'user', 'content': '回执'}, worker._images)
+    assert [part['type'] for part in turn['content']] == ['text', 'image_url', 'image_url']
+    worker._images = worker._images * 6                         # twelve already: no more in one request
+    native.worker_call(worker, 'local_mcp', {'name': 'look_at_timeline', 'arguments': {}})
+    assert len(worker._images) == bunny_mcp.MOST_PICTURES
+
+
 def test_huazi_history_and_permissions(monkeypatch):
     from twobyteasr.app import bunny_permissions, bunny_tools
     from twobyteasr.app.bunny_huazi import permitted

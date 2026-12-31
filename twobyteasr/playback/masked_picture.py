@@ -1,25 +1,38 @@
 """Composite mask ROIs in source pixels for both monitor and export."""
+from dataclasses import replace
+
 import numpy as np
 from PIL import Image
 from PySide6.QtGui import QImage
 
-from ..timeline.object_masks import ObjectMask, decontaminate_edge, region_patch, spatial_patch
+from ..timeline.object_masks import ObjectMask, _clean_edge, region_patch, spatial_patch
 
 
-def adjustment_masks(records):
+def _scaled(mask, ratio):
+    """The mask with its lengths in pixels as they are on a canvas ``ratio`` times the size of the one they were set on."""
+    if ratio == 1 or not (mask.feather or mask.expand):
+        return mask
+    return replace(mask, feather=mask.feather*ratio, expand=round(mask.expand*ratio))
+
+
+def adjustment_masks(records, ratio=1.):
     from threading import current_thread
     # Editing replaces this list. Keep parsed trajectories per render thread.
     thread = current_thread()
     previous = getattr(thread, '_adjustment_mask_records', None)
-    if previous is None or previous[0] is not records:
-        masks = tuple(ObjectMask.from_dict(r) for r in records if r.get('use') in ('adjust','blur','mosaic'))
-        previous = thread._adjustment_mask_records = records, masks
+    if previous is None or previous[0] is not records or previous[2] != ratio:
+        masks = tuple(_scaled(ObjectMask.from_dict(r), ratio) for r in records if r.get('use') in ('adjust','blur','mosaic'))
+        previous = thread._adjustment_mask_records = records, masks, ratio
     return previous[1]
 
 
-def adjustment_result(original, processed, records, stamp):
-    """Clip the processed canvas in adjustment source time. Multiple regions form a union."""
-    masks = adjustment_masks(records)
+def adjustment_result(original, processed, records, stamp, frame_height=None):
+    """Clip the processed canvas in adjustment source time. Multiple regions form a union.
+
+    A feather is in pixels of the finished film. The monitor draws smaller: it gives the film's ``frame_height``, and
+    the edge is as soft there as in the export, which draws at full size and gives none.
+    """
+    masks = adjustment_masks(records, original.height()/frame_height if frame_height else 1.)
     if not masks:
         return processed
     size = (original.width(), original.height())
@@ -57,10 +70,8 @@ def masked_picture(image, masks, stamp, *, owned=False, source_size=None):
     pixels = np.frombuffer(result.bits(),np.uint8).reshape(result.height(),result.bytesPerLine()//4,4)[:, :result.width()]
     size = result.width(),result.height()
     if source_size and all(source_size) and tuple(source_size) != size:
-        from dataclasses import replace
         ratio = min(size[0]/source_size[0], size[1]/source_size[1])
-        active = [replace(m, feather=m.feather*ratio, expand=round(m.expand*ratio))
-                  if m.feather or m.expand else m for m in active]
+        active = [_scaled(m, ratio) for m in active]
     else:
         source_size = size
     for mask in active:
@@ -71,7 +82,9 @@ def masked_picture(image, masks, stamp, *, owned=False, source_size=None):
                 channel[:y] = channel[b:] = 0
                 channel[y:b,:x] = channel[y:b,r:] = 0
             colors = pixels[y:b,x:r,:3]
-            colors[:] = decontaminate_edge(colors, alpha)
+            cleaned = _clean_edge(colors, alpha)
+            if cleaned is not None:
+                colors[cleaned[0]] = cleaned[1]
             region = channel[y:b,x:r]
             if region.size and region.min() == 255:
                 region[:] = alpha

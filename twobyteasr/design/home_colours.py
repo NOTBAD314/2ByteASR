@@ -17,7 +17,7 @@ import math
 from dataclasses import dataclass
 from functools import lru_cache
 
-from .ui_theme import ThemeDefinition, contrast_ratio, hex_luminance, theme_definition
+from .ui_theme import THEMES, ThemeDefinition, contrast_ratio, hex_luminance, theme_definition
 
 WHITE, BLACK = "#ffffff", "#000000"
 READABLE = 4.6
@@ -416,6 +416,10 @@ def home_colours(theme: ThemeDefinition | None = None, *, decorated: bool | None
         from .theme_manager import theme_decorated, theme_key
         theme = theme or theme_definition(theme_key())
         decorated = theme_decorated() if decorated is None else decorated
+    if theme.key not in THEMES:
+        # A picture's theme that is being worked out right now asks for these (``raised_colour``). Looked up by its key it
+        # was worked out again, without an end: a light one could neither be chosen nor be there at the next start (2026-12-23).
+        return _colours(theme) if decorated else _plain(theme)
     # The tokens are part of the key: the picture theme keeps its name while its colours change.
     return _cached((theme.app_background, theme.surface, theme.accent, theme.text), theme.key, bool(decorated))
 

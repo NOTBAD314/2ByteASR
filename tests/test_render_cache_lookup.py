@@ -13,6 +13,10 @@ from .test_w2b_effects_render_and_drag import app, sample, studio, wait_for  # n
 
 
 def block(first, key, media, **more):
+    # The shared fixture yields (project path, ffmpeg path). A tuple string
+    # cannot stand in for a watchable file when checking a missing block.
+    if isinstance(media, tuple):
+        media = media[0]
     return dict(dict(first=first, frames=60, key=key, path=str(media), fps='60', deps=[], stamps={},
                      editor_ids=['clip' + key], estimate=40.), **more)
 
@@ -89,7 +93,7 @@ def test_untouched_blocks_return_after_an_edit_and_nothing_is_rendered(area, sam
 
 def test_a_keyframe_edit_gets_its_joined_run_back(area, sample):
     from twobyteasr.projects.studio_runtime_state import DirtyDomain
-    run = dict(run=True, path=str(sample), first=60, end=180, key='joined', starts=[60, 120])
+    run = dict(run=True, path=str(sample[0]), first=60, end=180, key='joined', starts=[60, 120])
     rendered(area, sample, 'abc')
     area.answer = lambda request: ([block(0, 'new', sample, path=''), block(60, 'b', sample),
                                     block(120, 'c', sample), run], True)

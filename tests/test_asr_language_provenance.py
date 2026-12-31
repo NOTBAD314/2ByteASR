@@ -182,7 +182,7 @@ def test_parent_uses_frozen_selection_when_global_settings_change(tmp_path, monk
         return {'results': []}
     monkeypatch.setattr(asr, '_run_isolated_asr_worker', worker)
     monkeypatch.setattr(asr, 'build_qwen_asr_context', lambda _: '')
-    monkeypatch.setattr(cloud_api_worker, 'cloud_worker_command', lambda root: ['fixture-worker'])
+    monkeypatch.setattr(cloud_api_worker, 'cloud_worker_command', lambda root=None: ['fixture-worker'])
     monkeypatch.setattr(asr, 'RUNTIME_SETTINGS', {'subtitle_language': {'recognition_language': 'it'}})
     ctx = RuntimeContext(requested_language='en', asr_endpoint_snapshot=mosi_endpoint(),
                          asr_settings_snapshot={'models': {}, 'subtitle_language': {'recognition_language': 'en'}})

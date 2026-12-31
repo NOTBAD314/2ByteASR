@@ -242,12 +242,12 @@ def close_workers():
     lane.close()
 
 
-def open_request(command, *, environment, cwd=None, merged=False, check=lambda:None, protect_caller=False):
+def open_request(command, *, environment, cwd=None, merged=False, check=lambda:None, protect_caller=False, patience=None):
     global _child, _active, _previous_caller
     command = list(map(os.fspath,command))
     index = next(i for i,arg in enumerate(command) if Path(arg).name in SCRIPTS)
     identity, accelerator = _identity(command,index,environment)
-    lane.enter(identity,accelerator,check)
+    lane.enter(identity,accelerator,check,patience)
     try:
         previous = _previous_caller() if _previous_caller else None
         if previous is not None and _child is not None and previous.process is _child.process:

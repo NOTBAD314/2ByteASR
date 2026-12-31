@@ -97,7 +97,8 @@ def test_every_recorded_batch_keeps_content_and_stops_drifting(shard_id, batch_i
     quality, cuts, _, sources, batch = replay(shard_id, batch_id)
     original = copy.deepcopy(sources)
     assert "".join(quality.index.pieces(cuts)) == batch["source_text"]
-    assert all(end-start <= 14 for start, end in zip([0, *cuts], cuts))
+    # 15 to 17 characters only where every cut breaks a phrase: 然后由于他是一个力增型的科修王
+    assert all(end-start <= 14 or quality.intact_overhang(start, end) for start, end in zip([0, *cuts], cuts))
     again = quality_for_segments(sources, FIXTURE["acoustic_tokens"],
                                  protected=batch["protected_source_offsets"])
     assert again.repair(cuts)[0] == cuts

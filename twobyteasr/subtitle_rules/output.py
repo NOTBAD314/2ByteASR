@@ -14,6 +14,7 @@ from statistics import median
 from subtitle_core import *  # noqa: F401,F403
 from twobyteasr.recognition import reporting as task_reporting
 from twobyteasr.recognition.run_context import get_runtime_context
+from twobyteasr.storage.atomic_files import replace_atomic
 from twobyteasr.subtitle_rules.language_rules import finished_cue_limits
 
 # Grouping origins of lines kept on purpose: retained for a later AI retry, or
@@ -208,7 +209,7 @@ def validate_final_cues(cues, segments, audio_seconds, validate_text=True):
     from .segmentation_profiles import current_profile
     is_zh = current_profile().code == 'zh'
     if is_zh:
-        from .grouping_quality import BoundaryQuality, mixed_chinese_length_cost
+        from .grouping_quality import BoundaryQuality, kept_whole, mixed_chinese_length_cost
         def _effective_length(text):
             return mixed_chinese_length_cost(text, max_chars)
     else:
@@ -239,11 +240,14 @@ def validate_final_cues(cues, segments, audio_seconds, validate_text=True):
     if is_zh:
         for cue in cues:
             if _effective_length(cue.text) > max_chars:
+                if kept_whole(cue):                  # the same judgement as in line breaking, nothing to review
+                    indivisible_conflicts.add(id(cue))
+                    continue
                 quality = BoundaryQuality(cue.text)
                 if not any(edge < quality.total for edge in quality.allowed):
                     indivisible_conflicts.add(id(cue))
                     add_review_item(cue.start, '不可拆字幕单元超长',
-                        '该完整词或术语超过14字，保留原文与来源时间，需人工确认局部长度冲突。',
+                        f'该完整词或术语超过{max_chars:g}字，保留原文与来源时间，需人工确认局部长度冲突。',
                         cue.text, priority=3, severity='warning', grouping_origin='indivisible_atom')
     # 2026-11-25 (Ninja Spy: 794 lines, one 30-character retained source line
     # failed the whole task): a line the grouping stage already marked as
@@ -607,7 +611,7 @@ def write_all_outputs_transactional(
                 backup_paths[companion] = backup
 
         for path, temporary in temporary_paths.items():
-            os.replace(temporary, path)
+            replace_atomic(temporary, path)
             replaced.append(path)
 
         expected_tracks = {
@@ -647,7 +651,7 @@ def write_all_outputs_transactional(
         for path in reversed(replaced):
             backup = backup_paths.get(path)
             if backup and os.path.isfile(backup):
-                os.replace(backup, path)
+                replace_atomic(backup, path)
             elif os.path.isfile(path):
                 os.remove(path)
         raise

@@ -59,16 +59,16 @@ def test_auto_and_explicit_lanes_respect_both_memory_budgets():
     device = dict(free_vram_bytes=8*gib, encoder_percent=0, decoder_percent=0, gpu_percent=0)
     def count(requested=0, available=8*gib, **changes):
         return cuda.capacity(36000, 1920*1080, 300*1024**2, requested, dict(device, **changes), available)
-    assert count() == 2
-    assert count(4) == 4
-    assert count(4, available=5*gib//2) == 3
+    assert count() == count(4) == 4
+    assert count(4, available=2*gib) == 2
+    assert count(4, available=3*gib) == 4
     assert count(4, free_vram_bytes=2*gib) == 2
     assert count(4, encoder_percent=90) == 1
     assert count(1) == 1
     with pytest.raises(cuda.Unsupported, match='memory'):
         count(free_vram_bytes=gib)
     with pytest.raises(cuda.Unsupported, match='memory'):
-        count(available=gib)
+        count(available=gib*9//10)
 
 
 @pytest.fixture
@@ -188,6 +188,8 @@ def test_cut_uses_global_grid_in_each_lane(job, monkeypatch):
     from twobyteasr.exports import native_frame_windows, export_acceleration
     import shutil
     monkeypatch.setattr(shutil, 'disk_usage', lambda path: SimpleNamespace(free=100*1024**3))
+    import psutil
+    monkeypatch.setattr(psutil, 'virtual_memory', lambda: SimpleNamespace(available=16*1024**3))  # not this computer's
     monkeypatch.setattr(export_acceleration, 'device_observation', lambda: dict(
         free_vram_bytes=8*1024**3, gpu_percent=0, encoder_percent=0, decoder_percent=0))
     monkeypatch.setattr(native_frame_windows, '_stream_shape', lambda *a, **k:
@@ -198,7 +200,7 @@ def test_cut_uses_global_grid_in_each_lane(job, monkeypatch):
                                   media_pool=[dict(asset_id='v', canonical_source=job.media_path)])
     def plan():
         return cuda.plan(job, __file__, dict(spans=[(1,2,'a')], scenes=1, bounds=(1,2,3,4)))
-    assert plan()['origins'] == [(0,Fraction(2102,60)),(1220,Fraction(2222,60)),(2490,0)]
+    assert plan()['origins'] == [(0,Fraction(2102,60)),(1220,Fraction(2221,60)),(2490,0)]
     clips[1]['timeline_in_ms'] += 1
     with pytest.raises(cuda.Unsupported, match='cut'):
         plan()
@@ -208,14 +210,14 @@ def test_static_ffmpeg_converts_only_the_sparse_layer_and_sampled_preview(job,tm
     from twobyteasr.exports.static_caption_ffmpeg import arguments
     job.export_context.update(_native_count=3600, static_ffmpeg=dict(
         width=1920,height=1088,signature=(1,1,2,2),
-        cuts=[SimpleNamespace(first=0,last=3600,path=job.media_path,source=0,origin=0,
+        cuts=[SimpleNamespace(first=0,last=3600,path=job.media_path,source=0,origin=0,ahead=Fraction(1,25000),
                               stamp=lambda i: Fraction(2), grid=SimpleNamespace(mux=2,scale=60000),
                               shape=(1920,1080,60,1,Fraction(30)))],
         sparse=dict(path=tmp_path/'captions.ffconcat', bounds=(13,17,61,40),sparse=True)))
     args = arguments(job)
     graph = args[args.index('-filter_complex')+1]
     assert 'overlay_cuda=x=26:y=34' in graph and 'hwdownload' not in graph
-    assert 'setsar=1' in graph and 'round=near' in graph
+    assert 'setsar=1' in graph and 'round=up' in graph
     assert 'hwupload' in graph and '-hwaccel_output_format' in args
     job.preview_url = 'preview'
     graph = arguments(job)[args.index('-filter_complex')+1]
@@ -253,7 +255,7 @@ def test_recording_with_over_100k_b_frames_nonzero_edit_and_jitter(tmp_path):
     assert not regular_video_samples(mp4,size,rate,n)
     grid = Presentation(*sample_grid(mp4,size,rate,n,recording=True),Fraction(2),Fraction(2))
     assert grid.stamp(n-1) == Fraction((n-1)*1000-2,60000)
-    assert grid.nearest(Fraction(1800935,1000)) == 108056
+    assert grid.on_screen(Fraction(1800935,1000),Fraction(1,25000),Fraction(60),1) == 108056
     assert sample_grid(mp4,size,rate,n+1,recording=True) is None
 
 
@@ -296,13 +298,13 @@ def test_multisource_grid_and_ffmpeg_pts(job,tmp_path,monkeypatch):
     job.direct_video_graph = dict(video_tracks=[dict(id='V1',clips=clips)],audio_mix=[],
         media_pool=[dict(asset_id='a',canonical_source=job.media_path),dict(asset_id='b',canonical_source=str(second))])
     cuts = windows(job,__file__,Fraction(60))
-    assert [(c.first,c.last,c.source) for c in cuts] == [(0,123,300),(123,240,4)]
+    assert [(c.first,c.last,c.source) for c in cuts] == [(0,123,300),(123,240,3)]
     job.export_context.update(_native_count=240,static_ffmpeg=dict(cuts=cuts,width=1920,height=1088,
         signature=(1,1,2,2),sparse=dict(path=tmp_path/'c.ffconcat',bounds=(10,10,100,100),sparse=True)))
     args = static_caption_ffmpeg.arguments(job)
     graph = args[args.index('-filter_complex')+1]
     assert args.count('-hwaccel') == 2 and args.count('-init_hw_device') == 1
-    assert 'trim=start_pts=420000' in graph and 'trim=start_pts=64000' in graph
+    assert 'trim=start_pts=420000' in graph and 'trim=start_pts=63000' in graph
     assert 'concat=n=2' in graph and graph.count('overlay_cuda')==1 and 'hwdownload' not in graph
 
 

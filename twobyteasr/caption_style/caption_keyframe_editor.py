@@ -15,13 +15,17 @@ NAMES = ('位置 X', '位置 Y', '缩放 X', '缩放 Y', '旋转', '不透明度
 class CaptionKeys(PropertyKeys):
     def __init__(self, editor, keys, title):
         self.editor = editor
+        self.clock_owner = editor
         super().__init__(editor.panel.page, keys, title)
 
-    def refresh(self, force=False):
-        cue, lang, stamp = self.editor.target()
+    def refresh(self, force=False, *, target=None):
+        cue, lang, stamp = target or self.editor.target()
         curves = layer(cue, lang).get('keyframes', {}) if cue else {}
         times = sorted({p[0] for key in self.keys for p in curves.get(key, ())})
-        state = (cue.id if cue else None, lang, stamp, tuple(times))
+        multiple = bool(cue and len(self.editor.panel._scope_snapshot.cue_ids) > 1)
+        state = (multiple, stamp is not None, bool(times), stamp in times,
+                 bool(times and (stamp is None or times[0] < stamp)),
+                 bool(times and (stamp is None or times[-1] > stamp)))
         if not force and self._state == state:
             return
         self._state = state
@@ -30,7 +34,7 @@ class CaptionKeys(PropertyKeys):
         self.diamond.style().unpolish(self.diamond)
         self.diamond.style().polish(self.diamond)
         tip = ('删除' if stamp in times else '添加') + '当前字幕的' + self.title + '关键帧'
-        if cue and len(self.editor.panel._scope_snapshot.cue_ids) > 1:
+        if multiple:
             tip += '（编辑范围将切换为当前字幕）'
         self.diamond.setToolTip(tip)
         self.diamond.setEnabled(stamp is not None)
@@ -152,23 +156,31 @@ class CaptionKeyframeEditor(QWidget):
         self.refresh()
 
     def refresh(self):
-        cue, lang, stamp = self.target()
+        target = self.target()
+        cue, lang, stamp = target
         identity = (id(self.panel.page.project), cue.id if cue else None, lang)
         if identity != self.identity:
             self.identity = identity
             self.selection.clear()
             self.strip.press = None
         row = layer(cue, lang) if cue else {}
-        view_state = identity, id(row.get('keyframes')), stamp, (cue.end_ms-cue.start_ms if cue else 0)
-        if view_state == getattr(self, '_view_state', None):
+        # The immutable cue view may yield a fresh editable dict on every
+        # read. Only actual curve changes should wake the four tracks.
+        curves = row.get('keyframes')
+        view_state = identity, curves, stamp, (cue.end_ms-cue.start_ms if cue else 0)
+        previous = getattr(self, '_view_state', None)
+        if view_state == previous:
             return
-        self._view_state = view_state
+        snapshot = previous[1] if previous and previous[1] == curves else deepcopy(curves)
+        self._view_state = identity, snapshot, stamp, view_state[3]
+        for buttons in self.panel.key_buttons.values():
+            buttons.refresh(target=target)
         if cue and stamp is not None and not self.panel.gesture:
             self.panel.show_keyed_values(row, stamp)
         self.strip.update()
         listing = getattr(self.panel, 'motion_list', None)
         if listing is not None:
-            listing.refresh()
+            listing.refresh(target=target)
 
     def showEvent(self, event):
         super().showEvent(event)

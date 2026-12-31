@@ -115,3 +115,53 @@ def test_same_rank_edits_publish_only_changed_row_and_crossings_remap(tmp_path):
     assert idx.isValid() and idx.row()==1 and model.cue_at(1).id=='2' and layouts
     cross.undo()
     assert idx.row()==2 and model.cue_at(2).id=='2'
+
+
+def test_single_delete_keeps_document_order_and_remaps_chronological_index(tmp_path, monkeypatch):
+    from twobyteasr.projects.document_read import root_of
+    from twobyteasr.timeline.caption_interval_tree import CaptionTree
+    from twobyteasr.timeline.studio_commands import SetCueFieldsCommand, delete_cues_command
+
+    from twobyteasr.timeline.studio_caption_timeline import KEY
+    order = [2, 0, 1, *range(3, 80)]
+    doc = SubtitleProject(StudioMedia('sample.mp4', duration_ms=80000), cues=[
+        StudioCue(str(i), i*1000, i*1000+800, f'字幕{i}') for i in order])
+    doc.studio_state[KEY] = dict(version=1, instances={})
+    doc.render_settings['_cue_domain'] = 'timeline'
+    doc.validate()
+    p = load_project(save_project(doc, tmp_path/'single.2byteproj'))
+    bind_studio_reader(p)
+    model = CueTableModel(p)
+    # Exercise the published timeline table with a non-temporal document
+    # order, as happens after a clip is moved across another caption.
+    assert install_table_root(model, root_of(p), initial=True)
+    runtime = state_for(p)
+    runtime.subscribe(lambda delta: install_table_root(model, delta.caption_revision))
+    changes = []
+    model.layoutChanged.connect(lambda *_: changes.append('layout'))
+    model.rowsRemoved.connect(lambda _, a, b: changes.append(('remove', a, b)))
+    model.rowsInserted.connect(lambda _, a, b: changes.append(('insert', a, b)))
+    index = QPersistentModelIndex(model.index(2, 3))
+    gone = QPersistentModelIndex(model.index(1, 3))
+    original = root_of(p).identities()
+    assert [k for k, _ in original] == list(map(str, order))
+    edit = SetCueFieldsCommand(p, '1', {'text': '新文'}, '改字')
+    edit.redo()
+    assert root_of(p).identities() is original
+    command = delete_cues_command(p, ['1'])
+    command.redo()
+    assert not runtime.subscriber_errors
+    assert changes == [('remove', 1, 1)]
+    assert not gone.isValid() and index.row() == 1 and index.data(Qt.UserRole) == '2'
+    with monkeypatch.context() as m:
+        def no_walk(tree):
+            raise AssertionError('single deletion must reuse the cached document order')
+        m.setattr(CaptionTree, '__iter__', no_walk)
+        assert root_of(p).identities() == tuple(pair for pair in original if pair[0] != '1')
+    command.undo()
+    assert changes[-1] == ('insert', 1, 1)
+    assert index.row() == 2 and index.data(Qt.UserRole) == '2'
+    assert model.cue_at(1).text == '新文'
+    assert root_of(p).identities() is original
+    edit.undo()
+    assert root_of(p).identities() is original and model.cue_at(1).text == '字幕1'

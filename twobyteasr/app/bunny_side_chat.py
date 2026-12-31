@@ -25,6 +25,12 @@ KEPT_DRAWINGS = 8                                    # drawings kept with a chat
 QUOTE_CHARS = 400
 
 
+def _built_studio(window):
+    # Reading Home's current context must not register the tool catalogue.
+    built = getattr(window, 'built_page', None)
+    return built('studio') if built is not None else None
+
+
 class SideChat:
     """Mixed into ``BunnyChat``; everything here is used only while ``mode`` is 'thread'."""
 
@@ -126,9 +132,11 @@ class SideChat:
             for button in (self.go_button, self.do_button, self.undo_button):
                 button.setMaximumWidth(16777215)
         for widget in (self.bar, self.input, self.steps_label, self.suggest_row, self.quote_chip, self.attach_row):
-            widget.setStyleSheet(self.sheet)
+            if widget.styleSheet() != self.sheet:
+                widget.setStyleSheet(self.sheet)
         for chip in self.attach_row.findChildren(QPushButton):
-            chip.setStyleSheet(self.sheet)
+            if chip.styleSheet() != self.sheet:
+                chip.setStyleSheet(self.sheet)
         self._hint_input()
         self._sync_side_buttons()
 
@@ -186,11 +194,9 @@ class SideChat:
         self.attach_picture(None, capture=shot)
 
     def _more_menu(self):
-        from PySide6.QtWidgets import QMenu
-        from .bunny_chat import REASONING_LABELS, REASONING_LEVELS, chat_sheet
-        menu = QMenu(self)
-        menu.setObjectName('bunnyReasoningMenu')
-        menu.setStyleSheet(chat_sheet(self.theme, self.family))
+        from ..design.studio_theme import create_studio_menu
+        from .bunny_chat import REASONING_LABELS, REASONING_LEVELS
+        menu = create_studio_menu(self)
         voice = menu.addAction(str(tr('兔白的声音')))
         voice.setCheckable(True)
         voice.setChecked(self.voice.enabled)
@@ -264,8 +270,7 @@ class SideChat:
         return str(tr('在看：{what}')).format(what=self._project_title() or tr(current_page(self.window_) or '首页'))
 
     def _project_title(self) -> str:
-        from .bunny_tools import _built
-        page = _built(self.window_, 'studio')
+        page = _built_studio(self.window_)
         project = getattr(page, 'project', None)
         if project is None:
             return ''
@@ -388,8 +393,7 @@ class SideChat:
         return [str(tr('这部片子有 {count} 条字幕。', count=data['cue_count'])), str(tr('想改哪里、想知道什么，直接问我。'))]
 
     def _open_project(self):
-        from .bunny_tools import _built
-        return getattr(_built(self.window_, 'studio'), 'project', None)
+        return getattr(_built_studio(self.window_), 'project', None)
 
     def _start_picked(self, question):
         words = str(tr(question.words))

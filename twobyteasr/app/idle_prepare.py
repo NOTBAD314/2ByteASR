@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import time
 
 from PySide6.QtCore import QObject, Qt, QTimer
@@ -21,6 +22,22 @@ log = logging.getLogger(__name__)
 
 STEP_GAP_MS = 16
 WAIT_MS = 400
+LONG_STEP_MS = 120       # noted in the startup trace, with the line it stopped at
+HANDOFF_S = 15.0         # Home's first seconds: other threads load modules, read lists and count words
+
+
+def _note_long_step(steps, milliseconds) -> None:
+    from ..diagnostics.startup_trace import trace
+    while True:
+        frame = getattr(steps, 'gi_frame', None)
+        inner = getattr(steps, 'gi_yieldfrom', None)
+        if inner is None and frame is not None and frame.f_code is _meanwhile.__code__:      # it drives two by hand
+            inner = frame.f_locals['others' if frame.f_locals.get('waiting') else 'steps']
+        if inner is None:
+            break
+        steps = inner
+    trace('HOME_PREPARATION_LONG_STEP', duration_ms=round(milliseconds),
+          before=f'{frame.f_code.co_name}:{frame.f_lineno}' if frame is not None else '')
 
 
 class IdlePreparation(QObject):
@@ -85,6 +102,8 @@ class IdlePreparation(QObject):
             return
         finally:
             self.timings.append((time.perf_counter() - began) * 1000)
+            if self.timings[-1] >= LONG_STEP_MS:
+                _note_long_step(self._steps, self.timings[-1])
         from .startup_warmup import warming
         # Under the launch cover, yield to Qt after each completed step.
         # The extra frame gap is only needed when the user can interact.
@@ -120,6 +139,7 @@ def _dialog_or_motion() -> bool:
 
 def window_steps(window):
     """Studio's sheet, then whatever the home-page idle preparation has not done yet."""
+    start_opening_modules(window)
     yield from _studio_sheet_steps()
     import threading
     def prepare_workers():
@@ -147,6 +167,31 @@ def window_steps(window):
         QTimer.singleShot(400, window, prepare)
 
 
+def hand_over_quickly(window) -> None:
+    """While the start's own threads work behind Home, the window gets the interpreter back at once.
+
+    2026-12-23: the recognition modules, the word counts and the pictures load on threads for the first
+    seconds. Every time the window's thread had given the interpreter away it waited for a whole system
+    tick (up to 16 ms) to get it back, dozens of times in a row: 0.15-0.3 s without an answer that no
+    single line of code explains. The workbench has asked for a short handover since 2026-10-22
+    (``studio.gui_thread_handoff``); Home's first seconds ask for the same, then it ends by itself.
+    """
+    from ..studio.gui_thread_handoff import GuiThreadHandoff
+    if window.__dict__.get('_startup_handoff') is not None:
+        return
+    handoff = window._startup_handoff = GuiThreadHandoff()
+    handoff.acquire()
+    QTimer.singleShot(int(HANDOFF_S * 1000), window, handoff.release)
+
+
+def _meanwhile(steps, others):
+    """``steps``; whenever they only wait for a worker (they yield True), one of ``others`` runs instead."""
+    for waiting in steps:
+        if waiting:
+            next(others, None)
+        yield
+
+
 def page_steps(window):
     """The model workshop, the term library and the recognition history, complete while hidden.
 
@@ -156,27 +201,48 @@ def page_steps(window):
     visit finds a finished page. A visit before this is done waits behind the old page's picture
     (``design.transitions.PageHold``) instead of showing the stages.
     """
-    from .application_settings import prepare_application_settings_steps
+    # 2026-12-23: Home's biggest card opens this one, and it was prepared after the history and the AI form.
+    yield from _picker_steps(window, ('primary',))
     yield from _history_steps(window)
     if not window._recognition_page_deferred and window.__dict__.get('_ai_form_window') is None:
         form = window._prepare_ai_form_window()
-        form.ensurePolished()
+        yield                                      # building it and dressing it: a turn each (235 ms together)
+        from shiboken6 import isValid
+        if isValid(form):
+            form.ensurePolished()
         yield
-    if not window._recognition_page_deferred and not window._modal_host.isVisible():
-        for role in ('primary', 'timeline', 'review'):
-            picker, _created = window._prepare_model_picker(role)
-            picker.ensurePolished()
-            yield
-            # No card constructors or skeleton fade competing with the real opening.
-            for card in picker.cards.values():
-                if picker.isVisible():
-                    break
-                if getattr(card, '_card', True) is None:
-                    card.materialize()
-                    yield
+    yield from _workshop_steps(window)             # the longest first visit of all without it
+    # 2026-12-23: the term library came last, six seconds after Home, and then waited for its counts with
+    # nothing else going on: a visit before that waited in front of the user (0.5-0.9 s).
+    others = _picker_and_settings_steps(window)
+    yield from _meanwhile(_term_library_steps(window), others)
+    yield from others
+
+
+def _picker_and_settings_steps(window):
+    from .application_settings import prepare_application_settings_steps
+    yield from _picker_steps(window, ('primary', 'timeline', 'review'))
     yield from prepare_application_settings_steps(window)
-    yield from _workshop_steps(window)
-    yield from _term_library_steps(window)
+
+
+def _picker_steps(window, roles):
+    """The model pickers with every card, so that an opening shows real cards in its first frame."""
+    if window._recognition_page_deferred or window._modal_host.isVisible():
+        return
+    if window.built_page('workshop') is None:
+        window.workshop_page               # the first model picker needs it; alone it is half as long
+        yield
+    for role in roles:
+        picker, _created = window._prepare_model_picker(role)
+        picker.ensurePolished()
+        yield
+        # No card constructors or skeleton fade competing with the real opening.
+        for card in picker.cards.values():
+            if picker.isVisible():
+                break
+            if getattr(card, '_card', True) is None:
+                card.materialize()
+                yield
 
 
 def _studio_sheet_steps():
@@ -211,12 +277,22 @@ def _workshop_steps(window):
     yield from prerender_hidden_page(window, page)
 
 
+HISTORY_MODULES = ('twobyteasr.recognition.recognition_history',)
+
+
 def _history_steps(window):
     # Built on the first visit until 2026-11-19 (its module, the page and the first read of the
     # reports). The reports are read in its own thread; the cards come with the first showing.
     if window.built_page('history') is None:
-        window._construct_lazy_page('history')
-        yield
+        # 2026-12-23: loading its module and building the page were one piece of 200 ms, the first
+        # thing the pointer met after Home. Both are turns of their own.
+        from .studio_module_preload import import_module
+        for name in HISTORY_MODULES:
+            import_module(name)
+            yield
+        if window.built_page('history') is None:
+            window._construct_lazy_page('history')
+            yield
     page = window.built_page('history')
     if page is not None:
         yield from presize_hidden_page(page)
@@ -303,9 +379,13 @@ def prerender_hidden_page(window, page):
     yield
     if not isValid(page) or page.isVisible() or page.width() < 2 or page.height() < 2:
         return
-    settle = getattr(page, 'settle_hidden_page', None)   # its own last layout passes (2026-12-21)
-    if callable(settle):
-        settle()
+    # Its own last layout passes (2026-12-21), a turn each where the page can (2026-12-23).
+    steps, settle = getattr(page, 'settle_hidden_steps', None), getattr(page, 'settle_hidden_page', None)
+    if callable(steps) or callable(settle):
+        if callable(steps):
+            yield from steps()
+        else:
+            settle()
         yield
         if not isValid(page) or page.isVisible():
             return
@@ -334,6 +414,45 @@ def start_pages(window) -> IdlePreparation:
         owner = window if isinstance(window, QObject) else None
         runner = window._page_preparation = IdlePreparation(
             owner, page_steps(window), allowed=lambda: _home_idle(window))
+    runner.start()
+    return runner
+
+
+def _opening_module_steps():
+    from .studio_module_preload import EDITING_MODULES, OPENING_MODULES, import_module
+    for name in (*OPENING_MODULES, *EDITING_MODULES):
+        if f'twobyteasr.{name}' not in sys.modules:
+            import_module(f'twobyteasr.{name}')
+            yield
+
+
+def _library_idle(window) -> bool:
+    """The project library is on screen and nothing is being opened."""
+    page = window.built_page('studio')
+    return (page is not None and window.pages.currentWidget() is page and page.project is None
+            and not getattr(page, '_project_opening_path', '')
+            and not getattr(getattr(page, '_readiness', None), 'active', False)
+            and time.perf_counter() >= window.__dict__.get('_interaction_busy_until', 0))
+
+
+def _editor_idle(window) -> bool:
+    """A project is open, stands still, and nobody has touched it for a moment."""
+    from ..playback.playback_gc_budget import recent_gui_interaction
+    page = window.built_page('studio')
+    return (page is not None and window.pages.currentWidget() is page and page.project is not None
+            and not getattr(page, '_project_opening_path', '')
+            and not getattr(getattr(page, '_readiness', None), 'active', False)
+            and bool(getattr(page.video, '_paused', False)) and not recent_gui_interaction(.6))
+
+
+def start_opening_modules(window) -> IdlePreparation:
+    """Load what the first opening of a project and the first edits need, wherever the window rests."""
+    runner = window.__dict__.get('_opening_modules')
+    if runner is None:
+        owner = window if isinstance(window, QObject) else None
+        runner = window._opening_modules = IdlePreparation(
+            owner, _opening_module_steps(),
+            allowed=lambda: _home_idle(window) or _library_idle(window) or _editor_idle(window))
     runner.start()
     return runner
 

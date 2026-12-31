@@ -12,12 +12,14 @@ RIGHT_PADDING = 8
 HIT_MARGIN = 6
 CONTROL_LEFT = HEADER_WIDTH - RIGHT_PADDING - 3 * BUTTON_SIZE - 2 * BUTTON_GAP
 ACTIONS = {'video': ('enabled', 'locked', 'more'),
-           'audio': ('muted', 'solo', 'delete'),
+           'audio': ('muted', 'solo', 'locked', 'delete'),
            'subtitle': ('visibility', 'lock', 'more')}
 
 
 def button_rect(kind, action, row):
-    column = ACTIONS[kind].index(action)
+    # Counted from the right: the lock and the bin of a sound row stand under those of the picture above it, and
+    # the one button it has more (mute) goes to the left.
+    column = ACTIONS[kind].index(action) + 3 - len(ACTIONS[kind])
     return QRectF(CONTROL_LEFT + column * (BUTTON_SIZE + BUTTON_GAP),
                   row.center().y() - BUTTON_SIZE / 2, BUTTON_SIZE, BUTTON_SIZE)
 
@@ -142,12 +144,12 @@ def paint_track_tag(painter, palette, text, left, center_y):
     return box.right()
 
 
-def paint_track_title(painter, palette, left, right, row, title, detail='', second_line=''):
-    """Name (9.5pt bold) with a muted detail after it, or a second line under it."""
+def paint_track_title(painter, palette, left, right, row, title, detail='', second_line='', two_lines_from=44):
+    """Name (9.5pt bold) with a muted detail after it, or a second line under it in rows of ``two_lines_from`` px."""
     font = QFont(painter.font()); font.setPointSizeF(9.5); weighted_font(font, 700); font.setItalic(False)
     small = QFont(font); small.setPointSizeF(8); weighted_font(small, 400)
     width = max(10.0, right - left)
-    two_lines = bool(second_line) and row.height() >= 44
+    two_lines = bool(second_line) and row.height() >= two_lines_from
     painter.save()
     painter.setFont(font)
     metrics = QFontMetrics(font)

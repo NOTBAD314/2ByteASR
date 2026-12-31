@@ -1,8 +1,9 @@
-"""Real-window check: AI 词库校对 redesign A (2026-10-23).
+"""Real-window check: the AI 词库校对 page (2026-10-23, 2026-12-22).
 
-User (10-23): redesign the page (picked version A on the canvas), add
-viewing captions by speaker so narration can be screened out, and join the
-search and the batch replace (replacing needed Ctrl+H first).
+User (10-23): add viewing captions by speaker so narration can be screened
+out, and join the search and the batch replace. 2026-12-22 the page became
+one sentence one block (word library and find bar are called for; captions can
+be cut, joined and deleted here): the checks below are for that page.
 
 Runs only for ``TWOBYTEASR_ACCEPTANCE_SCENARIO=proofread-redesign``
 (isolated data, from ``scripts/verify_proofread_redesign_headed.py``; source
@@ -53,7 +54,7 @@ def _project(output: Path) -> Path:
 def start(window, output: Path):
     from PySide6.QtCore import Qt, QTimer
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication, QDialog, QPushButton, QWidget
+    from PySide6.QtWidgets import QApplication, QDialog, QPushButton
     app = QApplication.instance()
     output.mkdir(parents=True, exist_ok=True)
     result = dict(checks=[], skipped=[], metrics={}, errors=[], passed=False, pid=os.getpid(),
@@ -91,121 +92,106 @@ def start(window, output: Path):
         return [page._rows[index]["cue_id"] for index in page.list.visible]
 
     def layout(page, tag):
-        """Narrower side column, nothing clipped, one-line captions, buttons fit."""
-        side = page.left_panel
-        body = side.findChild(QWidget, "proofreadLeftBody")
-        viewport = body.parentWidget()
-        cards = [w for w in body.findChildren(QWidget, "proofreadCard") if w.isVisible()]
-        clipped = {card.findChild(QWidget).objectName() if card.findChild(QWidget) else 'card':
-                   [card.minimumSizeHint().width(), viewport.width()] for card in cards
-                   if card.minimumSizeHint().width() > viewport.width()}
-        check(f'{tag}: the side column is at most 30% of the page and nothing in it is cut off',
-              side.width() <= page.width() * 0.30 + 1 and not clipped, dict(side=side.width(), page=page.width(),
-                                                                            clipped=clipped))
-        plain = next((slot for slot, index in enumerate(page.list.visible)
-                      if page._rows[index]["cue_id"] == "c13"), None)
+        """Several sentences to a line, none over another or cut off; every button whole and inside the page."""
         lst = page.list
-        check(f'{tag}: a plain caption is one line high (number · time · play · speaker beside it)',
-              plain is not None and lst.heights[plain] - lst._gap_before(plain) - lst._gap_after(plain)
-              == lst.PAD + lst.LINE + lst.PAD, dict(slot=plain, height=lst.heights[plain] if plain is not None else None,
-                                                     line=lst.LINE, pad=lst.PAD))
-        short = {button.text(): [button.width(), button.sizeHint().width()]
-                 for button in page.findChildren(QPushButton)
-                 if button.isVisible() and button.text() and button.width() + 1 < button.sizeHint().width()}
+        rects = {key: lst.rect_of(key) for key in listed(page)}
+        _times, left, wide = lst._columns()
+        check(f'{tag}: every sentence stands inside the column', all(
+            rect.left() >= left - 1 and rect.right() <= left + wide + 1 for rect in rects.values()),
+            {key: [rect.left(), rect.right()] for key, rect in rects.items()} | dict(column=[left, left + wide]))
+        blocks = list(rects.items())
+        over = [(one, two) for at, (one, a) in enumerate(blocks) for two, b in blocks[at + 1:]
+                if a.adjusted(1, 1, -1, -1).intersects(b)]
+        check(f'{tag}: no sentence lies over another', not over, over)
+        lines = {round(rect.top()) for rect in rects.values()}
+        check(f'{tag}: sentences share their lines', len(lines) < len(rects), [len(lines), len(rects)])
+        size = lst._fonts[0].top.pixelSize()
+        check(f'{tag}: the words are large', size >= 25 * (lst._zoom or 1) - 1, size)
+        shown = [button for button in page.findChildren(QPushButton) if button.isVisible()]
+        short = {button.text(): [button.width(), button.sizeHint().width()] for button in shown
+                 if button.text() and button.width() + 1 < button.sizeHint().width()}
         check(f'{tag}: no button is narrower than its text', not short, short)
-        right = max((w.mapTo(page, w.rect().topRight()).x() for w in page.findChildren(QPushButton) if w.isVisible()),
-                    default=0)
+        right = max((button.mapTo(page, button.rect().topRight()).x() for button in shown), default=0)
         check(f'{tag}: every button stays inside the page', right <= page.width(), [right, page.width()])
-        libraries = page.library_list
-        shown = min(4, libraries.count())
-        whole = sum(libraries.sizeHintForRow(row) for row in range(shown)) + 2 * libraries.frameWidth()
-        check(f'{tag}: the library list shows whole rows only (no half-cut row)', libraries.height() == whole,
-              dict(height=libraries.height(), whole=whole, rows=shown, count=libraries.count()))
-        summary = page.library_summary
-        caption = summary.parentWidget().findChild(QWidget, "proofreadCaption")
-        middle = lambda w: w.mapTo(page, w.rect().center()).y()
-        check(f'{tag}: the library count sits on the 词库 title line', summary.isVisible() and caption is not None
-              and abs(middle(summary) - middle(caption)) <= 4 and not page.library_note.isVisible(),
-              dict(summary=summary.text(), note=page.library_note.text()))
-        rows = [w for w in page.speaker_card.findChildren(QWidget, "proofreadSpeakerRow") if w.isVisible()]
-        check(f'{tag}: one speaker row per speaker (none left over from an earlier opening)',
-              len(rows) == len(page._speakers()), [len(rows), len(page._speakers())])
-        result['metrics'][tag] = dict(window=[window.width(), window.height()], side=side.width(), page=page.width(),
-                                      list=[lst.width(), lst.height()], visible=len(lst.visible),
-                                      heights=lst.heights[:12])
+        result['metrics'][tag] = dict(window=[window.width(), window.height()], page=page.width(),
+                                      list=[lst.width(), lst.height()], visible=len(lst.visible), lines=len(lines))
 
     def flow(theme, page):
         page._reveal_speakers(None)   # the choice is kept per project; start from everyone shown
         page.filter_buttons["all"].click()
         settle(300)
-        check(f'{theme}: the bar is there with 替换为 beside 查找', page.replace_bar.isVisible()
-              and page.replace_input.isVisible() and page.search.isVisible()
-              and page.replace_input.mapTo(page, page.replace_input.rect().topLeft()).y()
-              == page.search.mapTo(page, page.search.rect().topLeft()).y())
+        check(f'{theme}: the page opens with the sentences alone (word library and find bar are called for)',
+              not page.replace_bar.isVisible() and not page.left_panel.isVisible() and page.dock.isVisible())
         speakers = [(key, name, count) for key, name, _color, count in page._speakers()]
-        check(f'{theme}: the speaker card lists 主播 / 旁白 / 队友 with their captions',
-              page.speaker_card.isVisible() and speakers == [("S01", "主播", 11), ("S02", "旁白", 3), ("S03", "队友", 2)],
-              speakers)
+        check(f'{theme}: the speakers are 主播 / 旁白 / 队友 with their captions',
+              speakers == [("S01", "主播", 11), ("S02", "旁白", 3), ("S03", "队友", 2)], speakers)
         layout(page, f'{theme}_open')
         grab(f'{theme}_01_open')
-        # Hide narration with its eye.
-        click(page._speaker_widgets["S02"]["eye"])
-        check(f'{theme}: the eye hides 旁白 (list, counts, badge, note)',
-              "c15" not in listed(page) and len(listed(page)) == 13 and page.speaker_badge.isVisible()
-              and page.filter_buttons["all"].text().endswith("13 条") and page.hidden_note.isVisible(),
-              dict(listed=listed(page), all=page.filter_buttons["all"].text(), note=page.hidden_note.text()))
-        page.list.current = "c16"
-        page.list.ensure_visible("c16")
+        # The word library beside the sentences.
+        click(page.library_button)
+        settle(400)
+        side = page.left_panel
+        check(f'{theme}: 词库 opens beside the sentences, on at most a third of the page', side.isVisible()
+              and side.width() <= page.width() / 3 and page.term_list.isVisible(), [side.width(), page.width()])
+        layout(page, f'{theme}_library')
+        grab(f'{theme}_02_library')
+        click(page.library_button)
+        check(f'{theme}: and goes again', not side.isVisible())
+        # Without narration.
+        page._set_speaker_shown("S02", False)
         settle(300)
-        page.list.repaint()
-        bands = [rect for rect, action, _cue, _key in page.list._hit_boxes if action == "reveal"]
-        check(f'{theme}: hidden captions leave a band with 显示', bool(bands) and page.list.gaps,
-              dict(gaps=page.list.gaps))
+        check(f'{theme}: 旁白 can be hidden (list, button, note)', "c15" not in listed(page) and len(listed(page)) == 13
+              and "1" in page.speaker_button.text(), dict(listed=listed(page), button=page.speaker_button.text()))
         layout(page, f'{theme}_hidden')
-        grab(f'{theme}_02_hidden')
-        # Search and replace in one bar, without Ctrl+H.
+        # Find and replace.
+        page.show_find(True)
         page.search.insert("风丹")
         settle(500)
         hits = len(page._hits)
-        check(f'{theme}: searching lists the hits of the shown speakers', hits == 4 and page.hit_label.text() == "4 处",
+        check(f'{theme}: searching lists the hits of the shown speakers', hits == 4 and "4" in page.hit_label.text(),
               dict(hits=hits, label=page.hit_label.text()))
-        QTest.keyClick(page.search, Qt.Key.Key_Return)
-        settle(200)
-        check(f'{theme}: Enter in 查找 frames the first hit', page.hit_label.text() == "第 1 / 4 处",
-              page.hit_label.text())
         page.replace_input.insert("枫丹")
         settle(500)
-        text = page.replace_count.text()
-        check(f'{theme}: typing 替换为 shows the plan, names the hidden narration and enables both buttons',
-              "将替换 4 处" in text and "隐藏的说话人里 2 处不改" in text and page.replace_one.isEnabled()
-              and page.replace_go.isEnabled() and page.replace_go.text() == "全部替换 4 处", text)
+        plan = page.replace_plan()
+        check(f'{theme}: the plan leaves the hidden narration alone and both buttons are ready',
+              plan["hits"] == 4 and page.replace_one.isEnabled() and page.replace_go.isEnabled()
+              and "4" in page.replace_go.text(), dict(plan=plan["hits"], button=page.replace_go.text()))
+        click(page.replace_one)     # the first press only shows which one it would be
         page.list.repaint()
         previews = [rect for rect, action, _cue, _start in page.list._hit_boxes if action == "find"]
-        check(f'{theme}: each hit shows 枫丹 under it and can be clicked to exclude', bool(previews))
+        check(f'{theme}: the first 换这一处 frames a hit, with 枫丹 under it', bool(previews) and len(page._hits) == 4)
         grab(f'{theme}_03_find')
-        steps = page._stack.index() if page._stack is not None else 0
+        steps, first = page._stack.index(), page._hits[0][0]
+        before = page._by_id[first]["base"]
         click(page.replace_one)
-        check(f'{theme}: 替换 replaces only the framed hit and frames the next',
-              page._by_id["c16"]["base"] == "这个枫丹的剧情还挺长的" and page.hit_label.text() == "第 1 / 3 处"
-              and page._stack.index() == steps + 1, dict(text=page._by_id["c16"]["base"], label=page.hit_label.text()))
-        grab(f'{theme}_04_replaced_one')
+        check(f'{theme}: 换这一处 replaces one hit in one step', page._by_id[first]["base"] == before.replace("风丹", "枫丹", 1)
+              and len(page._hits) == 3 and page._stack.index() == steps + 1,
+              dict(text=page._by_id[first]["base"], left=len(page._hits)))
         page._undo()
         settle(300)
-        check(f'{theme}: one undo brings it back', page._by_id["c16"]["base"] == "这个风丹的剧情还挺长的")
-        QTest.keyClick(page.replace_input, Qt.Key.Key_Escape)
+        check(f'{theme}: one undo brings it back', page._by_id[first]["base"] == before)
+        page.show_find(False)
+        settle(300)
+        # One sentence cut, joined again and deleted, each taken back.
+        kept = [page._by_id[key]["base"] for key in listed(page)]
+        page._cut_at("c14", 7)
         settle(200)
-        check(f'{theme}: Esc in 替换为 goes back to a plain search', page.replace_input.text() == ""
-              and page.replace_bar.isVisible() and page.list.find.get("replace") is None)
-        page.search.clear()
-        settle(400)
-        # The band's 显示 brings narration back.
-        page.list.repaint()
-        bands = [rect for rect, action, _cue, _key in page.list._hit_boxes if action == "reveal"]
-        if bands:
-            click(page.list, bands[0].center().toPoint())
-        check(f'{theme}: the band\'s 显示 shows 旁白 again', not page._hidden_speakers and "c15" in listed(page),
-              sorted(page._hidden_speakers))
-        click(page._speaker_widgets["S02"]["eye"])   # hidden again for the next pictures
+        check(f'{theme}: C makes two sentences of one', len(listed(page)) == 14)
+        grab(f'{theme}_04_cut')
+        page.list.current = "c14"
+        page._join_neighbour(False)
+        settle(200)
+        check(f'{theme}: and they join again', [page._by_id[key]["base"] for key in listed(page)] == kept,
+              [page._by_id[key]["base"] for key in listed(page)])
+        page.list.current = "c17"
+        page._delete_captions()
+        settle(200)
+        check(f'{theme}: Del takes one away', "c17" not in listed(page) and len(listed(page)) == 12)
+        for _step in range(3):
+            page._undo()
+        settle(300)
+        check(f'{theme}: three steps back and everything is as before',
+              [page._by_id[key]["base"] for key in listed(page)] == kept)
 
     def run_all():
         try:

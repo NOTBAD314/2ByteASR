@@ -146,13 +146,20 @@ def start_studio_calibration(page):
         results, receipt = value
         before = deepcopy(original.studio_state.get('theme_visual_bounds', {}))
         after = {**before, **results}
+        changed = page._changed
+
         class ApplyMeasurement(QUndoCommand):
             def __init__(self):
                 super().__init__('测量主题装饰避让')
+
+            def on_screen(self):
+                return lambda _undone, project=original: setattr(project, '_stack_layout_cache', None)
+
             def apply(self, data):
                 original.studio_state['theme_visual_bounds'] = deepcopy(data)
-                original._stack_layout_cache = None
-                page._changed()
+                if (show := self.on_screen()) is not None:
+                    show(False)
+                changed()
             def redo(self): self.apply(after)
             def undo(self): self.apply(before)
         if results:

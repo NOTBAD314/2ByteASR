@@ -488,18 +488,21 @@ def test_production_polish_isolates_one_malformed_row(context, monkeypatch):
 
 
 def test_production_grouping_isolates_one_malformed_row(context, monkeypatch):
+    from twobyteasr.acceptance.line_answers import answer, full_request
     from twobyteasr.subtitle_rules import grouping
     _, runtime, _ = context
     rows = _cloud_batch_rows(runtime, 48)
-    calls, fallbacks = [], []
+    calls, fallbacks, events = [], [], []
 
     def complete(messages, **kwargs):
-        segments = json.loads(messages[-1]['content'])['segments']
+        body = json.loads(messages[-1]['content'])
+        segments = full_request(body, events)['segments']
         ids = [segment['id'] for segment in segments]
         calls.append(ids)
-        return 'not json' if 13 in ids else _group_boundaries(segments)
+        return 'not json' if 13 in ids else answer(body, [segment['content_end'] for segment in segments])
 
     def observe(name, **fields):
+        events.append(dict(fields, event=name))
         if name == 'grouping_api_fallback':
             fallbacks.append(fields['source_processing_ids'])
 

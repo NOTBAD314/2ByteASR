@@ -5,11 +5,12 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHeaderView, QLabel,
                               QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from ..projects.document_read import read_fields
 from ..subtitle_rules.display_timing import project_display_tail_plan
 
 
 def _cue_signature(project):
-    instances=project.studio_state.get('caption_timeline',{}).get('instances',{})
+    instances=read_fields(project, 'studio_state').get('caption_timeline',{}).get('instances',{})
     return {c.id: (c.start_ms, c.end_ms, c.speaker_id, c.text, tuple(c.evidence_refs),repr(c.transform),
                    tuple(instances.get(c.id,{}).get(key) for key in
                          ('protected_start','protected_end','manual_timing','source_start_ms','source_end_ms','source_path')))

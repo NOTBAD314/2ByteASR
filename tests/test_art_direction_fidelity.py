@@ -1,8 +1,7 @@
 """ArtDirection → VisualDesignGraph fidelity: prose must materialize.
 
-用户写“蒸汽朋克”，三稿必须都是蒸汽朋克子方向，且 graph 真实包含对应的
-视觉原语/金属渐变/多层描边——描述写得再好、graph 还是白字单描边就是
-QUALITY FAIL。
+用户点名的齿轮、金属感、多层描边必须真实出现在 graph 里；风格名或题材名本身
+不指定任何固定家族、图形或颜色。
 """
 
 from __future__ import annotations
@@ -18,7 +17,6 @@ from twobyteasr.caption_design.art_direction import (
     fallback_art_directions,
     validate_graph_for_direction,
     validate_graph_matches_instruction,
-    validate_variants_match_instruction,
 )
 from twobyteasr.caption_design.visual_design_graph import (
     clean_subtitle_graph,
@@ -51,54 +49,18 @@ def test_steampunk_instruction_routes_to_steampunk_family_triple():
     )
 
 
-def test_fake_design_rejected_white_text_single_stroke():
-    """The exact human symptom: prose says steampunk, graphs stay default."""
-    from twobyteasr.caption_design.art_direction import fallback_art_directions as fallback
-
-    default_directions = fallback("随便")
-    default_graphs = [
-        clean_subtitle_graph(),
-        comic_burst_graph(),
-        glitch_graph(),
-    ]
-    with pytest.raises(ValueError, match="ART_DIRECTION_MISMATCH"):
-        validate_variants_match_instruction(
-            "蒸汽朋克风格", default_directions, default_graphs,
-        )
+@pytest.mark.parametrize("name", ["蒸汽朋克风格", "赛博朋克", "漫画感", "复古街机", "游戏直播", "手绘水彩绘本"])
+def test_a_style_name_asks_for_no_fixed_family(name):
+    for graph in (clean_subtitle_graph(), comic_burst_graph(), glitch_graph()):
+        validate_graph_matches_instruction(name, None, graph)
 
 
-def test_steampunk_golden_triple_passes_both_fidelity_gates():
+def test_steampunk_golden_triple_passes_the_fidelity_gate():
     directions = _steampunk_triple()
     graphs = _steampunk_graphs()
     for direction, graph in zip(directions, graphs):
         validate_graph_for_direction(graph, direction)
         validate_graph_matches_instruction("蒸汽朋克风格", direction, graph)
-    validate_variants_match_instruction("蒸汽朋克风格", directions, graphs)
-
-
-def test_unrelated_family_inside_triple_rejected():
-    """One draft jumping to Manga under a steampunk brief fails the triple."""
-    directions = list(_steampunk_triple())
-    directions[1] = fallback_art_directions("漫画")[1]
-    with pytest.raises(ValueError, match="ART_DIRECTION_MISMATCH"):
-        validate_variants_match_instruction(
-            "蒸汽朋克风格", tuple(directions), _steampunk_graphs(),
-        )
-
-
-def test_signature_primitive_floor_rejected_when_missing():
-    graphs = _steampunk_graphs()
-    for graph in graphs:
-        graph.decoration_layers = [
-            item for item in graph.decoration_layers
-            if item.primitive not in {"GEARS", "RIVETS", "GAUGE", "PIPES", "STEAM"}
-        ]
-        graph.panel_layer.primitive = "NONE"
-        graphs[0].text_layer.fill = {"type": "solid", "color": "#FFFFFFFF"}
-    with pytest.raises(ValueError, match="ART_DIRECTION_MISMATCH"):
-        validate_variants_match_instruction(
-            "蒸汽朋克风格", _steampunk_triple(), graphs,
-        )
 
 
 def test_user_typed_primitive_required_per_graph():
@@ -129,13 +91,6 @@ def test_metallic_request_requires_metallic_evidence():
     direction = _steampunk_triple()[0]
     with pytest.raises(ValueError, match="metallic"):
         validate_graph_matches_instruction("金属感 steampunk", direction, graph)
-
-
-def test_neutral_instruction_imposes_no_family_binding():
-    """Without a named direction the model stays free (不限制自由发挥)."""
-    directions = fallback_art_directions("柔和清晰的对白字幕")
-    graphs = [clean_subtitle_graph(), comic_burst_graph(), glitch_graph()]
-    validate_variants_match_instruction("柔和清晰的对白字幕", directions, graphs)
 
 
 def test_steampunk_templates_declare_the_new_primitives():

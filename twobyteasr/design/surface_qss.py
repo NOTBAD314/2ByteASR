@@ -43,7 +43,7 @@ QLabel#resumeProjectTitle {{ font-family: {TITLE_FONT_STACK}; font-size: {TYPE_S
 QLabel#projectCardTitle {{ font-size: 14px; font-weight: 600; }}
 QLabel#projectCardMeta, QLabel#resumeProjectMeta {{ font-size: 12px; font-weight: 400; color: {t.text_secondary}; }}
 QToolButton#recentProjectCard, QFrame#resumeProjectCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {r['surface']}px; }}
-QToolButton#recentProjectCard:hover {{ background: {t.surface_elevated}; border-color: {t.border_strong}; }}
+QToolButton#recentProjectCard:hover {{ background: {t.control_background}; border-color: {t.border_strong}; }}
 QToolButton#recentProjectCard:focus {{ border: 2px solid {t.focus}; }}
 QToolButton#recentProjectCard:checked {{ background: {t.accent_soft}; border: 2px solid {t.accent}; }}
 QToolButton#recentProjectCard:checked:hover {{ background: {t.accent_soft}; border: 2px solid {t.accent}; }}
@@ -67,9 +67,9 @@ QFrame#workshopModelCard {{ background: {t.surface}; border: 1px solid {t.border
 QFrame#workshopModelCard[selected="true"] {{ background: {t.surface}; border-color: {t.accent}; }}
 QLabel#workshopStateBadge[tone="ready"] {{ background: {t.success_soft}; color: {t.success}; border: 0; }}
 QLabel#workshopStateBadge[tone="missing"], QLabel#workshopStateBadge[tone="muted"] {{
-    background: {t.surface_elevated}; color: {t.text_secondary}; border: 0; }}
+    background: {t.control_background}; color: {t.text_secondary}; border: 0; }}
 QLabel#workshopRecommendationBadge, QLabel#recTag {{ background: {t.info_soft}; color: {t.info}; border: 0; }}
-QLabel#workshopBadge {{ background: {t.surface_elevated}; color: {t.text_secondary}; border: 0; }}
+QLabel#workshopBadge {{ background: {t.control_background}; color: {t.text_secondary}; border: 0; }}
 QDialog#shortcutSettings QTableWidget {{ background: {t.surface}; border: 0; }}
 QDialog#shortcutSettings QHeaderView::section {{ background: {t.panel}; color: {t.text_secondary}; border: 0; border-bottom: 1px solid {t.border}; padding: 8px; }}
 QDialog#shortcutSettings QKeySequenceEdit {{ background: {t.input_surface}; border: 1px solid {t.border}; border-radius: {r['small']}px; min-height: 24px; padding: 0 6px; }}

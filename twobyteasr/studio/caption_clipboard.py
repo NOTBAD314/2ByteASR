@@ -1,11 +1,95 @@
-"""Object clipboard shortcuts; text controls retain their native key handling."""
-import json
+"""Object clipboard shortcuts; text controls retain their native key handling.
 
-from PySide6.QtCore import QMimeData, QEvent
-from PySide6.QtGui import QKeySequence, QKeyEvent
+Windows lends its clipboard to one program at a time. While another one has it open (Remote Desktop, a list of
+copied things) a copy fails, and Qt has thrown away what we put there before: the caption formats are still named,
+with nothing behind them. So Ctrl+V did nothing and nobody said why (2026-12-30). What was copied last is
+therefore also kept on the page (``put_captions``), and is offered again until the clipboard takes it.
+"""
+import ctypes
+import json
+import os
+from types import SimpleNamespace
+
+from PySide6.QtCore import QMimeData, QEvent, QTimer
+from PySide6.QtGui import QGuiApplication, QKeySequence, QKeyEvent
 from PySide6.QtWidgets import QApplication
 
+from ..i18n import tr
+from ..storage.half_characters import loads, whole
+
 MIME = 'application/x-2byteasr-caption-objects+json'
+
+
+def _user32():
+    """Windows' clipboard calls; None where Qt's clipboard is not the one of Windows."""
+    return ctypes.windll.user32 if os.name == 'nt' and QGuiApplication.platformName() == 'windows' else None
+
+
+def _changes():
+    """How often the clipboard has changed, as Windows counts it; None when nobody can say."""
+    user32 = _user32()
+    return user32.GetClipboardSequenceNumber() or None if user32 else None
+
+
+def _captions_in(mime):
+    return bytes(mime.data(MIME)) if mime is not None and mime.hasFormat(MIME) else b''
+
+
+def put_captions(page, raw, text=''):
+    """Captions as the clipboard carries them, for this page and for other programs (``text``)."""
+    page._copied_captions = held = SimpleNamespace(raw=raw, text=text, changes=None)
+    if not _offer(held):
+        _offer_later(page, held)
+
+
+def _offer(held):
+    mime = QMimeData()
+    mime.setData(MIME, held.raw)
+    if held.text:
+        mime.setText(held.text)
+    clipboard = QApplication.clipboard()
+    clipboard.setMimeData(mime)
+    held.changes = _changes()
+    return _captions_in(clipboard.mimeData()) == held.raw
+
+
+def _offer_later(page, held, tries=50):
+    """Ask every 100 ms whether the clipboard is free. Setting it without asking stops the page 0.2 s each time."""
+    def again():
+        user32 = _user32()
+        if user32 is None or page._copied_captions is not held or held.changes != _changes():
+            return      # something else was copied meanwhile
+        if user32.OpenClipboard(None):
+            user32.CloseClipboard()
+            if _offer(held):
+                return
+        if tries:
+            _offer_later(page, held, tries - 1)
+        else:
+            page.save_state.setText(tr('剪贴板被其他程序占用，字幕只能在兔白里粘贴'))
+    QTimer.singleShot(100, page, again)
+
+
+def _copied_last(page):
+    """The captions Ctrl+V means; empty when something else has been copied since."""
+    held = getattr(page, '_copied_captions', None)
+    if held is not None and held.changes is not None and held.changes == _changes():
+        return held.raw     # nothing has been copied since, whether or not the clipboard took these
+    mime = QApplication.clipboard().mimeData()
+    raw = _captions_in(mime)
+    if raw or held is None or mime is None:
+        return raw
+    # Captions named with nothing behind them are a copy of ours that failed; the same words alone are left by a
+    # program that keeps only the text of whatever is copied.
+    return held.raw if mime.hasFormat(MIME) or held.text and mime.text().split() == held.text.split() else b''
+
+
+def _say_replaced(page):
+    """Ctrl+V found neither clips nor captions, though captions were copied here before."""
+    from ..media.link_choices import find_video_link
+    if (getattr(page, '_copied_captions', None) is not None and page.timeline.active_subtitle_layer != 'translation'
+            and not find_video_link(QApplication.clipboard().text())):
+        page.save_state.setText(tr('请重新复制字幕：剪贴板里已是别的内容'))
 
 
 def copy_captions(page):
@@ -15,32 +99,43 @@ def copy_captions(page):
     timeline = page.timeline
     layer = timeline.active_subtitle_layer
     ids = timeline.translation_selected_ids if layer == 'translation' else page.selected_cue_ids()
-    payload = capture_captions(page.project, ids, layer=layer)
+    payload = whole(capture_captions(page.project, ids, layer=layer))
     if not payload['rows']:
         return False
-    mime = QMimeData()
-    mime.setData(MIME, json.dumps(payload, ensure_ascii=False).encode('utf8'))
-    mime.setText('\n\n'.join(row['cue']['text'] for row in payload['rows']))
-    QApplication.clipboard().setMimeData(mime)
+    put_captions(page, json.dumps(payload, ensure_ascii=False).encode('utf8'),
+                 '\n\n'.join(row['cue']['text'] for row in payload['rows']))
+    if getattr(page, 'save_state', None) is not None:
+        page.save_state.setText(tr('已复制 {count} 条字幕，在播放头处按 Ctrl+V 粘贴', count=len(payload['rows'])))
+    return True
+
+
+def refused_by_a_lock(page, command):
+    """A locked track takes no copy in; the page then says which one."""
+    from ..timeline.caption_locks import command_blocked
+    if not command_blocked(page.project, command, page):
+        return False
+    page.save_state.setText(tr('轨道已锁定，请先解锁'))
     return True
 
 
 def paste_captions(page):
     if not page.project:
         return False
-    mime = QApplication.clipboard().mimeData()
-    if mime is None or not mime.hasFormat(MIME):
+    raw = _copied_last(page)
+    if not raw:
         return False
     from .nested_sequence_ui import captions_belong_to_parent
     if captions_belong_to_parent(page):
         return True
     try:
-        payload = json.loads(bytes(mime.data(MIME)).decode('utf8'))
+        payload = loads(raw)
         from ..timeline.caption_copy_command import PasteCaptionsCommand
         command = PasteCaptionsCommand(page.project, payload, page.timeline.playhead_ms,
                                        changed=getattr(page, '_changed', None))
     except (ValueError, TypeError, KeyError) as exc:
         page.save_state.setText(str(exc))
+        return True
+    if refused_by_a_lock(page, command):
         return True
     page.timeline.set_subtitle_layer('original')
     outcome = command.outcome
@@ -68,6 +163,8 @@ def handle_key(page, event):
         cut = event.matches(QKeySequence.StandardKey.Cut)
         if ripple_binding(page, event):
             return False
+        if event.isAutoRepeat():
+            return True     # the key is still down: once is enough
         if copy_media(page, cut=cut):
             return True
         if cut:
@@ -77,8 +174,12 @@ def handle_key(page, event):
     if event.matches(QKeySequence.StandardKey.Paste):
         if page._editing_has_focus() or getattr(page, '_studio_ime_composing', False):
             return False
+        if event.isAutoRepeat():
+            return True
         from .media_clipboard import paste_media
-        return paste_media(page) or paste_captions(page)
+        if paste_media(page) or paste_captions(page):
+            return True
+        _say_replaced(page)
     return False
 
 

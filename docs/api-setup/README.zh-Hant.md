@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | 沒有顯示卡，**只想填一把 Key** 就開始 | MOSS-Transcribe-Diarize Pro 雲端（MOSI）：直接上傳本地音訊，有說話人；只有句段時間（要逐字時間再裝本地對齊模型） | [教程](mosi-moss-pro.zh-Hant.md) |
 | 需要字/詞級時間 | 阿里雲百鍊 · 錄音檔案識別，或 Qwen 官方 API（中國站千問AI平台 / 國際站 Qwen Cloud）；預設不用建 OSS | [百鍊](bailian-filetrans.zh-Hant.md)、[千問AI平台](qianwen-filetrans.zh-Hant.md)、[Qwen Cloud](qwen-cloud-filetrans.zh-Hant.md) |
+| 想要字級時間又不想傳到臨時空間 | Qwen-Audio-4-ASR（千問AI平台 / Qwen Cloud / 阿里雲百煉，¥0.72/小時起）：分段直接傳送，已填過同一家的 Key 可以直接用 | [教程](qwen-audio-4.zh-Hant.md) |
 | 已有訊飛 / Groq / OpenAI 賬號 | 訊飛 Spark-ASR 2.0（每約 55 秒一段文字）、Groq Whisper（句段時間）、OpenAI（預設模型不回時間戳） | [訊飛](iflytek-spark.zh-Hant.md)、[Groq](groq.zh-Hant.md)、[OpenAI](openai-transcribe.zh-Hant.md) |
 | 進階：OpenRouter、Azure OpenAI 部署、自定義相容介面 | 需要自己判斷模型與部署；兔白未用真實金鑰實測 | [OpenRouter](openrouter.zh-Hant.md)、[Azure](azure.zh-Hant.md)、[自定義](custom-asr.zh-Hant.md) |
 

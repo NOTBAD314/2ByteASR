@@ -176,9 +176,12 @@ def diarize(references, audio, regions, *, sample_rate, model_dir, cache_dir, wo
     key.update(str(COSINE_THRESHOLD).encode())
     folder=Path(cache_dir)/'speaker-fast'; folder.mkdir(parents=True,exist_ok=True)
     cached=folder/(key.hexdigest()+'.json')
-    if cached.is_file():
+    try:
         evidence=json.loads(cached.read_text(encoding='utf-8')); hit=True
-    else:
+        assert evidence['windows'] is not None
+    except (OSError,ValueError,KeyError,TypeError,AssertionError):   # none yet, or one that was cut short
+        evidence=None
+    if evidence is None:
         with alignment_scratch() as scratch:
             if isinstance(audio, np.memmap) and not audio.flags.writeable:
                 audio_path = prepare_audio(audio, scratch)['path']
@@ -197,7 +200,8 @@ def diarize(references, audio, regions, *, sample_rate, model_dir, cache_dir, wo
         evidence={'windows':cluster_windows(windows,embeddings),'version':VERSION,
                   'cosine_threshold':COSINE_THRESHOLD, 'embeddings':embeddings,
                   'embedding_seconds':time.perf_counter()-load_start,'audio_sha256':digest}
-        cached.write_text(json.dumps(evidence,ensure_ascii=False),encoding='utf-8'); hit=False
+        from ..storage.atomic_files import write_text_atomic
+        write_text_atomic(cached,json.dumps(evidence,ensure_ascii=False)); hit=False
     result=assign_identities(references,evidence['windows'])
     return result, {**evidence,'cache_hit':hit,'elapsed_seconds':time.perf_counter()-started,
                     'text_transcription_repeated':False,'moss_called':False}

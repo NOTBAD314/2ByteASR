@@ -47,12 +47,17 @@ class CacheIdentity:
     ) -> "CacheIdentity":
         source = Path(path).resolve()
         stat = source.stat()
+        extra = {}
+        if namespace in ("media-proxy", "media-metadata"):
+            from ..system.cache_identity import file_revision
+            extra["revision"] = file_revision(source)
         return cls(
             namespace=str(namespace),
             source={
                 "path": str(source),
                 "size": int(stat.st_size),
                 "mtime_ns": int(stat.st_mtime_ns),
+                **extra,
             },
             **kwargs,
         )

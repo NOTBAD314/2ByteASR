@@ -104,6 +104,7 @@ def steer(chat,question):
         status(chat,'好，停下了。')
         return
     progress.queued.append(question)
+    chat.note_moment()
     chat._work_status='听到了，接着就处理'
 
 
@@ -115,6 +116,7 @@ def redirect(chat):
         chat._turn_messages=chat._sub_parent['messages']
         chat._question_at=chat._sub_parent['question_at']
         chat._sub,chat._sub_queue,chat._sub_parent=None,[],None
+    from .bunny_persona import format_state
     extra='\n'.join(progress.queued)
     progress.queued.clear()
     progress.draft=None
@@ -125,7 +127,8 @@ def redirect(chat):
     chat.window_._bunny_question=extra
     bunny_audit.current_question=chat._question
     chat._history.append(dict(role='user',content=extra))
-    chat._turn_messages=[*chat._turn_messages,dict(role='user',content='【用户补充或更正，以最新要求为准。保留已核实的步骤，不重复执行】\n'+extra)]
+    chat._turn_messages=[*chat._turn_messages,dict(role='user',content='【用户补充或更正，以最新要求为准。保留已核实的步骤，不重复执行】\n'+extra
+                                               +'\n\n【说这句的那一刻】\n'+format_state(chat._here))]
     chat._start_worker(chat._turn_messages)
     return True
 

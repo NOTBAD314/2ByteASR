@@ -42,8 +42,8 @@ def test_opening_uses_the_autosave_without_a_question(tmp_path):
     import pytest
     mp = pytest.MonkeyPatch()
     try:
-        mp.setattr(module, 'recoverable_autosave', lambda path, official=None: candidate)
-        mp.setattr(module, 'load_project', lambda path: recovered)
+        mp.setattr(module, 'recovery_to_offer', lambda path, official=None: candidate)
+        mp.setattr(module, 'load_recovery_point', lambda path, official_path: recovered)
         from twobyteasr.projects import studio_project
         mp.setattr(studio_project, 'autosave_fingerprint_sidecar', lambda path: None)
         fingerprints = iter(['official', 'recovered'])

@@ -24,8 +24,9 @@ NAMES = {
     'terms': 'term|glossary|check_library',
     'knowledge': 'recipe|remember|forget|learned|knowledge|web_search|read_page|recent_action|replay_action',
     'plans': '^preview_|^apply_plan|^get_plan_status|^undo_plan|^search_cues|^get_(speakers|cues|alignment)',
-    'chapters': 'chapter', 'effects': 'theme|style|lottie|overlay|_fx',
-    'puppet': 'puppet', 'timeline': 'clip|layer|track|timeline|cut|color|grade|lut|keyframe|motion|transform',
+    'chapters': 'chapter', 'effects': 'theme|style|lottie|overlay|_fx|effect|transition|blend|fade',
+    'puppet': 'puppet', 'timeline': 'clip|layer|track|timeline|cut|color|grade|lut|keyframe|motion|transform'
+                                    '|camera|sound|loud|edits$|_notes$|edit_plan|editing_guide',
     'subtitles': 'cue|subtitle|term|speaker|refine|review|timing|replace|glossary|plan|bilingual|punctuation',
     'diagnostics': 'diagnostic|history|hardware|task|settings|models|usage|recognition',
     'files': 'file|folder|json|script|change',
@@ -44,6 +45,30 @@ def group_for(name):
 
 def function(name, description, schema):
     return dict(type='function', function=dict(name=name, description=description, parameters=schema))
+
+
+def _told(name, text):
+    """All of an editing tool's text, since what it refuses stands at the end of it; of the others whole sentences."""
+    from .bunny_hands import EDITS
+    text = ' '.join((text or '').split())
+    if name in EDITS and 'puppet' not in name or len(text) <= 420:
+        return text
+    end = text.rfind('. ', 0, 420)
+    return text[:(end if end > 0 else text.find('. ')) + 1]         # a first sentence longer than that stays whole
+
+
+def _lean(schema):
+    """The schema without a title for every field and without null as a second type of what may be left out: they say
+    nothing, and take 4,000 tokens of every request."""
+    if isinstance(schema, list):
+        return [_lean(part) for part in schema]
+    if not isinstance(schema, dict):
+        return schema
+    schema = {key: _lean(part) for key, part in schema.items() if not (key == 'title' and isinstance(part, str))}
+    kinds = [kind for kind in schema.get('anyOf', ()) if kind != {'type': 'null'}]
+    if len(kinds) == 1 and schema.get('default', '') is None:
+        return {**kinds[0], **{key: part for key, part in schema.items() if key not in ('anyOf', 'default')}}
+    return schema
 
 
 def definitions(groups, *, sees=False):
@@ -65,20 +90,23 @@ def definitions(groups, *, sees=False):
         for name, tool in catalog().items():
             group = 'production' if name in ('open_project', 'list_projects') else group_for(name)
             if group in groups or name in ('get_status', 'get_job'):
-                result.append(function('mcp__' + name, (tool.description or '')[:420], tool.input_schema))
+                result.append(function('mcp__' + name, _told(name, tool.description), tool.input_schema))
     return result
 
 
 def fixed_tools(*, sees=False, puppets=False):
     """Stable catalog for native chat. Keep editing a named shared recipe distinct from cue overrides."""
     tools = definitions(set(GROUPS), sees=sees)
-    duplicates = {'load_group','mcp__save_project','mcp__open_project','mcp__export_subtitles'}
+    duplicates = {'load_group','mcp__save_project','mcp__open_project','mcp__export_subtitles',
+                  'mcp__cut_out','search_video_fx','apply_video_fx'}
     result = []
     for tool in tools:
         fn = tool['function']
         name = fn['name']
         if name in duplicates or (not puppets and 'puppet' in name and name != 'puppet_import'):
             continue
+        if name.startswith('mcp__'):
+            fn['parameters'] = _lean(fn['parameters'])
         if name == 'open_place':
             fn['description'] += ' 应用设置用 settings，兔白权限用 permissions。'
         elif name=='run_command':
@@ -100,6 +128,8 @@ def fixed_tools(*, sees=False, puppets=False):
         elif name == 'edit_cue':
             fn['description'] += ' text 会覆盖整句，改一个词或错字必须用 replace_text(number,find,replace)，不要用本工具。'
             fn['parameters']['properties']['speaker'] = dict(type='string',description='只给这句指定说话人姓名，不改其他句')
+        elif name == 'mcp__get_editing_guide':
+            fn['description'] += ' Where it says cut_out, use cut_range.'
         elif name == 'mcp__set_caption_style':
             fn['description'] = '只在用户点名共享样式 ID 或要求导入 Web 主题时用，影响引用它的全部字幕。普通字号、颜色用 apply_style。'
         elif name == 'shift_timing':
@@ -129,6 +159,10 @@ def compact_prompt(messages):
                  '明确要求打开或跳转就调用 open_page/open_place/seek，勿只提供 offer_open。'
                  '能读到的资料不主动写回。程序按实际结果显示成功，不要在工具回执前说完成。'
                  '剪掉指定的时间段直接用 cut_range，几段一次给，不要用字幕修剪或分割快捷键代替；没说时间时先问，或先查停顿。'
+                 '剪片或要加好几处效果，先读 mcp__get_editing_guide；用户说照他留的意见改，先读 mcp__list_notes。'
+                 '「这里」「这个」是软件状态里说这句话那一刻的秒数和片段，照抄，不要换成后来的播放头。'
+                 '推近一点＝mcp__camera_move 的 zoom 比现在的倍数大约 0.2：选中的片段在播放头下就给它的 clip_id，否则不给，动看到的画面。'
+                 '看得了画面就先用 mcp__look_at_timeline 看那一秒再定 x、y；看不了就用状态里的 x、y，并说明是按那一点推的。'
                  '用户接着上句说上一条、下一条时，沿用上次目标编号和操作；明确更正优先。'
                  '一句内的改动含存档按顺序一次提交，save_project 放最后；不要重复已成功的操作。'
                  '指定第几句的说话人用 edit_cue.speaker，给说话人整体改名才用 rename_speaker。'

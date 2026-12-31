@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from twobyteasr.exports.export_filtergraph import compile_video_filtergraph, snap_subframe_gap
+from twobyteasr.exports.cut_frames import snap_subframe_gap
+from twobyteasr.exports.export_filtergraph import compile_video_filtergraph
 from twobyteasr.exports.studio_render import RenderJob, RenderSettings
 from twobyteasr.system.processes import run_hidden_subprocess
 

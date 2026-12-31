@@ -16,17 +16,18 @@ def test_approved_drawing_type_and_score_stay_locked(key):
         assert hashlib.sha256(json.dumps(scene[field],ensure_ascii=False,sort_keys=True).encode()).hexdigest()==expected,field
 
 
-def test_reject_flat_sawtooth_even_with_a_gradient_and_two_accents():
+def test_a_large_plain_shape_is_mentioned_and_kept():
     obj=json.loads((DATA/'blindfix.json').read_bytes())
     png=(DATA/'rejected.png').read_bytes()
-    report=inspect_frame(png,obj['editable']['layers'],'crown','ornamental')
-    assert 'flat_panel' in report['flags']
+    report=inspect_frame(png,obj['editable']['layers'],'crown')
+    assert not report['flags'] and report['metrics']['solid']>.5
 
 
 @pytest.mark.parametrize("medium,kind", [("ink","edge"),("voxel","cube"),("pixel","flask"),
                                         ("pop","tube"),("tide","chapeau")])
 def test_untrusted_design_data_compiles_to_bounded_editable_motion(medium,kind):
-    from twobyteasr.caption_design.art_medium import drawing, materials, timing
+    from twobyteasr.caption_design.art_medium import drawing, timing
+    from tests.old_drafts import materials
     layer=drawing(dict(kind=kind, tilt='-4deg',density=999, seed=-190), medium)
     style=materials(dict(colors=['#a7f','#123456','#c26'],face='url(unsafe)',stress=0),
                     medium,'试映片',96,layer)
@@ -46,11 +47,3 @@ def test_untrusted_design_data_compiles_to_bounded_editable_motion(medium,kind):
         assert 'crispEdges' in doc.cue_css and 'gradient(' not in doc.cue_css
     if medium=='ink':
         assert 'geo-inlay' not in doc.cue_html and '<path' in doc.cue_html
-
-
-def test_medium_is_a_general_decision_not_an_ip_table():
-    from twobyteasr.caption_design.art_medium import select_medium
-    assert select_medium(dict(subject='钢笔插画'),{}) is None
-    assert select_medium(dict(subject='不要像素，水墨山水'),{})=='ink'
-    assert select_medium(dict(subject='玻璃仪器',visual_brief={'notes':'像素画'}),dict(medium='pixel'))=='pixel'
-    assert select_medium(dict(subject='银色时计',visual_brief={'notes':'机械腕表'}),{}) is None

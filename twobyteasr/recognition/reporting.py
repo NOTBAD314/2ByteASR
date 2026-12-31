@@ -190,7 +190,8 @@ def begin_media_report(media_path, cache_context, settings):
             "name": path.name,
             "path": str(path),
             "size_bytes": int(stat.st_size),
-            "identity": dict(cache_context.get("identity") or {}),
+            # The film of today; its results may carry the identity it had before it was renamed.
+            "identity": dict((cache_context.get("film") or cache_context).get("identity") or {}),
         },
         "cache": {"directory": str(cache_context.get("cache_dir", "")), "hits": [], "writes": [], "accepted": [], "rejected": []},
         "settings": settings,
@@ -217,6 +218,11 @@ def completion_events(rows):
             if edits:
                 yield dict(event='terminology_polish_final',cue_id=row.get('cue_id'),
                            details=dict(rejected_edits=edits))
+        elif row.get('event')=='speech_coverage_final':
+            from .speech_coverage import report_state
+            state = report_state(row)
+            if state['gaps']:
+                yield dict(time=row.get('time'), event='speech_coverage_final', **state)
         elif row.get('event')=='display_frame_relock' and row.get('stage')=='delivery':
             yield {key: val for key, val in row.items() if key != 'bridge_decisions'}
         elif row.get('event')=='terminology_applied':
@@ -374,8 +380,8 @@ def _api_usage_lines(summary):
     return lines
 
 
-def _write_report(report):
-    json_path, text_path = report_paths_for_media(report["media"]["path"], job_id=report.get("job_id"), media_index=report.get("media_index"))
+def _write_report(report, paths=None):
+    json_path, text_path = paths or report_paths_for_media(report["media"]["path"], job_id=report.get("job_id"), media_index=report.get("media_index"))
     json_path = Path(json_path)
     json_path.parent.mkdir(parents=True, exist_ok=True)
     _archive_previous_report(json_path, str(report.get("started_at") or ""))
@@ -465,6 +471,8 @@ def _write_report(report):
             lines.extend(['','校对结果：',
                 f"- 成功：{summary.get('success_batches',0)} 批 / {summary.get('success_cues',0)} 条处理记录",
                 f"- ASR 原文回退：{summary.get('fallback_batches',0)} 批 / {summary.get('fallback_cues',0)} 条处理记录",
+                *([f"- 只校对有疑点的行：其余 {summary.get('not_sent_cues',0)} 条没有送 AI"]
+                  if summary.get('scope') == 'doubtful' else []),
                 '- 失败分类：'+json.dumps(summary.get('failure_categories',{}),ensure_ascii=False),
                 *(['- 可重试失败文字校对；保留已成功校对子批次缓存。'] if outcome.polish_retryable else [])])
         lines.extend([

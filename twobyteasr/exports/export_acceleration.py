@@ -90,6 +90,13 @@ def device_observation():
     with _LOCK:_OBSERVATION=(time.monotonic(),observed)
     return dict(observed)
 
+def forget_observation():
+    """The next ``device_observation`` asks the card again."""
+    global _OBSERVATION
+    with _LOCK:
+        _OBSERVATION = None
+
+
 def _directory():
     from ..projects.studio_project import studio_data_root
     return studio_data_root()/'export-performance-history'
@@ -139,13 +146,28 @@ def record_outcome(job):
         for old in sorted(folder.glob('*.json'),key=lambda p:p.stat().st_mtime,reverse=True)[64:]:old.unlink(missing_ok=True)
     finally:stage.unlink(missing_ok=True)
 
+REST_SECONDS = 600
+
+
+def note_card_failure(failed, ffmpeg):
+    """``failed`` keeps (last failure, resting until) of one route on the card. One failure may be chance: the next film tries again.
+    The second within ten minutes gives the route a rest, so that a broken driver does not cost every film an attempt."""
+    key, now = str(Path(ffmpeg).resolve()), time.monotonic()
+    before = failed.get(key)
+    failed[key] = (now, now+REST_SECONDS if before and now-before[0] < REST_SECONDS else 0)
+
+
+def card_route_rests(failed, ffmpeg):
+    return time.monotonic() < failed.get(str(Path(ffmpeg).resolve()), (0, 0))[1]
+
+
 def note_session_failure(job):
     key=(job.export_context.get('parallel_decision') or {}).get('history_key')
     if not key:return
     folder=_directory();folder.mkdir(parents=True,exist_ok=True)
     destination=folder/(key+'.json')
     data=read_history(key) or dict(schema=1,samples={})
-    data.update(updated=time.time(),session_failure_until=time.time()+3600)
+    data.update(updated=time.time(),session_failure_until=time.time()+REST_SECONDS)
     stage=destination.with_suffix('.'+uuid.uuid4().hex+'.tmp')
     try:stage.write_text(json.dumps(data),encoding='utf8');os.replace(stage,destination)
     finally:stage.unlink(missing_ok=True)

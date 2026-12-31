@@ -22,10 +22,10 @@ def page_at(position=10500):
             presentation_media_ms=page.timeline.playhead_ms)),
         save_state=SimpleNamespace(setText=lambda text: calls.append(('status', text))))
     class Controller(StudioCueController):
-        def _mirror_clock_selection(self, cue_id):
+        def _select_lightly(self, cue_id):
             page.selected_cue_id = session.selected_cue_id = cue_id
             page._manual_selection_hold = False
-            calls.append(('mirror', cue_id))
+            calls.append(('light', cue_id))
     page.cue_controller = Controller(page, session)
     page.select_cue = lambda cue_id: setattr(page, 'selected_cue_id', cue_id)
     page._begin_canvas_inline_edit = lambda: calls.append(('edit', page.selected_cue_id))
@@ -69,7 +69,7 @@ def test_paused_seek_resolves_destination_not_history(editor_page, position, exp
     page = editor_page
     page.cue_controller.sync_playhead_target(29000)
     page.timeline.playhead_ms = position
-    # A real seek also publishes its new project-clock selection.
+    # A real seek also notes the caption at its new place.
     page.cue_controller.sync_playhead_target(position, force=True)
     StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
     assert page.session.playhead_target_id == expected
@@ -85,12 +85,13 @@ def test_cancel_suppresses_same_target_but_e_or_next_target_restores(editor_page
     for position in (10501,11000,12400,14999):
         c.sync_playhead_target(position)
         assert page.selected_cue_id == page.session.playhead_target_id == ''
+        assert not page.cue_table.selectionModel().selectedRows()
     page.timeline.playhead_ms=12400
     StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
     assert page.session.playhead_target_id == 'a' and not bound_id(page)
     page._cancel_canvas_inline_edit()
     c.cancel_selection(); c.sync_playhead_target(15100)
-    assert page.selected_cue_id == 'b'
+    assert page.selected_cue_id == '' and page.session.playhead_target_id == 'b'
 
 
 def test_overlap_priority_stable_with_reorder_visibility_locks_and_track_choice():

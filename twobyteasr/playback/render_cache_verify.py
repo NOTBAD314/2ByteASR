@@ -17,7 +17,8 @@ def compare(path,index,live,*,details=False):
         # Blocks start on their first frame and contain at most sixty frames.
         frame=next(frame for i,frame in enumerate(source.decode(stream)) if i==index)
         if str(path).endswith('.preview.mkv'):
-            frame=frame.reformat(format='bgra',src_colorspace='ITU709',src_color_range='MPEG',dst_color_range='JPEG')
+            from .video_decode_worker import EXACT
+            frame=frame.reformat(format='bgra',src_colorspace='ITU709',src_color_range='MPEG',dst_color_range='JPEG',interpolation=EXACT)
         data=frame.to_ndarray(format='bgra')
         picture=QImage(data.data,frame.width,frame.height,data.strides[0],QImage.Format_ARGB32)
         if picture.size()!=live.size():

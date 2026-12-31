@@ -394,7 +394,7 @@ def test_q_and_w_leave_the_survivor_its_puppet(stage, key, kept, moment, then):
     project, stack = stage
     told = copy.deepcopy(record(lengthened(project, stack)))
     before, was = fields(project), shown(project, moment)
-    push_playhead_edit(stack, project, key, 1200)
+    push_playhead_edit(stack, project, key, 1200, target_track_id='V2')
     clip, = puppets(project)
     assert spans([clip]) == [kept] and record(clip) == told
     assert asked(shown(project, then)) == asked(was) == dict.fromkeys(OUTPUTS, (frame_at(moment), digest_of(told)))
@@ -485,8 +485,8 @@ EDITS = dict(
     split=lambda project, stack: split_fast(project, stack, 7000),
     split_fallback=lambda project, stack: split_fallback(project, stack, 7000),
     copied=lambda project, stack: copied(project, stack),
-    q=lambda project, stack: push_playhead_edit(stack, project, 'ripple_start', 1200),
-    w=lambda project, stack: push_playhead_edit(stack, project, 'ripple_end', 1200),
+    q=lambda project, stack: push_playhead_edit(stack, project, 'ripple_start', 1200, target_track_id='V2'),
+    w=lambda project, stack: push_playhead_edit(stack, project, 'ripple_end', 1200, target_track_id='V2'),
 )
 
 

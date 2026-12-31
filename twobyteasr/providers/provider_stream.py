@@ -5,7 +5,7 @@ Diagnostics contain identities, sizes and termination metadata, never prompts.
 """
 from __future__ import annotations
 
-from . import network_policy
+from . import network_policy, response_json
 from .api_usage import normalize_usage
 
 import codecs
@@ -147,7 +147,7 @@ class _NativeCalls:
             ids.add(part['id'])
             arguments = ''.join(part['arguments'])
             try:
-                if not isinstance(json.loads(arguments), dict):
+                if not isinstance(response_json.loads(arguments), dict):
                     raise ValueError
             except (ValueError, RecursionError):
                 raise StreamProtocolError('工具参数没有形成完整对象', 'bad_tool_call') from None
@@ -173,8 +173,10 @@ def chat_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None, tool
         count += 1
         diagnostics['event_count'] = count
         try:
-            packet = json.loads(data)
-        except json.JSONDecodeError:
+            packet = response_json.loads(data)
+        except response_json.AmbiguousResponse as exc:
+            raise StreamProtocolError(str(exc), 'ambiguous_response') from exc
+        except (json.JSONDecodeError, RecursionError):
             raise StreamProtocolError(f'$.sse[{count}]: 无效JSON协议事件') from None
         if not isinstance(packet, dict):
             raise StreamProtocolError(f'$.sse[{count}]: expected object; received {type(packet).__name__}')
@@ -325,8 +327,10 @@ def responses_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None)
     for data in sse_data(chunks, diagnostics, cancel_check):
         diagnostics['event_count'] += 1
         try:
-            packet = json.loads(data)
-        except json.JSONDecodeError:
+            packet = response_json.loads(data)
+        except response_json.AmbiguousResponse as exc:
+            raise StreamProtocolError(str(exc), 'ambiguous_response') from exc
+        except (json.JSONDecodeError, RecursionError):
             raise StreamProtocolError('无效Responses SSE事件') from None
         if not isinstance(packet, dict):
             raise StreamProtocolError('Responses SSE事件必须为对象')
@@ -513,7 +517,7 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                         raise StreamProtocolError('Provider响应超过4MiB上限', 'response_too_large')
                 diagnostics.update(raw_bytes=len(raw), protocol='chat_completions_json')
                 try:
-                    packet = json.loads(raw.decode('utf-8'))
+                    packet = response_json.loads(raw.decode('utf-8'))
                     if isinstance(packet, dict) and isinstance(packet.get('usage'), dict):
                         diagnostics['raw_usage'] = packet['usage']
                     if protocol == 'responses':
@@ -561,7 +565,9 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                             details=usage.get('completion_tokens_details') or {}
                             diagnostics['usage']=normalize_usage(usage)
                             diagnostics['reasoning_tokens']=(diagnostics['usage'] or {}).get('reasoning_tokens')
-                except (UnicodeError, ValueError, KeyError, TypeError) as exc:
+                except response_json.AmbiguousResponse as exc:
+                    raise StreamProtocolError(str(exc), 'ambiguous_response') from exc
+                except (UnicodeError, ValueError, KeyError, TypeError, RecursionError) as exc:
                     if isinstance(exc, StreamProtocolError):
                         raise
                     raise StreamProtocolError('Provider返回无效的JSON协议对象') from None

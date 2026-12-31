@@ -90,6 +90,10 @@ def apply_range(page, candidate_id, start, end, confirmed=False):
     row.boundary_refs=[]
     row.user_adjusted=True
     row.user_confirmed=bool(confirmed)
+    from .highlight_links import event_trace, source_ranges
+    if event_trace(candidate) and (len(source_ranges(candidate))>1 or
+            not start<=candidate.source_in_ms<candidate.source_out_ms<=end):
+        row.reason = row.clip_reason = "人工调整过起止，只使用当前范围。原始引文供核对上下文。"
     row.validate()
     if row.to_dict()==candidate.to_dict():return False
     page.undo_stack.push(replace_candidates_command(page.project,items,'调整建议片段起止',page._sequence_changed))
@@ -98,15 +102,34 @@ def apply_range(page, candidate_id, start, end, confirmed=False):
     page.timeline._highlight_preview_range = timeline_range(page.project,source,start,end)
     page._refresh_danmaku_status()
     page.timeline.update()
+    panel = getattr(page, "highlight_panel", None)
+    if hasattr(panel, "offer_taste"):
+        panel.offer_taste(page.project, candidate_id, "trim", page.undo_stack, candidate)
     return True
 
 
 def preview(page, candidate_id, *, play=True, context=False):
     candidate=candidate_of(page,candidate_id)
     if candidate is None:return
+    if not context and hasattr(page.highlight_panel, "displayed_candidate"):
+        candidate = page.highlight_panel.displayed_candidate(page.project, candidate)
+        if candidate is None:
+            return
+    from .highlight_links import event_trace, source_ranges, verify_source
+    if event_trace(candidate):
+        from .highlight_evidence import source_project
+        try:
+            verify_source(source_project(page.project),candidate)
+        except ValueError as exc:
+            page.highlight_panel.show_edit_result(str(exc),ok=False)
+            return
     source=candidate.source_path or analysis_media(page.project).path
     page._highlight_active_candidate = candidate_id
     bounds=(candidate.context_in_ms,candidate.context_out_ms) if context else candidate.view_range
+    parts = source_ranges(candidate) if not context and play else ()
+    follow = None
+    if len(parts)==2:
+        bounds,follow = parts
     start,end=bounds
     if start is None or end is None or end<=start:
         page.highlight_panel.show_edit_result(tr('没有可查看的有效范围。'),ok=False)
@@ -114,11 +137,16 @@ def preview(page, candidate_id, *, play=True, context=False):
     page.video.set_paused(True)
     page._sync_play_button(True)
     page._highlight_preview=None
+    page._highlight_followup = None
     mapped=timeline_range(page.project,source,start,end)
-    if mapped is None:
+    second=timeline_range(page.project,source,*follow) if follow else None
+    if mapped is None or (follow and (second is None or second[0]<mapped[1])):
         # The original footage may already have been cut out. Inspect it with
         # the existing canvas in a separate, read-only source viewer.
-        open_source_preview(page,candidate,start,end,play=play)
+        if follow:
+            open_source_preview(page,candidate,start,end,play=play,temporary=True,follow=follow)
+        else:
+            open_source_preview(page,candidate,start,end,play=play)
         return
     page.timeline._highlight_preview_range=mapped
     page.timeline._highlight_key_moment=None
@@ -133,9 +161,12 @@ def preview(page, candidate_id, *, play=True, context=False):
         page._highlight_seeking=False
     if play:
         page._highlight_preview=(page.project.project_id,candidate_id,mapped[0],mapped[1])
+        if follow:
+            page._highlight_followup = (page._highlight_preview,page.project,candidate.to_dict(),second)
         page.video.set_paused(False)
         page._sync_play_button(False)
     bind_text(page.highlight_panel.edit_result,
+              '先播前因，再跳到回收和反应。' if follow else
               '正在查看前后内容，待加入范围保持不变。' if context else
               '到片段终点会暂停；可用「更多操作 → 调整起止」修改范围。')
     page.highlight_panel.edit_result.show()
@@ -154,6 +185,35 @@ def tick(page, milliseconds):
         page._highlight_preview=None
         page.video.set_paused(True)
         page._sync_play_button(True)
+        follow = getattr(page,"_highlight_followup",None)
+        page._highlight_followup = None
+        if follow and follow[0] is active and page.project is follow[1]:
+            from .highlight_links import verify_source
+            from .highlight_evidence import source_project
+            row = candidate_of(page,active[1])
+            if row is not None and hasattr(page.highlight_panel,"displayed_candidate"):
+                row = page.highlight_panel.displayed_candidate(page.project,row)
+            if row is None or row.to_dict()!=follow[2]:
+                return
+            try:
+                verify_source(source_project(page.project),row)
+            except ValueError as exc:
+                page.highlight_panel.show_edit_result(str(exc),ok=False)
+                return
+            target = timeline_range(page.project,row.source_path,*row.clip_range)
+            if target!=follow[3]:
+                return
+            page.timeline._highlight_preview_range = target
+            page.timeline.update()
+            page._highlight_seeking = True
+            try:
+                page._seek(target[0]/1000)
+            finally:
+                page._highlight_seeking = False
+            page._highlight_preview=(active[0],active[1],*target)
+            page.video.set_paused(False)
+            page._sync_play_button(False)
+            return
         page._seek(active[3]/1000)
 
 
@@ -164,6 +224,11 @@ def edit_range(page,candidate_id,*,position=None):
     from ..design.studio_theme import apply_secondary_surface_theme
     candidate=candidate_of(page,candidate_id)
     if candidate is None:return
+    if hasattr(page.highlight_panel, "displayed_candidate"):
+        candidate = page.highlight_panel.displayed_candidate(page.project, candidate)
+        if candidate is None:
+            return
+    opened = candidate.to_dict()
     previous=getattr(page,'_highlight_range_editor',None)
     if previous:previous.close()
     dialog=QDialog(page)
@@ -208,6 +273,11 @@ def edit_range(page,candidate_id,*,position=None):
         if page.project is not project:
             dialog.close();return
         try:
+            live = candidate_of(page, candidate_id)
+            if live and hasattr(page.highlight_panel, "displayed_candidate"):
+                live = page.highlight_panel.displayed_candidate(project, live)
+            if not live or live.to_dict() != opened:
+                raise ValueError("建议已改变，请关闭后重新调整。")
             apply_range(page,candidate_id,parse_clock(fields[0].text()),parse_clock(fields[1].text()),confirmed.isChecked())
         except ValueError as exc:
             error.setText(tr(str(exc)));return
@@ -221,7 +291,7 @@ def edit_range(page,candidate_id,*,position=None):
     dialog.show()
 
 
-def open_source_preview(page,candidate,start,end,*,play):
+def open_source_preview(page,candidate,start,end,*,play,temporary=False,search_hit=None,follow=None):
     from PySide6.QtCore import Qt,QTimer
     from PySide6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QSlider
     from .studio_video_canvas import MpvCanvas
@@ -241,34 +311,144 @@ def open_source_preview(page,candidate,start,end,*,play):
     label.setWordWrap(True);layout.addWidget(label)
     canvas=SourceCanvas(dialog);layout.addWidget(canvas,1)
     dialog.canvas=canvas
+    if search_hit is not None:
+        dialog.search_hit = search_hit
+        label.setTextFormat(Qt.PlainText)
+        label.setText(f"{search_hit.recording.path}   ·   {clock_text(start)} – {clock_text(end)}")
     canvas.error.connect(label.setText)
     slider=QSlider(Qt.Orientation.Horizontal);slider.setRange(start,end);layout.addWidget(slider)
     times=QLabel();layout.addWidget(times)
     actions=QHBoxLayout();layout.addLayout(actions)
     replay=QPushButton(tr('播放 / 暂停'));actions.addWidget(replay)
     adjust=QPushButton(tr('设置起止'));actions.addWidget(adjust)
+    if temporary:
+        adjust.hide()
+        label.setText(tr('预览选中原片段，尚未生成剪辑。'))
     close=QPushButton(tr('关闭'));actions.addWidget(close)
+    # Library search can own a standalone QWidget with no active project.
+    # A follow-up, by contrast, belongs to one particular loaded project.
+    owner = getattr(page, "project", None)
+    source = search_hit.recording.path if search_hit is not None else candidate.source_path
+    from ..media.recording_identity import file_identity
+    controller = None
+    chained = follow is not None
+    follow_source = (source or analysis_media(owner).path) if chained and owner is not None else None
+    stamp = file_identity(follow_source) if chained else None
+
+    def valid_owner():
+        return (getattr(page, "_highlight_source_view", None) is dialog and dialog.isVisible()
+                and (controller is None or controller is canvas.controller)
+                and getattr(page, "project", None) is owner
+                and (follow is None or (owner is not None and search_hit is None)))
+
+    def valid_source():
+        if not valid_owner():
+            return False
+        if search_hit is not None:
+            from .recording_find import current
+            if source != candidate.source_path or not current(search_hit.recording):
+                label.setText(tr("原片已更换，请重新搜索。"))
+                return False
+        elif chained:
+            if not stamp or file_identity(follow_source) != stamp:
+                label.setText(tr("原片已更换，请重新分析。"))
+                return False
+            from .highlight_links import verify_source
+            from .highlight_evidence import source_project
+            try:
+                verify_source(source_project(owner), candidate)
+            except (OSError, ValueError) as exc:
+                label.setText(str(exc))
+                return False
+        return True
+
     def update(seconds):
+        nonlocal start,end,follow
+        if controller is not None and controller is not canvas.controller:
+            return
         ms=round(seconds*1000)
         slider.blockSignals(True);slider.setValue(ms);slider.blockSignals(False)
         times.setText(clock_text(ms)+' / '+clock_text(end))
-        if ms>=end and not canvas._paused:canvas.set_paused(True)
+        if ms>=end and not canvas._paused:
+            canvas.set_paused(True)
+            if follow is not None:
+                if not valid_source():
+                    return
+                start,end = follow
+                follow = None
+                slider.setRange(start,end)
+                canvas.seek(start/1000)
+                canvas.set_paused(False)
+                label.setText("正在试看回收与后续反应，未修改工程。")
+                return
+            if search_hit is not None and end < search_hit.recording.duration:
+                # mpv position notifications can arrive a frame late. Queue the
+                # accurate out-point after pause, not during clock reconciliation.
+                def settle():
+                    if valid_owner() and canvas._paused and slider.value() == end:
+                        canvas.seek(end / 1000)
+                QTimer.singleShot(0, settle)
     def toggle():
+        if canvas._paused and not valid_source():
+            return
         if canvas.visual_position()*1000>=end:canvas.seek(start/1000)
         canvas.set_paused(not canvas._paused)
     slider.sliderMoved.connect(lambda ms:canvas.seek(ms/1000))
     canvas.position_changed.connect(update)
     replay.clicked.connect(toggle)
-    adjust.clicked.connect(lambda:edit_range(page,candidate.id,position=lambda:round(canvas.visual_position()*1000)))
+    if search_hit is None:
+        adjust.clicked.connect(lambda:edit_range(page,candidate.id,position=lambda:round(canvas.visual_position()*1000)))
+    else:
+        adjust.hide()
     close.clicked.connect(dialog.close)
-    dialog.finished.connect(lambda:(canvas.close_player(),setattr(page,'_highlight_source_view',None)))
+    def retire():
+        canvas.close_player()
+        if getattr(page, "_highlight_source_view", None) is dialog:
+            page._highlight_source_view = None
+    dialog.finished.connect(retire)
     page._highlight_source_view=dialog
     dialog.show()
     def load():
-        if getattr(page,'_highlight_source_view',None) is not dialog:return
-        canvas.load(candidate.source_path or analysis_media(page.project).path,start_seconds=start/1000)
+        if not valid_source():
+            return
+        canvas.load(source or analysis_media(owner).path,start_seconds=start/1000)
         # This isolated read-only viewer has no project audio engine. Its mpv
         # owns sound; the paused main project keeps its existing PCM owner.
-        if canvas.controller:canvas.controller.post_set_audio_enabled(True)
-        if play:canvas.set_paused(False)
+        if search_hit is not None or follow is not None:
+            # On Windows load() can return before the first controller exists.
+            # The canvas resets play intent on load, so only arm the current
+            # search viewer after it has a media clock. Closing retires the timer.
+            from time import monotonic
+            deadline = monotonic() + 20
+            timer = QTimer(dialog)
+            replay.setEnabled(False)
+            slider.setEnabled(False)
+            def ready():
+                nonlocal controller
+                if controller is None:
+                    controller = canvas.controller
+                if not valid_owner():
+                    timer.stop()
+                    return
+                if monotonic() >= deadline:
+                    timer.stop()
+                    label.setText('原片尚未就绪，请关闭后重新试播')
+                    return
+                if canvas.controller is None or canvas.startup_state_snapshot()['state'] != 'READY':
+                    return
+                timer.stop()
+                if not valid_source():
+                    return
+                replay.setEnabled(True)
+                slider.setEnabled(True)
+                canvas.controller.post_set_audio_enabled(True)
+                if play:
+                    canvas.set_paused(False)
+            timer.timeout.connect(ready)
+            dialog.finished.connect(timer.stop)
+            timer.start(35)
+            ready()
+        else:
+            if canvas.controller:canvas.controller.post_set_audio_enabled(True)
+            if play:canvas.set_paused(False)
     QTimer.singleShot(0,load)

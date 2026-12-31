@@ -110,7 +110,7 @@ PLACES: dict[str, Spot] = {
     'people': Spot(_button('speaker_manager_button')),
     'highlights': Spot(_clip_tab('clips_tab_button'), _clips('clips')),
     'trim': Spot(_clip_tab('rough_tab_button'), _clips('rough')),
-    'pauses': Spot(_clip_tab('pauses_tab_button'), _clips('pauses')),
+    'pauses': Spot(_clip_tab('rough_tab_button'), _clips('pauses')),
     'hop': Spot(_button('motion_scope'), _motion),
     'karaoke': Spot(_button('motion_scope'), _motion),
     'duck': Spot(_button('audio_process_button')),
@@ -119,7 +119,7 @@ PLACES: dict[str, Spot] = {
     'translate': Spot(_button('cue_ai_button'), _captions),
     'lyrics': Spot(_button('cue_ai_button'), _captions),
     'redo': Spot(_tab(lambda _page: 0), _captions),
-    'cover': Spot(_button('capture_menu_button')),
+    'cover': Spot(_button('capture_menu_button', 'picture_fold_button', 'picture_more_button', 'cue_more_button')),
     'tall': Spot(_button('studio_render_button')),
     'export': Spot(_button('studio_render_button')),
 }
@@ -152,11 +152,14 @@ def go_to_row(page, cue_id: str) -> None:
 
 
 def _fix_name(page, thing) -> None:
-    from ..studio.studio_finish_flow import refresh_finish_checklist, replace_all_and_add_term
+    from ..studio.studio_finish_flow import locked_note, refresh_finish_checklist, replace_all_and_add_term
     wrong, right = thing.swap
     count = replace_all_and_add_term(page, wrong, right)
     refresh_finish_checklist(page)
-    page._show_studio_hint(tr('改好 {count} 处「{right}」了，不对的话按 Ctrl+Z', count=count, right=right))
+    kept = locked_note(page, wrong)
+    if count or not kept:
+        kept = ' · '.join(filter(None, (tr('改好 {count} 处「{right}」了，不对的话按 Ctrl+Z', count=count, right=right), kept)))
+    page._show_studio_hint(kept)
 
 
 def _review(page, _thing) -> None:
@@ -197,15 +200,13 @@ def _split_colours(page, _thing) -> None:
     changes = [(key, colour) for key, look, colour in zip(speakers, looks, voice_colours(looks)) if colour != (look or '#ffffff')]
     if not changes:
         return
-    page.undo_stack.beginMacro(str(tr('按说话人分开颜色')))
-    try:
+    from ..studio.rehearsal import one_step
+    with one_step(page.undo_stack, page.project, str(tr('按说话人分开颜色'))) as step:
         for speaker, colour in changes:
             ids = {row.id for row in facts.rows if row.speaker == speaker}
-            command = style_fields_command(page.project, ids, {'primary_color': colour}, changed=page._changed)
+            command = style_fields_command(step.project, ids, {'primary_color': colour}, changed=page._changed)
             if command is not None:
-                page.undo_stack.push(command)
-    finally:
-        page.undo_stack.endMacro()
+                step.push(command)
     names = '、'.join(facts.names.get(key, key) for key, _colour in changes)
     page._show_studio_hint(tr('{names}的字换了颜色，不喜欢就按 Ctrl+Z', names=names))
 

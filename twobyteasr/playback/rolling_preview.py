@@ -13,7 +13,7 @@ from fractions import Fraction
 from time import perf_counter
 
 from .cut_preview import PrimaryCutPreview
-from .video_decode_worker import display_bgra
+from .video_decode_worker import EXACT, display_bgra
 
 SAMPLE_RATE = 48000
 AUDIO_PREROLL_S = 2
@@ -223,7 +223,7 @@ class VideoCursor:
                 and display_matrix(frame) is None):
             return self.reformatter.reformat(frame, width=width, height=height, format='yuv420p',
                 src_colorspace=source_matrix, dst_colorspace='ITU709',
-                src_color_range=source_range, dst_color_range='MPEG', threads=2)
+                src_color_range=source_range, dst_color_range='MPEG', threads=2, interpolation=EXACT)
         return _letterbox(frame, self.sar, width, height, source_matrix, source_range)
 
 

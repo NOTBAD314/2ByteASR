@@ -2,6 +2,8 @@
 import hashlib
 import json
 
+from ..storage.half_characters import AS_JSON
+
 GRAPH_FIELDS = ("media_pool", "video_tracks", "audio_tracks", "av_track_groups")
 
 
@@ -25,12 +27,29 @@ def graph_counts(payload):
 
 def graph_integrity(payload):
     encoded = json.dumps({key: payload.get(key, []) for key in GRAPH_FIELDS},
-                         ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    return {"counts": graph_counts(payload), "sha256": hashlib.sha256(encoded.encode("utf-8")).hexdigest()}
+                         ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return {"counts": graph_counts(payload), "sha256": hashlib.sha256(encoded.encode("utf-8", "whole-characters")).hexdigest()}
+
+
+def sealed_integrity(root):
+    """The same envelope for a checkpoint, whose own block checksums already seal the content.
+
+    ``root`` keeps its tracks packed. Rust counted the clips while writing them;
+    the counts still catch a reader that drops one while rebuilding the project.
+    """
+    counted = root["persistence_sha256"]["graph"]
+    counts = {field: len(root.get(field, [])) for field in ("media_pool", "av_track_groups")}
+    for field in ("video_tracks", "audio_tracks"):
+        counts[field], counts[field + "_clips"] = len(counted[field]), dict(counted[field])
+    return {"counts": counts, "sealed": True}
 
 
 def validate_autosave_integrity(payload):
     expected = (payload.get("autosave") or {}).get("media_graph_integrity")
+    if isinstance(expected, dict) and expected.get("sealed") is True:
+        if expected.get("counts") != graph_counts(payload):
+            raise ValueError("恢复快照的媒体轨道/片段校验失败；保留原工程，不自动修复此快照。")
+        return expected
     if expected is not None and expected != graph_integrity(payload):
         raise ValueError("恢复快照的媒体轨道/片段校验失败；保留原工程，不自动修复此快照。")
     return expected

@@ -245,13 +245,9 @@ def _ass_size(value):
     return f"{float(value):.2f}".rstrip('0').rstrip('.')
 
 
-def marked_ass_text(text, marks, style, extra_tags="", *, sized=None, struck=None):
-    """``sized`` / ``struck`` force the \\fs / \\s reset on every run: a word-timed
-    caption is compiled piece by piece, and a heading or strike must not leak."""
-    from .ass_compiler import escape_ass_text
+def _run_tags(pieces, style, sized=None, struck=None):
+    """(start, end, tags before the colour, colour) of every run of ``pieces``; each run sets all of them anew."""
     from ..caption_style.effect_dsl import _ass_color
-    output = []
-    pieces = runs(text, marks)
     fonted = any(attrs.get('font') for _a, _b, attrs in pieces)
     sized = any(heading_level(attrs) for _a, _b, attrs in pieces) if sized is None else sized
     struck = any(attrs.get('strike') for _a, _b, attrs in pieces) if struck is None else struck
@@ -274,5 +270,24 @@ def marked_ass_text(text, marks, style, extra_tags="", *, sized=None, struck=Non
         face = ('\\fn'+_ass_font_name(attrs.get('font') or '')) if fonted else ''
         size = ('\\fs'+_ass_size(float(style.font_size)*heading_scale(attrs))) if sized else ''
         strike = ('\\s'+str(int(bool(attrs.get('strike'))))) if struck else ''
-        output.append('{'+face+'\\b'+str(bold)+'\\i'+str(italic)+size+strike+'\\1c'+value+extra_tags+'}'+escape_ass_text(text[a:b]))
-    return ''.join(output)
+        yield a, b, face+'\\b'+str(bold)+'\\i'+str(italic)+size+strike, value
+
+
+def marked_ass_text(text, marks, style, extra_tags="", *, sized=None, struck=None):
+    """``sized`` / ``struck`` force the \\fs / \\s reset on every run: a word-timed
+    caption is compiled piece by piece, and a heading or strike must not leak."""
+    from .ass_compiler import escape_ass_text
+    return ''.join('{'+look+'\\1c'+color+extra_tags+'}'+escape_ass_text(text[a:b])
+                   for a, b, look, color in _run_tags(runs(text, marks), style, sized, struck))
+
+
+def karaoke_looks(text, marks, style, unsung=0):
+    """{position in ``text``: tag block} of a marked line with karaoke tags (``karaoke_ass_text``).
+
+    ``\\1c`` is the colour of what has been sung, one for the whole line, so a marked word shows its own
+    colour as ``\\2c``, until it is sung. The first ``unsung`` characters (a speaker's name) are never
+    sung and keep ``\\1c``."""
+    pieces = [(x, y, attrs) for a, b, attrs in runs(text, marks)
+              for x, y in ((a, min(b, unsung)), (max(a, unsung), b)) if x < y]
+    return {a: '{'+look+('\\1c' if a < unsung else '\\2c')+color+'}'
+            for a, _b, look, color in _run_tags(pieces, style)}

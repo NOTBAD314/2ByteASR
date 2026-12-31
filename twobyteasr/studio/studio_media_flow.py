@@ -105,6 +105,9 @@ class StudioMediaFlowMixin:
         COVER_QUEUE.submit(path_text, work, done)
 
     def _queue_project_metadata_repair(self, record: dict[str, object]) -> None:
+        from ..system.studio_mode import daily
+        if daily():
+            return  # No background promotion of old metadata or recovery files.
         path_text = str(record.get("path", ""))
         if not path_text:
             return
@@ -250,6 +253,9 @@ class StudioMediaFlowMixin:
             self.timeline.set_cache(None)
 
     def _cancel_waveform_jobs(self):
+        link = getattr(getattr(getattr(self, "timeline", None), "_thumbnails", None), "index_link", None)
+        if link:
+            link.reset()
         self._waveform_generation += 1
         self._waveform_cancel_event.set()
         self._waveform_cancel_event = threading.Event()
@@ -260,9 +266,11 @@ class StudioMediaFlowMixin:
 
     def _schedule_project_media_probe(self, project: SubtitleProject, project_id: str) -> None:
         """Probe legacy project media off the GUI thread after first paint."""
+        from ..media.media_availability import binding_generation, media_available
         source = str(project.media.path or "").strip()
-        if not source or not Path(source).is_file():
+        if not source or not media_available(project, source):
             return
+        binding = binding_generation(project)
         self._project_probe_generation += 1
         generation = self._project_probe_generation
         self._studio_trace(
@@ -287,6 +295,7 @@ class StudioMediaFlowMixin:
                     ):
                         identity = probe_media_identity(source)
                     payload = {
+                        "source": source,
                         "identity": dict(identity),
                         "elapsed_ms": round((perf_counter() - started) * 1000.0, 3),
                     }
@@ -297,6 +306,7 @@ class StudioMediaFlowMixin:
                         "elapsed_ms": round((perf_counter() - started) * 1000.0, 3),
                     }
                 try:
+                    payload.update(source=source, binding=binding, owner=id(project))
                     self.project_media_probe_ready_signal.emit(
                         generation, str(project_id), payload
                     )
@@ -323,6 +333,11 @@ class StudioMediaFlowMixin:
         data = dict(payload) if isinstance(payload, Mapping) else {}
         identity = data.get("identity")
         media_path = str(self.project.media.path or "")
+        from ..media.media_availability import binding_generation, media_available
+        if (data.get("source", media_path) != media_path or data.get("owner", id(self.project)) != id(self.project)
+                or data.get("binding", 0) != binding_generation(self.project)
+                or not media_available(self.project, media_path)):
+            return  # includes a same-path relink and undo back to the original path
         if not isinstance(identity, Mapping):
             # Kept apart from "no audio": recognition says which one it is.
             self._media_probe_error = str(data.get("error") or "unable to probe media")
@@ -336,6 +351,24 @@ class StudioMediaFlowMixin:
                 elapsed_ms=data.get("elapsed_ms"),
             )
             return
+        # A legacy open may request stream details before the first periodic
+        # verification. It cannot adopt a conflicting take as the new baseline.
+        from ..media.media_availability import apply_availability, binding_result
+        from ..projects.studio_project import _normalized_media_source
+        source = _normalized_media_source(media_path)
+        health = getattr(self.project, '_media_availability', {})
+        for asset in self.project.media_pool:
+            if _normalized_media_source(asset.canonical_source) != source:
+                continue
+            path = asset.canonical_source
+            verdict = binding_result(asset, dict(path=path, status='available', identity=identity), health.get(path))
+            if verdict['status'] == 'identity_changed':
+                monitor = getattr(self, 'media_availability', None)
+                if monitor is not None:
+                    monitor.apply(self.project, (path,), {path: verdict})
+                else:
+                    apply_availability(self.project, {path: verdict})
+                return
         try:
             from ..projects.studio_project import hydrate_media_contract
 
@@ -346,11 +379,20 @@ class StudioMediaFlowMixin:
             # has a different token and must still force its normal rebuild.
             from ..projects.document_read import read_records_only
             caption_token = (id(read_records_only(self.project)), state_for(self.project).language_source_revision)
-            asset = hydrate_media_contract(
-                self.project,
-                identity,
-                source_path=media_path,
-            )
+            from ..projects.unified_document import attached
+            if attached(self.project) is not None:
+                from .studio_media_drop import MediaContractCommand
+                command = MediaContractCommand(self.project, identity, media_path, text='读取媒体信息')
+                if command.before != command.after:
+                    self.undo_stack.push(command)
+                asset = next(item for item in self.project.media_pool
+                             if _normalized_media_source(item.canonical_source) == source)
+            else:
+                asset = hydrate_media_contract(
+                    self.project,
+                    identity,
+                    source_path=media_path,
+                )
             self._media_probe_error = ""
             self.timeline.refresh_media_graph(unchanged_caption_token=caption_token)
             self._refresh_edit_playback_state()
@@ -395,19 +437,32 @@ class StudioMediaFlowMixin:
         project = self.project
         if project is None:
             return
+        if self._media_drop_being_read():
+            # The files let go before these are still being read. A new reading would end theirs, and nothing would say so.
+            self._media_drops_next.append((project, (paths, position_ms, track_id), dict(subtitle_paths=subtitle_paths)))
+            return
         self._media_ingest_generation += 1
         generation = self._media_ingest_generation
         project_id = project.project_id
+        self._media_drops_next = []
+        ticket = self._media_drop_ticket = dict(project=project, generation=generation, sent=False, ended=False)
         self._set_media_ingest_state("LOADING")
         bind_text(self.save_state, '正在读取媒体信息…')
 
         def work():
+            try:
+                read()
+            finally:
+                ticket["ended"] = True
+
+        def read():
             results = []
             for path in paths:
                 if generation != self._media_ingest_generation or project is not self.project:
                     return
                 results.append(ingest_media(path, generation=generation, project_token=project_id,
                     **_transport_ingest_controls(self, project, generation, path)))
+            ticket["sent"] = True
             try:
                 self.media_ingest_ready_signal.emit({"kind":"media_drop", "generation":generation,
                     "project_id":project_id, "results":results, "position_ms":position_ms, "track_id":track_id,
@@ -417,7 +472,38 @@ class StudioMediaFlowMixin:
         self._media_ingest_thread = threading.Thread(target=work, daemon=True, name="studio-media-drop")
         self._media_ingest_thread.start()
 
+    def _media_drop_being_read(self) -> bool:
+        ticket = self.__dict__.get("_media_drop_ticket")
+        return (ticket is not None and ticket["project"] is self.project
+                and ticket["generation"] == self._media_ingest_generation and (ticket["sent"] or not ticket["ended"]))
+
+    def _withdraw_media_drop(self) -> bool:
+        """Undo pressed while dropped files are still being read: the last ones let go are not wanted any more."""
+        if not self._media_drop_being_read():
+            return False
+        if self._media_drops_next:
+            self._media_drops_next.pop()
+        else:
+            self._media_ingest_generation += 1
+            self._set_media_ingest_state("READY")
+        return True
+
     def _finish_media_drop(self, payload):
+        ticket = self.__dict__.get("_media_drop_ticket")
+        if ticket is not None and ticket["generation"] == payload["generation"]:
+            self._media_drop_ticket = None
+        try:
+            self._place_media_drop(payload)
+        finally:
+            waiting = self.__dict__.get("_media_drops_next") or []
+            if waiting and not self._media_drop_being_read():
+                project, args, more = waiting[0]
+                rest = waiting[1:]
+                if project is self.project:
+                    self._begin_media_drop(*args, **more)
+                    self._media_drops_next = rest
+
+    def _place_media_drop(self, payload):
         project = self.project
         if (project is None or project.project_id != payload["project_id"]
                 or self._media_ingest_generation != payload["generation"]):
@@ -616,65 +702,73 @@ class StudioMediaFlowMixin:
             first_media = not getattr(project, "media_pool", None) and not any(
                 getattr(track, "clips", None) for track in getattr(project, "video_tracks", ())
             )
-            with state_for(project).transaction(
-                project,
-                action_id="media_ingest_ready",
-                dirty=(
-                    DirtyDomain.PROJECT_METADATA
-                    | DirtyDomain.SEQUENCE_STRUCTURE
-                    | DirtyDomain.TIMELINE_INDEX
-                    | DirtyDomain.TIMELINE_PIXELS
-                    | DirtyDomain.MEDIA_POOL
-                    | DirtyDomain.VIDEO_TRACKS
-                    | DirtyDomain.AUDIO_TRACKS
-                    | DirtyDomain.CLIP_STATUS
-                    | DirtyDomain.AUTOSAVE
-                ),
-            ):
-                media.path = result.source_path
-                media.display_name = Path(result.source_path).name
-                media.duration_ms = result.duration_ms
-                media.fingerprint = result.fingerprint
-                media.width = result.width
-                media.height = result.height
-                project.media_pool = []
-                project.video_tracks = []
-                project.audio_tracks = []
-                project.av_track_groups = []
-                hydrate_media_contract(
+            identity = {
+                "source_path": result.source_path,
+                "duration_ms": result.duration_ms,
+                "width": result.width,
+                "height": result.height,
+                "fps": result.fps,
+                "has_video": result.has_video,
+                "has_audio": result.has_audio,
+                "video_codec": result.video_codec,
+                "audio_codec": result.audio_codec,
+                "video_timebase": result.video_timebase,
+                "audio_timebase": result.audio_timebase,
+                "sample_rate": result.sample_rate,
+                "channels": result.channels,
+                "rotation": result.rotation,
+                "fingerprint": result.fingerprint,
+                "container_start_ms": result.container_start_ms,
+                "source_start_ms": result.source_start_ms,
+                "video_start_ms": result.video_start_ms,
+                "audio_start_ms": result.audio_start_ms,
+                "video_first_pts_ms": result.video_first_pts_ms,
+                "audio_first_pts_ms": result.audio_first_pts_ms,
+                "video_best_effort_timestamp_ms": result.video_best_effort_timestamp_ms,
+                "audio_best_effort_timestamp_ms": result.audio_best_effort_timestamp_ms,
+                "sample_timeline_origin_ms": result.sample_timeline_origin_ms,
+                "audio_streams": result.audio_streams,
+            }
+            from ..projects.unified_document import attached
+            if attached(project) is not None:
+                from .studio_media_drop import MediaContractCommand
+                self.undo_stack.push(MediaContractCommand(project, identity, result.source_path, text='放入第一个视频',
+                                                          rebuild=True))
+                media = project.media
+            else:
+                with state_for(project).transaction(
                     project,
-                    {
-                        "source_path": result.source_path,
-                        "duration_ms": result.duration_ms,
-                        "width": result.width,
-                        "height": result.height,
-                        "fps": result.fps,
-                        "has_video": result.has_video,
-                        "has_audio": result.has_audio,
-                        "video_codec": result.video_codec,
-                        "audio_codec": result.audio_codec,
-                        "video_timebase": result.video_timebase,
-                        "audio_timebase": result.audio_timebase,
-                        "sample_rate": result.sample_rate,
-                        "channels": result.channels,
-                        "rotation": result.rotation,
-                        "fingerprint": result.fingerprint,
-                        "container_start_ms": result.container_start_ms,
-                        "source_start_ms": result.source_start_ms,
-                        "video_start_ms": result.video_start_ms,
-                        "audio_start_ms": result.audio_start_ms,
-                        "video_first_pts_ms": result.video_first_pts_ms,
-                        "audio_first_pts_ms": result.audio_first_pts_ms,
-                        "video_best_effort_timestamp_ms": result.video_best_effort_timestamp_ms,
-                        "audio_best_effort_timestamp_ms": result.audio_best_effort_timestamp_ms,
-                        "sample_timeline_origin_ms": result.sample_timeline_origin_ms,
-                        "audio_streams": result.audio_streams,
-                    },
-                    source_path=result.source_path,
-                )
-                sequence = identity_sequence(media)
-                replace_runtime_sequence(project, sequence, validate=False)
-                project.validate()
+                    action_id="media_ingest_ready",
+                    dirty=(
+                        DirtyDomain.PROJECT_METADATA
+                        | DirtyDomain.SEQUENCE_STRUCTURE
+                        | DirtyDomain.TIMELINE_INDEX
+                        | DirtyDomain.TIMELINE_PIXELS
+                        | DirtyDomain.MEDIA_POOL
+                        | DirtyDomain.VIDEO_TRACKS
+                        | DirtyDomain.AUDIO_TRACKS
+                        | DirtyDomain.CLIP_STATUS
+                        | DirtyDomain.AUTOSAVE
+                    ),
+                ):
+                    media.path = result.source_path
+                    media.display_name = Path(result.source_path).name
+                    media.duration_ms = result.duration_ms
+                    media.fingerprint = result.fingerprint
+                    media.width = result.width
+                    media.height = result.height
+                    project.media_pool = []
+                    project.video_tracks = []
+                    project.audio_tracks = []
+                    project.av_track_groups = []
+                    hydrate_media_contract(
+                        project,
+                        identity,
+                        source_path=result.source_path,
+                    )
+                    sequence = identity_sequence(media)
+                    replace_runtime_sequence(project, sequence, validate=False)
+                    project.validate()
             if result.has_video:
                 # 2026-12-08: a new project gets its cover as soon as its video is known.
                 self._queue_open_project_cover()
@@ -717,7 +811,11 @@ class StudioMediaFlowMixin:
                     },
                 )
                 if pending_mode == "timeline":
-                    from ..timeline.studio_media_pool import primary_video_track_id
+                    from ..timeline.still_length import placed_ms
+                    from ..timeline.studio_media_pool import linked_sound_locked, primary_video_track_id
+
+                    def is_open(item):
+                        return not item.locked and not (result.has_audio and linked_sound_locked(working, item.id))
 
                     requested_track_id = getattr(self, "_pending_media_track_id", "")
                     selected_track_id = requested_track_id or str(
@@ -730,14 +828,14 @@ class StudioMediaFlowMixin:
                             for item in working.video_tracks
                             if item.id == selected_track_id
                             and item.id != primary_id
-                            and not item.locked
+                            and is_open(item)
                         ),
                         None,
                     ) or next(
                         (
                             item
                             for item in working.video_tracks
-                            if item.id != primary_id and not item.locked
+                            if item.id != primary_id and is_open(item)
                         ),
                         None,
                     ) or create_video_track(working, synchronize=result.has_audio)
@@ -746,6 +844,7 @@ class StudioMediaFlowMixin:
                         track.id,
                         asset.asset_id,
                         timeline_in_ms=int(getattr(self, "_pending_media_timeline_ms", self.timeline.playhead_ms)),
+                        source_out_ms=placed_ms(asset),
                     )
                     working.studio_state["selected_video_track_id"] = track.id
 
@@ -846,7 +945,8 @@ class StudioMediaFlowMixin:
         from .nested_sequence_ui import captions_belong_to_parent
         if captions_belong_to_parent(self):
             return
-        if not self.project:
+        project = self.project
+        if not project:
             return
         title = tr('导入字幕并替换此轨道…') if replace_track_id else tr('导入字幕')
         directory = str(self.project_path.parent if self.project_path else Path.home())
@@ -855,6 +955,9 @@ class StudioMediaFlowMixin:
             paths = [path] if path else []
         else:
             paths, _selected = QFileDialog.getOpenFileNames(self, title, directory, "字幕与歌词 (*.srt *.ass *.json *.lrc)")
+        if paths and self.project is not project:
+            self._show_studio_hint(tr('工程已切换，请重新选择字幕文件。'))
+            return
         if paths:
             self._import_subtitle_files([Path(path) for path in paths], replace_track_id=replace_track_id)
 
@@ -862,10 +965,14 @@ class StudioMediaFlowMixin:
         from .nested_sequence_ui import captions_belong_to_parent
         if captions_belong_to_parent(self):
             return
-        if not self.project:
+        project = self.project
+        if not project:
             return
         directory = str(self.project_path.parent if self.project_path else Path.home())
         path, _ = QFileDialog.getOpenFileName(self, tr('导入已听审的补录字幕'), directory, "SRT (*.srt)")
+        if path and self.project is not project:
+            self._show_studio_hint(tr('工程已切换，请重新选择字幕文件。'))
+            return
         if path:
             self._import_subtitle_files([Path(path)], confirm_supplement=True)
 
@@ -1352,6 +1459,16 @@ class StudioMediaFlowMixin:
         bind_text(local_analysis, '跳过云端校对和 AI 断句；仍使用所选主转写与时间轴模型（需选本地模型）。说话人跟随主力转写，身份需试听确认。', property='toolTip')
         summary.addSpacing(2)
         summary.addWidget(local_analysis)
+        live_edit = QCheckBox('边识别边剪辑（分片就绪后接入）')
+        live_edit.setObjectName('studioLiveEdit')
+        live_edit.setToolTip('仅适用于支持独立分片的整片原文任务。保留现有文字，完整结果另存。')
+        live_edit.setVisible(not range_info and not language_recovery)
+        local_analysis.toggled.connect(live_edit.setDisabled)
+        summary.addWidget(live_edit)
+        live_hint = QLabel()
+        live_hint.setObjectName('studioLiveEditHint')
+        live_hint.setWordWrap(True)
+        summary.addWidget(live_hint)
         range_notes = []
         if range_info:
             from ..projects.project_range import clock_text
@@ -1516,6 +1633,7 @@ class StudioMediaFlowMixin:
             finally:
                 plan.blockSignals(False)
             update_plan_summary()
+            refresh_live_hint()
 
         def host_value(role: str) -> str:
             source = getattr(host, role_sources[role][1], None)
@@ -1618,6 +1736,7 @@ class StudioMediaFlowMixin:
                 output = "original"
             options = {
                 "purpose": "analysis" if local_analysis.isChecked() else "final",
+                "live_edit": live_edit.isChecked() and not local_analysis.isChecked() and output == "original" and not stretch,
                 "recognition_language": str(source_language.currentData() or 'auto'),
                 "recognition_plan": str(plan.currentData() or "custom"),
                 "models": {
@@ -1649,6 +1768,17 @@ class StudioMediaFlowMixin:
                 options['recognition_language'] = spoken
             return options
 
+        def refused_by_lock() -> bool:
+            from .studio_full_recognition import locked_for_recognition
+            # A stretch has its own check; the local analysis makes a separate project.
+            replaces = not range_info and not local_analysis.isChecked()
+            reason = locked_for_recognition(project, getattr(self, "timeline", None)) if replaces else ""
+            problem.setText(reason)
+            problem.setVisible(bool(reason))
+            if reason:
+                QTimer.singleShot(0, fit_card)
+            return bool(reason)
+
         def dispatch(action: str, lanes=None) -> None:
             modal = getattr(host, "_modal_host", None)
             if action == "configure":
@@ -1673,6 +1803,8 @@ class StudioMediaFlowMixin:
                 bind_text(problem, '工程或媒体已变化，请关闭窗口后重新开始识别。')
                 problem.show()
                 return
+            if refused_by_lock():
+                return
             if local_analysis.isChecked():
                 if (str(primary_model.currentData()) not in {'moss','firered','qwen_local','whisper_turbo','paraformer','haas_ja','cohere_transcribe','cohere_transcribe_nano'}
                         or str(timeline_model.currentData()) == 'api'):
@@ -1680,6 +1812,7 @@ class StudioMediaFlowMixin:
                     problem.show()
                     return
                 action='start_analysis'
+            refresh_live_hint(separate_tracks=bool(lanes))
             self._recognition_request_options = request_options()
             if lanes:
                 # 2026-10-24: the picked audio tracks, each recognized on its own.
@@ -1691,6 +1824,9 @@ class StudioMediaFlowMixin:
             # "隐形模态卡死"（用户实录"在线API识别一直卡住"）；②记录替换基线
             # 与 autosave 代次，供完成后"保留编辑/重新加载"裁决。
             stretch = self._recognition_request_options.get("recognition_range_ms")
+            if action == "start_final":
+                from ..projects.version_service import snapshot
+                snapshot(self, "重新识别前")
             if action == "start_final" and not stretch:
                 self._recognition_replace_baseline_ids = {cue.id for cue in project.cues}
             else:
@@ -1714,7 +1850,7 @@ class StudioMediaFlowMixin:
             self._recognition_cancelling = False
             self._recognition_lane_note = None
             self._recognition_status_sticky = ""
-            self._recognition_show_status("准备模型", "")
+            self._recognition_show_status("准备模型", live_hint.text() if live_edit.isChecked() else "")
             if getattr(self, "_recognition_runtime_timer", None) is not None:
                 self._recognition_runtime_timer.stop()
             self._recognition_runtime_timer = QTimer(self)
@@ -1751,6 +1887,7 @@ class StudioMediaFlowMixin:
             picker.cancelled.connect(cancel)
 
         def start_clicked() -> None:
+            refresh_live_hint()
             if range_info:
                 # Captions edited by hand in this stretch are confirmed first.
                 from ..recognition.range_recognition import edited_cue_ids
@@ -1763,6 +1900,8 @@ class StudioMediaFlowMixin:
                     QTimer.singleShot(0, fit_card)
                     return
                 dispatch("start_final")
+                return
+            if refused_by_lock():
                 return
             if self._recognition_needs_track_picker(project):
                 # Several audio tracks: which ones is the user's call. The
@@ -1785,6 +1924,33 @@ class StudioMediaFlowMixin:
                 else None
             )
             combo.currentIndexChanged.connect(lambda _index: None if applying_plan["value"] else update_plan_summary())
+        def refresh_live_hint(*_, separate_tracks=False):
+            from ..recognition.local_live import eligibility
+            terms = getattr(host, 'term_search', None)
+            unlocked = getattr(host, '_ai_unlocked', None)
+            search = bool(terms and terms.isChecked() and callable(unlocked) and unlocked())
+            primary = primary_model.currentData()
+            active, reason = eligibility(
+                enabled=live_edit.isChecked(), seconds=(project.media.duration_ms or 0) / 1000,
+                language=source_language.currentData(), primary=primary,
+                timeline=timeline_model.currentData(), review=review_model.currentData(),
+                purpose='analysis' if local_analysis.isChecked() else 'final',
+                output=(translation_output.currentData() or 'original') if translation_state['ready'] else 'original',
+                ranged=bool(range_info), recovery=bool(language_recovery),
+                term_search=search, separate_tracks=separate_tracks)
+            if active:
+                message = '本次可边识别边剪辑：' + reason
+            elif primary == 'api' and live_edit.isChecked() and not (range_info or language_recovery):
+                message = '本机分片不生效，在线分片资格由任务启动时核验。'
+            else:
+                message = '本次一般识别：' + reason
+            live_hint.setText(message)
+            live_hint.setVisible(live_edit.isChecked() or bool(range_info or language_recovery))
+
+        live_edit.toggled.connect(refresh_live_hint)
+        local_analysis.toggled.connect(refresh_live_hint)
+        for control in (plan, primary_model, timeline_model, review_model, source_language, translation_output):
+            control.currentIndexChanged.connect(refresh_live_hint)
         start.clicked.connect(start_clicked)
         confirm_replace.clicked.connect(lambda: dispatch("start_final"))
         apply_plan()
@@ -1809,6 +1975,7 @@ class StudioMediaFlowMixin:
                 primary_model.setCurrentIndex(index)
             bind_text(start, '重新云端转写此范围（可能计费）')
         refresh_translation_lock(initial=True)
+        refresh_live_hint()
         # 四处引用旧 sheet 状态对象的地方都已改走左侧芯片；重建弹窗前清理
         # 上一张 retain 的 sheet，避免反复开关累积孤儿控件。
         previous_sheet = getattr(self, "_recognition_sheet", None)
@@ -1834,6 +2001,8 @@ class StudioMediaFlowMixin:
             "confirm_text": confirm_text,
             "confirm_replace": confirm_replace,
             "local_analysis": local_analysis,
+            "live_edit": live_edit,
+            "live_edit_hint": live_hint,
             "range": range_info,
             "range_notes": range_notes,
         }
@@ -2001,13 +2170,20 @@ class StudioMediaFlowMixin:
                 from types import SimpleNamespace
                 from ..timeline.studio_edit_sequence import timeline_duration_ms
                 inputs = [SimpleNamespace(id='source-' + self.project.project_id)]
-                task = self._new_subtitle_task('工程重新识别', inputs)
+                options = getattr(self, '_recognition_request_options', None) or {}
+                window = getattr(self, '_recognition_range', None) or options.get('recognition_range_ms')
+                start_ms, end_ms = window or (0, timeline_duration_ms(self.project))
+                originals = [cue for cue in self.project.cues if not window or
+                             (cue.end_ms > start_ms and cue.start_ms < end_ms)]
+                scope = '选区' if window else '全工程'
+                task = self._new_subtitle_task('局部重新识别' if window else '工程重新识别', inputs)
                 task.unit_label = '个输入范围'
                 task.cancel_action = self.recognition_cancel_requested.emit
                 self._recognition_subtitle_task = task
-                task.update(dict(range_id='source', cue_ids=list(task.cue_ids), start_ms=0,
-                    end_ms=timeline_duration_ms(self.project), status='running', attempts=1,
-                    range_label=f'全工程 · {len(self.project.cues)} 条原字幕', original_cue_count=len(self.project.cues)))
+                task.update(dict(range_id='source', cue_ids=list(task.cue_ids), start_ms=start_ms,
+                    end_ms=end_ms, status='running', attempts=1,
+                    input_text='\n'.join(cue.text for cue in originals),
+                    range_label=f'{scope} · {len(originals)} 条原字幕', original_cue_count=len(originals)))
             if task.ended is None:
                 task.update(dict(range_id='source', phase=stage, detail=detail, status='running'))
         self._recognition_stage_message = stage
@@ -2049,6 +2225,8 @@ class StudioMediaFlowMixin:
     def set_recognition_cancelling(self) -> None:
         """四十三轮：取消请求已发出——Studio 内立即可见（防"点了没反应"）。"""
         self._recognition_cancelling = True
+        from .live_edit import detach
+        detach(self)
         task = getattr(self, '_recognition_subtitle_task', None)
         if task is not None and task.project is self.project:
             task.cancelled = True
@@ -2061,6 +2239,11 @@ class StudioMediaFlowMixin:
 
     def apply_recognition_cue_delta(self, payload: Mapping[str, object]) -> None:
         """Apply immutable worker output on the Qt GUI thread."""
+        live = getattr(self, '_live_edit_pump', None)
+        if live is not None and live.live.matches():
+            # Keep the original run's complete delivery separate from edits.
+            self.set_recognition_lane_note('整批结果保留在完成页，当前剪辑不变')
+            return
         project = self.project
         if project is None or getattr(self, "_recognition_range", None):
             # A range run's live rows are window-local: the finished result is
@@ -2086,6 +2269,11 @@ class StudioMediaFlowMixin:
                 from .recognition_preview import discard
                 discard(self)
                 self._recognition_replace_baseline_ids = None
+            return
+        from ..projects.unified_document import attached
+        if attached(project) is not None:
+            from .recognition_preview import submit
+            submit(self, raw_cues, state_name, payload)
             return
         incoming_ids = {
             str(item.get("id") or "") for item in raw_cues
@@ -2176,8 +2364,13 @@ class StudioMediaFlowMixin:
         if not self.selected_cue_id and project.cues:
             self.select_cue(project.cues[0].id)
 
-    def finish_recognition_runtime(self, elapsed_seconds: float = 0.0) -> None:
-        self._finish_recognition_subtitle_task('suggestion', '识别结果已保存，等待载入')
+    def finish_recognition_runtime(self, elapsed_seconds: float = 0.0, *, partial: bool = False) -> None:
+        task = getattr(self, '_recognition_subtitle_task', None)
+        if task and task.kind == '局部重新识别' and task.ended is None:
+            task.cancel_action = None
+            task.update(dict(range_id='source', status='running', phase='正在写回结果'))
+        else:
+            self._finish_recognition_subtitle_task('suggestion', '识别结果已保存，等待载入')
         self._recognition_running = False
         self._recognition_cancelling = False
         timer = getattr(self, "_recognition_runtime_timer", None)
@@ -2191,7 +2384,7 @@ class StudioMediaFlowMixin:
             duration=max(0.,(float(span[1])-float(span[0]))/1000)
         rate = duration / float(elapsed_seconds) if elapsed_seconds > 0 and duration > 0 else 0.0
         suffix = f" · {rate:.1f}× realtime" if rate else ""
-        final_text = f"识别完成 · {float(elapsed_seconds):.1f} 秒{suffix}"
+        final_text = f"{'识别部分完成' if partial else '识别完成'} · {float(elapsed_seconds):.1f} 秒{suffix}"
         self._recognition_stage_message = final_text
         if parts is not None:
             label = parts[1]
@@ -2224,6 +2417,8 @@ class StudioMediaFlowMixin:
         self._sync_recognition_zero_state()
 
     def fail_recognition_runtime(self, message: str) -> None:
+        from .live_edit import detach
+        detach(self)
         cancelled = bool(getattr(self, '_recognition_cancelling', False))
         from .recognition_preview import discard
         discard(self)
@@ -2254,6 +2449,11 @@ class StudioMediaFlowMixin:
 
     def _finish_recognition_subtitle_task(self, status, message):
         task = getattr(self, '_recognition_subtitle_task', None)
+        if task and task.kind == '局部重新识别' and task.ended is None:
+            from .studio_range_recognition import finish_range_task
+            cancelled = task.cancelled or getattr(self, '_recognition_cancelling', False)
+            finish_range_task(task, 'cancelled' if cancelled else status, message)
+            return
         if status == 'failed' and (task is None or task.ended is not None and task.project is self.project):
             # Startup/reload failures can happen before a running task exists,
             # or after recognition completed. Their only visible record must
@@ -2272,6 +2472,9 @@ class StudioMediaFlowMixin:
             task.finish(cancelled=task.cancelled)
 
     def _record_recognition_task_event(self, kind, payload):
+        binding = getattr(self, '_live_edit_task', None)
+        if binding is not None:
+            binding.event(kind, payload)
         task = getattr(self, '_recognition_subtitle_task', None)
         if not self._subtitle_task_current(task):
             return
@@ -2316,6 +2519,11 @@ class StudioMediaFlowMixin:
         return self._import_subtitle_files([path])
 
     def _import_subtitle_files(self, paths, *, replace_track_id: str = "", confirm_supplement=False):
+        # While StudioReadiness is replacing the page, self.project may
+        # still be the previous document or a partially hydrated snapshot.
+        if getattr(getattr(self, '_readiness', None), 'active', False):
+            self._show_studio_hint(tr('工程正在加载，请打开完成后再导入字幕。'))
+            return
         from .nested_sequence_ui import captions_belong_to_parent
         if captions_belong_to_parent(self):
             return
@@ -2353,12 +2561,18 @@ class StudioMediaFlowMixin:
         # ``media_path`` is a waveform job: a path, or ``path|aN`` for audio
         # stream N of a multi-track source (2026-10-24).
         media_path, audio_stream = split_waveform_job(media_path)
-        source_key = str(Path(media_path).resolve())
+        if getattr(getattr(self.timeline, "_thumbnails", None), "index_link", None):
+            from .index_backend import attach
+            if attach(self,media_path,audio_stream):
+                return
+        # Until the worker runs, paths are only names. Resolving a path here
+        # makes Windows reopen the volume on the GUI thread.
+        source_key = os.path.abspath(media_path)
         media_key = waveform_job(source_key, audio_stream)
         self._studio_mark_startup_milestone("WAVEFORM_REQUESTED", media_path=media_key)
         self._studio_mark_startup_milestone("WAVEFORM_CACHE_LOOKUP", media_path=media_key)
         cache = self.timeline.waveform_cache_for_source(source_key, audio_stream)
-        current_cache = cache is not None and str(Path(cache.metadata.source_path).resolve()) == source_key
+        current_cache = cache is not None and os.path.abspath(cache.metadata.source_path) == source_key
         if current_cache and _waveform_complete(cache):
             self._waveform_last_ready_media = media_key
             self.timeline.set_waveform_state("READY")
@@ -2378,9 +2592,8 @@ class StudioMediaFlowMixin:
             self._waveform_cancel_event.set()
             cancel_event = threading.Event()
             self._waveform_cancel_event = cancel_event
-        from ..runtime_paths import detect_install_root
         from ..system.platform_media import ffmpeg_tool
-        ffmpeg = ffmpeg_tool(root=detect_install_root())
+        ffmpeg = ffmpeg_tool()
         self._waveform_generation += 1
         generation = self._waveform_generation
         if not current_cache:
@@ -2395,10 +2608,10 @@ class StudioMediaFlowMixin:
         def resolve_duration_ms() -> int:
             duration = 0
             if waveform_project is not None:
-                if str(Path(waveform_project.media.path).resolve()) == source_key:
+                if os.path.abspath(waveform_project.media.path) == source_key:
                     duration = int(waveform_project.media.duration_ms or 0)
                 for asset in waveform_project.media_pool:
-                    if str(Path(asset.canonical_source).resolve()) == source_key:
+                    if os.path.abspath(asset.canonical_source) == source_key:
                         duration = max(duration, int(asset.duration_ms or 0))
             if not duration and waveform_project is not None:
                 mapping = getattr(waveform_project, "studio_state", {}).get("media_time_mapping", {})
@@ -2537,8 +2750,10 @@ class StudioMediaFlowMixin:
             return
         from ..projects.studio_project import _asset_has_audio
 
+        from ..media.media_availability import media_available
         pending: list[str] = []
         later: list[str] = []
+        health = getattr(self.project, '_media_availability', {})
         used_assets = {c.asset_id for t in self.project.audio_tracks for c in t.clips}
         used_assets.update(c.asset_id for t in self.project.video_tracks for c in t.clips if c.audio_enabled)
         for asset in self.project.media_pool:
@@ -2549,8 +2764,10 @@ class StudioMediaFlowMixin:
             if not _asset_has_audio(asset):
                 continue
             source = str(asset.canonical_source or "").strip()
-            if source and Path(source).is_file():
-                resolved = str(Path(source).resolve())
+            if asset.offline or (source in health and not media_available(self.project, source)):
+                continue
+            if source:
+                resolved = os.path.abspath(source)
                 # The audible lanes' streams first; further streams of a
                 # multi-track source follow in the background.
                 lead, rest = waveform_streams_for(self.project, asset.asset_id)
@@ -2561,13 +2778,20 @@ class StudioMediaFlowMixin:
                     if waveform_job(resolved, stream) not in later:
                         later.append(waveform_job(resolved, stream))
         pending += [job for job in later if job not in pending]
+        if getattr(getattr(self.timeline, "_thumbnails", None), "index_link", None):
+            from .index_backend import attach
+            self._waveform_pending_media = []
+            for job in pending:
+                attach(self,*split_waveform_job(job))
+            return
         self._waveform_pending_media = pending
         for source in pending:
             self._studio_mark_startup_milestone("WAVEFORM_REQUESTED", media_path=source)
         self._start_next_project_waveform()
 
     def _reasr_current(self, _checked=False, *, cue_id=None, retry=False) -> None:
-        if not self.project or not (cue_id or self.selected_cue_id):
+        cue_id = cue_id or (self.cue_controller.current_cue_id() if self.project else '')
+        if not cue_id:
             return
         active = getattr(self, '_reasr_task', None)
         if active is not None and active.ended is None:
@@ -2580,7 +2804,6 @@ class StudioMediaFlowMixin:
         from dataclasses import replace
         from ..timeline.studio_commands import cue_by_id
         from ..subtitle_rules.sentence_refine_ranges import input_version
-        cue_id = cue_id or self.selected_cue_id
         try:
             cue = cue_by_id(self.project, cue_id)
         except KeyError:

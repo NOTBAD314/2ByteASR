@@ -7,11 +7,12 @@ import re
 import sqlite3
 import time
 
-from PySide6.QtCore import QBuffer, QEvent, QIODevice, QMimeData, QObject, Qt
+from PySide6.QtCore import QBuffer, QEvent, QIODevice, QMimeData, QObject, Qt, Signal
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import QApplication, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout
 
 from ..design.studio_theme import apply_secondary_surface_theme
+from ..projects import request_log
 
 from ..timeline.source_selection import SOURCE_MIME, SourceInsertCommand, SourceSelection, resolve_insert_targets
 from .caption_clipboard import MIME as CAPTION_MIME
@@ -23,6 +24,7 @@ LABELS = {'text':'文本模板', 'color':'色值', 'image':'图片', 'source':'�
 
 
 def _unpack(mime):
+    """``(kind, title, bytes)`` of what was copied, a picture as it is: reading the clipboard is the window's work."""
     if mime is None or any('passwordmanagerhint' in fmt.casefold() or 'excludeclipboardcontentfrommonitorprocessing' in fmt.casefold()
                            or ('canincludeinclipboardhistory' in fmt.casefold() and not any(bytes(mime.data(fmt)))) for fmt in mime.formats()):
         return None
@@ -48,9 +50,7 @@ def _unpack(mime):
             image = image.toImage()
         if not isinstance(image, QImage) or image.isNull() or image.sizeInBytes() > 64 * 1024 * 1024:
             return None
-        buffer = QBuffer(); buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-        if image.save(buffer, 'PNG') and buffer.size() <= MAX_ITEM:
-            return 'image', f'图片 / 截图 · {image.width()} × {image.height()}', bytes(buffer.data())
+        return 'image', f'图片 / 截图 · {image.width()} × {image.height()}', image
     elif mime.hasText():
         text = mime.text()
         if not text.strip() or len(text) > MAX_ITEM:
@@ -73,9 +73,15 @@ class ClipboardStore:
 
     def record(self, mime):
         item = _unpack(mime)
-        if not item or len(item[2]) > MAX_ITEM:
-            return None
+        return self.keep(item) if item else None
+
+    def keep(self, item):
         kind, title, data = item
+        if isinstance(data, QImage):
+            buffer = QBuffer(); buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+            data = bytes(buffer.data()) if data.save(buffer, 'PNG') else b''
+        if not data or len(data) > MAX_ITEM:
+            return None
         identity = hashlib.sha256(kind.encode() + data).hexdigest()
         connection = self._open()
         try:
@@ -132,9 +138,12 @@ class ClipboardStore:
 
 
 class ClipboardListener(QObject):
+    failed = Signal(str)
+
     def __init__(self, page, store=None):
         super().__init__(page)
         self.page, self.store = page, store or ClipboardStore()
+        self.failed.connect(lambda error: page._show_studio_hint(f'剪贴板历史无法保存：{error}'))
         QApplication.clipboard().dataChanged.connect(self.changed)
 
     def changed(self):
@@ -144,10 +153,20 @@ class ClipboardListener(QObject):
             return
         if isinstance(focus, QLineEdit) and focus.echoMode() != QLineEdit.EchoMode.Normal:
             return
-        try:
-            self.store.record(QApplication.clipboard().mimeData())
-        except (OSError, sqlite3.Error) as error:
-            page._show_studio_hint(f'剪贴板历史无法保存：{error}')
+        item = _unpack(QApplication.clipboard().mimeData())
+        if item is None:
+            return
+
+        def keep():
+            # Not by the window: on a busy disk a copied line took it 0.4 s, a picture is packed as PNG besides.
+            try:
+                self.store.keep(item)
+            except (OSError, sqlite3.Error) as error:
+                try:
+                    self.failed.emit(str(error))
+                except RuntimeError:
+                    pass                    # the page is gone
+        request_log.run(keep)
 
 
 def copy_style(page):
@@ -164,13 +183,11 @@ def copy_clip(page):
     from .studio_source_monitor import source_mime
     if not page.project:
         return False
-    track, clip = page._selected_video_clip()
+    _track, clip = page._selected_video_clip()
     mode = 'video'
     if clip is None:
-        track_id = getattr(page.timeline, 'selected_audio_track_id', '')
-        clip_id = getattr(page.timeline, 'selected_audio_clip_id', '')
-        track = next((row for row in page.project.audio_tracks if row.id == track_id), None)
-        clip = next((row for row in track.clips if row.id == clip_id), None) if track else None
+        chosen = page.timeline.selected_audio_clip_ids
+        clip = next((row for track in page.project.audio_tracks for row in track.clips if row.id in chosen), None)
         mode = 'audio'
     if not clip:
         page._show_studio_hint('请先选择视频或音频片段'); return False
@@ -180,7 +197,7 @@ def copy_clip(page):
 
 def paste(page, target, store, identity):
     from .asset_vault_ui import queue_insert
-    from .caption_clipboard import paste_captions
+    from .caption_clipboard import paste_captions, put_captions
     from .studio_source_monitor import selection_from_mime
     from ..projects.studio_project import SubtitleStyle
     kind, mime = store.mime(identity)
@@ -204,16 +221,23 @@ def paste(page, target, store, identity):
         if not path.exists() and not mime.imageData().save(str(path), 'PNG'):
             raise OSError('无法保存图片')
         return queue_insert(page, path, pip=True)
-    QApplication.clipboard().setMimeData(mime)
     if page.project and kind == 'caption':
+        put_captions(page, bytes(mime.data(CAPTION_MIME)))
         return paste_captions(page)
+    QApplication.clipboard().setMimeData(mime)
     page._show_studio_hint('已复制到剪贴板；请在目标输入框粘贴')
     return True
 
 
 class ClipboardDrawer(QDialog):
+    _stored = Signal()
+
     def __init__(self, store, callback, parent=None):
         super().__init__(parent)
+        # What was copied a moment ago is usually kept by now. On a stuck disk the list opens without it and gets it later.
+        self._stored.connect(self.refresh)
+        if not request_log.flush(.2):
+            request_log.run(self._stored.emit)
         self.store, self.callback = store, callback
         self.setWindowTitle('剪贴板历史'); self.resize(510, 400)
         self.query, self.items = QLineEdit(), QListWidget()

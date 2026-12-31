@@ -133,15 +133,27 @@ def clean_alpha(alpha, points=(), box=None):
 
 
 def _labels(binary):
-    """8-connected labels, including on installs without scipy."""
+    """8-connected labels, 1 to n without gaps.
+
+    With OpenCV, which the packaged program has. It has no scipy (``packaging/2byteasr_main.spec``), and
+    counting row by row in Python and Pillow's filters took 171 ms where this takes 75 (830,000 pixels, 2026-12-23)."""
     try:
-        from scipy import ndimage
+        import cv2
     except ImportError:
-        labels = np.zeros(binary.shape, np.int32)
+        labels, numbers = np.zeros(binary.shape, np.int32), {}
         for row, left, right, label in _islands(binary):
-            labels[row, left:right] = label + 1
+            labels[row, left:right] = numbers.setdefault(label, len(numbers) + 1)
         return labels
-    return ndimage.label(binary, np.ones((3, 3), bool))[0]
+    return cv2.connectedComponents(binary.astype(np.uint8), connectivity=8, ltype=cv2.CV_32S)[1]
+
+
+def _spread(mask, size):
+    """``mask`` and everything within a square of ``size`` pixels around it."""
+    try:
+        import cv2
+    except ImportError:
+        return np.asarray(Image.fromarray(mask.astype(np.uint8)).filter(ImageFilter.MaxFilter(size))) != 0
+    return cv2.dilate(mask.astype(np.uint8), np.ones((size, size), np.uint8)) != 0
 
 
 def clean_model_alpha(alpha, points=(), box=None, *, previous=None):
@@ -200,29 +212,26 @@ def _clean_model_region(alpha, points, box, previous):
     if len(areas) == 2 and not points and box is None:
         # One island has no competitors. Preserve its entire connected soft fringe
         # and use the same hole fill rule as the multi-component path.
-        try:
-            from scipy.ndimage import label
-        except ImportError:
-            pass
-        else:
-            support, count = label(alpha > 0, np.ones((3, 3), bool))
-            if count == 1:
-                holes, count = label(labels == 0, np.ones((3, 3), bool))
-                if count <= 1 and (not count or holes[0].any() or holes[-1].any()
-                                   or holes[:, 0].any() or holes[:, -1].any()):
-                    return alpha.copy()
-                fill = np.bincount(holes.ravel()) <= max(16, min(128, .01 * areas[1]))
-                fill[0] = False
-                for border in (holes[0], holes[-1], holes[:, 0], holes[:, -1]):
-                    fill[border] = False
-                return np.where(fill[holes], np.uint8(255), alpha)
+        if _labels(alpha > 0).max() == 1:
+            holes = _labels(labels == 0)
+            count = holes.max()
+            if count <= 1 and (not count or holes[0].any() or holes[-1].any()
+                               or holes[:, 0].any() or holes[:, -1].any()):
+                return alpha.copy()
+            fill = np.bincount(holes.ravel()) <= max(16, min(128, .01 * areas[1]))
+            fill[0] = False
+            for border in (holes[0], holes[-1], holes[:, 0], holes[:, -1]):
+                fill[border] = False
+            return np.where(fill[holes], np.uint8(255), alpha)
     if main:
         keep[main] = True
-        ys, xs = np.nonzero(labels == main)
+        # Only the bounds are wanted: listing or sorting every pixel took most of a click on a large selection.
+        body = labels == main
+        ys, xs = np.flatnonzero(body.any(axis=1)), np.flatnonzero(body.any(axis=0))
         pad = max(3, round(.30 * max(np.ptp(xs), np.ptp(ys))))
         near = labels[max(0, ys.min()-pad):ys.max()+pad+1, max(0, xs.min()-pad):xs.max()+pad+1]
         strong = np.bincount(labels[alpha >= 205], minlength=len(areas))
-        candidates = np.unique(near)
+        candidates = np.flatnonzero(np.bincount(near.ravel()))
         keep[candidates] |= ((areas[candidates] >= max(32, areas[main]*.08)) &
                              (strong[candidates] >= areas[candidates]*.65) & (overlap[candidates] > 0))
         if previous is not None and previous.shape == alpha.shape and len(areas)>2:
@@ -232,12 +241,7 @@ def _clean_model_region(alpha, points, box, previous):
                 (areas[candidates]>=max(6,areas[main]*.001)) & (strong[candidates]>=.75*areas[candidates])]
             if options.size:
                 radius = min(6,max(2,round(.04*max(np.ptp(xs),np.ptp(ys)))))
-                try:
-                    from scipy.ndimage import maximum_filter
-                except ImportError:
-                    nearby = np.asarray(Image.fromarray(previous).filter(ImageFilter.MaxFilter(2*radius+1)))>=128
-                else:
-                    nearby = maximum_filter(previous >= 128, size=2*radius+1)
+                nearby = _spread(previous >= 128, 2*radius+1)
                 votes = np.bincount(labels[nearby],minlength=len(areas))
                 for label in options[votes[options]>=.55*areas[options]]:
                     yy,xx = np.nonzero(labels==label)
@@ -254,20 +258,14 @@ def _clean_model_region(alpha, points, box, previous):
     # Keep the whole continuous fringe of each accepted island. A fixed-width
     # halo would amputate broad translucent edges and fine hair.
     support = _labels(alpha > 0)
-    accepted = np.zeros(int(support.max()) + 1, bool)
-    accepted[np.unique(support[solid])] = True
-    rejected = np.unique(support[(labels != 0) & ~solid])
+    accepted = np.bincount(support[solid], minlength=int(support.max()) + 1) > 0
+    rejected = np.flatnonzero(np.bincount(support[(labels != 0) & ~solid]))
     mixed = rejected[accepted[rejected]]
     if mixed.size:
         # Where a weak bridge joins rejected text to the subject, keep only
         # the near-subject fringe in that ambiguous part.
         accepted[mixed] = False
-        try:
-            from scipy.ndimage import maximum_filter
-        except ImportError:
-            rim = np.asarray(Image.fromarray(solid.astype(np.uint8)).filter(ImageFilter.MaxFilter(9))) != 0
-        else:
-            rim = maximum_filter(solid, size=9)
+        rim = _spread(solid, 9)
         valid = solid | accepted[support] | (rim & (labels == 0) & np.isin(support, mixed))
     else:
         valid = accepted[support]
@@ -504,27 +502,22 @@ def _may_have_text_tail(alpha, rgb, frame_width, frame_height=None):
     # First find plausible short, wide protrusions on a small binary ROI. Bright
     # hair, a face or dark clothes inside a tall body need no text classifier.
     try:
-        from scipy import ndimage as nd
+        import cv2
     except ImportError:
         boxes = [(slice(None),slice(None))]
     else:
         stride = 3 if alpha.size>=80000 else 1
         core = alpha[::stride,::stride]>=128
         n = max(3,round(max(9,.035*(frame_height or alpha.shape[0]))/stride)) | 1
-        body = nd.maximum_filter1d(nd.minimum_filter1d(core,n,axis=0,mode='constant'),
-                                   n,axis=0,mode='constant')
-        tails = core & ~nd.maximum_filter(body,size=max(1,round(5/stride))|1)
-        labels,count = nd.label(tails,np.ones((3,3),bool))
+        column = np.ones((n,1),np.uint8)
+        body = cv2.dilate(cv2.erode(core.astype(np.uint8),column,borderType=cv2.BORDER_CONSTANT,borderValue=0),column) != 0
+        tails = core & ~_spread(body,max(1,round(5/stride))|1)
         boxes = []
-        for obj in nd.find_objects(labels,count):
-            if not obj:
-                continue
-            yy,xx=obj
-            h,w=yy.stop-yy.start,xx.stop-xx.start
+        for x,y,w,h,_area in cv2.connectedComponentsWithStats(tails.astype(np.uint8),connectivity=8)[2][1:].tolist():
             if w*stride < .035*frame_width-2*stride or w < 2.5*h or h>n+3:
                 continue
-            boxes.append((slice(max(0,(yy.start-1)*stride),(yy.stop+1)*stride),
-                          slice(max(0,(xx.start-1)*stride),(xx.stop+1)*stride)))
+            boxes.append((slice(max(0,(y-1)*stride),(y+h+1)*stride),
+                          slice(max(0,(x-1)*stride),(x+w+1)*stride)))
     for roi in boxes:
         R,G,B = rgb[roi].transpose(2,0,1)
         lo,hi = np.minimum(np.minimum(R,G),B),np.maximum(np.maximum(R,G),B)
@@ -557,12 +550,7 @@ def _trim_text_tails(alpha, rgb, points=(), previous=None, frame_size=None):
     body = core & (after-last-1 >= n)
     if not body.any():
         return alpha
-    try:
-        from scipy.ndimage import maximum_filter
-    except ImportError:
-        near = np.asarray(Image.fromarray(body.astype(np.uint8)).filter(ImageFilter.MaxFilter(5))) > 0
-    else:
-        near = maximum_filter(body, size=5, mode='nearest')
+    near = _spread(body, 5)
     tails = _labels(core & ~near)
     areas = np.bincount(tails.ravel())
     result = None
@@ -640,7 +628,10 @@ def _sam2_segment(image, points, box, prior=None):
     if engine is None:
         return None, ''
     try:
-        with sam2_engine.lease(timeout=15):
+        # A load that is under way holds the video memory reservation: on a small card the box waits
+        # for it rather than giving up on SAM 2.1 after fifteen seconds.
+        sam2_engine.hurry()
+        with sam2_engine.lease(timeout=15 if getattr(engine, 'ready', True) else 120):
             raw = engine.segment(image, points, box)
             alpha = clean_model_alpha(raw, points, box)
             # A box can dominate a distant positive. Ask the cached single-click head
@@ -668,10 +659,18 @@ def _sam2_segment(image, points, box, prior=None):
 
 class Segmenter:
     def __init__(self, roots=None, runtime=None, scheduler=None):
-        self.models = discover_models(roots)
+        self._roots = roots
+        self._models = None
         self._cpu_sessions = {}
         self.runtime, self.scheduler = runtime,scheduler
         self.sam2 = roots is None and runtime is None     # the app's own call, not a test's stand-ins
+
+    @property
+    def models(self):
+        # Only walk the ONNX directories if the primary SAM worker cannot serve the request.
+        if self._models is None:
+            self._models = discover_models(self._roots)
+        return self._models
 
     def segment(self, image, points=(), box=None, *, prior=None):
         image = _rgb(image)
@@ -1019,7 +1018,15 @@ def _ncc(search, template):
     variance = window_sum(search**2)-window_sum(search)**2/template.size
     scores = np.where(variance>1,numer/(norm*np.sqrt(np.maximum(variance,1))),-1.)
     py,px = np.unravel_index(np.argmax(scores),scores.shape)
-    return float(scores[py,px]),(int(px),int(py))
+    def peak(values, index):
+        # Interpolate the correlation peak before quantising the next bitmap.
+        if index == 0 or index == len(values)-1:
+            return float(index)
+        a, b, c = map(float, values[index-1:index+2])
+        curvature = 2*b-a-c
+        return index + (c-a)/(2*curvature) if curvature > 1e-6 else float(index)
+
+    return float(scores[py,px]), (peak(scores[py],px), peak(scores[:,px],py))
 
 
 def _feature_flow(previous, current, alpha, guess):
@@ -1072,7 +1079,25 @@ def _small(image, limit):
     return _resized(image,(max(1,round(scale*width)),max(1,round(scale*height)))) if scale<1 else image
 
 
-def _next_mask(previous, current, alpha, reference):
+def _translation_fits_better(previous, current, alpha, bounds, movement, scales):
+    """Check apparent zoom against a translation using the same foreground pixels."""
+    left, top, right, bottom = bounds
+    w, h = right-left, bottom-top
+    reference = previous[top:bottom, left:right]
+    support = alpha[top:bottom, left:right] > 127
+    image = Image.fromarray(current)
+
+    def error(sx, sy):
+        x = left + movement[0] + (1-sx)*w/2
+        y = top + movement[1] + (1-sy)*h/2
+        sample = image.transform((w,h), Image.Transform.AFFINE, (sx,0,x,0,sy,y),
+                                 resample=Image.Resampling.BILINEAR)
+        return np.abs(np.asarray(sample) - reference)[support].mean()
+
+    return error(1., 1.) <= error(*scales)
+
+
+def _next_mask(previous, current, alpha, reference, remainder):
     if previous.shape!=current.shape or min(current.shape[:2])<8:
         return None
     height,width = alpha.shape
@@ -1085,14 +1110,29 @@ def _next_mask(previous, current, alpha, reference):
     x0,y0,x1,y1 = _expanded(bounds,pad,size)
     reach = max(10,min(52,round(.65*max(right-left,bottom-top))))
     xa,ya,xb,yb = _expanded((x0,y0,x1,y1),reach,size)
-    ref = previous[y0:y1,x0:x1]
+    # An edge-touching template cannot move farther toward that edge even when
+    # the subject can. Trim only padding, leaving the original segmentation ROI.
+    tx0, ty0 = min(left,max(x0,pad)), min(top,max(y0,pad))
+    tx1, ty1 = max(right,min(x1,width-pad)), max(bottom,min(y1,height-pad))
+    ref = previous[ty0:ty1,tx0:tx1]
     channel = int(np.argmax(ref.std(axis=(0,1))))
     prev,now = previous[:,:,channel].astype(np.float32),current[:,:,channel].astype(np.float32)
-    confidence,(px,py) = _ncc(now[ya:yb,xa:xb],prev[y0:y1,x0:x1])
+    confidence,(px,py) = _ncc(now[ya:yb,xa:xb],prev[ty0:ty1,tx0:tx1])
     if confidence<.46:
         return None
-    guess = (px+xa-x0,py+ya-y0)
+    shift = np.array([px+xa-tx0, py+ya-ty0])
+    guess = np.rint(shift).astype(int)
     movement,scales = _feature_flow(prev,now,alpha,guess)
+    # At preview resolution a steady pan often advances by half pixels. Keep the
+    # rounding remainder only on axes where the peak and local features agree.
+    refine = (confidence >= .85) & (np.abs(shift-movement) <= .8) & (np.abs(shift-guess) >= .1)
+    movement = np.where(refine, shift, movement)
+    # Integer feature matches on opposite edges may round a half-pixel pan in
+    # opposite directions. Do not compound a zoom that worsens the actual fit.
+    if confidence >= .85 and np.any(scales != 1.) and _translation_fits_better(
+            prev, now, alpha, bounds, movement, scales):
+        scales = np.ones(2)
+    movement = movement + np.where(refine, remainder, 0.)
     centre = (np.array([left+right,top+bottom])*.5 + movement)
     half = np.array([right-left,bottom-top])*scales*.5
     dest = tuple(np.rint(np.r_[centre-half,centre+half]).astype(int))
@@ -1111,7 +1151,10 @@ def _next_mask(previous, current, alpha, reference):
     if _iou(proposal>127,support)>.76:
         prior_fit = local_segment(previous,box=(x0,y0,x1,y1))
         if _iou(prior_fit>127,alpha>127)>.87:
+            remainder.fill(0)
             return proposal
+    placed = (np.array(dest[:2])+dest[2:])*.5
+    remainder[:] = np.where(refine, centre-placed, 0.)
     return warped
 
 
@@ -1525,6 +1568,7 @@ def _propagate(source, anchor, first, seed, manual, mask, directions, low, high,
         trailing = None
         def predict():
             nonlocal previous, alpha, reference, reached, trailing
+            remainder = np.zeros(2)  # independent for each direction
             misses = []         # (frame, reason) since the object was last seen
             beat = None         #素材 ms of the newest hidden key written in this gap
             def close_gap():
@@ -1545,6 +1589,7 @@ def _propagate(source, anchor, first, seed, manual, mask, directions, low, high,
                 scale = min(1., (1080 if tracker_now() else 480)/max(w,h))
                 size = (max(1,round(w*scale)),max(1,round(h*scale)))
                 if frame.ms in manual:
+                    remainder.fill(0)
                     yield from close_gap()
                     alpha = mask.alpha(frame.ms,size,styled=False,ignore_range=True)
                     if not np.any(alpha>127):
@@ -1585,8 +1630,9 @@ def _propagate(source, anchor, first, seed, manual, mask, directions, low, high,
                         yield from close_gap()
                         alpha = candidate
                     else:
-                        candidate = _next_mask(previous,current,alpha,reference)
+                        candidate = _next_mask(previous,current,alpha,reference,remainder)
                         if candidate is None:
+                            remainder.fill(0)
                             misses.append((frame, '基础追踪无法匹配'))
                             if len(misses) < 3:
                                 continue

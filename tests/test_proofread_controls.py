@@ -187,18 +187,19 @@ def test_row_check_is_visible_initially_and_independent_actions_do_not_select(re
     assert not w._batch_selected
     w.resize(1500,900);w.show();APP.processEvents();w.list.repaint()
     row='you'
-    box=next(rect for rect,action,c,_ in w.list._hit_boxes if action=='rowcheck' and c==row)
+    box=w.list.rect_of(row)
     assert box.width()>30 and box.height()>=20
-    QTest.mouseClick(w.list,Qt.LeftButton,pos=box.center().toPoint())
+    QTest.mouseClick(w.list,Qt.LeftButton,pos=box.center().toPoint())      # a plain click only looks at it
+    assert w.list.current==row and not w._batch_selected
+    QTest.mouseClick(w.list,Qt.LeftButton,Qt.ControlModifier,w.list.rect_of(row).center().toPoint())
     assert w._batch_selected == {row}
     plays=[];w.list.play_requested.disconnect();w.list.play_requested.connect(plays.append)
-    box=next(rect for rect,action,c,_ in w.list._hit_boxes if action=='play' and c==row)
-    QTest.mouseClick(w.list,Qt.LeftButton,pos=box.center().toPoint())
-    assert plays==[row] and w._batch_selected=={row}
+    w.dock.listen.click()
+    assert w._batch_selected=={row}
     QTest.keyClick(w.list,Qt.Key_Space)
-    assert plays==[row,row] and w._batch_selected=={row}
-    w._apply_filter();w.list.repaint()
-    assert any(action=='rowcheck' for _,action,_,_ in w.list._hit_boxes)
+    assert plays==[row] and w._batch_selected=={row}
+    w._apply_filter()
+    assert w._batch_selected=={row}
 
 
 def test_leaving_cancels_local_checks_and_does_not_cancel_authorized_ai(review,monkeypatch):

@@ -61,6 +61,8 @@ from .recognition_outcome import (
 )
 from .report_stream import INLINE_BYTES, ReportPages, save_redacted_report, search_report
 from ..system.resident_worker import ResidentWorker
+from ..storage.atomic_files import replace_atomic
+from ..design.themed_icons import install_themed_icon
 from ..design.typography import emphasis_qss, emphasized, weighted_font
 
 
@@ -262,7 +264,7 @@ def _outcome_event(value):
     if not isinstance(value, dict):
         return False
     name = str(value.get("event") or "")
-    return name in {"polishing_summary", "cloud_correction_applied", "terminology_polish_final", "terminology_snapshot_loaded", "studio_project_saved",
+    return name in {"polishing_summary", "speech_coverage_final", "cloud_correction_applied", "terminology_polish_final", "terminology_snapshot_loaded", "studio_project_saved",
                     "studio_project_save_failed", "project_save_failed"} or name.startswith("domain_term_")
 
 
@@ -353,6 +355,12 @@ def _recognition_record(path, payload, pages=None):
         labels = {'queued':'等待启动', 'running':'运行中', 'interrupted':'意外中断 · 可继续',
                   'failed':'失败 · 可重试', 'cancelled':'已取消', 'partial':'部分完成', 'completed':'完成',
                   'no_speech':'未检测到人声','needs_recovery':'暂无可用字幕 · 待恢复','empty_result':'没有可用字幕'}
+        if raw == 'completed' and outcome.core_status == 'completed':
+            labels['completed'] = outcome.status_label  # 已完成 · 有待检查项 reads the same on every page
+        saved = _dict(_dict(payload.get('task')).get('outcome'))
+        if saved.get('status') == raw and saved.get('label') and not _list(payload.get('events')):
+            labels[raw] = str(saved['label'])
+            outcome = replace(outcome, title=str(saved.get('title') or outcome.title))
         task_error = _dict(payload.get("task")).get("last_error")
         outcome = replace(outcome, core_status=raw, status_label=labels.get(raw, outcome.status_label),
             result_usable=bool(result.get('outputs', {}).get('project') and result.get('cue_count')),
@@ -796,7 +804,7 @@ class RecognitionHistoryIndex:
         temporary = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
         try:
             temporary.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-            os.replace(temporary, path)
+            replace_atomic(temporary, path)
             snapshot = RecognitionHistoryIndex(path)
             if len(payload.get('entries', {})) <= 256:
                 snapshot._decode(payload)
@@ -953,7 +961,7 @@ QFrame#historyViewSwitch {{ background: {t.timeline}; border: 0; border-radius: 
 QPushButton#historyViewButton {{ background: transparent; color: {t.text_secondary}; border: 0; border-radius: 8px;
     padding: 5px 13px; font-weight: 600; }}
 QPushButton#historyViewButton:hover {{ color: {t.text}; }}
-QPushButton#historyViewButton:checked {{ background: {t.text}; color: {t.app_background}; }}
+QPushButton#historyViewButton:checked {{ background: {t.accent}; color: {on_accent}; }}
 QPushButton#historyViewButton, QPushButton#historyToolButton, QPushButton#historyRowButton,
 QPushButton#historyDetails, QPushButton#historySecondary, QPushButton#historyPrimary,
 QPushButton#historyAiButton, QPushButton#historyErrorCopy {{ {heavy} }}
@@ -1315,7 +1323,7 @@ class HistoryCard(QFrame):
         layout.addWidget(self.status_label, 0, Qt.AlignmentFlag.AlignVCenter)
         self.raw_button = QPushButton("JSON")
         self.raw_button.setObjectName("historyRowButton")
-        self.raw_button.setIcon(qta.icon("fa5s.code", color=MUTED))
+        install_themed_icon(self.raw_button, "fa5s.code", "secondary")
         bind_text(self.raw_button, "查看原始 JSON", property="toolTip")
         self.raw_button.clicked.connect(lambda: self.raw_requested.emit(record))
         layout.addWidget(self.raw_button, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -1441,10 +1449,10 @@ class HistoryGroup(QFrame):
         retry = latest.status in _RETRYABLE
         if retry:
             bind_text(self.primary_button, "继续处理" if latest.status == "interrupted" else "重试最近一次")
-            self.primary_button.setIcon(qta.icon("fa5s.redo-alt", color="white"))
+            install_themed_icon(self.primary_button, "fa5s.redo-alt", "on_accent")
         else:
             bind_text(self.primary_button, "打开识别结果")
-            self.primary_button.setIcon(qta.icon("fa5s.folder-open", color="white"))
+            install_themed_icon(self.primary_button, "fa5s.folder-open", "on_accent")
         self.primary_button.setVisible(retry or latest.status == "completed")
         bind_text(self.secondary_button, "查看详情")
 
@@ -1935,12 +1943,12 @@ class RecognitionHistoryDetail(QWidget):
         self.raw_button = QPushButton()
         bind_text(self.raw_button, "原始 JSON")
         self.raw_button.setObjectName("historyToolButton")
-        self.raw_button.setIcon(qta.icon("fa5s.code", color=MUTED))
+        install_themed_icon(self.raw_button, "fa5s.code", "secondary")
         header.addWidget(self.raw_button, 0, Qt.AlignmentFlag.AlignTop)
         self.folder_button = QPushButton()
         bind_text(self.folder_button, "日志文件夹")
         self.folder_button.setObjectName("historyToolButton")
-        self.folder_button.setIcon(qta.icon("fa5s.folder-open", color=MUTED))
+        install_themed_icon(self.folder_button, "fa5s.folder-open", "secondary")
         self.folder_button.clicked.connect(self._open_folder)
         header.addWidget(self.folder_button, 0, Qt.AlignmentFlag.AlignTop)
         if closable:
@@ -2064,7 +2072,7 @@ class RecognitionHistoryDetail(QWidget):
             bind_text(self.resume_button, '继续处理' if record.status == 'interrupted' else '重试未完成部分')
             self.resume_button.setObjectName('historyPrimary')
             self.resume_button.setMinimumHeight(44)
-            self.resume_button.setIcon(qta.icon("fa5s.redo-alt", color="white"))
+            install_themed_icon(self.resume_button, "fa5s.redo-alt", "on_accent")
             self.resume_button.clicked.connect(lambda: self.resume_requested.emit(record))
             actions.addWidget(self.resume_button)
             if not hasattr(self, 'open_result_button') and (task.get('artifacts') or task.get('shards')):
@@ -2168,7 +2176,7 @@ class RecognitionHistoryDetail(QWidget):
         for key, count in record.outcome.polish_dispositions:
             labels = {"unchanged": "校对无需改动", "applied": "校对修改已采用",
                       "kept_with_rejections": "校对保留原文", "pending": "校对候选待确认",
-                      "unprocessed": "校对尚未完成"}
+                      "unprocessed": "校对尚未完成", "not_sent": "没有疑点，没送 AI"}
             outcome_box.addWidget(_history_config_row(labels.get(key, key), tr("{count} 条处理记录", count=count)))
         if record.outcome.review_issue_count:
             outcome_box.addWidget(_history_config_row("待检查问题", tr("{count} 项检查问题", count=record.outcome.review_issue_count)))
@@ -2711,6 +2719,7 @@ class RecognitionHistoryPage(QWidget):
         self._list_errors: list[str] = []
         self._errors: list[str] = []
         self._rendered_language = ""
+        self._says_reading = False          # the empty page shows 「正在读取」
         self._generation = 0
         self._jobs: set[object] = set()
         self._inflight: set[tuple[str, int, int]] = set()
@@ -2855,6 +2864,12 @@ class RecognitionHistoryPage(QWidget):
         ``design.transitions.PageHold``); writing the index afterwards changes nothing on screen."""
         return not self._jobs
 
+    def read_ahead(self) -> None:
+        """Look for new and changed reports now, before the page is shown. 2026-12-23 (user: the history
+        opens with old content and fills in after the animation): the look began when the motion was over."""
+        if self._async_scan and self._shown_once:
+            self._check_on_entry()
+
     def _roots(self) -> list[Path]:
         from .task_journal import task_root
         roots = [task_root(), Path(self.report_root)]
@@ -2918,6 +2933,10 @@ class RecognitionHistoryPage(QWidget):
         header.addWidget(self.view_switch, 0, Qt.AlignmentFlag.AlignVCenter)
         header.addWidget(self.summary, 0, Qt.AlignmentFlag.AlignVCenter)
         header.addStretch(1)
+        self.summary.setWordWrap(True)
+        title_row = header
+        header = QHBoxLayout()
+        header.setSpacing(10)
         self.search = QLineEdit()
         self.search.setObjectName("historySearch")
         bind_text(self.search, translate('搜索素材、模型、AI 或状态', language), property='placeholderText')
@@ -2936,17 +2955,24 @@ class RecognitionHistoryPage(QWidget):
         self.repair_button = QPushButton()
         self.repair_button.setObjectName("historyToolButton")
         bind_text(self.repair_button, translate("修复索引", language), property='accessibleName')
-        self.repair_button.setIcon(qta.icon("fa5s.database", color=MUTED))
+        install_themed_icon(self.repair_button, "fa5s.database", "secondary")
         bind_text(self.repair_button, translate('从旧安装目录等已知位置找回历史识别报告（复制到稳定目录，不改动原始文件）', language), property='toolTip')
         self.repair_button.clicked.connect(self._repair_records)
         header.addWidget(self.repair_button)
         refresh = QPushButton()
         refresh.setObjectName("historyToolButton")
-        refresh.setIcon(qta.icon("fa5s.sync-alt", color=MUTED))
+        install_themed_icon(refresh, "fa5s.sync-alt", "secondary")
         bind_text(refresh, translate("刷新记录", language), property='toolTip')
         bind_text(refresh, translate("刷新记录", language), property='accessibleName')
         refresh.clicked.connect(self.refresh)
         header.addWidget(refresh)
+        actions = header
+        header = QHBoxLayout()
+        header.setSpacing(10)
+        header.addLayout(title_row)
+        header.addLayout(actions)
+        self._history_rows = (content, header, title_row, actions)
+        content.installEventFilter(self)
         body.addLayout(header)
         from ..app.progress_widgets import ActiveRecognitionEntry
         self.active_recognition_entry = ActiveRecognitionEntry(content)
@@ -2981,7 +3007,7 @@ class RecognitionHistoryPage(QWidget):
         empty_layout.addWidget(self.empty_note)
         self.empty_start = QPushButton(translate("开始识别", language))
         self.empty_start.setObjectName("historyPrimary")
-        self.empty_start.setIcon(qta.icon("fa5s.play", color="white"))
+        install_themed_icon(self.empty_start, "fa5s.play", "on_accent")
         self.empty_start.clicked.connect(self.recognition_requested)
         empty_layout.addWidget(self.empty_start, 0, Qt.AlignmentFlag.AlignHCenter)
         empty_layout.addStretch(1)
@@ -3126,6 +3152,7 @@ class RecognitionHistoryPage(QWidget):
 
         def work():
             listing, errors, rows = [], [], []
+            first_sent = False
             initial_entries = None
             try:
                 if initial:
@@ -3146,10 +3173,13 @@ class RecognitionHistoryPage(QWidget):
                     if known.get(key) == (mtime_ns, size) or (key, mtime_ns, size) in inflight:
                         continue
                     rows.append(parse_listed_report(path, mtime_ns, size))
-                    if self._async_scan and len(rows) >= 16:
+                    # One large report can take longer than the entire first
+                    # paint budget. Publish the first result before scanning on.
+                    if self._async_scan and (len(rows) >= 16 or (not first_sent and rows[-1][3] is not None)):
                         signal.emit(generation, {'job': job, 'rows': rows, 'final': False,
                             'listing': listing, 'list_errors': errors, 'initial_entries': initial_entries})
-                        rows, initial_entries = [], None
+                        batch, rows, initial_entries = rows, [], None
+                        first_sent = first_sent or any(row[3] is not None for row in batch)
             finally:
                 try:
                     signal.emit(generation, {"job": job, "rows": rows, "final": True,
@@ -3191,6 +3221,10 @@ class RecognitionHistoryPage(QWidget):
         elif not payload.get("rows") and not payload.get("final"):
             return
         if self._shown_once and self._async_scan and self.isVisible():
+            from ..design.transitions import is_held
+            if is_held(self):
+                self._render()          # still behind the old page: it arrives with its new content
+                return
             if not self._render_pending:
                 self._render_pending = True
                 self._after_entry_motion(self._render_if_pending)
@@ -3265,6 +3299,7 @@ class RecognitionHistoryPage(QWidget):
             records == self.records
             and errors == self._errors
             and language == self._rendered_language
+            and self._says_reading == (not records and self._first_scan_running())
         ):
             self._refresh_overview()
             return
@@ -3338,6 +3373,26 @@ class RecognitionHistoryPage(QWidget):
                 apply_to(group)
         return group
 
+    def eventFilter(self, watched, event):
+        parts = getattr(self, "_history_rows", None)
+        if (parts and watched is parts[0]
+                and event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest, QEvent.Type.Show)):
+            content, header, labels, actions = parts
+            # Both rows fit independently on a portrait display. Keep the
+            # one-line header whenever the current font and labels allow it.
+            hint = self.search.fontMetrics().horizontalAdvance(self.search.placeholderText())
+            width = min(self.search.maximumWidth(), max(150, hint + 28))
+            if self.search.minimumWidth() != width:
+                self.search.setMinimumWidth(width)
+            margins = content.layout().contentsMargins()
+            available = content.width() - margins.left() - margins.right()
+            needed = labels.sizeHint().width() + header.spacing() + actions.minimumSize().width()
+            direction = (QHBoxLayout.Direction.TopToBottom if available < needed
+                         else QHBoxLayout.Direction.LeftToRight)
+            if header.direction() != direction:
+                header.setDirection(direction)
+        return super().eventFilter(watched, event)
+
     def _set_view(self, view: str) -> None:
         if view not in {"media", "time"}:
             return
@@ -3390,6 +3445,7 @@ class RecognitionHistoryPage(QWidget):
             group.update_records(records)
             if self.cards_layout.indexOf(group) != index:
                 self.cards_layout.insertWidget(index, group)
+            visible_position = 0
             for position, record in enumerate(records):
                 card = self._cards_by_path.get(record.path)
                 if card is not None and card.record != record:
@@ -3402,8 +3458,9 @@ class RecognitionHistoryPage(QWidget):
                         continue
                     card = self._make_card(record)
                     created = True
-                if group.rows.indexOf(card) != position:
-                    group.rows.insertWidget(position, card)
+                if group.rows.indexOf(card) != visible_position:
+                    group.rows.insertWidget(visible_position, card)
+                visible_position += 1
                 card.set_attempt(len(records) - position if by_media and len(records) > 1 else None,
                                  show_media=not by_media)
                 if card.isHidden():
@@ -3432,6 +3489,7 @@ class RecognitionHistoryPage(QWidget):
             self.more_button.show()
         else:
             self.more_button.hide()
+        self._says_reading = not self.records and self._first_scan_running()
         if not display and self.records:
             bind_text(self.empty_title, translate('没有符合搜索条件的记录', current_language()))
             bind_text(self.empty_note, translate('换个关键词，或清空搜索查看全部任务记录。', current_language()))

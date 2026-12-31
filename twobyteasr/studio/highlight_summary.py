@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Sequence
 from xml.sax.saxutils import escape
+from ..providers import ai_journal
 
 CATEGORIES = ('游戏', '聊天', '互动', '才艺', '高能', '剧情', '其他')
 CHUNK_MS = 8 * 60_000
@@ -202,6 +203,7 @@ def merge_rows(rows: Sequence[SummaryRow]) -> list[SummaryRow]:
     return merged
 
 
+@ai_journal.one_press
 def summarize(project, provider, *, chunk_ms: int = CHUNK_MS, overlap_ms: int = OVERLAP_MS,
               danmaku_windows: Sequence = (), progress: Callable[[int, int, str], None] | None = None,
               cancel_check: Callable[[], bool] | None = None, timeout: float = 180.0) -> tuple[list[SummaryRow], list[str]]:
@@ -221,16 +223,20 @@ def summarize(project, provider, *, chunk_ms: int = CHUNK_MS, overlap_ms: int = 
         messages = chunk_messages(chunk, speaker_name=lambda sid: _speaker_name(source, sid) if sid else '',
                                   hints=energy_hints(chunk, danmaku_windows=danmaku_windows))
         try:
-            payload = provider.structured_complete(messages, SCHEMA, timeout=timeout, cancel_check=cancel_check,
-                                                   temperature=0.2, max_tokens=4000, stage='highlight_summary',
-                                                   operation_kind='polish')
+            with ai_journal.asking('highlight_table', project_id=project.project_id) as kept:
+                payload = provider.structured_complete(messages, SCHEMA, timeout=timeout, cancel_check=cancel_check,
+                                                       temperature=0.2, max_tokens=4000, stage='highlight_summary',
+                                                       operation_kind='polish')
         except AIProviderError as exc:
             if exc.category == 'cancelled':
                 problems.append('已取消')
                 break
             problems.append(f'{clock(chunk.start_ms)}–{clock(chunk.end_ms)}：{exc}')
             continue
-        rows.extend(_rows_from_payload(payload, chunk))
+        found = _rows_from_payload(payload, chunk)
+        if not found and payload.get('segments') != []:     # a part may have none; places that do not exist are no answer
+            kept.refuse(ValueError('no rows'))
+        rows.extend(found)
     if progress:
         progress(len(parts), len(parts), '')
     return merge_rows(rows), problems

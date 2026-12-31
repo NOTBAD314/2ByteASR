@@ -24,7 +24,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QTransform
 
 from tests.puppet_fakes import Mirror, installed, quiet_hooks  # noqa: F401
-from tests.studio_layers import select, studio
+from tests.studio_layers import select, studio, write
 from tests.test_puppet_project import _png, data_root  # noqa: F401
 from tests.test_puppet_session import bound_clip, effects_now
 from tests.test_w2e_object_mask_and_tracking import await_gui
@@ -70,10 +70,15 @@ def page(studio_page):
     page, track = studio_page, studio_page.project.video_tracks[1]
     if page.video_compositor.puppet_editor is not None:
         page.video_compositor.puppet_editor.stop()
+    def bare(project):
+        lane = project.video_tracks[1]
+        clip = lane.clips[0]
+        clip.effects = {name: value for name, value in clip.effects.items() if name != KEY}
+        clip.transform, lane.locked = type(clip.transform)(), False
+    write(page, bare)
+    page.timeline.playhead_ms = 0
+    track = page.project.video_tracks[1]
     clip = track.clips[0]
-    clip.effects = {name: value for name, value in clip.effects.items() if name != KEY}
-    clip.transform, track.locked, page.timeline.playhead_ms = type(clip.transform)(), False, 0
-    page.undo_stack.clear()
     select(page, track, clip)
     page._sync_video_compositor(0)
     await_gui(lambda: page.video_compositor._layer_frames.get(clip.id), seconds=20)
@@ -273,9 +278,7 @@ def test_each_tool_adds_its_part_where_it_was_aimed(page, editor, monkeypatch, p
         crop_space = scene.crop_space
         monkeypatch.setattr(scene, 'crop_space', lambda: (crop_space()[0], QTransform.fromScale(-1., 1.) * crop_space()[1]))
     else:
-        track = page.project.video_tracks[1]
-        for name, value in PLACES[placing].items():
-            setattr(track.clips[0].transform, name, value)
+        write(page, lambda project: vars(project.video_tracks[1].clips[0].transform).update(PLACES[placing]))
         page._sync_video_compositor(0)
         settle()
     local, matrix = scene.crop_space()
@@ -726,10 +729,10 @@ def test_a_drag_is_kept_when_the_film_starts_or_the_window_goes(page, editor):
 def test_a_locked_track_and_a_lost_document(page, editor, monkeypatch):
     session = editor.session
     assert editor.set_tool('select')
-    page.project.video_tracks[1].locked = True
+    write(page, lambda project: setattr(project.video_tracks[1], 'locked', True))
     session.refresh()
     assert not editor.active and not editor.set_tool('select')
-    page.project.video_tracks[1].locked = False
+    write(page, lambda project: setattr(project.video_tracks[1], 'locked', False))
     session.refresh()
     monkeypatch.setattr(session, 'document', lambda: None)
     assert not editor.set_tool('select') and not editor.active and store.PROJECT_FOLDER in editor.said[-1]

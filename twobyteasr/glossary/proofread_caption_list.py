@@ -13,9 +13,10 @@ from math import ceil
 from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
-from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QPixmap, QPolygonF
-from PySide6.QtWidgets import QApplication, QLineEdit, QScrollBar, QSizePolicy, QWidget
+from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QPainter, QPen, QPixmap, QPolygonF, QTextBlockFormat, QTextCursor,
+                           QTextOption)
+from PySide6.QtWidgets import QApplication, QScrollBar, QSizePolicy, QTextEdit, QWidget
 import bisect
 from ..i18n import current_language, tr
 from ..design.typography import MONO_FONT_STACK
@@ -94,9 +95,19 @@ def _legible_color(foreground, background, text_color, ratio):
 
 def mark_colors(theme):
     """Error (what is wrong), fix (the proposed replacement) and applied."""
-    error_fill = blend_hex(theme.surface, theme.danger, 0.32)
-    fix_fill = blend_hex(theme.surface, theme.success, 0.30)
-    applied_fill = blend_hex(theme.surface, theme.success, 0.20)
+    def tint(hue, amount):
+        # On mid-tone surfaces (taro), even the strongest text cannot reach
+        # 4.5 on a bright wash. Reduce just the tint, keeping the theme ink.
+        while amount > 0:
+            fill = blend_hex(theme.surface, hue, amount)
+            if contrast(theme.text, fill) >= 4.5:
+                return fill
+            amount -= 0.02
+        return theme.surface
+
+    error_fill = tint(theme.danger, 0.32)
+    fix_fill = tint(theme.success, 0.30)
+    applied_fill = tint(theme.success, 0.20)
     return {
         "error_fill": error_fill,
         "error_text": legible(theme.text, error_fill, theme, 7.0),
@@ -318,6 +329,35 @@ def _overlaps(a, b, c, d):
     return a < d and c < b
 
 
+def distinct_proposals(text, issues, indices):
+    """Group equivalent overlapping edits without merging separate occurrences."""
+    by_result, representatives = {}, {}
+    def rank(index):
+        issue = issues[index]
+        return (not issue.get('application_parts'), bool(issue.get('reviewed')),
+                PRIORITY.get(issue['kind'], 8), -len(issue['original']))
+    for index in sorted(indices, key=rank):
+        issue = issues[index]
+        if not issue['checked'] and not issue.get('stale') and issue['kind'] not in {'suspect', 'merge'}:
+            target = rewrite_text(text, [issue], adopted=True)
+            if target == text:
+                continue
+            matches = by_result.setdefault(target, [])
+            match = next((other for other in matches if issue['span'] == issues[other]['span']
+                          or _overlaps(*issue['span'], *issues[other]['span'])), None)
+            if match is not None:
+                representatives[match].append(index)
+                continue
+            matches.append(index)
+        representatives[index] = [index]
+    return dict(sorted(representatives.items()))
+
+
+def proposal_kinds(issues, indices):
+    return tuple(dict.fromkeys(kind for index in indices for kind in
+                               (issues[index]['kind'], *issues[index].get('source_kinds', ()))))
+
+
 def issue_groups(row, terms=None, stutter=True):
     """One decision per group of proposals of a caption.
 
@@ -335,6 +375,7 @@ def issue_groups(row, terms=None, stutter=True):
            tuple((i["kind"], i["span"], i["original"], i["replacement"], i["checked"], i["stale"], i["reviewed"],
                   i.get("default"), i.get("cleanup"), i.get("lexical"), i.get('_allow_punctuation'),
                   i.get('content_evidence_verified'), i.get('proposal_id'),
+                  i.get('source_kinds'),
                   tuple(i.get('application_parts') or ())) for i in row["issues"]))
     cached = row.get("_groups")
     if cached is not None and cached[0] == key:
@@ -342,6 +383,8 @@ def issue_groups(row, terms=None, stutter=True):
     text = row["base"]
     usable = [index for index, issue in enumerate(row["issues"])
               if actionable(issue, stutter, text)]
+    equivalents = distinct_proposals(text, row['issues'], usable)
+    usable = list(equivalents)
     owner = {index: index for index in usable}
 
     def find(index):
@@ -461,7 +504,8 @@ def issue_groups(row, terms=None, stutter=True):
                 name_after = name_after or replaced
         recommended = bool(not pending and all(issue.get("default") for issue in issues)
                            and (len(issues) == 1 or name_after))
-        result.append(dict(parts=members, span=(to_text(start), to_text(end)), name=name_now, formed=name_after,
+        kinds = proposal_kinds(row['issues'], (part for member in members for part in equivalents[member]))
+        result.append(dict(parts=members, kinds=kinds, span=(to_text(start), to_text(end)), name=name_now, formed=name_after,
                            options=options, state=state, pending=pending, recommended=recommended, before=before,
                            after=after, reviewed=all(issue["reviewed"] for issue in issues if not issue["checked"])
                            if state != "adopted" else False))
@@ -580,8 +624,103 @@ def wrap_units(units, width, top_metrics, below_metrics, pad, *, advances=None):
     return lines
 
 
+def paint_runs(line, advance):
+    """The units of a line as they are painted: adjacent Han characters in one call when the shaped
+    run keeps the original advances. Hit testing and selections use the individual units."""
+    runs, start = [], 0
+    while start < len(line):
+        stop = start
+        while (stop < len(line) and line[stop]['mark'] is None
+               and len(line[stop]['top']) == 1 and '\u4e00' <= line[stop]['top'] <= '\u9fff'):
+            stop += 1
+        if stop - start > 1:
+            text = ''.join(u['top'] for u in line[start:stop])
+            run_width = line[stop-1]['x'] + line[stop-1]['w'] - line[start]['x']
+            if advance(text) == run_width:
+                runs.append(dict(line[start], top=text, w=run_width, top_w=run_width))
+            else:
+                runs.extend(line[start:stop])
+        else:
+            runs.append(line[start])
+        start = max(stop, start + 1)
+    return runs
+
+
 def _is_translation_row(row):
     return getattr(row.get("target"), "layer", "") == "translation"
+
+
+class SentenceField(QTextEdit):
+    """The sentence being written, over the sentence itself: the same letters, the same lines. It speaks like a
+    QLineEdit (``text``, ``setSelection``, ...), but a long sentence takes as many lines as it needs."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._high = 0
+        self.composing = False
+        self.setProperty("uiZoomOwnSize", True)
+        self.setAcceptRichText(False)
+        self.setTabChangesFocus(True)
+        self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.document().setDocumentMargin(0)
+
+    def use_face(self, font, high):
+        """These letters, in lines ``high`` pixels apart. The style sheet names them: it would win over setFont."""
+        names = ", ".join(f'"{name}"' for name in font.families() or [font.family()])
+        wanted = f"font-family: {names}; font-size: {font.pixelSize()}px; font-weight: {int(font.weight())};"
+        if self.styleSheet() != wanted:
+            self.setStyleSheet(wanted)
+        if high != self._high:
+            self._high = high
+            self._space_lines()
+
+    def _space_lines(self):
+        if not self._high:
+            return
+        blocker = QSignalBlocker(self)
+        spaced = QTextBlockFormat()
+        spaced.setLineHeight(self._high, QTextBlockFormat.LineHeightTypes.FixedHeight.value)
+        self.document().setUndoRedoEnabled(False)
+        cursor = QTextCursor(self.document())
+        cursor.select(QTextCursor.SelectionType.Document)
+        cursor.mergeBlockFormat(spaced)
+        self.document().setUndoRedoEnabled(True)
+        del blocker
+
+    def height_at(self, width):
+        self.document().setTextWidth(width)
+        return max(self._high, ceil(self.document().size().height()))
+
+    def text(self):
+        return self.toPlainText()
+
+    def setText(self, text):  # noqa: N802 - QLineEdit's name
+        blocker = QSignalBlocker(self)
+        self.setPlainText(text)
+        self._space_lines()
+        del blocker
+        self.textChanged.emit()
+
+    def selectedText(self):  # noqa: N802 - QLineEdit's name
+        return self.textCursor().selectedText()
+
+    def setSelection(self, start, length):  # noqa: N802 - QLineEdit's name
+        cursor = self.textCursor()
+        cursor.setPosition(start)
+        cursor.setPosition(start + length, QTextCursor.MoveMode.KeepAnchor)
+        self.setTextCursor(cursor)
+
+    def end(self, _mark=False):
+        self.moveCursor(QTextCursor.MoveOperation.End)
+
+    def insertFromMimeData(self, source):  # noqa: N802 - Qt override
+        self.insertPlainText(re.sub(r"\s*[\r\n]+\s*", " ", source.text().strip("\r\n")))
+
+    def inputMethodEvent(self, event):  # noqa: N802 - Qt override
+        self.composing = bool(event.preeditString())
+        super().inputMethodEvent(event)
 
 
 class CaptionReviewList(QWidget):
@@ -617,6 +756,16 @@ class CaptionReviewList(QWidget):
     BELOW_PX = 14
     SMALL_PX = 13
     LABEL_PX = 12
+    CHANGE_PX = 13
+    CHIP_PX = 11
+    # The proposal bubble, its round buttons, its chips and the word buttons beside it.
+    BUBBLE = 30
+    CIRCLE = 22
+    CHIP = 22
+    WORD_BUTTON = 26
+    MARK_LINE = 2.0     # the line under a marked word
+    OPEN_STATUS = True  # an open bubble says 待确认 / 推荐
+    ADDED_LABEL = True          # 「新增」 under words that were not there before
 
     play_requested = Signal(str)
     edit_requested = Signal(str)
@@ -661,8 +810,8 @@ class CaptionReviewList(QWidget):
         # 2026-12-10: library names worth a second look (name -> reasons); their proposals carry 可疑词条.
         self.suspicious_terms = {}
         # Search: needle, replacement preview (None = not replacing) and
-        # excluded hits {(cue_id, start)}.
-        self.find = dict(needle="", replace=None, excluded=frozenset())
+        # excluded hits {(cue_id, start)}, rows whose text is locked {cue_id}.
+        self.find = dict(needle="", replace=None, excluded=frozenset(), locked=frozenset())
         self.expanded = set()  # (cue_id, first proposal index) of opened 详情
         self.remember_targets = {}
         self.current = ""
@@ -692,9 +841,10 @@ class CaptionReviewList(QWidget):
         self.bar.valueChanged.connect(self._scrolled)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumHeight(120)
-        self.editor = QLineEdit(self)
+        self.editor = SentenceField(self)
         self.editor.setObjectName("proofreadInlineEditor")
         self.editor.hide()
+        self.editor.textChanged.connect(self._place_editor)
         self.editor.installEventFilter(self)
         self._metrics()
 
@@ -714,8 +864,8 @@ class CaptionReviewList(QWidget):
         self.below = QFont(base); self.below.setPixelSize(z(self.BELOW_PX)); self.below.setWeight(QFont.Weight.DemiBold)
         self.small = QFont(base); self.small.setPixelSize(z(self.SMALL_PX))
         self.label_font = _heavy(QFont(base)); self.label_font.setPixelSize(z(self.LABEL_PX))
-        self.change_font = _heavy(QFont(base)); self.change_font.setPixelSize(z(13))
-        self.chip_font = _heavy(QFont(base)); self.chip_font.setPixelSize(z(11))
+        self.change_font = _heavy(QFont(base)); self.change_font.setPixelSize(z(self.CHANGE_PX))
+        self.chip_font = _heavy(QFont(base)); self.chip_font.setPixelSize(z(self.CHIP_PX))
         self.number_font = _heavy(QFont(base)); self.number_font.setPixelSize(z(12))
         self.change_metrics = QFontMetricsF(self.change_font)
         self.chip_metrics = QFontMetricsF(self.chip_font)
@@ -759,7 +909,6 @@ class CaptionReviewList(QWidget):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        from PySide6.QtCore import QEvent
         if event.type() == QEvent.Type.FontChange and self.rows:
             self.apply_ui_zoom(None)
 
@@ -953,7 +1102,7 @@ class CaptionReviewList(QWidget):
         replace = self.find.get("replace")
         excluded = self.find.get("excluded") or ()
         for start, end in self._hits(row):
-            out = (row["cue_id"], start) in excluded
+            out = (row["cue_id"], start) in excluded or row["cue_id"] in (self.find.get("locked") or ())
             style = ("find_excluded" if out else "find_replace") if replace is not None else "find"
             below = (tr("不替换") if out else (replace if replace else tr("删去"))) if replace is not None else ""
             marks.append(dict(start=start, end=end, below=below, style=style, ref=start))
@@ -1012,6 +1161,7 @@ class CaptionReviewList(QWidget):
                 bool(row.get("review_retained") and not row.get("review_dismissed")),
                 self.terms.version, needle if has_hit else None, self.find.get("replace") if has_hit else None,
                 tuple(sorted(start for cue, start in self.find.get("excluded") or () if cue == row["cue_id"])) if has_hit else (),
+                bool(has_hit and row["cue_id"] in (self.find.get("locked") or ())),
                 tuple(sorted(str(index) for cue, index in self.expanded if cue == row["cue_id"])),
                 row.get('group_first', True), row.get('group_last', True), row.get('translation_missing', False),
                 self.paired, row["cue_id"] in getattr(self, "held_ids", ()),
@@ -1051,26 +1201,7 @@ class CaptionReviewList(QWidget):
         # Wrap at character boundaries as before. Paint adjacent Han characters
         # in one call when the shaped run preserves the original advances.
         # Hit testing and selections continue to use the individual boxes.
-        paint_lines = []
-        for line in lines:
-            runs = []
-            start = 0
-            while start < len(line):
-                stop = start
-                while (stop < len(line) and line[stop]['mark'] is None
-                       and len(line[stop]['top']) == 1 and '\u4e00' <= line[stop]['top'] <= '\u9fff'):
-                    stop += 1
-                if stop - start > 1:
-                    text = ''.join(u['top'] for u in line[start:stop])
-                    run_width = line[stop-1]['x'] + line[stop-1]['w'] - line[start]['x']
-                    if self._layout_advances[0](text) == run_width:
-                        runs.append(dict(line[start], top=text, w=run_width, top_w=run_width))
-                    else:
-                        runs.extend(line[start:stop])
-                else:
-                    runs.append(line[start])
-                start = max(stop, start + 1)
-            paint_lines.append(runs)
+        paint_lines = [paint_runs(line, self._layout_advances[0]) for line in lines]
         layout = dict(lines=lines, paint_lines=paint_lines, heights=heights, edit_newline=edit_newline,
                       last_end=last_end, entries=entries)
         self._layout_cache[row["cue_id"]] = (key, layout)
@@ -1429,15 +1560,15 @@ class CaptionReviewList(QWidget):
             self._commit_edit()
 
     def eventFilter(self, watched, event):
-        from PySide6.QtCore import QEvent
         if watched is self.editor:
             if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
                 self.cancel_edit()
                 return True
             if event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-                # QLineEdit passes Return on to its parent, whose own Return
-                # means "edit this row": consume it so Enter only commits.
-                self._commit_edit()
+                # Consumed here: Enter only commits, it never starts a new line
+                # and never reaches the list, whose own Return means "edit this row".
+                if not self.editor.composing:
+                    self._commit_edit()
                 return True
             if event.type() == QEvent.Type.FocusOut and self._editing:
                 QTimer.singleShot(0, self.commit_pending_edit)
@@ -1474,6 +1605,12 @@ class CaptionReviewList(QWidget):
         self._hover_target = target
         self.setCursor(Qt.CursorShape.IBeamCursor if target and target[0] in {"text"}
                        else Qt.CursorShape.PointingHandCursor if target else Qt.CursorShape.ArrowCursor)
+        tip = self._tip_for(target)
+        if self.toolTip() != tip:
+            self.setToolTip(tip)
+
+    def _tip_for(self, target):
+        """What the thing under the pointer is, or does when it is pressed."""
         tip = ""
         row = self.row_by_id(target[1]) if target else None
         if target and target[0] == "kind" and row is not None and 0 <= target[2] < len(row["issues"]):
@@ -1500,7 +1637,8 @@ class CaptionReviewList(QWidget):
                 tip = tr("在本页改过；右键可把同样的改法用到全工程")
         elif target and target[0] == "find" and row is not None:
             excluded = (row["cue_id"], target[2]) in (self.find.get("excluded") or ())
-            tip = tr("已排除：这一处不替换；点一下恢复") if excluded else tr("会被替换；点一下排除这一处")
+            tip = (tr('这条字幕或它的轨道已锁定，请先解锁') if row["cue_id"] in (self.find.get("locked") or ()) else
+                   tr("已排除：这一处不替换；点一下恢复") if excluded else tr("会被替换；点一下排除这一处"))
         elif target and target[0] == "text":
             tip = tr("拖动鼠标选字，右键可批量替换相同文字；双击直接修改这句字幕")
         elif target and target[0] == "ignore":
@@ -1523,8 +1661,7 @@ class CaptionReviewList(QWidget):
             tip += '\n' + row['layer_label'] + ' · ' + row.get('track_label', '')
             if row.get('source_text'):
                 tip += '\n' + tr('对应原文：{text}', text=row['source_text'])
-        if self.toolTip() != tip:
-            self.setToolTip(tip)
+        return tip
 
     def leaveEvent(self, event):
         self._hover_target = None
@@ -2112,7 +2249,7 @@ class CaptionReviewList(QWidget):
                 painter.drawText(top_box, int(Qt.AlignmentFlag.AlignCenter), unit["top"])
                 pen = QPen(QColor(colors["error_line"] if strong else
                                   legible(theme.warning, theme.surface, theme, 3.0) if asked else theme.text_muted))
-                pen.setWidthF(max(1.5, 2.0 * (self._zoom or 1)) if strong or asked else 1.2)
+                pen.setWidthF(max(1.5, self.MARK_LINE * (self._zoom or 1)) if strong or asked else 1.2)
                 if not strong:
                     pen.setStyle(Qt.PenStyle.DashLine)
                 painter.setPen(pen)
@@ -2176,6 +2313,9 @@ class CaptionReviewList(QWidget):
         else:
             self._caret(painter, top_box, colors["applied_line"])
         old = unit["below"]
+        if not old and not self.ADDED_LABEL:
+            self._hit_boxes.append((top_box, "mark", row["cue_id"], mark["ref"] if mark.get("ref") is not None else -1))
+            return
         below_box = QRectF(x, y + self.LINE - z(2), unit["w"], self.BELOW)
         label = old if old else tr("新增")
         font = QFont(self.below); font.setWeight(QFont.Weight.Normal)
@@ -2217,8 +2357,8 @@ class CaptionReviewList(QWidget):
             painter.setFont(self.body)
             painter.setPen(QColor(theme.text if not excluded else theme.text_muted))
             painter.drawText(top_box, int(Qt.AlignmentFlag.AlignCenter), unit["top"])
-        if style == "find":
-            return  # plain search: the text stays selectable like any other
+        if style == "find" or not excluded and not unit["below"]:
+            return  # plain search, or a sentence away from the one being read: the text stays selectable like any other
         below_box = QRectF(x, y + self.LINE - z(2), unit["w"], self.BELOW)
         text = unit["below"]
         painter.setFont(self.below)
@@ -2247,7 +2387,7 @@ class CaptionReviewList(QWidget):
         z = lambda value: max(1, round(value * (self._zoom or 1)))
         painter.setFont(self.chip_font)
         chip_w = self.chip_metrics.horizontalAdvance(label) + z(18)
-        chip_h = z(22)
+        chip_h = z(self.CHIP)
         chip = QRectF(x, rect.top() + (rect.height() - chip_h) / 2, chip_w, chip_h)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(blend_hex(theme.surface, color.name(), 0.22)))
@@ -2285,7 +2425,8 @@ class CaptionReviewList(QWidget):
         width = self.label_metrics.horizontalAdvance(text) + z(18)
         if x + width > rect.right():
             return x
-        box = QRectF(x, rect.top() + (rect.height() - z(26)) / 2, width, z(26))
+        high = z(self.WORD_BUTTON)
+        box = QRectF(x, rect.top() + (rect.height() - high) / 2, width, high)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(blend_hex(theme.surface, theme.accent, 0.14) if accent
                                 else blend_hex(theme.surface, theme.text, 0.06)))
@@ -2355,15 +2496,12 @@ class CaptionReviewList(QWidget):
         self._hit_boxes.extend((box.translated(rect.topLeft()), action, row["cue_id"], index)
                                for box, action, index in hits)
 
-    def _paint_bubble(self, painter, row, group, rect, theme, colors):
-        """One rounded bubble per decision (2026-11-13, user: design B's
-        bubbles in design A): source chip, the real change, its state, ✓
-        adopt (again to undo) and ✕ ignore, with 详情 beside the bubble.
-        Reasons stay under 详情 (2026-10-10, user)."""
+    def _bubble_sums(self, row, group, theme, colors):
+        """What a proposal bubble says and how wide its parts are; ``natural`` is the room it needs in full."""
         z = lambda value: max(1, round(value * (self._zoom or 1)))
         issues = [row["issues"][index] for index in group["parts"]]
         first = group["parts"][0]
-        kinds = list(dict.fromkeys(issue["kind"] for issue in issues))
+        kinds = group['kinds']
         label = (" · ".join(tr(KIND_LABELS.get(kind, kind)) for kind in kinds) if len(kinds) <= 2
                  else tr("{count} 个来源", count=len(kinds)))
         reviewed = group["reviewed"] and group["state"] == "open"
@@ -2374,24 +2512,15 @@ class CaptionReviewList(QWidget):
             status, tone = tr("部分已写回"), colors["applied_line"]
         elif reviewed:
             status, tone = tr("已忽略"), legible(theme.text_muted, theme.surface, theme, 4.5)
+        elif not self.OPEN_STATUS:
+            status, tone = "", theme.text_muted
         elif group["pending"]:
             status, tone = "● " + tr("待确认"), legible(theme.warning, theme.surface, theme)
         elif group["recommended"]:
             status, tone = tr("推荐"), theme.accent_text
         else:
             status, tone = "", theme.text_muted
-        success = getattr(theme, "success", theme.accent)
-        # The draft (B): a warm sand bubble with a clear edge, 30 px tall,
-        # 22 px circles, Heavy text — noticeable at first glance.
-        if adopted:
-            fill = blend_hex(theme.surface, success, 0.16)
-        elif group["pending"] and not reviewed:
-            fill = blend_hex(theme.surface, theme.warning, 0.16)
-        else:
-            fill = blend_hex(theme.surface, theme.accent, 0.15)
-        bubble_h = z(30)
-        top = rect.top() + (rect.height() - bubble_h) / 2
-        circle = z(22)
+        circle = z(self.CIRCLE)
         metrics = self.change_metrics
         chip_w = self.chip_metrics.horizontalAdvance(label) + z(18)
         status_w = self.label_metrics.horizontalAdvance(status) + z(8) if status else 0
@@ -2405,11 +2534,15 @@ class CaptionReviewList(QWidget):
         flag = tr("可疑词条") if self._flag_name(group, issues) and not adopted else ""
         flag_w = self.label_metrics.horizontalAdvance(flag) + z(16) if flag else 0
         flag_room = flag_w + z(6) if flag else 0
+        prefix, texts = "", []
         if group["options"]:
             a, b = group["span"]
             stem = group["before"][a:b] if group["before"][a:b] else issues[0]["original"]
             prefix = f"{stem} →"
-            texts = [issue["replacement"] or tr("删去") for issue in issues]
+            texts = [(row['base'][a:issue['span'][0]] + issue['replacement']
+                      + row['base'][issue['span'][1]:b]) or tr('删去') for issue in issues]
+            if len(set(texts)) != len(texts):
+                texts = [f'{number}. {option}' for number, option in enumerate(texts, 1)]
             main_w = (metrics.horizontalAdvance(prefix) + z(8)
                       + sum(metrics.horizontalAdvance(text) + z(22) for text in texts))
             text = prefix
@@ -2422,6 +2555,38 @@ class CaptionReviewList(QWidget):
                 text = change_summary(issues[0]["original"], issues[0]["replacement"])
             main_w = metrics.horizontalAdvance(text) + z(6)
         fixed = z(4) + chip_w + z(8) + z(8) + status_w + buttons_w + z(2)
+        natural = fixed + main_w + z(6) + flag_room + detail_w
+        return dict(issues=issues, first=first, kinds=kinds, label=label, reviewed=reviewed, adopted=adopted,
+                    status=status, tone=tone, chip_w=chip_w, status_w=status_w, can_check=can_check,
+                    can_ignore=can_ignore, opened=opened, detail=detail, detail_w=detail_w, flag=flag, flag_w=flag_w,
+                    flag_room=flag_room, prefix=prefix, texts=texts, text=text, main_w=main_w, fixed=fixed,
+                    natural=natural)
+
+    def _paint_bubble(self, painter, row, group, rect, theme, colors):
+        """One rounded bubble per decision (2026-11-13, user: design B's
+        bubbles in design A): source chip, the real change, its state, ✓
+        adopt (again to undo) and ✕ ignore, with 详情 beside the bubble.
+        Reasons stay under 详情 (2026-10-10, user)."""
+        z = lambda value: max(1, round(value * (self._zoom or 1)))
+        sums = self._bubble_sums(row, group, theme, colors)
+        (issues, first, kinds, label, reviewed, adopted, status, tone, chip_w, status_w, can_check, can_ignore, opened,
+         detail, detail_w, flag, flag_w, flag_room, prefix, texts, text, main_w, fixed) = (sums[key] for key in (
+             "issues", "first", "kinds", "label", "reviewed", "adopted", "status", "tone", "chip_w", "status_w",
+             "can_check", "can_ignore", "opened", "detail", "detail_w", "flag", "flag_w", "flag_room", "prefix",
+             "texts", "text", "main_w", "fixed"))
+        success = getattr(theme, "success", theme.accent)
+        # The draft (B): a warm sand bubble with a clear edge, 30 px tall,
+        # 22 px circles, Heavy text — noticeable at first glance.
+        if adopted:
+            fill = blend_hex(theme.surface, success, 0.16)
+        elif group["pending"] and not reviewed:
+            fill = blend_hex(theme.surface, theme.warning, 0.16)
+        else:
+            fill = blend_hex(theme.surface, theme.accent, 0.15)
+        bubble_h = z(self.BUBBLE)
+        top = rect.top() + (rect.height() - bubble_h) / 2
+        circle = z(self.CIRCLE)
+        metrics = self.change_metrics
         room = rect.width() - detail_w - z(6) - fixed - flag_room
         if status and room < main_w and not group["pending"]:
             # A narrow column keeps the change readable before the word 推荐.
@@ -2456,10 +2621,13 @@ class CaptionReviewList(QWidget):
         ink = theme.text if not reviewed else legible(theme.text_muted, theme.surface, theme, 4.5)
         if group["options"]:
             painter.setPen(QColor(ink))
-            width = metrics.horizontalAdvance(prefix) + z(8)
-            painter.drawText(QRectF(x, top, width, bubble_h), int(Qt.AlignmentFlag.AlignVCenter), prefix)
+            # Only the main column is available for alternatives. The fixed
+            # portion also includes the status and actions to their right.
+            end = x + main_w
+            width = min(main_w, metrics.horizontalAdvance(prefix) + z(8))
+            painter.drawText(QRectF(x, top, width, bubble_h), int(Qt.AlignmentFlag.AlignVCenter),
+                             metrics.elidedText(prefix, Qt.TextElideMode.ElideRight, width))
             x += width
-            end = bubble.left() + fixed - z(8) + main_w
             for index, issue, option in zip(group["parts"], issues, texts):
                 pill_w = metrics.horizontalAdvance(option) + z(16)
                 if x + pill_w > end + z(2):
@@ -2473,7 +2641,7 @@ class CaptionReviewList(QWidget):
                 painter.drawText(pill, int(Qt.AlignmentFlag.AlignCenter), option)
                 self._hit_boxes.append((pill, "option", row["cue_id"], index))
                 x += pill_w + z(6)
-            x = max(x, end)
+            x = end
         else:
             main = QRectF(x, top, main_w, bubble_h)
             painter.setPen(QColor(ink))
@@ -2502,7 +2670,7 @@ class CaptionReviewList(QWidget):
             self._hit_boxes.append((box.adjusted(-z(3), -z(3), z(3), z(3)), "ignore_group", row["cue_id"], first))
         after = bubble.right() + z(6)
         if flag:
-            pill = QRectF(after, cy - z(12), flag_w, z(24))
+            pill = QRectF(after, cy - z(self.CHIP + 2) / 2, flag_w, z(self.CHIP + 2))
             warn_fill = blend_hex(theme.surface, theme.warning, 0.24)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(warn_fill))

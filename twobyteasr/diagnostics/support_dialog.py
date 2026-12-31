@@ -99,6 +99,7 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
     class Signals(QObject):
         loaded=Signal(object)
         exported=Signal(object)
+        compared=Signal(str)
         cleaned=Signal(object)
 
     class SupportDialog(QDialog):
@@ -117,6 +118,7 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             self._signals=Signals(self)
             self._signals.loaded.connect(self._loaded)
             self._signals.exported.connect(self._exported)
+            self._signals.compared.connect(self._compared)
             self._signals.cleaned.connect(self._cleaned)
             self._rows=[];self._filtered=[];self._offset=0;self._result=None;self._load_generation=0
             self._search_rows=[];self._analysis=None;self._selected_step=None;self._step_filter=None
@@ -126,7 +128,8 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             self._selected=[]
             if page and page.project:
                 ids=page.selected_cue_ids()[:50]
-                view=page.project.generation_metadata.get("translations") or {}
+                from ..projects.document_read import read_value
+                view=read_value(page.project, 'generation_metadata', 'translations') or {}
                 for cue_id in ids:
                     cue=page._cue_lookup.get(cue_id)
                     if cue:self._selected.append(dict(subtitle_id=cue.id,text=cue.text,translation=view.get(cue.id,""),start_ms=cue.start_ms,end_ms=cue.end_ms))
@@ -334,8 +337,104 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             note.setObjectName("supportMuted");note.setWordWrap(True);layout.addWidget(note)
             self.summary=QPlainTextEdit();self.summary.setObjectName("diagnosticsText");self.summary.setReadOnly(True)
             self.summary.setFont(views.mono_font(12));self.summary.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+            self.srt_comparison=QPlainTextEdit()
+            self.srt_comparison.setReadOnly(True)
+            self.srt_comparison.setObjectName("diagnosticSrtComparison")
+            self.srt_comparison.hide()
+            layout.addWidget(self.srt_comparison,1)
             layout.addWidget(self.summary,1)
+            tools=QHBoxLayout()
+            self.guide_choice=StudioComboBox()
+            self.guide_choice.setAccessibleName(tr("兔白卡顿分析"))
+            self.guide_choice.currentIndexChanged.connect(self._preview_advice)
+            self.guide_text=QLabel()
+            self.guide_text.setTextFormat(Qt.TextFormat.PlainText)
+            self.guide_text.setWordWrap(True)
+            self.guide_filter=QPushButton(tr("筛选这条记录"))
+            self.guide_filter.clicked.connect(self._apply_filter)
+            self.guide_note=QPushButton(tr("把建议加入问题描述"))
+            self.guide_note.clicked.connect(self._adopt_note)
+            tools.addWidget(QLabel(tr("兔白 · 卡顿线索")))
+            tools.addWidget(self.guide_choice,1)
+            tools.addWidget(self.guide_filter)
+            tools.addWidget(self.guide_note)
+            layout.addLayout(tools)
+            layout.addWidget(self.guide_text)
+            self._set_advice([])
             return view
+
+        def _set_advice(self, items):
+            self._advice=items
+            self.guide_choice.clear()
+            for item in items:
+                self.guide_choice.addItem(tr(item.title))
+            self._preview_advice()
+
+        def _preview_advice(self, *_):
+            index=self.guide_choice.currentIndex()
+            item=self._advice[index] if 0 <= index < len(self._advice) else None
+            self.guide_filter.setEnabled(bool(item and item.sequence))
+            self.guide_note.setEnabled(bool(item))
+            if item is None:
+                self.guide_text.setText(tr("这个范围没有足够的读盘、代理、重绘、模型或导出记录。可调整时间范围再检查。"))
+                return
+            source=f"#{item.sequence}" if item.sequence else tr("本次工作台跟踪")
+            self.guide_text.setText(f"{source}　{item.evidence}\n{tr('建议')}　{item.next_step}")
+
+        def _apply_filter(self):
+            index=self.guide_choice.currentIndex()
+            if index < 0 or not self._advice[index].sequence:return
+            self._set_step_filter(None,refilter=False)
+            self._filter_chosen=True
+            self._set_problem_filter(False,refilter=False)
+            self.level.setCurrentIndex(0)
+            self.keyword.setText(f"#{self._advice[index].sequence}")
+            self.show_view("log")
+            self._filter()
+
+        def _adopt_note(self):
+            index=self.guide_choice.currentIndex()
+            if index < 0:return
+            item=self._advice[index]
+            note=f"【{item.title}】{item.next_step}"
+            prior=self.description.text()
+            if note in prior:return
+            extra=(" " if prior else "")+note
+            if len((prior+extra).encode("utf-16-le"))//2 > self.description.maxLength():
+                self.guide_text.setText(tr("问题描述空间不足，原文已保留。"))
+                return
+            self.description.setCursorPosition(len(prior.encode("utf-16-le"))//2)
+            self.description.insert(extra)
+            self._refresh_summary()
+
+        def _choose_srts(self):
+            paths=[]
+            for title in ("选择原始 SRT", "选择待比较的 SRT"):
+                path,_=QFileDialog.getOpenFileName(self,tr(title),"","SRT (*.srt)")
+                if not path or self._closed:
+                    return
+                paths.append(path)
+            self.compare_action.setEnabled(False)
+            self.show_view("summary")
+            self.srt_comparison.setPlainText(tr("正在本地比较两份 SRT…"))
+            self.srt_comparison.show()
+            self._jobs+=1
+
+            def work():
+                try:
+                    from ..projects.srt_diagnostics import compare_srt, comparison_summary
+                    message=comparison_summary(compare_srt(*paths))
+                except Exception:
+                    message="无法读取字幕，请检查 SRT 格式与编码。"
+                try:self._signals.compared.emit(message)
+                except RuntimeError:pass
+            try:threading.Thread(target=work,name="diagnostic-srt",daemon=True).start()
+            except RuntimeError:self._compared("无法启动比较，请稍后再试。")
+
+        def _compared(self, message):
+            if self._job_finished():return
+            self.compare_action.setEnabled(True)
+            self.srt_comparison.setPlainText(message)
 
         def _build_footer(self):
             footer=QFrame();footer.setObjectName("supportFooter")
@@ -371,6 +470,8 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             holder_layout.addWidget(self.details_mode)
             detail_action=QWidgetAction(menu);detail_action.setDefaultWidget(holder);menu.addAction(detail_action)
             menu.addSeparator()
+            self.compare_action=menu.addAction("比较两份 SRT 时间…")
+            self.compare_action.triggered.connect(lambda: _native_action(self, self._choose_srts))
             self.drafts_action=menu.addAction("查看编辑草稿…");self.drafts_action.triggered.connect(self._drafts)
             self.clear_action=menu.addAction("清理旧记录");self.clear_action.triggered.connect(self._clean)
             self.clear_action.setToolTip("只清理已经结束的诊断记录，保留正在运行的记录与工程数据")
@@ -543,6 +644,7 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
 
         def _load(self):
             if self._closed:return
+            self._set_advice([])
             self._load_generation+=1
             if self._loading:
                 self._reload_requested=True
@@ -563,6 +665,10 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
                     if self._collect_cancel.is_set():raise InterruptedError('closed')
                     phase=time.perf_counter()
                     answer['analysis']=analyze(answer,marked)
+                    from .support_guide import explain, scoped_traces
+                    from .runtime_trace import GLOBAL_STUDIO_TRACE
+                    traces=scoped_traces(options, marked, GLOBAL_STUDIO_TRACE.recent)
+                    answer['guide']=explain(answer['events'],traces)
                     timings['analyze_ms']=(time.perf_counter()-phase)*1000
                     if self._collect_cancel.is_set():raise InterruptedError('closed')
                     phase=time.perf_counter()
@@ -597,6 +703,7 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             self._data=data;self._rows=data["events"];self._search_rows=data['search_rows']
             self.export.setEnabled(not self._exporting and not getattr(owner,'_diagnostic_export_active',None));self.copy.setEnabled(True)
             self._analysis=data["analysis"]
+            self._set_advice(data.get("guide",[]))
             if self._result is None:self.summary.setPlainText(data['summary'])
             self._render()
             self._prepare_export()

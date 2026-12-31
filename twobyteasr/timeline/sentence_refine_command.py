@@ -73,6 +73,19 @@ class RefineCuesCommand(QUndoCommand):
             self.before_receipts.update(old or {})
             self.after_receipts.update(new or {})
         self.translations_after = translation.snapshot(shadow)
+        from .hand_typed import HandedOn, families
+        self.hand_typed = HandedOn(project, [pair for _, _, before, after in self.splices for pair in families(before, after)])
+        # Once the manual text belongs to its replacement cues, its old key
+        # must not also protect unrelated words with shared ASR evidence.
+        from .hand_typed import typed_texts
+        manual = typed_texts(project) or {}
+        for _, _, before, after in self.splices:
+            if any(c.id in self.hand_typed.after for c in after):
+                live = {c.id for c in after}
+                for cue in before:
+                    if cue.id in manual and cue.id not in live:
+                        self.hand_typed.before[cue.id] = manual[cue.id]
+                        self.hand_typed.after[cue.id] = None
         for index, _after_index, before, after in reversed(self.splices):
             after_ids[index:index + len(before)] = [cue.id for cue in after]
         if len(after_ids) != len(set(after_ids)):
@@ -108,6 +121,7 @@ class RefineCuesCommand(QUndoCommand):
                         instances.pop(key, None)
                     else:
                         instances[key] = copy.deepcopy(value)
+            self.hand_typed.apply(self.project, not reverse)
 
         _commit_mutation(self.project, action_id=self.text(),
             dirty=DirtyDomain.CUE_MODEL | DirtyDomain.CUE_CONTENT | DirtyDomain.CUE_TIMING

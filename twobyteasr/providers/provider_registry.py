@@ -18,6 +18,7 @@ from .llm_config import (
     activate_ai_service,
     active_service_values,
     endpoint_from_settings,
+    endpoint_requires_key,
     get_active_service,
     read_scoped_api_key,
     service_model_catalog,
@@ -111,7 +112,8 @@ class ProviderRegistry:
             base_url=str(endpoint.get("base_url") or values.get("base_url") or ""),
             protocol=str(endpoint.get("protocol") or values.get("protocol") or "auto"),
             transport=str(values.get("transport") or "openai_compatible"),
-            credential_ready=bool(endpoint.get("api_key") or str(values.get("transport")) != "openai_compatible"),
+            credential_ready=bool(endpoint.get("api_key") or str(values.get("transport")) != "openai_compatible"
+                                  or not endpoint_requires_key(endpoint)),
             credential_source=str(endpoint.get("key_source") or "未配置"),
         )
 

@@ -33,7 +33,7 @@ QListWidget#settingsNavigation::item {{ min-height: 46px; padding: 0 8px; margin
     border-radius: 16px; color: {t.text_secondary}; font-size: 14px; }}
 QListWidget#settingsNavigation::item:hover {{ background: {hover}; color: {t.text}; }}
 QListWidget#settingsNavigation::item:selected {{ background: {selected}; color: {t.text}; }}
-QWidget#settingsSheet {{ background: {glass(t.key, t.surface_elevated, t.text)}; border: 0; border-radius: 22px; }}
+QWidget#settingsSheet {{ background: {glass(t.key, t.control_background, t.text)}; border: 0; border-radius: 22px; }}
 QFrame#settingsHeader {{ background: transparent; border: 0; }}
 QLabel#settingsTip {{ background: {t.input_surface}; color: {t.text_secondary}; border-radius: 16px;
     padding: 9px 14px; font-size: 13px; font-weight: 400; }}
@@ -56,7 +56,7 @@ QPushButton#settingsChip:focus {{ border-color: {t.focus}; }}
 QFrame#settingsPathField {{ background: {t.input_surface}; border: 0; border-radius: 16px; }}
 QFrame#settingsPathField QLineEdit {{ background: transparent; border: 0; padding: 0; min-height: 34px;
     font-size: 13px; color: {t.text}; }}
-QFrame#settingsPathField QPushButton#settingsPathChange {{ background: {t.surface_elevated}; color: {t.accent};
+QFrame#settingsPathField QPushButton#settingsPathChange {{ background: {t.control_background}; color: {t.accent};
     border: 1px solid {t.border}; border-radius: 11px; min-height: 34px; padding: 0 14px; font-weight: 700; }}
 QFrame#settingsPathField QPushButton#settingsPathChange:hover {{ border-color: {t.accent}; }}
 QFrame#settingsPathField QPushButton#settingsPathReset {{ background: transparent; color: {t.text_muted};
@@ -91,13 +91,13 @@ QLabel#scriptStepName {{ font-size: 13px; color: {t.text_muted}; background: tra
 QLabel#scriptStepName[stepState="current"] {{ color: {t.accent}; font-weight: 700; }}
 QLabel#scriptStepName[stepState="done"] {{ color: {done}; font-weight: 700; }}
 QLabel#scriptStepDetail {{ font-size: 11px; color: {t.text_muted}; background: transparent; }}
-QLabel#scriptWizardTip {{ background: {t.surface_elevated}; color: {t.text_secondary}; border-radius: 18px;
+QLabel#scriptWizardTip {{ background: {t.control_background}; color: {t.text_secondary}; border-radius: 18px;
     border-bottom-left-radius: 6px; padding: 10px 14px; font-size: 13px; }}
-QFrame#scriptDropZone {{ background: {t.surface_elevated}; border: 2px dashed {t.border_strong}; border-radius: 20px; }}
+QFrame#scriptDropZone {{ background: {t.control_background}; border: 2px dashed {t.border_strong}; border-radius: 20px; }}
 QFrame#scriptDropZone[dragging="true"] {{ border-color: {t.accent}; background: {t.accent_soft}; }}
 QLabel#scriptDropTitle {{ font-size: 16px; font-weight: 700; color: {t.text}; background: transparent; }}
 QLabel#scriptDropHint, QLabel#homeScriptMatchMedia {{ font-size: 12.5px; color: {t.text_muted}; background: transparent; }}
-QFrame#scriptEditorFrame, QFrame#scriptPreviewFrame {{ background: {t.surface_elevated}; border: 2px solid {t.border};
+QFrame#scriptEditorFrame, QFrame#scriptPreviewFrame {{ background: {t.control_background}; border: 2px solid {t.border};
     border-radius: 20px; }}
 QFrame#scriptEditorFrame[focused="true"] {{ border-color: {t.accent}; }}
 QPlainTextEdit#homeScriptMatchInput, QPlainTextEdit#scriptMatchInput {{ background: transparent; border: 0;
@@ -110,7 +110,7 @@ QLabel#scriptLanguageCaption {{ font-size: 12.5px; font-weight: 600; color: {t.t
 QPushButton#scriptLanguageChip {{ min-height: 30px; max-height: 30px; padding: 0 12px; border-radius: 15px;
     background: transparent; color: {t.text}; border: 1px solid {t.border}; font-size: 12.5px; }}
 QPushButton#scriptLanguageChip:hover {{ background: {hover}; }}
-QPushButton#scriptLanguageChip:checked {{ background: {t.text}; color: {t.surface}; border-color: {t.text}; font-weight: 700; }}
+QPushButton#scriptLanguageChip:checked {{ background: {t.accent}; color: {t.text_on_accent}; border-color: {t.accent}; font-weight: 700; }}
 QPushButton#scriptLanguageChip:disabled {{ color: {t.disabled}; }}
 QPushButton#scriptLanguageChip::menu-indicator {{ image: none; width: 0px; }}
 QLabel#homeScriptMatchRuns {{ font-size: 12px; color: {t.text_muted}; background: transparent; }}

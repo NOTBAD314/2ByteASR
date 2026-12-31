@@ -136,3 +136,40 @@ def test_synchronized_extracted_track_reuses_the_same_gpu_surface(timeline):
     assert spec['underlay'] and spec['shader_gpu']
     top['source_in_ms']+=20
     assert native.candidate(job,graph,ff) is None
+
+
+def _untagged_cut(folder, source, output):
+    settings = RenderSettings(encoder='h264_nvenc', width=384, height=216, fps=30, audio_codec='none')
+    batch = [(0, 12, dict(path=source, offset=Fraction(0))), (12, 30, dict(path=source, offset=Fraction(1)))]
+    context = dict(_roughcut_color=(1, 1, 1, 1), _native_start=0, _native_count=30, native_windows=dict(batch=batch, geometry=False))
+    return RenderJob(source, '', output, settings, duration_seconds=1, export_context=context,
+                     direct_video_graph=dict(width=384, height=216, fps=30))
+
+
+def test_cuts_that_stay_on_the_card_say_the_colour_the_encoder_is_told(tmp_path):
+    """Otherwise ffmpeg puts a software scaler between them, which cannot take frames of the card: the export failed."""
+    from twobyteasr.exports.roughcut_windows import compile_batch
+    job = _untagged_cut(tmp_path, 'a.mp4', 'out.mp4')
+    chain = lambda job: next(a for a in compile_batch(job, job.export_context['native_windows']['batch'], 'null') if 'concat=' in a)
+    assert ',setparams=colorspace=1,settb=' in chain(job)
+    job.export_context['_roughcut_color'] = (0, 2, 2, 2)       # nothing is known and nothing is told
+    assert 'setparams' not in chain(job)
+
+
+def test_an_untagged_film_with_cuts_and_no_captions_is_encoded_on_the_card(tmp_path):
+    import subprocess
+    from pathlib import Path
+    from twobyteasr.exports.studio_render import build_render_command
+    ffmpeg = Path(__file__).resolve().parents[1]/'tools/ffmpeg/bin/ffmpeg.exe'
+    if not ffmpeg.is_file():
+        pytest.skip('bundled ffmpeg required')
+    source, output = str(tmp_path/'plain.mp4'), str(tmp_path/'film.mp4')
+    subprocess.run([ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=384x216:r=30:d=3', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', source],
+                   check=True, timeout=60)
+    card = [ffmpeg, '-v', 'error', '-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda', '-i', source, '-frames:v', '2', '-c:v', 'h264_nvenc', '-f', 'null', '-']
+    if subprocess.run(card, capture_output=True, timeout=60).returncode:
+        pytest.skip('no NVIDIA encoder here')
+    done = subprocess.run(build_render_command(ffmpeg, _untagged_cut(tmp_path, source, output)), capture_output=True, timeout=60)
+    assert done.returncode == 0, done.stderr.decode('utf8', 'replace')[-900:]
+    count = subprocess.run([ffmpeg, '-v', 'error', '-i', output, '-f', 'framemd5', '-'], capture_output=True, check=True, timeout=60).stdout
+    assert sum(not line.startswith(b'#') for line in count.splitlines()) == 30

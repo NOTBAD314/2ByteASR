@@ -25,7 +25,7 @@ from .subtitle_file_preview import PreviewFile, SubtitleFilePreview
 from .subtitle_text_options import SubtitleTextOptions
 
 # In the order people reach for them; the long description is the tile's tooltip.
-FORMATS = (("srt", "哪里都能用"), ("jianying", "直接在剪映里打开"), ("ass", "带样式和动画"), ("txt", "只有文字"),
+FORMATS = (("srt", "保留工程时间"), ("jianying", "直接在剪映里打开"), ("ass", "带样式和动画"), ("txt", "只有文字"),
            ("vtt", "网页播放器"), ("bcc", "上传 B 站字幕"), ("fcpxml", "Final Cut、达芬奇"), ("json", "给程序读"))
 LANGUAGES = (("原文", "original"), ("译文", "translation"), ("双语两行", "bilingual"))
 SPEAKERS = (("说话人合并", "combined"), ("每人一份", "per_speaker"), ("两种都要", "both"))
@@ -311,7 +311,7 @@ class SubtitleFilesPage(QWidget):
         if not hasattr(w, "subtitle_export_status") or not hasattr(self, "engine"):
             return
         formats, mode, layers = self.formats(), self.speaker_mode(), self.layers()
-        w.subtitle_text_options.refresh(w.project, set(formats), mode)
+        w.subtitle_text_options.refresh(w.project, set(formats), mode, layers=layers)
         w.subtitle_text_options.setVisible(not (w.subtitle_text_options.jianying_row.isHidden()
                                                 and w.subtitle_text_options.karaoke_row.isHidden()))
         w.subtitle_translation_first.setEnabled("bilingual" in layers)

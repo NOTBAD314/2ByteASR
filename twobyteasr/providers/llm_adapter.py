@@ -423,6 +423,7 @@ def post_chat_completion(
     structured_retry_max_tokens=None,
     key_source="",
     _structured_empty_retry=False,
+    require_response_format=False,
     strict_answer=False,
     native_reply=None,
     request_diagnostics=None,
@@ -506,7 +507,7 @@ def post_chat_completion(
         model=model, endpoint=_safe_endpoint(url), thinking_mode=thinking_mode, request_sent_at=request_sent_at)
     response = send(effective_body)
     response_format_fallback = False
-    if response_format is not None and getattr(response, "status_code", 0) == 400:
+    if not require_response_format and response_format is not None and getattr(response, "status_code", 0) == 400:
         try:
             error_text = response.text or ""
         except Exception:
@@ -551,6 +552,12 @@ def post_chat_completion(
             error_body = response.text or ""
         except Exception:
             error_body = ""
+        # Match SSE for an explicitly rejected local caption schema. Keep
+        # model, quota, context and reasoning errors more specific below.
+        if (require_response_format and status in {400, 422}
+                and any(token in error_body.lower() for token in
+                        ("response_format", "json_schema", "structured output"))):
+            category = "request_rejected"
         error_data = {}
         try:
             error_data = response.json().get('error', {})
@@ -608,7 +615,10 @@ def post_chat_completion(
         raise error from exc
 
     try:
-        payload = response.json()
+        from .response_json import unique_object
+        # Decode the original pairs before requests folds repeated content fields.
+        payload = (response.json(object_pairs_hook=unique_object)
+                   if isinstance(response, requests.Response) else response.json())
     except Exception as exc:
         error = LLMRequestError(
             "服务端返回不是合法 JSON。",
@@ -802,6 +812,7 @@ def post_chat_completion(
                 "The model reached its output limit before producing the final "
                 "structured result."
             )
+        error.partial = str(content or "")      # what did arrive; never part of the message or the log
         _record_failure(
             api_key=api_key, stage=stage, provider=provider, model=model,
             base_url=base_url, url=url, batch_index=batch_index,
@@ -842,6 +853,7 @@ def post_chat_completion_stream(
     extra_body=None,
     batch_index=None,
     strict_tool=None,
+    require_response_format=False,
     native_reply=None,
 ):
     """One bounded request with byte-safe framing and an explicit final state.
@@ -861,7 +873,11 @@ def post_chat_completion_stream(
     usage_key = (str(provider or ""), str(base_url or url or ""))
     if usage_key not in _STREAM_USAGE_REJECTED:
         body['stream_options'] = {'include_usage': True}
-    if response_format is not None and usage_key not in _RESPONSE_FORMAT_REJECTED:
+    # A rejection of json_object by this server says nothing about schema support.
+    format_key = usage_key
+    if isinstance(response_format, dict) and response_format.get('type') == 'json_schema':
+        format_key = (*usage_key, 'json_schema', model, stage)
+    if response_format is not None and (require_response_format or format_key not in _RESPONSE_FORMAT_REJECTED):
         body['response_format'] = response_format
     tool_name = None
     if strict_tool is not None:
@@ -880,8 +896,11 @@ def post_chat_completion_stream(
     # Only publish a fully parsed native reply after final delivery. Never
     # pass private tool reasoning to the public trace or event channels.
     staged = {} if native_reply is not None else None
+    said = []
 
     def public_event(kind, value):
+        if kind == 'delta':
+            said.append(str(value))
         if stage == 'bunny_chat' and kind in ('thinking', 'reasoning_summary'):
             return
         observe(diagnostics, kind, value, api_key=api_key)
@@ -906,14 +925,15 @@ def post_chat_completion_stream(
                     total_deadline=total_deadline,input_budget=input_budget,tool_name=tool_name,native_reply=staged)
                 break
             except StreamProtocolError as exc:
-                if 'stream_options' in body and _rejects_stream_usage_option(exc, diagnostics):
+                if not require_response_format and 'stream_options' in body and _rejects_stream_usage_option(exc, diagnostics):
                     _STREAM_USAGE_REJECTED.add(usage_key)
                     body.pop('stream_options')
                     event, reason = 'llm_stream_usage_option_rejected', 'stream_options_rejected'
                     diagnostics['stream_usage_option'] = 'rejected_by_endpoint'
-                elif 'response_format' in body and response_format_rejected(
-                        diagnostics.get('http_status'), diagnostics.get('provider_error_message')):
-                    _RESPONSE_FORMAT_REJECTED.add(usage_key)
+                elif (not require_response_format and exc.category == 'request_rejected'
+                      and 'response_format' in body and response_format_rejected(
+                        diagnostics.get('http_status'), diagnostics.get('provider_error_message'))):
+                    _RESPONSE_FORMAT_REJECTED.add(format_key)
                     body.pop('response_format')
                     event, reason = 'llm_response_format_fallback', 'response_format_rejected'
                     diagnostics['response_format_fallback'] = True
@@ -939,6 +959,7 @@ def post_chat_completion_stream(
         diagnostics['failure_category'] = category
         failure = str(category)
         error=LLMRequestError(str(exc),category=category,diagnostics=diagnostics)
+        error.partial=''.join(said)
         for name in ('report','retry_after_seconds','status_code'):
             if hasattr(exc,name):setattr(error,name,getattr(exc,name))
         raise error from exc
@@ -1092,7 +1113,8 @@ def post_responses(
             done.set()
     if cancel_check and cancel_check():
         raise LLMRequestError('AI 请求已取消。', category='cancelled')
-    worker = threading.Thread(target=send, name='design-responses-http', daemon=True)
+    from contextvars import copy_context
+    worker = threading.Thread(target=copy_context().run, args=(send,), name='design-responses-http', daemon=True)
     worker.start()
     limit = max(timeout) if isinstance(timeout, tuple) else float(timeout or 120)
     while not done.wait(.025):
@@ -1103,6 +1125,7 @@ def post_responses(
             raise LLMRequestError('AI 请求已取消。' if cancelled else 'AI 请求总时限已到。',
                 category='cancelled' if cancelled else 'total_timeout')
     if 'error' in state:
+        if getattr(state['error'], 'category', '') == 'request_limit': raise state['error']
         raise LLMRequestError('Responses API 传输失败。', category='transport_error') from state['error']
     response = state['response']
     if cancel_check and cancel_check():
@@ -1116,7 +1139,9 @@ def post_responses(
     )
     try:
         response.raise_for_status()
-        payload = response.json()
+        from .response_json import unique_object
+        payload = (response.json(object_pairs_hook=unique_object)
+                   if isinstance(response, requests.Response) else response.json())
     except Exception as exc:
         status = getattr(response, "status_code", None)
         category = "auth_error" if status in {401, 403} else "configuration_error" if status in {400, 404} else "transport_error"

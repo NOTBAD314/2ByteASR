@@ -118,6 +118,7 @@ def test_suspicious_terms_are_marked_and_dealt_with_from_their_proposal(tmp_path
         # the proposal 一下 → 伊夏 carries 可疑词条; it opens the term's actions
         page.show()
         APP.processEvents()
+        page.list.current = "c1"        # its remarks are written out under the sentence looked at
         page.list.ensure_visible("c1")
         page.list.repaint()
         flag = next(((r, i) for r, a, c, i in page.list._hit_boxes if a == "term_flag" and c == "c1"), None)

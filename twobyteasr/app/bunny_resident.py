@@ -524,7 +524,8 @@ class BunnyResident(QWidget):
         if (record is None or current_page(self.window_) != '识别完成的结果页'
                 or not bunny_permissions.load().get('read_diagnostics')):
             return
-        event, facts = bunny_events.outcome_event(record.status, int(record.review_count or 0))
+        event, facts = bunny_events.outcome_event(record.status, int(record.review_count or 0),
+                                                  missing=bool(record.outcome.gap_lines))
         bunny_events.remember(f'一次识别结束了，状态是“{record.status_label or record.status}”，'
                               f'字幕 {record.cue_count} 条，待复核 {record.review_count} 项')
         if event:

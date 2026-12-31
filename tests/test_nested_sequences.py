@@ -12,7 +12,7 @@ import pytest
 from twobyteasr.timeline import nested_sequences as nests
 
 from .layer_parity import SIZE, all_painters, assert_same, paused, rgb_of
-from .studio_layers import add_adjustment, studio
+from .studio_layers import planted, add_adjustment, studio
 
 
 def clips(page):
@@ -191,6 +191,7 @@ def test_what_cannot_be_nested(boxes):
     assert '锁定' in nests.refusal(page.project, [red])
     with pytest.raises(ValueError, match='锁定'):
         nests.nest_command(page.project, [red], playhead_ms=0)
+    planted(page)
 
 
 def test_editing_the_nest_maps_back_to_the_main_sequence(boxes):

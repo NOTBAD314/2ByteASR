@@ -2,12 +2,27 @@ import threading
 import time
 from types import SimpleNamespace as NS
 
+import pytest
 from PySide6.QtCore import QObject, QRect
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
 from twobyteasr.studio.caption_seek_preparation import CaptionSeekPreparation, COVER_ID, coordinate_caption_seek
 
 APP=QApplication.instance() or QApplication([])
+
+
+def test_pause_while_dispatching_does_not_resolve_old_clock_in_new_graph():
+    from twobyteasr.studio.studio_playback_flow import StudioPlaybackFlowMixin
+    pending = dict(phase='dispatch', transport_first=True, target=2105)
+    calls = []
+    page = NS(video=NS(_seek_hold_entering=True),
+              timeline=NS(set_playhead=calls.append),
+              _caption_seek_preparation=NS(pending=pending))
+    StudioPlaybackFlowMixin._position_changed(page, 2.522)
+    assert not calls
+    pending['phase'] = 'prepare'
+    StudioPlaybackFlowMixin._position_changed(page, 2.522)
+    assert calls == [2105]
 
 
 def test_coarse_scrub_cancels_caption_cover_without_starting_another(monkeypatch):
@@ -45,6 +60,7 @@ def fixture(monkeypatch):
     page._caption_scene=scene
     video=NS(_startup_state='READY',_media_has_video=True,_clock_only=False,_seek_hold_active=False,
         _playback_clock=NS(generation=1),playback_intended=False,
+        _seek_hold_token=1,_resume_after_seek_hold=lambda token:page.calls.append(('lift',token)),
         controller=NS(instance_id='player',_subtitle_binding_epoch=1,screenshot_to_file=lambda *a,**k:None,
             post_raw_overlay=lambda *a,**k:True,applied_visual_state=lambda:{'overlays':applied}),
         visual_position=lambda:0.,begin_caption_seek_hold=lambda:None,rect=lambda:QRect(0,0,640,360),
@@ -138,12 +154,85 @@ def test_caption_seek_timeout_leaves_user_pause_and_replaced_session_alone(monke
         page.deleteLater()
 
 
+@pytest.mark.parametrize('after', ('nothing', 'a newer request', 'another project', 'another session', 'closing'))
+def test_a_wait_that_is_given_up_names_who_lifts_the_pause(monkeypatch, after):
+    """Somebody else sent the player on: this wait ended, kept the pause, and the film stood still for ever."""
+    app=QApplication.instance() or QApplication([])
+    page,owner,*_=fixture(monkeypatch)
+    try:
+        page.video.playback_intended=True
+        assert owner.request(2,True,transport_first=True)
+        page.video._seek_hold_active=True
+        page.video._playback_clock.generation+=1
+        owner.tick()
+        assert owner.pending is None
+        if after=='a newer request':assert owner.request(3,True,transport_first=True)
+        elif after=='another project':page.project=type(page.project)()
+        elif after=='another session':page.session.generation+=1
+        elif after=='closing':page._close_requested=True
+        app.processEvents()
+        assert [row for row in page.calls if isinstance(row,tuple)]==([('lift',1)] if after=='nothing' else [])
+    finally:
+        page.video._seek_hold_active=False;owner.cancel();page.deleteLater()
+
+
+@pytest.mark.parametrize('ends', ('the film goes on', 'no picture comes', 'given up', 'paused', 'no edit to draw'))
+def test_a_playing_film_goes_on_before_the_edited_timeline_is_drawn(monkeypatch, ends):
+    """The new picture came while the timeline was drawn: film and sound stood still 45 ms longer (2026-12-25)."""
+    class Timeline(QWidget):
+        drawn = 0
+        def set_playhead(self, _ms): pass
+        def draws_an_edit(self): return ends != 'no edit to draw'
+        def paintEvent(self, _event): self.drawn += 1
+    app = QApplication.instance() or QApplication([])
+    page, owner, _prepared, _covered, decoded, caption, _applied = fixture(monkeypatch)
+    window = QWidget()                 # Qt never draws a window of its own again after this; the timeline is a part of one
+    timeline = page.timeline = Timeline(window)
+    timeline.resize(50, 50)
+    window.show()
+    app.processEvents(); app.processEvents()
+
+    def turn(seconds):
+        end = time.monotonic()+seconds
+        while time.monotonic() < end:
+            app.processEvents()
+            time.sleep(.001)
+    try:
+        page.video.playback_intended = page.video._seek_hold_active = ends != 'paused'
+        before = timeline.drawn
+        timeline.update()
+        assert owner.request(2, True, transport_first=True)
+        turn(.03)
+        if ends in ('paused', 'no edit to draw'):
+            assert timeline.drawn == before+1 and timeline.updatesEnabled()
+            return
+        assert timeline.drawn == before
+        if ends == 'the film goes on':
+            decoded[0] = caption[0] = True
+            page.video._prepared_caption_publications[:] = [dict(applied=True, scene_token=('scene',), sample_ms=42)]
+            owner.tick()
+            assert page.calls[-1] == ('lift', 1) and timeline.drawn == before     # the film first
+            turn(.03)
+        elif ends == 'given up':
+            owner.cancel(preserve_seek_hold=True)
+            turn(.01)
+        else:
+            turn(owner.DRAWS_LATER_MS/1000+.03)
+            assert owner.pending is not None
+        assert timeline.drawn == before+1 and timeline.updatesEnabled()
+    finally:
+        page.video._seek_hold_active = False
+        owner.cancel()
+        page.deleteLater()
+
+
 def test_seek_cover_is_foreground_and_not_a_caption_boundary_member():
     from twobyteasr.playback.studio_mpv import MpvController
     sent=[];options=[]
     def post(fn,**kwargs):options.append(kwargs);fn();return True
     owner=NS(_caption_boundary_publisher=NS(allows=lambda cue:False),_post=post,
-        _send=lambda command:sent.append(command) or {},_record_visual_applied=lambda *a:None,_offer_overlay=lambda n:None)
+        _send=lambda command:sent.append(command) or {},_record_visual_applied=lambda *a:None,_offer_overlay=lambda n:None,
+        _subtitle_binding_epoch=0,_overlay_owed={})
     MpvController.post_raw_overlay(owner,COVER_ID,'cover.rgba',x=0,y=0,width=8,height=8,stride=32,cue_id='cover')
     assert sent and options[-1]['foreground'] and not options[-1]['deferred']
     sent.clear()

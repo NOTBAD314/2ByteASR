@@ -2,22 +2,24 @@
 from fractions import Fraction
 from collections import OrderedDict
 import hashlib
-import math
 import time
 from pathlib import Path
 
+from .cut_frames import frame_count, row_frames
 
-def build_caption_timeline(layers, folder, *, fps, duration, cancelled=None, progress=None):
+
+def build_caption_timeline(layers, folder, *, fps, duration, origin=0, cancelled=None, progress=None):
     """Bake only active-set changes, preserving the original layer paint order.
 
     Pixels stay on disk. The decoded PNG LRU has a 32 MiB budget, and only one
-    composite is live. Frame boundaries implement gte(t,start)*lt(t,end).
+    composite is live. A caption begins and ends on the frames of ``cut_frames``.
+    ``origin``: the project time of the first frame, in seconds; layer times count from there.
     """
     from PIL import Image
     folder = Path(folder)
     rate = Fraction(str(fps)).limit_denominator(100100)
-    count = math.ceil(Fraction(str(duration)) * rate)
-    if count <= 0:
+    count = frame_count(duration, rate)
+    if duration <= 0:
         raise ValueError('Export duration must contain at least one frame')
     bounds = [layer['bounds'] for layer in layers]
     x = min((b[0] for b in bounds), default=0)
@@ -26,8 +28,8 @@ def build_caption_timeline(layers, folder, *, fps, duration, cancelled=None, pro
     height = max((b[3] for b in bounds), default=1) - y
     events = {0: [], count: []}
     for index, layer in enumerate(layers):
-        first = max(0, layer.get('first_frame', math.ceil(Fraction(str(layer['start'])) * rate)))
-        last = min(count, layer.get('last_frame', math.ceil(Fraction(str(layer['end'])) * rate)))
+        first, last = row_frames(Fraction(str(layer['start']))*1000, Fraction(str(layer['end']))*1000, origin, rate, count)
+        first, last = max(0, layer.get('first_frame', first)), min(count, layer.get('last_frame', last))
         if first < last:
             events.setdefault(first, []).append((index, True))
             events.setdefault(last, []).append((index, False))

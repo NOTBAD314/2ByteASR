@@ -87,6 +87,7 @@ class StudioMediaPoolPanel(QWidget):
         # 2026-12-10 (user): no 本工程素材 / 本机素材库 tabs here any more. This page is the project's
         # media; 本机素材库 is the tool panel's own 素材库 page (tool_panel_pages.LibraryPageHost).
         self._vault_fallback = None
+        self.sound_shelf = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 8)
         layout.setSpacing(8)
@@ -118,6 +119,12 @@ class StudioMediaPoolPanel(QWidget):
         self.search.addAction(themed_icon('fa5s.search', 'muted'), QLineEdit.ActionPosition.LeadingPosition)
         self.search.textChanged.connect(self._apply_filter)
         tools.addWidget(self.search, 1)
+        def search_recordings():
+            from .recording_find_studio import show_search
+            show_search(page, self.search)
+        self.find_recordings = self._icon_button("fa5s.film", "跨工程搜索原片", search_recordings)
+        self.find_recordings.setObjectName("mediaFindRecordings")
+        tools.addWidget(self.find_recordings)
         self.filter_button = self._icon_button('fa5s.filter', '按类型或分箱筛选', self._show_filter_menu)
         self.filter_button.setObjectName('mediaPoolFilterButton')
         tools.addWidget(self.filter_button)
@@ -272,10 +279,29 @@ class StudioMediaPoolPanel(QWidget):
             shapes.addAction(themed_icon(icon, 'primary'), tr(label),
                              lambda shape=shape: self._generate('shape', shape=shape)).setEnabled(enabled)
 
+    def _open_dependencies(self):
+        if self.page.project is not None:
+            from .media_dependencies_ui import DependencyDialog
+            dialog = DependencyDialog(self.page)
+            dialog.finished.connect(dialog.deleteLater)
+            dialog.open()
+
+    def _open_references(self, target=''):
+        from .reference_browser_ui import open_browser
+        return open_browser(self.page, target)
+
+    def _dependency_action(self, menu):
+        menu.addAction(themed_icon('fa5s.folder-open', 'primary'), tr('从其他工程引用…'),
+                       lambda: self._open_references()).setEnabled(self.page.project is not None)
+        menu.addAction(themed_icon('fa5s.link', 'primary'), tr('工程依赖、归档与重新链接…'),
+                       self._open_dependencies).setEnabled(self.page.project is not None)
+
     def _add_pool_actions(self, menu):
         menu.addAction(themed_icon('fa5s.file-import', 'primary'), tr('导入素材…'), self._add_asset).setEnabled(
             bool(self.page.project) and self.add_asset_button.isEnabled())
         lottie_actions.add_import_action(menu, self.page)
+        self._dependency_action(menu)
+        menu.addAction(themed_icon('fa5s.music', 'primary'), tr('个人音效…'), self._show_sounds)
         remove = menu.addAction(themed_icon('fa5s.trash-alt', 'primary'), tr('移除未使用的素材'), self._remove_unused)
         remove.setEnabled(self.remove_unused_button.isEnabled())
 
@@ -295,6 +321,10 @@ class StudioMediaPoolPanel(QWidget):
                     action.setEnabled(not asset.offline)
             menu.addAction(themed_icon('fa5s.play', 'primary'), tr('预览 / 选段'), self._open_selected)
             menu.addSeparator()
+            from ..media.reference_identity import origin
+            if origin(asset):
+                menu.addAction(themed_icon('fa5s.link', 'primary'), tr('预览引用更新…'),
+                               lambda: self._open_references(asset.asset_id))
             relink = self.relink_button.text()
             menu.addAction(themed_icon('fa5s.link', 'primary'),
                            relink if relink == tr('取消检查') else tr('重新定位…'), self._relink_selected)
@@ -309,11 +339,17 @@ class StudioMediaPoolPanel(QWidget):
         menu = self.build_context_menu(asset)
         menu.exec(global_pos); menu.deleteLater()
 
+    def _show_sounds(self):
+        from .sound_shelf_ui import show_sounds
+        show_sounds(self)
+
     def _show_plus_menu(self):
         menu = self._menu()
         menu.addAction(themed_icon('fa5s.file-import', 'primary'), tr('导入素材…'), self._add_asset).setEnabled(
             bool(self.page.project) and self.add_asset_button.isEnabled())
         lottie_actions.add_import_action(menu, self.page)
+        self._dependency_action(menu)
+        menu.addAction(themed_icon('fa5s.music', 'primary'), tr('个人音效…'), self._show_sounds)
         menu.addSeparator()
         self._add_new_actions(menu)
         self._popup(menu, self.plus_button)
@@ -454,6 +490,21 @@ class StudioMediaPoolPanel(QWidget):
                 else: table[key] = item
             if self.page.project is project: self._refresh_bins(project); self.assets.viewport().update()
         class Change(QUndoCommand):
+            def studio_proposal(command, current):
+                if current is not project:
+                    raise ValueError('工程已切换')
+                from copy import deepcopy
+                state = project.studio_state
+                bank = state.get('media_organization', {})
+                if bank.get(section, {}).get(key) != old:
+                    raise ValueError('分箱或标签已改变')
+                after = deepcopy(bank)
+                row = after.setdefault(section, {})
+                if value is None:row.pop(key, None)
+                else:row[key]=value
+                return ([[['studio_state', 'media_organization'],
+                          [bank] if 'media_organization' in state else [], [after]]], D.ASSET_CATALOG|D.AUTOSAVE)
+
             def redo(command): apply(value)
             def undo(command): apply(old)
         self.page.undo_stack.push(Change('整理素材分箱 / 标签'))
@@ -500,8 +551,49 @@ class StudioMediaPoolPanel(QWidget):
         button.clicked.connect(callback)
         return button
 
+    @staticmethod
+    def _target_signature(project):
+        if project is None:
+            return None
+        return (tuple((t.id, t.name, t.locked) for t in project.video_tracks),
+                tuple((t.id, t.name, t.locked) for t in project.audio_tracks),
+                tuple((g.video_track_id, g.audio_track_id, g.linked) for g in project.av_track_groups))
+
+    def refresh_edit(self, project):
+        """Clip-only changes cannot alter bins or a monitor's input source."""
+        if (project is None or self._bound_project is not project
+                or getattr(self, '_last_targets', None) != self._target_signature(project)
+                or len(project.media_pool) != len(self.model.items)
+                or any(a is not b for a, b in zip(project.media_pool, self.model.items))):
+            return self.refresh(project)
+        # A surviving clip is a complete proof for a one-source edit. The
+        # last clip disappearing or any extra source requires the full test.
+        if len(project.media_pool) == 1:
+            key = project.media_pool[0].asset_id
+            if self.model.usage.get(key) and any(
+                    track.clips and track.clips[0].asset_id == key
+                    for track in (*project.video_tracks, *project.audio_tracks)):
+                return
+        usage = media_usage(project)
+        if usage == self.model.usage:
+            return
+        # The proxy may filter on usage; only notify rows whose state changed.
+        previous, self.model.usage = self.model.usage, usage
+        if self.model.signature is not None:
+            self.model.signature = tuple((*row[:-1], usage.get(row[0])) for row in self.model.signature)
+        for row, asset in enumerate(self.model.items):
+            if previous.get(asset.asset_id) != usage.get(asset.asset_id):
+                index = self.model.index(row, 0)
+                self.model.dataChanged.emit(index, index, [])
+        self.remove_unused_button.setEnabled(not all(usage.values()))
+
     def refresh(self, project=None) -> None:
+        # A queued probe can arrive between shutdown and Qt's deferred delete.
+        # Never bind the meter or schedule new metadata work in that interval.
+        if self._closed:
+            return
         project = self.page.project if project is None else project
+        self._last_targets = self._target_signature(project)
         selected_asset_id = self.selected_asset_id()
         selected_track_id = self.selected_track_id()
         if project is not self._bound_project:
@@ -713,6 +805,9 @@ class StudioMediaPoolPanel(QWidget):
         if hasattr(self.page, 'save_state'):
             self.page.save_state.setText(message)
         self.page.source_monitor.set_status('' if added else message)
+        notice = getattr(self.page, 'nested_notice', None)
+        if notice is not None:
+            notice('' if added else message)
         return added
 
     def _open_selected(self, *_, focus=True):
@@ -726,10 +821,11 @@ class StudioMediaPoolPanel(QWidget):
         tabs = self.page.source_tabs
         tabs.setCurrentWidget(self.page.source_monitor)
         self.page.source_monitor.open_asset(asset_id)
-        name = next(a.display_name for a in self.page.project.media_pool if a.asset_id == asset_id)
+        opened = next(a for a in self.page.project.media_pool if a.asset_id == asset_id)
+        name = opened.display_name
         index = tabs.indexOf(self.page.source_monitor)
         tabs.setTabText(index, '源：'+(name[:10]+'…' if len(name)>10 else name))
-        tabs.setTabToolTip(index, name)
+        tabs.setTabToolTip(index, name + '\n' + opened.canonical_source)
         if focus:
             self.page.source_monitor.setFocus()
 
@@ -741,13 +837,30 @@ class StudioMediaPoolPanel(QWidget):
         if self.page.project:
             self.page.project.studio_state['media_pool_view'] = dict(mode='thumbnails' if thumbnails else 'list', size=self.thumbnail_size.value())
 
+    def retire_project(self):
+        """Revoke work for the old bin without shutting down the reusable panel."""
+        if self.sound_shelf is not None and self.sound_shelf.hidden_pool:
+            self.sound_shelf.leave()
+        self._bound_project = self._bin_project = None
+        self._last_targets = None
+        self._metadata_timer.stop()
+        self._visible_metadata.clear()
+        with self._condition:
+            self._epoch += 1
+            self._jobs.clear()
+            self._probed.clear()
+        if self.canvas_guides is not None:
+            self.canvas_guides.bind(None)
+        if not self._closed:
+            self.add_asset_button.setEnabled(True)
+
     def _queue_visible(self, assets):
         project = self.page.project
-        if project is None:
+        if self._closed or project is None or project is not self._bound_project:
             return
         with self._condition:
             for asset in assets:
-                if asset.video_metadata.get('generator'):
+                if asset.video_metadata.get('generator') or asset.video_metadata.get('projectReference'):
                     continue
                 key = (self._epoch, asset.asset_id, asset.canonical_source)
                 if key not in self._probed and not asset.offline:
@@ -776,9 +889,14 @@ class StudioMediaPoolPanel(QWidget):
                 except Exception as exc:
                     results.append((path, {}, str(exc)))
             try:
-                self.metadata_ready.emit((epoch, project, asset_id, results))
+                if not self._closed and epoch == self._epoch:
+                    self.metadata_ready.emit((epoch, project, asset_id, results))
             except RuntimeError:
                 return
+            finally:
+                # The receiver owns any queued payload. The idle thread must
+                # not retain the entire document until another probe arrives.
+                del project, asset_id, paths, results
 
     @staticmethod
     def _metadata_dicts(identity):
@@ -792,7 +910,6 @@ class StudioMediaPoolPanel(QWidget):
     def _metadata_ready(self, payload):
         epoch, project, asset_id, results = payload
         if self._closed or epoch != self._epoch or self.page.project is not project:
-            self.add_asset_button.setEnabled(True)
             return
         if isinstance(asset_id, tuple) and asset_id[0] == 'vault':
             from .asset_vault_ui import VaultInsert
@@ -801,10 +918,20 @@ class StudioMediaPoolPanel(QWidget):
                 try:
                     if error:
                         raise ValueError(error)
+                    marks = asset_id[5] if len(asset_id) > 5 else None
+                    personal = isinstance(marks, dict) and 'personal_sound' in marks
+                    if personal:
+                        from .sound_shelf_ui import validate_pick, note_use
+                        panel = validate_pick(self.page, path, marks)
                     self.page.undo_stack.push(VaultInsert(project, path, identity, asset_id[1], asset_id[2], asset_id[3],
-                                                          selection=asset_id[5] if len(asset_id) > 5 else None))
+                                                          selection=marks))
+                    if personal:
+                        panel.say(tr('已加入播放头；Ctrl+Z 撤销'))
+                        note_use(panel, marks['personal_sound'])
                     self._notice(tr('已加入时间线；Ctrl+Z 撤销') if asset_id[4] else tr('已加入播放头；Ctrl+Z 撤销'))
                 except (ValueError, KeyError, OSError) as exc:
+                    if self.sound_shelf is not None and self.sound_shelf.isVisible():
+                        self.sound_shelf.say(str(exc))
                     self._notice(str(exc))
             return
         if not asset_id:
@@ -833,6 +960,10 @@ class StudioMediaPoolPanel(QWidget):
                 self._metadata_timer.start()
 
     def _flush_visible_metadata(self):
+        stack = getattr(self.page, 'undo_stack', None)
+        if getattr(stack, 'recording', False) or getattr(stack, 'macro_depth', 0):
+            self._metadata_timer.start()                # not in the middle of a drag
+            return
         batch, self._visible_metadata = self._visible_metadata, []
         project = self.page.project
         if self._closed or project is None:
@@ -857,11 +988,23 @@ class StudioMediaPoolPanel(QWidget):
             monitor |= self.page.source_monitor.asset_id == asset_id
         if updates:
             from ..projects.studio_runtime_state import state_for, DirtyDomain as D
+            from ..projects.unified_document import attached
             with state_for(project).transaction(project, action_id='source_metadata', dirty=D.MEDIA_POOL | D.AUTOSAVE):
                 for asset, video, audio, duration in updates:
                     asset.video_metadata.update(video)
                     asset.audio_metadata.update(audio)
-                    asset.duration_ms = int(duration or asset.duration_ms)
+                    if attached(project) is None:
+                        asset.duration_ms = int(duration or asset.duration_ms)
+            # The length counts for the edit: a look at the card does not change the one the project was made with.
+            unknown = {asset.asset_id: int(duration) for asset, _video, _audio, duration in updates
+                       if duration and not asset.duration_ms}
+            if unknown:
+                from ..timeline.studio_media_commands import media_graph_command
+
+                def measured(working):
+                    for asset in working.media_pool:
+                        asset.duration_ms = unknown.get(asset.asset_id, asset.duration_ms)
+                self.page.undo_stack.push(media_graph_command(project, tr('读取素材长度'), measured))
             if not hasattr(self.page, '_dispatch_state_delta'):
                 self.refresh(project)
         if monitor:
@@ -885,10 +1028,13 @@ class StudioMediaPoolPanel(QWidget):
         return host.panel if host is not None else self._vault_fallback
 
     def shutdown(self):
+        self._closed = True
+        self._epoch += 1
+        if self.sound_shelf is not None:
+            self.sound_shelf.shutdown()
         if self.audio_panel is not None: self.audio_panel.shutdown()
         if self.vault_panel is not None:
             self.vault_panel.shutdown()
-        self._closed = True; self._epoch += 1
         with self._condition:
             self._jobs.clear(); self._condition.notify_all()
         self.assets.shutdown()

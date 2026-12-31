@@ -5,12 +5,13 @@ from __future__ import annotations
 import hashlib
 import copy
 import json
+import math
 import queue
 import threading
 import time
 import uuid
 import contextvars
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any, Callable, Mapping, Sequence
 
@@ -23,7 +24,11 @@ from .ai_providers import (
     transport_for_stage,
 )
 from ..system.resource_governor import GLOBAL_RESOURCE_GOVERNOR, ResourceGovernor, ResourceKind
+from . import ai_journal
 from .provider_diagnostics import redact_diagnostics
+
+
+ALONE_AT_ONCE = 64              # requests that go on after their run was stopped, without a place of their own
 
 
 class ProviderHealthState(str, Enum):
@@ -65,6 +70,9 @@ class ProviderHealth:
     diagnostics: Mapping[str, Any] = field(default_factory=dict)
 
 
+LINE_AGAIN_SECONDS = 10.0       # how long "nobody answers there" is believed without asking again
+
+
 @dataclass
 class _ProviderRuntime:
     key: str
@@ -97,6 +105,11 @@ class ProviderRequestHandle:
     request_timeout_seconds: float | None = None
     timeout_category: str = "timeout"
     trace: dict[str, Any] = field(default_factory=dict)
+    waited_seconds: float = 0.              # for the same request of another run, on top of its own time
+
+    def waited(self, seconds: float) -> None:
+        self.deadline_monotonic += seconds
+        self.waited_seconds += seconds
 
     def cancel(self) -> None:
         self._cancelled.set()
@@ -127,6 +140,17 @@ class _QueuedProviderRequest:
     callbacks: dict[str, Callable[..., Any]] = field(compare=False, default_factory=dict)
     lane: str = field(compare=False, default='')
     call_context: Any = field(compare=False,default=None)
+    keep: Any = field(compare=False, default=None)          # ai_journal: the feature wants this request on record
+
+
+def _says_stop(check: Callable[[], bool] | None) -> bool:
+    """Some callers answer True when they were stopped, others raise."""
+    if check is None:
+        return False
+    try:
+        return bool(check())
+    except Exception:  # noqa: BLE001 - whatever it raises, it does not want to go on
+        return True
 
 
 class AIClient(AIProvider):
@@ -253,7 +277,7 @@ class AIClient(AIProvider):
             self._service._assert_not_updating(runtime)
             peers = [other for other in self._service._runtimes.values() if other.transport is runtime.transport]
             provider_ids = {str(getattr(other.adapter, 'provider_id', 'unavailable')) for other in peers}
-            busy = any(h.provider_id in provider_ids for h in self._service._handles.values()) or any(
+            busy = any(h.provider_id in provider_ids for h in (*self._service._handles.values(), *self._service._alone.values())) or any(
                 other.login_lock.locked() or other.probe_lock.locked() for other in peers)
             if busy:
                 raise AIProviderError('这份 CLI 仍有任务、检测或登录流程，请完成或取消后更新。', category='provider_busy')
@@ -328,13 +352,26 @@ class AIClient(AIProvider):
                         if diagnostics is not None and handle.timeout_category == "queue_timeout":
                             diagnostics["queue_wait_ms"] = round((time.monotonic()-handle.submitted_monotonic)*1000, 3)
                         raise AIProviderError("AI 请求超时。", category=handle.timeout_category)
-            value = handle.result(max(0.1, wait_seconds) + 1.0)
+            value = self._result(handle, wait_seconds, cancel_check)
         finally:
             self._last_request_trace = copy.deepcopy(handle.trace)
             self._last_request_trace.setdefault('request_id', handle.request_id)
             self._last_request_trace.setdefault('receipt_status', 'complete' if handle._event.is_set() else 'cleanup_pending')
         self.last_timings = {**self.invocation_trace().get("timings", {}), "total_seconds": time.monotonic() - started}
         return str(value)
+
+    @staticmethod
+    def _result(handle: ProviderRequestHandle, seconds: float, cancel_check) -> Any:
+        """The answer. A stop ends the wait for a kept request at once, not the request (``_execute``)."""
+        limit = max(0.1, seconds) + 1.0
+        if ai_journal.asked() is not None or cancel_check is not None:
+            end = time.monotonic() + limit
+            while not handle._event.wait(.05) and time.monotonic() < end + handle.waited_seconds:
+                if _says_stop(cancel_check):
+                    handle.cancel()
+                    raise AIProviderError("AI 请求已取消。", category="cancelled")
+            limit = 0.
+        return handle.result(limit)
 
     def submit(
         self,
@@ -394,7 +431,7 @@ class AIClient(AIProvider):
             **kwargs,
         )
         try:
-            value = handle.result(max(0.1, seconds) + 1.0)
+            value = self._result(handle, seconds, kwargs.get('cancel_check'))
         finally:
             self._last_request_trace = copy.deepcopy(handle.trace)
             self._last_request_trace.setdefault('request_id', handle.request_id)
@@ -491,6 +528,9 @@ class ProviderService:
         from .fair_request_queue import FairRequestQueue
         self._queue = FairRequestQueue(self._workers_requested)
         self._threads: list[threading.Thread] = []
+        self._closed = 0
+        self._alone: dict[str, ProviderRequestHandle] = {}  # kept requests nobody waits for, seen to their end
+        self._refused: dict[str, float] = {}                # questions the service had no room for a moment ago
         self._handles: dict[str, ProviderRequestHandle] = {}
         self._updating_transports: set[AITransport] = set()
         self._sequence = 0
@@ -635,21 +675,37 @@ class ProviderService:
         with self._lock:
             return self._runtimes.setdefault(key, runtime)
 
-    @staticmethod
-    def _settle_circuit(runtime: _ProviderRuntime) -> None:
+    @classmethod
+    def _settle_circuit(cls, runtime: _ProviderRuntime) -> None:
         """The pause is over: the next request may try again.
 
         2026-12-20: DEGRADED used to outlive the pause, so after three failures every later
         request was refused without being sent until the app was restarted. ``failure_count``
         stays: one more failure starts the next pause at once, one success clears it.
         """
-        if runtime.health.state is ProviderHealthState.DEGRADED and time.monotonic() >= runtime.circuit_open_until:
+        if (runtime.health.state is ProviderHealthState.UNAVAILABLE and runtime.transport is AITransport.OPENAI_COMPATIBLE
+                and not runtime.configuration_error
+                and time.monotonic() - runtime.health.checked_monotonic >= LINE_AGAIN_SECONDS):
+            # 2026-12-26: one check that nobody answered (offline, 503, 429) was kept for the rest of the
+            # session too, so the first use of AI at a bad moment switched it off until the app was restarted.
+            if hasattr(runtime.adapter, '_validation_cache'):
+                runtime.adapter._validation_cache = None
+            runtime.health = ProviderHealth(ProviderHealthState.UNKNOWN, '上次没有连上，等待下一次请求。', 0.0,
+                                            runtime.health.models)
+            return
+        if runtime.health.state is not ProviderHealthState.DEGRADED:
+            return
+        if time.monotonic() >= runtime.circuit_open_until:
             runtime.health = ProviderHealth(ProviderHealthState.UNKNOWN, '暂停已结束，等待下一次请求。', 0.0,
                                             runtime.health.models)
+        else:       # whoever asks now is told how long it still takes, not how long it was when the pause began
+            runtime.health = ProviderHealth(ProviderHealthState.DEGRADED, cls._paused_message(runtime),
+                                            runtime.health.checked_monotonic, runtime.health.models)
 
     @staticmethod
     def _paused_message(runtime: _ProviderRuntime) -> str:
-        message = 'AI 服务连续失败，先暂停发送，稍后可以再试。'
+        seconds = max(1, math.ceil(runtime.circuit_open_until - time.monotonic()))
+        message = f'AI 服务连续失败，先暂停发送，{seconds} 秒后可以再试。'
         return message + '最后一次的原因：' + runtime.circuit_reason if runtime.circuit_reason else message
 
     @staticmethod
@@ -804,8 +860,7 @@ class ProviderService:
                 request_succeeded=getattr(status, 'request_succeeded', None), auth_evidence=getattr(status, 'auth_evidence', ''),
                 diagnostics=getattr(status, 'diagnostics', {}))
             if status.models:
-                from .llm_config import active_service_values, cache_service_models
-                cache_service_models(active_service_values(dict(settings),stage=stage).get('service'),status.models,settings=dict(settings))
+                self._remember_models(settings, stage, status.models)
             self._record(runtime, "health", {
                 "status": state.value,
                 "total_ms": round((time.monotonic() - started) * 1000.0, 3),
@@ -881,6 +936,16 @@ class ProviderService:
         )
         return status
 
+    @staticmethod
+    def _remember_models(settings, stage, models) -> None:
+        """Keep a model list only under the address that gave it."""
+        from .llm_config import active_service_values, cache_service_models, endpoint_from_settings, normalize_base_url
+        settings = dict(settings)
+        values = active_service_values(settings, stage='polish')
+        asked = endpoint_from_settings(settings, stage).get('base_url')
+        if stage == 'polish' or normalize_base_url(asked or '') == normalize_base_url(values.get('base_url') or ''):
+            cache_service_models(values.get('service'), models, settings=settings)
+
     def discover_models(
         self,
         settings: Mapping[str, Any],
@@ -920,8 +985,7 @@ class ProviderService:
                 request_succeeded=runtime.health.request_succeeded, auth_evidence=runtime.health.auth_evidence,
                 diagnostics=runtime.health.diagnostics,
             )
-            from .llm_config import active_service_values, cache_service_models
-            cache_service_models(active_service_values(dict(settings),stage=stage).get('service'),models,settings=dict(settings))
+            self._remember_models(settings, stage, models)
             self._record(runtime, "model_discovery", {
                 "status": "OK",
                 "model_count": len(models),
@@ -1006,6 +1070,7 @@ class ProviderService:
                 -int(priority), sequence, handle, runtime, tuple(copy.deepcopy(messages)),
                 copy.deepcopy(dict(schema)) if isinstance(schema, Mapping) else None,
                 dict(kwargs), cancel_check, callbacks,lane=lane,call_context=contextvars.copy_context(),
+                keep=ai_journal.asked(),
             ))
         except queue.Full:
             handle._error=AIProviderError('AI 本地队列已满，请稍后重试。',category='provider_busy')
@@ -1089,10 +1154,98 @@ class ProviderService:
     def shutdown(self, *, timeout: float = 2.0) -> bool:
         """Cancel active work and wait a bounded interval for adapter teardown."""
 
+        self._closed += 1                                   # requests seen to their end stop now
         self.cancel_all()
-        return self.wait_for_idle(timeout=timeout)
+        end = time.monotonic() + max(0., float(timeout))
+        idle = self.wait_for_idle(timeout=timeout)
+        while idle and self._alone and time.monotonic() < end:
+            time.sleep(.02)
+        return idle and not self._alone
 
     def _execute(self, request: _QueuedProviderRequest) -> Any:
+        """One request, or the answer an earlier run paid for. A kept request that was sent is seen to its end also when
+        nobody waits any more: it is billed either way."""
+        runtime, handle = request.runtime, request.handle
+
+        def stopped():
+            return handle.cancelled or _says_stop(request.external_cancel)
+        ticket = ai_journal.take(request.keep, request.messages, request.schema, request.kwargs, runtime.adapter, runtime.transport,
+                                 seconds=self._time_left(request), stopped=stopped, waited=handle.waited)
+        if ticket is not None and ticket.reused:
+            if stopped():
+                ai_journal.settle(lambda: ticket.give_back(request.keep.run))
+                raise AIProviderError('AI 请求已取消。', category='cancelled')
+            return ticket.answer
+        if ticket is None:
+            return self._send(request, None)
+        return self._send_kept(request, ticket, stopped)
+
+    def _send_kept(self, request: _QueuedProviderRequest, ticket, stopped) -> Any:
+        """In a thread of its own, so that a stop gives this worker back to the others at once while the request goes on."""
+        # The worker forgets the request when it leaves; this one is needed to the end.
+        own = replace(request, kwargs=dict(request.kwargs), callbacks=dict(request.callbacks))
+        done, came = threading.Event(), {}
+        account = getattr(self._queue.local, 'account', None)
+
+        def run():
+            try:
+                came['value'] = self._send(own, ticket)
+            except BaseException as error:  # noqa: BLE001 - told to the worker, or to nobody
+                ai_journal.settle(lambda: ticket.failed(ai_journal._said(error)))
+                came['error'] = error
+            finally:
+                done.set()
+                with self._lock:
+                    self._alone.pop(request.handle.request_id, None)
+                self._queue.goes_on(account, came.pop('alone', 0) and -1)
+        threading.Thread(target=contextvars.copy_context().run, args=(run,), name='ai-request-kept', daemon=True).start()
+        while not done.wait(.05):
+            if ticket.sent and stopped():
+                with self._lock:
+                    room = len(self._alone) < ALONE_AT_ONCE and not done.is_set()
+                    if room:
+                        self._alone[request.handle.request_id] = request.handle
+                        came['alone'] = 1
+                        # Register before run() can remove the handle and release this account.
+                        self._queue.goes_on(account, 1)
+                if room:
+                    raise AIProviderError('AI 请求已取消，答案来了会留下。', category='cancelled')
+        if 'error' in came:
+            raise came['error']
+        return came['value']
+
+    def _asked_again_after_refusal(self, request, adapter, category: str) -> bool:
+        """The feature repeats this question itself: a second try here would double every one of its tries."""
+        if category not in {'rate_limit', 'rate_limited'}:
+            return False
+        asked = ai_journal.question(request.messages, request.schema, request.kwargs, adapter, request.runtime.transport)
+        now = time.monotonic()
+        with self._lock:
+            self._refused = {key: at for key, at in self._refused.items() if now - at < 120.}
+            again = asked is not None and asked[0] in self._refused
+            if asked is not None:
+                self._refused[asked[0]] = now
+        return again
+
+    @staticmethod
+    def _wait_before_repeat(error, handle, stopped) -> bool:
+        """The time the service asks for, or a growing one; False when the request has no such time left."""
+        from .provider_input_budget import retry_delay
+        end = time.monotonic() + (retry_delay(error, 1) or 0.)
+        if end + 1. >= handle.deadline_monotonic:
+            return False
+        while time.monotonic() < end:
+            if stopped():
+                raise AIProviderError('AI 请求已取消。', category='cancelled') from error
+            time.sleep(.05)
+        return True
+
+    @staticmethod
+    def _time_left(request: _QueuedProviderRequest) -> float:
+        policy = request.kwargs.get('_timeout_policy')
+        return policy.total if policy is not None else max(0., request.handle.deadline_monotonic-time.monotonic())
+
+    def _send(self, request: _QueuedProviderRequest, ticket) -> Any:
         runtime, handle = request.runtime, request.handle
         from ..recognition.run_context import get_runtime_context
         current=get_runtime_context();quota_owner=current.root_context or current
@@ -1183,18 +1336,19 @@ class ProviderService:
         assert runtime.adapter is not None
         fork = getattr(runtime.adapter, 'fork_request', None)
         adapter = fork() if callable(fork) else runtime.adapter
-        retry_count = 0
+        retry_count, closed = 0, self._closed
         last_error: BaseException | None = None
         while retry_count <= 1:
             remaining = handle.deadline_monotonic - time.monotonic()
             if remaining <= 0:
                 raise AIProviderError("AI 请求超时。", category="timeout")
-            cancel_check = lambda: handle.cancelled or (
-                request.external_cancel is not None and request.external_cancel()
-            )
+            stopped = lambda: handle.cancelled or _says_stop(request.external_cancel)
+            cancel_check = (lambda: handle.cancelled or (request.external_cancel is not None and request.external_cancel())) if ticket is None \
+                else lambda: self._closed != closed or not ticket.sent and stopped()
             kwargs = dict(request.kwargs)
             kwargs.pop("_timeout_policy", None)
             kwargs.pop('_task_failure_scope', None)
+            review_ids = kwargs.pop('_review_ids', None)
             kwargs["timeout"] = (min(policy.connect, remaining), min(policy.read_idle, remaining)) if policy is not None and runtime.transport is AITransport.OPENAI_COMPATIBLE else remaining
             if policy is not None:
                 kwargs["_total_deadline"] = handle.deadline_monotonic
@@ -1213,14 +1367,24 @@ class ProviderService:
             try:
                 if failure_scope is not None:
                     failure_scope[0].raise_if_rejected(*failure_scope[1:])
+                if ticket is not None:
+                    if stopped():
+                        raise AIProviderError('AI 请求已取消。', category='cancelled')
+                    ticket.leaves()
                 if request.schema is not None:
                     value = adapter.structured_complete(
                         request.messages, request.schema, **kwargs,
                     )
                 else:
                     value = adapter.complete(request.messages, **kwargs)
-                if cancel_check():
-                    raise AIProviderError('AI 请求已取消，丢弃迟到结果。', category='cancelled')
+                if review_ids is not None:
+                    from .response_json import check_review_ids
+                    check_review_ids(value, review_ids)
+                if ticket is not None:
+                    ai_journal.settle(lambda: ticket.received(value, ai_journal.usage(diagnostics), handed=not stopped()))
+                if stopped():
+                    raise AIProviderError('AI 请求已取消，丢弃迟到结果。' if ticket is None else 'AI 请求已取消，答案已留下。',
+                                          category='cancelled')
                 runtime.failure_count = 0
                 runtime.circuit_open_until = 0.0
                 runtime.circuit_reason = ""
@@ -1247,6 +1411,8 @@ class ProviderService:
                 return value
             except BaseException as exc:
                 last_error = exc
+                if ticket is not None and not ai_journal._unsure(ai_journal._said(exc)):
+                    ticket.sent = False                     # it came back: nothing is on its way any more
                 if failure_scope is not None:
                     failure_scope[0].reject_snapshot(*failure_scope[1:], exc)
                 category = str(getattr(exc, "category", "provider_error"))
@@ -1266,7 +1432,9 @@ class ProviderService:
                 retryable = category in {
                     "connection", "server_error", "transient", "rate_limit", "rate_limited",
                 }
-                if policy is not None or design_operation or not retryable or retry_count >= 1 or handle.cancelled:
+                if (policy is not None or design_operation or not retryable or retry_count >= 1 or handle.cancelled
+                        or self._asked_again_after_refusal(request, adapter, category)
+                        or not self._wait_before_repeat(exc, handle, stopped)):
                     break
                 retry_count += 1
             finally:

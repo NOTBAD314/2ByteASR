@@ -104,6 +104,8 @@ QLabel#findResultTitle[error="true"] {{ color: {t.danger}; }}
 QPushButton#findLinkButton {{ background: transparent; color: {t.text_secondary}; border: 0; border-radius: 10px;
     min-height: 24px; max-height: 24px; padding: 0 10px; font-size: 12px; font-weight: 500; }}
 QPushButton#findLinkButton:hover {{ background: {k['well']}; color: {t.text}; }}
+QFrame#findMarkNote {{ background: {k['well']}; border: 0; border-radius: 12px; }}
+QLabel#findMarkText {{ color: {t.text_secondary}; font-size: 12px; background: transparent; }}
 QFrame#findResultDivider {{ background: {k['line']}; border: 0; min-height: 1px; max-height: 1px; }}
 QListView#findResultCards {{ background: transparent; border: 0; outline: 0; font-size: 14px; }}
 QListView#findResultCards::item {{ background: {k['row']}; color: {t.text}; border: 1px solid transparent;
@@ -120,6 +122,8 @@ QListView#findResultCards QScrollBar::add-page:vertical, QListView#findResultCar
 QLabel#findEmptyIcon {{ background: {k['win']}; border: 1px solid {k['line']}; border-radius: 12px;
     min-width: 34px; max-width: 34px; min-height: 34px; max-height: 34px; }}
 QLabel#findEmptyHint {{ color: {t.text_muted}; font-size: 12px; background: transparent; }}
+
+QLabel#findSmartNote {{ color: {t.text_muted}; font-size: 12px; background: transparent; padding: 0 8px 4px 8px; }}
 
 QFrame#replaceFooter {{ background: {k['card']}; border: 0; border-top: 1px solid {k['line']};
     border-bottom-left-radius: {RADIUS - 1}px; border-bottom-right-radius: {RADIUS - 1}px; }}
@@ -287,6 +291,32 @@ def empty_row(icon: str = "fa5s.search") -> tuple[QFrame, QLabel]:
     row.addWidget(hint, 1)
     frame.icon = mark
     return frame, hint
+
+
+def mark_note(actions) -> tuple[QFrame, QLabel, tuple[QPushButton, ...]]:
+    """One sentence about the marks above the matches, and what can be done about them."""
+    from ..i18n import bind_text
+    frame = QFrame()
+    frame.setObjectName("findMarkNote")
+    row = QHBoxLayout(frame)
+    row.setContentsMargins(12, 6, 6, 6)
+    row.setSpacing(4)
+    text = QLabel()
+    text.setObjectName("findMarkText")
+    text.setWordWrap(True)
+    row.addWidget(text, 1)
+    buttons = []
+    for label in actions:
+        button = QPushButton()
+        bind_text(button, label)
+        button.setObjectName("findLinkButton")
+        button.setAutoDefault(False)
+        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+        buttons.append(button)
+    frame.hide()
+    return frame, text, tuple(buttons)
 
 
 def divider() -> QFrame:

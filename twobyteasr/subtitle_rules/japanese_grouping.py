@@ -134,12 +134,15 @@ def build_candidates(source_text: str, mandatory=(), *, segment_offsets=(), hard
     index = SourceIndex.build(source_text)
     ends, source, strong, word_edges = _phrase_ends(content)
     joins = {int(x) for x in segment_offsets if 0 < int(x) < total}
+    from .grouping_quality import latin_article_edges
+    required = {int(x) for x in mandatory if 0 < int(x) < total}
     safe = {offset for offset, raw in enumerate(index.raw_edges) if raw in raw_boundaries} | joins
-    ends = (ends & safe) | joins | {total}
+    safe -= latin_article_edges(index) - required
+    ends = ((ends | joins) & safe) | {total}
     word_edges &= safe
     phrase_sorted = sorted(ends)
     kept, moved = set(), []
-    for offset in sorted({int(x) for x in mandatory if 0 < int(x) < total}):
+    for offset in sorted(required):
         if offset in ends or offset in word_edges:
             # A measured long pause on a word edge is a real cut even where the
             # phrase rules would not cut (いただきます｜殿 after an 8 s pause).
@@ -487,34 +490,35 @@ def _window_payload(window_id, issue, source_index, candidates: CandidateSet, *,
 
 
 def _parse_windows(content) -> dict:
-    text = str(content or "").strip()
-    if text.startswith("```"):
-        text = text.strip("`")
-        text = text[text.find("{"):] if "{" in text else text
+    from ..providers import response_json
     try:
-        value = json.loads(text)
-    except ValueError:
-        start, end = text.find("{"), text.rfind("}")
-        if start < 0 or end <= start:
-            return {}
-        try:
-            value = json.loads(text[start:end + 1])
-        except ValueError:
-            return {}
+        text = response_json.final_content(str(content or ""))
+        if text.startswith("```") and text.endswith("```"):
+            text = "\n".join(text.splitlines()[1:-1])
+        value = response_json.loads(text)
+    except (ValueError, RecursionError):
+        return {}
     rows = value.get("windows") if isinstance(value, dict) else None
-    result = {}
-    for row in rows or ():
-        if isinstance(row, dict) and isinstance(row.get("boundaries"), list):
-            result[str(row.get("id"))] = row["boundaries"]
+    result, seen = {}, set()
+    for row in rows if isinstance(rows, list) else ():
+        key = row.get("id") if isinstance(row, dict) else None
+        if not isinstance(key, str):
+            continue
+        if key in seen:
+            result.pop(key, None)
+            continue
+        seen.add(key)
+        bounds = row.get("boundaries")
+        if isinstance(bounds, list) and all(type(v) is int and v > 0 for v in bounds):
+            result[key] = bounds
     return result
 
 
 def _valid_window_answer(values, issue, candidates, timeline, *, hard_max, max_seconds, preferred=18, pauses=None):
     left, right = issue.start, issue.end
-    try:
-        local = [int(v) for v in values]
-    except (TypeError, ValueError):
+    if not isinstance(values, list) or any(type(v) is not int or v <= 0 for v in values):
         return None, "non_integer"
+    local = values
     if not local or local != sorted(set(local)) or local[-1] != right - left:
         return None, "not_strictly_increasing_or_wrong_total"
     legal = sorted(c for c in set(candidates.candidates) | {right} if left < c <= right)
@@ -551,6 +555,7 @@ def finalize_batch(segment_batch, model_boundaries, candidates: CandidateSet, *,
     ai_accepted | ai_targeted_correction | local_fallback_split | local_indivisible_retained.
     """
     from .grouping_quality import SourceIndex
+    from ..recognition.service import CancelledError
     source_text = "".join(segment.text for segment in segment_batch)
     index = SourceIndex.build(source_text)
     timeline = _timeline(segment_batch, firered_tokens)
@@ -576,6 +581,8 @@ def finalize_batch(segment_batch, model_boundaries, candidates: CandidateSet, *,
                    for key, issue in windows.items()]
         try:
             answer = _parse_windows(complete(repair_messages(payload)))
+        except CancelledError:
+            raise
         except Exception as error:   # the local repair below still runs
             record("japanese_grouping_repair_failed", batch_index=batch_index, round=rounds,
                    error=str(error)[:300], category=getattr(error, "category", type(error).__name__))

@@ -12,6 +12,7 @@ Directly eliminates the need to call an external AI agent just to add terms:
 """
 from __future__ import annotations
 
+import copy
 from typing import Any, Callable, Sequence
 
 from PySide6.QtCore import Qt, QThread, Signal
@@ -249,7 +250,8 @@ class QuickTermCaptureWidget(QFrame):
         if not text:
             self.status_label.setText("请先在左侧输入文字、百科内容或游戏名称")
             return
-        settings = self.settings_getter() if callable(self.settings_getter) else {}
+        settings = (self.settings_getter() if callable(self.settings_getter)
+                    else copy.deepcopy(getattr(self.legacy, "RUNTIME_SETTINGS", None) or {}))
         self.ai_button.setEnabled(False)
         self.status_label.setText("正在调用已配置的文字 AI（与 AI 断句同一 Key）整理词条…")
         worker = _AiExtractWorker(text, self.library_name, settings, self.homophone_check.isChecked(), self)

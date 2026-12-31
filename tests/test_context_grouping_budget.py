@@ -40,8 +40,8 @@ def test_group_request_receives_shared_scene_and_protected_handoff():
     body = json.loads(messages[1]["content"])
     assert body["content_scene"]["domain"] == "瓦罗兰特"
     assert body["content_scene"]["source"] == "enabled_glossary_metadata"
-    assert len(body["segments"]) == 2 and body["protected_source_offsets"]
-    assert body["source_text"] == "".join(row.text for row in rows)
+    # 2026-12-23: the turn change is a line break in the text itself.
+    assert body["text"] == "\n".join(row.text for row in rows)
 
 
 def test_local_capacity_is_explicit_without_claiming_server_capacity():

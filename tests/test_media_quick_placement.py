@@ -312,7 +312,7 @@ def test_picture_drops_above_the_main_video_and_stretches(tmp_path):
     undo.push(MediaDropCommand(project, [result], 40_000))            # past the end, not pointing at a track
     track = project.video_tracks[-1]
     clip = track.clips[0]
-    assert track.id == 'V2' and (clip.timeline_in_ms, clip.timeline_out_ms) == (40_000, 45_000)
+    assert track.id == 'V2' and (clip.timeline_in_ms, clip.timeline_out_ms) == (40_000, 43_000)     # ``still_length``, 3 s
     assert len(project.audio_tracks) == audio_before                  # no empty audio lane for a picture
     undo.push(clip_edit_command(project, track.id, 'trim', clip_id=clip.id, start=40_000, end=70_000))
     clip = project.video_tracks[-1].clips[0]

@@ -34,6 +34,12 @@ if (-not (Get-Command node.exe -ErrorAction SilentlyContinue)) {
     throw "Node.js is required so the release can bundle the fidelity renderer runtime."
 }
 
+# Fail before touching a prior output when the Rust toolchain is unavailable.
+& $Python -X utf8 (Join-Path $PSScriptRoot "build_tubai_core.py")
+if ($LASTEXITCODE -ne 0) {
+    throw "Release journal engine build failed."
+}
+
 if ($Clean) {
     foreach ($path in @($Output, $WorkRoot)) {
         if (Test-Path -LiteralPath $path) {

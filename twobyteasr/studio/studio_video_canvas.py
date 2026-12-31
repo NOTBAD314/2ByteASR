@@ -42,6 +42,7 @@ from .canvas_clock import CanvasClockMixin
 from .canvas_reconcile import CanvasReconcileMixin
 from .canvas_seek import CanvasSeekMixin
 from .canvas_transport import CanvasTransportMixin
+from .canvas_waiting import REPLACING, CanvasWaitingMixin
 
 
 class MpvCanvas(
@@ -52,8 +53,11 @@ class MpvCanvas(
     CanvasReconcileMixin,
     CanvasSeekMixin,
     CanvasTransportMixin,
+    CanvasWaitingMixin,
     QFrame,
 ):
+    _frame_step_pending = None          # see SubtitleStudioPage: a name Qt does not know is slow to ask for
+    _closing = False
     VIDEO_OVERLAY_ID = VIDEO_OVERLAY_ID
     ADVANCED_OVERLAY_ID = ADVANCED_OVERLAY_ID
     TRANSFORM_OVERLAY_ID = TRANSFORM_OVERLAY_ID
@@ -63,6 +67,7 @@ class MpvCanvas(
     audio_playback_failed = Signal(str)
     video_display_size_changed = Signal(int, int)
     error = Signal(str)
+    waiting_told = Signal(str)
     workshop_requested = Signal(str)
     _initial_player_ready = Signal(object, object, str)
     _player_recovered = Signal(object, object, str)
@@ -199,6 +204,11 @@ class MpvCanvas(
         self._recovery_attempts = 0
         self._recovery_deadline = 0.0
         self._recovery_installing = False
+        self._recovery_blocked = False
+        self._recovery_owner = None
+        self._card_wait = None
+        self._last_local_retry = None
+        self._binding_retry_open = False          # until the picture is back after one
         self._graphics_outage = False
         self._recovery_window_at = None
         self._preview_edit_only = False
@@ -216,6 +226,7 @@ class MpvCanvas(
         from ..rendering.overlay_session import ensure_overlay_session
         ensure_overlay_session(self._compositor_overlay_dir)
         self._sync_overlay_busy = set()
+        self._gap_written = None        # which gap card is in its file
         self._sync_overlay_identity = {}
         self._sync_overlay_generation = {}
         self._media_cache_leases = {}
@@ -367,11 +378,11 @@ class MpvCanvas(
         if self._preview_scale < 1.0:
             self._apply_preview_scale()
 
-    def _start_initial_player(self, media_path, ass_path, start_seconds):
+    def _start_initial_player(self, media_path, ass_path, start_seconds, *, project_seconds=None):
         """Prepare the first native child off-thread; controls keep editing the graph."""
         page = self._studio_page()
         intent = dict(generation=self._load_generation, project=getattr(page, 'project', None),
-                      path=media_path, ass=ass_path, seconds=start_seconds)
+                      path=media_path, ass=ass_path, seconds=start_seconds, project_seconds=project_seconds)
         pending = self._initial_player_request
         if pending is not None:
             pending['intent'] = intent
@@ -381,7 +392,9 @@ class MpvCanvas(
         self._embed_hwnd = hwnd
         log_path = studio_data_root() / 'logs' / 'mpv.log'
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        token = self._initial_player_request = dict(intent=intent)
+        token = self._initial_player_request = dict(
+            intent=intent, deadline=time.monotonic() + self.PLAYER_RECOVERY_BUDGET_S)
+        self._sync_timer.start()
         completed = self._initial_player_ready
         def work():
             try:
@@ -399,9 +412,12 @@ class MpvCanvas(
                    and intent['project'] is getattr(page, 'project', None)
                    and not getattr(page, '_close_requested', False))
         if self._initial_player_request is token:self._initial_player_request = None
+        if current and not error and time.monotonic() >= token['deadline']:
+            error = '播放器初始化超时。请重试或返回工程库。'
         if not current or error:
             threading.Thread(target=controller.close, daemon=True).start()
-            if current and error:self.error.emit(error)
+            if current and error:
+                self._fail_player_recovery(error)
             return
         self.controller = controller
         self._apply_preview_scale()
@@ -416,10 +432,16 @@ class MpvCanvas(
             page._active_mpv_audio_enabled = None
             page._refresh_edit_playback_state()
             page._sync_multitrack_preview_at(int(page.timeline.playhead_ms))
+            if intent.get('play'):
+                self.set_paused(False)
         else:
-            self.load(intent['path'], intent['ass'], start_seconds=intent['seconds'])
+            self.load(intent['path'], intent['ass'], start_seconds=intent['seconds'],
+                      project_seconds=intent.get('project_seconds'))
+            if intent.get('play'):
+                self.set_paused(False)
 
     PLAYER_REBUILD_LIMIT = 2
+    LOCAL_RETRY_LIMIT = 3
     PLAYER_RECOVERY_BUDGET_S = 15.0
 
     def _recovery_load_intent(self):
@@ -432,29 +454,153 @@ class MpvCanvas(
                 playback_rate=self._project_playback_rate) / 1000
         page = self._studio_page()
         request = getattr(page, '_readiness', None)
+        runtime = getattr(getattr(page, 'project', None), '_studio_state_runtime', None)
         return dict(path=self._media_path, ass=self._ass_path, seconds=seconds,
+            revision=getattr(runtime, 'revision', None),
             project_seconds=project_seconds, streaming=self._media_streaming,
             playing=bool(self._startup_play_requested or self.playback_intended),
             generation=getattr(self, '_load_generation', 0),
             project=getattr(page, 'project', None), request=request,
             open_generation=getattr(request, 'generation', None))
 
-    def _fail_player_recovery(self, detail):
+    def _recovery_owner_for(self, path):
+        page = self._studio_page()
+        project = getattr(page, 'project', None)
+        if project is None:
+            return (None, path)
+        return (id(project), getattr(getattr(page, '_readiness', None), 'generation', None))
+
+    def _fail_player_recovery(self, detail, *, player=True):
+        """End automatic recovery. ``player``: the player failed, not the media or the card's driver."""
+        if self._recovery_blocked:
+            return
+        self._recovery_blocked = True
+        self._stop_waiting()
+        if player:
+            from ..playback import card_pressure
+            if card_pressure.current().short:
+                detail = '播放器重新初始化没有成功：显卡被其他程序占满了。空出来后会自动恢复，也可以点击播放重试。'
+                self._wait_for_card()
+        self._recovery_owner = self._recovery_owner_for(self._media_path)
+        self._recovery_candidate = None
+        self._pending_play_intent = None
+        self._buffered_play_pending = False
+        self._buffered_play_timer.stop()
+        self._startup_play_requested = False
+        if isinstance(self.controller, MpvController):
+            self.controller.transport.fail()
+            if self.controller.running:
+                self.controller.post_failure_park()
         self._last_load_error = detail
         self._playback_source_dead = True
         self._media_attached = False
         self._set_startup_state('FAILED')
+        if not self._paused:
+            self._set_interpolation_base(self._base_time, paused=True, reason='player_recovery_failed')
+        if self._seek_hold_active:
+            self._end_seek_hold(resumed=False)
         self._timer.stop()
         self._sync_timer.stop()
         self.error.emit(detail)
 
+    def _reconcile_expired_command(self, expired, status):
+        """Resolve one missed intent after independent evidence the pipe works."""
+        controller = self.controller
+        if (status.get('active_command_id') == expired.command_id
+                or status.get('last_exchange_ok_ts', 0.) < controller.transport.clock.wall(expired.deadline)):
+            # Do not submit a duplicate while the actor is finishing that very
+            # operation. A nonreturning worker must not spin up more children.
+            if status.get('seconds_since_exchange', 0) >= self.PLAYER_RECOVERY_BUDGET_S:
+                self._fail_player_recovery('播放器命令无响应。请点击播放重试。')
+            return
+        if not controller.transport.claim_expiry(expired):
+            return
+        if expired.kind == 'seek' and expired.source_epoch != controller.source_epoch:
+            return
+        if expired.kind == 'speed':
+            desired = controller.requested_speed()
+            observed = controller.observed_property('speed')
+            if desired is None or (isinstance(observed, (int, float)) and abs(observed - desired) < .001):
+                return
+            if self._allow_local_retry('speed') and not controller.post_set_speed(desired):
+                self._fail_player_recovery('播放器倍速未能恢复。请点击播放重试。')
+            return
+        if expired.kind == 'pause':
+            # Until READY, the decoder must stay parked. The current canvas
+            # intent will be handled by resume_requested_playback after READY.
+            desired = True if self._startup_state != 'READY' else controller.requested_pause()
+            if desired is None or controller.observed_property('pause') is desired:
+                return
+            if not self._allow_local_retry('pause'):
+                return
+            if desired:
+                if not controller.post_set_paused(True):
+                    self._fail_player_recovery('播放器暂停状态未能恢复。请点击播放重试。')
+            elif self.playback_intended:
+                # Never post a raw unpause from an expired command. Re-enter
+                # the normal audio/video preparation gate from a held clock.
+                self._set_interpolation_base(self._base_time, paused=True, reason='resume_after_timeout')
+                self._startup_play_requested = True
+                self._queue_requested_startup_play()
+            return
+        self._retry_current_binding(expired)
+
+    def _allow_local_retry(self, kind):
+        now = time.monotonic()
+        if self._last_local_retry is None:
+            self._last_local_retry = {}
+        recent = [at for at in self._last_local_retry.get(kind, ()) if now - at < 60]
+        unproven = kind == 'binding' and self._binding_retry_open
+        if unproven or len(recent) >= self.LOCAL_RETRY_LIMIT:
+            # It answers questions but keeps missing commands. A new process
+            # may do better; how many of those there are is limited there.
+            self._last_local_retry = None
+            self._binding_retry_open = False
+            if not self._request_player_recovery('commands_keep_expiring'):
+                self._fail_player_recovery('播放器命令重复超时。请点击播放重试。')
+            return False
+        self._last_local_retry[kind] = [*recent, now]
+        self._binding_retry_open = self._binding_retry_open or kind == 'binding'
+        return True
+
+    def _retry_current_binding(self, expired=None):
+        if not self._allow_local_retry('binding'):
+            return
+        controller = self.controller
+        intent = self._recovery_load_intent()
+        if self._startup_state == 'RECOVERING':
+            intent['playing'] = self._startup_play_requested
+        # Rebinding retires all work for the old file. Carry forward the
+        # latest decoder target and requested rate before changing epoch.
+        epoch = controller.source_epoch
+        position = controller.transport.latest_seek(epoch) or expired
+        if (position is not None and position.source_epoch == epoch
+                and position.target_seconds is not None and not intent['streaming']):
+            intent['seconds'] = self._source_to_content_ms(position.target_seconds * 1000.) / 1000.
+            if self._project_time_mapping_enabled:
+                intent['project_seconds'] = self._source_position_to_project_ms(position.target_seconds) / 1000.
+        speed = controller.requested_speed()
+        if speed is not None and abs(speed - self._decoder_speed(self._playback_rate)) >= .001:
+            intent['speed'] = speed / max(.01, getattr(self, '_source_rate_multiplier', 1.))
+        self._restore_player_intent(controller, intent)
+        if (position is not None and position.source_epoch == epoch
+                and position.source_out_ms is not None and not intent['streaming']
+                and controller is self.controller and self._media_path == intent['path']):
+            controller.post_source_out(position.source_out_ms)
+
     def _graphics_unavailable(self):
-        from PySide6.QtWidgets import QLabel
         from ..i18n import tr
         detail = tr("显卡播放已尝试硬件解码、软件解码和软件渲染，仍无法显示画面。可以继续编辑字幕。")
         self._preview_edit_only = True
-        self._fail_player_recovery(detail)
+        self._fail_player_recovery(detail, player=False)
         self.set_presentation_blocked("player-recovery", False)
+        self.tell_no_picture(detail)
+
+    def tell_no_picture(self, words):
+        """Where the picture would be: why there is none. The next picture takes it away."""
+        from PySide6.QtWidgets import QLabel
+        from ..i18n import tr
+        detail = tr(words)
         label = self._graphics_failure_label
         if label is None:
             self._graphics_failure_label = label = QLabel(self)
@@ -467,6 +613,8 @@ class MpvCanvas(
         label.raise_()
 
     def _graphics_picture_ready(self):
+        if self._graphics_failure_label is not None:
+            self._graphics_failure_label.hide()
         player = self.controller
         if (not isinstance(player, MpvController) or player.graphics_proven
                 or player.graphics_level is None):
@@ -475,8 +623,6 @@ class MpvCanvas(
         player.graphics_proven_at = time.monotonic()
         self._graphics_outage = False
         self._preview_edit_only = False
-        if self._graphics_failure_label is not None:
-            self._graphics_failure_label.hide()
         if all(player.graphics_adapter) and not os.environ.get("TWOBYTEASR_DIAGNOSTIC_HWDEC"):
             from ..playback.mpv_graphics import remember
             args = (player.graphics_adapter, player.graphics_level, player.graphics_failure, player.graphics_probe)
@@ -486,6 +632,8 @@ class MpvCanvas(
 
     def _request_player_recovery(self, reason, *, confirmed=False):
         """One worker owns shutdown/start; only the GUI installs its result."""
+        if self._recovery_blocked and reason != 'user_retry':
+            return False
         if self._recovery_request is not None:
             self._recovery_request['intent'] = self._recovery_load_intent()
             return True
@@ -518,6 +666,9 @@ class MpvCanvas(
                     QTimer.singleShot(50,confirm)
                     return  # bounded current-event path verification, no reopen
                 self._recovery_candidate=None
+                if old.source_alive() and getattr(old, '_needs_media_reload', False):
+                    self._retry_current_binding()
+                    return
                 self._request_player_recovery(reason, confirmed=True)
             QTimer.singleShot(100, confirm)
             return True
@@ -531,6 +682,8 @@ class MpvCanvas(
         aged = bool(rung and old.graphics_proven_at is not None and now-old.graphics_proven_at >= PROBE_AFTER_SECONDS)
         probe = reason == "user_retry" or old.graphics_probe or aged
         if reason == "user_retry":
+            self._recovery_blocked = False
+            self._last_local_retry = None
             self._graphics_outage = False
             self._graphics_crashes.clear()
             self._preview_edit_only = False
@@ -556,8 +709,17 @@ class MpvCanvas(
             self._fail_player_recovery('播放器通信恢复失败。请点击重试，或返回工程库后重新打开。')
             return False
         self._recovery_attempts += 1
+        self._recovery_owner = self._recovery_owner_for(self._media_path)
         token = dict(intent=self._recovery_load_intent(), cancel=threading.Event(), previous=old, graphics_level=rung)
+        if reason == 'user_retry':
+            point = getattr(getattr(self._studio_page(), 'timeline', None), 'playhead_ms', None)
+            if point is not None:
+                token['intent']['timeline_ms'] = point
         self._recovery_request = token
+        self._stop_waiting()
+        # FAILED stopped the timer. A manual retry needs the same bounded
+        # supervision as a replacement launched during active playback.
+        self._sync_timer.start()
         self._submitted_load_position = None
         self._media_attached = False
         self.clear_caption_boundaries()
@@ -566,6 +728,7 @@ class MpvCanvas(
         self._handle_overlay_epoch += 1
         self._active_compositor_overlays.clear()
         old._begin_subtitle_media('')  # Revoke old actor work before detaching it.
+        old.transport.recovering()
         self.controller = None
         self._video_display_size = (0, 0)
         self._set_startup_state('RECOVERING')
@@ -576,10 +739,12 @@ class MpvCanvas(
         emit('player.recovery', module='video_canvas', result='started', reason=reason,
              instance_id=old.instance_id, attempt=self._recovery_attempts,
              load_generation=getattr(self, '_load_generation', 0), media_path=self._media_path)
-        self.error.emit('播放器通信无响应，正在重新初始化。')
+        words = REPLACING.get(reason, '播放器没有响应，正在重新打开。')
+        self._recovery_untold = True
+        self.error.emit(words)
         loading = getattr(getattr(self._studio_page(), '_readiness', None), 'loading', None)
         if loading is not None and loading.active:
-            loading.stage('准备播放器', '播放器通信无响应，正在重新初始化。')
+            loading.stage('准备播放器', words)
         hwnd = int(self.winId())
         self._embed_hwnd = hwnd
         log_path = studio_data_root() / 'logs' / 'mpv.log'
@@ -647,19 +812,38 @@ class MpvCanvas(
                 or request is not intent['request'] or getattr(request, 'generation', None) != intent['open_generation']):
             self.set_presentation_blocked('player-recovery', False)
             return  # Retain an idle instance, never reopen a cancelled project.
+        MpvCanvas._restore_player_intent(self, controller, intent)
+
+    def _restore_player_intent(self, controller, intent):
+        page = self._studio_page()
         self._recovery_installing = True
         try:
-            if intent['streaming']:
-                # A rolling stream accepts one playback connection. Re-resolve the project
-                # position against its source clips after the old player disconnects.
-                page._cut_preview.abandon()
-                page._seek(intent['seconds'], cut_jump=True)
-                page._sync_play_button(True)
-                self._startup_play_requested = False
+            runtime = getattr(intent['project'], '_studio_state_runtime', None)
+            target_ms = intent.get('timeline_ms')
+            if intent.get('revision') != getattr(runtime, 'revision', None):
+                target_ms = getattr(getattr(page, 'timeline', None), 'playhead_ms', target_ms)
+            if page is not None:
+                page._active_video_preview_volume = None
+                page._active_mpv_audio_enabled = None
+            if intent['streaming'] or target_ms is not None:
+                # Resolve against the current timeline. Retired one-shot streams
+                # and a pre-edit source position must never be reopened here.
+                cut = getattr(page, '_cut_preview', None)
+                if cut is not None:
+                    cut.abandon()
+                page._active_video_preview_key = ''
+                page._seek(intent['seconds'] if target_ms is None else target_ms / 1000., cut_jump=True)
+                page._sync_play_button(not intent['playing'])
             else:
                 self.load(intent['path'], intent['ass'], start_seconds=intent['seconds'],
                           project_seconds=intent['project_seconds'])
-                self._startup_play_requested = intent['playing']
+            if 'speed' in intent:
+                self.set_speed(intent['speed'])
+            self._startup_play_requested = intent['playing']
+            self._apply_preview_scale()
+            apply_volume = getattr(page, '_apply_active_video_track_volume', None)
+            if callable(apply_volume):
+                apply_volume(getattr(page, '_active_video_preview_track_id', ''))
             controller.post_set_subtitle_visible(self._native_subtitle_visible)
         finally:
             self._recovery_installing = False
@@ -729,6 +913,8 @@ class MpvCanvas(
         if not self._media_path:
             self.error.emit("播放器恢复失败：当前工程没有已加载的媒体，请重新打开工程。")
             return False
+        self._recovery_blocked = False
+        self._last_local_retry = None
         if isinstance(self.controller, MpvController):
             self._recovery_attempts = 0
             self._recovery_deadline = 0.
@@ -740,8 +926,12 @@ class MpvCanvas(
         media_path = self._media_path
         ass_path = self._ass_path if self._ass_path and Path(self._ass_path).is_file() else ""
         try:
-            self._ensure_controller_started()
+            if self.controller is not None or sys.platform != 'win32':
+                self._ensure_controller_started()
             self.load(media_path, ass_path, start_seconds=max(0.0, resume_seconds))
+            if self._initial_player_request is not None:
+                self._initial_player_request['intent']['play'] = not paused
+                return True
             self.set_paused(bool(paused))
         except (MpvUnavailableError, RuntimeError, OSError) as exc:
             self.error.emit(f"播放器恢复失败：{exc}")
@@ -764,7 +954,7 @@ class MpvCanvas(
     def close_player(self) -> None:
         detached = self.detach_player_for_close()
         if detached is not None:
-            detached.close()
+            getattr(detached, 'close_soon', detached.close)()
 
     def detach_player_for_close(self) -> MpvController | None:
         """Stop Qt activity and detach the process owner for background shutdown."""
@@ -776,6 +966,7 @@ class MpvCanvas(
         self._navigation_visible=False
         self._media_attached=False
         self._pending_play_intent=None
+        self._leave_card_alone()
         token, self._recovery_request = self._recovery_request, None
         if token is not None:
             token['cancel'].set()
@@ -807,17 +998,7 @@ class MpvCanvas(
             from ..diagnostics.event_log import emit
             emit("preview.controller_detached", module="video_canvas", object_id=id(self),
                  hwnd=self._embed_hwnd, navigation_generation=self._navigation_generation)
-        leases, self._media_cache_leases = getattr(self, '_media_cache_leases', {}), {}
-        def release_after_close():
-            deadline = time.monotonic() + 5
-            while detached is not None and detached.running:
-                if time.monotonic() >= deadline:
-                    self._media_cache_leases.update(leases)
-                    return
-                time.sleep(.02)
-            for lease in leases.values():
-                lease.__exit__(None, None, None)
-        threading.Thread(target=release_after_close, name='media-cache-close-release', daemon=True).start()
+        self._retire_media_cache_leases(detached, closing=True)
         from ..rendering.overlay_session import retire_overlay_session
         retire_overlay_session(self._compositor_overlay_dir,
             workers=(self._web_overlay_thread, self._video_overlay_thread, subtitle_thread),

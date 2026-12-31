@@ -17,8 +17,12 @@ from contextlib import contextmanager
 
 from PySide6.QtCore import QObject, Qt, QTimer
 from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QApplication
 
+from ..diagnostics import event_log
 from ..diagnostics.playback_probe import mark
+from ..projects import project_read_cache
+from ..system import memory_budget
 
 _holders = set()
 _previous = None
@@ -43,10 +47,9 @@ def gui_collection_window(owner, *, max_seconds=3):
 
 def _interaction_window_busy():
     now=time.monotonic()
-    live=[window for window in _interaction_windows.values() if now<window[1]]
+    live=[window for window in tuple(_interaction_windows.values()) if now<window[1]]     # background checks open some
     if not live:return False
-    from ..system.memory_budget import memory_status
-    if memory_status()['available']<=1024**3:return False
+    if memory_budget.memory_status()['available']<=1024**3:return False
     current=private_bytes()
     return any(current is None or baseline is None or current-baseline<128*1024**2 for _,_,baseline in live)
 
@@ -61,6 +64,7 @@ def _collect_observed(generation=None, *, owner, reason, counts=None, thresholds
     counts=gc.get_count() if counts is None else counts
     thresholds=gc.get_threshold() if thresholds is None else thresholds
     selected_at=time.perf_counter()
+    thread_started=time.thread_time()
     holders=len(_holders)
     collected=None
     completed=False
@@ -70,13 +74,14 @@ def _collect_observed(generation=None, *, owner, reason, counts=None, thresholds
         return collected
     finally:
         ended=time.perf_counter()
+        cpu_ms=(time.thread_time()-thread_started)*1000
         try:
-            from ..diagnostics.event_log import emit
-            emit('gc.collection_decision',module='playback',
+            event_log.emit('gc.collection_decision',module='playback',
                 result='completed' if completed else 'failed',
                 owner=owner,reason=reason,generation=2 if generation is None else generation,
                 counts=counts,thresholds=thresholds,full_gc_holders=holders,
                 decision_qpc=selected_at,completed_qpc=ended,
+                collector_thread_cpu_ms=cpu_ms,
                 collector_call_wall_ms=(ended-selected_at)*1000,collected=collected,
                 recorded_after_collection=True,**(decision or {}))
         except Exception:
@@ -168,6 +173,11 @@ class GuiThreadCollector(QObject):
     # first idle tick, and cyclic garbage made during playback counted
     # against the playback memory guard.
     YOUNG_BUSY_LIMIT = 20_000
+    # A project-sized batch of surviving containers can cost >100 ms
+    # twice in quick succession: first gen 0, then gen 1 after only a
+    # few small collections. When already halfway to gen 1, scan both
+    # together on the first eligible idle tick. Never changes busy ticks.
+    LARGE_YOUNG_BATCH = 100_000
 
     def __init__(self, parent=None, *, memory_reader=private_bytes, clock=time.monotonic, pointer_down=None):
         super().__init__(parent)
@@ -180,6 +190,7 @@ class GuiThreadCollector(QObject):
         self._last_full = clock()
         self._input_until = 0.0
         self._input_started = 0.0
+        self._commit_started = self._last_commit = float('-inf')
         self._input_baseline = None
         from ..design.gui_heartbeat import GuiHeartbeat
         self.timer=GuiHeartbeat(self,self.INTERVAL_MS)
@@ -246,6 +257,20 @@ class GuiThreadCollector(QObject):
             self._input_baseline = self._memory_reader()
         self._input_until = now + self.INPUT_IDLE_S
 
+    def note_caption_publication(self):
+        """Protect the paint after a command, including queued redo and structural edits.
+
+        Limit synthetic/continuous commits to four seconds plus the normal
+        input grace. Real pointer and keyboard activity retain their own policy.
+        A gap of one input window starts a new burst. Reuse the memory guard.
+        """
+        now = self._clock()
+        if now - self._last_commit >= self.INPUT_IDLE_S:
+            self._commit_started = now
+        self._last_commit = now
+        if now - self._commit_started < 4.0:
+            self.note_interaction()
+
     def _input_is_busy(self):
         if self._pointer_down():
             # Press-and-hold: a drag paused under the pointer sends no
@@ -278,8 +303,7 @@ class GuiThreadCollector(QObject):
         # animation's GUI tick (small young scans: _collect_young_while_busy).
         # Input first: it keeps the window's state current on every tick.
         if self._input_is_busy() or _holders:
-            from ..system.memory_budget import memory_status
-            return memory_status()['available'] > 1024**3
+            return memory_budget.memory_status()['available'] > 1024**3
         return False
 
     def _collect_young_while_busy(self):
@@ -292,19 +316,29 @@ class GuiThreadCollector(QObject):
     def tick(self):
         if not self.active or gc.isenabled():
             return
+        # With neither a due scan nor a cache check there is no memory
+        # decision to make. Held gestures must still extend their deadline.
+        if self._input_until and time.monotonic() < getattr(self, '_next_cache_pressure', 0):
+            counts = gc.get_count()
+            limits = gc.get_threshold()
+            if (counts[0] <= limits[0] and counts[1] <= limits[1] and counts[2] <= limits[2]
+                    and not self._pointer_down() and self._clock() < self._input_until):
+                return
         if self._deferring():
             self._collect_young_while_busy()
             return
         if time.monotonic() >= getattr(self, '_next_cache_pressure', 0):
             self._next_cache_pressure = time.monotonic()+2
-            from ..projects.project_read_cache import trim
-            trim()
+            project_read_cache.trim()
         counts = gc.get_count()
         thresholds = gc.get_threshold()
         if thresholds[0] <= 0:
             return  # A zero threshold disables collection (Python semantics).
+        combine = (sys.version_info < (3, 14)
+                   and counts[0] > max(self.LARGE_YOUNG_BATCH, thresholds[0])
+                   and 0 < thresholds[1] <= counts[1] * 2)
         for generation in (2, 1, 0):
-            if counts[generation] <= thresholds[generation]:
+            if counts[generation] <= thresholds[generation] and not (generation == 1 and combine):
                 continue
             if generation == 2 and not self.full_due():
                 continue
@@ -340,6 +374,11 @@ def note_gui_interaction():
         _collector.note_interaction()
 
 
+def note_caption_publication():
+    if _collector is not None and _collector.active:
+        _collector.note_caption_publication()
+
+
 def recent_gui_interaction(seconds):
     """The QC reader can check this timestamp without calling into Qt."""
     return time.monotonic() - _last_gui_activity < seconds
@@ -349,8 +388,12 @@ def input_collection_deferred():
     if _interaction_window_busy():return True
     if _collector is None or not _collector.active or not _collector._input_is_busy():
         return False
-    from ..system.memory_budget import memory_status
-    return memory_status()['available'] > 1024**3
+    return memory_budget.memory_status()['available'] > 1024**3
+
+
+def _skip_extra_sweep():
+    return (_collector is not None and _collector.active and not gc.isenabled()
+            and not _collector.full_due() and memory_budget.memory_status()['available'] > 1024**3)
 
 
 class PlaybackGcBudget(QObject):
@@ -447,7 +490,8 @@ class PlaybackGcBudget(QObject):
         # the heap or disable collection during a long edit.
         if self.busy() or input_collection_deferred() or due is None or gc.get_stats()[2]['collections'] != due:
             return
-        _collect_observed(2,owner='playback_paused_sweep',reason='paused_growth_and_idle')
+        if not _skip_extra_sweep():
+            _collect_observed(2,owner='playback_paused_sweep',reason='paused_growth_and_idle')
 
     def close(self):
         self.playing = False
@@ -475,6 +519,7 @@ class ProjectHeapPolicy(QObject):
     """
     LOAD_LIMIT_MS = 180_000
     SETTLE_MS = 2_200
+    WRITER_GRACE_S = 5.0
 
     def __init__(self, parent=None, *, busy=None):
         super().__init__(parent)
@@ -482,6 +527,7 @@ class ProjectHeapPolicy(QObject):
         self.loading = False
         self._settling = False
         self._frame_grace_until = None
+        self._writer_started = None
         self._caption_commit_until = 0.
         self.settles = 0
         self.limit = QTimer(self)
@@ -496,6 +542,7 @@ class ProjectHeapPolicy(QObject):
     def load_started(self):
         self.settle_timer.stop()
         self._frame_grace_until = None
+        self._writer_started = None
         self._caption_commit_until = 0.
         self._settling = False
         if not self.loading:
@@ -524,22 +571,36 @@ class ProjectHeapPolicy(QObject):
     def settle(self):
         if self.loading:
             return
-        from PySide6.QtWidgets import QApplication
         app = QApplication.instance()
         editing_dialog = isinstance(app, QApplication) and app.activeModalWidget() is not None
         if self.busy() or editing_dialog or input_collection_deferred() or (_holders - {('project-load', id(self))}):
             self.settle_timer.start()  # pointer down, playing: try again later
             return
         now = time.monotonic()
+        page = self.parent()
+        writing = bool(getattr(page, '_autosave_worker_running', False))
+        if self._settling and writing:
+            # A temporary JSON graph can push the input window over its
+            # growth limit. Give the writer one bounded chance to release
+            # it before rescanning every live object on the GUI thread.
+            if self._writer_started is None:
+                self._writer_started = now, private_bytes()
+            since, baseline = self._writer_started
+            current = private_bytes()
+            if (now - since < self.WRITER_GRACE_S
+                    and (baseline is None or current is None
+                         or current - baseline < GuiThreadCollector.INPUT_MAX_GROWTH)
+                    and memory_budget.memory_status()['available'] > 1024**3):
+                self.settle_timer.start(200)
+                return
         if self._settling and (recent_gui_interaction(.2) or now < self._caption_commit_until):
             # Find a pause within one extra settle period. Waiting the whole
             # period in one go put collection in the next scroll gesture.
-            from ..system.memory_budget import memory_status
             if self._frame_grace_until is None:
                 self._frame_grace_until = now + self.SETTLE_MS / 1000
             # Even uninterrupted commits get at most one additional second.
             deadline = max(self._frame_grace_until, min(self._caption_commit_until, self._frame_grace_until + 1.))
-            if now < deadline and memory_status()['available'] > 1024**3:
+            if now < deadline and memory_budget.memory_status()['available'] > 1024**3:
                 self.settle_timer.start(200)
                 return
         self.settle_timer.stop()
@@ -549,12 +610,13 @@ class ProjectHeapPolicy(QObject):
         # Restore the normal thresholds first. Young generations are due
         # immediately on the next tick. Do not force another whole-heap scan
         # after every open when an active collector already owns the policy.
-        if _collector is not None and _collector.active and not gc.isenabled() and not _collector.full_due():
-            from ..system.memory_budget import memory_status
-            if memory_status()['available'] > 1024**3:
-                mark('project_load_sweep_skipped', reason='below_full_growth')
-                return
-        _collect_observed(owner='project_heap_policy',reason='project_settle_idle')
+        if _skip_extra_sweep():
+            mark('project_load_sweep_skipped', reason='below_full_growth')
+            return
+        _collect_observed(owner='project_heap_policy', reason='project_settle_idle',
+                          decision=dict(persistence_active=writing,
+                                        preview_active=bool(getattr(page, '_ass_worker_running', False)),
+                                        writer_grace_used=self._writer_started is not None))
         self.settles += 1
         mark('project_load_collected')
 

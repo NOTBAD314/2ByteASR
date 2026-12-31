@@ -41,14 +41,18 @@ class SourceWaveCache(QObject):
     def key(source, stream, start, end):
         path = Path(source)
         try:
-            stat = path.stat()
-            identity = f'{path.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|{stream}|{start}|{end}'
+            from ..system.cache_identity import file_revision
+            revision = file_revision(path, allow_scan=False)
+            identity = f'{path.resolve()}|{revision}|{stream}|{start}|{end}'
         except OSError:
-            identity = str(path)
+            # No stable identity means no cached peaks, even between two missing ranges.
+            return ""
         return hashlib.sha256(identity.encode()).hexdigest()
 
     def request(self, source, stream, start, end, *, priority=False):
         key = self.key(source, stream, start, end)
+        if not key:
+            return key, None
         if key in self.memory:
             self.memory.move_to_end(key)
             return key, self.memory[key]
@@ -86,6 +90,22 @@ class SourceWaveCache(QObject):
             self._cancel_active()
             self.condition.notify_all()
 
+    def _store(self, key, target, peaks):
+        """The memory result is usable even when the local cache is full."""
+        from ..storage.atomic_files import write_bytes_atomic
+        import re
+        raw = peaks.astype('<f4', copy=False).tobytes()
+        try:
+            write_bytes_atomic(target, hashlib.sha256(key.encode() + raw).digest() + raw, flush=False)
+            # Only the owned checksum format, including interrupted writes.
+            files = (f for f in self.root.iterdir() if not f.is_symlink()
+                     and re.fullmatch(r'[0-9a-f]{16,64}[.]peaks(?:[.][0-9a-f]{32}[.]tmp)?', f.name))
+            for stale in sorted(files, key=lambda p: p.stat().st_mtime_ns, reverse=True)[1024:]:
+                if stale != target and stale.is_file():
+                    stale.unlink(missing_ok=True)
+        except OSError:
+            return
+
     def _work(self):
         while True:
             with self.condition:
@@ -98,10 +118,19 @@ class SourceWaveCache(QObject):
                 self.cancel = threading.Event()
                 cancel = self.cancel
             try:
-                target = self.root / (key + '.npy')
-                if target.is_file():
-                    peaks = np.load(target, allow_pickle=False)
-                else:
+                target = self.root / (key + '.peaks')
+                peaks = None
+                try:
+                    if target.stat().st_size <= 32 + 4096 * 8:
+                        raw = target.read_bytes()
+                        if (40 <= len(raw) <= 32 + 4096 * 8 and (len(raw) - 32) % 8 == 0
+                                and hashlib.sha256(key.encode() + raw[32:]).digest() == raw[:32]):
+                            values = np.frombuffer(raw, dtype='<f4', offset=32).reshape(-1, 2)
+                            if np.isfinite(values).all() and (values[:, 0] <= values[:, 1]).all():
+                                peaks = values.copy()
+                except OSError:
+                    pass
+                if peaks is None:
                     from ..system.resource_governor import GLOBAL_RESOURCE_GOVERNOR, ResourceKind
                     with GLOBAL_RESOURCE_GOVERNOR.lease(ResourceKind.WAVEFORM, cancelled=cancel.is_set) as allowed:
                         if not allowed or cancel.is_set():
@@ -109,21 +138,21 @@ class SourceWaveCache(QObject):
                         peaks = self._decode(*job, cancel)
                     if cancel.is_set():
                         continue
-                    self.root.mkdir(parents=True, exist_ok=True)
-                    np.save(target, peaks, allow_pickle=False)
-                    # Dedicated generated cache only, never a user media path.
-                    entries = sorted(self.root.glob('*.npy'), key=lambda p: p.stat().st_mtime, reverse=True)
-                    for stale in entries[1024:]:
-                        stale.unlink(missing_ok=True)
-                if not cancel.is_set():
+                    if self.key(*job) != key:
+                        continue
+                    self._store(key, target, peaks)
+                if not cancel.is_set() and self.key(*job) == key:
                     self.memory[key] = peaks
                     while len(self.memory) > 64:
                         self.memory.popitem(last=False)
                     self.ready.emit(key, peaks)
-            except (OSError, ValueError, RuntimeError) as exc:
+            except Exception as exc:
                 if not cancel.is_set():
+                    import logging
+                    logging.getLogger(__name__).exception('Source waveform failed')
+                    error = str(exc) if isinstance(exc, RuntimeError) else '波形解码失败'
                     try:
-                        self.ready.emit(key, {'error': str(exc)})
+                        self.ready.emit(key, {'error': error})
                     except RuntimeError:
                         return
             finally:

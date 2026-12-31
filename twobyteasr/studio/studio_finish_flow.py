@@ -13,6 +13,8 @@ from twobyteasr.projects.document_read import read_records_only, root_of
 
 from typing import Any
 
+from PySide6.QtGui import QUndoCommand
+
 from ..app.micro_upgrade import MicroUpgradeOffer, MicroUpgradeTracker
 from ..projects.mission_plan import (
     MissionItem,
@@ -163,8 +165,6 @@ def _project_setting_command(project: Any, text: str, before: tuple, after: tupl
     """Undoable project-level edit: the scheme binding and this episode's glossaries.
 
     Goes through the editor's mutation commit, so the project is marked changed and autosaved."""
-    from PySide6.QtGui import QUndoCommand
-
     class ProjectSettingCommand(QUndoCommand):
         def _apply(self, state: tuple) -> None:
             from ..projects.studio_runtime_state import DirtyDomain
@@ -209,12 +209,16 @@ def _set_project_setting(page: Any, text: str, *, binding: Any = _KEEP, glossary
         command.redo()
 
 
+def _note_scheme(page: Any, rec: Any) -> None:
+    """The project says which scheme it uses."""
+    _set_project_setting(page, f"本片使用方案「{rec.name}」", binding={"series_id": rec.id, "series_name": rec.name})
+
+
 def _bind(page: Any, rec: Any, store: SeriesStore | None = None) -> None:
     """Write the project's ``series_binding`` (undoable), then ``_after_bind``."""
     if getattr(page, "project", None) is None or rec is None:
         return
-    _set_project_setting(page, f"本片使用方案「{rec.name}」",
-                         binding={"series_id": rec.id, "series_name": rec.name})
+    _note_scheme(page, rec)
     _after_bind(page, rec, store)
 
 
@@ -434,9 +438,42 @@ def _scheme_counts(rec: Any) -> dict[str, int]:
     }
 
 
+class SchemeCommand(QUndoCommand):
+    """All a scheme does to the open project, as one step the writer decides about."""
+
+    def __init__(self, project: Any, text: str, also: Any, shown: Any):
+        super().__init__(text)
+        self.project, self.also, self.shown, self.outcome = project, also, shown, {}
+
+    def redo(self) -> None:
+        self.outcome["receipt"] = self.also(self.project)
+
+    def on_screen(self) -> Any:
+        shown = self.shown
+        return lambda _undone: shown()
+
+
+def run_scheme(page: Any, rec: Any, *, config: Any = None, store: SeriesStore | None = None) -> Any:
+    """Run a scheme on the open project. Names, styles, words and the note of the scheme are one step of the history."""
+    from ..projects.auto_pipeline import run_auto_pipeline
+    from ..projects.unified_document import attached
+
+    def run(project: Any) -> Any:
+        return run_auto_pipeline(project, rec, config=config, store=store)
+    if attached(page.project) is None:
+        return run(page.project)            # without a writer it never was a step
+    def shown() -> None:
+        changed = getattr(page, "_speaker_structure_changed", None)
+        if callable(changed):
+            changed()
+    command = SchemeCommand(page.project, f"套用方案「{rec.name}」", run, shown)
+    page.undo_stack.push(command)
+    return command.outcome.get("receipt")
+
+
 def run_scheme_now(page: Any) -> str:
     """「现在套用到本片」 on the scheme card: run the scheme's lit parts on this episode once."""
-    from ..projects.auto_pipeline import AutoPipelineConfig, run_auto_pipeline
+    from ..projects.auto_pipeline import AutoPipelineConfig
 
     store, series_id, _name = _active_series(page)
     project = getattr(page, "project", None)
@@ -444,7 +481,13 @@ def run_scheme_now(page: Any) -> str:
     if project is None or rec is None:
         return ""
     cfg = AutoPipelineConfig.from_dict(rec.pipeline)
-    receipt = run_auto_pipeline(project, rec, config=cfg, store=store)
+    try:
+        receipt = run_scheme(page, rec, config=cfg, store=store)
+    except (RuntimeError, ValueError) as exc:
+        _status(page, str(exc))
+        return ""
+    if receipt is None:
+        return ""
     _bind(page, rec, store)
     changed = getattr(page, "_speaker_structure_changed", None) or getattr(page, "_changed", None)
     if callable(changed):
@@ -481,6 +524,19 @@ def scheme_receipt_rows(receipt: Any, project: Any) -> dict[str, Any]:
     return {"lines": lines, "hits": [row for row in rows if row["count"] > 0][:12]}
 
 
+def locked_note(page: Any, source: str) -> str:
+    """What :func:`_replace_everywhere` left alone, or '' when no locked caption has ``source``."""
+    from ..i18n import tr
+    from .studio_text_tools import cue_locked, locked_caption_ids
+    project = getattr(page, "project", None)
+    if project is None or not source:
+        return ""
+    locks = locked_caption_ids(project, getattr(page, "timeline", None))
+    count = sum(cue.text.count(source) for cue in read_records_only(project)
+                if source in (cue.text or "") and cue_locked(cue, locks))
+    return tr("锁定的字幕里还有 {count} 处「{word}」，没有改。", count=count, word=source) if count else ""
+
+
 def apply_glossary_hit(page: Any, source: str, target: str) -> int:
     """Replace one glossary suggestion everywhere in this episode (undoable; the glossary already has it)."""
     hits = _replace_everywhere(page, source, target)
@@ -488,8 +544,9 @@ def apply_glossary_hit(page: Any, source: str, target: str) -> int:
     if isinstance(receipt, dict):
         receipt["hits"] = [row for row in receipt.get("hits", ()) if (row["from"], row["to"]) != (source, target)]
     refresh_finish_checklist(page)
-    _status(page, f"已把「{source}」改成「{target}」，共 {hits} 处，可 Ctrl+Z 撤回。" if hits else
-            f"本片已经没有「{source}」了。")
+    skipped = locked_note(page, source)
+    text = f"已把「{source}」改成「{target}」，共 {hits} 处，可 Ctrl+Z 撤回。" if hits else ""
+    _status(page, (text + skipped) or f"本片已经没有「{source}」了。")
     return hits
 
 
@@ -552,7 +609,13 @@ def refresh_finish_checklist(page: Any) -> MissionPlan | None:
         series_delta_count=len(save_items),
         previous_state=prev.to_state_dict() if prev is not None else None,
     )
-    attach_to_project(project, plan)
+    from ..projects.unified_document import attached
+    if attached(project) is None:
+        attach_to_project(project, plan)
+    else:
+        # A background refresh is not a user action. Keep this display
+        # projection private until the user changes a checklist item.
+        page._displayed_mission = (id(project), plan)
     target = term_target_glossary(page)
     harvest = getattr(getattr(page, "_term_harvest", None), "result", None)
     borrowed = _series_is_borrowed(page, series_id)
@@ -599,10 +662,13 @@ def _replace_everywhere(page: Any, source: str, target: str) -> int:
     if project is None or not source or not target or source == target:
         return 0
 
+    from .translation_actions import locked_captions
     values: dict[str, str] = {}
+    from .studio_text_tools import locked_caption_ids
     hits = 0
+    locked = locked_captions(page, project, layer='original') | locked_caption_ids(project, getattr(page, 'timeline', None))
     for cue in read_records_only(project):
-        if source in (cue.text or ""):
+        if source in (cue.text or "") and cue.id not in locked:
             new_text = cue.text.replace(source, target)
             if new_text.strip():
                 values[cue.id] = new_text
@@ -622,25 +688,37 @@ def _replace_everywhere(page: Any, source: str, target: str) -> int:
     return hits
 
 
+def _record_checklist_action(page, project, plan, item):
+    import copy
+    from ..projects.unified_document import attached
+    if attached(project) is None:
+        if plan is not None:
+            plan.mark_item_done(item.id, True)
+            attach_to_project(project, plan)
+        return
+    identity,shown=getattr(page,'_displayed_mission',(None,None))
+    if identity==id(project):
+        plan=copy.deepcopy(shown)
+    if plan is not None and plan.mark_item_done(item.id, True):
+        from .project_defaults import submit_defaults
+        submit_defaults(page,{'mission_plan':plan.to_state_dict()},'更新收尾清单')
+
+
 def handle_checklist_action(page: Any, action_kind: str, item: MissionItem) -> None:
     project = getattr(page, "project", None)
     if project is None:
         return
     plan = load_from_project(project)
     if action_kind == "skip":
-        if plan is not None:
-            plan.mark_item_done(item.id, True)
-            attach_to_project(project, plan)
-            refresh_finish_checklist(page)
+        _record_checklist_action(page,project,plan,item)
+        refresh_finish_checklist(page)
         return
 
     if item.station == "terms":
         src = str(item.payload.get("from") or "")
         dst = str(item.payload.get("to") or "")
         hits = replace_all_and_add_term(page, src, dst)
-        if plan is not None:
-            plan.mark_item_done(item.id, True)
-            attach_to_project(project, plan)
+        _record_checklist_action(page,project,plan,item)
         refresh_finish_checklist(page)
         destination, written = getattr(page, "_last_term_write", ("", False))
         name = glossary_labels([destination])[0][1] if destination else ""
@@ -815,9 +893,7 @@ def remember_project_speakers(
 
     if items:
         store.settle(rec.id, items, episode_label=_project_title(project))
-    state = getattr(project, "studio_state", None)
-    if isinstance(state, dict):
-        state["series_binding"] = {"series_id": rec.id, "series_name": rec.name}
+    _note_scheme(page, rec)
     refresh_finish_checklist(page)
     return rec.name, saved_names
 
@@ -880,16 +956,16 @@ def apply_series_cast_to_project(
 
     from ..timeline.studio_commands import SpeakerStateCommand
     changed_cb = getattr(page, "_speaker_structure_changed", None) or getattr(page, "_changed", None) or (lambda: None)
-    cmd = SpeakerStateCommand(project, speakers_copy, project.cues, "套用常用说话人", changed_cb)
+    cmd = SpeakerStateCommand(project, speakers_copy, None, "套用常用说话人", changed_cb)
     undo_stack = getattr(page, "undo_stack", None)
     if undo_stack is not None:
-        undo_stack.push(cmd)
+        from .rehearsal import one_step
+        with one_step(undo_stack, project, "套用常用说话人") as step:
+            step.push(cmd)
+            _note_scheme(page, rec)
     else:
         cmd.redo()
-
-    state = getattr(project, "studio_state", None)
-    if isinstance(state, dict):
-        state["series_binding"] = {"series_id": rec.id, "series_name": rec.name}
+        _note_scheme(page, rec)
     store.set_last_selected(rec.id)
     refresh_finish_checklist(page)
     names_str = "、".join(name for _, name in applied[:4]) + ("…" if len(applied) > 4 else "")
@@ -907,15 +983,13 @@ def handle_pipeline_quick_toggle(page: Any, cfg: Any) -> None:
     rec.pipeline = cfg.to_dict()
     store.save(rec)
     store.set_last_selected(rec.id)
-    state = getattr(project, "studio_state", None) if project is not None else None
-    if isinstance(state, dict):
-        state["series_binding"] = {"series_id": rec.id, "series_name": rec.name}
+    _note_scheme(page, rec)
     refresh_finish_checklist(page)
 
 
 def open_auto_pipeline_dialog(page: Any) -> None:
     """Open the 3-switch auto-pipeline dialog bound to the active scheme & project."""
-    from ..projects.auto_pipeline import AutoPipelineConfig, run_auto_pipeline
+    from ..projects.auto_pipeline import AutoPipelineConfig
     from .auto_pipeline_ui import AutoPipelineDialog
 
     store, series_id, series_name = _active_series(page)
@@ -945,7 +1019,12 @@ def open_auto_pipeline_dialog(page: Any) -> None:
         latest.pipeline = cfg.to_dict()
         store.save(latest)
         store.set_last_selected(latest.id)
-        receipt = run_auto_pipeline(project, latest, config=cfg, store=store)
+        try:
+            receipt = run_scheme(page, latest, config=cfg, store=store)
+        except (RuntimeError, ValueError) as exc:
+            return str(exc)
+        if receipt is None:
+            return "没有套用"
         changed = getattr(page, "_speaker_structure_changed", None) or getattr(page, "_changed", None)
         if callable(changed):
             changed()

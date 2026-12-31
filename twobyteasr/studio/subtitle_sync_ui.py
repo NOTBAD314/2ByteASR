@@ -2,7 +2,7 @@
 
 Every choice ends in one linear map ``new = scale * old + offset`` for the
 captions of one subtitle track (``subtitle_rules.subtitle_sync``); 应用 pushes
-one ``ReplaceCuesCommand``, so Ctrl+Z restores the old times in one step.
+one ``RetimeCuesCommand``, so Ctrl+Z restores the old times in one step.
 """
 from __future__ import annotations
 
@@ -442,8 +442,8 @@ def open_subtitle_sync(page, track_id: str = "") -> SubtitleSyncDialog | None:
     def apply(cues, title, current=project):
         if getattr(page, 'project', None) is not current:
             return
-        from ..timeline.studio_commands import ReplaceCuesCommand
-        page.undo_stack.push(ReplaceCuesCommand(current, cues, title, getattr(page, '_changed', None)))
+        from ..timeline.caption_retime import RetimeCuesCommand
+        page.undo_stack.push(RetimeCuesCommand(current, cues, dialog.mapping(), title, getattr(page, '_changed', None)))
         hint = getattr(page, '_show_studio_hint', None)
         if callable(hint):
             hint(title + tr('；可以撤销'))

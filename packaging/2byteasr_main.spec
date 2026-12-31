@@ -162,6 +162,10 @@ for _source_file in sorted((ROOT / "twobyteasr").rglob("*.py")):
     _relative = _source_file.relative_to(ROOT)
     if is_current_delivery_file(_relative.as_posix()):
         datas.append((str(_source_file), _relative.parent.as_posix()))
+# Both the Python projection and Rust worker use this field classification table.
+datas.append((str(ROOT / "twobyteasr/projects/project_fields.json"), "twobyteasr/projects"))
+# The external recognition worker verifies the WAV before decoding.
+datas.append((str(ROOT / "twobyteasr/app/pairing_sample.wav"), "twobyteasr/app"))
 # UI translation catalogs, read by twobyteasr.i18n next to its own module.
 for _locale_file in sorted((ROOT / "twobyteasr" / "locales").glob("*.json")):
     datas.append((str(_locale_file), "twobyteasr/locales"))
@@ -199,6 +203,9 @@ binaries = [(str(Path(NODE).resolve()), "tools/node")]
 # module when it is there; gpu_engine looks in <bundle>/native and the app draws flat without it.
 for _engine in sorted((ROOT / 'native' / 'twobyte_engine' / 'artifacts').glob('twobyte_gpu*.pyd')):
     binaries.append((str(_engine), 'native'))
+_subsearch = ROOT / 'native' / 'subtitle_search' / 'artifacts' / 'subsearch.exe'
+if _subsearch.is_file():
+    binaries.append((str(_subsearch), 'native'))
 
 excluded_modules = [
     # Photopea was the sole QtWebEngine consumer. Subtitle HTML rendering uses
@@ -232,6 +239,19 @@ from PyInstaller.utils.hooks import collect_submodules
 _mcp_hidden = (collect_submodules("mcp", filter=lambda name: not name.startswith(("mcp.cli", "mcp.server.fastmcp")))
                + collect_submodules("mcp_types"))
 
+# The standalone CPU library is built from the stage's locked source by
+# build_release. Never silently ship an old DLL from a pinned daily.
+_core = ROOT / "native" / "tubai_core" / "artifacts" / "tubai_core.dll"
+_core_meta = _core.with_suffix(".json")
+_core_info = json.loads(_core_meta.read_bytes())
+_core_source = hashlib.sha256(b"\0".join((_core.parents[1]/n).read_bytes() for n in
+                                      ("Cargo.toml","Cargo.lock","src/lib.rs"))).hexdigest()
+if (_core_info.get("source_sha256") != _core_source or _core_info.get("profile") != "release" or _core_info.get("abi") != 0x10001
+        or hashlib.sha256(_core.read_bytes()).hexdigest() != _core_info.get("sha256")):
+    raise RuntimeError("Rebuild native/tubai_core with scripts/build_tubai_core.py")
+binaries.append((str(_core), "native"))
+datas.append((str(_core_meta), "native"))
+
 a = Analysis(
     [str(ROOT / "quick_start.py")],
     pathex=[str(ROOT)],
@@ -240,7 +260,8 @@ a = Analysis(
     hiddenimports=["tkinter", "tkinter.messagebox", "PySide6.QtNetwork", "PIL.Image", "PIL.GifImagePlugin", "PIL.PngImagePlugin", "sqlite3", "qtawesome", "oss2", "oss2.defaults", "crcmod", *_mcp_hidden],
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=([str(ROOT / "scripts" / "rc1_runtime_hook.py")]
+                   if os.environ.get("TWOBYTEASR_RC1_BUILD") == "1" else []),
     excludes=excluded_modules,
     noarchive=False,
     optimize=1,
@@ -259,6 +280,9 @@ def distributable(entry):
     return True
 
 a.datas = [entry for entry in a.datas if distributable(entry)]
+# Only jieba reaches pkg_resources, and it reads its dictionary through the loader's own get_data(). These two
+# start-up hooks loaded all of setuptools before quick_start.py on every start, helper processes included.
+a.scripts = [entry for entry in a.scripts if entry[0] not in {"pyi_rth_pkgres", "pyi_rth_setuptools"}]
 # Keep the independent executable and its private dependencies together.
 # PyInstaller's Analysis would otherwise scan these binaries as dependencies
 # of the GUI and place a second OpenBLAS DLL in its global load directory.
@@ -297,7 +321,7 @@ if _pin_root:
     def pinned_entry(entry):
         # The 3D engine module is native code built from this commit (scripts/build_native_engine.py).
         # The baseline only holds an older build of it, so it always ships as built, never pinned.
-        if Path(entry[0]).as_posix().startswith('native/twobyte_gpu'):
+        if Path(entry[0]).as_posix().startswith(('native/twobyte_gpu', 'native/subsearch')) or Path(entry[0]).as_posix().startswith('native/tubai_core.'):
             return entry
         previous = _pin_root / entry[0]
         if not previous.is_file():
@@ -315,7 +339,7 @@ if _pin_root:
     # Source-only snapshots omit unmodified images and API-guide assets.
     # Retain the verified predecessor's resources before collection too.
     _known = {entry[0].replace('\\', '/') for entry in a.binaries + a.datas}
-    for _resource_folder in ('assets', 'docs', '_tcl_data', '_tk_data', 'tcl8',
+    for _resource_folder in ('assets', 'docs', 'licenses/python', '_tcl_data', '_tk_data', 'tcl8',
                              'renderer/prebuilt-export', 'renderer/public/fonts', 'third_party'):
         for _resource in sorted((_pin_root / _resource_folder).rglob('*')):
             if not _resource.is_file():
@@ -346,6 +370,9 @@ if _pin_root:
     # dependencies not selected by this machine's import analysis.
     for _native_input in sorted(_pin_root.rglob('*')):
         if not _native_input.is_file() or _native_input.suffix.lower() not in {'.dll', '.pyd'}:
+            continue
+        if any(part.lower() in {'rc1-data', 'tmp', 'runtimes', 'models', 'cache', 'logs'}
+               for part in _native_input.relative_to(_pin_root).parts):
             continue
         _native_destination = _native_input.relative_to(_pin_root).as_posix()
         if _native_destination not in _known:

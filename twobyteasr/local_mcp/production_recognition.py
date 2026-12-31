@@ -42,6 +42,9 @@ class RecognitionOperations:
         start = getattr(window, '_handle_studio_recognition_request', None)
         if not callable(start) or not callable(getattr(window, '_cancel_run', None)):
             raise BridgeError('unsupported', '当前宿主缺少原生识别入口。')
+        from ..studio.studio_full_recognition import locked_for_recognition
+        if reason := locked_for_recognition(project, getattr(page, 'timeline', None)):
+            raise BridgeError('locked', reason)
         snapshot = self.snapshot(page, project)
         job = self.new_job('recognition', snapshot)
         job_id = job['job_id']
@@ -120,8 +123,10 @@ class RecognitionOperations:
                     os.path.normcase(str(media.resolve())) for r in rows):
                 fail('result_mismatch', '原生结果媒体路径与本次任务不一致。')
                 return
-            successful = [r for r in rows if r.status in ('success', 'degraded_success')]
-            problems = [r for r in rows if r.status not in ('success', 'degraded_success')]
+            # partial_recovery has a saved, usable project; its gaps are listed in the outcome.
+            delivered = ('success', 'degraded_success', 'partial_recovery')
+            successful = [r for r in rows if r.status in delivered]
+            problems = [r for r in rows if r.status not in delivered]
             if len(successful) > 1 or any(r.status not in ('failed', 'cancelled', 'skipped') for r in problems):
                 fail('result_mismatch', '原生返回多个结果工程或未知状态，请在软件中检查。')
                 return
@@ -144,7 +149,7 @@ class RecognitionOperations:
                 drop_handoff()
                 self.finish_job(job, {'native_job_id': native_id}, status='cancelled')
                 return
-            if row.status not in ('success', 'degraded_success'):
+            if row.status not in delivered:
                 fail('recognition_failed', '原生识别没有成功交付，请检查运行日志。')
                 return
             if os.path.normcase(os.path.abspath(str(row.media_path))) != os.path.normcase(str(media.resolve())):
@@ -165,9 +170,14 @@ class RecognitionOperations:
                 return
             terminal['done'] = True
             from .production import safe_message
+            from ..recognition.speech_coverage import KEY, gap_facts
+            missing = gap_facts(result_project.generation_metadata.get(KEY) or {})
             self.update_job(job, message='识别结果已验证，正在等待工程交接。', result={'native_job_id': native_id, 'outcome': row.status,
                 'project_id': result_project.project_id, 'project_path': str(Path(row.project_path).resolve()),
                 'result_reference': ref, 'cue_count': len(result_project.cues),
+                'missing_speech': {'count': missing['count'], 'seconds': missing['seconds'],
+                                   'places': [{'ranges': row['ranges'], 'reason': str(row['reason']),
+                                               'audio_track': row['track']} for row in missing['rows'][:20]]},
                 'partial_failures': [{'status': r.status, 'message': safe_message(r.error)} for r in problems]})
         def unexpected_error(message):
             failure = _native_failure(message)

@@ -6,17 +6,19 @@ from twobyteasr.projects.document_read import read_fields
 
 from twobyteasr.projects.document_read import lookup_for_runtime
 
-from twobyteasr.projects.document_read import read_cues, read_cue_by_id, evidence_view
+from twobyteasr.projects.document_read import read_cues, read_cue_by_id, evidence_view, read_records_only
 
-from ..diagnostics.studio_events import observed
+from ..diagnostics.studio_events import note_result, observed
 
 import os
 import re
 import uuid
 from collections.abc import Mapping
+from contextlib import contextmanager
 from time import perf_counter
 
-from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSignalBlocker, QTimer, Qt
+from PySide6.QtCore import (QCoreApplication, QEvent, QItemSelection, QItemSelectionModel,
+                            QModelIndex, QPersistentModelIndex, QSignalBlocker, QTimer, Qt)
 from PySide6.QtWidgets import QAbstractItemView
 
 from ..timeline.managed_caption_splice import prepare_intervals
@@ -25,6 +27,7 @@ from ..timeline.studio_commands import (
     BatchTimingCommand,
     EditCueIntervalsCommand,
     MutationOrigin,
+    made_by,
     SetCueFieldsCommand,
     SetCueTranslationCommand,
     add_cue_command,
@@ -37,7 +40,7 @@ from ..timeline.studio_commands import (
 from ..timeline.studio_edit_commands import delete_video_segments_command, ripple_trim_command
 from ..timeline.studio_edit_sequence import sequence_of
 from ..projects.studio_project import StudioCue
-from ..projects.studio_runtime_state import DirtyDomain, StateDelta, state_for
+from ..projects.studio_runtime_state import DirtyDomain, StateDelta, is_media_relink, state_for
 from ..design.studio_theme import MIN_CUE_DURATION_MS
 from ..timeline.studio_timing import recommend_many, resolve_split
 from ..timeline.selection_scope import SelectionMode, SelectionScope
@@ -46,11 +49,89 @@ from ..caption_style.style_recipe import route_recipe
 from ..i18n import bind_text, tr
 
 
+def _caption_delete_plan(rows, selected, locked_speakers):
+    """Return deletable IDs in document order and the row taking the first vacancy."""
+    if not selected:
+        return [], ""
+    # A document may retain import order even when time order differs. Use
+    # the same rank convention as CaptionTree.__getitem__ in that case.
+    if len(selected) <= 32 and hasattr(rows, "row_number"):
+        rank = rows.original_ranks.__getitem__ if rows.original_ranks is not None else rows.row_number
+        matches = sorted((rank(key), key) for key in selected
+                         if (cue := rows.get_by_id(key)) is not None and cue.speaker_id not in locked_speakers)
+    else:
+        matches = [(i, cue.id) for i, cue in enumerate(rows)
+                   if cue.id in selected and cue.speaker_id not in locked_speakers]
+    if not matches:
+        return [], ""
+    # Only the contiguous run at the first gap matters. If it reaches
+    # the end, the preceding caption survives, including a locked one.
+    first = following = matches[0][0]
+    for index, _ in matches:
+        if index != following:
+            break
+        following += 1
+    fallback = following if following < len(rows) else first - 1
+    return [key for _, key in matches], rows[fallback].id if fallback >= 0 else ""
+
+
+class _AfterSelectionPaint(QTimer):
+    """Run after the viewport paints, retaining the old fallback for an occluded view."""
+
+    _present = QEvent.Type(QEvent.registerEventType())
+
+    def __init__(self, viewport, rect, activate, *, pending_frame=False, current=None):
+        super().__init__(viewport)
+        self._rect = rect
+        self._activate = activate
+        self._current = current
+        self.setSingleShot(True)
+        self.timeout.connect(self._finish)
+        viewport.installEventFilter(self)
+        self.start(16)
+        viewport.update(rect)
+        if pending_frame and not rect.isEmpty():
+            # A paused frame or inspector refresh can be ahead of the
+            # UpdateRequest. Post only to this click, never drain the queue.
+            QCoreApplication.postEvent(self, QEvent(self._present), Qt.HighEventPriority.value)
+
+    def event(self, event):
+        if event.type() != self._present:
+            return super().event(event)
+        if self.isActive() and self.interval() > 0:
+            # A reset, new click or keyboard flush can retire the row
+            # between posting this priority event and delivering it.
+            if self._current is not None and not self._current():
+                self._finish()
+                return True
+            self.parent().repaint(self._rect)
+        # Only run immediately if the clicked cell was actually painted.
+        # Leave the bounded fallback in place for hidden/occluded widgets.
+        if self.isActive() and self.interval() == 0:
+            self._finish()
+        return True
+
+    def eventFilter(self, viewport, event):
+        if event.type() == QEvent.Type.Paint and event.region().intersects(self._rect):
+            viewport.removeEventFilter(self)
+            if self.isActive():
+                self.start(0)
+        return False
+
+    def _finish(self):
+        activate, self._activate = self._activate, None
+        self._current = None
+        self.stop()
+        self.deleteLater()
+        if activate is not None:
+            activate()
+
+
 class StudioCueController:
     """Coordinate cue-domain actions against canonical ``StudioSession`` state."""
 
     __slots__ = ("page", "session", "_table_refresh_serial", "_pending_table_activation", "_smart_align_measuring",
-                 "_timeline_commit")
+                 "_timeline_commit", "_last_shift_view")
 
     def __init__(self, page, session):
         self.page = page
@@ -59,6 +140,7 @@ class StudioCueController:
         self._pending_table_activation = None
         self._smart_align_measuring = None
         self._timeline_commit = None
+        self._last_shift_view = None
         from .term_harvest_window import install
         install(page)
 
@@ -154,10 +236,12 @@ class StudioCueController:
                                             ranks.get(cue.speaker_id, len(ranks)), cue.start_ms, cue.id))
 
     def sync_playhead_target(self, milliseconds: int, *, force: bool = False, rule: str = 'clock'):
-        """Mirror the clock target as the light selection.
+        """Note which caption the playhead is at. That is never the user's selection.
 
-        ``rule='edit'`` (a paused, user-placed playhead) shows exactly what
-        Q/W will act on; playback and E keep the clock rule.
+        2026-12-23, user: just playing kept selecting captions, so the position panel was rebuilt at
+        every line. Playing, pausing and seeking now only move this note; what the user chose, the
+        inspector bound to it and the open tool page stay (:class:`StudioSession` lists the states).
+        ``rule='edit'``: a paused, user-placed playhead in a gap is at the nearest caption.
         """
         if self._video_edit_mode():
             self.session.observed_playhead_target_id = None
@@ -167,88 +251,170 @@ class StudioCueController:
                else self.resolve_playhead_target(milliseconds))
         cue_id = cue.id if cue else ''
         session = self.session
+        if cue is not None and cue_id != session.selected_cue_id and cue.start_ms <= int(milliseconds) < cue.end_ms:
+            session.left_selection_id = session.selected_cue_id     # the film has moved on to another caption
         if not force and cue_id == session.observed_playhead_target_id:
             return cue
-        session.observed_playhead_target_id = cue_id
-        held_navigation = getattr(self.page, '_held_subtitle_navigation', None)
-        if callable(held_navigation) and held_navigation():
-            return cue
-        if (getattr(self.page, '_canvas_editor', None) is not None
-                or getattr(self.page, '_text_input_in_progress', False)):
-            # Playback continues highlighting active cues, but an input
-            # transaction owns its target until commit/cancel (including IME).
-            return cue
+        session.observed_playhead_target_id = session.playhead_target_id = cue_id
         inserted = getattr(self.page, '_inserted_selection_target', None)
-        if inserted is not None:
-            if force or inserted != (id(session.project), session.selected_cue_id):
-                self.page._inserted_selection_target = None
-            else:
-                # An inserted cue retains its edit target after commit and
-                # undo/redo. Delayed playback notifications are observations,
-                # not a user seek; E or a deliberate seek releases this hold.
-                return cue
+        if inserted is not None and (force or inserted != (id(session.project), session.selected_cue_id)):
+            # A new caption keeps its edit through commit and undo/redo. Late
+            # playback notices do not end that; E, a deliberate seek or
+            # another choice does.
+            if inserted == (id(session.project), session.selected_cue_id):
+                self._borrow(session.selected_cue_id)
+            self.page._inserted_selection_target = inserted = None
         held = getattr(self.page, '_review_held_cue_id', None)
-        if callable(held) and held():
-            # A review replay owns the selection: its lead-in and tail cross
-            # neighbouring captions. Observed above, so releasing the hold
-            # does not retarget to where the replay happened to stop.
-            return cue
-        session.playhead_target_id = cue_id
-        self._mirror_clock_selection(cue_id)
+        editing = (getattr(self.page, '_canvas_editor', None) is not None
+                   or getattr(self.page, '_text_input_in_progress', False)      # typing owns its caption, IME included
+                   or inserted is not None or callable(held) and held() or self._style_edit_open())
+        borrowed = session.borrowed_selection_id
+        if borrowed and cue_id and cue_id != borrowed and not editing:
+            # Chosen by an edit, not by the user: it ends where the playhead leaves it.
+            self._let_go()
+        sync_jump = getattr(self.page, '_sync_jump_position', None)
+        if callable(sync_jump):
+            sync_jump()  # playback and seeks move the 跳转 number too (2026-10-18)
         return cue
 
-    def clear_clock_selection_for_video(self):
+    def _style_edit_open(self) -> bool:
+        style = getattr(self.page, 'style_controller', None)
+        return style is not None and style.edit_open()
+
+    def _let_go(self) -> None:
+        session, borrowed = self.session, self.session.borrowed_selection_id
+        session.borrowed_selection_id = ''
+        if session.selected_cue_id == borrowed and self.page.selection_model.scope.count() <= 1:
+            self._select_lightly('')
+
+    def release_borrowed(self) -> None:
+        """A style edit is written. It kept its caption while the film played on, or beside a chosen clip."""
+        borrowed, at = self.session.borrowed_selection_id, self.session.observed_playhead_target_id
+        if borrowed and not self._style_edit_open() and (self._video_edit_mode() or at and at != borrowed):
+            self._let_go()
+
+    def survivors(self, scope, lookup, first=''):
+        """(active caption, scope) after an edit removed the active one: what is left of the choice."""
+        if scope.mode == SelectionMode.ALL and first:
+            return first, scope.with_active(first)
+        left = SelectionScope.explicit(key for key in scope.explicit_ids if key in lookup)
+        return left.active_id, left
+
+    def _borrow(self, cue_id: str) -> None:
+        """An editing command chose this caption, not the user: a choice for that edit only."""
+        self.session.borrowed_selection_id = str(cue_id or '')
+        self.page._manual_selection_hold = False
+
+    def _chosen_by_the_user(self, cue_id) -> None:
+        """A choice of its own, whatever an edit had borrowed before, made where the playhead is now."""
+        session, page = self.session, self.page
+        session.choose(cue_id)
+        session.borrowed_selection_id = session.left_selection_id = ''
+        page._explicit_selection_clock = (session.generation, session.selected_cue_id, int(page.timeline.playhead_ms))
+
+    def borrow(self, cue_id: str) -> None:
+        """Choose this caption for one edit that needs one and was given none."""
+        self._select_lightly(cue_id)
+        self._borrow(cue_id)
+        self.page._explicit_selection_clock = (self.session.generation, cue_id, int(self.page.timeline.playhead_ms))
+
+    def follow_edit(self, cue_id: str) -> None:
+        """The caption an edit, an undo or a redo leaves chosen; the user's own only when they had one."""
+        chosen = self.session.selected_cue_id
+        if cue_id == chosen:
+            return
+        self.session.choose(cue_id)
+        if (chosen in ('', self.session.borrowed_selection_id)
+                and not getattr(self.page, '_inserted_selection_target', None)):
+            self._borrow(cue_id)
+
+    def current_cue_id(self) -> str:
+        """The caption a command that names none is about.
+
+        The user's choice while the playhead is still with it (or has not moved since); once the
+        film has moved on to another caption, that one, exactly as E decides.
+        """
+        chosen, page = self.session.selected_cue_id, self.page
+        if chosen and getattr(page, '_subtitle_endpoint_hold', False) and getattr(page.video, '_paused', True):
+            return chosen       # sent to this caption's end, which is the next one's start
+        moved_on = getattr(page, '_playhead_overrides_selection', None)
+        if chosen and not (callable(moved_on) and moved_on(chosen)):
+            return chosen
+        cue = self.resolve_playhead_target(int(page.timeline.playhead_ms))
+        return cue.id if cue is not None else chosen
+
+    def take_current_cue(self) -> str:
+        """:meth:`current_cue_id` for an edit: it becomes the selection of that edit."""
+        chosen, timeline = self.session.selected_cue_id, self.page.timeline
+        if (self._video_edit_mode() or timeline.active_subtitle_layer == 'translation'
+                or getattr(timeline, '_unified_selection', False) and timeline.clip_selection().count
+                or len(self.selected_cue_ids()) > 1):
+            return chosen           # clips, translations and several captions are always a choice of the user
+        cue_id = self.current_cue_id()
+        if cue_id and cue_id != chosen:
+            self.borrow(cue_id)
+        return cue_id
+
+    def clear_clock_selection_for_video(self, *, editor_cleared=False):
         self.session.observed_playhead_target_id = None
         self.session.playhead_target_id = ''
-        self._mirror_clock_selection('', clear=True)
+        if editor_cleared:
+            # select_cue("") just retired the editor, overlay, navigation
+            # and inspector. Only the clock and table mirrors remain.
+            self.page.timeline.set_clock_selection_scope(SelectionScope.empty())
+            model = self.page.cue_table.selectionModel()
+            if model.hasSelection():
+                with self._mirror_table():
+                    model.clearSelection()
+            self.page._selection_needs_hydration = False
+            return
+        self._select_lightly('')
 
-    def _mirror_clock_selection(self, cue_id: str, *, clear: bool = False) -> None:
-        """Lightweight selection only: no editor hydration, focus, seek or dirty state."""
+    @contextmanager
+    def _mirror_table(self):
+        # Qt needs selectionChanged to repaint both the old and new rows,
+        # including the exposed edge after a pixel scroll. Suppress just the
+        # controller feedback, leaving the native view connection intact.
         page = self.page
-        if not clear and self._video_edit_mode():
-            return
-        if clear:
-            self._table_refresh_serial += 1
-            self._pending_table_activation = None
-        elif self._pending_table_activation is not None:
-            # A queued observation of the old decoded frame cannot take the
-            # just-clicked row away during its one-frame activation boundary.
-            return
-        if not clear and page.timeline.active_subtitle_layer == "translation":
-            return
-        if not clear and getattr(page.timeline,"_unified_selection",False) and page.timeline.clip_selection().count:
-            return
-        # Clicking a row also seeks. The observed clock target must not turn
-        # the user's just-established Ctrl/Shift/ALL selection into one cue.
-        if getattr(page, '_manual_selection_hold', False) and page.selection_model.scope.count() > 1:
-            return
+        previous = getattr(page, '_mirroring_cue_selection', False)
+        page._mirroring_cue_selection = True
+        try:
+            yield
+        finally:
+            page._mirroring_cue_selection = previous
+
+    def _select_lightly(self, cue_id: str) -> None:
+        """Selection for one edit, or none: no editor hydration, focus, seek or dirty state."""
+        page = self.page
+        self._table_refresh_serial += 1
+        self._pending_table_activation = None
         if not cue_id:
             # No next clock tick is guaranteed while paused. hideEvent also
             # retires the native mpv transform overlay, not just Qt pixels.
             overlay = getattr(page, 'position_overlay', None)
             if overlay is not None:
                 overlay.hide()
-        self.session.selected_cue_id = cue_id
+        self.session.choose(cue_id)
         page._manual_selection_hold = False
         scope = SelectionScope.explicit((cue_id,), cue_id) if cue_id else SelectionScope.empty()
         page.selection_model.set_scope(scope)
         clock = getattr(page.timeline, 'set_clock_selection_scope', None)
         (clock or page.timeline.set_selection_scope)(scope)
         model = page.cue_table.selectionModel()
-        blocker = QSignalBlocker(model)
-        model.clearSelection()
         row = page.cue_model.row_for_cue_id(cue_id) if cue_id else -1
-        if row >= 0:
-            model.select(page.cue_model.index(row, 0),
-                         QItemSelectionModel.Select | QItemSelectionModel.Rows)
-        del blocker
+        with self._mirror_table():
+            if row >= 0:
+                model.select(page.cue_model.index(row, 0),
+                             QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
+            else:
+                model.clearSelection()
         page._selection_needs_hydration = bool(cue_id)
         refresh = getattr(page, '_refresh_ai_design_target', None)
         if callable(refresh):
             refresh()
         sync_jump = getattr(page, '_sync_jump_position', None)
         if callable(sync_jump):
-            sync_jump()  # playback and seeks move the 跳转 number too (2026-10-18)
+            sync_jump()
 
     @observed('cue.deselect')
     def cancel_selection(self) -> None:
@@ -258,9 +424,10 @@ class StudioCueController:
         self.session.observed_playhead_target_id = cue.id if cue else ''
         self.session.playhead_target_id = ''
         self.page._manual_selection_hold = False
+        self.session.borrowed_selection_id = self.session.left_selection_id = ''
         remember = getattr(self.page, '_remember_subtitle_navigation', None)
         if callable(remember): remember('')
-        self._mirror_clock_selection('', clear=True)
+        self._select_lightly('')
 
     def selected_cue_ids(self) -> list[str]:
         if not self.session.project:
@@ -273,9 +440,14 @@ class StudioCueController:
             if cue_id in lookup_for_runtime(runtime):
                 return [cue_id]
         if scope.mode != SelectionMode.EMPTY:
-            selected = scope.materialize(
-                [cue.id for cue in read_cues(self.session.project)]
-            )
+            rows = read_records_only(self.session.project)
+            if (scope.mode == SelectionMode.EXPLICIT_IDS and hasattr(rows, 'row_number')
+                    and len(scope.explicit_ids) <= 32):
+                order = rows.original_ranks
+                selected = sorted((key for key in scope.explicit_ids if rows.get_by_id(key) is not None),
+                                  key=order.__getitem__ if order is not None else rows.row_number)
+            else:
+                selected = scope.materialize([cue.id for cue in rows])
             if selected:
                 return selected
         rows = page.cue_table.selectionModel().selectedRows()
@@ -319,7 +491,7 @@ class StudioCueController:
         page._caption_canvas_edit_target=None
         page.selection_model.set_scope(scope)
         page._manual_selection_hold = bool(scope.active_id)
-        self.session.selected_cue_id = scope.active_id or ''
+        self._chosen_by_the_user(scope.active_id)
         remember = getattr(page, '_remember_subtitle_navigation', None)
         if callable(remember): remember(scope.active_id)
         refresh_target = getattr(page, '_refresh_ai_design_target', None)
@@ -332,52 +504,44 @@ class StudioCueController:
             page.timeline.set_selection_scope(scope)
             page._selection_latency.increment("timeline_selection_mirror")
         selection_model = page.cue_table.selectionModel()
-        selection_model.blockSignals(True)
-        try:
-            selection_model.clearSelection()
+        with self._mirror_table():
             selection = QItemSelection()
-            if scope.mode == SelectionMode.ALL and page.cue_model.rowCount() > 0:
-                selection.select(
-                    page.cue_model.index(0, 0),
-                    page.cue_model.index(
-                        page.cue_model.rowCount() - 1,
-                        page.cue_model.columnCount() - 1,
-                    ),
-                )
-                page._selection_latency.increment("QItemSelection_ranges")
+            if scope.mode in (SelectionMode.ALL, SelectionMode.ROW_RANGE):
+                first, last = 0, page.cue_model.rowCount() - 1
+                if scope.mode == SelectionMode.ROW_RANGE:
+                    first, last = max(first, scope.row_start), min(last, scope.row_end)
+                if first <= last:
+                    selection.select(
+                        page.cue_model.index(first, 0),
+                        page.cue_model.index(last, page.cue_model.columnCount() - 1),
+                    )
+                    page._selection_latency.increment("QItemSelection_ranges")
             else:
                 rows = sorted(
                     row
                     for cue_id in scope.explicit_ids
                     if (row := page.cue_model.row_for_cue_id(cue_id)) >= 0
                 )
-                if scope.mode == SelectionMode.ROW_RANGE:
-                    rows = list(range(
-                        max(0, scope.row_start),
-                        min(page.cue_model.rowCount() - 1, scope.row_end) + 1,
-                    ))
-            if scope.mode != SelectionMode.ALL and rows:
-                start = previous = rows[0]
-                for row in (*rows[1:], -1):
-                    if row == previous + 1:
-                        previous = row
-                        continue
-                    selection.select(
-                        page.cue_model.index(start, 0),
-                        page.cue_model.index(
-                            previous, page.cue_model.columnCount() - 1
-                        ),
-                    )
-                    page._selection_latency.increment("QItemSelection_ranges")
-                    start = previous = row
+                if rows:
+                    start = previous = rows[0]
+                    for row in (*rows[1:], -1):
+                        if row == previous + 1:
+                            previous = row
+                            continue
+                        selection.select(
+                            page.cue_model.index(start, 0),
+                            page.cue_model.index(previous, page.cue_model.columnCount() - 1),
+                        )
+                        page._selection_latency.increment("QItemSelection_ranges")
+                        start = previous = row
             if not selection.isEmpty():
                 selection_model.select(
                     selection,
-                    QItemSelectionModel.SelectionFlag.Select
+                    QItemSelectionModel.SelectionFlag.ClearAndSelect
                     | QItemSelectionModel.SelectionFlag.Rows,
                 )
-        finally:
-            selection_model.blockSignals(False)
+            else:
+                selection_model.clearSelection()
         page._selection_latency.mark("T2_qitemselection_applied")
         page._selection_latency.mark("T3_selection_model_correct")
         if hasattr(page, "style_scope"):
@@ -392,6 +556,8 @@ class StudioCueController:
 
     def table_selection_changed(self) -> None:
         page = self.page
+        if getattr(page, '_mirroring_cue_selection', False):
+            return
         page._caption_canvas_edit_target=None
         rows = page.cue_table.selectionModel().selectedRows()
         selected = [
@@ -432,7 +598,7 @@ class StudioCueController:
             page.timeline.selected_transition_id = ''
             page.timeline.selected_clip_edge = None
             page.timeline.selected_track_header = None
-        self.session.selected_cue_id = scope.active_id or ''
+        self._chosen_by_the_user(scope.active_id)
         remember = getattr(page, '_remember_subtitle_navigation', None)
         if callable(remember): remember(scope.active_id)
         refresh_target = getattr(page, '_refresh_ai_design_target', None)
@@ -456,7 +622,7 @@ class StudioCueController:
 
     def smart_align_current(self) -> None:
         project = self.session.project
-        cue_id = self.session.selected_cue_id
+        cue_id = project and self.take_current_cue()
         if not project or not cue_id:
             return
         self._smart_align(project, [cue_id], single=True)
@@ -556,6 +722,7 @@ class StudioCueController:
     @observed('cue.select')
     def select_cue(
         self, cue_id: str, *, refresh_advanced: bool = False, hydrate: bool = True,
+        _table_mirror=None,
     ) -> None:
         if hydrate:
             # Selection through the table, shortcuts or an editing command
@@ -574,8 +741,9 @@ class StudioCueController:
             if not audition.finished:
                 self.page._pause_review_context(audition.generation)
             self.page._release_review_playback()
-        # Explicit selection has its own stable edit target. Clock-follow uses
-        # _mirror_clock_selection and cannot replace this last user choice.
+        # Explicit selection has its own stable edit target. The playhead's
+        # caption (sync_playhead_target) never replaces it.
+        self.session.borrowed_selection_id = self.session.left_selection_id = ''
         remembered=getattr(self.page,'_caption_canvas_edit_target',None)
         if remembered is not None and remembered[2].cue_id!=str(cue_id or ''):
             self.page._caption_canvas_edit_target=None
@@ -586,14 +754,20 @@ class StudioCueController:
         self.page._explicit_selection_clock = (
             self.session.generation, str(cue_id or ''), int(self.page.timeline.playhead_ms),
         )
-        self._select_cue_transaction(cue_id,refresh_advanced=refresh_advanced,hydrate=hydrate)
+        if _table_mirror is not None and self._matches_table_mirror(cue_id, _table_mirror):
+            # The same-ID path already binds controls without a transaction.
+            # The table also published the outline. Keep its text layout.
+            self._select_cue_ui(cue_id, refresh_advanced=refresh_advanced, hydrate=hydrate,
+                                timeline_published=True)
+        else:
+            self._select_cue_transaction(cue_id,refresh_advanced=refresh_advanced,hydrate=hydrate)
         remember = getattr(self.page, '_remember_subtitle_navigation', None)
         if callable(remember) and not getattr(self.page, '_navigation_observation_selection', False):
             remember(cue_id)
         # 2026-10-24 (user): a caption picked while 视频 is open stays there;
         # the tab swaps to the caption's 位置与变换 card (panel.refresh).
         panel=getattr(self.page,'caption_transform_panel',None)
-        if panel is not None:
+        if panel is not None and (not hydrate or not cue_id or not hasattr(self.page, "_style_selection_refresh")):
             panel._needs_refresh=True
             if panel.isVisible() and not hasattr(self.page,"_style_selection_refresh"): panel.refresh()
         updater=getattr(self.page,'_update_web_adjust_visibility',None)
@@ -631,6 +805,7 @@ class StudioCueController:
             return page._load_style_inspector(selection_scope=scope)
         if not hasattr(page,'_style_selection_refresh'):
             page._style_selection_refresh = _VisibleRefresh(panel,self._load_selected_style)
+        page._published_style_overlay = None
         page._style_selection_refresh.request()
         if hasattr(page,'motion_panel') and hasattr(page.style_controller,'_motion_workflow'):
             page.style_controller._motion_workflow.load(binding_only=True)
@@ -641,14 +816,12 @@ class StudioCueController:
             # Once the video tab is already on the caption side, selecting
             # another row need not rebuild hidden clip, camera and mask cards.
             # A switch from a clip must still change which side is shown.
-            if (transform.isVisible() or transform.isHidden() or not self.session.selected_cue_id
+            # A visible form updates its chip and clip cards once at the end
+            # of refresh(). A hidden form already refreshes on show.
+            if (transform.isHidden() or not self.session.selected_cue_id
                     or getattr(page.timeline, 'selected_video_clip_id', '')):
                 page._sync_video_tab_selection()
-            else:
-                if not hasattr(page, '_video_selection_refresh'):
-                    page._video_selection_refresh = _VisibleRefresh(transform, page._sync_video_tab_selection)
-                page._video_selection_refresh.request()
-            if transform.isVisible(): transform.refresh()
+            if transform.isVisible(): transform.refresh(selection_only=True)
             else:
                 timer=getattr(page,'_overlay_selection_timer',None)
                 if timer is None:
@@ -657,7 +830,24 @@ class StudioCueController:
                     timer.timeout.connect(self._sync_selection_overlay)
                 timer.start(0)
 
-    def _sync_selection_overlay(self):
+    def _overlay_binding(self):
+        # One receipt between the queued selection overlay and its inspector.
+        # Never reuse geometry across a seek, a frame wait or a new edit.
+        page = self.page
+        if (page._close_requested or not page.project or self.session.runtime is None
+                or getattr(getattr(page, 'position_overlay', None), '_dragging', True)
+                or not getattr(page.video, '_paused', True)
+                or getattr(page.video, 'playback_intended', False)
+                or getattr(getattr(page, '_caption_seek_preparation', None), 'pending', None) is not None
+                or getattr(page, '_live_transform_overrides', None)
+                or getattr(page, '_live_edit_text_overrides', None)):
+            return None
+        return (id(page.project), self.session.generation, self.session.runtime.revision,
+                self._table_refresh_serial, self.session.selected_cue_id,
+                page.timeline.playhead_ms, page.caption_transform_panel.language.currentData(),
+                id(page.selection_model.scope), page.timeline.active_subtitle_layer)
+
+    def _sync_selection_overlay(self, *, scope=None):
         page = self.page
         if page._close_requested or not page.project:
             return
@@ -669,9 +859,21 @@ class StudioCueController:
         if (getattr(getattr(page, '_caption_scene', None), 'active', False)
                 and cue and not layer_is_shown(page, cue, panel.language.currentData())):
             page._pending_selection_overlay = (id(page.project), cue.id)
+            if page.position_overlay.isVisible():
+                page._sync_canvas_selection()
             return
         page._pending_selection_overlay = None
-        panel.sync_overlay()
+        timer = getattr(page, '_overlay_selection_timer', None)
+        if scope is None and timer is not None:
+            # A synchronous inspector refresh can get here before its zero timer.
+            timer.stop()
+        refresh = getattr(page, '_style_selection_refresh', None)
+        binding = (self._overlay_binding() if scope is None and refresh is not None
+                   and refresh.pending and refresh.shown() else None)
+        page._published_style_overlay = None
+        published = panel.sync_overlay(scope=scope)
+        if published and binding and binding == self._overlay_binding():
+            page._published_style_overlay = binding
 
     def _load_selected_style(self):
         page = self.page
@@ -715,7 +917,67 @@ class StudioCueController:
                 page.effect_preset.setCurrentIndex(effect_index)
                 page.effect_preset.blockSignals(False)
                 page._load_motion_controls(cue.effect_id)
+        binding = self._overlay_binding()
         page.style_controller._load_style_inspector(selection_refresh=True)
+        # The inspector has restored its controls and lifted its signal
+        # blockers. A visible summary can now read those final values.
+        summary = getattr(page, '_appearance_selection_refresh', None)
+        if (binding is not None and summary is not None and summary.pending and summary.shown()
+                and not self._pending_table_activation and not page._updating_style_ui
+                and not getattr(page, '_style_application_busy', False)
+                and binding == self._overlay_binding()):
+            summary.timer.stop()
+            summary.settle()
+
+    def _bind_original(self, cue):
+        page = self.page
+        from .caption_text_tools import hydrate_editor
+        hydrate_editor(page.cue_text, cue, cue.text)
+        editor = getattr(page, "subtitle_edit_input", None)
+        if (editor is not None and not getattr(page, '_caption_following', False)
+                and getattr(page, "_canvas_editor", None) is not editor and editor.toPlainText() != cue.text):
+            with QSignalBlocker(editor):
+                editor.setPlainText(cue.text)
+
+    def _refresh_bound_text(self, cue_id, refresh_advanced):
+        """Only the manuscript changed. Keep multi-selection and any translation draft intact."""
+        page = self.page
+        binding = getattr(page.translation_text, 'binding', None)
+        if (not binding or binding[0] is not self.session.project or binding[1] != cue_id
+                or getattr(page, '_selection_needs_hydration', False)
+                or getattr(page, '_canvas_editor', None) is not None):
+            return False
+        cue = self.session._cue_lookup.get(cue_id)
+        if cue is None:
+            return False
+        position = page.cue_text.textCursor().position() if page.cue_text.hasFocus() else None
+        page._updating_editor = True
+        try:
+            self._bind_original(cue)
+            if position is not None:
+                cursor = page.cue_text.textCursor()
+                cursor.setPosition(min(position, page.cue_text.document().characterCount() - 1))
+                page.cue_text.setTextCursor(cursor)
+            page._refresh_ai_design_target()
+            if hasattr(page, "style_preview"):
+                page.style_preview.set_sample_text(page.style_controller._preview_cue_text())
+            page._refresh_current_review_context(cue)
+        finally:
+            page._updating_editor = False
+        if not getattr(getattr(page, '_caption_scene', None), 'active', False):
+            self._present_selection(cue, refresh_advanced)
+        return True
+
+    def _present_selection(self, cue, refresh_advanced):
+        page = self.page
+        recipe = self.session.project.style_recipes.get(cue.style_id)
+        advanced = bool((isinstance(recipe, Mapping) and recipe and route_recipe(recipe).engine == "remotion")
+                        or getattr(page, "_multitrack_composition_active", False)
+                        or getattr(page, "_audio_only_subtitle_active", False))
+        # Native cues above composed video also own a LIVE foreground raster.
+        if advanced or hasattr(page, "ensure_active_subtitle_renderer"):
+            page._queue_caption_presentation(advanced=advanced, force=advanced and refresh_advanced,
+                                             owner_reason="cue_selected" if hasattr(page, "ensure_active_subtitle_renderer") else None)
 
     def _select_cue_ui(
         self, cue_id: str, *, refresh_advanced: bool = False, hydrate: bool = True,
@@ -759,7 +1021,7 @@ class StudioCueController:
             # editor, so its content belongs to an older cue; committing it
             # here would attribute one cue's text to another.
             self.commit_manual_term_learning(previous_id)
-        self.session.selected_cue_id = cue_id
+        self.session.choose(cue_id)
         refresh_target = getattr(page, '_refresh_ai_design_target', None)
         if callable(refresh_target):
             refresh_target()
@@ -767,23 +1029,31 @@ class StudioCueController:
         if timing is not None and not getattr(page,'_review_fast_select',False):timing.request_warm()
         if cue_id:
             page.selection_model.active_id = cue_id
-            row = page.timeline._timeline_row_by_id.get(cue_id)
-            if not page.selection_model.scope.contains(cue_id, row=row):
+            scope = page.selection_model.scope
+            row = (page.timeline._timeline_row_by_id.get(cue_id)
+                   if scope.mode == SelectionMode.ROW_RANGE else None)
+            if not scope.contains(cue_id, row=row):
                 page.selection_model.set_scope(
                     SelectionScope.explicit((cue_id,), cue_id)
                 )
-            else:
-                page.selection_model.scope = (
-                    page.selection_model.scope.with_active(cue_id)
-                )
+            elif scope.active_id != cue_id:
+                page.selection_model.scope = scope.with_active(cue_id)
         else:
             page.selection_model.set_scope(SelectionScope.empty())
-        if page.timeline.selection_scope.contains(
-            cue_id, row=page.timeline._timeline_row_by_id.get(cue_id)
-        ):
-            moved = page.timeline.selected_id != cue_id
+        timeline_scope = page.timeline.selection_scope
+        timeline_row = (page.timeline._timeline_row_by_id.get(cue_id)
+                        if timeline_scope.mode == SelectionMode.ROW_RANGE else None)
+        if timeline_scope.contains(cue_id, row=timeline_row):
+            prior = page.timeline.selected_id
             page.timeline.selected_id = cue_id
-            if moved or not timeline_published:
+            if prior != cue_id:
+                # The active item moved inside an existing multi-selection. Its
+                # text layout is unchanged, just repaint the two outlines.
+                ids = (prior, cue_id)
+                ranges = [(row.start_ms, row.end_ms) for key in ids
+                          if (row := page.timeline._timeline_cue_by_id.get(key)) is not None]
+                page.timeline.invalidate_ranges(ranges, ids)
+            elif not timeline_published:
                 page.timeline.invalidate_cue(cue_id)
         else:
             page.timeline.set_selected(cue_id)
@@ -824,14 +1094,7 @@ class StudioCueController:
                 # 表格行——编辑器与样式检查器水合（实测单次 280ms）推迟到暂停
                 # 时补做（见 _playback_state_changed 的全量重选）。
                 page._manual_text_baselines.setdefault(cue.id, cue.text)
-                from .caption_text_tools import hydrate_editor
-                hydrate_editor(page.cue_text, cue, cue.text)
-                if (hasattr(page, "subtitle_edit_input") and not getattr(page, '_caption_following', False)
-                        and getattr(page, "_canvas_editor", None) is not page.subtitle_edit_input):
-                    if page.subtitle_edit_input.toPlainText() != cue.text:
-                        page.subtitle_edit_input.blockSignals(True)
-                        page.subtitle_edit_input.setPlainText(cue.text)
-                        page.subtitle_edit_input.blockSignals(False)
+                self._bind_original(cue)
                 translations = read_fields(project, 'generation_metadata').get("translations", {})
                 translation = (
                     str(translations.get(cue.id, "") or "")
@@ -880,27 +1143,14 @@ class StudioCueController:
             page._updating_editor = False
         from .studio_translation_edit import sync_editor_layer
         sync_editor_layer(page)
-        recipe_payload = project.style_recipes.get(cue.style_id) if project and cue_id else None
         if getattr(page,'_review_fast_select',False):
             row=page.cue_model.row_for_cue_id(cue_id)
             if row>=0:
-                blocker=QSignalBlocker(page.cue_table.selectionModel())
-                page.cue_table.selectRow(row)
-                del blocker
+                with self._mirror_table():
+                    page.cue_table.selectRow(row)
                 page.cue_table.scrollTo(page.cue_model.index(row,3),QAbstractItemView.ScrollHint.EnsureVisible)
             return
-        if (
-            (isinstance(recipe_payload, Mapping)
-             and recipe_payload
-             and route_recipe(recipe_payload).engine == "remotion")
-            or getattr(page, "_multitrack_composition_active", False)
-            or getattr(page, "_audio_only_subtitle_active", False)
-        ):
-            # Native cues also have a LIVE raster above composed video. Their
-            # text/style edits and undo must invalidate that same foreground.
-            page._queue_caption_presentation(advanced=True,force=refresh_advanced)
-        if hasattr(page, "ensure_active_subtitle_renderer"):
-            page._queue_caption_presentation(owner_reason="cue_selected")
+        self._present_selection(cue, refresh_advanced)
         mark("renderer_commit")
         row = page.cue_model.row_for_cue_id(self.session.selected_cue_id)
         if row >= 0:
@@ -912,9 +1162,8 @@ class StudioCueController:
                 # The canonical scope was already committed above. A mirrored
                 # row must not re-enter table_selection_changed and hydrate
                 # the inspector during lightweight playback-follow.
-                blocker = QSignalBlocker(page.cue_table.selectionModel())
-                page.cue_table.selectRow(row)
-                del blocker
+                with self._mirror_table():
+                    page.cue_table.selectRow(row)
                 page.cue_table.scrollTo(
                     index, QAbstractItemView.ScrollHint.EnsureVisible
                 )
@@ -966,11 +1215,16 @@ class StudioCueController:
                 scope = SelectionScope.explicit((key for key in scope.explicit_ids
                     if key in lookup_for_runtime(runtime)), delta.selection_after)
             elif scope.mode == SelectionMode.ROW_RANGE:
-                old_order = [page.cue_model.cue_at(row).id for row in range(page.cue_model.rowCount())]
-                scope = SelectionScope.explicit((key for key in scope.materialize(old_order)
+                selected = range(page.cue_model.rowCount())[scope.row_start:scope.row_end + 1]
+                ids = (page.cue_model.record_at(row).id for row in selected)
+                scope = SelectionScope.explicit((key for key in ids
                     if key in lookup_for_runtime(runtime)), delta.selection_after)
-            page.selection_model.set_scope(scope)
             lookup = lookup_for_runtime(runtime)
+            active = delta.selection_after
+            if active and active not in lookup:         # Q, W or a ripple cut took the chosen caption away
+                active, scope = self.survivors(scope, lookup, next((cue.id for cue in read_cues(project)), ''))
+                page._inserted_selection_target = None
+            page.selection_model.set_scope(scope)
             mutable_view=(delta.local_caption_state and independent_captions(project)
                           and isinstance(self.session._cue_lookup,dict))
             if delta.cue_replacement_complete and affected and (delta.caption_revision is not None or mutable_view):
@@ -999,14 +1253,19 @@ class StudioCueController:
                 from ..subtitle_rules.current_issues import invalidate
                 invalidate(project, affected)
                 page._queue_review_publication()
+            layer, chosen = page.timeline.active_subtitle_layer, set(page.timeline.translation_selected_ids)
             ordered_splice = (delta.cue_replacement_complete and independent_captions(project)
                               and page.cue_model.refresh_ordered_splice(affected))
             if not ordered_splice and (editor_splice or local_clip_splice or review_splice):
                 ordered_splice = page.cue_model.refresh_caption_splice(review_rows)
             if not ordered_splice:
                 page.cue_model.refresh()
-            if delta.selection_after != self.session.selected_cue_id:
-                self.session.selected_cue_id = delta.selection_after
+            if page.timeline.active_subtitle_layer != layer:        # rows came or went: nobody chose the other row
+                page.timeline.set_subtitle_layer(layer)
+                page.timeline.translation_selected_ids = chosen
+            self.follow_edit(active)
+            if active != delta.selection_after or any(key not in lookup for key in page.timeline.selected_ids):
+                page.timeline.set_selection_scope(scope)
         elif delta.caption_revision is None and dirty & (
             DirtyDomain.CUE_CONTENT
             | DirtyDomain.CUE_TIMING
@@ -1037,9 +1296,14 @@ class StudioCueController:
                     for cue_id in affected:
                         page.cue_model.refresh_cue(cue_id, columns)
 
+        if dirty & (DirtyDomain.SEQUENCE_STRUCTURE | DirtyDomain.VIDEO_TRACKS):
+            page.timeline.drop_gone_clips(project)
         sequence_handled = False
+        # A path change keeps edit time. The structural mapper would search
+        # for the old path, treat the clip as deleted and seek to the tail.
         if (
             dirty & DirtyDomain.SEQUENCE_STRUCTURE
+            and not is_media_relink(delta)
             and delta.sequence_before is not None
             and delta.sequence_after is not None
         ):
@@ -1116,7 +1380,9 @@ class StudioCueController:
                 scene_requested = page._schedule_render_refresh(next(cue_id for cue_id in targets if cue_id))
 
         selected_id = self.session.selected_cue_id
-        selected_affected = bool(selected_id and selected_id in affected)
+        # Going to another place in the history names no caption: any of them may be another one now, the chosen one too.
+        selected_affected = bool(selected_id and (
+            selected_id in affected or not affected and str(delta.action_id).startswith('history')))
         if (selected_affected and self._timeline_commit != selected_id
                 and not getattr(page, '_text_input_in_progress', False)
                 and not getattr(page, '_review_fast_select', False)
@@ -1133,19 +1399,25 @@ class StudioCueController:
                                               | DirtyDomain.TRANSFORM)))
             # The canonical row and timeline have already committed. Rebind
             # secondary controls after the gesture and fence queued selection.
-            request=(project,selected_id,bool(dirty & DirtyDomain.ADVANCED_PREVIEW),hydrate_style,timeline_published)
+            words = bool(delta.local_caption_state and dirty & DirtyDomain.CUE_CONTENT
+                         and not hydrate_style and not delta.generation_metadata_fields
+                         and dirty & DirtyDomain.NATIVE_SUBTITLE)
+            request=(project,selected_id,bool(dirty & DirtyDomain.ADVANCED_PREVIEW),hydrate_style,timeline_published,words)
             old=getattr(page,'_pending_edit_hydration',None)
-            if old and old[:2]==request[:2]:
-                request=(project,selected_id,old[2] or request[2],old[3] or request[3],old[4] and timeline_published)
+            if old and old[0] is project and old[1] == selected_id:
+                request=(project,selected_id,old[2] or request[2],old[3] or request[3],
+                         old[4] and timeline_published,old[5] and words)
             page._pending_edit_hydration=request
             timer=getattr(page,'_edit_hydration_timer',None)
             if timer is None:
                 timer=page._edit_hydration_timer=QTimer(page)
                 timer.setSingleShot(True)
                 def deliver():
-                    p,key,advance,style,published=page._pending_edit_hydration
+                    p,key,advance,style,published,words_only=page._pending_edit_hydration
                     page._pending_edit_hydration=None
                     if p is self.session.project and key==self.session.selected_cue_id and not page._close_requested:
+                        if words_only and self._refresh_bound_text(key, advance):
+                            return
                         self._select_cue_ui(key,refresh_advanced=advance,hydrate_style=style,
                                             timeline_published=published)
                 timer.timeout.connect(deliver)
@@ -1271,8 +1543,10 @@ class StudioCueController:
         origin: MutationOrigin = MutationOrigin.USER_EDIT,
         end_mark: bool | None = None,
     ) -> bool:
-        project = self.session.project
-        if not project:return False
+        opened = self.session.project
+        if not opened:return False
+        from .rehearsal import in_step
+        project = in_step(self.session.undo_stack, opened)
         from ..projects.document_read import read_cue_by_id, read_records, read_value
         try:cue=read_cue_by_id(project,str(cue_id))
         except KeyError:return False
@@ -1282,6 +1556,12 @@ class StudioCueController:
         if str(value) == cue.text and end_mark is None:
             if origin != MutationOrigin.USER_EDIT or self.page.cue_model.original_text(cue) == cue.text:
                 return False
+        if self.keeps_locked(cue):
+            return False
+        if origin == MutationOrigin.USER_EDIT:
+            # Direct editor commits need not arrive through the global key filter.
+            # Suppress speculative find/dialog and neighbour work during first paint.
+            self.page._last_editor_input = perf_counter()
         if (str((read_value(project, "generation_metadata", "translations") or {}).get(cue.id, "") or "").strip()
                 and cue.id not in read_records(project)):
             # Preserve pre-edit original text in translation_records so status
@@ -1295,12 +1575,19 @@ class StudioCueController:
 
         if origin in LEARNABLE_TEXT_ORIGINS:
             self.page._manual_text_baselines.setdefault(cue.id, cue.text)
+        if origin==MutationOrigin.USER_EDIT and end_mark is None:
+            from .native_text import submit
+            accepted=submit(self,cue,str(value),command_text)
+            if accepted is not None:
+                if accepted:
+                    self.page._manual_learning_timer.start()
+                return accepted
         def changed(cue_id=cue.id):
             self.cue_changed(cue_id, columns=(3, 4))
         command = SetCueFieldsCommand
         if origin == MutationOrigin.MODEL_ADOPTION and command_text == '采用画面证据修正字幕':
             from .studio_glossary_autosave import visual_command_for
-            command = visual_command_for(self.page, project, cue, str(value), cue_id)
+            command = visual_command_for(self.page, opened, cue, str(value), cue_id)
         self.session.undo_stack.push(
             command(
                 project,
@@ -1410,7 +1697,8 @@ class StudioCueController:
         if not project:
             return False
         from ..projects.document_read import read_lookup
-        if cue_id not in read_lookup(project):
+        cue = read_lookup(project).get(cue_id)
+        if cue is None or self.keeps_locked(cue, translation=True):
             return False
         # A typed translation is a manual record: protected from AI batches and
         # kept with its history (the render view follows the records).
@@ -1429,6 +1717,13 @@ class StudioCueController:
         cue = self.session._cue_lookup.get(str(cue_id))
         if not project or cue is None or not speaker_id or speaker_id == cue.speaker_id:
             return False
+        if self.refuses_moves({cue.id: str(speaker_id)}):
+            self._restore_fields()
+            return False
+        command = self._interval_command(cue, cue.start_ms, cue.end_ms, str(speaker_id), "Change speaker")
+        if command is not None:
+            self.session.undo_stack.push(command)
+            return True
         self.session.undo_stack.push(
             SetCueFieldsCommand(
                 project,
@@ -1442,6 +1737,20 @@ class StudioCueController:
         )
         return True
 
+    def _interval_command(self, cue, start, end, speaker_id, label):
+        """One caption's time and track without reading the others; None where captions follow the source.
+
+        ``SetCueFieldsCommand`` takes the whole caption list for these fields. On a real project with
+        captions that overlap, that step and every one after it until the next save took 1-3 s."""
+        project = self.session.project
+        local = prepare_intervals(project, {cue.id: (start, end, speaker_id)}, label, self.model_changed)
+        if local is not None or project.render_settings.get('_cue_domain') != 'timeline' or end - start < 50 or start < 0:
+            return local
+        from ..timeline.timeline_cue_gesture import CueInterval
+        command = EditCueIntervalsCommand(project, {cue.id: CueInterval(start, end, speaker_id)}, self.model_changed)
+        command.setText(label)
+        return command
+
     @observed('cue.trim')
     def set_timing(self, cue_id: str, start: int, end: int) -> bool:
         project = self.session.project
@@ -1454,9 +1763,12 @@ class StudioCueController:
         cue = self.session._cue_lookup.get(str(cue_id))
         if cue is None or (start, end) == (cue.start_ms, cue.end_ms):
             return False
-        local=prepare_intervals(project,{cue.id:(start,end,cue.speaker_id)},"Adjust timing",self.model_changed)
-        if local is not None:
-            self.session.undo_stack.push(local)
+        if self.keeps_locked(cue):
+            self._restore_fields()
+            return False
+        command = self._interval_command(cue, start, end, cue.speaker_id, "Adjust timing")
+        if command is not None:
+            self.session.undo_stack.push(command)
             return True
         self.session.undo_stack.push(
             SetCueFieldsCommand(
@@ -1557,10 +1869,22 @@ class StudioCueController:
     @observed('cue.drag_commit')
     def commit_timeline_edit(self, values) -> None:
         if self.session.project and values:
+            free, locked = self.split_locked(values)
+            if locked and not free:
+                self._restore_fields()
+                self.say_locked(locked)
+                return
+            values = {key: values[key] for key in free}
+            lookup = self.session._cue_lookup
+            if self.refuses_moves({key: value.speaker_id for key, value in values.items()
+                                   if key in lookup and value.speaker_id != lookup[key].speaker_id}):
+                self._restore_fields()
+                return
             cmd=prepare_intervals(self.session.project,{k:(v.start_ms,v.end_ms,v.speaker_id) for k,v in values.items()},
                                   "调整字幕时间与轨道",self.model_changed)
             self.session.undo_stack.push(cmd if cmd is not None else EditCueIntervalsCommand(
                 self.session.project, values, self.model_changed))
+            self._say_skipped(locked)
 
     @observed('cue.add')
     def add_subtitle_at_playhead(self) -> None:
@@ -1647,7 +1971,7 @@ class StudioCueController:
         if project is None:
             return
         timeline = page.timeline
-        cue = timeline._timeline_cue_by_id.get(self.session.selected_cue_id)
+        cue = timeline._timeline_cue_by_id.get(self.take_current_cue())
         if cue is None or len(self.selected_cue_ids()) > 1:
             bind_text(page.save_state, '请先选中一条字幕')
             return
@@ -1699,6 +2023,9 @@ class StudioCueController:
             return
         cue = self.session._cue_lookup.get(cue_id)
         if cue is None or cue.speaker_id == new_speaker:
+            return
+        if self.refuses_moves({cue.id: new_speaker}):
+            self._restore_fields()
             return
         try:
             self.session.undo_stack.push(
@@ -1762,10 +2089,10 @@ class StudioCueController:
 
     def nudge(self, delta: int) -> None:
         project = self.session.project
-        cue_id = self.session.selected_cue_id
+        cue_id = project and self.take_current_cue()
         if not project or not cue_id:
             return
-        cue = cue_by_id(project, cue_id)
+        cue = read_cue_by_id(project, cue_id)
         start = max(0, cue.start_ms + int(delta))
         self.set_timing(cue.id, start, start + (cue.end_ms - cue.start_ms))
 
@@ -1779,53 +2106,85 @@ class StudioCueController:
 
     @observed('cue.ripple_qw')
     def trim_to_playhead(self, edge: str) -> None:
-        """A manual caption target is deliberate; playback highlight is not.
+        """Q / W: ripple the film at the playhead, whatever caption happens to be selected.
 
-        A chosen sound clip standing on its own gets its own end moved; nothing else does.
+        2026-12-23, user: a caption that was edited a while ago was still selected, and Q / W
+        answered to it instead of the film. A selected caption is therefore no target any more.
+        Captions are trimmed in their own mode only (:meth:`caption_trim_mode`). A chosen sound
+        clip standing on its own gets its own end moved; nothing else does.
         """
         project = self.session.project
-        if not project:
+        if not project or getattr(self.page, '_studio_ime_composing', False):
             return
         timeline = self.page.timeline
         if any(getattr(timeline, gesture, None) for gesture in ('_clip_drag', '_group_drag', '_drag', '_razor_drag')):
+            note_result('gesture_in_progress')
             return  # Finish the live gesture before editing its input geometry.
-        cue = self.explicit_edit_target()
-        if cue is None and self.page._trim_audio_to_playhead(edge):
+        note = getattr(getattr(self.page, "_resource_governor", None), "note_trim", None)
+        if callable(note):
+            note(edge)
+        if not self.caption_trim_mode():
+            if not self.page._trim_audio_to_playhead(edge):
+                # A direct Q owns just the next revision. History replay,
+                # W and any reentrant edits keep the existing grace period.
+                page = self.page
+                previous = getattr(page, '_ripple_start_owner', None)
+                page._ripple_start_owner = ((id(project), self.session.runtime.revision + 1)
+                                            if edge == 'start' and self.session.runtime is not None else None)
+                try:
+                    page._ripple_video_to_playhead(edge)
+                finally:
+                    page._ripple_start_owner = previous
+            else:
+                note_result('sound_trimmed')
             return
         header = getattr(timeline, 'selected_track_header', None)
         subtitle_lane = header[1] if header and header[0] == 'subtitle' else ''
-        subtitle_context = bool(subtitle_lane or getattr(self.page, '_review_mode', False))
-        media_present = any(track.clips for tracks in (project.video_tracks, project.audio_tracks)
-                            for track in tracks)
-        if cue is None and not self._video_edit_mode() and (subtitle_context or not media_present):
-            cue = self.resolve_edit_target(int(timeline.playhead_ms), speaker_only=subtitle_lane)
-            if cue is not None:
-                self.session.observed_playhead_target_id = cue.id
-                self.session.playhead_target_id = cue.id
-                self._mirror_clock_selection(cue.id)
-                cue = self.session._cue_lookup.get(cue.id) or cue
-            elif subtitle_context:
-                bind_text(self.page.save_state, '当前字幕轨没有可调整的字幕')
-                return
-        if cue is None:
-            self.page._ripple_video_to_playhead(edge)
-            return
-        if self.page._manual_selection_hold and len(self.selected_cue_ids()) != 1:
+        cue = self.explicit_edit_target()
+        if cue is not None and self.page._manual_selection_hold and len(self.selected_cue_ids()) != 1:
+            note_result('several_captions_selected')
             bind_text(self.page.save_state, 'Q/W 边界编辑请只选中一条字幕')
             return
+        point = int(timeline.playhead_ms)
+        reach = self.EDIT_TARGET_REACH_MS       # a caption further away was chosen for something else
+        if cue is None or not cue.start_ms - reach <= point <= cue.end_ms + reach:
+            cue = self.resolve_edit_target(point, speaker_only=subtitle_lane)
+            if cue is None:
+                note_result('no_caption')
+                bind_text(self.page.save_state, '当前字幕轨没有可调整的字幕')
+                return
+            self.session.observed_playhead_target_id = cue.id
+            self.session.playhead_target_id = cue.id
+            self._select_lightly(cue.id)
+            self._borrow(cue.id)
+            cue = self.session._cue_lookup.get(cue.id) or cue
         if cue.speaker_id in self.page.timeline.locked_speakers:
+            note_result('track_locked')
             bind_text(self.page.save_state, '轨道已锁定，请先解锁')
             return
-        point = int(self.page.timeline.playhead_ms)
         start, end = (point, cue.end_ms) if edge == 'start' else (cue.start_ms, point)
         if start < 0 or end - start < MIN_CUE_DURATION_MS:
+            note_result('caption_too_short')
             bind_text(self.page.save_state, '字幕时长不能小于 {MIN_CUE_DURATION_MS} 毫秒', MIN_CUE_DURATION_MS=MIN_CUE_DURATION_MS)
             return
         from ..timeline.studio_edit_sequence import map_timing_to_source
         if project.render_settings.get('_cue_domain') != 'timeline' and map_timing_to_source(project, cue_by_id(project, cue.id), start, end) is None:
+            note_result('caption_crosses_cut')
             bind_text(self.page.save_state, '字幕跨剪辑边界，无法无损调整时间')
             return
+        note_result('caption_trimmed')
         self.set_timing(cue.id, start, end)
+
+    def caption_trim_mode(self) -> bool:
+        """Q / W belong to captions: a caption track's header is chosen, the review is open, or there is no film."""
+        project, page = self.session.project, self.page
+        header = getattr(page.timeline, 'selected_track_header', None)
+        if header:
+            return header[0] == 'subtitle'
+        if getattr(page.timeline, 'selected_video_clip_id', '') or getattr(page.timeline, 'selected_audio_clip_ids', ()):
+            return False
+        return bool(getattr(page, '_review_mode', False)
+                    or not any(track.clips for tracks in (project.video_tracks, project.audio_tracks) for track in tracks))
 
     def explicit_edit_target(self):
         """Manual cue selection, independent of the playback highlight."""
@@ -1843,9 +2202,19 @@ class StudioCueController:
         project = self.session.project
         if not project:
             return
+        # HistoryStack refuses locked writes without raising. Do not report
+        # a successful cut or consume a learning gesture on that path.
+        from ..timeline.caption_locks import locked_ids
+        if locked_ids(project, self.page, (cue_id,)):
+            if getattr(self.page.timeline, 'razor_committed_preview', None) is not None:
+                self.page.timeline.razor_committed_preview = None
+            bind_text(self.page.save_state, '轨道已锁定，请先解锁')
+            return
         from ..app.newbie_tasks import mark
         mark('cut')
         cue = read_cue_by_id(project, cue_id)
+        if self.keeps_whole(cue):
+            return
         # The timeline razor preview snaps and resolves before emitting, so
         # this value is already exactly what the preview card showed. Do NOT
         # snap again here: a second snap pass can shift a few ms and flip the
@@ -1888,7 +2257,7 @@ class StudioCueController:
         except ValueError as error:  # e.g. inside an emoji (2026-10-24 grapheme guard)
             bind_text(self.page.save_state, error.args[0] if error.args else str(error))
             return
-        self.session.undo_stack.push(command)
+        self.session.undo_stack.push(made_by(command))
         if preview.measured:
             bind_text(self.page.save_state, '已按字级时间切分：「{left}」｜「{right}」',
                       left=preview.left_text[-4:], right=preview.right_text[:4])
@@ -1900,7 +2269,7 @@ class StudioCueController:
 
     def split_current(self) -> None:
         project = self.session.project
-        cue_id = self.session.selected_cue_id
+        cue_id = project and self.take_current_cue()
         if not project or not cue_id:
             return
         cue = read_cue_by_id(project, cue_id)
@@ -1944,7 +2313,9 @@ class StudioCueController:
         if not project or not cue_id:
             return
         from ..timeline.text_split import plan_text_split
-        cue = cue_by_id(project, cue_id)
+        cue = read_cue_by_id(project, cue_id)
+        if self.keeps_whole(cue):
+            return
         view = lookup_for_runtime(self.session.runtime).get(cue_id, cue)
         plan = plan_text_split(evidence_view(project), view, int(position))
         self.page._last_text_split_plan = plan
@@ -1961,8 +2332,15 @@ class StudioCueController:
         project = self.session.project
         if not project:
             return
+        # A text split choice can outlive the lock state of its preview.
+        from ..timeline.caption_locks import locked_ids
+        if locked_ids(project, self.page, (cue_id,)):
+            bind_text(self.page.save_state, '轨道已锁定，请先解锁')
+            return
         from ..timeline.studio_edit_sequence import map_timing_to_source
         cue = read_cue_by_id(project, cue_id)
+        if self.keeps_whole(cue):
+            return
         mapped = map_timing_to_source(project, cue, int(choice.split_ms), int(choice.split_ms) + 1)
         if mapped is None:
             bind_text(self.page.save_state, '切点跨剪辑边界，无法无损映射到原字幕')
@@ -1973,7 +2351,7 @@ class StudioCueController:
         except ValueError as error:  # e.g. inside an emoji (2026-10-24 grapheme guard)
             bind_text(self.page.save_state, error.args[0] if error.args else str(error))
             return
-        self.session.undo_stack.push(command)
+        self.session.undo_stack.push(made_by(command))
         if choice.kind == "estimate":
             bind_text(self.page.save_state, '已在估算时间拆分：「{left}」｜「{right}」，请试听核对',
                       left=choice.left_text[-6:], right=choice.right_text[:6])
@@ -2026,10 +2404,6 @@ class StudioCueController:
         start_realign(self.page, [cue_id], on_done=again)
 
     def merge_next(self) -> None:
-        project = self.session.project
-        cue_id = self.session.selected_cue_id
-        if not project or not cue_id:
-            return
         self.merge_with_neighbor(1)
 
     @observed('cue.merge')
@@ -2040,15 +2414,15 @@ class StudioCueController:
         the merge result and repeated presses keep absorbing in direction.
         """
         project = self.session.project
-        cue_id = self.session.selected_cue_id
+        cue_id = project and self.take_current_cue()
         if not project or not cue_id:
             return
         from ..timeline.studio_timing import merge_neighbor_allowed
-        anchor = next((cue for cue in project.cues if cue.id == cue_id), None)
+        anchor = next((cue for cue in read_records_only(project) if cue.id == cue_id), None)
         # Another speaker's caption overlapping the anchor (simultaneous
         # speech) is never a merge neighbour (2026-10-10, as the merge tool).
         ordered = sorted(
-            (cue for cue in project.cues
+            (cue for cue in read_records_only(project)
              if anchor is None or cue.id == anchor.id or merge_neighbor_allowed(anchor, cue)),
             key=lambda item: (item.start_ms, item.end_ms, item.id),
         )
@@ -2063,35 +2437,99 @@ class StudioCueController:
             return
         self.merge_pair(cue_id, ordered[target].id)
 
+    def _track_locked(self, cue_ids) -> bool:
+        from .translation_actions import locked_captions
+        if not locked_captions(self.page, self.session.project, cue_ids, layer='original'):
+            return False
+        bind_text(self.page.save_state, '轨道已锁定，请先解锁')
+        return True
+
     @observed('cue.merge_pair')
     def merge_pair(self, first_id: str, second_id: str) -> None:
         """Merge two explicitly chosen cues (merge tool two-click flow)."""
         project = self.session.project
         if not project:
             return
-        if not any(cue.id == first_id for cue in project.cues) or not any(
-            cue.id == second_id for cue in project.cues
-        ):
-            return
-        self.session.undo_stack.push(
-            merge_cues_command(project, [first_id, second_id], self.model_changed)
-        )
+        rows = read_records_only(project)
+        if hasattr(rows, "get_by_id"):
+            present = rows.get_by_id(first_id) is not None and rows.get_by_id(second_id) is not None
+        else:
+            present = {first_id, second_id}.issubset(cue.id for cue in rows)
+        if present:
+            self.merge_captions([first_id, second_id])
+
+    def keeps_locked(self, cue, *, translation: bool = False) -> bool:
+        """Whether an edit of this caption is refused because it is locked; the page then says so."""
+        from .studio_text_tools import caption_locked, locked_reason, locked_tracks
+        project, timeline = self.session.project, getattr(self.page, 'timeline', None)
+        if not (translation and 'translation' in locked_tracks(project, timeline) or caption_locked(project, cue, timeline)):
+            return False
+        self.page._show_studio_hint(locked_reason(project, [cue], timeline, translation=translation))
+        return True
+
+    def refuses_moves(self, moves) -> bool:
+        """Whether giving captions to other speakers (caption ID -> speaker) is refused: one of them is locked,
+        or the track it would join is; the page then says so."""
+        from .studio_text_tools import moves_refused
+        reason = moves_refused(self.session.project, moves, getattr(self.page, 'timeline', None))
+        if reason:
+            self.page._show_studio_hint(reason)
+        return bool(reason)
+
+    def split_locked(self, cue_ids) -> tuple[list[str], list]:
+        from .studio_text_tools import split_locked
+        return split_locked(self.session.project, cue_ids, getattr(self.page, 'timeline', None), lookup=self.session._cue_lookup)
+
+    def keeps_whole(self, cue) -> bool:
+        """Whether cutting this caption is refused: it is locked, or its translation is and would be cut with it."""
+        if self.keeps_locked(cue):
+            return True
+        from .studio_text_tools import locked_reason, locked_translations
+        timeline = getattr(self.page, 'timeline', None)
+        if not locked_translations(self.session.project, [cue], timeline):
+            return False
+        self.page._show_studio_hint(locked_reason(self.session.project, [cue], timeline, recut=True))
+        return True
+
+    def _restore_fields(self) -> None:
+        """After a refusal: the fields and the timeline show the caption as it is."""
+        if self.session.selected_cue_id:
+            self._select_cue_ui(self.session.selected_cue_id)
+        self.page.timeline.update()
+
+    def _say_skipped(self, locked) -> None:
+        if locked:
+            self.page._show_studio_hint(tr('跳过锁定的字幕 {count} 条', count=len(locked)))
+
+    def say_locked(self, cues) -> None:
+        from .studio_text_tools import locked_reason
+        self.page._show_studio_hint(locked_reason(self.session.project, cues, getattr(self.page, 'timeline', None)))
+
+    def merge_captions(self, cue_ids: list[str]) -> bool:
+        """The one door of every merge on the page; a locked caption or translation stays as it is."""
+        from .studio_text_tools import cue_locked, locked_caption_ids, locked_translations
+        project, timeline = self.session.project, getattr(self.page, 'timeline', None)
+        wanted = set(cue_ids)
+        cues = [cue for cue in read_records_only(project) if cue.id in wanted]
+        locks = locked_caption_ids(project, timeline)
+        if locked := [cue for cue in cues if cue_locked(cue, locks)]:
+            self.say_locked(locked)
+            return False
+        if locked_translations(project, cues, timeline):
+            self.page._show_studio_hint(tr('译文轨已锁定，合并会改到译文，请先解锁'))
+            return False
+        self.session.undo_stack.push(made_by(merge_cues_command(project, cue_ids, self.model_changed)))
+        return True
 
     def merge_with_next(self, cue_id: str) -> None:
         """Merge the given cue with its next neighbour (merge tool entry)."""
         project = self.session.project
         if not project or not cue_id:
             return
-        index = next((i for i, cue in enumerate(project.cues) if cue.id == cue_id), -1)
-        if index < 0 or index + 1 >= len(project.cues):
-            return
-        self.session.undo_stack.push(
-            merge_cues_command(
-                project,
-                [project.cues[index].id, project.cues[index + 1].id],
-                self.model_changed,
-            )
-        )
+        rows = read_records_only(project)
+        index = next((i for i, cue in enumerate(rows) if cue.id == cue_id), -1)
+        if index >= 0 and index + 1 < len(rows):
+            self.merge_captions([rows[index].id, rows[index + 1].id])
 
     @observed('cue.delete')
     def delete_current(self) -> None:
@@ -2112,12 +2550,17 @@ class StudioCueController:
                 delete_clips(self.page, primary_video_track_id(project), targets)
             return
         selected = set(self.selected_cue_ids())
-        targets = [
-            cue.id
-            for cue in project.cues
-            if cue.id in selected and cue.speaker_id not in self.page.timeline.locked_speakers
-        ]
+        if len(selected) >= 10:
+            from ..projects.version_service import snapshot
+            snapshot(self.page, "批量删除前")
+        from .studio_text_tools import split_locked
+        free, locked = split_locked(project, selected, self.page.timeline, recut=True)
+        targets, fallback = _caption_delete_plan(
+            read_records_only(project), set(free), self.page.timeline.locked_speakers,
+        )
         if not targets:
+            if locked:
+                self.say_locked(locked)
             return
         from .ai_rough_cut import (
             REASON_MANUAL,
@@ -2131,18 +2574,15 @@ class StudioCueController:
             edit_marks(self.page, project, set_cues_cut_marks, targets, marked=not all_marked,
                        reason=REASON_MANUAL, refresh_ids=targets)
             return
-        target_set = set(targets)
-        index = min(
-            (i for i, cue in enumerate(project.cues) if cue.id in target_set),
-            default=-1,
-        )
-        remaining = [cue.id for cue in project.cues if cue.id not in target_set]
-        fallback = remaining[min(max(0, index), len(remaining) - 1)] if remaining else ""
+        borrowed = self.session.borrowed_selection_id in selected
         self.session.selected_cue_id = fallback
         self.session.undo_stack.push(
             delete_cues_command(project, targets, self.model_changed)
         )
+        self._say_skipped(locked)
         self.select_cue(fallback, refresh_advanced=False)
+        if borrowed:
+            self._borrow(fallback)      # the one before was not the user's choice, so the next is not either
         self.page._queue_caption_presentation(owner_reason="bulk_delete")
 
     @observed('cue.offset')
@@ -2150,46 +2590,154 @@ class StudioCueController:
         project = self.session.project
         if not project or not cue_ids:
             return
+        cue_ids, locked = self.split_locked(cue_ids)
+        if not cue_ids:
+            self.say_locked(locked)
+            return
         try:
             self.session.undo_stack.push(
                 set_cues_timing_offset_command(
                     project, cue_ids, offset_ms, changed=self.changed
                 )
             )
-            self.page._show_studio_hint(tr('已整体偏移 {value0:+d}ms（{value1} 条）', value0=offset_ms, value1=len(cue_ids)))
+            text = tr('已整体偏移 {value0:+d}ms（{value1} 条）', value0=offset_ms, value1=len(cue_ids))
+            if locked:
+                text = f"{text}{tr('；跳过锁定的字幕 {count} 条', count=len(locked))}"
+            self.page._show_studio_hint(text)
         except ValueError as exc:
             self.page._show_studio_hint(str(exc))
 
+    def _matches_table_mirror(self, cue_id, stamp):
+        project, generation, runtime, revision, scope, layer = stamp
+        timeline = self.page.timeline
+        return (self.session.project is project and self.session.generation == generation
+                and self.session.runtime is runtime and runtime.revision == revision
+                and self.session.selected_cue_id == cue_id == timeline.selected_id == scope.active_id
+                and timeline.selection_scope is scope is self.page.selection_model.scope
+                and timeline.active_subtitle_layer == layer)
+
+    def _first_in_shifted_view(self, model):
+        """One early paint per published ripple, including a direct undo."""
+        from ..projects.document_read import root_of
+        tree = getattr(getattr(model, "_view_cues", None), "tree", None)
+        owner = getattr(tree, "_transport_owner", None)
+        if owner is None or model.project is not self.session.project:
+            return False
+        root = owner()
+        if (root is None or root is not root_of(model.project) or root.tree is not tree
+                or not getattr(root, "native_translate", None)
+                or self._last_shift_view is not None and self._last_shift_view() is root):
+            return False
+        # Keep the weak reference already owned by this immutable tree.
+        self._last_shift_view = owner
+        return True
+
     def table_activated(self, index) -> None:
-        cue_id = self.page.cue_model.data(
-            self.page.cue_model.index(index.row(), 0), Qt.ItemDataRole.UserRole
-        )
+        model = self.page.cue_model
+        if isinstance(index, (QModelIndex, QPersistentModelIndex)):
+            if not index.isValid() or index.model() is not model:
+                return
+            # A reset followed by another search can put the very same ID
+            # back at this rank. Only a surviving row owns this click.
+            target = QPersistentModelIndex(index)
+            cue_id = target.data(Qt.ItemDataRole.UserRole)
+        else:
+            target = None
+            cue_id = model.data(model.index(index.row(), 0), Qt.ItemDataRole.UserRole)
         if cue_id and self.session.project:
-            # selectionChanged already owns the visible row/selection. Avoid
-            # hydrating the inspector twice in this one mouse event, and let
-            # the highlight paint before editor/seek preparation runs.
+            # selectionChanged has already published the highlight. Let the
+            # current mouse event finish, then bind only its latest target.
             self._table_refresh_serial += 1
             serial = self._table_refresh_serial
+            mirror = None
+            runtime = self.session.runtime
+            scope = getattr(getattr(self.page, "selection_model", None), "scope", None)
+            if (os.getenv("TWOBYTE_SELECTION_MIRROR", os.getenv("TWOBYTE_SUBTITLE_INDEX")) == "1"
+                    and runtime is not None and scope is not None
+                    and self.page.timeline.selection_scope is scope):
+                mirror = (self.session.project, self.session.generation, runtime, runtime.revision,
+                          scope, self.page.timeline.active_subtitle_layer)
             self._pending_table_activation = (
-                self.session.project, self.session.generation, str(cue_id), self.session.selected_cue_id)
+                self.session.project, self.session.generation, str(cue_id), self.session.selected_cue_id,
+                target, mirror)
             self.page._selection_needs_hydration = True
+            settle_panels = False
+
             def activate():
                 if serial == self._table_refresh_serial:
-                    self.flush_table_activation()
-            QTimer.singleShot(16, self.page, activate)
+                    self.flush_table_activation(settle_panels=settle_panels)
+            fast = os.getenv("TWOBYTE_TABLE_ACTIVATION", os.getenv("TWOBYTE_SUBTITLE_INDEX")) == "1"
+            table = getattr(self.page, "cue_table", None)
+            if fast and table is not None and table.isVisible():
+                # Posting directly from clicked() can overtake the table's
+                # first UpdateRequest. Only re-request the clicked cell.
+                pending = getattr(getattr(self.page, "_caption_seek_preparation", None), "pending", None)
+                video = getattr(self.page, "video", None)
+                priority = False
+                if (getattr(video, "_paused", True) and not getattr(video, "playback_intended", False)
+                        and os.getenv("TWOBYTE_SELECTION_FIRST", "1") != "0"):
+                    # A post-ripple click also has a new scope to bind. Paint
+                    # it before the work starts so that its exact seek can run
+                    # in this turn, not during the following user gesture.
+                    arriving = isinstance(pending, dict) and pending.get("phase") == "seek"
+                    shifted = ((pending is None or arriving)
+                               and os.getenv("TWOBYTE_SELECTION_SHIFT", "1") != "0"
+                               and self._first_in_shifted_view(model))
+                    priority = arriving or shifted
+                # The first post-ripple click and pending frames must retain
+                # their original order relative to the inspector timer.
+                settle_panels = not priority and pending is None
+                def current():
+                    request = self._pending_table_activation
+                    return (serial == self._table_refresh_serial and request is not None
+                            and self._table_request_live(request))
 
-    def flush_table_activation(self):
+                _AfterSelectionPaint(table.viewport(), table.visualRect(index), activate,
+                                     pending_frame=priority, current=current if priority else None)
+            else:
+                QTimer.singleShot(0 if fast else 16, self.page, activate)
+
+    def _table_request_live(self, request):
+        project, generation, cue_id, _, target, _ = request
+        return (self.session.project is project and self.session.generation == generation
+                and not getattr(self.page, "_close_requested", False)
+                and (target is None or (target.isValid() and target.model() is self.page.cue_model
+                                        and target.data(Qt.ItemDataRole.UserRole) == cue_id)))
+
+    def flush_table_activation(self, *, settle_panels=False):
         request, self._pending_table_activation = self._pending_table_activation, None
         if request is None:
             return
-        project, generation, cue_id, previous = request
-        if (self.session.project is not project or self.session.generation != generation
-                or self.session.selected_cue_id not in {cue_id, previous} or getattr(self.page,'_close_requested',False)):
+        project, generation, cue_id, previous, target, mirror = request
+
+        def live():
+            return self._table_request_live(request)
+
+        if self.session.selected_cue_id not in {cue_id, previous} or not live():
             return
         if self.session.selected_cue_id != cue_id and not self.page.selection_model.scope.contains(
                 cue_id, row=self.page.timeline._timeline_row_by_id.get(cue_id)):
             return
-        self.select_cue(cue_id)
+        self.select_cue(cue_id, _table_mirror=mirror)
+        # Binding inspector controls can synchronously re-enter selection,
+        # reset the list or switch documents. Never seek from the retired row.
+        if not live() or self.session.selected_cue_id != cue_id or self._pending_table_activation is not None:
+            return
         cue = lookup_for_runtime(self._read_runtime(project)).get(cue_id)
         if cue is not None:
             self.page._seek(cue.start_ms / 1000.0)
+        if not settle_panels or cue is None:
+            return
+        # Bind visible controls in the ordinary click's activation turn.
+        video = getattr(self.page, "video", None)
+        if (not getattr(video, "_paused", False) or getattr(video, "playback_intended", False)
+                or os.getenv("TWOBYTE_LIST_SETTLE", "1") == "0"):
+            return
+        for name in ("_style_selection_refresh", "_motion_selection_refresh"):
+            if (not live() or self.session.selected_cue_id != cue_id
+                    or self._pending_table_activation is not None):
+                return
+            refresh = getattr(self.page, name, None)
+            if refresh is not None and refresh.pending and refresh.shown():
+                refresh.timer.stop()
+                refresh.settle()

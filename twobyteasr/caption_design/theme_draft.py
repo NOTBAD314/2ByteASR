@@ -163,16 +163,17 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
                 return None
             return lines[-1][1]
         def seen(line,composed,png=None):
-            """The words are all there for the viewer, whichever copy of the line paints them."""
+            """The words are all there for the viewer, whichever copy of the line paints them. Asked the same way when a
+            design is made and when it is adopted: a finished candidate must not be refused for its shadow later."""
             if composed['passed']:return True
-            if line is None and png is not None and read_picture:
+            if line is None and png is not None:
                 from .picture_check import read_line
                 try:line=read_line(session,png)
                 except Exception:check()
             return bool(line and line['characters'] and not line['missing'] and not composed.get('too_tall'))
         sample=read('样例',Path(result['frames'][3]['path']).read_bytes(),
             lambda:session.live_pause(cue_ms=3900,stage_ms=3900,timeout=4.))
-        if not seen(sample,result['composed_text']):
+        if not seen(sample,result['composed_text'],Path(result['frames'][3]['path']).read_bytes()):
             result['errors'].append('保持段正文在最终合成中没有可见像素贡献（检查父容器、遮罩、clip与遮挡；材质用background-clip:text写在外层而.wt-w又逐字移动或淡入时，正文会整句消失，改成把材质写在.wt-w自己身上；把字切成两半分给副本时，副本不算正文，data-semantic-text那一份保持段必须自己完整）')
         roots = {r['selector']:r for r in middle['roots']}
         cue = roots.get('.wt-cue',{})

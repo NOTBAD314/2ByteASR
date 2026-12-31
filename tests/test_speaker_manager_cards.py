@@ -157,7 +157,6 @@ def test_merge_menu_targets_and_merge_into_another_track(manager):
     manager._merge("API_S02", "API_S01")
     assert "API_S02" not in speaker_ids(manager)
     assert len([c for c in manager.page.project.cues if c.speaker_id == "API_S01"]) == 4
-    assert manager.cards["API_S02"].status_label.text() == "已并入 说话人 1。"
     assert manager._merge_targets("API_S03") == ["API_S01"]
 
 

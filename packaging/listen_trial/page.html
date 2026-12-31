@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智慧聽校離線標註｜兔白字幕</title>
+<style>
+:root{--bg:#f6f4ef;--card:#fffdf9;--ink:#26231f;--soft:#6f685f;--line:#e4ded3;--hot:#c2410c;--hotbg:#ffedd5;--ok:#15803d;--okbg:#dcfce7;--pick:#1d4ed8;--pickbg:#dbeafe}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1a18;--card:#242220;--ink:#ece7df;--soft:#a39b90;--line:#3a3632;--hot:#fb923c;--hotbg:#4a2a12;--ok:#4ade80;--okbg:#153a24;--pick:#93c5fd;--pickbg:#1e3355}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 "Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 28px}
+h1{font-size:21px;margin:0 0 2px}
+.lead{color:var(--soft);font-size:15px;max-width:1000px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+button,.pill{font:inherit;font-size:15px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 14px;cursor:pointer}
+button:hover{border-color:var(--soft)}
+button.on{background:var(--pickbg);border-color:var(--pick);color:var(--pick)}
+#count{margin-left:auto;font-weight:700}
+#said{color:var(--soft);font-size:15px;min-height:1.65em}
+main{max-width:1000px;margin:0 auto;padding:12px 28px 90px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 22px;margin:12px 0;scroll-margin:190px 0 60px}
+.card.now{border-color:var(--pick);box-shadow:0 0 0 2px var(--pickbg)}
+.meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--soft);font-size:14px}
+.meta b{color:var(--ink)}
+.meta .heard{color:var(--ok)}
+.cap{font-size:24px;line-height:1.6;margin:8px 0 2px}
+.cap .side{color:var(--soft);font-size:17px}
+.cap mark{background:var(--hotbg);color:var(--hot);border-radius:6px;padding:0 4px;font-weight:700}
+.fact{font-size:15px;color:var(--soft)}
+.fact summary{cursor:pointer;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.answers button{border-radius:10px;padding:7px 12px}
+button:disabled{opacity:.4;cursor:default}
+.answers button.on{background:var(--okbg);border-color:var(--ok);color:var(--ok)}
+kbd{font:inherit;font-size:13px;color:var(--soft);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-right:6px}
+.edit{display:flex;gap:8px;margin-top:10px}
+.edit input{flex:1;font:inherit;border:1px solid var(--pick);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 10px}
+.typed{color:var(--ok);font-size:15px}
+</style>
+</head>
+<body>
+<header>
+  <h1>智慧聽校離線標註<span id="practice"></span></h1>
+  <div class="lead">這些字只有主識別寫了，另外三個識別器都沒寫；這不代表它是錯的。按空格聽，再按一個鍵回答。答案只存在這台電腦的瀏覽器裡，做完請按「匯出標註」存成檔案。</div>
+  <div class="bar">
+    <button data-f="all" class="on">全部</button><button data-f="todo">還沒標的</button>
+    <button id="export">匯出標註</button><button id="import">載入標註</button>
+    <button id="loop">循環</button><button data-r="1" class="on">1×</button><button data-r="0.75">0.75×</button><button data-r="0.5">0.5×</button>
+    <span id="count"></span>
+  </div>
+  <div id="said"></div>
+</header>
+<main id="list"></main>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<audio id="player" preload="auto"></audio>
+<script>
+'use strict';
+const SET = /*DATA*/null;
+const CASES = SET.cases, KEY = 'tubai-listen-labels-' + SET.label_set.digest + (SET.practice ? '-practice' : '');
+const CHOICES = [['a','A','extra','沒說，是多出來的字'],['s','S','spoken','有說，保留'],['d','D','corrected','說的是別的字'],['f','F','moved_left','有說，屬於前一句'],
+  ['F','Shift+F','moved_right','有說，屬於後一句'],['x','X','editing_need','剪輯需要，不學習'],['u','U','not_sure','不確定'],['k','K','skipped','跳過']];
+const WORDS = Object.fromEntries(CHOICES.map(c => [c[2], c[3]]));
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let answers = {}, heard = {}, history = [], filter = 'all', now = 0, shown = [], editing = null, loop = false, rate = 1;
+try { answers = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { answers = {}; }
+const player = $('player');
+let playing = null, whole = false;
+
+function say(text){ $('said').textContent = text; }
+function keep(){
+  try { localStorage.setItem(KEY, JSON.stringify(answers)); return true; }
+  catch (e) { say('瀏覽器不肯存這些答案，關掉頁面就會不見：請現在就按「匯出標註」。'); return false; }
+}
+function can(c, decision){ return decision === 'moved_left' ? c.moves[0] : decision === 'moved_right' ? c.moves[1] : true; }
+function line(c){ return esc(c.line.slice(0, c.at[0])) + '<mark>' + esc(c.word) + '</mark>' + esc(c.line.slice(c.at[1])); }
+function card(k){
+  const c = CASES[k], a = answers[c.case_id];
+  const typed = a && a.decision === 'corrected' ? `<div class="typed">改成：${esc(a.corrected_text)}</div>` : '';
+  const edit = editing === k ? `<div class="edit"><input id="line" value="${esc(c.line)}"><button data-save="1">存</button><button data-cancel="1">不改了</button></div>` : '';
+  const others = c.others.length ? '　其他識別器：' + c.others.map(o => esc(o.model) + '「' + esc(o.text) + '」').join('、') : '';
+  return `<section class="card" data-k="${k}"><div class="meta"><b>${c.case_id}</b><span>${esc(c.title)}</span><span>${c.original_time[0].toFixed(2)} 秒</span>${heard[c.case_id] ? '<span class="heard">聽完了</span>' : ''}</div>
+  <div class="cap"><span class="side">${esc(c.prev.slice(-16))}｜</span>${line(c)}<span class="side">｜${esc(c.next.slice(0,16))}</span></div>
+  <details class="fact"><summary>規則當時的判斷與其他識別器寫的字（先聽、先回答，需要時再看）</summary>${esc(c.said)}${others}</details>${typed}
+  <div class="row"><button data-p="all"><kbd>空格</kbd>聽這一段</button><button data-p="spot"><kbd>Shift+空格</kbd>只聽這個字附近</button></div>
+  <div class="row answers">${CHOICES.map(([, key, value, label]) => `<button data-a="${value}" class="${a && a.decision === value ? 'on' : ''}"${can(c, value) ? '' : ' disabled'}><kbd>${key}</kbd>${label}</button>`).join('')}</div>${edit}</section>`;
+}
+function select(){ shown = CASES.map((c, k) => k).filter(k => filter === 'all' || !answers[CASES[k].case_id]); }
+function render(){
+  $('list').innerHTML = shown.map(card).join('') || '<p>這裡沒有還沒標的了。請按「匯出標註」。</p>';
+  $('count').textContent = `已標註 ${CASES.filter(c => answers[c.case_id]).length} / ${CASES.length}`;
+  if (now >= shown.length) now = Math.max(0, shown.length - 1);
+  mark();
+  if (editing !== null) { const box = $('line'), c = CASES[editing]; if (box) { box.focus(); box.setSelectionRange(c.at[0], c.at[1]); } }
+}
+function mark(){ document.querySelectorAll('.card').forEach((el, i) => el.classList.toggle('now', i === now)); }
+function go(i, sound){
+  now = Math.max(0, Math.min(shown.length - 1, i)); mark();
+  const el = document.querySelectorAll('.card')[now];
+  if (el) el.scrollIntoView({block: 'center'});
+  if (sound && shown.length) play(shown[now], false); else player.pause();
+}
+function play(k, spot){
+  const c = CASES[k];
+  if (playing !== k) { player.src = 'data:audio/mpeg;base64,' + c.audio; playing = k; }
+  whole = !spot;
+  const from = spot ? Math.max(0, c.mark[0] - .7) : 0;
+  const start = () => { player.playbackRate = rate; player.currentTime = from; player.play().catch(() => say('這段聲音放不出來。')); };
+  player.dataset.from = from; player.dataset.to = spot ? c.mark[1] + .6 : '';
+  if (player.readyState >= 1) start(); else player.addEventListener('loadedmetadata', start, {once: true});
+}
+player.addEventListener('timeupdate', () => { const to = parseFloat(player.dataset.to); if (to && player.currentTime >= to) { if (loop) player.currentTime = +player.dataset.from; else player.pause(); } });
+player.addEventListener('ended', () => {
+  // Heard: the whole clip ran from its beginning to its end, and not silently.
+  if (whole && playing !== null && !player.muted && player.volume > 0) {
+    const c = CASES[playing]; heard[c.case_id] = true;
+    const meta = document.querySelector(`.card[data-k="${playing}"] .meta`);
+    if (meta && !meta.querySelector('.heard')) meta.insertAdjacentHTML('beforeend', '<span class="heard">聽完了</span>');
+  }
+  if (loop) { player.currentTime = +player.dataset.from || 0; player.play(); }
+});
+function answer(k, decision, typed){
+  const c = CASES[k];
+  if (!can(c, decision)) { say(`${c.case_id}：這個字不在這一句的那一頭，或那一邊沒有句子，不能移。`); return; }
+  if (decision === 'corrected' && typed === undefined) { editing = k; render(); return; }
+  if (decision === 'corrected' && (!typed.trim() || typed === c.line)) { say('文字沒有變，還沒有存。'); return; }
+  history.push([c.case_id, answers[c.case_id] || null]);
+  answers[c.case_id] = {decision, corrected_text: decision === 'corrected' ? typed : null, heard: !!heard[c.case_id], made_by: 'person', made_at: new Date().toISOString(), line_before: c.line, line_after: null};
+  editing = null;
+  if (keep()) say(`${c.case_id}：${WORDS[decision]}${heard[c.case_id] ? '' : '（這一段還沒有聽完，會記成沒聽過）'}`);
+  render();
+  const next = shown.findIndex((other, i) => i > now && !answers[CASES[other].case_id]);
+  if (next >= 0) go(next, true); else player.pause();
+}
+function undo(){
+  const last = history.pop();
+  if (!last) { say('沒有可以撤銷的回答。'); return; }
+  if (last[1]) answers[last[0]] = last[1]; else delete answers[last[0]];
+  keep(); select(); render();
+  const i = shown.findIndex(k => CASES[k].case_id === last[0]);
+  if (i >= 0) go(i, false);
+  say(`${last[0]}：已撤銷。`);
+}
+function place(c){ return {case_id: c.case_id, item_id: c.item_id, word: c.word, kind: c.kind, clock: c.clock, source_range: c.source_range, set: c.set, original_time: c.original_time}; }
+function payload(){
+  const done = CASES.filter(c => answers[c.case_id]), open = CASES.filter(c => !answers[c.case_id]);
+  return {schema: SET.schema, version: SET.version, tool: 'offline-page', program_version: '', made_at: new Date().toISOString(), practice: SET.practice,
+    label_set: SET.label_set, project: SET.project, media: SET.media, coverage: {total: CASES.length, decided: done.length, undecided: open.length}, left_out: [],
+    labels: done.map(c => Object.assign(place(c), {project_id: SET.project.id, media_sha256: SET.media.sha256}, answers[c.case_id], {edit_intent: null, learned: false, practice: SET.practice, rule: c.rule})),
+    undecided: open.map(c => Object.assign(place(c), {line: c.line}))};
+}
+function load(text){
+  let data; try { data = JSON.parse(text.replace(/^\ufeff/, '')); } catch (e) { data = null; }
+  if (!data || data.schema !== SET.schema || !Array.isArray(data.labels)) return say('這不是人工標註檔，沒有載入。');
+  if (data.version !== SET.version) return say('這個標註檔是另一個版本寫的，這裡讀不了，沒有載入。');
+  if (!!(data.practice || data.labels.some(r => r.practice)) !== SET.practice) return say('練習的標註和正式的標註不能混在一起，沒有載入。');
+  const count = {put: 0, same: 0}, kept = [], other = [];
+  const byId = Object.fromEntries(CASES.map(c => [c.case_id, c]));
+  for (const r of data.labels) {
+    const c = byId[r.case_id], name = r.case_id || r.word;
+    if (r.made_by !== 'person' || !WORDS[r.decision] || (r.decision === 'corrected' && typeof r.corrected_text !== 'string') || !c || c.word !== r.word || c.set !== r.set
+        || !can(c, r.decision) || Math.abs((r.original_time || [-1])[0] - c.original_time[0]) > .03) { other.push(name); continue; }
+    const mine = answers[c.case_id];
+    if (mine) { if (mine.decision === r.decision && (mine.corrected_text || null) === (r.corrected_text || null)) count.same++; else kept.push(name); continue; }
+    answers[c.case_id] = {decision: r.decision, corrected_text: r.corrected_text ?? null, heard: r.heard === true, made_by: 'person', made_at: r.made_at, line_before: r.line_before ?? null, line_after: r.line_after ?? null,
+      reloaded: {tool: String(data.tool || ''), file_made_at: data.made_at || null, loaded_at: new Date().toISOString()}};
+    count.put++;
+  }
+  history = []; keep(); select(); render();
+  say(`載入了 ${count.put} 處；已經有同樣回答的 ${count.same} 處沒有動` + (kept.length ? `；這裡答案不同、保留這裡的：${kept.join('、')}` : '') + (other.length ? `；對不上、沒有載入：${other.join('、')}` : '') + '。');
+}
+$('list').addEventListener('click', e => {
+  const el = e.target.closest('.card'); if (!el) return;
+  const k = +el.dataset.k, b = e.target.closest('button');
+  now = shown.indexOf(k); mark();
+  if (!b) return;
+  if (b.dataset.p) play(k, b.dataset.p === 'spot');
+  else if (b.dataset.a) answer(k, b.dataset.a);
+  else if (b.dataset.save) answer(k, 'corrected', $('line').value);
+  else if (b.dataset.cancel) { editing = null; render(); }
+});
+document.querySelector('.bar').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.f) { filter = b.dataset.f; now = 0; document.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === b)); select(); render(); }
+  if (b.dataset.r) { rate = +b.dataset.r; player.playbackRate = rate; document.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x === b)); }
+  b.blur();
+});
+$('loop').addEventListener('click', () => { loop = !loop; $('loop').classList.toggle('on', loop); });
+$('export').addEventListener('click', () => {
+  const data = payload();
+  if (!data.labels.length) return say('還沒有標註可以匯出。');
+  const a = document.createElement('a'), t = new Date(), two = n => String(n).padStart(2, '0');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], {type: 'application/json'}));
+  a.download = `listen-labels-offline-${t.getFullYear()}${two(t.getMonth()+1)}${two(t.getDate())}-${two(t.getHours())}${two(t.getMinutes())}.json`;
+  a.click();
+  say(`已匯出 ${data.labels.length} 處標註：${a.download}。檔案裡有句子、回答和時間，沒有聲音。`);
+});
+$('import').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f) load(await f.text()); });
+document.addEventListener('keydown', e => {
+  if (e.isComposing) return;
+  if (e.target.id === 'line') { if (e.key === 'Enter') { e.preventDefault(); answer(editing, 'corrected', e.target.value); } else if (e.key === 'Escape') { editing = null; render(); } return; }
+  if (e.ctrlKey && e.key.toLowerCase() === 'z') { undo(); e.preventDefault(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || !shown.length) return;
+  const k = shown[now], hit = e.key.toLowerCase() === 'f' ? CHOICES[e.shiftKey ? 4 : 3] : CHOICES.find(c => c[0] === e.key.toLowerCase());
+  if (hit) { answer(k, hit[2]); e.preventDefault(); }
+  else if (e.key === ' ') { if (player.paused || playing !== k) play(k, e.shiftKey); else player.pause(); e.preventDefault(); }
+  else if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) { go(now + 1, false); e.preventDefault(); }
+  else if (e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) { go(now - 1, false); e.preventDefault(); }
+});
+if (SET.practice) $('practice').textContent = '（練習）';
+select(); now = Math.max(0, CASES.findIndex(c => !answers[c.case_id])); render(); go(now, false);
+</script>
+</body>
+</html>

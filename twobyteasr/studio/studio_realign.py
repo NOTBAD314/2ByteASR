@@ -24,6 +24,8 @@ import threading
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QUndoCommand
 
+from ..projects.document_read import read_fields
+
 PAD_MS = 300
 SAMPLE_RATE = 16000
 
@@ -256,11 +258,16 @@ class RealignWordsCommand(QUndoCommand):
         results = {key:value for key,value in results.items() if value.get("status","aligned") == "aligned" and value.get("words")}
         from ..timeline.studio_caption_timeline import KEY
         self.project = project
-        instances = project.studio_state.setdefault(KEY, {"version": 1, "instances": {}}).setdefault("instances", {})
+        from ..projects.document_read import read_fields,read_selected
+        from ..projects.studio_runtime_state import state_for
+        self.expected_revision=state_for(project).revision
+        state=read_fields(project,'studio_state')
+        instances = state.get(KEY,{}).get("instances", {})
+        targets={c.id:c for c in read_selected(project,results)}
         self.before = {cue_id: copy.deepcopy(instances.get(cue_id)) for cue_id in results}
         self.after = {}
         self.pending_overrides = {}
-        overrides = project.studio_state.get("term_word_overrides") or {}
+        overrides = state.get("term_word_overrides") or {}
         for cue_id, result in results.items():
             receipt = copy.deepcopy(instances.get(cue_id) or {})
             measurement_state = (result.get("measurement") or {}).get("state")
@@ -272,7 +279,7 @@ class RealignWordsCommand(QUndoCommand):
                 continue
             words = [{key: word[key] for key in ("text", "char_start", "char_end", "start_ms", "end_ms",
                                                  "evidence_ref","granularity","start_basis","end_basis") if key in word} for word in result["words"]]
-            cue = next((c for c in project.cues if c.id == cue_id), None)
+            cue = targets.get(cue_id)
             receipt.update(text=result["text"], words=words, word_alignment="exact_token_text",
                            word_base_words=copy.deepcopy(words), word_base_alignment="exact_token_text",
                            word_base_interval=[cue.start_ms, cue.end_ms] if cue else result["cue_range_ms"],
@@ -498,9 +505,9 @@ def start_realign(page, cue_ids, on_done=None, on_fail=None, *, undo_label='', e
             if callable(on_fail):
                 on_fail('no_reliable_time')
             return
-        if undo_label:
-            page.undo_stack.beginMacro(undo_label)
-        try:
+        from contextlib import nullcontext
+        from .rehearsal import one_step
+        with one_step(page.undo_stack, project, undo_label) if undo_label else nullcontext():
             page.undo_stack.push(RealignWordsCommand(project, fresh))
             end_task(applied=set(fresh),error='该字幕没有新的可靠时间或已被编辑，已有时间保留')
             from ..recognition.boundary_grades import counts
@@ -509,9 +516,6 @@ def start_realign(page, cue_ids, on_done=None, on_fail=None, *, undo_label='', e
                        count=len(fresh), **graded))
             if callable(on_done):
                 on_done(fresh)
-        finally:
-            if undo_label:
-                page.undo_stack.endMacro()
 
     signals.done.connect(finish)
 
@@ -568,7 +572,7 @@ def schedule_proofread_alignment(page, project, cue_ids):
     from ..timeline.studio_caption_timeline import independent_captions
 
     wanted = set(cue_ids)
-    pending = project.studio_state.get("term_word_overrides") or {}
+    pending = read_fields(project, 'studio_state').get("term_word_overrides") or {}
     if (not any((pending.get(cue_id) or {}).get("requires_acoustic_alignment") for cue_id in wanted)
             or not independent_captions(project) or aligner_language(project) is None):
         return
@@ -583,7 +587,7 @@ def schedule_proofread_alignment(page, project, cue_ids):
         if (page.project is not project or getattr(page, "_close_requested", False)
                 or getattr(page, "_realign_signals", None) is not None):
             return
-        overrides = project.studio_state.get("term_word_overrides") or {}
+        overrides = read_fields(project, 'studio_state').get("term_word_overrides") or {}
         current = [cue.id for cue in project.cues if cue.id in values and cue.text == values[cue.id]
                    and (overrides.get(cue.id) or {}).get("requires_acoustic_alignment")]
         if current:

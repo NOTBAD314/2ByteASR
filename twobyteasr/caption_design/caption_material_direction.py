@@ -4,7 +4,7 @@ MATERIAL_DIRECTION = {
     'priority': '主题辨识与完整动效优先。字幕约束正文、读性和时间，不预设抽象UI或厚长框；主题符号、器物、角色可按构图选用，遵守本次用户明确要求。',
     'composition': '真实文字、支撑结构与主题元素共同构图，短句收紧长句换行；自由选择非矩形、开放构图、器物或角色，不强塞也不预先禁止具象元素。',
     'typography': '按真实中文字体与字重设计正文和关键词层级，有方向的描边、轻压印、双色套印、局部渐变与关键词底纹独立组合；实际字幕占比下可读、有效。',
-    'color': '先定专属轮廓、纹样与主题事件，再选配色；如Balatro的筹码倍率/卡牌、塞尔达的纹环/古代能量/遗迹关系，不能只换色套框。',
+    'color': '先定专属轮廓、纹样与主题事件，再选配色；三样都从这个题目里长出来，去掉颜色也认得出是它。',
     'motion': '用有辨识度的动作建立字形和空间关系。停留时以稳定阅读为先，退出前清场。',
     'timing': 'cue终点硬清场必须保留，视觉退出须在终点前完成。不延长cue，不借下一句。v2短cue采用稳定阅读或轻量动作；错峰总窗口有上限，不伪装音频字戳。',
     'restraint': '不以层数、错峰或回弹次数评审；去掉名称后检查主题是否仍可辨。简洁不等于素条幅，具象不等于堆贴图，材料和动效按主题取舍。',
@@ -31,12 +31,12 @@ selector只支持单class（如.subject）、class后代链（.subject .detail�
 breathe最多8条，允许repeat整数0..24和yoyo布尔值；start/end包含全部重复的总窗口，并非单次长度。分层组织环境、装置或材质动作；阅读期按主题选择整组/词组/单字/材质运动，不给宿主动作；结束硬清场，至少65%稳定阅读段。固定材料纹理不要在字形内滑动；动态显像等发光材质可分层处理。breathe可选durationMs=120..30000，表示每次变化的真实毫秒时长；start/end仍限制可用窗口，repeat仍有界，窗口不足仅播放动作前缀，不能假定短句已到末态。不填durationMs保留旧的整窗口均分行为。扫描副本文案必须aria-hidden并与正文共用字体尺寸。'''
 
 MOTION_DELIVERY += "\nversion=2新增stagger:{amountMs:0..240,groupSize:1..8,order:forward|reverse|center}，只用于build/resolve，宿主按真实目标展开，总错峰最多占该track窗口40%。错峰按匹配到的节点从头数到尾，所以每一层副本各写一条track（.face .wt-w、.depth .wt-w），不要一条选中所有副本。不要为每个字复制track，也不要用.wt-w:nth-child指定第几个字：字幕长短会变，找不到节点整个作品就不能播放。{{words}}展开成<span data-caption-text><span class=\"wt-w\">字</span>…</span>，中间隔着一层，CSS和动作都写后代.layer .wt-w，不写.layer > .wt-w；data-emphasis可同时包裹匹配字组.wt-focus，optional:true仅允许重点词轨道，无匹配正常跳过。受控变量--caption-reveal(0..1)、--caption-sheen(0..100)。顺序关键帧用不重叠track，不支持任意keyframes字段。v2<=700ms稳定阅读，700..1600ms轻量动作，至少65%阅读；v1保持兼容。"
-MOTION_DELIVERY += "\n阅读期持续材质用v2的sustain:true、durationMs:真实毫秒周期、start:0/end:1，不同时指定repeat；循环次数由当前cue窗口决定，窗口结束即停止，暂停/seek/导出使用同一时钟。CRT扫描、颗粒/foil和轻微游戏wiggle应覆盖阅读期，局部微动可约0.2度/0.7像素，不把整句大幅抖动当生命力。微动容器与进退容器分开，退场接纳最后保持姿态，不能复位跳变。"
+MOTION_DELIVERY += "\n阅读期持续材质用v2的sustain:true、durationMs:真实毫秒周期、start:0/end:1，不同时指定repeat；循环次数由当前cue窗口决定，窗口结束即停止，暂停/seek/导出使用同一时钟。用到屏幕扫描、颗粒、反光或轻微晃动时，让它覆盖整个阅读期，局部微动可约0.2度/0.7像素，不把整句大幅抖动当生命力。微动容器与进退容器分开，退场接纳最后保持姿态，不能复位跳变。"
 TEXT_EMPHASIS_DELIVERY += "\nMotionSpec v2允许给.wt-focus轨道显式optional:true；{{words}}也支持data-emphasis，宿主保留字符拓扑。"
 # 2026-11-20: a caption's own marks (Markdown / AI 生动标记) reach the theme as classes.
 TEXT_EMPHASIS_DELIVERY += "\n字幕自带的局部标记由宿主分组，不改字：粗体与高亮并入.wt-focus（所以.wt-focus的设计就是每一句重点词的样子），并带.wt-mark.wt-b／.wt-mark.wt-hl；另有.wt-mark.wt-i斜体、.wt-mark.wt-s删除线、.wt-mark.wt-h1…wt-h6标题级别。这些类可选设计，不写则用宿主的低优先级默认样式；不要假设某一句一定带标记。"
 
-MOTION_DELIVERY += "\nv2可选minCueMs:0..30000；时长不足时该轨取成型阅读态。确定性wiggle及材质分层契约见reusable_effects；这些字段会保留到保存与导出，不写onUpdate回调。"
+MOTION_DELIVERY += "\nv2可选minCueMs:0..30000；时长不足时该轨取成型阅读态。这些字段会保留到保存与导出，不写onUpdate回调。"
 from .pixel_motion import capability_text as _pixel_capability
 MOTION_DELIVERY += '\n'+_pixel_capability()
 MOTION_DELIVERY += "\nv2 wiggle轨使用独立wrapper与全零from/to x/y/rotation；wiggle全部字段：amplitudeX/amplitudeY:0..240px、rotation:0..30度、frequency:0.1..60Hz、seed:整数0..2147483647、intensity:0..4、fadeInMs/fadeOutMs:0..30000。按cue绝对时间确定性采样，不能同时有repeat/yoyo/sustain/stagger。durationMs可限制短震颤窗口。minCueMs跳过短句次要事件，不加速频率；无需模型编写JS。"

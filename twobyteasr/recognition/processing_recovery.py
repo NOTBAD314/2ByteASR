@@ -231,10 +231,18 @@ def recover_units(project,report):
         add_stage('translation','missing-input',[],'原报告记有翻译失败，但工程没有保存译文记录及输入ID；请在双语面板明确选择字幕重新翻译')
     # New stage units retain their persisted identities.
     known={u['key'] for u in rows}
-    rows.extend(v for k,v in stored.items() if k not in known)
+    # A workbench caption that is no longer listed as failed was finished there meanwhile.
+    rows.extend(v for k,v in stored.items() if k not in known
+                and not (':grouping:refine-' in k and v.get('status') not in TERMINAL))
     for unit in rows:
         if unit.get('status')=='running' and unit['key'] not in ACTIVE_KEYS:
             unit.update(status='failed',reason='上次重试已中断或窗口已关闭；保留当前文字，可继续重试')
+        if unit.get("stage") == "translation" and unit.get("status") not in TERMINAL:
+            reasons = [unit.get("reason")] + [translation_records.get(cid, {}).get(field)
+                      for cid in unit.get("cue_ids", ()) for field in ("error", "last_error")]
+            if any(str(reason).startswith("provider_error:charge_unknown:") for reason in reasons):
+                unit.update(status="blocked", retryable=False,
+                            reason="provider_error:charge_unknown: 请先核对服务记录，暂勿重发。")
     # Multiple callbacks/events of one stable stage unit remain one task.
     return list({row['key']: row for row in rows}.values())
 
@@ -250,12 +258,18 @@ def failure_summary(project,report):
 def effective_report(project,report, *, summary=None):
     """Reconcile current completion UI without editing historical diagnostics."""
     result=dict(report);summary=summary if summary is not None else failure_summary(project,report)
-    from .speech_recovery_project import project_ranges
+    from .speech_recovery_project import project_ranges, current_state
     from .speech_coverage import KEY, counts as speech_counts
     if KEY in project.generation_metadata:
-        state = copy.deepcopy(project.generation_metadata[KEY])
-        active_ids = {r['id'] for r in project_ranges(project)}
-        state['gaps'] = [g for g in state.get('gaps', ()) if g['id'] in active_ids]
+        state = current_state(project)
+        places = {}
+        for row in project_ranges(project):
+            places.setdefault(row['id'], []).append([row['timeline_start_ms']/1000, row['timeline_end_ms']/1000])
+        # Places as the timeline shows them: a range run has its own clock, and
+        # what the user already wrote is no longer missing.
+        state['gaps'] = [dict(g, start=min(a for a, _b in places[g['id']]), end=max(b for _a, b in places[g['id']]),
+                              remaining_ranges=places[g['id']])
+                         for g in state.get('gaps', ()) if g['id'] in places]
         result['result'] = copy.deepcopy(report.get('result') or {})
         result['result']['speech_coverage'] = state
         result['result']['transcript_counts'] = dict(result['result'].get('transcript_counts') or {},
@@ -288,6 +302,22 @@ def effective_report(project,report, *, summary=None):
             result['review_severity_counts']=dict(Counter(review_severity(r) for r in result['review_items']))
     result['_stage_recovery']={k:v for k,v in summary.items() if k!='units'}
     remaining={u['stage'] for u in units if u.get('status') not in TERMINAL}
+    # Reconcile in memory. A manual fix need not leave a retry unit behind.
+    from .recognition_outcome import translation_unfinished
+    output = project.generation_metadata.get("subtitle_output") or {}
+    mode = output.get("mode") if isinstance(output, dict) else output
+    if mode == "original":
+        result["_translation_unfinished"] = False
+    elif "translation" in remaining:
+        result["_translation_unfinished"] = True
+    elif translation_unfinished(report):
+        from ..subtitle_rules.subtitle_translation import (DONE, MANUAL, _source_cue_ids, container_target,
+                                                           read_records, status_of)
+        target = (output.get("translation_script") if isinstance(output, dict) else None) or container_target(project)
+        records, eligible = read_records(project), _source_cue_ids(project)
+        result["_translation_unfinished"] = not eligible or any(
+            status_of(records.get(c.id), c.text, target=target) not in (DONE, MANUAL)
+            for c in project.cues if c.id in eligible)
     if 'grouping' not in remaining and any(u['stage']=='grouping' for u in units):
         if (result.get('result') or {}).get('grouping_pending'):
             result['result']={**result['result'],'grouping_pending':[]}
@@ -327,7 +357,8 @@ def refresh_completion_evidence(project,evidence):
     if project is None or not evidence.get('display_payload'):return
     runtime=getattr(project,'_studio_state_runtime',None)
     stamp=(id(project),getattr(runtime,'revision',0),id(project.cues),len(project.cues),
-           id(project.generation_metadata.get(KEY)),id(project.studio_state.get('recognition_review_decisions')))
+           id(project.generation_metadata.get(KEY)), id(project.generation_metadata.get("translations")),
+           id(project.studio_state.get('recognition_review_decisions')))
     if evidence.get('_current_review_stamp')==stamp:return
     original=evidence.setdefault('historical_payload',evidence['display_payload'])
     summary=failure_summary(project,original)
@@ -339,8 +370,12 @@ def refresh_completion_evidence(project,evidence):
     evidence['_current_review_stamp']=stamp
 
 
-def save_unit_states(project,report,updates,*,path):
+def save_unit_states(project,report,updates,*,path,stack=None):
     """Successful states become visible only after the current project saves."""
+    from ..projects.unified_document import attached
+    if attached(project):
+        from ..projects.durable_proposal import save_progress
+        return save_progress(project,report,updates,path,stack=stack)
     metadata=copy.deepcopy(project.generation_metadata)
     ledger=copy.deepcopy(metadata.get(KEY) or {'version':1,'units':{}})
     ledger.setdefault('units',{})

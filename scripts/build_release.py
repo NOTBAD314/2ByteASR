@@ -22,6 +22,7 @@ EXCLUDED = {'.git', '__pycache__', '.pytest_cache', '.mimosa', '.cache', 'tmp',
 BAD_EXT = {'.pyc', '.pyo', '.log', '.2byteasr', '.2byteproj', '.mp4', '.mp3',
            '.mov', '.flv', '.wav', '.safetensors', '.ckpt', '.pt', '.pth'}
 PUBLIC_DIAGNOSTIC_AUDIO = {
+    'twobyteasr/app/pairing_sample.wav': '6181ccda30a870d334e8f1e50f562475b0511ea57b1f60a3c7252286abfa7244',
     'assets/diagnostics/speech_zh.wav': '92fadad02200d5a9295f16c4e904855efd7771fc2cb7ab73935af2bf69a9b557',
     'assets/diagnostics/speech_ja.wav': '86a3f2ec4e22e84810282e2a4786f2b9bec47f59d78f082fdbd98006fac880f5',
 }
@@ -147,6 +148,12 @@ def main():
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=8) as pool:
         records = list(pool.map(copy_selected, sorted(selected)))
+    # Build from the immutable selected sources, not a prior daily binary.
+    # No tests or network services run on the end user's machine.
+    if sys.platform == "win32":
+        target = Path(os.environ.get("CARGO_TARGET_DIR") or ROOT/"native/tubai_core/target")
+        subprocess.run([sys.executable,"-X","utf8",str(stage/"scripts/build_tubai_core.py"),
+                        "--target-dir",str(target.resolve())], cwd=stage, check=True)
     # Only source inventory is indexed. No Git commit or history is copied.
     flags = dict(cwd=stage,check=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     subprocess.run(['git','init','-q'], **flags)

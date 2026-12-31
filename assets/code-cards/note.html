@@ -1,0 +1,15 @@
+<script type="application/json" id="params">{"seconds":4,"title":"这局的目标","title_small":"","line1":"","line2":"","line3":"","ink":"#ffb21e","x":50}</script>
+<style>{{part:pass.css}}
+.say{display:flex;flex-direction:column;gap:24px}
+.say p{margin:0;font-size:60px;line-height:1.15;white-space:nowrap;display:flex;align-items:center}
+.say p:before{content:"";flex:none;width:16px;height:16px;background:var(--gold);transform:skewX(-14deg);margin-right:22px}
+</style><div id="stage" data-card="note"></div>
+<script>{{part:pass.js}}
+const lines=[P.line1,P.line2,P.line3].filter(x=>String(x??'').trim());
+board(`<div class="say">${lines.map(x=>`<p>${safe(x)}</p>`).join('')}</div>`);
+let measured=false;
+function frame(t){
+  if(!measured){measured=true;$$('.say p').forEach(e=>fit(e,848))}
+  hang(t);
+  $$('.say p').forEach((e,i)=>{const p=at(t,.45+i*.22,.7+i*.22);e.style.opacity=clamp(p*2);e.style.transform=`translateX(${mix(-26,0,out3(p))}px)`})}
+</script>

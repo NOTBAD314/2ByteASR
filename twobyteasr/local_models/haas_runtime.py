@@ -82,7 +82,7 @@ def verify_bundled_cpu(root):
     for name, expected in {**BUNDLED_CPU_FILES, **CRT_FILES}.items():
         path = folder / name
         if not path.is_file() or sha256_file(path) != expected:
-            raise RuntimeError(f'請準備固定版 CrispASR Windows CPU 元件：{path}')
+            raise RuntimeError(f'请准备固定版 CrispASR Windows CPU 组件：{path}')
     return folder
 
 
@@ -95,7 +95,7 @@ def prepare_bundled_cpu(root):
     if any(not (folder / name).is_file() for name in CRT_FILES):
         wheel = root / 'wheels' / CRT_WHEEL
         if not wheel.is_file() or sha256_file(wheel) != CRT_WHEEL_SHA256:
-            raise RuntimeError(f'請準備固定版建置所需的 Qt wheel：{wheel}')
+            raise RuntimeError(f'请准备固定版构建所需的 Qt wheel：{wheel}')
         folder.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(wheel) as archive:
             for name in CRT_FILES:
@@ -123,7 +123,7 @@ def prepare(device):
     from ..repository_download import preparation_lock
 
     if sys.platform != 'win32':
-        raise RuntimeError('目前固定的 Haas 執行元件僅提供 Windows x64。')
+        raise RuntimeError('当前固定的 Haas 运行组件仅提供 Windows x64。')
     paths = get_runtime_paths()
     base = paths.managed_runtime_root / 'crispasr' / RUNTIME_VERSION
     with preparation_lock(base / f'.{device}.lock'):
@@ -158,7 +158,7 @@ def _prepare_locked(device, base, bundled):
                         shutil.copyfileobj(origin, output)
         _stage_crt(stage, bundled, downloads)
         if not _files_verified(stage, required) or not _version(stage / 'crispasr.exe', device):
-            raise RuntimeError('正式 CrispASR 發行檔未包含有效執行檔或授權文件。')
+            raise RuntimeError('正式 CrispASR 发行包未包含有效程序文件或许可文件。')
         if target.exists():
             backup = Path(temporary) / 'previous'
             target.rename(backup)

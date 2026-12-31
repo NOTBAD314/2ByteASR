@@ -22,13 +22,13 @@ def test_busy_outline_delivers_only_newest_and_invalidates_paint(monkeypatch):
     alpha[3:14, 2:12] = 255
     ids = [object() for _ in range(3)]
     for i, ident in enumerate(ids):
-        c._request_outlines(ident, (i,), alpha, 0, (255, 68, 96))
+        c._request_outlines(ident, (i,), alpha, 2, (255, 68, 96))      # feathered: a plain shape is outlined at once
     assert len(jobs) == 1
     jobs.pop()()
     assert len(jobs) == 1 and c._contours is None
     jobs.pop()()
     assert not c._outlines_busy and not jobs and c._guide_state is None
-    assert c._contours[0] is ids[-1] and not c._contours[2].isEmpty() and c._contours[4]
+    assert c._contours[0] is ids[-1] and not c._contours[2].isEmpty() and not c._contours[3].isEmpty() and c._contours[4]
 
 
 def test_guided_fringe_retained_and_floating_text_requires_positive_click():

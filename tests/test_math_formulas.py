@@ -176,7 +176,8 @@ def test_burn_in_snapshot_and_preview_revision_show_formulas():
     events = compile_ass_revision(StudioRevisionStore(project).render).split("[Events]")[1]
     assert "∫₀¹" in events and r"\int" not in events
     off = make_project(math=False)
-    assert r"\\int" in compile_ass_revision(StudioRevisionStore(off).render).split("[Events]")[1]
+    # A word joiner after the backslash keeps libass from reading the text as a control code.
+    assert "\\\u2060int" in compile_ass_revision(StudioRevisionStore(off).render).split("[Events]")[1]
 
 
 def test_burn_in_ass_matches_the_preview_with_no_punctuation(tmp_path):

@@ -31,11 +31,38 @@ class CanvasMediaBindingMixin:
             self.set_navigation_visible(self.isVisible())
         return True
 
+    def _bind_test_movie(self, page, path):
+        existing = getattr(self.controller, 'backend', '') == 'diagnostic-video-memory'
+        if not existing and not os.environ.get('TWOBYTEASR_AV_PREVIEW_SHA256'):
+            return False
+        from ..playback.fixture_media import permit
+        if (getattr(getattr(page, 'audio_engine', None), '_output_suppressed', False) is not True
+                or permit(path) is None):
+            if existing:
+                self.controller.clear_media()
+            return False
+        if self.controller is None:
+            from .fixture_controller import FixtureController
+            self.controller = FixtureController(self)
+            self.controller.start()
+            return True
+        return existing and self.controller.running
+
     def load(self, media_path: str, ass_path: str = "", *, start_seconds: float | None = None,
              project_seconds: float | None = None) -> None:
         """``start_seconds`` positions the file. ``project_seconds`` is the same
         moment on the project clock, when that clock runs in project time."""
         if not self._accept_new_media_load():return
+        owner = self._recovery_owner_for(media_path)
+        changed_owner = owner != self._recovery_owner
+        if self._recovery_blocked and not changed_owner:
+            return
+        if changed_owner:
+            self._recovery_blocked = False
+            self._playback_source_dead = False
+            self._last_local_retry = None
+            self._binding_retry_open = False
+            self._recovery_owner = owner
         clock_seconds = max(0.0, float((start_seconds if project_seconds is None else project_seconds) or 0.0))
         # Opening media is a paused preview. Only a transport/audition action
         # may request playback; readiness itself must never create that intent.
@@ -44,7 +71,7 @@ class CanvasMediaBindingMixin:
             self._media_path, self._ass_path = media_path, ass_path
             return
         self._last_load_error = ''
-        if not self._recovery_installing and media_path != self._media_path and not self._graphics_outage:
+        if not self._recovery_installing and changed_owner and not self._graphics_outage:
             self._recovery_window_at = None
             self._recovery_attempts = 0
             self._recovery_deadline = 0.0
@@ -54,11 +81,16 @@ class CanvasMediaBindingMixin:
         self._buffered_play_timer.stop()
         if os.environ.get("TWOBYTEASR_DIAGNOSTIC_NO_PLAYER") == "1":
             page = self._studio_page()
-            duration = page.project.media.duration_ms if page is not None and page.project else 0
-            self._paused = True
-            self.enter_timeline_gap(round((start_seconds or 0)*1000), duration)
-            return
-        self._hold_media_cache(media_path)
+            # Never start an external player in this mode. A test may supply
+            # one private, digest-pinned movie and a suppressed audio owner.
+            if not self._bind_test_movie(page, media_path):
+                duration = page.project.media.duration_ms if page is not None and page.project else 0
+                self._paused = True
+                self.enter_timeline_gap(round((start_seconds or 0)*1000), duration)
+                return
+            start_seconds = start_seconds or 0.
+        else:
+            self._hold_media_cache(media_path)
         self._clock_only = False
         self._parked_media_path = ''
         self._arm_gap_mask_release()
@@ -72,10 +104,11 @@ class CanvasMediaBindingMixin:
             self._set_startup_state('MEDIA_OPENING')
             self._set_interpolation_base(clock_seconds, paused=True, reason='media_opening')
             if self._recovery_request is not None:
-                # The existing cleanup worker is shared, but this is a new
-                # load's independent opportunity, not an expired old deadline.
-                self._recovery_attempts = 1
-                self._recovery_deadline = time.monotonic() + self.PLAYER_RECOVERY_BUDGET_S
+                # Only a new project gets a fresh budget. Timeline edits
+                # can switch source/EDL repeatedly during one recovery.
+                if changed_owner:
+                    self._recovery_attempts = 1
+                    self._recovery_deadline = time.monotonic() + self.PLAYER_RECOVERY_BUDGET_S
                 self._recovery_request['intent'] = self._recovery_load_intent()
                 return
             if isinstance(self.controller, MpvController):
@@ -84,7 +117,7 @@ class CanvasMediaBindingMixin:
                     self._request_player_recovery('unhealthy_instance_on_load')
                     return
             if self.controller is None and sys.platform == 'win32':
-                self._start_initial_player(media_path, ass_path, start_seconds)
+                self._start_initial_player(media_path, ass_path, start_seconds, project_seconds=project_seconds)
                 return
             self._ensure_controller_started()
             self._publish_first_picture(media_path)
@@ -92,7 +125,9 @@ class CanvasMediaBindingMixin:
             self._startup_started_at = perf_counter()
             self._set_startup_state("MEDIA_OPENING")
             native_mpv = isinstance(self.controller, MpvController)
-            if not native_mpv:
+            if native_mpv:
+                self.controller.transport.timeline(getattr(self._studio_page(), 'project', None))
+            else:
                 # QMediaPlayer is GUI-owned and this operation performs no IPC.
                 self.controller.set_paused(True)
             # Restore the clock before posting loadfile. Resetting it to zero
@@ -111,7 +146,8 @@ class CanvasMediaBindingMixin:
                 # losing the restored playhead (post errors are fire-and-
                 # forget on the actor).
                 start_content = max(0.0, float(start_seconds))
-                target = self._clamp_position(self._content_to_source_seconds(start_content))
+                mapped = self._content_to_source_seconds(start_content)
+                target = max(0., mapped) if self._project_time_mapping_enabled else self._clamp_position(mapped)
                 self._trace_seek(
                     "load_at_start", project_target_s=clock_seconds,
                     mapped_media_target_s=target,
@@ -208,6 +244,8 @@ class CanvasMediaBindingMixin:
     def switch_media_async(self, media_path: str, ass_path: str = "") -> bool:
         """Switch the resident mpv source through the actor without GUI IPC."""
 
+        if getattr(self, '_recovery_blocked', False):
+            return False
         self._submitted_load_position = None
         self._clock_only = False
         self._parked_media_path = ''
@@ -251,12 +289,21 @@ class CanvasMediaBindingMixin:
         纠正=用户看到的"UI 1x 画面 8x"。每次换绑后把控制器速度显式压回
         本画布的传输速率。
         """
+        if getattr(self, '_recovery_blocked', False):
+            return False
         self._submitted_load_position = None
         self._clock_only = False
         controller = self.controller
+        if controller is None and not streaming and self._recovery_request is not None:
+            self._media_path, self._ass_path = str(Path(media_path).absolute()), str(ass_path or "")
+            self._media_streaming = False
+            clock = int(project_ms) / 1000. if self._project_time_mapping_enabled else float(source_seconds)
+            return self._keep_for_recovery(clock_seconds=max(0., clock))
         post = getattr(controller, "post_load_at", None)
         if controller is None or not controller.running or not callable(post):
             return False
+        if isinstance(controller, MpvController):
+            controller.transport.timeline(getattr(self._studio_page(), 'project', None))
         source = media_path if streaming else str(Path(media_path).absolute())
         if not streaming:
             self._hold_media_cache(source)
@@ -275,6 +322,8 @@ class CanvasMediaBindingMixin:
             mapped_media_target_s=target,
         )
         clock_ms = max(0, int(project_ms)) if self._project_time_mapping_enabled else target * 1000
+        if not streaming:
+            target = self._player_target(target, project_ms, source)
         snapshot = self._playback_clock.begin_seek(clock_ms)
         self._eof_reached = False
         self._adopt_playback_snapshot(snapshot, emit=False)
@@ -292,6 +341,7 @@ class CanvasMediaBindingMixin:
             source,
             target,
             generation=self._playback_clock.generation,
+            **({'keep_paused': self._paused} if isinstance(controller, MpvController) else {}),
             **({'streaming': True, 'stream_audio': stream_audio,
                 'subtitle_delay': -project_ms/1000} if streaming else {}),
         ):
@@ -315,6 +365,27 @@ class CanvasMediaBindingMixin:
         self._timer.start()
         self._sync_timer.start()
         return True
+
+    def load_as_seek(self, media_path: str, ass_path: str, *, source_seconds: float, project_ms: int) -> bool:
+        """Load another file at a place. This load is the seek: one start, one picture, one hold.
+
+        While playing, the picture and the sound wait together as they do for
+        a seek inside the file, and both resume from the same place.
+        """
+        hold = self._should_hold_for_seek()
+        if hold:
+            self.seek_hold.begin()
+            self._trace_playback_gate("SEEK_HOLD_BEGIN", target_s=round(float(project_ms) / 1000., 3))
+            with self.seek_hold.pausing():
+                self.set_paused(True)
+        loaded = self.switch_media_at_async(media_path, ass_path, source_seconds=source_seconds, project_ms=project_ms)
+        if loaded:
+            self._wake_on_seek_frame()
+            self._sync_timer.start(16)
+        if hold and self.seek_hold.active:
+            token = self.seek_hold.token
+            QTimer.singleShot(0, lambda: self._resume_after_seek_hold(token))
+        return loaded
 
     def suspend_media_async(self, *, reanchor: bool = True) -> bool:
         """Clear a gap/offline frame through the actor without blocking Qt."""
@@ -403,7 +474,7 @@ class CanvasMediaBindingMixin:
 
     def enter_timeline_gap(self, project_ms: int, duration_ms: int) -> None:
         """Keep the project clock and caption surface alive without a source."""
-        if self._clock_only:
+        if self._clock_only or getattr(self, '_recovery_blocked', False):
             return
         paused = self._paused and not self._buffered_play_pending
         self.clear_caption_boundaries()
@@ -470,7 +541,9 @@ class CanvasMediaBindingMixin:
         if self.controller and self.controller.running and (
                 self._media_attached or getattr(self.controller, '_video_masked', False)):
             post = getattr(self.controller, "post_clear_media", None)
-            if not callable(post) or not post():
+            if callable(post):
+                post()
+            else:
                 self.controller.clear_media()
         self._media_attached = False
         self._ass_path = ""
@@ -501,6 +574,12 @@ class CanvasMediaBindingMixin:
 
     def unload_project_media(self) -> None:
         """Release project state while retaining the one reusable mpv actor."""
+        self._recovery_blocked = False
+        self._recovery_owner = None
+        self._last_local_retry = None
+        self._binding_retry_open = False
+        self._recovery_candidate = None
+        self._leave_card_alone()
         if getattr(self, 'object_masks', None) is not None:
             self.object_masks.reset()
         self._load_generation = getattr(self, '_load_generation', 0) + 1
@@ -521,6 +600,9 @@ class CanvasMediaBindingMixin:
         self._project_playback_rate = 1.0
         self._media_time_mapping = MediaTimeMapping()
         self._source_rate_multiplier = 1.0
+        if limited := getattr(self, '_limited_preview_request', None):
+            from .canvas_clock import sync_monitor_limit
+            sync_monitor_limit(self, limited, limited)
         self._media_has_video = True
         self._last_mpv_time_pos_ms = None
         self._last_audio_pts_ms = None
@@ -560,25 +642,16 @@ class CanvasMediaBindingMixin:
             leases[key] = lease
 
     def _release_media_caches_after_idle(self):
-        leases, self._media_cache_leases = getattr(self, '_media_cache_leases', {}), {}
-        controller = self.controller
-        def release():
-            # A stop is asynchronous. Its ACK (or process termination) is the
-            # point at which it is safe to remove the old file's lease.
-            deadline = time.monotonic() + 5
-            while controller is not None and controller.running:
-                observe = getattr(controller, 'observed_properties', None)
-                state = observe() if callable(observe) else {}
-                if state.get('idle-active'):
-                    break
-                if time.monotonic() >= deadline:
-                    # Keep unconfirmed leases; process death makes them stale.
-                    self._media_cache_leases.update(leases)
-                    return
-                time.sleep(.02)
-            for lease in leases.values():
-                lease.__exit__(None, None, None)
-        threading.Thread(target=release, name='media-cache-lease-release', daemon=True).start()
+        self._retire_media_cache_leases(self.controller)
+
+    def _retire_media_cache_leases(self, controller, *, closing=False):
+        from .media_lease_retirement import MediaLeaseRetirement
+
+        owner = getattr(self, "_retiring_media_leases", None)
+        if owner is None:
+            owner = self._retiring_media_leases = MediaLeaseRetirement()
+        leases, self._media_cache_leases = getattr(self, "_media_cache_leases", {}), {}
+        owner.submit(controller, leases, closing=closing)
 
     def restore_after_empty(self, media_path: str, ass_path: str = "") -> None:
         """Reattach media to the existing mpv child; never starts a process."""
@@ -664,6 +737,29 @@ class CanvasMediaBindingMixin:
             return
         if not self.controller or not self.controller.running:
             return
+        self._deferred_scene_ass = None
+        if (not before_visibility and isinstance(self.controller, MpvController)
+                and not getattr(self, '_native_subtitle_visible', True)
+                and getattr(self, '_native_subtitle_visibility_controller', None) is self.controller
+                and not self.controller._subtitle_visible
+                and self.controller.applied_visual_state()['subtitle']['visible'] is False):
+            page = self._studio_page()
+            scene = getattr(page, '_caption_scene', None)
+            project = getattr(page, 'project', None)
+            from ..timeline.studio_caption_timeline import independent_captions
+            if (project is not None and getattr(scene, 'active', False)
+                    and getattr(scene, 'project', None) is project
+                    and not getattr(scene, 'closed', True) and independent_captions(project)):
+                # Independent timeline captions are drawn by CaptionScene,
+                # including ordinary cues. Attaching a second, invisible ASS
+                # on each media change initializes libass on mpv's only IPC
+                # channel. Keep the compiled file for native handoff instead.
+                self._deferred_scene_ass = (id(project), id(self.controller),
+                                            self.controller._subtitle_binding_epoch, self._ass_path)
+                trace = getattr(page, '_studio_trace', None)
+                if callable(trace):
+                    trace('SCENE_ASS_DEFERRED', media_epoch=self.controller._subtitle_binding_epoch)
+                return
         try:
             post = getattr(self.controller, "post_subtitle_file", None)
             if callable(post):

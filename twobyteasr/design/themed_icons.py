@@ -96,6 +96,26 @@ def icon_role_color(role: str, theme: ThemeDefinition | None = None) -> str:
 _OPTICAL_OPTIONS = {"fa5s.play": {"offset": (0.08, 0.0)}}
 
 
+def prepare_icons(root):
+    """Draw the icons ``root`` will show, a few milliseconds a turn: its first paint finds them drawn."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QAbstractButton, QWidget
+    from shiboken6 import isValid
+    from .gui_slices import GuiSlice
+    budget, waiting = GuiSlice(), [root]
+    while waiting:
+        yield from budget.checkpoint()
+        widget = waiting.pop()
+        if not isValid(widget):
+            continue
+        if isinstance(widget, QAbstractButton) and not widget.icon().isNull():
+            widget.icon().pixmap(widget.iconSize(), widget.devicePixelRatioF(),
+                                 QIcon.Mode.Normal if widget.isEnabled() else QIcon.Mode.Disabled,
+                                 QIcon.State.On if widget.isChecked() else QIcon.State.Off)
+        waiting.extend(child for child in widget.findChildren(
+            QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly) if not child.isHidden())
+
+
 class _CachedIconEngine(QIconEngine):
     """A qtawesome icon rasterized once per pixel size, mode and state.
 

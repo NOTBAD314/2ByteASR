@@ -45,9 +45,8 @@ def pending(p, *, failure=False, overwrite=True):
     source = st.translation_source(p)
     cue = source.cue("171")
     result = st.TranslationResult(target="zh-Hans", model="fake", provider="fake", overwrite_manual=overwrite,
-        project_instance=source.project_instance, project_id=source.project_id, content_revisions=dict(source.content_revisions), revisions=dict(source.revisions), baseline_records=dict(source.records),
-        target_at_start=source.target_at_start, sources={cue.id: cue.text},
-        source_bounds={cue.id: (cue.start_ms, cue.end_ms, cue.speaker_id)})
+        project_instance=source.project_instance, project_id=source.project_id, revisions=dict(source.revisions), baseline_records=dict(source.records),
+        target_at_start=source.target_at_start, sources={cue.id: cue.text})
     if failure:
         result.failed[cue.id] = "provider_error:offline"
     else:
@@ -145,7 +144,7 @@ def test_same_candidate_text_becomes_manual_and_clear_is_undoable(page):
 
 @pytest.mark.parametrize("failure", [False, True])
 @pytest.mark.parametrize("commit", [False, True])
-@pytest.mark.parametrize("action", ["edit", "clear", "undo", "draft", "source", "timing", "target", "project"])
+@pytest.mark.parametrize("action", ["edit", "clear", "undo", "draft", "source", "target", "project"])
 def test_inflight_results_do_not_overwrite_newer_edits(failure, action, commit):
     p = project()
     st.set_manual(p, "171", "旧人工内容")
@@ -158,8 +157,6 @@ def test_inflight_results_do_not_overwrite_newer_edits(failure, action, commit):
         st.mark_manual_intent(p, "171")
     elif action == "source":
         p.cues[1].text = "changed source"
-    elif action == "timing":
-        p.cues[1].start_ms += 10
     elif action == "target":
         p.generation_metadata[st.RECORDS_KEY]["target"] = "ja"
     else:

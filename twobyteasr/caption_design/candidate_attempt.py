@@ -41,7 +41,14 @@ class CandidateAttempt:
 
     def event(self,status,detail='',**fields):
         self.value.update(status=status,**fields)
-        self.value['events'].append(dict(status=status,detail=str(detail)[:2000],at=time.time()))
+        last=(self.value['events'] or [{}])[-1]
+        if not fields and (last.get('status'),last.get('detail'))==(status,str(detail)[:2000]):
+            # The same step is still going on: one line with its length, not a new line for every signal.
+            last.update(times=last.get('times',1)+1,until=time.time())
+            if last['until']-self.saved_at<1:return
+        else:
+            self.value['events'].append(dict(status=status,detail=str(detail)[:2000],at=time.time()))
         self.value['events']=self.value['events'][-200:]
         if status in {'ready','failed','cancelled','rejected','stale'}:self.value['finished_at']=time.time()
+        self.saved_at=time.time()
         write_text_atomic(self.path,json.dumps(self.value,ensure_ascii=False,indent=2))

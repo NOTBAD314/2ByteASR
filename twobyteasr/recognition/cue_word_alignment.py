@@ -93,7 +93,8 @@ def evidence_tokens(project, refs, rows=None):
     FireRed observations, which still carry the heard spelling; its remapped
     ``words`` are derived and never used.
     """
-    from .word_timing_provenance import estimated_word_timing
+    from .word_ownership import inferred_edge
+    from .word_timing_provenance import estimated_word_timing, observation_words
     from .cue_forced_alignment import is_cue_alignment_row
     if rows is None:
         rows = [(ref, project.asr_evidence.get(ref, {})) for ref in refs]
@@ -134,11 +135,13 @@ def evidence_tokens(project, refs, rows=None):
             continue
         if any(word in owner for word in ('estimated', 'proportional', 'degraded', '估算', '均分')):
             continue
-        tokens = acoustic or row.get('words', ())
+        tokens = acoustic if text_changed else observation_words(row)
         if not isinstance(tokens, (list, tuple)):
             continue
         for token in tokens:
             if not isinstance(token, Mapping):
+                continue
+            if inferred_edge(token, "start") or inferred_edge(token, "end"):
                 continue
             text = str(token.get('text', token.get('word', '')))
             try:
@@ -228,7 +231,7 @@ def _exact(target, positions, records, interval, index=None):
             for a, b, start, end, text, ref in offsets[lo:hi]], 'exact_token_text'
 
 
-def _aligned(target, positions, records, interval, index=None):
+def _aligned(target, positions, records, interval, index=None, *, retain_units=False):
     """Units of the current text over heard tokens; see the module docstring."""
     window = (index.window(interval) if index is not None else
               [r for r in records if r[1] > interval[0] - ALIGN_WINDOW_MS
@@ -251,6 +254,13 @@ def _aligned(target, positions, records, interval, index=None):
                 links[j1 + k].add(owner[i1 + k])
                 exact_char[j1 + k] = True
         elif tag == 'replace':
+            # Only an explicit human edit over separate measured characters can
+            # keep their boundaries. A single multi-character token stays whole.
+            if (retain_units and i2 - i1 == j2 - j1 and len(source) == len(target)
+                    and i1 == j1 and all(len(window[owner[i]][2]) == 1 for i in range(i1, i2))):
+                for i in range(i1, i2):
+                    links[i].add(owner[i])
+                continue
             heard = {owner[i] for i in range(i1, i2)}
             for j in range(j1, j2):
                 links[j] |= heard
@@ -306,7 +316,7 @@ def _aligned(target, positions, records, interval, index=None):
     return words, 'exact_token_text' if all_exact else 'derived_term_source_span'
 
 
-def align_text_to_tokens(text, records, interval, *, derived=False, allow_realign=True, index=None):
+def align_text_to_tokens(text, records, interval, *, derived=False, allow_realign=True, index=None, retain_units=False):
     """Words of ``text`` over measured ``records`` near ``interval``.
 
     The single matcher behind recognition evidence, edited captions and
@@ -322,7 +332,7 @@ def align_text_to_tokens(text, records, interval, *, derived=False, allow_realig
         return (), 'overlapping_token_streams'
     words, reason = _exact(target, positions, stream, interval, index)
     if allow_realign and words is None and reason != 'ambiguous_repeated_text':
-        words, reason = _aligned(target, positions, stream, interval, index)
+        words, reason = _aligned(target, positions, stream, interval, index, retain_units=retain_units)
     if words is None:
         return (), reason
     words = _monotonic(words)
@@ -355,17 +365,42 @@ def recover_words_from_evidence(project, cue, receipt, offsets, *, allow_realign
     """Re-align the immutable evidence of an independent caption.
 
     ``offsets`` are candidate project-minus-evidence clocks. A clock is used
-    only when the cue text aligns to tokens lying on the cue itself.
+    only when the cue text aligns to tokens lying on the cue itself. Of a
+    caption cut through at an edge only the sound inside it is left, so its
+    tokens end at that edge too.
     """
+    # A ripple cut deliberately retained the text for review but removed
+    # every measured token. Even a one-millisecond remnant can overlap the
+    # original ASR span. Opening or moving it must not restore those words.
+    no_token = receipt.get('word_alignment') == 'no_complete_surviving_token'
+    if no_token and (receipt.get('evidence_clock_spliced') or 'evidence_clock_offset_ms' not in receipt
+                     or receipt.get('needs_review') != 'ripple_boundary_requires_manual_text_review:no_complete_surviving_token'):
+        return (), 'no_complete_surviving_token', None
     refs = list(receipt.get('evidence_refs') or cue.evidence_refs)
     if not refs:
         return (), None, None
     records, pending, derived = evidence_tokens(project, refs)
     if not records:
         return (), (TERM_PENDING if pending else None), None
+    from ..timeline.studio_caption_timeline import cut_through
     duration = max(1, cue.end_ms - cue.start_ms)
+    bounds = None
+    if cut_through(receipt):
+        moved = int(receipt.get('word_clock_offset_ms', 0))
+        bounds = [time + moved for time in receipt.get('word_base_interval') or (cue.start_ms, cue.end_ms)]
     for offset in offsets:
         shifted = [(a + offset, b + offset, text, ref) for a, b, text, ref in records]
+        if no_token:
+            # Only a proven single-ended trim from an older build can be
+            # reconstructed. A token wholly removed or an unchanged span
+            # is not evidence of a surviving side of a cut.
+            left = min(a for a, _, _, _ in shifted) < bounds[0]
+            right = max(b for _, b, _, _ in shifted) > bounds[1]
+            if left == right or any(b <= bounds[0] or a >= bounds[1] for a, b, _, _ in shifted):
+                continue
+        if bounds:
+            shifted = [(max(a, bounds[0]), min(b, bounds[1]), text, ref) for a, b, text, ref in shifted
+                       if b > bounds[0] and a < bounds[1]]
         words, reason = align_text_to_tokens(cue.text, shifted, (cue.start_ms, cue.end_ms), derived=derived, allow_realign=allow_realign)
         if not words:
             continue
@@ -377,9 +412,13 @@ def recover_words_from_evidence(project, cue, receipt, offsets, *, allow_realign
 
 
 def _independent_words(project, cue, *, allow_realign=True):
+    from ..projects.document_read import read_fields
     from ..timeline.studio_caption_timeline import KEY
     pending = None
-    override = project.studio_state.get('term_word_overrides', {}).get(cue.id, {})
+    # 2026-12-23: asking for these two through the project handed out every caption's words, which
+    # ended the fast path and wrote the whole edit history out. The razor asks at each mouse move.
+    state = read_fields(project, 'studio_state')
+    override = state.get('term_word_overrides', {}).get(cue.id, {})
     if override.get('text') == cue.text:
         if override.get('alignment_provenance') in EXACT_OVERRIDES:
             # case_only / deletion_only keep each character on its measured interval.
@@ -399,19 +438,19 @@ def _independent_words(project, cue, *, allow_realign=True):
         # A spelling remap's own word list is derived. The caption's measured
         # words below may still prove the replaced span as one unit.
         pending = TERM_PENDING
-    receipt = project.studio_state[KEY].get('instances', {}).get(cue.id, {})
+    receipt = state[KEY].get('instances', {}).get(cue.id, {})
     if not isinstance(receipt, Mapping):
         return (), 'word_structure_invalid'
     if not allow_realign and receipt.get('text', cue.text) != cue.text:
         return (), 'stale_word_alignment'
-    from .word_timing_provenance import estimated_word_timing
+    # Playback answers these questions from ``word_sources``: whatever is asked of a row here
+    # has to be told apart there as well.
+    from .word_timing_provenance import estimate_without_acoustic_words
     from .cue_forced_alignment import is_cue_alignment_row
     if (not receipt.get('acoustic_word_observation')
             and not any(is_cue_alignment_row(project.asr_evidence.get(ref)) for ref in cue.evidence_refs)
-            and any(
-            estimated_word_timing(project.asr_evidence.get(ref, {}))
-            and not (project.asr_evidence.get(ref, {}).get('caption_arbitration') or {}).get('acoustic_words')
-            for ref in cue.evidence_refs)):
+            and any(estimate_without_acoustic_words(project.asr_evidence.get(ref, {}))
+                    for ref in cue.evidence_refs)):
         return (), 'legacy_uniform_display_estimate_not_acoustic'
     stored = receipt.get('words') if receipt.get('word_alignment', 'exact_token_text') in MEASURED_ALIGNMENTS else ()
     if pending is None and receipt.get('text') == cue.text and stored:
@@ -434,6 +473,7 @@ def _independent_words(project, cue, *, allow_realign=True):
         # already live on the project clock.
         words, reason = align_text_to_tokens(
             cue.text, _receipt_tokens(stored), (cue.start_ms, cue.end_ms),
+            retain_units=state.get('manual_caption_text', {}).get(cue.id) == cue.text,
             derived=receipt.get('word_alignment') == 'derived_term_source_span')
         if words:
             if reason == 'exact_token_text' and receipt.get('word_alignment') == DOWNLOADED_WORD_ONSETS:
@@ -461,7 +501,8 @@ def cue_words(project, cue, *, allow_realign=True, fallback_evidence=None, sourc
     if project is None:
         return (), 'missing_project_evidence'
     from ..timeline.studio_caption_timeline import independent_captions, KEY
-    if independent_captions(project) and KEY in project.studio_state:
+    from ..projects.document_read import read_fields
+    if independent_captions(project) and KEY in read_fields(project, 'studio_state'):
         return _independent_words(project, cue, allow_realign=allow_realign)
     from ..timeline.studio_edit_sequence import source_cue_id_of, projected_cues
     canonical_id = source_cue_id_of(cue.id)
@@ -469,7 +510,7 @@ def cue_words(project, cue, *, allow_realign=True, fallback_evidence=None, sourc
     refs = canonical.evidence_refs
     if not refs and fallback_evidence is None:
         refs = list(project.asr_evidence)
-    override = project.studio_state.get('term_word_overrides', {}).get(canonical_id, {})
+    override = read_fields(project, 'studio_state').get('term_word_overrides', {}).get(canonical_id, {})
     rows = None
     pending = False
     if override.get('text') == canonical.text:

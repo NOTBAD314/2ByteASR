@@ -135,14 +135,16 @@ class EditSequenceCommand(QUndoCommand):
         # must not retain and clone the entire cue list twice per undo command.
         # ``None`` is an explicit structural-sharing marker: _apply leaves the
         # project's canonical cues untouched on both redo and undo.
-        cues_changed = after_cues is not None and after_cues != project.cues
+        from ..projects.document_read import caption_list
+        held = caption_list(project) if after_cues is not None else None
+        cues_changed = after_cues is not None and after_cues != held
         # Delta undo (2026-12-06): both lists keep their order but own private
         # copies of only the rows that differ; see ``cue_delta``.
         self._cue_delta = None
         if cues_changed:
             from .cue_delta import CueListDelta
 
-            self._cue_delta = CueListDelta(project.cues, after_cues)
+            self._cue_delta = CueListDelta(held, after_cues)
         self.before_cues = self._cue_delta.before if cues_changed else None
         self.after_cues = self._cue_delta.after if cues_changed else None
         self.changed = changed
@@ -254,12 +256,10 @@ class EditSequenceCommand(QUndoCommand):
         ) as transaction:
             replace_runtime_sequence(self.project, after, validate=False)
             if primary_track_changed:
-                from .studio_media_pool import sync_primary_video_track_from_sequence
-
                 pool_before = _media_pool_signature(self.project)
                 if sequence is self.before_sequence and self._removed_media:
                     self._restore_removed_media()
-                sync_primary_video_track_from_sequence(self.project, after)
+                _sync_recorded_track(self.project, after)
                 if _media_pool_signature(self.project) != pool_before:
                     transaction.mark_dirty(DirtyDomain.MEDIA_POOL)
             if delta is not None:
@@ -285,7 +285,7 @@ def razor_video_command(
     # The command's state transaction validates the applied sequence exactly
     # once on every redo and undo.
     after = split_at_playhead(before, playhead_ms, validate=False)
-    return EditSequenceCommand(project, after, project.cues, "拆分视频", changed)
+    return EditSequenceCommand(project, after, None, "拆分视频", changed)
 
 
 def ripple_trim_command(
@@ -308,7 +308,7 @@ def ripple_trim_command(
         right = next_edit_ms(sequence, playhead_ms)
         label = "W 波纹修剪到下一剪辑点"
     if left is None or right is None or right - left < 1:
-        return EditSequenceCommand(project, sequence, project.cues, label, changed)
+        return EditSequenceCommand(project, sequence, None, label, changed)
     after_sequence = delete_timeline_range(sequence, left, right)
     # Both source cues and recognition-result cues retain their authored clock.
     # projected_cues owns the conversion through the edited sequence.
@@ -323,7 +323,7 @@ def set_video_lock_command(
     sequence = copy.deepcopy(sequence_of(project))
     sequence.video_track_locked = bool(locked)
     label = "锁定视频轨" if locked else "解锁视频轨"
-    return EditSequenceCommand(project, sequence, project.cues, label, changed)
+    return EditSequenceCommand(project, sequence, None, label, changed)
 
 
 def delete_video_segments_command(
@@ -351,6 +351,13 @@ def _primary_video_locked(project: SubtitleProject) -> bool:
     return video_track_locked(project, track_by_id(project, track_id))
 
 
+def _refuse_locked_sound(project: SubtitleProject) -> None:
+    """For the commands below that write a whole sequence: the main picture's sound changes with it."""
+    from .studio_media_pool import SOUND_LOCKED, linked_sound_locked, primary_video_track_id
+    if linked_sound_locked(project, primary_video_track_id(project)):
+        raise ValueError(SOUND_LOCKED)
+
+
 def _inherit_clip_lineage(before: EditSequence, after: EditSequence) -> None:
     """Name the old V1 piece each new segment cuts from (keeps its clip settings)."""
     from ..projects.studio_project import _normalized_media_source
@@ -368,6 +375,17 @@ def _inherit_clip_lineage(before: EditSequence, after: EditSequence) -> None:
                 [origin.id, *before.segment_lineage.get(origin.id, [])]))
 
 
+def _sync_recorded_track(project, sequence) -> None:
+    """Make the clips of the main track anew from ``sequence``; each keeps the part of its colour grade it shows."""
+    from .grade_cut import follow_sequence
+    from .studio_media_pool import primary_video_track_id, sync_primary_video_track_from_sequence, track_by_id
+
+    if track_id := primary_video_track_id(project):
+        clips = list(track_by_id(project, track_id).clips)
+        sync_primary_video_track_from_sequence(project, sequence)
+        follow_sequence(project, clips, sequence.segment_lineage)
+
+
 def _replace_primary_sequence(project, after, label, *, page=None, locked_speakers=(),
                               playhead_after=0, restore_stash=False, primary_track_id="", before_sequence=None):
     """Independent captions: one atomic clip edit moving V1, linked audio and captions."""
@@ -375,7 +393,6 @@ def _replace_primary_sequence(project, after, label, *, page=None, locked_speake
         locked_caption_speakers, remap_captions_to_sequence,
         restore_generated_edit_captions, stash_generated_edit_captions)
     from .studio_clip_edit import _finalize_edit, _working_copy
-    from .studio_media_pool import sync_primary_video_track_from_sequence
 
     working = _working_copy(project)
     if primary_track_id:
@@ -391,7 +408,7 @@ def _replace_primary_sequence(project, after, label, *, page=None, locked_speake
     sequence.selected_segment_id = ""
     sequence.in_point_ms = sequence.out_point_ms = None
     working._edit_sequence_runtime.reindex()
-    sync_primary_video_track_from_sequence(working, sequence)
+    _sync_recorded_track(working, sequence)
     locked = locked_caption_speakers(project, page, locked_speakers)
     skipped, dropped = remap_captions_to_sequence(working, before, sequence, locked=locked)
     if restore_stash:
@@ -471,6 +488,7 @@ def generate_edit_command(
     # 视图投影（列表/时间轴/ASS/导出按活动序列派生）。此前 remap_cues
     # 物理丢弃区间外字幕，"返回完整录播"永远只能拿回幸存子集，且自动
     # 保存把片段子集写成了完整工程数据（用户实测 496→15 条）。
+    _refuse_locked_sound(project)
     return EditSequenceCommand(project, after, None, "根据候选生成剪辑", changed)
 
 
@@ -493,11 +511,11 @@ def restore_full_sequence_command(
     after.danmaku_path = current.danmaku_path
     if _mapping_signature(after) == _mapping_signature(current) and not project.studio_state.get(STASH_KEY):
         return None
+    _inherit_clip_lineage(current, after)
     info = project.generation_metadata.get("timeline_recognition")
     if independent_captions(project) and not info:
         if _primary_video_locked(project):
             raise ValueError("主视频轨已锁定，未返回完整录播；请先解锁视频轨")
-        _inherit_clip_lineage(current, after)
         mapped = None
         if page is not None:
             from .studio_sequence_mapper import timeline_to_source
@@ -509,6 +527,7 @@ def restore_full_sequence_command(
     original_cues = None
     if info:
         original_cues = [StudioCue(**row) for row in info.get("original_cues", [])]
+    _refuse_locked_sound(project)
     command = EditSequenceCommand(project, after, original_cues, "返回完整录播", changed)
     if info:
         from ..projects.studio_project import StudioSpeaker

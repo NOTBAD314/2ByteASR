@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import os
 import re
@@ -13,17 +14,20 @@ from pathlib import Path
 from typing import Iterable
 
 from .subtitle_snapshot import owned_export_project, scope_translations
+from ..storage.half_characters import whole
 from ..diagnostics.subtitle_export_work import checkpoint, temporary_prefix, stage as export_stage
 
+from ..projects.document_read import read_fields
 from ..rendering.ass_compiler import compile_ass, compile_txt, escape_ass_text, txt_body
 from ..projects.speaker_names import transcript_speaker_names
-from ..subtitle_rules.punctuation_style import MODES, STATE_KEY, state_value
+from ..subtitle_rules.punctuation_style import MODES, use_mode
 from ..projects.studio_project import StudioCue, SubtitleProject
 from .srt_codec import _SRT_BLOCK, normalize_srt_text, parse_srt, parse_srt_time as _parse_srt_time
 from .export_consistency import require_consistent_view, SubtitleDataError
 from ..projects.subtitle_consistency import validate_export_view, ValidationResult
 from .subtitle_metadata import write_srt_metadata, track_language
 from ..projects.subtitle_import import sidecar_path
+from ..storage.atomic_files import replace_atomic
 
 
 SUPPORTED_SUBTITLE_FORMATS = frozenset({"srt", "ass", "txt", "json", "vtt", "bcc", "fcpxml", "jianying"})
@@ -70,6 +74,7 @@ class SubtitleExportArtifact:
     labeled_txt: bool = False
     # 译文 / 双语 layer files: visible cues without a translation (skipped / kept as the original).
     missing_translation_ids: tuple[str, ...] = ()
+    kept: Path | None = None        # the user's own file of that name, renamed before this one took its place
 
 
 def missing_translation_count(task) -> int:
@@ -167,7 +172,7 @@ def compile_srt(cues: Iterable[StudioCue]) -> str:
 
 
 def _speaker_filename(value: str) -> str:
-    clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", str(value or "").strip())
+    clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", whole(str(value or "")).strip())
     clean = re.sub(r"\s+", "_", clean).strip(" ._")[:80]
     if not clean or clean.casefold() in {
         "con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
@@ -237,8 +242,13 @@ def _track_cue(cue, owners):
     if successor is not None and successor != "" and successor != cue.speaker_id:
         end = reference_display_end_ms(cue)
         if end != cue.end_ms:
+            from ..subtitle_rules import karaoke_timing
+            sung = karaoke_timing.status(cue) == "ok"
             cue = copy.copy(cue)
             cue.end_ms = end
+            if sung:            # still the caption that was timed, without the tail
+                timing = karaoke_timing.cut_tail(karaoke_timing.timing_of(cue), end - cue.start_ms)
+                cue.transform = dict(cue.transform, **{karaoke_timing.KEY: timing})
     return cue
 
 
@@ -363,7 +373,7 @@ def _json_word_timing(project: SubtitleProject, cue: StudioCue, cues_by_id: dict
         (int(item["char_start"]), int(item["char_end"])): item
         for item in row_pieces if item.get("char_start") is not None and item.get("char_end") is not None
     }
-    instances = (project.studio_state.get("caption_timeline") or {}).get("instances") or {}
+    instances = (read_fields(project, 'studio_state').get("caption_timeline") or {}).get("instances") or {}
     receipt = instances.get(cue.id) if isinstance(instances, dict) else None
     if (project.render_settings.get("_cue_domain") == "timeline" and isinstance(receipt, dict)
             and receipt.get("text") == cue.text and receipt.get("words")
@@ -437,7 +447,7 @@ def _json_chunks(project, raw_view):
     terms = protected_terms_of(project)
     consistency = getattr(project, '_export_consistency', None) or require_consistent_view(project, raw_view)
     no_observations = (language != 'zh' and not project.asr_evidence and
-                       not (project.studio_state.get('caption_timeline') or {}).get('instances'))
+                       not (read_fields(project, 'studio_state').get('caption_timeline') or {}).get('instances'))
     unavailable_words = {}
     for issue in consistency.warnings:
         if issue.code == "stale_word_alignment" or issue.code.startswith(("word_", "source_word_")):
@@ -554,7 +564,7 @@ def _with_export_punctuation(project, mode):
     if mode not in MODES:
         raise ValueError("unsupported punctuation mode")
     view = copy.copy(project)
-    view.studio_state = {**project.studio_state, STATE_KEY: state_value(mode)}
+    use_mode(view, mode)
     return view
 
 
@@ -592,12 +602,79 @@ def combined_txt_preview(project, options: SubtitleExportOptions, limit=2):
                        label_speakers=options.label_combined_txt).rstrip('\n')
 
 
+_KARAOKE_UNIT = re.compile(r"\{\\(kf|ko|k)(\d+)\}")
+
+
+def _karaoke_event_clock(chunks, cues, tag, rate):
+    """Put generated K steps on the ASS event's clock, without moving project marks."""
+    from ..rendering.ass_compiler import _ass_time
+    from ..subtitle_rules.karaoke_timing import karaoke_pieces, status, timing_of
+    from ..timeline.caption_frame_time import ass_frame_ms
+
+    timed = {cue.id: cue for cue in cues if status(cue) == "ok"}
+    cue = None
+    for line in chunks:
+        if line.startswith("; CollisionCue="):
+            cue = timed.get(line.partition("=")[2].strip())
+        elif cue is not None and line.startswith("Dialogue:"):
+            fields = line.split(",", 9)
+            start, end = cue.start_ms, cue.end_ms
+            # _dialogue_line uses a containing event with a millisecond
+            # envelope for sub-centisecond cues. A whole-grid cue instead
+            # has a pair of frame-snapped headers. Ignore motion fragments.
+            if start % 10 or end % 10:
+                a, b = start // 10 * 10, (end + 9) // 10 * 10
+            else:
+                a, b = ass_frame_ms(start, rate), ass_frame_ms(end, rate)
+            if fields[1:3] == [_ass_time(a), _ass_time(b)]:
+                timing = timing_of(cue)
+                pieces = karaoke_pieces(timing)
+                generated = [(tag if text else "k", str(length)) for text, length in pieces]
+                # Only replace the exact unit sequence made by the K-axis
+                # compiler. Preserve layout tags, speaker prefixes and text.
+                if _KARAOKE_UNIT.findall(fields[9]) == generated:
+                    if not start % 10 and not end % 10:
+                        fields[1:3] = [_ass_time(start), _ass_time(end)]
+                    # Quantize cumulative instants once. A common tie rule
+                    # preserves the minimum 10 ms gap even at 5, 15, 25 ms.
+                    stops = [(start % 10 + value + 5) // 10 for value in timing["marks"]]
+                    lead = rf"{{\k{stops[0]}}}" if stops[0] else ""
+                    units = [rf"{{\{tag}{y-x}}}" for x, y in zip(stops, stops[1:])]
+                    if pieces[0][0]:
+                        units[0] = lead + units[0]
+                    else:
+                        units.insert(0, lead)
+                    replacements = iter(units)
+                    fields[9] = _KARAOKE_UNIT.sub(lambda _: next(replacements), fields[9])
+                    line = ",".join(fields)
+        yield line
+
+
 def _compile_positioned_ass(project, *, cues, display_cues=None, validated=True, stream=False):
+    chunks = _positioned_ass_lines(project, cues, display_cues, validated)
+    tag = getattr(project, '_export_karaoke_tag', '')
+    from ..timeline.caption_frame_time import project_frame_rate
+    from .export_timeline import _range_headers
+    shown = display_cues if display_cues is not None else cues
+    rate = project_frame_rate(project)
+    if tag:
+        chunks = _karaoke_event_clock(chunks, shown, tag, rate)
+    # A standalone subtitle may be opened on any frame grid. Whole events
+    # representable in centiseconds keep their project times, like SRT.
+    # The existing range writer also preserves motion fragments and the
+    # millisecond opacity envelope of an off-grid event.
+    chunks = _range_headers(chunks, shown, rate)
+    return chunks if stream else ''.join(chunks)
+
+
+def _positioned_ass_lines(project, cues, display_cues, validated):
     from ..studio.subtitle_import_ass import PLACEMENT, anchor_fields, export_position_tags, unedited_ass_placement
     from ..caption_style.bilingual_layout import project_display_cues
 
+    from .export_timeline import ass_word_clock
+    project = ass_word_clock(project, display_cues if display_cues is not None else cues, exact_headers=True)
     if not any(PLACEMENT in (cue.transform or {}) for cue in cues):
-        return compile_ass(project, cues=cues, display_cues=display_cues, validated=validated, stream=stream)
+        return compile_ass(project, cues=cues, display_cues=display_cues, validated=validated, stream=True)
     shown = list(display_cues if display_cues is not None else project_display_cues(project, cues))
     placements = {}
     for cue in shown:
@@ -605,7 +682,7 @@ def _compile_positioned_ass(project, *, cues, display_cues=None, validated=True,
         if record is not None:
             placements[cue.id] = record
     if not placements:
-        return compile_ass(project, cues=cues, display_cues=shown, validated=validated, stream=stream)
+        return compile_ass(project, cues=cues, display_cues=shown, validated=validated, stream=True)
     width, height = (int(project.render_settings.get(key, default)) for key, default in
                      (('play_res_x', 1920), ('play_res_y', 1080)))
     resolutions = {tuple(record['res']) for record in placements.values()}
@@ -639,7 +716,7 @@ def _compile_positioned_ass(project, *, cues, display_cues=None, validated=True,
                     fields[9] = '{' + tags + '}' + fields[9]
                 line = ','.join(fields)
             yield line
-    return positioned() if stream else ''.join(positioned())
+    return positioned()
 
 
 def _compile_format(project: SubtitleProject, format_name: str) -> str:
@@ -667,7 +744,7 @@ def _atomic_text_write(path: Path, content: str | Iterable[str]) -> None:
                 stream.writelines(content)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        replace_atomic(temporary, path)
     finally:
         try:
             os.unlink(temporary)
@@ -813,6 +890,8 @@ def export_subtitle_artifacts(
     project = _with_export_punctuation(copy.copy(owned_export_project(project)), options.punctuation_mode)
     from ..caption_style.export_caption_metrics import ExportCaptionMetrics
     project._export_caption_metrics = ExportCaptionMetrics()
+    # Before any scope is laid out: a large one is compiled ahead of its turn (ExportDisplayProjection.start).
+    project._export_karaoke_tag = options.karaoke_tag
     target_dir = Path(directory).resolve()
     # The base is shared with video naming. Speaker-label normalization would
     # replace intentional spaces and truncate a long confirmed affix/base.
@@ -860,11 +939,7 @@ def export_subtitle_artifacts(
                     content = ((labels[c.speaker_id] + "：" if labeled_txt else "") +
                                txt_body(c, labeled=labeled_txt) + "\n" for c in plain)
                 elif format_name == "ass":
-                    ass_project = scoped_project
-                    if options.karaoke_tag:
-                        ass_project = copy.copy(scoped_project)
-                        ass_project._export_karaoke_tag = options.karaoke_tag
-                    content = _compile_positioned_ass(ass_project, cues=styled, display_cues=expected.cues,
+                    content = _compile_positioned_ass(scoped_project, cues=styled, display_cues=expected.cues,
                                                       validated=True, stream=True)
                 else:
                     content = _json_chunks(scoped_project, _ordered(scoped_project._export_raw_view))
@@ -891,16 +966,18 @@ def export_subtitle_artifacts(
                                                                                labeled_txt, missing), companion))
         for _, candidate, artifact, companion in sorted(pending, key=lambda item:item[0]):
             checkpoint(artifacts)
+            from .own_exports import publish
             try:
                 artifact.path.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(candidate, artifact.path)
+                kept = publish(candidate, artifact.path)
             except OSError as exc:
                 raise SubtitlePublicationError(artifact.path, artifacts, exc) from exc
+            artifact = dataclasses.replace(artifact, kept=kept)
             artifacts.append(artifact)
             if companion is not None:
                 source, destination = companion
                 try:
-                    os.replace(source, destination)
+                    replace_atomic(source, destination)
                 except OSError as exc:
                     raise SubtitlePublicationError(destination, artifacts, exc) from exc
     return tuple(artifacts)
@@ -942,17 +1019,10 @@ def _compile_extra(format_name, project, plain, options, stem, target, candidate
 
 
 def _project_fps(project) -> float:
-    media = getattr(project, "media", None)
-    for key in ("frame_rate", "fps"):
-        value = getattr(media, key, None)
-        if value:
-            return float(value)
-    state = getattr(project, "studio_state", None)
-    rate = state.get("sequence_fps") if isinstance(state, dict) else None
-    try:
-        return float(rate) if rate else 30.0
-    except (TypeError, ValueError):
-        return 30.0
+    """Frame rate of the film the project also takes its width and height from, 30 while that film does not say."""
+    from ..projects.studio_project import canvas_asset
+    from ..timeline.media_edit_time import asset_frame_rate
+    return float(asset_frame_rate(canvas_asset(project)) or 30)
 
 
 def _verify_extra(artifact, rows):
@@ -1008,7 +1078,8 @@ def verify_subtitle_artifact(
         for index, reason in errors:
             mismatch(index, "structure", reason, asdict(rows[index - 1]) if index <= len(rows) else None)
     elif artifact.format == "ass":
-        rows = [line for line in content.splitlines() if line.startswith("Dialogue:")]
+        lines = content.splitlines()
+        rows = [line for line in lines if line.startswith("Dialogue:")]
         cue_count = len(rows)
         timestamps_valid = cue_count >= len(expected)
         speakers = {cue.speaker_id for cue in expected}
@@ -1017,13 +1088,23 @@ def verify_subtitle_artifact(
         # every source character and explicit newline required, while allowing
         # additional visual breaks; text inside override tags is not evidence.
         from ..caption_style.caption_text_layout import normalized_caption_text
-        visible = [_ass_visible_text(row.split(",", 9)[-1]) for row in rows]
+        # A caption animated letter by letter has one row per piece. It is
+        # rebuilt from its own named pieces alone, and those are no evidence
+        # for any other caption.
+        from .ass_letter_readback import read_captions
+        whole, letters = read_captions(lines, _ass_visible_text)
+        visible = [_ass_visible_text(row.split(",", 9)[-1]) for row in whole]
         exact_visible = set(visible)
         for index, cue in enumerate(expected, 1):
             source = normalized_caption_text(cue.text).replace("{", "｛").replace("}", "｝")
             # A hard space is still the source space. Added visual newlines
             # are allowed between characters, while source newlines remain
             # required. Never combine separate Dialogue rows into evidence.
+            if cue.id in letters:
+                if not letters[cue.id].shows(source):
+                    unicode_valid = False
+                    mismatch(index, "text", "ASS 可见文字核对不一致", {"text": letters[cue.id].text()})
+                continue
             if source in exact_visible:
                 continue
             pattern = r"\n*".join(re.escape(char) for char in source)
@@ -1250,8 +1331,24 @@ def _translation_suffix(target: str) -> str:
 
 def has_translations(project: SubtitleProject) -> bool:
     """Read the canonical records too, even if the legacy render view is absent."""
-    from ..subtitle_rules.subtitle_translation import translation_view
-    return any(str(info.get("text") or "").strip() for info in translation_view(project).values())
+    from collections.abc import Mapping
+    from ..projects.document_read import read_fields, read_records_only
+    from ..subtitle_rules.subtitle_translation import RECORDS_KEY, RENDER_KEY, _valid_container
+    meta = read_fields(project, "generation_metadata") or {}
+    bank = meta.get(RECORDS_KEY)
+    records = bank["records"] if _valid_container(bank) else {}
+    legacy = meta.get(RENDER_KEY) or {}
+    if not records and not legacy:
+        return False
+    # A nonblank legacy value wins reconciliation. Otherwise the canonical
+    # record survives. Status/term calculation cannot change text presence.
+    for cue in read_records_only(project):
+        if str(legacy.get(cue.id) or "").strip():
+            return True
+        record = records.get(cue.id)
+        if isinstance(record, Mapping) and str(record.get("text") or "").strip():
+            return True
+    return False
 
 
 def _layer_filename(scope_stem: str, layer: str, original_suffix: str, translation_suffix: str,

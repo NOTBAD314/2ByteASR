@@ -1,15 +1,19 @@
 """MCP adapters for Bunny. SDK, discovery and network stay on the chat worker."""
 from __future__ import annotations
 
+from ..design.widget_teardown import thread_of
+
 import asyncio
+import base64
 import json
 import time
 from concurrent.futures import Future, TimeoutError
 from functools import lru_cache
 from pathlib import Path
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 
-from PySide6.QtCore import Qt, Slot, QObject
+from PySide6.QtCore import QEvent, QObject, QTimer, Qt, Slot
 
 
 _dispatch = ContextVar('bunny_dispatch')
@@ -36,6 +40,177 @@ _chat = ContextVar('bunny_mcp_chat', default=None)
 def plan_kind(window, plan_id):
     bridge = getattr(window, '_bunny_bridge', None)
     return getattr(bridge.plans.get(str(plan_id)), 'kind', '') if bridge else ''
+
+
+@contextmanager
+def _hers(page):
+    """What is begun on the workbench in here and written later by a worker is hers too: that writes in ``page._as_ai()``,
+    which holds the locks as they are then (``studio_cut_flow``)."""
+    from ..timeline.ai_review_commands import held
+    if page is None:
+        yield
+        return
+    before, page._as_ai = getattr(page, '_as_ai', None), lambda: held(page.project, page.undo_stack)
+    try:
+        yield
+    finally:
+        page._as_ai = before
+
+
+@contextmanager
+def own_write(window, later=True):
+    """What her other tools change of the project is her doing too, not the user's (``McpBridge.own_write``), and what the
+    user locked holds for it as well: refused in the words the timeline tools use. ``later``: not for a tool that reads."""
+    from ..local_mcp.mcp_bridge import BridgeError
+    from ..timeline.ai_review import locked
+    from .bunny_tools import ToolError, _built
+    bridge = getattr(window, '_bunny_bridge', None)
+    if bridge is None and locked(getattr(_built(window, 'studio'), 'project', None)):
+        bridge = _bridge(window)
+    try:
+        with nullcontext() if bridge is None else bridge.own_write(later=later), _hers(_built(window, 'studio')):
+            yield
+    except BridgeError as error:
+        if error.code != 'locked_by_user':
+            raise
+        raise ToolError(str(error)) from None
+
+
+LINGER_MS = 400             # a slider writes a moment after it was set: 260 ms in the colour panel
+MOST_WAIT_S = 2.            # what she does next waits this long at most for it to begin, and then until it is over
+
+
+class Late(QObject):
+    """What a press, a command or a value of hers sets off once her turn is over, where ``own_write`` no longer looks
+    (2026-12-23). What the user locked holds for it all the same: a step that changed it is taken back.
+
+    It is over ``LINGER_MS`` after it ran, or when it opens a window, a card or a menu and waits in there (what is pressed
+    in it is a turn of its own, the user's or hers), or when the user clicks, types or drops something: their own hand is
+    never stopped."""
+
+    def __init__(self, window, page, act, said):
+        super().__init__()
+        self.window, self.page, self.act, self.said = window, page, act, said
+        self.refused, self.over, self.until, self.lock = '', False, None, None
+        self.given_up = time.monotonic() + MOST_WAIT_S
+        self.timer = QTimer(self, interval=10)
+        self.timer.timeout.connect(self._look)
+
+    def run(self):
+        from PySide6.QtWidgets import QApplication
+        from ..timeline.ai_review_commands import held
+        for other in getattr(self.window, '_bunny_late', ()):
+            if other is not self and other.until is not None:
+                other.end()
+        self.there = [*(top for top in QApplication.topLevelWidgets() if top.isVisible()), self._in_front()[-1]]
+        self.page._before_keys = [*getattr(self.page, '_before_keys', ()), self.end]
+        self.lock = held(self.page.project, self.page.undo_stack)
+        self.lock.__enter__()
+        QApplication.instance().installEventFilter(self)
+        self.timer.start()
+        try:
+            with _hers(self.page):
+                self.act()
+        finally:
+            self.until = time.monotonic() + LINGER_MS / 1000
+
+    def _in_front(self):
+        """The app's own dialogs and cards wait in a loop of their own and are not modal to Qt: with a lock standing she
+        never went on after opening the settings (2026-12-23)."""
+        from PySide6.QtWidgets import QApplication
+        dialogs, host = getattr(QApplication.instance(), '_spring_dialog_guards', None), getattr(self.window, '_modal_host', None)
+        return (QApplication.activeModalWidget(), QApplication.activePopupWidget(), dialogs[-1].dialog if dialogs else None,
+                host._current_content if host is not None and host.isVisible() else None)
+
+    def _look(self):
+        from PySide6.QtWidgets import QProgressDialog
+        from .busy_dialog import BusyDialog
+        # A window that shows by itself once she is done (「导出完成」) ends nothing: what she set off may still be to come.
+        if time.monotonic() >= self.until if self.until is not None else any(
+                top is not None and top not in self.there and not isinstance(top, (BusyDialog, QProgressDialog))
+                for top in self._in_front()):
+            self.end()
+
+    def eventFilter(self, _watched, event):  # noqa: N802 - Qt override
+        # Letting go too: a drag they had begun is written then, and is theirs. On Windows the workbench takes its keys
+        # before Qt makes an event of them: ``page._before_keys``. What they type to her is no work on the film, and an
+        # input method that gives up its words because she took the focus is not their hand.
+        kind = event.type()
+        typed = kind in (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride) and event.spontaneous() or (
+            kind == QEvent.Type.InputMethod and self.until is not None and bool(event.commitString() or event.preeditString()))
+        if (kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease, QEvent.Type.MouseButtonDblClick,
+                     QEvent.Type.TabletPress, QEvent.Type.Wheel) and event.spontaneous()
+                or kind == QEvent.Type.Drop or typed and not self._typing_to_her()):
+            self.end()
+        return False
+
+    def _typing_to_her(self) -> bool:
+        from PySide6.QtWidgets import QApplication
+        there = QApplication.focusWidget()
+        return there is not None and there.objectName() == 'bunnyChatInput'
+
+    def end(self):
+        from PySide6.QtWidgets import QApplication
+        from ..i18n import tr
+        from ..timeline.ai_review import Locked
+        if self.over:
+            return
+        self.over = True
+        self.page._as_ai = None                 # a window she opened: what the user begins in it is theirs
+        self.page._before_keys = [act for act in getattr(self.page, '_before_keys', ()) if act != self.end]
+        self.timer.stop()
+        QApplication.instance().removeEventFilter(self)
+        try:
+            self.lock.__exit__(None, None, None)
+        except Locked as error:
+            self.refused = str(error)
+            hint = getattr(self.page, '_show_studio_hint', None)
+            if hint is not None:
+                hint(tr('兔白刚才那一步会动到你锁住的地方，已经退回'))
+
+    def waiting(self) -> bool:
+        return not self.over and (self.timer.isActive() or time.monotonic() < self.given_up)
+
+
+def late(window, act, said='', owner=None):
+    """Run ``act`` a moment later as hers (``Late``); ``said``: the receipt she got for it. ``owner``: a widget that may
+    be gone by then."""
+    from ..timeline.ai_review import locked
+    from .bunny_tools import _built
+    page = _built(window, 'studio')
+    if locked(getattr(page, 'project', None)):
+        run = Late(window, page, act, said)
+        window._bunny_late = [*getattr(window, '_bunny_late', ()), run]
+
+        def act():
+            if getattr(page, '_scrub_active', False):   # the user drags a value: all until they let go is one step, theirs
+                run.given_up = time.monotonic() + MOST_WAIT_S
+                QTimer.singleShot(30, *there, act)
+            else:
+                run.run()
+    there = [owner] if owner is not None else []
+    QTimer.singleShot(0, *there, act)
+
+
+def late_waiting(window) -> bool:
+    return any(run.waiting() for run in getattr(window, '_bunny_late', ()))
+
+
+def late_refused(window, receipts) -> list:
+    """``receipts`` with what was taken back meanwhile told as not done; what has no receipt here gets a line."""
+    lates, receipts = getattr(window, '_bunny_late', ()), list(receipts)
+    for run in lates:
+        if not run.refused:
+            continue
+        done = '：成功。' + run.said
+        where = next((n for n, line in enumerate(receipts) if run.said and done in line), None)
+        if where is None:
+            receipts.append(f'- 刚才那一步：没做成。{run.refused}')
+        else:
+            receipts[where] = receipts[where].partition('：成功。')[0] + '：没做成。' + run.refused
+    if lates:
+        window._bunny_late = [run for run in lates if not run.over and (run.lock is not None or run.waiting())]
+    return receipts
 
 
 def _bridge(window):
@@ -148,6 +323,8 @@ class GuiCalls(QObject):
                         self.chat._shots += 1
                         value = result.images[0]
                         self.chat._show_shot(value)
+            elif method == '_show':
+                value = self.chat._show_shot(params['shot'])
             else:
                 key = _chat.set(self.chat)
                 try:
@@ -241,6 +418,8 @@ def verify_completion(bridge, ticket):
                 raise ValueError('木偶修改与工作台当前内容不一致。')
         else:
             bridge._production.check_snapshot(data)
+    elif 'started_at_revision' in ticket:       # it wrote; that the user has gone on editing since is no failure
+        bridge._production.require_known(ticket['project_id'], ticket['revision'], permission=None, idle=False)
     elif ticket.get('project_id'):
         bridge._production.check_snapshot(ticket)
 
@@ -249,9 +428,8 @@ def _check_access(bridge, method, params, confirmed):
     from . import bunny_files, bunny_hands, bunny_permissions
     values = bunny_permissions.load()
     bunny_hands.check_mcp(method, params, values, confirmed=confirmed)
-    if method in ('puppet_observe_snapshot', 'puppet_render_preview_strip') or params.get('observe'):
-        if not values.get('see_screen'):
-            raise PermissionError('请先允许兔白看图')
+    if bunny_hands.needs_sight(method, params) and not values.get('see_screen'):
+        raise PermissionError('请先允许兔白看图')
     if method == 'apply_plan' and plan_kind(bridge.window, params.get('plan_id')) == 'glossary' and not confirmed:
         raise PermissionError('写入术语库需要按「帮我做」')
 
@@ -266,6 +444,9 @@ def _check_access(bridge, method, params, confirmed):
     for key in ('path', 'project_path', 'media_path', 'theme', 'subtitles'):
         arg = params.get(key)
         for path in arg if isinstance(arg, list) else [arg]:
+            file(path)
+    if method == 'draw_code_clip' and isinstance(params.get('images'), dict):
+        for path in params['images'].values():
             file(path)
     if method == 'apply_cut_sheet':
         media = params['sheet'].get('media', {})
@@ -299,7 +480,7 @@ def dispatch(window, method, params, *, active=lambda: True, confirmed=False):
     from . import bunny_tools
     from ..local_mcp.production import OPERATIONS
     from PySide6.QtCore import QThread
-    if QThread.currentThread() != window.thread():
+    if QThread.currentThread() != thread_of(window):
         raise RuntimeError('工作台只能在主线程操作')
     if not active():
         raise PermissionError('请求已取消')
@@ -345,6 +526,8 @@ def dispatch(window, method, params, *, active=lambda: True, confirmed=False):
     try:
         values = check()
         result = record(invoke)
+        if isinstance(result, dict) and result.get('undoable') is True:
+            result.setdefault('applied', True)          # what the chat counts as done (bunny_progress.confirm_steps)
         if method == 'status':
             result['permissions'] = dict(read=values['read_subtitles'], level=values['level'],
                                          allow_paid=values['allow_paid'], see_screen=values['see_screen'])
@@ -373,8 +556,50 @@ def on_gui(worker, method, *, _follow_job=False, **params):
     raise TimeoutError('等待工作台超时或已取消，请核对执行状态')
 
 
+MOST_PICTURES = 12          # what one call of the timeline tools can give; each is sent to her AI once
+
+
+def _pictures(worker, result):
+    """The pictures a tool answered with go to her AI with the answer, and small into the chat."""
+    from PySide6.QtGui import QImage
+    from . import bunny_permissions
+    from .bunny_vision import pasted
+    found = [item for item in result.content if item.type == 'image']
+    if not found:
+        return ''
+    if not bunny_permissions.load().get('see_screen'):          # a card she drew: the film may be in it by now
+        return '图没有给你：用户没有打开「让兔白截图看 2ByteASR 的画面」。画好了，可以照常放上去，别说你看过画面。'
+    if not worker.session.sees:
+        return '图没有给你：现在用的 AI 模型看不了图。别说你看过画面。'
+    room, before = max(0, MOST_PICTURES - len(worker._images)), getattr(worker, '_images_before', 0) + len(worker._images)
+    shots = [pasted(QImage.fromData(base64.b64decode(item.data))) for item in found[:room]]
+    for shot in shots:
+        on_gui(worker, '_show', shot=shot)
+    worker._images = (*worker._images, *shots)
+    return ('图在这条消息后面，' + (f'这个工具的从第 {before + 1} 张开始，它说的第 1 张就是那一张；' if before and shots else '') + (
+        '照图说；看不清就说看不清。' if len(shots) == len(found) else f'一次最多 {MOST_PICTURES} 张，只给了前 {len(shots)} 张。'))
+
+
+def _notes_unseen(worker):
+    """Why the user's notes come without their pictures; '' when she gets those too."""
+    from . import bunny_permissions
+    if not bunny_permissions.load().get('see_screen'):
+        why = '用户没有打开「让兔白截图看 2ByteASR 的画面」'
+    elif not worker.session.sees:
+        why = '现在用的 AI 模型看不了图'
+    else:
+        return ''
+    return f'意见的图没有给你：{why}。照文字和 where 做，别说你看过画面。'
+
+
 def local_call(worker, name, arguments):
+    unseen = ''
+
     def send(method, ctx=None, **params):
+        nonlocal unseen
+        if method == 'list_notes' and params.get('pictures'):       # what they wrote she may read all the same
+            unseen = _notes_unseen(worker)
+            params['pictures'] = not unseen
         return on_gui(worker, method, _follow_job=True, **params)
 
     token = _dispatch.set(send)
@@ -392,7 +617,10 @@ def local_call(worker, name, arguments):
                 data = json.loads(data[0])
             except ValueError:
                 pass
-    return data
+    said = unseen if unseen and data['notes'] else _pictures(worker, result)
+    if not said or not isinstance(data, dict):
+        return data
+    return {**data, 'pictures_note': ' '.join(filter(None, (data.get('pictures_note'), said)))}
 
 
 def execute(worker, name, args):

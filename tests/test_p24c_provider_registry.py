@@ -1,11 +1,14 @@
 """P1: DeepSeek provider model registry + server-error passthrough."""
 from __future__ import annotations
 
+import pytest
+
 from twobyteasr.providers.llm_config import (
     AI_SERVICE_SPECS,
     model_is_retired,
     service_model_catalog,
 )
+from twobyteasr.providers.provider_registry import ProviderRegistry
 from twobyteasr.caption_design.studio_ai import _provider_failure_message
 
 
@@ -42,3 +45,15 @@ def test_model_failure_surfaces_server_detail():
     assert "HTTP 400" in message
     assert "model=deepseek-v4-flash" in message
     assert "Model Not Exist" in message, "server error body must not be flattened away"
+
+
+@pytest.mark.parametrize('address, ready', [('http://127.0.0.1:11434/v1', True), ('http://localhost:8080/v1', True),
+                                            ('https://example.com/v1', False)])
+def test_a_service_on_this_machine_needs_no_key(address, ready):
+    """The request goes out without one; only the button of the translation window waited for it."""
+    from twobyteasr.providers.llm_config import update_active_profile
+    settings = {}
+    ProviderRegistry().activate('custom', settings=settings)
+    update_active_profile(settings, base_url=address, model='any-model')
+    chosen = ProviderRegistry().selection(settings=settings)
+    assert chosen.base_url == address and chosen.credential_ready is ready

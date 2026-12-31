@@ -6,7 +6,7 @@
 
 | 方式 | 入口 |
 | --- | --- |
-| `quick_start.py` / `2ByteASR.exe` 的旗標 | 例如 `--caption-cli-audit`、`--playback-audit`、`--runtime-fixes-audit`、`--asr-provider-self-test`（`quick_start.py` 的 `main`） |
+| `quick_start.py` / `2ByteASR.exe` 的旗標 | 例如 `--caption-cli-audit`、`--playback-audit`、`--runtime-fixes-audit`、`--paid-answers-audit`、`--asr-provider-self-test`（`quick_start.py` 的 `main`） |
 | 環境變數 `TWOBYTEASR_ACCEPTANCE_SCENARIO` + `TWOBYTEASR_ACCEPTANCE_DIR` | `studio_acceptance_audit.start_acceptance` 依情境名稱載入對應模組（由 `app/ui.py` 的 `run_desktop_app` 延遲 import） |
 | `scripts/verify_*_headed.py` | 在私人桌面啟動真實程式（原始碼或 `--exe` 指定的凍結程式），設定上面的環境變數並讀回結果 |
 

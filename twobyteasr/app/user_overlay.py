@@ -76,12 +76,18 @@ def _empty() -> dict:
 
 def load() -> dict:
     """The whole layer; an unreadable file is kept aside (never overwritten) and an empty layer used."""
+    from ..storage import kept_copy
     path = store_path()
     try:
-        data = json.loads(path.read_text('utf-8'))
-    except FileNotFoundError:
+        raw = kept_copy._bytes(path)                    # waits out a scanner; one that stays is not a damaged file
+        kept_copy._seen(path, True)
+        if raw is None:
+            return _empty()
+        data = json.loads(raw.decode('utf-8'))
+    except OSError:
+        kept_copy._seen(path, False)                    # and ``_write`` refuses until it was read
         return _empty()
-    except (OSError, ValueError):
+    except ValueError:
         _set_aside(path)
         return _empty()
     if not isinstance(data, dict) or not isinstance(data.get('entries'), list):
@@ -102,9 +108,8 @@ def _set_aside(path: Path) -> None:
 def _write(state: dict) -> None:
     path = store_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix('.tmp')
-    temp.write_text(json.dumps(state, ensure_ascii=False, indent=1), 'utf-8')
-    os.replace(temp, path)
+    from ..storage import kept_copy
+    kept_copy.write_json(path, state, indent=1)
 
 
 def _snapshot(state: dict, reason: str) -> str:
@@ -296,8 +301,16 @@ def mark_seen_version(app_version: str) -> None:
     """Remember the program version the layer was last checked against (no snapshot: nothing user-made changed)."""
     state = load()
     if state.get('last_app_version') != app_version:
-        state['last_app_version'] = str(app_version or '')
-        _write(state)
+        if not store_path().is_file():
+            return                                      # nothing of the user's to look at again
+        # The file as it is: ``load`` leaves out kinds of a newer version, and this write used to drop them for good.
+        from ..storage import kept_copy
+        try:
+            raw = json.loads(kept_copy._bytes(store_path()).decode('utf-8'))
+            raw['last_app_version'] = str(app_version or '')
+            _write(raw)
+        except OSError:
+            pass                                        # held: the next start looks again
 
 
 def mark(entry_id: str, status: str, detail: str = '', *, disable: bool = False) -> None:

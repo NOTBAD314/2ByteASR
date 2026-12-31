@@ -13,6 +13,8 @@ import tempfile
 import uuid
 import zipfile
 
+from ..storage.atomic_files import replace_atomic
+
 VERSION = 1
 MAX_PIXELS = 64_000_000
 MAX_ASSET_BYTES = 256 * 1024 * 1024
@@ -274,7 +276,7 @@ class CoverDocument:
                         archive.writestr(f'assets/{key}', self.assets[key])
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(temporary, destination)
+            replace_atomic(temporary, destination)
         finally:
             Path(temporary).unlink(missing_ok=True)
 

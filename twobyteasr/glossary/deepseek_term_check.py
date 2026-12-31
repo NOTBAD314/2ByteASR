@@ -84,12 +84,15 @@ def pick_terms(snapshot, candidates, project_context, *, budget, cancelled, cach
              *([next(iter(item.get('contexts') or ()), {}).get('text', '')[:40]] if sample else ())] for item in candidates]
     if not rows:
         return {}
-    key = stable_digest({'version': 2, 'provider': snapshot.cache_identity(), 'context': project_context, 'rows': rows})
-    path = Path(cache_context['cache_dir']) / 'term_verification' / f'picked-{key}.json' if cache_context else None
+    from ..recognition.film_cache import earlier_wordings
+    def saved_as(context):
+        key = stable_digest({'version': 2, 'provider': snapshot.cache_identity(), 'context': context, 'rows': rows})
+        return Path(cache_context['cache_dir']) / 'term_verification' / f'picked-{key}.json' if cache_context else None
+    path = saved_as(project_context)
     known = {row[0] for row in rows}
-    if path:
+    for place in map(saved_as, (project_context, *earlier_wordings(project_context, cache_context))) if path else ():
         try:
-            saved = json.loads(path.read_text(encoding='utf-8'))
+            saved = json.loads(place.read_text(encoding='utf-8'))
             if isinstance(saved, dict):
                 return {term: str(guess) for term, guess in saved.items() if term in known}
         except (OSError, ValueError):

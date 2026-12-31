@@ -101,7 +101,8 @@ BODIES = {
 
 
 def fragment(program):
-    return HEAD+_HELP+'float4 body(){'+BODIES[program.removeprefix('look:')]+'}'+RAW_TAIL
+    # HEAD does not compile without CLEAR. False: a look leaves the transparency as it is, also where colour moves.
+    return '#define CLEAR false\n'+HEAD+_HELP+'float4 body(){'+BODIES[program.removeprefix('look:')]+'}'+RAW_TAIL
 
 
 @lru_cache(maxsize=32)

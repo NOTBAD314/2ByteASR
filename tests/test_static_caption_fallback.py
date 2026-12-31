@@ -83,7 +83,7 @@ def test_mixed_part_uses_global_ass_and_local_png_clock(job, monkeypatch, tmp_pa
     graph = args[args.index('-filter_complex')+1]
     assert 'trim=start=1.025000000,settb=1/(60),setpts=N' in graph
     assert 'settb=1/(60),setpts=N[staticclock]' in graph
-    assert 'setpts=N*1+60,ass=filename=segment.ass,setpts=PTS-STARTPTS' in graph
+    assert 'settb=1/1000020,setpts=N*16667+1000021,ass=filename=segment.ass,setpts=PTS-STARTPTS' in graph
     assert str(tmp_path/'captions-60.ffconcat') in args
     assert 'fps=2:' in graph and 'min(960,iw)' in graph
     assert args.count('-filter_complex_threads') == 1

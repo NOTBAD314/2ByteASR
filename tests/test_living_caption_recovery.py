@@ -59,14 +59,18 @@ def test_reading_life_covers_window_without_accelerating(duration):
         assert not any(r['phase']=='resolve' and r['selector']=='.bui-life' for r in spec['tracks'])
 
 
-def test_python_and_browser_schedule_match(tmp_path):
+@pytest.mark.parametrize('pace',['parts','natural'])
+def test_python_and_browser_schedule_match(tmp_path,pace):
+    from tests.caption_subjects import ALL
+    from tests.test_caption_subjects import drawn
     source=Path('renderer/src/webThemeMotion.js').resolve()
-    spec=compose(examples()[0])['motionSpec']
-    for ms in [500,1500,6000,30000,120000]:
-        script=tmp_path/'schedule.cjs'
-        script.write_text('require('+json.dumps(str(source))+');process.stdout.write(JSON.stringify(globalThis.__2byteMotionSchedule('+json.dumps(spec)+','+str(ms)+')));','utf8')
-        result=subprocess.run(['tools/node/node.exe',str(script)],capture_output=True,text=True,check=True)
-        assert json.loads(result.stdout)==motion_schedule(spec,ms)
+    specs=[compose(examples()[0])['motionSpec']] if pace=='parts' else [drawn(case)[3].motion_spec for case in ALL.values()]
+    lengths=[120,300,500,600,700,800,1000,1200,1500,2500,6000,30000,120000]
+    script=tmp_path/'schedule.cjs'
+    script.write_text('require('+json.dumps(str(source))+');process.stdout.write(JSON.stringify('+json.dumps(specs)+'.map(s=>'+json.dumps(lengths)
+                      +'.map(ms=>globalThis.__2byteMotionSchedule(s,ms)))));','utf8')
+    result=subprocess.run([str(Path('tools/node/node.exe').resolve()),str(script)],capture_output=True,text=True,check=True,encoding='utf8')
+    assert json.loads(result.stdout)==[[motion_schedule(s,ms) for ms in lengths] for s in specs]
 
 
 @pytest.mark.parametrize('change',[{'repeat':1},{'durationMs':None},{'phase':'build'},{'sustain':'yes'}])

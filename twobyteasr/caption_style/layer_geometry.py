@@ -180,14 +180,14 @@ class LayerGeometry:
 
     def relink(self, project, transforms, known):
         """These captions are about to hold ``transforms``; ``known`` is what is known about them then."""
+        from ..projects.document_read import read_selected
         self.bind(project)
-        for cue in project.cues:
-            if cue.id in transforms:
-                layers = known.get(cue.id)
-                if layers:
-                    self.entries[cue.id] = (transforms[cue.id], _signature(cue), layers)
-                else:
-                    self.entries.pop(cue.id, None)
+        for cue in read_selected(project, transforms):
+            layers = known.get(cue.id)
+            if layers:
+                self.entries[cue.id] = (transforms[cue.id], _signature(cue), layers)
+            else:
+                self.entries.pop(cue.id, None)
         self.last_inspection = None
         self.serial += 1
 

@@ -130,3 +130,19 @@ def test_freeing_the_old_document_leaves_what_someone_still_holds():
     assert history == {'head': 'n1', 'nodes': {'n1': {'label': 'cut'}}}
     assert owned == {'instances': {'c1': {'words': [1, 2]}}}       # this test still holds it
     assert not memo and not prepared.leftover                       # a top-level value with its one known holder
+
+
+def test_retiring_a_released_field_bank_does_not_open_or_empty_evidence(tmp_path):
+    from types import SimpleNamespace
+    from twobyteasr.projects.document_read import FieldDirectory
+    from twobyteasr.projects.recognition_evidence_store import EvidenceDirectory
+    plain = {"original": "kept", "later": 23}
+    directory = FieldDirectory.__new__(FieldDirectory)
+    directory.released = EvidenceDirectory(plain, {}, tmp_path)
+    assert directory.popitem() == ("later", 23)
+    directory.released.refs["unopened"] = "must not be read"
+    prepared = SimpleNamespace(cues=[], leftover=[{"metadata": directory}])
+    del directory
+    caption_reclaim.discard(prepared)
+    assert plain == {"original":"kept"}
+    assert not prepared.leftover

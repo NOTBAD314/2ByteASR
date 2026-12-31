@@ -24,12 +24,14 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPainterPath
 from PySide6.QtWidgets import QAbstractItemView, QComboBox, QStyledItemDelegate, QWidget
 
-ROW = 34          # row height in logical px at 100% interface zoom
+from .control_tokens import METRICS
+
+ROW = METRICS.row  # row height in logical px at 100% interface zoom
 MAX_ROWS = 10
 MIN_ROWS = 3      # the user asked for downward lists wherever it is usable
 GAP = 4           # between the box and its list
 PAD = 5           # inside the list's rounded border
-RADIUS = 12
+RADIUS = METRICS.list_radius
 EDGE = 4          # kept free at the screen's edge
 SHADOW = 10       # transparent margin left, right and below the list for its soft shadow (2026-12-10)
 SHADOW_DROP = 3   # the shadow sits this much lower than the list: light from above
@@ -44,24 +46,13 @@ def popup_qss(theme) -> str:
     sheet above it can change its rows (the closest sheet wins in Qt).
 
     2026-12-10 (user: the open list had the colour of the panel behind it): the sheet, edge, hover
-    and chosen row come from ``soft_qss.popup_tokens``, lifted off the panel with a visible edge."""
-    from .soft_qss import popup_tokens
+    and chosen row come from ``control_tokens``, set off the panel with a visible edge."""
+    from .control_tokens import list_qss, popup_tokens
     p = popup_tokens(theme)
     return f"""
 QComboBoxPrivateContainer, QFrame#comboPopupWindow {{ background: transparent; border: 0; margin: 0; padding: 0; }}
 QComboBoxPrivateContainer[comboShadow="true"] QAbstractItemView {{ margin: 0px {SHADOW}px {SHADOW}px {SHADOW}px; }}
-QAbstractItemView {{
-    background: {p.sheet}; color: {theme.text}; border: 1px solid {p.edge}; border-radius: {RADIUS}px;
-    padding: {PAD}px; outline: 0; selection-background-color: {p.current}; selection-color: {p.current_text};
-}}
-QAbstractItemView::item {{
-    min-height: {ROW}px; padding: 0 10px; margin: 0; border: 0; border-radius: 8px;
-    background: transparent; color: {theme.text};
-}}
-QAbstractItemView::item:hover {{ background: {p.hover}; color: {theme.text}; }}
-QAbstractItemView::item:selected {{ background: {p.current}; color: {p.current_text}; font-weight: 700; }}
-QAbstractItemView::item:disabled {{ background: transparent; color: {theme.disabled}; }}
-QScrollBar:vertical {{ background: transparent; border: 0; width: 10px; margin: 6px 2px 6px 0; }}
+{list_qss(theme, "QAbstractItemView", row=ROW, padding=PAD, radius=RADIUS)}QScrollBar:vertical {{ background: transparent; border: 0; width: 10px; margin: 6px 2px 6px 0; }}
 QScrollBar::handle:vertical {{ background: {p.edge}; border-radius: 3px; min-height: 28px; margin: 0 2px; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; border: 0; background: transparent; }}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
@@ -137,7 +128,7 @@ def paint_shadow(container: QWidget) -> None:
     margin, ``SHADOW``, left, right and below: none above, so the window never covers the box it
     opens from), a little lower than the list."""
     from ..app.ui_zoom import px
-    from .soft_qss import popup_tokens
+    from .control_tokens import popup_tokens
     from .theme_manager import theme_definition, theme_key
     view = container.findChild(QAbstractItemView)
     margin = px(SHADOW)

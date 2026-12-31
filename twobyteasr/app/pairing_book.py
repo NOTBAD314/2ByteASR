@@ -30,7 +30,7 @@ QUESTIONS = (
     ("显存只有 6 GB？", "不开文字复核，主力转写换成云端的。"),
     ("用了云端，还要时间轴模型吗？", "建议要。云端给的时间可能只到词，不到字。"),
     ("背景音乐或游戏声很大？", "MOSS 和 MAI 2.5 通常分得清音乐和人声。"),
-    ("人名总是听错？", "先建词库。MAI 2.5 和 Qwen-Audio 3.1 还能直接读词库。"),
+    ("人名总是听错？", "先建词库。MAI 2.5 和 Qwen Audio 4 还能直接读词库。"),
     ("想省钱，或想快？", "省钱用 Qwen-Audio 3.1，求快用 MAI 2.5。"),
 )
 LEFT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
@@ -389,6 +389,9 @@ class PairingBook(QWidget):
         self.hint = InkLabel("", 14.5, _soft, parent=self)
         self.share = bind_text(LinkButton("", self, ink=lambda home: home.accent_text), "分享或导入")
         self.share.clicked.connect(self._share_menu)
+        self.guide = None
+        self.guide_link = bind_text(LinkButton("", self, ink=lambda home: home.accent_text), "工作流与试跑")
+        self.guide_link.clicked.connect(self.toggle_guide)
         self.close_button = CrossButton(self, ink=lambda home: home.ink)
         bind_text(self.close_button, "关闭", property="toolTip")
         bind_text(self.close_button, "关闭", property="accessibleName")
@@ -606,6 +609,21 @@ class PairingBook(QWidget):
         self.reload(show=added[0] if added else "")
 
     # ---- the window -----------------------------------------------------------------------------
+    def toggle_guide(self):
+        if self.guide is None:
+            from .pairing_guide_panel import GuidePanel
+            self.guide = GuidePanel(self)
+            self.guide.hide()
+        opening = self.guide.isHidden()
+        if opening:
+            self.guide.select(self.guide.plan.key)
+        self.heads.setVisible(not opening)
+        self.area.setVisible(not opening)
+        self.guide.setGeometry(self.heads.geometry().united(self.area.geometry()))
+        self.guide.setVisible(opening)
+        bind_text(self.guide_link, "返回搭配表" if opening else "工作流与试跑")
+        self._layout_book()
+
     def close_book(self) -> None:
         self.desk.window._modal_host._request_close()
 
@@ -619,19 +637,27 @@ class PairingBook(QWidget):
 
     def resizeEvent(self, event):  # noqa: N802 - Qt override
         super().resizeEvent(event)
+        self._layout_book()
+
+    def _layout_book(self):
         side, top, right = px(28), px(18), self.width() - px(40)
         self.close_button.setGeometry(right - px(26), top + px(2), px(34), px(34))
         right -= px(38)
         size = self.share.sizeHint()
         self.share.setGeometry(right - size.width(), top + (px(38) - size.height()) // 2, size.width(), size.height())
+        size = self.guide_link.sizeHint()
+        self.guide_link.setGeometry(self.share.x() - px(20) - size.width(), top + (px(38) - size.height()) // 2,
+                                    size.width(), size.height())
         left = side + px(18)
         self.title.setGeometry(left, top, self.title.text_width(), px(38))
         left += self.title.text_width() + px(14)
-        self.hint.setGeometry(left, top + px(1), max(0, self.share.x() - left - px(16)), px(38))
+        self.hint.setGeometry(left, top + px(1), max(0, self.guide_link.x() - left - px(16)), px(38))
         top += px(44)
         self.heads.setGeometry(side, top, self.width() - 2 * side, self.heads.height())
         top += self.heads.height()
         self.area.setGeometry(side, top, self.width() - 2 * side, self.height() - top - px(14))
+        if self.guide is not None:
+            self.guide.setGeometry(self.heads.geometry().united(self.area.geometry()))
 
     def paintEvent(self, _event):  # noqa: N802 - Qt override
         home = home_colours()

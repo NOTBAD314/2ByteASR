@@ -6,6 +6,9 @@ import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from ..system.cache_identity import file_revision
+from ..system.cache_receipt import read_receipt, write_receipt
+
 
 def _packets(container, cancelled, report=None):
     for index, packet in enumerate(container.demux()):
@@ -56,7 +59,7 @@ def continuous_source(source: Path, cache: Path, cancelled=None, progress=None):
     import av
     def identity():
         info = source.stat()
-        return str(source), info.st_size, info.st_mtime_ns
+        return str(source), info.st_size, info.st_mtime_ns, file_revision(source)
     original = identity()
     def phase_meter(phase):
         # A growing capture need not ever reach EOF. Check during the scan as
@@ -78,13 +81,18 @@ def continuous_source(source: Path, cache: Path, cancelled=None, progress=None):
                     last_percent = percent
                     progress(phase, percent)
         return report
-    key = hashlib.sha256(json.dumps(('shared-ts-clock-v2', original)).encode()).hexdigest()[:24]
+    key = hashlib.sha256(json.dumps(('shared-ts-clock-v3', original)).encode()).hexdigest()[:24]
     folder = cache / key[:2] / key
-    target, plain = folder / 'continuous.ts', folder / 'original'
-    if target.is_file():
-        return target
-    if plain.is_file():
-        return source
+    target, marker = folder / 'continuous.ts', folder / 'ready.json'
+    known = read_receipt(marker, 'ts-3')
+    if known.get('key') == key:
+        try:
+            if known.get('plain') is True:
+                return source
+            if known.get('copy') == file_revision(target) and identity() == original:
+                return target
+        except OSError:
+            pass
     folder.mkdir(parents=True, exist_ok=True)
     with av.open(str(source)) as media:
         plan = _scan_joins(media, cancelled, phase_meter("scan"))
@@ -95,7 +103,7 @@ def continuous_source(source: Path, cache: Path, cancelled=None, progress=None):
     if cancelled and cancelled():
         raise InterruptedError('素材准备已取消')
     if plan is None:
-        plain.touch()
+        write_receipt(marker, 'ts-3', dict(key=key, plain=True))
         return source
     cuts, spans = plan
     from bisect import bisect_right
@@ -129,8 +137,10 @@ def continuous_source(source: Path, cache: Path, cancelled=None, progress=None):
             raise OSError('重封装期间素材发生变化')
         if cancelled and cancelled():
             raise InterruptedError('素材准备已取消')
-        if not target.is_file():
-            os.replace(pending, target)
+        os.replace(pending, target)
+        if identity() != original:
+            raise OSError('重封装期间素材发生变化')
+        write_receipt(marker, 'ts-3', dict(key=key, copy=file_revision(target)))
     if progress:
         progress("remux", 100)
     return target

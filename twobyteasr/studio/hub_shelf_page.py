@@ -876,6 +876,14 @@ def build_steps(page, host, slice_, icon):
     install_themed_icon(search_action, 'fa5s.search', 'muted')
     page.project_search.textChanged.connect(lambda _text: page._refresh_studio_empty_state())
     bar.addWidget(page.project_search, 1)
+    from PySide6.QtWidgets import QPushButton
+    page.library_find_recordings = QPushButton("跨工程搜索")
+    page.library_find_recordings.setObjectName("libraryFindRecordings")
+    def find_recordings():
+        from .recording_find_studio import show_search
+        show_search(page, page.project_search)
+    page.library_find_recordings.clicked.connect(find_recordings)
+    bar.addWidget(page.library_find_recordings)
     yield from slice_.checkpoint()
     page.project_sort = StudioComboBox()
     page.project_sort.setObjectName('projectSort')

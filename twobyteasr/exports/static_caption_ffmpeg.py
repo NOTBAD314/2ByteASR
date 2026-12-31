@@ -2,6 +2,7 @@
 from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
+import math
 import shutil
 
 
@@ -78,11 +79,16 @@ def arguments(job):
                  '-ss', f'{float(seek):.9f}', '-i', cut.path]
         pts = (stamp + grid.mux)*grid.scale
         frames = cut.last-cut.first
-        lead = max(0, round((stamp-cut.origin)*rate)) if cut.source == 0 else 0
+        # Every output frame shows the picture on screen when it starts. The first picture also covers
+        # the frames before a video track that begins after the sound.
+        ticks = math.lcm(rate.numerator, 1_000_000)
+        if ticks > 2**31 - 1:
+            ticks = 1_000_000_000
+        opens = (cut.origin + cut.ahead + grid.mux)*ticks
         filters.append(
-            f'[{i}:v]settb=1/{grid.scale},trim=start_pts={round(pts)},setpts=PTS-STARTPTS,'
-            f'fps={rate}:round=near:start_time=0:eof_action=pass,'
-            f'tpad=start_mode=clone:start={lead}:stop_mode=clone:stop=2,'
+            f'[{i}:v]settb=1/{grid.scale},trim=start_pts={round(pts)},settb=1/{ticks},setpts=ceil(PTS-({opens})),'
+            f'fps={rate}:round=up:start_time=0:eof_action=pass,'
+            f'tpad=stop_mode=clone:stop=2,'
             f'trim=end_frame={frames},settb=1/({rate}),setpts=N,'
             f'scale_cuda=w={w}:h={h}:format=yuv420p:interp_algo=bicubic,setsar=1[c{i}]')
         labels.append(f'[c{i}]')

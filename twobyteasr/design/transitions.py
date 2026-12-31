@@ -22,6 +22,7 @@ property ``transitionMotion`` set to False, and wherever a native child window (
 """
 from __future__ import annotations
 
+import logging
 import os
 import time
 import weakref
@@ -33,6 +34,8 @@ from PySide6.QtWidgets import QApplication, QDialog, QMenu, QWidget
 from . import motion_tokens as tokens
 from .device_pixels import draw_picture
 from .painted_motion import PaintedMotion
+
+log = logging.getLogger(__name__)
 
 GHOST_SAFETY_MS = 1500
 _SUBSTEP = 1 / 480
@@ -233,7 +236,11 @@ def capture_region(widget: QWidget, *, minimum=(2, 2)) -> QPixmap | None:
         if hold.isVisible() and not hold._done:
             # Reverse or redirect from the pixels that were actually moving.
             picture = widget.grab()
-            hold.finish()
+            shown, hold.curtain = hold.push or hold.curtain, None
+            if shown is not None:              # what it shows stays up until the next curtain hangs
+                from .page_flight import turn
+                turn(picture, shown)
+            hold.finish(landed=True)
     for old in (list(_FLOATING.get(_key(widget), ())) + widget.findChildren(PageCrossfade, options=direct)):
         old.finish()
     return picture if picture is not None and not picture.isNull() else _screen_pixels(widget)
@@ -663,8 +670,12 @@ class PageHold(QWidget):
                             QEvent.Type.HideToParent, QEvent.Type.Resize})
 
     def __init__(self, stack: QWidget, pixmap: QPixmap, *, settled=None, wait: bool = True, on_settled=None,
-                 motion=None, immediate=False):
+                 motion=None, immediate=False, curtain=None, limit_ms=None):
         super().__init__(stack)
+        self.curtain = curtain                 # the window as it was, held by the compositor (page_flight)
+        self.push = None                       # the compositor plays the two pictures
+        self._partial = False                  # it went before the page had built everything in view
+        self.limit_ms = tokens.PAGE_SETTLE_LIMIT_MS if limit_ms is None else limit_ms
         self.setObjectName('pageHold')
         self.motion = motion                   # callable -> PageMotion, asked once the new page is drawn
         self.choreo = None
@@ -738,7 +749,7 @@ class PageHold(QWidget):
             waited = (now - self._began) * 1000
             return waited >= tokens.PAGE_SHOWN_QUIET_LIMIT_MS or (
                 waited >= _frame_ms(self) and (now - self._changed) * 1000 >= _frame_ms(self))
-        if (now - self._began) * 1000 >= tokens.PAGE_SETTLE_LIMIT_MS:
+        if (now - self._began) * 1000 >= self.limit_ms:
             return True
         if (now - self._changed) * 1000 < tokens.PAGE_SETTLE_QUIET_MS:
             return False
@@ -753,6 +764,10 @@ class PageHold(QWidget):
         if self.phase == 'hold':
             if self._ready(now):
                 self._begin_fade()
+            return
+        if self.push is not None:              # the compositor has it; this only keeps the heap quiet
+            if self._partial:
+                self._complete_push()
             return
         if self.paint_clock is not None:
             if self.paint_clock.finished:
@@ -815,7 +830,8 @@ class PageHold(QWidget):
                     self.choreo.prepare(self)
             except Exception:  # noqa: BLE001 - use the regular page fade
                 self.choreo = None
-        self.reveal_live = bool(self.immediate and getattr(self.choreo, 'reveal_live', False))
+        flies = type(self.choreo) is PageMotion and self._can_fly()
+        self.reveal_live = bool(self.immediate and getattr(self.choreo, 'reveal_live', False)) and not flies
         if self.reveal_live:
             # Home stays at its native client origin even at fractional DPI. Its
             # last frame is the live widget, so there is no snapshot to swap out.
@@ -823,6 +839,7 @@ class PageHold(QWidget):
             self.paint_clock = PaintedMotion(self.choreo.total_ms, _frame_ms(self))
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             self.update()
+            self._lift_curtain()
             return
         # The stack as it will look without this widget: for the render this widget draws nothing
         # and is not opaque, so everything under it is painted into the picture.
@@ -843,6 +860,9 @@ class PageHold(QWidget):
         if callable(ready):
             ready(picture)
         self.phase = 'fade'
+        if flies and self._fly():
+            return
+        self._lift_curtain()
         if self.choreo is not None:
             self.paint_clock = PaintedMotion(self.choreo.total_ms, _frame_ms(self))
         self._began = time.perf_counter()
@@ -850,13 +870,70 @@ class PageHold(QWidget):
         self._last = None
         self.update()
 
-    def finish(self):
+    # ------------------------------------------------------------ played by the compositor
+    def _can_fly(self) -> bool:
+        from . import panel_flight
+        return panel_flight.usable() and self.target.window().isVisible()
+
+    def _fly(self) -> bool:
+        from .page_flight import PagePush
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._partial = self.wait and not self._settled_now()
+        try:
+            self.push = PagePush(self, self._flown)
+        except (OSError, RuntimeError):
+            self.push = None
+            return False
+        return True
+
+    def _settled_now(self) -> bool:
+        try:
+            return self.settled is None or bool(self.settled())
+        except Exception:  # noqa: BLE001 - a page that cannot say is not waited for
+            return True
+
+    def _complete_push(self):
+        """The page finished building while its picture still moves: the finished one blends in on it. A page
+        that needs longer finishes in view, after it has arrived."""
+        if not self._settled_now():
+            return
+        self._partial = False
+        if not self.push.takes_more():
+            return
+        from .ui_motion import flush_layout_requests
+        flush_layout_requests()
+        self._capturing = True
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, False)
+        try:
+            picture = self.choreo.capture(self.target)
+        except Exception:  # noqa: BLE001 - the live page shows it when the motion ends
+            picture = None
+        finally:
+            self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+            self._capturing = False
+        if picture is not None and not picture.isNull():
+            self.new = picture
+            self.push.renew(self)
+
+    def _flown(self):
+        self.finish(landed=True)
+
+    def _lift_curtain(self):
+        curtain, self.curtain = self.curtain, None
+        if curtain is not None:
+            if self.isVisible():
+                self.repaint()                 # this widget shows the same picture
+            curtain.release()
+
+    def finish(self, *, landed=False):
         from shiboken6 import isValid
         if self._done or not isValid(self):
             return
         self._done = True
         self._timer.stop()
         _ACTIVE_FADES.discard(self)
+        push, self.push = self.push, None
+        curtain, self.curtain = self.curtain, None
         app = QApplication.instance()
         if app is not None:
             from .app_events import unlisten
@@ -869,6 +946,12 @@ class PageHold(QWidget):
         if isValid(self.target):
             self.target.removeEventFilter(self)
         self.hide()
+        if (push is not None or curtain is not None) and isValid(self.target) and self.target.isVisible():
+            self.target.repaint()              # the live page is there before its picture goes
+        if curtain is not None:
+            curtain.release()
+        if push is not None and not landed:
+            push.release()
         self.finished.emit()
         self.deleteLater()
 
@@ -885,6 +968,10 @@ class PageHold(QWidget):
         if self._capturing:
             return
         painter = QPainter(self)
+        if self.push is not None and self.new is not None:     # under the compositor's; for a picture of now
+            self.choreo.paint(painter, self, self.push.elapsed_ms())
+            painter.end()
+            return
         if self.reveal_live:
             draw_picture(painter, QPoint(), self.old)
             painter.end()
@@ -914,17 +1001,21 @@ class PageHold(QWidget):
 
 
 def start_page_hold(stack: QWidget, pixmap: QPixmap | None, *, settled=None, wait: bool = True,
-                    on_settled=None, motion=None, immediate=False) -> PageHold | None:
+                    on_settled=None, motion=None, immediate=False, curtain=None,
+                    limit_ms=None) -> PageHold | None:
     """Keep ``pixmap`` (``capture_page`` before the switch) over ``stack`` until its new page is
-    finished, then fade to it (see ``PageHold``). Without a picture nothing is held."""
+    finished, then fade to it (see ``PageHold``). Without a picture nothing is held. ``curtain``: what
+    ``page_flight.lower`` put up before the switch; ``limit_ms``: the longest wait for the page."""
     if stack is not None:
         _OWNED.discard(_key(stack))
     if pixmap is None or stack is None or not stack.isVisible():
+        if curtain is not None:
+            curtain.release()
         if callable(on_settled):
             on_settled()
         return None
     hold = PageHold(stack, pixmap, settled=settled, wait=wait, on_settled=on_settled, motion=motion,
-                    immediate=immediate)
+                    immediate=immediate, curtain=curtain, limit_ms=limit_ms)
     hold.start()
     return hold
 
@@ -1336,7 +1427,8 @@ def is_held(widget: QWidget) -> bool:
         return False
     for fade in tuple(_ACTIVE_FADES):
         try:
-            if isinstance(fade, PageHold) and fade.phase == 'hold' and (
+            # 2026-12-23: also while the compositor pushes its picture, which costs this thread no frame.
+            if isinstance(fade, PageHold) and (fade.phase == 'hold' or fade.push is not None) and (
                     fade.target is widget or fade.target.isAncestorOf(widget)):
                 return True
         except RuntimeError:
@@ -2655,15 +2747,16 @@ class DialogMotion(QObject):
 
     def opening(self, dialog) -> bool:
         key = _key(dialog)
+        from . import panel_flight
         previous = self._panels.get(key)
-        if previous is not None:
+        flies = panel_flight.usable() and not getattr(dialog, 'LIVE_OPEN', False)
+        if previous is not None and not (flies and self.eligible(dialog)):
             previous.finish()
         if getattr(dialog, 'LIVE_OPEN', False):
             self._drop(key, restore=True)
             self._origins.pop(key, None)
             return False
-        from . import panel_flight
-        if panel_flight.usable():
+        if flies:
             return self._fly_open(dialog, key)
         if getattr(dialog, 'SURFACE_MOTION', False):
             if not self.eligible(dialog) or dialog.graphicsEffect() is not None:
@@ -2718,7 +2811,10 @@ class DialogMotion(QObject):
         _keep_heap_quiet()
         origin = self._origins[key] = self._origin()
         _no_system_animation(dialog)
+        previous = self._panels.get(key)
         flight = self._panels[key] = PanelFlight(WindowPanel(dialog), self._panel_retired)
+        flight.replaces = previous             # opened again while it was leaving: it turns around in place
+        flight.guard()                         # whatever goes wrong before it opens, it comes back
         flight.panel.conceal()                 # Show comes before the window is on the screen
         self._launches.append((flight, dialog, origin))
         # Before anything else the event loop has waiting, the first paint included.
@@ -2738,9 +2834,24 @@ class DialogMotion(QObject):
             if not isValid(dialog) or not dialog.isVisible():
                 flight.finish()
                 continue
-            settle(dialog)
-            flight.open(None if origin is None else native_rect(origin, dialog.screen()))
+            try:
+                settle(dialog)
+                flight.open(None if origin is None else native_rect(origin, dialog.screen()))
+            except Exception:                  # one dialog that fails must not leave it, or the next one, hidden
+                log.exception('a dialog opens without its motion')
+                flight.finish()
         return True
+
+    def together(self, dialog, start) -> None:
+        """``start()`` in the frame in which ``dialog``'s panel starts to grow (at once without one).
+
+        2026-12-23 (user: the background dims late and in steps): the dim began when the dialog got its
+        Show event and the panel 60-120 ms later, once Windows had its window."""
+        flight = self._panels.get(_key(dialog))
+        if flight is not None and flight.flying() and flight.opening and flight.stage is None:
+            flight.starts.append(start)
+        else:
+            start()
 
     def _panel_retired(self, flight):
         for key, held in list(self._panels.items()):
@@ -3119,6 +3230,15 @@ def closing_now(dialog) -> bool:
         return motion.closing_now(dialog)
     except Exception:  # noqa: BLE001 - it hides either way
         return False
+
+
+def together(dialog, start) -> None:
+    """``start()`` with the first frame of ``dialog``'s opening motion (``DialogMotion.together``)."""
+    motion = getattr(QApplication.instance(), '_dialog_motion', None)
+    if motion is None:
+        start()
+    else:
+        motion.together(dialog, start)
 
 
 def flying(dialog) -> bool:

@@ -18,8 +18,24 @@ MAX_PACKET=64*1024*1024
 MAX_UNCOMPRESSED=256*1024*1024
 COMPRESSED=1 << 31
 
-def write_packet(stream, value):
-    payload=pickle.dumps(value,protocol=5)
+class _Frames(io.BytesIO):
+    """Takes a pickle frame by frame: a call in Python between two of them lets the window run."""
+    resume = 0.0
+
+    def write(self, data):
+        if time.perf_counter() - self.resume >= .004:
+            time.sleep(.001)
+            self.resume = time.perf_counter()
+        return super().write(data)
+
+
+def write_packet(stream, value, *, cooperative=False):
+    if cooperative:
+        with _Frames() as frames:
+            pickle.Pickler(frames,protocol=5).dump(value)
+            payload=frames.getvalue()
+    else:
+        payload=pickle.dumps(value,protocol=5)
     if len(payload)>MAX_UNCOMPRESSED:raise ValueError('QC snapshot exceeds bounded expansion capacity')
     flag=0
     if len(payload)>MAX_PACKET:
@@ -97,10 +113,12 @@ def warm(_):
 
 
 def resident_packet(packet):
-    """Apply the same input and output size limits as the dedicated pipe."""
+    """``packet``: the revision, its configuration and terminology as the resident pipe carries them. That pipe
+    sends the opened document once and then only what each revision changed: 25 MB for every edit otherwise.
+    The reply keeps the size limits of the dedicated pipe."""
     from io import BytesIO
     import os
-    result=evaluate(*read_packet(BytesIO(packet)))
+    result=evaluate(*packet)
     result['pid']=os.getpid()
     out=BytesIO()
     write_packet(out,result)

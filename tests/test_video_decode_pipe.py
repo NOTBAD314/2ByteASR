@@ -1,14 +1,14 @@
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import time
-from pathlib import Path
+from twobyteasr.system.platform_media import ffmpeg_tool
 import pytest
 from PySide6.QtWidgets import QApplication
 from twobyteasr.system.processes import run_hidden_subprocess
 from twobyteasr.playback.secondary_video import SecondaryVideoSource, SourceState
 from twobyteasr.playback.video_decode_pipe import VideoDecodePipe
 
-FFMPEG = Path(__file__).resolve().parents[1] / "tools/ffmpeg/bin/ffmpeg.exe"
+FFMPEG = ffmpeg_tool()
 pytestmark = pytest.mark.skipif(not FFMPEG.is_file(), reason="bundled ffmpeg required")
 
 

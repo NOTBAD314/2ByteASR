@@ -11,6 +11,8 @@ import uuid
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QImage, QPainter
 
+from ..system.cache_identity import checksum, digest_file
+
 
 def _restore_frame(image, metadata, expected_size):
     if image.isNull():
@@ -99,15 +101,20 @@ class CaptionDiskCache:
             self._scan()
             if key in self.entries:
                 meta = json.loads((self.root / (key+'.json')).read_text('utf-8'))
-                image = (_restore_frame(QImage(str(self.root / (key+'.png'))), meta, expected_size)
-                         if meta.get('schema') == self.SCHEMA else None)
+                image = None
+                if (isinstance(meta, dict) and meta.get('schema') == self.SCHEMA
+                        and meta.get('key') == key and meta.pop('proof', None) == checksum(meta)):
+                    # Verify the same bytes we decode, including the crop and row association.
+                    raw = (self.root / (key+'.png')).read_bytes()
+                    if hashlib.sha256(raw).hexdigest() == meta.get('sha256'):
+                        image = _restore_frame(QImage.fromData(raw, 'PNG'), meta, expected_size)
                 if image is not None:
                     self.hits += 1
                     now = time.time()
                     self.entries[key] = (now, self.entries[key][1])
                     os.utime(self.root / (key+'.png'), (now, now))
                     return image.convertToFormat(QImage.Format_ARGB32_Premultiplied), meta['rows']
-        except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
             self.errors += 1
         self.misses += 1
         return None
@@ -126,6 +133,8 @@ class CaptionDiskCache:
                     payload['crop'] = list(bounds)
             if not disk_image.save(str(temporary), 'PNG'):
                 return
+            payload.update(key=key, sha256=digest_file(temporary))
+            payload['proof'] = checksum(payload)
             metadata.write_text(json.dumps(payload, ensure_ascii=False, separators=(',', ':')), 'utf-8')
             weight = temporary.stat().st_size + metadata.stat().st_size
             if weight > self.max_bytes:

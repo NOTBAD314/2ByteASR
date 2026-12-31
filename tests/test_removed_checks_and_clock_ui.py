@@ -16,7 +16,7 @@ def test_old_context_index_migrates(old,expected):
     assert restored_context_tab({'context_tab_id':'motion','context_tab':2})==2
 
 
-def test_real_escape_clears_all_selection_domains_and_next_target_restores(tmp_path,monkeypatch):
+def test_real_escape_clears_all_selection_domains_and_playing_on_selects_nothing(tmp_path,monkeypatch):
     page=_page(tmp_path,monkeypatch)
     page.resize(1400,850);page.show();app=QApplication.instance();app.processEvents()
     QApplication.setActiveWindow(page);page.timeline.setFocus()
@@ -28,8 +28,8 @@ def test_real_escape_clears_all_selection_domains_and_next_target_restores(tmp_p
     assert page.selected_cue_ids()==[]
     page.follow_playhead_toggle.setChecked(False)
     page._update_active_cues(1500)
-    assert page.selected_cue_id=='b'
-    assert page.cue_table.selectionModel().selectedRows()[0].row()==1
+    assert page.selected_cue_ids()==[] and not page.cue_table.selectionModel().selectedRows()
+    assert page.session.playhead_target_id=='b' and page.session.active_cue_ids==page.cue_model.active_cue_ids=={'b'}
     _finish(page)
 
 

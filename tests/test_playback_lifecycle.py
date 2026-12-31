@@ -30,6 +30,7 @@ class FakeActorBackedController:
     """Duck-typed controller mirroring the MpvController surface the canvas uses."""
 
     def __init__(self, *, running: bool = True, alive: bool = True) -> None:
+        self.source_epoch = 0
         self.running = running
         self._alive = alive
         self.paused_commands: list[bool] = []

@@ -24,7 +24,8 @@ def _calibration_project():
     return SubtitleProject(
         media=StudioMedia(path="D:/calibration.mp4", duration_ms=12_000),
         cues=[
-            StudioCue("wrong", 0, 900, "布鲁斯斯", evidence_refs=["wrong-evidence"]),
+            # Another word, not an extra one: 布鲁斯斯 would only be a note that the others lack a 斯.
+            StudioCue("wrong", 0, 900, "布鲁克", evidence_refs=["wrong-evidence"]),
             StudioCue("correct", 2_000, 4_000, "空中打拳", evidence_refs=["correct-evidence"]),
             StudioCue("ambiguous", 5_000, 6_200, "星见鸦", evidence_refs=["ambiguous-evidence"]),
         ],
@@ -33,7 +34,7 @@ def _calibration_project():
                 "start_ms": 0,
                 "end_ms": 900,
                 "moss_text": "布鲁斯",
-                "qwen_asr_text": "布鲁斯斯",
+                "qwen_asr_text": "布鲁克",
                 "firered_text": "布鲁斯",
                 "confidence": 0.44,
             },
@@ -99,8 +100,8 @@ def test_subtitle_export_can_emit_only_srt_combined_and_per_speaker(tmp_path):
 
     assert {item.path.name for item in artifacts} == {
         "测试视频.srt",
-        "测试视频_host.srt",
-        "测试视频_bruce.srt",
+        "测试视频_主播.srt",
+        "测试视频_布鲁斯.srt",
     }
     assert {item.format for item in artifacts} == {"srt"}
     for artifact in artifacts:

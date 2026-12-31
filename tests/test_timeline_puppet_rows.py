@@ -111,7 +111,7 @@ def page(one_page, data_root):  # noqa: F811
         timeline.puppet_rows.leave()
     page.undo_stack.setIndex(0)
     page.undo_stack.clear()
-    settle()
+    QTest.qWait(80)                         # the panels follow a step in the next turns: not into the next test
     rows, timeline.puppet_rows, timeline._puppets_open = timeline.puppet_rows, None, {}
     if rows is not None:
         rows.deleteLater()

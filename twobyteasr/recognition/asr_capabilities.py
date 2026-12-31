@@ -84,6 +84,8 @@ CLOUD = {
     'qwen-audio-3.1-asr-flash': replace(AUDIO_FLASH, languages=AUDIO_LANGUAGE_CODES | FLASH31_EXTRA,
                                        manual_codes=AUDIO_LANGUAGE_CODES | FLASH31_EXTRA,
                                        native_speakers=True, speaker_conflict=True),
+    'qwen-audio-4-asr': replace(AUDIO_FLASH, languages=AUDIO_LANGUAGE_CODES | FLASH31_EXTRA,
+                                manual_codes=AUDIO_LANGUAGE_CODES | FLASH31_EXTRA, native_speakers=True),
     'qwen-audio-3.0-asr-flash-filetrans': AUDIO_FILETRANS,
     'qwen-audio-3.1-asr-flash-filetrans': AUDIO_FILETRANS,
     'qwen3-asr-flash-filetrans': FILETRANS3,
@@ -114,12 +116,23 @@ MAI = CLOUD['microsoft/mai-transcribe-2']
 for _mai_id in ('microsoft/mai-transcribe-2.5', 'MAI-Transcribe-2.5', 'MAI-Transcribe-2'):
     CLOUD[_mai_id] = MAI
 
+from ..providers.recording_catalog import SERVICES
+for _key, _service in SERVICES.items():
+    CLOUD[_service.model] = Capability(
+        'hint', auto=True, manual_field=_service.field, mixed=True, timing='word',
+        manual_codes=AUDIO_LANGUAGE_CODES if _key == 'fun_flash' else None,
+        native_speakers=_service.speakers, hotwords=True, context=_key != 'scribe_v3',
+        app_parallel=4 if _key == 'fun_flash' else 1,
+        max_request_seconds=300 if _key == 'fun_flash' else 1200)
+
 UNKNOWN = Capability('unconfirmed', repair=False)
 
 
 def cloud_capability(endpoint):
     model = str(endpoint.get('model') or '')
     protocol = endpoint.get('protocol')
+    if protocol in SERVICES:
+        return CLOUD.get(model, UNKNOWN)
     if protocol == 'mosi_transcriptions':
         return CLOUD['moss-transcribe-diarize-pro']
     if protocol == 'spark_wss':
@@ -138,17 +151,17 @@ def issue(backend, requested, *, endpoint=None, strict=True):
     code = normalize_language(requested)
     if code == 'auto':
         if backend == 'haas_ja':
-            return 'Haas-ja-v1.0 是日語專用模型。請先指定日語，或選用支援自動辨識的主力模型。'
+            return 'Haas-ja-v1.0 是日语专用模型。请先指定日语，或选用支持自动识别的主力模型。'
         if backend in {'cohere_transcribe', 'cohere_transcribe_nano'}:
-            return 'Cohere Transcribe 2 目前只用於日語。請先指定日語，或選用支援自動辨識的主力模型。'
+            return 'Cohere Transcribe 2 当前只用于日语。请先指定日语，或选用支持自动识别的主力模型。'
         return ''
     capability = cloud_capability(endpoint or {}) if backend == 'api' else LOCAL.get(backend, UNKNOWN)
     model = (endpoint or {}).get('model') if backend == 'api' else backend
     if backend == 'api' and capability is CLOUD['spark_asr_v2'] and strict and code != 'zh':
-        return 'Spark 目前的端點固定使用普通話模式，無法套用所選語言。'
+        return 'Spark 当前的端点固定使用普通话模式，无法应用所选语言。'
     if ((capability.languages is not None and code not in capability.languages)
             or (capability.manual_codes is not None and code not in capability.manual_codes)):
-        return f'{model} 的目前接入方式不支援所選語言（{code}）。'
+        return f'{model} 的当前接入方式不支持所选语言（{code}）。'
     return ''
 
 

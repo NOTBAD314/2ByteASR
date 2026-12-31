@@ -6,6 +6,7 @@ downloads remain in ``scripts/download_models.ps1``.
 """
 
 from __future__ import annotations
+from ..providers.recording_catalog import SERVICES as RECORDING_SERVICES
 
 import json
 import os
@@ -226,7 +227,8 @@ class _HiddenProcessBridge(QObject):
         if not run["done"].wait(max(0, timeout_ms) / 1000.0):
             return False
         from PySide6.QtCore import QThread
-        if QThread.currentThread() == self.thread():
+        from ..design.widget_teardown import thread_of
+        if QThread.currentThread() == thread_of(self):
             self._publish_completion(run["generation"])
         return True
 
@@ -496,15 +498,24 @@ MODELS = (
     WorkshopModel('qwen_cloud_filetrans','api','Qwen Audio 3.1','QC',
         '云端长文件 · 字级时间 · 0.1 元/小时','在线 · 千问AI平台或 Qwen Cloud 的 API Key','不占本地空间',
         '不需要显卡与本地模型；默认不用建 OSS',
-        'Qwen 官方 API 的录音文件识别，分中国站千问AI平台（platform.qianwenai.com，服务在北京）与国际站 Qwen Cloud（home.qwencloud.com，服务在新加坡），在设置窗口顶部切换。Qwen-Audio-3.1 返回字/词级时间与说话人，Qwen3-ASR 返回字/词级时间（无说话人）。音频默认先传到服务商临时空间（48 小时后自动删除），不用建 OSS；也可以改用你自己的 OSS 私有存储（限时签名链接交给服务商，结果保存后删除）。单文件不超过 12 小时。两站的 Key 不能互换，也不能与阿里云百炼的互换。超时不会自动重新付费提交。',(),
+        'Qwen 官方 API 的录音文件识别，分中国站千问AI平台（platform.qianwenai.com，服务在北京）与国际站 Qwen Cloud（home.qwencloud.com，服务在新加坡），在设置窗口顶部切换。Qwen-Audio-3.1 返回字/词级时间与说话人，Qwen3-ASR 返回字/词级时间（无说话人）。音频默认先传到服务商临时空间（48 小时后自动删除），不用建 OSS；也可以改用你自己的 OSS 私有存储（限时签名链接交给服务商，结果保存后删除）。长录音自动分段识别（区分说话人时每段不超过 2 小时，否则 12 小时）。两站的 Key 不能互换，也不能与阿里云百炼的互换。超时不会自动重新付费提交。',(),
         logo_asset='qwen.png',api_preset='qwen_cloud_filetrans',asr_capabilities=('ASR_TEXT','TIMESTAMP','DIARIZATION'),adapter_bindings=(('primary','api'),('review','api'))),
+    WorkshopModel('qwen_audio_4','api','Qwen Audio 4','Q4',
+        '云端 · 说话人或字级时间 · 0.72 元/小时','在线 · 千问AI平台、Qwen Cloud 或百炼的 API Key','不占本地空间',
+        '不需要显卡与本地模型；不用建 OSS',
+        'Qwen-Audio-4-ASR（qwen-audio-4-asr）：声音按安静处分段直接发送，每段不超过 5 分钟，多段同时识别后按原时间接回。支持语言指定、热词与上下文。默认区分说话人，这时服务商只给句子时间；关掉“区分说话人”就返回字级时间，但只记离麦克风近的人声，游戏角色台词和较远的人可能漏掉，要留下它们请打开“远距离收音”。千问AI平台、Qwen Cloud 和阿里云百炼的 Key 不能互换，已经填过的会直接沿用。',(),
+        logo_asset='qwen.png',api_preset='qwen_audio_4',asr_capabilities=('ASR_TEXT','TIMESTAMP','DIARIZATION'),adapter_bindings=(('primary','api'),('review','api'))),
     WorkshopModel('qwen31_filetrans','api','阿里云百炼｜录音文件识别','QF',
         '长文件异步 · Qwen3-ASR 或 Qwen-Audio-3.1','在线 · 百炼 Key + API Host','不占本地空间',
         '不需要显卡；默认不用建 OSS',
-        '同一个百炼 Key 下两个模型：Qwen3-ASR-Flash（字/词级时间，无说话人，不支持热词）与 Qwen-Audio-3.1（字/词级时间与说话人，支持热词）。单文件不超过 12 小时；说话人区分官方建议 2 小时内。音频默认先传到百炼临时空间（48 小时后自动删除），不用建 OSS；也可以改用你自己的 OSS 私有存储（限时签名链接交给百炼，结果成功保存后删除）。超时不会自动重新付费提交。',(),
+        '同一个百炼 Key 下两个模型：Qwen3-ASR-Flash（字/词级时间，无说话人，不支持热词）与 Qwen-Audio-3.1（字/词级时间与说话人，支持热词）。长录音自动分段识别（区分说话人时每段不超过 2 小时，否则 12 小时）。音频默认先传到百炼临时空间（48 小时后自动删除），不用建 OSS；也可以改用你自己的 OSS 私有存储（限时签名链接交给百炼，结果成功保存后删除）。超时不会自动重新付费提交。',(),
         logo_asset='qwen.png',api_preset='qwen31_filetrans',asr_capabilities=('ASR_TEXT','TIMESTAMP','DIARIZATION'),adapter_bindings=(('primary','api'),('review','api'))),
     # 2026-10-13: cloud MOSS on the MOSI platform; independent of the local
     # "moss" card (no shared settings, key or job state).
+    *(WorkshopModel(k, 'api', v.title, v.title[:2], v.summary, v.rate, '不占本地空间',
+                    '不需要显卡', v.summary, (), api_preset=k,
+                    asr_capabilities=('ASR_TEXT', 'TIMESTAMP') + (('DIARIZATION',) if v.speakers else ()),
+                    adapter_bindings=(('primary', 'api'),)) for k, v in RECORDING_SERVICES.items()),
     WorkshopModel('mosi_moss_pro','api','MOSS Pro','MP',
         '云端多说话人 · 2 元/小时','在线 · 只需 MOSI API Key','不占本地空间',
         '不需要显卡与本地模型；句段级时间',
@@ -1100,7 +1111,7 @@ def _model_roles(model: WorkshopModel) -> tuple[str, ...]:
 
 
 # 2026-12-04 (user): MAI-Transcribe 2.5 joins MOSS Pro in 主力转写 and leads it.
-_PRIMARY_TAB_API_MODELS = frozenset({"mai_latest", "mosi_moss_pro"})
+_PRIMARY_TAB_API_MODELS = frozenset({"mai_latest", "mosi_moss_pro", "qwen_audio_4", *RECORDING_SERVICES})
 
 
 def api_presets_of(model) -> tuple[str, ...]:
@@ -1188,7 +1199,8 @@ def _stars(score: int) -> str:
 CANONICAL_MODEL_ORDER = (
     'mai_latest',  # 2026-12-04 (user): MAI-Transcribe 2.5 is the first card in 主力转写 and 在线 API
     'mosi_moss_pro',  # 2026-11-10: first card in 主力转写 and 在线 API
-    'qwen_cloud_filetrans','spark_asr_v2','qwen31_filetrans',
+    *RECORDING_SERVICES,
+    'qwen_audio_4','qwen_cloud_filetrans','spark_asr_v2','qwen31_filetrans',
     "moss",
     "firered",
     "qwen_local",
@@ -2393,26 +2405,12 @@ QLabel#recTag {
 }
 
 QComboBox#workshopSourceCombo {
-    background: #fffefa;
-    color: #28261f;
-    border: 1px solid #ddd6c8;
-    border-radius: 10px;
     padding: 6px 12px;
     min-height: 28px;
     min-width: 180px;
     font-weight: 600;
 }
-QComboBox#workshopSourceCombo:hover { border-color: #d4b783; }
 QComboBox#workshopSourceCombo::drop-down { border: 0; width: 22px; }
-QComboBox#workshopSourceCombo QAbstractItemView {
-    background: #fffefa;
-    color: #28261f;
-    border: 1px solid #ddd6c8;
-    selection-background-color: #e7efe2;
-    selection-color: #315b35;
-    padding: 4px;
-    outline: 0;
-}
 QDialog#modelDownloadDialog { background: transparent; }
 QFrame#modelDownloadCard {
     background: #fbfaf6;
@@ -2781,7 +2779,6 @@ QPushButton#workshopPrimary:hover {{ background: {theme.accent_hover}; border-co
 QPushButton#workshopAction:disabled {{ background: {theme.surface_muted}; color: {theme.disabled}; }}
 QLineEdit#workshopSearch,
 QComboBox#workshopSourceCombo,
-QComboBox#workshopSourceCombo QAbstractItemView,
 QPlainTextEdit#workshopDownloadLog {{
     background: {theme.surface_input}; color: {theme.text}; border-color: {theme.border};
     selection-background-color: {theme.selected}; selection-color: {theme.text};
@@ -2870,6 +2867,8 @@ QFrame#workshopModelCard[selected="true"]:hover {{ background: {t.selected}; bor
     border-bottom: 1px solid transparent; border-radius: 12px; }}
 QLabel#workshopModelTitle {{ color: {t.text}; font-size: 19px; {heavy} }}
 QFrame#workshopModelCard QLabel#workshopMuted {{ font-size: 14px; }}
+QLabel#workshopCaution {{ font-size: 13px; font-weight: 600; color: {t.danger}; background: {t.danger_soft};
+    border: 1.5px solid {t.danger}; border-radius: 10px; padding: 6px 10px; }}
 QFrame#workshopTabBar {{ background: transparent; border: 0; border-bottom: 1px solid {t.border}; }}
 QPushButton#workshopTab {{ background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
     color: {t.text_secondary}; font-size: 15px; {heavy} padding: 8px 40px 8px 2px; min-height: 22px; }}
@@ -3173,6 +3172,12 @@ class ModelCard(QFrame):
         self.summary_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.summary_label.setObjectName("workshopMuted")
         text.addWidget(self.summary_label)
+        if model.key in RECORDING_SERVICES and RECORDING_SERVICES[model.key].caution:
+            self.caution_label = bind_text(QLabel(), RECORDING_SERVICES[model.key].caution)
+            self.caution_label.setObjectName("workshopCaution")
+            self.caution_label.setWordWrap(True)
+            self.caution_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            text.addWidget(self.caution_label)
         facts_host = QWidget(text_host)
         facts_host.setObjectName("workshopCardFacts")
         # Wraps instead of squeezing the pills in a narrow window.
@@ -6011,6 +6016,7 @@ class _DeferredModelCard(QFrame):
                 getattr(card, signal).connect(getattr(self, signal).emit)
             if hasattr(self, 'diarize_toggled'):
                 card.diarize_toggled.connect(self.diarize_toggled.emit)
+                card.far_toggled.connect(self.far_toggled.emit)
             for method, args in self._pending.items():
                 getattr(card, method)(*args)
             self.layout().addWidget(card)
@@ -6173,6 +6179,7 @@ class _DragScroll(QObject):
 class _DeferredPickerCard(_DeferredModelCard):
     """Keep the card wall's state and filters without constructing offscreen cards."""
     diarize_toggled = Signal(bool)
+    far_toggled = Signal(bool)
 
     def __init__(self, model, role, *, parent=None, **options):
         super().__init__(model, parent)
@@ -6191,12 +6198,15 @@ class _DeferredPickerCard(_DeferredModelCard):
         return PickerCard(self.model, self.role, parent=self, **self._options)
 
     def __getattr__(self, name):
-        if name in {'summary_label', 'state_badge', 'diarize'}:
+        if name in {'summary_label', 'state_badge', 'diarize', 'far'}:
             return getattr(self.materialize(), name)
         return super().__getattr__(name)
 
     def set_diarize(self, enabled):
         self._apply('set_diarize', enabled)
+
+    def set_far(self, enabled):
+        self._apply('set_far', enabled)
 
     def matches(self, filter_key):
         from .model_picker_cards import PickerCard
@@ -6280,7 +6290,7 @@ class ModelWorkshopPage(QWidget):
     selection_checked = Signal(object)
     ultra_base_requested = Signal()
 
-    def __init__(self, root: Path, runtime_settings: dict, parent=None, *, defer_ui=False):
+    def __init__(self, root: Path, runtime_settings: dict, parent=None, *, defer_ui=False, shell=True):
         super().__init__(parent)
         self._ui_built = False
         self._async_status = defer_ui
@@ -6335,7 +6345,8 @@ class ModelWorkshopPage(QWidget):
         from ..app.ui_zoom import set_sheet
         set_sheet(self, build_workshop_qss())
         if defer_ui:
-            self._build_shell()
+            if shell:                      # without it the caller goes on to ensure_ui() at once
+                self._build_shell()
         else:
             self._build()
             self._ui_built = True
@@ -6412,6 +6423,11 @@ class ModelWorkshopPage(QWidget):
         ``_build_content``), so the first visit laid all rows out in front of the user. Done once
         here, at the size the page will have; a visit then finds rows, columns and wrapped texts
         where they stay."""
+        for _ in self.settle_hidden_steps():
+            pass
+
+    def settle_hidden_steps(self):
+        """``settle_hidden_page``, one pass over the list a turn (all of them took 110 ms at once)."""
         layout = getattr(self, 'card_layout', None)
         if layout is None or self.isVisible() or self.width() < 2 or self.height() < 2:
             return
@@ -6424,13 +6440,20 @@ class ModelWorkshopPage(QWidget):
             for _ in range(6):
                 # Qt lays out a whole hidden page only to draw it: one pixel of it is drawn.
                 self.grab(corner)
+                yield
+                if self.isVisible():
+                    return                 # opened meanwhile: its own showing lays it out
                 self._settle_rows(every=True)
                 rows = [card.geometry() for card in self._cards.values() if not card.isHidden()]
                 if rows == placed:
                     break
                 placed = rows
+                yield
+                if self.isVisible():
+                    return
         finally:
-            layout.setEnabled(False)
+            if not self.isVisible():
+                layout.setEnabled(False)
         self._hidden_page_size = self.size()
         self._hidden_cards_changed = False
 
@@ -6687,6 +6710,8 @@ class ModelWorkshopPage(QWidget):
         return sidebar
 
     def restore_active_navigation(self):
+        if not self._ui_built and getattr(self, '_loading_sidebar', None) is None:
+            return                         # no stand-in: the page is built with this entry chosen
         nav = self.workspace_navigation if self._ui_built else self._loading_sidebar.navigation
         nav.set_active("workshop")
 
@@ -7050,7 +7075,7 @@ class ModelWorkshopPage(QWidget):
         layout.addWidget(workflow_title)
         # One line of steps (音频 → 语音识别 → 文本 + 时间轴); the longer
         # notes stay in the tooltip and the technical details.
-        self.detail_workflow = QLabel()
+        self.detail_workflow = QLabel(detail)
         self.detail_workflow.setObjectName("workshopDetailBody")
         self.detail_workflow.hide()
         self.detail_workflow_host = QWidget()
@@ -9230,6 +9255,34 @@ class ModelPickerPanel(QWidget):
         self.refresh()
         self.scroll.verticalScrollBar().setValue(0)
 
+    FIRST_ROWS = 2                      # what the card (680 high) shows before anyone scrolls
+
+    def _first_cards(self) -> list:
+        shown = [key for key in self._order if self.cards[key].matches(self._filter)]
+        return [self.cards[key] for key in shown[:2 * self.FIRST_ROWS]]
+
+    def settle_first_view(self) -> None:
+        """The cards in view, real and laid out, before the panel's picture is taken (2026-12-23).
+
+        User: the real cards appear later than they did. They were built one a turn behind the grey
+        placeholders, and faded in only after the panel had landed. The compositor plays the panel's
+        motion now, so they are built while it runs. Their state is what the last finished check
+        said (「正在检查」 until there is one); the check itself never holds this up."""
+        viewport = getattr(self, '_card_viewport', None)
+        if viewport is None:
+            return
+        from ..design.ui_motion import flush_layout_requests
+        for card in self._first_cards():
+            card.materialize()
+        flush_layout_requests()
+        for _ in range(3):
+            if viewport.show_built():
+                return
+            for card in self.cards.values():        # a lower card or a larger view than expected
+                if card._card is None and not card.isHidden() and viewport._in_view(card):
+                    card.materialize()
+            flush_layout_requests()
+
     def _build(self):
         from PySide6.QtWidgets import QButtonGroup, QGridLayout
         from .model_picker_copy import FILTERS, recommended_for
@@ -9326,7 +9379,11 @@ class ModelPickerPanel(QWidget):
             # 三十八轮：主页选择弹窗的"配置"转发给 controller 的同名信号，
             # 由 MainWindow 打开对应服务商的密钥窗口。
             card.api_configure_requested.connect(self.controller.api_configure_requested.emit)
-            card.diarize_toggled.connect(self._set_qwen_diarize)
+            if key == 'qwen_audio_4':
+                card.diarize_toggled.connect(self._set_qwen4_diarize)
+                card.far_toggled.connect(self._set_qwen4_far)
+            else:
+                card.diarize_toggled.connect(self._set_qwen_diarize)
             card.setToolTip(model.description)
             self.cards[key] = card
         self._catalog = [key for key in recommended if key in self.cards] + \
@@ -9370,16 +9427,26 @@ class ModelPickerPanel(QWidget):
 
     def _set_qwen_diarize(self, enabled: bool):
         """Qwen Audio 3.1 speaker labels: off unless the user turns them on."""
+        self._save_card_switch("qwen_audio_diarize", bool(enabled))
+
+    def _set_qwen4_diarize(self, enabled: bool):
+        self._save_card_switch("qwen_audio_4_diarize", bool(enabled))
+
+    def _set_qwen4_far(self, enabled: bool):
+        """Qwen-Audio-4-ASR's acoustic scene: a microphone nearby unless the user says otherwise."""
+        self._save_card_switch("qwen_audio_4_scene", "far_field" if enabled else "near_field")
+
+    def _save_card_switch(self, name: str, value):
         settings = getattr(self.controller, "runtime_settings", None)
         if not isinstance(settings, dict):
             return
-        settings.setdefault("models", {})["qwen_audio_diarize"] = bool(enabled)
+        settings.setdefault("models", {})[name] = value
         try:
             from ..storage.settings import save_runtime_settings
             save_runtime_settings(settings)
         except Exception:
             import logging
-            logging.getLogger(__name__).exception("Cannot save the Qwen Audio 3.1 speaker setting")
+            logging.getLogger(__name__).exception("Cannot save the setting %s", name)
 
     def ordered_keys(self) -> list[str]:
         """Cards in shown order (selected and pinned first), filtered or not."""
@@ -9420,7 +9487,7 @@ class ModelPickerPanel(QWidget):
         (self.title.setText(f'Choose the {role_label} model') if language == 'en' else bind_text(self.title, '选{value0}模型', value0=role_label))
         selected_name = "尚未选择"
         settings = getattr(self.controller, "runtime_settings", None) or {}
-        diarize = bool((settings.get("models") or {}).get("qwen_audio_diarize", False)) if isinstance(settings, dict) else False
+        chosen = (settings.get("models") or {}) if isinstance(settings, dict) else {}
         for key, card in self.cards.items():
             state = self.controller._model_state(card.model, self.role)
             text, enabled = self.controller._action_text(card.model, state)
@@ -9433,7 +9500,9 @@ class ModelPickerPanel(QWidget):
             card.set_action_state(text, enabled)
             card.sync_configure_button(state)
             card.set_selected(state == "selected")
-            card.set_diarize(diarize)
+            card.set_diarize(bool(chosen.get("qwen_audio_4_diarize", True) if key == "qwen_audio_4"
+                                  else chosen.get("qwen_audio_diarize", False)))
+            card.set_far(chosen.get("qwen_audio_4_scene") == "far_field")
             if state == "selected":
                 card.set_state_badge(translate("正在使用", language), "current")
             elif card.model.api_preset:

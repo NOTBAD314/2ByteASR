@@ -172,13 +172,50 @@ def test_batch_preset_automatically_avoids_overlap_in_one_undo(automatic,geometr
     before=deepcopy(p.cues)
     command=preset_command(p,['a','b'],dict(id='test',name='Test',font_size=98,
         font_family='Microsoft YaHei',position_x=960,position_y=1035),apply_geometry=geometry)
-    stack=QUndoStack();stack.push(command)
-    ys=[resolve_cue_visual(p,c).style.position_y for c in p.cues]
-    if automatic and geometry:
-        assert ys[0]>ys[1] and 50<ys[0]-ys[1]<160
-    else:assert ys==[1035,1035]
-    assert stack.count()==1
-    stack.undo();assert [c.transform for c in p.cues]==[c.transform for c in before]
+    stack=QUndoStack()
+    try:
+        stack.push(command)
+        from twobyteasr.caption_style.collision_layout import solve_layout, shifted_snapshot
+        from twobyteasr.caption_style.visual_snapshot import build_visual_cue_snapshot
+        from twobyteasr.rendering.advanced_live_renderer import render_live_snapshot
+        from twobyteasr.studio.selection_geometry import image_bounds
+
+        def shown():
+            frames = [build_visual_cue_snapshot(p, c.id) for c in p.cues]
+            offsets = solve_layout(frames, enabled=p.studio_state['auto_subtitle_stacking']).offsets
+            return [shifted_snapshot(frame, offsets.get(frame.cue_id, 0.)) for frame in frames]
+
+        def bounds(frame):
+            return image_bounds(render_live_snapshot(frame, width=1920, height=1080))
+
+        assert [resolve_cue_visual(p,c).style.position_y for c in p.cues] == [1035,1035]
+        frames = shown()
+        ys = [f.position_y for f in frames]
+        if automatic and geometry:
+            assert ys[0]>ys[1] and 50<ys[0]-ys[1]<160
+            lower, upper = map(bounds, frames)
+            assert lower[2] > 0 and upper[2] > 0 and min(lower[3], upper[3]) > 0
+            assert upper[1]+upper[3] <= lower[1]
+        elif not automatic:
+            assert ys==[1035,1035]
+            a, b = map(bounds, frames)
+            assert max(a[1], b[1]) < min(a[1]+a[3], b[1]+b[3])
+        else:
+            # Geometry was not applied. The existing authored positions must survive.
+            assert [c.transform for c in p.cues] == [c.transform for c in before]
+        after = deepcopy([c.transform for c in p.cues])
+        assert stack.count()==1
+        stack.undo();assert [c.transform for c in p.cues]==[c.transform for c in before]
+        stack.redo()
+        assert stack.count()==1 and [c.transform for c in p.cues]==after
+        assert [f.position_y for f in shown()] == ys
+        if automatic and geometry:
+            p.cues.pop(0)
+            survivor, = shown()
+            assert survivor.cue_id == 'b' and survivor.position_y == 1035
+    finally:
+        # The failed test traceback can keep both wrappers until cyclic GC.
+        stack.clear()
 
 
 def test_handoff_preview_rejects_text_edits_after_word_boundary_review():

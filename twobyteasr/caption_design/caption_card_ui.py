@@ -15,7 +15,7 @@ OPTIONS = {'structure': ('seal', 'table', 'legend'),
 def compose(value):
     from .caption_components import normalize, COLORS
     extra = set(value) - {'version', *OPTIONS, *COLORS, 'fontSize', 'fontFamily',
-                         'emphasis', 'buildMs', 'resolveMs'}
+                         'emphasis', 'buildMs', 'resolveMs', 'labels'}
     if extra:
         raise ValueError('不支持的卡牌UI参数：' + ','.join(sorted(extra)))
     axes = {key:value.get(key, choices[0]) for key,choices in OPTIONS.items()}
@@ -24,10 +24,16 @@ def compose(value):
             raise ValueError('不支持卡牌UI ' + key + ': ' + str(axes[key]))
     base = dict(version=1, ink='#253B3C', paper='#F4EEDB', accent='#ED5147',
                 edge='#657A7D', fontSize=64, buildMs=620, resolveMs=380)
-    base.update({key:val for key,val in value.items() if key not in OPTIONS and key != 'version'})
+    base.update({key:val for key,val in value.items() if key not in OPTIONS and key not in ('version', 'labels')})
     c = normalize(base)
-    labels = {'seal':('MULT', 'CHIPS'), 'table':('CHIPS', '♣ ♦'),
-              'legend':('LEGENDARY', 'FOIL')}[axes['structure']]
+    labels = value.get('labels')
+    if labels is None:
+        # Drafts saved before 2026-12-31 have no labels of their own and keep these.
+        labels = {'seal':('MULT', 'CHIPS'), 'table':('CHIPS', '♣ ♦'),
+                  'legend':('LEGENDARY', 'FOIL')}[axes['structure']]
+    elif not isinstance(labels, list) or len(labels) != 2 or any(
+            not isinstance(text, str) or len(text) > 12 or '{' in text for text in labels):
+        raise ValueError('labels需要两个12字以内的短文本')
     structure = {
         'seal':'<div class="bui-header-band" aria-hidden="true"><span class="bui-suit">♦</span></div>',
         'table':'<div class="bui-press-top" aria-hidden="true"></div><div class="bui-press-bottom" aria-hidden="true"></div>',
@@ -41,10 +47,11 @@ def compose(value):
         '<div class="bui-shine-window"><div class="bui-glint"></div></div>'+structure+'</div>'
         '<div class="bui-copy" data-semantic-text="true" data-emphasis="'
         + html.escape('|'.join(c['emphasis']), quote=True) + '">{{words}}</div>'
-        '<div class="bui-tab bui-tab-main" aria-hidden="true">'+labels[0]+'</div>'
-        '<div class="bui-tab bui-tab-side" aria-hidden="true">'+labels[1]+'</div>'
+        '<div class="bui-tab bui-tab-main" aria-hidden="true">'+html.escape(labels[0])+'</div>'
+        '<div class="bui-tab bui-tab-side" aria-hidden="true">'+html.escape(labels[1])+'</div>'
         '<div class="bui-stitch" aria-hidden="true"></div></div></div>')
-    css = '.bui-assembly{' + ''.join('--bui-'+key+':'+c[key]+';' for key in COLORS) + '}\n' + '''
+    css = '.bui-assembly{' + ''.join('--bui-'+key+':'+c[key]+';' for key in COLORS) + '}\n' + ''.join(
+        f'.bui-tab-{side}{{visibility:hidden}}\n' for side, text in zip(('main', 'side'), labels) if not text.strip()) + '''
 .bui-layout{position:absolute;left:7%;right:7%;bottom:9.5%;display:flex;justify-content:center;font-family:var(--wt-font);font-size:var(--wt-size)}
 .bui-assembly{position:relative;width:max-content;max-width:96%;min-width:4.6em;padding:.47em .72em .44em;box-sizing:border-box}
 .bui-shell,.bui-backing{position:absolute;inset:0;border-radius:.17em;background:#263B3E}
@@ -190,8 +197,3 @@ def examples():
              paper='#234C42',ink='#F5E7BC',accent='#C25B43',edge='#B49C71',buildMs=580,resolveMs=360),
         dict(version=3,structure='legend',surface='foil',lettering='silver',keyword='sticker',motion='sleeve',
              paper='#33334F',ink='#F1EADB',accent='#9962BE',edge='#A6B0C8',buildMs=650,resolveMs=400)]
-
-
-def capability_text():
-    return '''卡牌UI组件caption-components-3：PARAMETERS只写components，HTML/CSS/STAGE_CSS留空，宿主一次展开同份源码供预览/采用/导出。也可完全自创安全源码+MotionSpec；两种交付不混用。组件无角色素材，不是像素小卡插图。
-components:{version:3,structure:seal效果框倍率封签|table筹码压印牌匾|legend稀有叠层封套,surface:paper纸墨|felt织物压纹|foil边缘刻纹,lettering:pressed压印|enamel厚字|silver银墨,keyword:mult红倍率签|chip蓝筹码标签|sticker稀有贴纸,motion:deal扣牌|press压合|sleeve封牌,fontSize:40..100,fontFamily:实际打包字体名,ink/paper/accent/edge:#RRGGBB,emphasis:[实际正文重点字组],buildMs:180..650,resolveMs:120..400}。枚举只写英文ID，各轴可独立组合，默认字号64。框内字、贴签和局部反光有完整三段动作；无关键词仍显示主题框。三稿须不同结构/材料/关键词/动作，不只换色。'''

@@ -27,7 +27,7 @@ from PySide6.QtWidgets import QApplication
 
 from tests.layer_parity import SIZE, exported_film, paused, rgb_of, write_movie
 from tests.puppet_fakes import installed, quiet_hooks  # noqa: F401
-from tests.studio_layers import opened
+from tests.studio_layers import planted, opened
 from tests.test_caption_parents import pose, same
 from tests.test_picture_padding_pixels import MOVING, PLACED, box_mask, detailed, redactions
 from tests.test_puppet_entry import _busy_dialogs, _clip_menu, _notices, _shown_whole, _wait
@@ -754,6 +754,7 @@ def test_the_entry_says_why_a_picture_cannot_be_made_a_puppet(page, monkeypatch)
     monkeypatch.setattr(oc, 'status', lambda _component: 'unavailable')
     puppet_entry.forget_entry_visibility()
     assert seen() is None
+    planted(page)
 
 
 def test_the_entry_makes_the_puppet_and_says_so(page, monkeypatch, engine):
@@ -973,6 +974,7 @@ def test_a_picture_that_cannot_be_read_says_so(page, monkeypatch, media, tmp_pat
     told, before = _notices(monkeypatch, page), content(page.project)
     damaged = tmp_path/'damaged.png'
     damaged.write_bytes(media[1].read_bytes()[:200])
+    planted(page)
     asset_of(page.project, picture_of(page.project)).canonical_source = str(damaged)
     entry(page, monkeypatch).trigger()
     _wait(lambda: told)

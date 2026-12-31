@@ -10,7 +10,10 @@ def test_proxy_preview_target_keeps_asset_identity_for_source_clock_duration():
     project = SubtitleProject(media=StudioMedia(path='original.flv', duration_ms=3601848))
     project.validate()
     project.media_pool[0].offline = False
-    host = SimpleNamespace(project=project, _preview_media_path=lambda _: 'continuous.mkv',
+    class ProxyHost(StudioVideoFlowMixin):
+        pass
+    host=ProxyHost()
+    vars(host).update(project=project, _preview_media_path=lambda _: 'continuous.mkv',
         _video_transform_preview_overrides={}, _video_effects_preview_overrides={})
     layers = StudioVideoFlowMixin._multitrack_preview_layers(host, 0)
     assert layers[0]['asset_id'] == project.media_pool[0].asset_id

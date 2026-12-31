@@ -563,10 +563,23 @@ class OnscreenTextDialog(QDialog):
     def _generate(self):
         start, end = self.bounds()
         step = 1000 if end - start <= 10*60_000 else 2000
+        self.read_from = self._film()
         self._start('generate', self._scan_task(start, end, step),
                     tr('正在读取 {start} – {end} 的画面文字…', start=_clock(start), end=_clock(end)))
 
+    def _film(self):
+        from marshal import dumps
+        from ..projects.studio_project import borrowed_media_records
+        from ..timeline.studio_edit_sequence import sequence_of
+        return dumps((borrowed_media_records(self.project)['video_tracks'], sequence_of(self.project).to_dict()), 2)
+
     def _after_generate(self, items):
+        if getattr(self.page, 'project', None) is not self.project:
+            self.status.setText(tr('工程已切换，已丢弃旧取帧结果。'))
+            return
+        if self._film() != self.read_from:
+            self._generate()                                    # cut meanwhile: the frames that were read are reused
+            return
         self.items = items
         self._fill(items)
         if not items:

@@ -16,6 +16,21 @@ def differences(a,b,path=''):
     return [(path,str(a)[:60],str(b)[:60])]
 
 
+def said(project):
+    """The project without its list of steps (steps taken back stay in it, to be done again) and the look at the film."""
+    from twobyteasr.projects.project_fields import formal_media
+    from twobyteasr.projects.studio_revisions import EDIT_JOURNAL_KEY
+    value = project.to_dict()
+    value['media_pool'] = [formal_media(row) for row in value['media_pool']]
+    steps = value['studio_state'].pop(EDIT_JOURNAL_KEY, None) or {'head': 'root'}
+    return dict(value, at=steps['head'])
+
+
+def looked_for_comments(page):
+    """The search for the comments of the film ended; finding none is not an edit of the project."""
+    return 'media_xml_match' in page.project.studio_state or hasattr(page.project, '_xml_observation')
+
+
 def test_mixed(app, studio, monkeypatch):
     page, _, _ = studio
     window = QWidget()
@@ -26,7 +41,7 @@ def test_mixed(app, studio, monkeypatch):
     try:
         bridge = bunny_mcp._bridge(window)
         bridge._page()
-        before = page.project.to_dict()
+        before = said(page.project)
         shifted = bt.run_turn(window, [('shift_timing',dict(number=3,ms=300))])
         assert '6300' in shifted.receipts[0], shifted.receipts
         records.extend(shifted.undo)
@@ -38,7 +53,7 @@ def test_mixed(app, studio, monkeypatch):
         assert page.project.cues[2].speaker_id != 'S01'
         assert all(c.speaker_id == 'S01' for c in page.project.cues if c.id != 'c2')
         assert bt.undo_records(records) == (3,'')
-        after = page.project.to_dict()
+        after = said(page.project)
         assert not differences(before, after), repr(differences(before,after)[:12])
     finally:
         bunny_mcp._chat.reset(token)
@@ -48,7 +63,7 @@ def test_mixed(app, studio, monkeypatch):
 
 def test_cue_fields_and_targets(app, studio):
     page, window, _ = studio
-    before = page.project.to_dict()
+    before = said(page.project)
     result = bt.run_turn(window,[
         ('edit_cue',dict(number=3,speaker='派蒙',text='你好')),
         ('edit_cue',dict(number=4,speaker='派蒙')),
@@ -61,7 +76,7 @@ def test_cue_fields_and_targets(app, studio):
         assert (style.primary_color=='#1769FF') == (i in (3,4))
         assert (style.font_size == 64) == (i==5)
     assert bt.undo_records(result.undo) == (4,'')
-    after = page.project.to_dict()
+    after = said(page.project)
     assert not differences(before, after), repr(differences(before,after)[:12])
 
 
@@ -90,11 +105,11 @@ def test_prior_branch_and_redo(app, studio):
     set_range(page.project,1000,5000,stack)
     set_range(page.project,1000,8000,stack)
     stack.undo()
-    before = page.project.to_dict()
-    old_ids = set(before['studio_state'][EDIT_JOURNAL_KEY]['nodes'])
+    before = said(page.project)
+    old_ids = set(page.project.to_dict()['studio_state'][EDIT_JOURNAL_KEY]['nodes'])
     result = bt.run_turn(window,[('shift_timing',dict(number=3,ms=200))])
     assert bt.undo_records(result.undo) == (1,'')
-    assert page.project.to_dict() == before
+    assert said(page.project) == before
     assert stack.canRedo()
     assert old_ids < set(stack.graph['nodes'])
     stack.redo()
@@ -109,8 +124,8 @@ def test_real_save_then_exact_undo(app,studio):
     from .test_bunny_tools import _until
     from twobyteasr.app.bunny_readback import bind_save_undo
     page,window,_ = studio
-    assert _until(app,lambda: 'media_xml_match' in page.project.studio_state,5)
-    before = page.project.to_dict()
+    assert _until(app,lambda: looked_for_comments(page),5)
+    before = said(page.project)
     edits = bt.run_turn(window,[('shift_timing',dict(number=3,ms=300)),('edit_cue',dict(number=3,speaker='派蒙'))])
     assert len(edits.undo) == 2
     bt.run_turn(window,[('save_project',{})],confirmed=True)
@@ -120,7 +135,7 @@ def test_real_save_then_exact_undo(app,studio):
     saved = page.session.project_path.read_bytes()
     bind_save_undo(page,receipt,edits.undo)
     assert bt.undo_records(edits.undo)==(2,'')
-    restored = page.project.to_dict()
+    restored = said(page.project)
     assert before == restored, differences(before,restored)[:10]
     assert page.session.project_path.read_bytes()==saved and page.project._studio_disk_version==version
     assert not page.undo_stack.isClean() and page.undo_stack.canRedo()
@@ -140,7 +155,7 @@ def test_keep_newer_view_on_undo(app,studio):
     from .test_bunny_tools import _until
     from twobyteasr.app.bunny_readback import bind_save_undo
     page,window,_ = studio
-    assert _until(app,lambda: 'media_xml_match' in page.project.studio_state,5)
+    assert _until(app,lambda: looked_for_comments(page),5)
     edits = bt.run_turn(window,[('shift_timing',dict(number=3,ms=300))])
     bt.run_turn(window,[('save_project',{})],confirmed=True)
     receipt = page._bunny_formal_save

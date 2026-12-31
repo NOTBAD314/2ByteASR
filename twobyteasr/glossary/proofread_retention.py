@@ -38,6 +38,7 @@ def review_state(project, *, create=False):
 
 
 def row_record(row):
+    from .proofread_moves import record_of
     policy = row.get('_edit_policy', {'cleanup': False, 'punctuation': False})
     base = row['base']
     enabled = [issue for issue in row['issues'] if issue_allowed(issue, base, policy)]
@@ -57,6 +58,7 @@ def row_record(row):
         'issues': [{key: _plain(issue[key]) for key in ISSUE_FIELDS if key in issue}
                    for issue in enabled],
         'edit_policy': policy,
+        **({'moves': kept} if (kept := record_of(row)) else {}),
     }
 
 
@@ -72,6 +74,8 @@ def restore_row(project, row):
     row['origin'] = str(saved.get('origin', row['origin']))
     row['review_retained'] = bool(saved.get('retained'))
     row['review_dismissed'] = bool(saved.get('dismissed'))
+    from .proofread_moves import restored
+    row['moves'] = restored(saved.get('moves'))
     existing = {issue.get('proposal_id'): issue for issue in row['issues'] if issue.get('proposal_id')}
     row['issues'] = []
     for saved_issue in saved.get('issues', ()):

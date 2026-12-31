@@ -355,6 +355,9 @@ def test_a_task_failed_by_a_block_it_could_not_fill_keeps_the_failure_cause():
     ("连不上 dashscope-intl.aliyuncs.com（等待超时）。请检查网络或代理后重试", "cloud_asr_network"),
     ("本段音频超过 MOSI 512 MB 上传限制。", "cloud_asr_input_limit"),
     ("热词不符合 MOSI 限制（最多 20 个，每个不超过 30 字）。", "cloud_asr_hotwords"),
+    # 2026-12-31: recognized, paid for and saved; the program could not read one word.
+    ("在线 ASR worker 失败：ASR Filetrans words[0]: invalid text or punctuation", "cloud_asr_answer_unread"),
+    ('[2BYTEASR_API_ERROR] {"category": "response_unusable", "resubmit": false}', "cloud_asr_answer_unread"),
     ("录音文件识别只接受“服务商能读到的音频网址”，还没有设置音频交给服务商的方式", "cloud_asr_upload_setup"),
     # 2026-10-28: the only way left to stop there (a bucket without its AccessKey).
     ("OSS 设置不完整：填了 Bucket，但没有保存 AccessKey，录音文件识别没法把音频交给服务商。"
@@ -365,6 +368,20 @@ def test_a_task_failed_by_a_block_it_could_not_fill_keeps_the_failure_cause():
 def test_cloud_messages_without_a_report(error, issue):
     found = ids({"status": "failed", "result": {"error": error}}, ai_ready=True)
     assert found[0] == issue and "cloud_asr_failed" not in found
+
+
+def test_an_answer_the_program_cannot_read_is_explained_with_and_without_the_machine_line():
+    from twobyteasr.providers import cloud_api_worker as worker
+    from twobyteasr.providers.cloud_asr_jobs import _unreadable
+    problem = _unreadable(ValueError("Filetrans sentences[3]: invalid text")).problem
+    shown = f"{problem.message} {problem.action}"
+    line = worker.ERROR_MARKER + json.dumps({"category": problem.category, "message": problem.message,
+                                             "action": problem.action}, ensure_ascii=False)
+    general = worker.RESUBMIT_CATEGORIES["response_unusable"] + " " + worker.RESPONSE_UNUSABLE_ACTION
+    for error in (shown, shown + "\n\nPRIMARY_API worker failed (exit 1):\nstderr:\n" + line, general):
+        found = ids({"status": "failed", "settings": {"models": {"primary_asr_backend": "api"}},
+                     "result": {"error": error}}, ai_ready=True)
+        assert found[0] == "cloud_asr_answer_unread" and "cloud_asr_failed" not in found, error
 
 
 @pytest.mark.parametrize("error, issue", [

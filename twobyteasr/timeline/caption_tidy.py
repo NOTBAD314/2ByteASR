@@ -206,14 +206,15 @@ def _aligned_parts(removed: list, pieces: list[list[dict]], inserted: list) -> l
 
 def apply_caption_tidy(stack, project, plan: TidyPlan, changed=None, *, label: str = "整理字幕") -> int:
     """Push ``plan`` as one undo step; returns the number of replaced ranges."""
-    from .studio_commands import SpliceCuesCommand
+    from ..studio.rehearsal import one_step
+    from .studio_commands import MutationOrigin, SpliceCuesCommand
     if not plan.splices:
         return 0
-    stack.beginMacro(label)
-    try:
+    with one_step(stack, project, label) as step:
         # Highest index first: a splice moves only the captions after it.
         for splice in sorted(plan.splices, key=lambda item: -item.index):
-            command = SpliceCuesCommand(project, splice.index, len(splice.removed), splice.inserted, label, changed)
+            command = SpliceCuesCommand(step.project, splice.index, len(splice.removed), splice.inserted, label, changed,
+                                        origin=MutationOrigin.SAFE_FIX)
             after = getattr(command, "_caption_after", None)
             if after is not None and splice.words:
                 for cue in splice.inserted:
@@ -223,9 +224,7 @@ def apply_caption_tidy(stack, project, plan: TidyPlan, changed=None, *, label: s
                                              word_base_interval=[cue.start_ms, cue.end_ms],
                                              word_base_words=copy.deepcopy(rows), word_base_alignment=splice.alignment,
                                              word_clock_offset_ms=0)
-            stack.push(command)
-    finally:
-        stack.endMacro()
+            step.push(command)
     return len(plan.splices)
 
 
@@ -298,4 +297,6 @@ def prepare_cleanup_command(project, values, splices, local_steps=(), changed=No
     ids = {key for key in set(before) | set(after) if before.get(key) != after.get(key)}
     command._merge_caption_states = ({key: copy.deepcopy(before.get(key)) for key in ids},
                                      {key: copy.deepcopy(after.get(key)) for key in ids})
+    from .hand_typed import HandedOn, families
+    command._hand_typed = HandedOn(project, [pair for splice in keep for pair in families(splice.removed, splice.inserted)])
     return command

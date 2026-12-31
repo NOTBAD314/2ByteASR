@@ -22,7 +22,7 @@ from PySide6.QtCore import SIGNAL
 from PySide6.QtWidgets import QApplication, QWidget
 
 from tests.puppet_fakes import installed, quiet_hooks  # noqa: F401
-from tests.studio_layers import select
+from tests.studio_layers import planted, select
 from tests.test_puppet_entry import _answer, _busy_dialogs, _notices
 from tests.test_puppet_project import _png, data_root, page  # noqa: F401
 from tests.test_puppet_session import bound_clip, effects_now, session, settle  # noqa: F401
@@ -224,6 +224,7 @@ def test_the_frames_of_a_clip_that_is_trimmed_fast_or_has_a_transition(page, ses
     monkeypatch.setattr('twobyteasr.timeline.studio_transitions.transition_windows', lambda project, media: {
         (track.id, clip.id): dict(timeline_in_ms=900, timeline_out_ms=1500, source_in_ms=0, source_out_ms=1200)})
     assert puppet_bake.shown_frames(page.project, track, clip, 25.) == (0, 30)
+    planted(page)
 
 
 def test_one_baking_at_a_time(page, session, swinging):  # noqa: F811
@@ -320,6 +321,7 @@ def test_a_clip_that_is_gone_or_locked_meanwhile_is_not_written(page, session, s
     assert session.said == [puppet_bake.CLIP_CHANGED if what == 'deleted' else '轨道已锁定，请先解锁']
     if what == 'deleted':
         track.clips = clips
+    planted(page)
 
 
 SLIPPED, FASTER, LONGER = {'source_in_ms': 500, 'source_out_ms': 1500}, {'playback_rate': 2.}, {'timeline_out_ms': 3000}
@@ -344,6 +346,7 @@ def test_a_clip_that_shows_other_frames_meanwhile_is_not_written(page, session, 
     record = baked_now(page)
     assert (record != before[KEY], page.undo_stack.count() - steps) == (writes, writes) and notices == []
     assert session.said == ([] if writes else [puppet_bake.CLIP_CHANGED])
+    planted(page)
 
 
 @pytest.mark.parametrize('how', ['closing', 'another project'])

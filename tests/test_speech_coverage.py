@@ -12,6 +12,42 @@ def row(start, end, text='原文', speaker='S02'):
     return dict(start=start, end=end, text=text, speaker=speaker)
 
 
+@pytest.mark.parametrize('reason', ['repetition_loop', 'token_limit', 'unfinished_transcript_tail'])
+def test_verified_transient_failure_respects_budget_and_reports_remaining(reason):
+    state = coverage.make_state([dict(start=0, end=120, speech_verified=True)], [], duration=120,
+        windows=[dict(index=1, start=0, end=120, complete=False, truncation_reasons=[reason])])
+    calls = []
+    def runner(start, end):
+        calls.append((start, end))
+        return [row(start, end)]
+
+    for limits in (dict(max_requests=0), dict(max_audio_seconds=0), dict(max_elapsed_seconds=0)):
+        assert coverage.recover(copy.deepcopy(state), [], runner, source='local', **limits) == []
+    assert coverage.recover(state, [], None, source='local') == []
+    assert not calls
+    result = coverage.recover(state, [], runner, source='local', window_seconds=30, context_seconds=0, max_requests=1)
+    assert calls == [(0, 30)] and result[0]['end'] == 30
+    reviews, events = [], []
+    legacy = SimpleNamespace(add_review_item=lambda *args, **kwargs: reviews.append((args, kwargs)),
+                             record_run_event=lambda name, **kwargs: events.append((name, kwargs)))
+    coverage.finalize(SimpleNamespace(speech_coverage=state), result, legacy)
+    assert coverage.counts(state)['speech_failure_count'] == 1
+    assert state['coverage_metrics']['speech_failure_seconds'] == 89.75
+    assert any(args[1] == '语音处理失败' and '89.750s' in args[2] and kwargs['severity'] == 'warning'
+               for args, kwargs in reviews)
+    event = dict(events)['speech_coverage_final']
+    assert event['severity'] == 'warning' and event['speech_failure_count'] == 1 and event['speech_failure_seconds'] == 89.75
+
+
+@pytest.mark.parametrize('category', ['content_blocked', 'quota_exhausted', 'cancelled', 'unknown_error'])
+def test_processing_error_overrides_transient_truncation(category):
+    state = coverage.make_state([dict(start=0, end=120, speech_verified=True)], [], duration=120,
+        windows=[dict(index=1, start=0, end=120, complete=False, error_category=category,
+                      truncation_reasons=['repetition_loop'])])
+    assert coverage.recover(state, [], lambda *_: pytest.fail('permanent error retried'), source='api') == []
+    assert state['gaps'][0]['status'] == 'failed'
+
+
 def test_union_uses_accumulated_maximum_end():
     assert coverage.union([(0, 100), (10, 20), (21, 30), (90, 110)]) == [(0, 110)]
     assert coverage.subtract([(0, 120)], [(0, 100), (10, 20), (90, 110)]) == [(110, 120)]

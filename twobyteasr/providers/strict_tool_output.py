@@ -9,15 +9,28 @@ from urllib.parse import urlsplit, urlunsplit
 STRICT_TOOL_NAME = "submit_answer"
 OFFICIAL_DEEPSEEK_HOST = "api.deepseek.com"
 _UNSUPPORTED_KEYWORDS = ("minLength", "maxLength", "minItems", "maxItems")
-# Errors after which the JSON-mode request is worth sending. Auth, quota, rate limits and
-# timeouts would fail the same way, so they are not.
-FALLBACK_CATEGORIES = frozenset({
-    'request_rejected', 'configuration_error', 'unsupported_parameters', 'provider_tool_request',
-    'provider_no_body', 'provider_terminal_error', 'structured_json_parse_error', 'parse_failure',
-    'format_mismatch', 'reasoning_only'})
-
+# An explicit request rejection is different from an answer with a bad
+# shape. The latter, a partial reply and an uncertain delivery may already
+# have consumed the request. Retain the diagnostic for the caller instead.
+FALLBACK_CATEGORIES = frozenset({"request_rejected", "unsupported_parameters"})
 _REJECTED: set[tuple[str, str, str]] = set()
 _LOCK = threading.Lock()
+
+
+def may_fallback(error):
+    """Only a rejected capability, never an accepted or possibly billed operation."""
+    category = getattr(error, 'category', '')
+    if category not in FALLBACK_CATEGORIES:
+        return False
+    report = getattr(error, 'report', None)
+    report = report if isinstance(report, dict) else {}
+    if any(report.get(k) for k in ('usage', 'reported_usage', 'total_tokens', 'completion_tokens',
+                                    'partial', 'response_started', 'received_content')):
+        return False
+    code = getattr(error, 'status_code', None) or report.get('http_status')
+    if code is None:
+        return category == 'unsupported_parameters' or str(error).startswith(('HTTP 400', 'HTTP 422'))
+    return str(code) in ('400', '422')
 
 
 def strict_schema(schema):

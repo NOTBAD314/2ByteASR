@@ -237,7 +237,7 @@ def test_a_grading_row_is_27_px_and_its_name_is_bold_14(grading_panel):
         assert label.font().pixelSize() == 14 and label.font().weight() >= 700, label.text()
 
 
-def test_each_group_is_a_card_on_the_tray_and_the_buttons_have_a_lower_edge(grading_panel):
+def test_each_group_is_a_card_with_no_frame_around_them_all_and_the_buttons_have_a_lower_edge(grading_panel):
     from twobyteasr.studio.edged_controls import EdgedFrame, EdgedPushButton, EdgedToolButton
     panel, colours = grading_panel, tray_colours()
     section = panel.sections['basic']
@@ -245,10 +245,12 @@ def test_each_group_is_a_card_on_the_tray_and_the_buttons_have_a_lower_edge(grad
     card = section.card_rect()
     middle = int(card.center().x())
     assert near(pixel(image, middle, 0), colours.card_line)                        # the fine edge
-    assert near(pixel(image, middle, 4), colours.card)                             # the face, lighter than the tray
+    assert near(pixel(image, middle, 4), colours.card)                             # the face
     assert near(pixel(image, middle, card.bottom() + 1), colours.lip)              # the darker lower edge
-    assert colours.ground in panel.styleSheet() and panel.scroll.objectName() == 'colorTray'
-    assert QColor(colours.card).lightnessF() != QColor(colours.ground).lightnessF()
+    # 2026-12-31 (user: a box in a box): the cards stand on the page itself, no tray and no line around them.
+    assert colours.ground not in panel.styleSheet() and f'QWidget#colorWorkbench {{background:{colours.window}' in panel.styleSheet()
+    assert '#colorTray {background:transparent;border:none' in panel.styleSheet()
+    assert QColor(colours.card).lightnessF() != QColor(colours.window).lightnessF()
     for button in (panel.reset_button, panel.adjust_button, panel.lut_import, panel.lut_clear):
         assert isinstance(button, EdgedPushButton) and button.lip_colour == QColor(colours.lip)
     for button in (panel.undo_button, panel.redo_button, panel.pin):
@@ -281,7 +283,7 @@ def test_the_grading_colours_follow_the_theme(grading_panel, monkeypatch):
     colours = tray_colours(dark)
     assert colours != tray_colours(theme_definition('sand'))
     assert panel.basic['temperature'][0].colours == colours and panel.sections['basic'].card_colours == colours
-    assert colours.ground in panel.styleSheet() and colours.button_line in panel.styleSheet()
+    assert colours.window in panel.styleSheet() and colours.button_line in panel.styleSheet()
 
 
 def test_a_dragged_row_still_writes_itself_once_with_the_same_number(tiny_project, tmp_path):

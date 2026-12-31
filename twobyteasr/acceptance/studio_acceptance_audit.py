@@ -75,7 +75,42 @@ def _ini_qsettings_before_ui() -> None:
     QtCore.QSettings = AuditSettings
 
 
+def _n15_profile() -> Path:
+    """Restrict both phases to the same, explicitly marked private profile."""
+    output = audit_directory()
+    if (output is None or output.parent != audit_tmp_root() / "rust7"
+            or os.environ.get("TWOBYTE_UNIFIED_STUDIO") != "1"
+            or os.environ.get("TWOBYTEASR_DISABLE_UPDATE_CHECK") != "1"
+            or any(Path(os.environ.get(k, "")) != output for k in
+                   ("TWOBYTE_UNIFIED_HOME", "TWOBYTEASR_RC1_AUDIT_ROOT"))
+            or Path(os.environ.get("TWOBYTEASR_STARTUP_PROJECT", "")) != output / "case.2byteproj"
+            or not Path(os.environ.get("TWOBYTEASR_TEST_ROOT", "")).resolve().is_relative_to(output)):
+        raise ValueError("N15 requires its own private profile")
+    for name, mark in ((".rc1-verification", b"isolated"),
+                       (".synthetic-n15", b"fixed synthetic Studio acceptance")):
+        target = output / name
+        if (not target.is_file() or target.resolve() != target or target.stat().st_nlink != 1
+                or target.stat().st_size != len(mark) or target.read_bytes() != mark):
+            raise ValueError("N15 requires both synthetic audit markers")
+    return output
+
+
 def isolate_acceptance_settings() -> None:
+    if os.environ.get("TWOBYTEASR_ACCEPTANCE_SCENARIO") == "n15-review":
+        output = _n15_profile()
+        from .n15_review_audit import prepare
+        prepare(output)
+        return
+    if os.environ.get("TWOBYTEASR_ACCEPTANCE_SCENARIO") == "n15-workspace":
+        output = _n15_profile()
+        from .n15_workspace_audit import prepare
+        prepare(output)
+        return
+    if os.environ.get("TWOBYTEASR_ACCEPTANCE_SCENARIO") == "n15-production":
+        output = _n15_profile()
+        from .n15_product_audit import prepare
+        prepare(output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'mask-perf-r2':
         output = audit_directory()
         if output is None or Path(os.environ.get('TWOBYTEASR_TEST_ROOT', '')).resolve() != output / 'profile':
@@ -219,7 +254,7 @@ def isolate_acceptance_settings() -> None:
         from .blank_project_audit import install_offline_guards
         install_offline_guards()
         return
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in ('manual-translation', 'review-translate', 'review-editor', 'studio-followup', 'studio-interaction', 'caption-editor-a', 'studio-performance', 'large-playback', 'studio-reliability'):
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in ('manual-translation', 'review-translate', 'review-editor', 'outside-projects', 'history-jump', 'studio-followup', 'studio-interaction', 'caption-editor-a', 'studio-performance', 'large-playback', 'studio-reliability'):
         from .blank_project_audit import install_offline_guards
         install_offline_guards()
         return
@@ -585,6 +620,27 @@ def isolate_acceptance_settings() -> None:
         StudioReadiness.mark,StudioReadiness.fail=mark,fail
 
 def start_acceptance(window) -> None:
+    if os.environ.get("TWOBYTEASR_ACCEPTANCE_SCENARIO") == "n15-review":
+        output = _n15_profile()
+        from .n15_review_audit import start as start_product_audit
+        start_product_audit(window, output)
+        return
+    if os.environ.get("TWOBYTEASR_ACCEPTANCE_SCENARIO") == "n15-workspace":
+        output = _n15_profile()
+        from .n15_workspace_audit import start as start_product_audit
+        start_product_audit(window, output)
+        return
+    if os.environ.get("TWOBYTEASR_ACCEPTANCE_SCENARIO") == "n15-production":
+        output = _n15_profile()
+        from .n15_product_audit import start as start_product_audit
+        start_product_audit(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'studio-candidate':
+        output = audit_directory()
+        if output is not None:
+            from .rc_studio import start
+            start(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'mask-perf-r2':
         output = audit_directory()
         if output is not None:
@@ -1140,6 +1196,11 @@ def start_acceptance(window) -> None:
         output = audit_directory()
         if output is not None: start(window, output)
         return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'export-lifecycle':
+        from .export_lifecycle_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'self-healing':
         from .self_healing_audit import start
         output = audit_directory()
@@ -1182,6 +1243,16 @@ def start_acceptance(window) -> None:
         return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'chapter-wizard':
         from .chapter_wizard_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'listen-check':
+        from .listen_check_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'listen-languages':
+        from .listen_languages_audit import start
         output = audit_directory()
         if output is not None: start(window, output)
         return
@@ -1487,6 +1558,31 @@ def start_acceptance(window) -> None:
         return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'glossary-av-split':
         from .glossary_av_split_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'caption-subjects':
+        from .caption_subjects_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'leave-project':
+        from .leave_project_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'report-items':
+        from .report_items_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cut-panel':
+        from .cut_panel_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'studio-recognition':
+        from .studio_recognition_audit import start
         output = audit_directory()
         if output is not None: start(window, output)
         return
@@ -2093,6 +2189,16 @@ def start_acceptance(window) -> None:
         return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'studio-followup':
         from .studio_followup_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'history-jump':
+        from .history_jump_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'outside-projects':
+        from .outside_projects_audit import start
         output = audit_directory()
         if output is not None: start(window, output)
         return

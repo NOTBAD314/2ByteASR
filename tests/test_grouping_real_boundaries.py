@@ -125,13 +125,12 @@ def test_model_sees_real_sources_constraints_and_estimated_timing(sample):
     messages=grouping.call_grouping_api([source],provider_snapshot=snapshot,_messages_only=True,
                                       _read_only_context={'before':'上一句','after':'下一句'})
     body=json.loads(messages[1]['content'])
-    assert body['segments'][0]['speaker']=='API_S01'
+    # 2026-12-23: a Chinese request is the text with its pauses. An estimated
+    # time is no pause, so none may be shown; the seconds limit is in the rules.
     assert body['read_only_context']=={'before':'上一句','after':'下一句'}
-    assert body['source_timing'][0]['basis']=='uniform_display_estimate'
-    assert not body['source_timing'][0]['reliable_internal_timing']
-    assert body['length_policy']['hard_max']==14 and body['length_policy']['max_seconds']==5
-    assert body['length_policy']['hard_max_is_target'] is False
-    assert '400ms' in messages[0]['content']
+    assert body['text']==source.text and body['max_chars']==14
+    assert not {'segments','source_timing','allowed_boundaries'} & set(body)
+    assert '5.0秒' in messages[0]['content']
 
 
 def test_unknown_adjacent_name_tokens_are_protected_without_term_rewriting(sample):

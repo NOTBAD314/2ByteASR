@@ -17,6 +17,17 @@ class GlossaryReviewPreview:
     receipt: dict[str, Any]
 
 
+def review_answer_owner(project_id, project_path, provider):
+    """Separate local answers for copied files. Keep the durable ID and paid request scope intact."""
+    from ..providers.llm_config import endpoint_requires_key
+    if not project_path or provider is None or endpoint_requires_key(provider.endpoint()):
+        return project_id
+    import hashlib
+    import os
+    name = os.path.normcase(os.path.abspath(project_path))
+    return f'{project_id}:file:{hashlib.sha256(os.fsencode(name)).hexdigest()}'
+
+
 def _optional_metadata_review(details, unassigned):
     scoped = [row for detail in details for row in detail.get('new_suspects', ())]
     return {'status': 'pending_review' if scoped or unassigned else 'none',
@@ -24,7 +35,7 @@ def _optional_metadata_review(details, unassigned):
         'invalid_scoped_new_suspect_rows': sum(row.get('validation_state') == 'invalid' for row in scoped)}
 
 
-def preview_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_token=None, use_ai=True, progress=None, write_diagnostic=True):
+def preview_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_token=None, use_ai=True, progress=None, write_diagnostic=True, interactive=False):
     from ..studio.subtitle_text_targets import text_entries, review_project, bind_occurrence
     from ..recognition.service import CancellationToken
     token = cancel_token or CancellationToken()
@@ -50,7 +61,7 @@ def preview_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_
         wanted = {entry.key for entry in original}
         view.cues = [cue for cue in project.cues if cue.id in wanted]
         result = _preview_original_glossary_correction(view, wanted, original_snapshot, settings,
-                    cancel_token=token, use_ai=use_ai, progress=progress)
+                    cancel_token=token, use_ai=use_ai, progress=progress, interactive=interactive)
         lookup = {entry.key: entry for entry in original}
         results.append(GlossaryReviewPreview(tuple(bind_occurrence(hit, lookup[hit.cue_id]) for hit in result.hits), result.receipt))
     if other:
@@ -152,18 +163,20 @@ def save_review_diagnostic(receipt):
         receipt['diagnostic_error'] = str(exc)
 
 
-def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_token=None, use_ai=True, progress=None):
+def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_token=None, use_ai=True, progress=None, interactive=False):
     import subtitle_core  # Initialize the legacy facade before its correction re-exports.
     from ..recognition.service import CancellationToken
     from ..recognition.run_context import RuntimeContext, activate_runtime_context
     from ..providers.asr_provider_snapshot import resolve_provider_snapshot
     from ..recognition.transcript_data import SpeechSegment
     from ..recognition.run_context import ContextExecutor, bounded_results
-    from ..subtitle_rules.polishing import call_correction_api, correction_batches, correction_task_budget
+    from ..subtitle_rules.polishing import (call_correction_api, correction_batches, correction_task_budget,
+                                             prepare_correction_request)
     from .terminology import prepared_resolver, GlossarySnapshot
-    from ..studio.studio_text_tools import TextOccurrence, cue_locked
+    from ..studio.studio_text_tools import TextOccurrence, cue_locked, locked_caption_ids
     from ..subtitle_rules.correction import split_items_for_api
-    from ..recognition.cue_evidence_slice import cue_evidence
+    from ..recognition.cue_evidence_slice import cue_evidence, join_pieces
+    from ..subtitle_rules.studio_qc import local_asr_observations
 
     token = cancel_token or CancellationToken()
     token.raise_if_cancelled()
@@ -191,7 +204,7 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
         context.game_name = str(previous_scene.get('domain') or '')
     scene = resolve_content_scene(context, snapshot)
     wanted = set(cue_ids)
-    locked = set((project.studio_state or {}).get("locked_cue_ids", ()))
+    locked = locked_caption_ids(project)
     cues = [c for c in project.cues if c.id in wanted and not cue_locked(c, locked)]
     # 繁體 project (2026-10-19, ADR 0132): 简体 glossary terms match through
     # the 简/繁 fold and proposals are written in 繁體; None keeps exact matching.
@@ -218,13 +231,52 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
                 'result': normalized.text, 'hits': [hit.to_dict() for hit in normalized.hits],
                 'kind': 'confirmed_local_name_normalization', 'acoustic_verified': False}
         evidence = [project.asr_evidence.get(ref, {}) for ref in cue.evidence_refs]
-        field = lambda key: cue_evidence(project, cue, key)
-        segments.append(SpeechSegment(index, cue.start_ms/1000, cue.end_ms/1000,
-            normalized.text, .0, [], speaker=cue.speaker_id,
-            primary_source=next((str(row.get('primary_source')) for row in evidence
-                                 if row.get('primary_source')), 'project-original'),
-            moss_text=field("moss_text"), firered_text=field("firered_text"),
-            qwen_asr_text=field("qwen_asr_text"), firered_llm_text=field("firered_llm_text")))
+        source = next((str(row.get('primary_source')) for row in evidence
+                       if row.get('primary_source')), 'project-original')
+        segment = SpeechSegment(index, cue.start_ms/1000, cue.end_ms/1000, normalized.text, .0, [],
+                                speaker=cue.speaker_id, primary_source=source,
+                                firered_llm_text=cue_evidence(project, cue, 'firered_llm_text'))
+        if project.generation_metadata.get('models') and evidence:
+            # Bind the vote to the model that produced the saved observation,
+            # not today's preferences or an old field name. Keep context-only
+            # readings and mixtures of sources out of both voting slots.
+            observations = local_asr_observations(project, cue)
+            models = {}
+            for slot, field in (('primary', 'moss_text'), ('firered', 'firered_text'), ('qwen', 'qwen_asr_text')):
+                readings = [r for r in observations if r['source'] == slot]
+                owners = {r['model'] for r in readings}
+                if len(owners) == 1:
+                    models[slot] = owners.pop()
+                    setattr(segment, field, join_pieces(r['text'] for r in readings))
+            first = 'firered' if source.startswith('moss-') else 'primary'
+            segment._recorded_review_models = dict(first=models.get(first), review=models.get('qwen'))
+            # Whole-cue QC rightly excludes a reading shorter than a hand edit.
+            # It may still prove a spelling inside the original timed phrase.
+            # Keep it separate from the prompt and from whole-line evidence.
+            original = str(cue.original_text or '')
+            if (original and len(original) < len(raw) and raw == normalized.text
+                    and len(cue.evidence_refs) == 1):
+                from ..recognition.asr_source_evidence import cue_source_hypotheses
+                readings = cue_source_hypotheses(project, cue)
+                eligible = []
+                for slot in (first, 'qwen'):
+                    matches = [r for r in readings if r.get('source') == slot]
+                    if len(matches) != 1:
+                        continue
+                    r = matches[0]
+                    if (r.get('reference') == cue.evidence_refs[0]
+                            and r.get('projection_basis') == 'existing_caption_receipt_word_clock'
+                            and r.get('ownership_reason') == 'same_source_local_range'
+                            and not r.get('coverage_unknown') and not r.get('context_only')
+                            and r.get('speaker_id') in ('', None, cue.speaker_id)
+                            and r.get('observed_text') == r.get('text') == original):
+                        eligible.append((r['model'], original))
+                segment._recorded_review_models['phrase_only'] = tuple(eligible)
+        else:
+            segment.moss_text = cue_evidence(project, cue, 'moss_text')
+            segment.firered_text = cue_evidence(project, cue, 'firered_text')
+            segment.qwen_asr_text = cue_evidence(project, cue, 'qwen_asr_text')
+        segments.append(segment)
     receipt = {"job_id": context.job_id, "kind": "current_glossary_text_review",
         "project_id": project.project_id, "parent_snapshot_digest":
             GlossarySnapshot.from_dict(project.generation_metadata.get("terminology_snapshot") or {}).digest,
@@ -240,7 +292,9 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
     receipt['local_normalization_count'] = sum(len(row['hits']) for row in local_normalizations.values())
     proposed = {}
     details = {}
-    with activate_runtime_context(context):
+    from ..providers import ai_journal
+    owner = review_answer_owner(project.project_id, getattr(project, '_review_project_path', ''), provider)
+    with activate_runtime_context(context), ai_journal.of_a_window(project_id=owner):
         batches = correction_batches(segments) if provider else []
         from ..system.task_resources import cloud_request_workers
         from ..providers.provider_service import GLOBAL_PROVIDER_SERVICE
@@ -250,6 +304,19 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
             capacity = GLOBAL_PROVIDER_SERVICE.scheduling_capacity()['effective_workers']
             workers = max(1, min(len(batches), configured, capacity))
         retry_budget = correction_task_budget(provider.timeout_policy, len(batches), workers) if provider else None
+        request_options = {}
+        if interactive and provider is not None:
+            from ..providers.ai_providers import _local_caption_schema
+            from ..subtitle_rules.polishing import POLISH_SCHEMA
+            if _local_caption_schema(provider.endpoint(), 'polished', POLISH_SCHEMA):
+                # No retry or format-split children for a failed local UI request.
+                # Keep the ordinary deadline and the original independent batches.
+                from ..providers.adaptive_chunks import SubtitleFormatIsolation
+                retry_budget.remaining = 0
+                isolation = SubtitleFormatIsolation(len(segments))
+                isolation.remaining_pairs = 0
+                request_options['_format_isolation'] = isolation
+                request_options['_local_review'] = True
         report = progress if callable(progress) else (lambda *_args: None)
         report(0, len(batches))
         evidence = snapshot.evidence()
@@ -262,18 +329,46 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
                 "".join(s.text for s in segments[last:last+20])[:300],
                 project.media.display_name or project.media.path, "", [], [], [])
 
-        def request(item):
-            number, batch = item
+        def prepare(batch):
             token.raise_if_cancelled()
+            if retry_budget.expired:
+                return None  # existing sender records a pre-dispatch timeout
+            try:
+                prepare_correction_request(*request_args(batch), glossary_evidence=evidence)
+            except Exception as exc:
+                token.raise_if_cancelled()
+                return exc
+            return None
+
+        def requests_in_order(preparer):
+            # One local look-ahead only, independent of provider capacity.
+            # Preparation cannot consume a network slot or outrun cancellation.
+            ahead = None
+            for number, batch in enumerate(batches, 1):
+                token.raise_if_cancelled()
+                error = None
+                if len(batches) > 1:
+                    error = ahead.result() if ahead is not None else prepare(batch)
+                    token.raise_if_cancelled()
+                    if number < len(batches):
+                        ahead = preparer.submit(prepare, batches[number])
+                yield number, batch, error
+
+        def request(item):
+            number, batch, error = item
+            token.raise_if_cancelled()
+            if error is not None:
+                return number, batch, None, error
             try:
                 result = call_correction_api(*request_args(batch), glossary_evidence=evidence,
-                    batch_index=number, batch_total=len(batches), _retry_budget=retry_budget)
+                    batch_index=number, batch_total=len(batches), _retry_budget=retry_budget, **request_options)
                 return number, batch, result, None
             except Exception as exc:
                 return number, batch, None, exc
 
-        with ContextExecutor(max_workers=workers, thread_name_prefix='glossary-review') as pool:
-            completed = bounded_results(pool, request, enumerate(batches, 1), limit=workers,
+        with (ContextExecutor(max_workers=workers, thread_name_prefix='glossary-review') as pool,
+              ContextExecutor(max_workers=1, thread_name_prefix='glossary-review-prepare') as preparer):
+            completed = bounded_results(pool, request, requests_in_order(preparer), limit=workers,
                                         before_submit=token.raise_if_cancelled)
             for done, (number, batch, result, exc) in enumerate(completed, 1):
                 report(done, len(batches))

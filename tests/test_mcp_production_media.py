@@ -228,13 +228,14 @@ def test_apply_rejects_stale_detection(tmp_path):
 
 
 def test_apply_uses_one_native_undoable_command(tmp_path, monkeypatch):
-    from twobyteasr.timeline import studio_clip_edit, studio_edit_sequence
+    from twobyteasr.timeline import cut_ripple, studio_clip_edit, studio_edit_sequence
     host = pause_host(tmp_path)
     command = object()
     calls = []
     monkeypatch.setattr(media, '_check_pause_input', lambda project, analysis: None)
     monkeypatch.setattr(studio_clip_edit, 'ripple_ranges_command',
                         lambda project, ranges, **kwargs: calls.append(ranges) or command)
+    monkeypatch.setattr(cut_ripple, 'push_listed', lambda project, stack, command, ranges, why: stack.push(command) or [])
     monkeypatch.setattr(studio_edit_sequence, 'timeline_duration_ms', lambda project: 10000 - len(host.pushed) * 1000)
     result = host.op_apply_pause_cuts('p1', 2, 'detect', ['1'])
     assert calls == [[(1000, 2000)]]

@@ -538,6 +538,7 @@ def model_evidence(
                 result.append(QCEvidence(label=MODEL_LABELS.get(model, model), text=text,
                                          source=model, confidence=None, context_only=False))
             rows = [r for r in rows if r.get('context_only')]
+        mixed_context = any(row.get('context_only') for row in rows)
         # Context remains a separate, read-only observation. Concatenating it
         # with an exact current reading manufactured conflicts for short cues.
         for contextual in (False, True):
@@ -548,6 +549,10 @@ def model_evidence(
             coverage=coverage_summary(selected) if not contextual else {}
             partial=(coverage.get('current_text_supported') is False and not coverage.get('conflict')
                      and any(s.get('source_count',0)>0 for s in coverage.get('text_spans',())))
+            # Legacy mixed observations can have no local ownership span.
+            # A complete current reading remains independent of its neighbour.
+            if mixed_context and not contextual and coverage.get('current_text_supported') is not True:
+                partial = True
             from ..recognition.asr_source_evidence import unsupported_projected_shortening
             shortening = unsupported_projected_shortening(cue,join_pieces(parts),selected)
             result.append(QCEvidence(label=MODEL_LABELS.get(model, model), text=join_pieces(parts),
@@ -710,6 +715,15 @@ class ASREvidenceRule:
         evidence=model_evidence(context.project,cue,index=context.evidence_index)
         context.evidence_by_cue[cue.id]=evidence
         all_rows=cue_source_hypotheses(context.project,cue,index=context.evidence_index)
+        if any(r.get('ownership_reason') == 'partial_reference_agreement_does_not_delete_unobserved_words'
+               and normalize_spoken_text(r.get('observed_text') or '') == normalize_spoken_text(cue.text)
+               for r in all_rows):
+            from ..recognition.asr_source_evidence import coverage_summary
+            covered = coverage_summary(all_rows)
+            if covered['current_text_supported'] is False and not covered['conflict']:
+                yield QCIssue('current_projection_difference', QCSeverity.INFO, QCCategory.ASR, cue.id,
+                              '当前字幕的原始文字仍在', '当前时间范围只对应原稿的一部分。已保留全文，无需据此删字。',
+                              evidence, source='asr_projection')
         rejected=[]
         for ref in cue.evidence_refs:
             source=context.project.asr_evidence.get(ref,{})
@@ -1315,6 +1329,12 @@ def _emoji_joiner(text: str, index: int) -> bool:
             and unicodedata.category(text[index + 1]) == "So")
 
 
+def _spelling_joiner(text: str, index: int) -> bool:
+    return 0 < index < len(text) - 1 and all(
+        "\u0600" <= char <= "\u0dff" and unicodedata.category(char)[0] in "LM"
+        for char in (text[index - 1], text[index + 1]))
+
+
 def normalize_format_spaces(text: str) -> str:
     """Format-only whitespace cleanup; the same rules as
     ``text_rules.normalize_format_whitespace`` (kept here so Studio QC does not
@@ -1329,7 +1349,8 @@ def normalize_format_spaces(text: str) -> str:
     if any(char in _FORMAT_INVISIBLE for char in text):
         text = "".join(char for index, char in enumerate(text)
                        if char not in _FORMAT_INVISIBLE
-                       or (char == "\u200d" and _emoji_joiner(text, index)))
+                       or (char == "\u200d" and _emoji_joiner(text, index))
+                       or (char in "\u200c\u200d" and _spelling_joiner(text, index)))
     lines: list[str] = []
     for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         line = re.sub(r"\A\s+|\s+\Z", "", line)
@@ -1383,18 +1404,23 @@ class SafeFixPlan:
         }
 
 
-def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None) -> SafeFixPlan:
-    """Prepare a conservative project replacement without mutating ``project``."""
+def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None, *, locked=(), whole=()) -> SafeFixPlan:
+    """Prepare a conservative project replacement without mutating ``project``.
+
+    Captions on a locked track, and the ids in ``locked``, keep their words and times."""
+    from .subtitle_translation import locked_cue_ids
     config = config or QCConfig()
+    locked = locked_cue_ids(project, layer='original') | set(locked)
+    whole = frozenset(locked) | frozenset(whole)
     working = copy.deepcopy(project.cues)
     text_count = 0
     for cue in working:
         normalized = normalize_safe_text(cue.text)
-        if normalized != cue.text:
+        if normalized != cue.text and cue.id not in locked:
             cue.text = normalized
             text_count += 1
 
-    empty_ids = {cue.id for cue in working if not cue.text.strip()}
+    empty_ids = {cue.id for cue in working if not cue.text.strip() and cue.id not in whole}
     structure_count = len(empty_ids)
     if empty_ids:
         working = [cue for cue in working if cue.id not in empty_ids]
@@ -1405,7 +1431,7 @@ def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None
     removed: set[str] = set()
     ordered = chronological()
     for left, right in zip(ordered, ordered[1:]):
-        if left.id in removed or right.id in removed:
+        if left.id in removed or right.id in removed or left.id in locked or right.id in locked:
             continue
         gap = right.start_ms - left.end_ms
         if (
@@ -1416,6 +1442,7 @@ def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None
             # AI 断句拆出的逐字应答（「对」「对」）是有意的节奏决策，
             # 不在安全修复里合回一条丢掉重复。
             and not (_is_pure_interjection(left.text) or _is_pure_interjection(right.text))
+            and left.id not in whole and right.id not in whole
         ):
             left.end_ms = max(left.end_ms, right.end_ms)
             left.evidence_refs = list(dict.fromkeys([*left.evidence_refs, *right.evidence_refs]))
@@ -1427,7 +1454,7 @@ def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None
     removed = set()
     ordered = chronological()
     for left, right in zip(ordered, ordered[1:]):
-        if left.id in removed or right.id in removed:
+        if left.id in removed or right.id in removed or left.id in locked or right.id in locked:
             continue
         gap = right.start_ms - left.end_ms
         durations = (left.end_ms - left.start_ms, right.end_ms - right.start_ms)
@@ -1444,6 +1471,7 @@ def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None
             and not left.text.rstrip().endswith(tuple(_TERMINAL))
             # 独立语气词 cue（「嗯」「好」）不与邻句拼接（同上：有意节奏）。
             and not (_is_pure_interjection(left.text) or _is_pure_interjection(right.text))
+            and left.id not in whole and right.id not in whole
         ):
             continue
         left.text = _join_fragment_text(left.text, right.text)
@@ -1458,15 +1486,17 @@ def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None
     timing_count = 0
     ordered = chronological()
     for left, right in zip(ordered, ordered[1:]):
-        if left.speaker_id != right.speaker_id:
+        if left.speaker_id != right.speaker_id or left.id in locked or right.id in locked:
             continue
         gap = right.start_ms - left.end_ms
         if -config.micro_overlap_ms <= gap < 0:
+            if right.id in locked:
+                continue
             candidate = left.end_ms
             if right.end_ms - candidate >= config.very_short_duration_ms:
                 right.start_ms = candidate
                 timing_count += 1
-        elif 0 < gap <= config.micro_gap_ms:
+        elif 0 < gap <= config.micro_gap_ms and left.id not in locked:
             left.end_ms = right.start_ms
             timing_count += 1
 

@@ -4,6 +4,7 @@ While playback follows, the static picture is drawn wider than the view and
 later frames shift it; the selection that follows the playing caption no longer
 forces a redraw at each caption start.
 """
+import pytest
 from PySide6.QtWidgets import QApplication
 
 from twobyteasr.projects.studio_project import StudioCue, StudioMedia, StudioSpeaker, SubtitleProject
@@ -93,7 +94,8 @@ def test_shifted_picture_matches_a_fresh_drawing():
         timeline.close()
 
 
-def test_retained_middle_split_matches_complete_overview_pixels():
+@pytest.mark.parametrize("start,window", [(0, 3000000), (1451000, 8000), (0, 8000)])
+def test_retained_middle_split_matches_complete_overview_pixels(start, window):
     from dataclasses import replace
     from twobyteasr.projects.studio_runtime_state import state_for
     from twobyteasr.timeline.studio_edit_sequence import sequence_of, runtime_of
@@ -121,7 +123,7 @@ def test_retained_middle_split_matches_complete_overview_pixels():
     runtime_of(project).reindex()
     timeline.show()
     timeline.set_project(project)
-    timeline.set_visible_window(0,duration)
+    timeline.set_visible_window(start,window)
     APP.processEvents()
     command=playhead_edit_command(project,"split",1455000)
     state=state_for(project)

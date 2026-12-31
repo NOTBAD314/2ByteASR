@@ -282,3 +282,30 @@ def test_project_collection_waits_for_visible_windows_cover(tmp_path, monkeypatc
     assert not page._project_heap.busy()
     editor.close()
     _close(page)
+
+
+def test_a_paused_seek_composes_the_new_time_once_and_after_the_player_moved(tmp_path, monkeypatch):
+    page, _ = _playing_page(tmp_path, monkeypatch)
+    monkeypatch.setattr(caption_seek_preparation, "coordinate_caption_seek", lambda *_: False)
+    page.video._paused = True
+    piece = _segments(page.project)[0]
+    track = page.project.video_tracks[0]
+    monkeypatch.setattr(page, "_multitrack_preview_target", lambda ms, **_: dict(
+        mode="primary", key="one", source_path=page.project.media.path, track_id=track.id, track_name=track.name,
+        clip_id=piece.id, source_ms=ms, source_in_ms=0, timeline_in_ms=0))
+    page._active_video_preview_key, page._active_video_preview_source_path = "one", page.project.media.path
+    order = []
+    page.video.seek = lambda *_args, **_kwargs: order.append("seek")
+    compose = page._sync_video_compositor
+    monkeypatch.setattr(page, "_sync_video_compositor",
+                        lambda ms, **kwargs: (order.append(ms), compose(ms, **kwargs))[1])
+    try:
+        page._seek(5.0)
+        assert order == ["seek", 5000]
+        # A cut review can end the playhead update early; the picture is still composed.
+        order.clear()
+        monkeypatch.setattr(page, "_rough_cut_playback_tick", lambda _ms: True)
+        page._seek(6.0)
+        assert order == ["seek", 6000]
+    finally:
+        _close(page)

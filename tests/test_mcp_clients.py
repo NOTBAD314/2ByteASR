@@ -23,6 +23,8 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "home"))
     monkeypatch.delenv("2BYTEASR_USER_DATA_ROOT", raising=False)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    monkeypatch.setattr(mcp_clients, "_which", lambda name: False)
     return tmp_path
 
 
@@ -84,6 +86,23 @@ def test_store_build_reads_its_package_copy(home):
     assert again.source == again.path and mcp_clients.entry_state(again, EXE, ["--mcp-stdio"]) == "written"
 
 
+def test_newer_store_build_reads_its_own_data_folder(home):
+    """Claude 19.56994 from the Store: the package copy and %APPDATA% are left behind, unread."""
+    roaming = claude_folder(home) / mcp_clients.CONFIG_NAME
+    roaming.write_text(json.dumps({"mcpServers": {"stale": {"command": "x"}}}), encoding="utf-8")
+    (home / "Local" / "Packages" / "Claude_pzs8sxrjxfjjc").mkdir(parents=True)
+    data = home / "Local" / "Claude-Data" / "claude_pzs8sxrjxfjjc"
+    data.mkdir(parents=True)
+    (data / mcp_clients.CONFIG_NAME).write_text(json.dumps({"theme": 1, "mcpServers": {"live": {"command": "y"}}}),
+                                                encoding="utf-8")
+    place = mcp_clients.claude_desktop_location("win32")
+    assert place.store_app and place.path == place.source == data / mcp_clients.CONFIG_NAME
+    mcp_clients.write_entry(place, EXE, ["--mcp-stdio"])
+    written = json.loads(place.path.read_text(encoding="utf-8"))
+    assert set(written["mcpServers"]) == {"live", "2byteasr"} and written["theme"] == 1
+    assert "2byteasr" not in roaming.read_text(encoding="utf-8")
+
+
 def test_missing_client_platforms_and_backup_pruning(home, monkeypatch):
     assert mcp_clients.claude_desktop_location("linux") is None
     assert mcp_clients.entry_state(None, EXE, []) == "missing_client"
@@ -105,7 +124,8 @@ def test_data_folder_is_passed_on_and_claude_code_command_is_quoted(home, monkey
     entry = common.server_entry(EXE, ["--mcp-stdio"])
     assert entry["env"] == {"2BYTEASR_USER_DATA_ROOT": r"D:\兔白 数据"}
     command = mcp_clients.claude_code_command(EXE, ["--mcp-stdio"])
-    assert command == (r'claude mcp add --scope user -e 2BYTEASR_USER_DATA_ROOT="D:\兔白 数据" 2byteasr -- '
+    # Claude Code 2.1.355 refuses the name right after -e ("Invalid environment variable format: 2byteasr").
+    assert command == (r'claude mcp add -e 2BYTEASR_USER_DATA_ROOT="D:\兔白 数据" --scope user 2byteasr -- '
                        r'"C:\Program Files\兔白 字幕\2ByteASR.exe" --mcp-stdio')
     config = json.loads(common.client_config(EXE, ["--mcp-stdio"]))
     assert config["mcpServers"]["2byteasr"]["command"] == EXE
@@ -154,7 +174,7 @@ def test_write_is_read_back(home, monkeypatch):
     folder = claude_folder(home)
     place = mcp_clients.claude_desktop_location("win32")
     real_write = mcp_clients._write
-    monkeypatch.setattr(mcp_clients, "_write", lambda path, payload: real_write(path, {"preferences": {}}))
+    monkeypatch.setattr(mcp_clients, "_write", lambda path, text, **more: real_write(path, '{"preferences": {}}', **more))
     with pytest.raises(mcp_clients.ConfigError, match="重新读取"):
         mcp_clients.write_entry(place, EXE, [])
     assert not mcp_clients.written_at(mcp_clients.DESKTOP, place)
@@ -211,6 +231,7 @@ def test_claude_code_user_config_merge(home, monkeypatch):
 
 def test_settings_page_asks_before_enabling_and_writes_only_after_confirming(home, monkeypatch):
     from PySide6.QtWidgets import QApplication, QLabel, QMessageBox
+    from twobyteasr.app import settings_mcp_clients as panel
     from twobyteasr.app.application_settings_ui import ApplicationSettingsDialog
     app = QApplication.instance() or QApplication([])
     folder = claude_folder(home)
@@ -230,10 +251,13 @@ def test_settings_page_asks_before_enabling_and_writes_only_after_confirming(hom
     dialog.mcp_enabled.setChecked(True)
     assert dialog.mcp_enabled.isChecked() and dialog.mcp_values()["acknowledged"] is True
     config = folder / mcp_clients.CONFIG_NAME
-    dialog.mcp_write.click()                              # confirmation declined → nothing written
+    # 2026-12-23: a preview with the exact text replaced the yes/no question.
+    shown, accept = [], [False, True, True, True]
+    monkeypatch.setattr(panel, "confirm_change", lambda parent, change, name: shown.append((change, name)) or accept.pop(0))
+    dialog.mcp_write.click()                              # preview declined → nothing written
     assert not config.exists()
-    answers.append(QMessageBox.StandardButton.Yes)
     dialog.mcp_write.click()
+    assert shown[-1][0].snippet in config.read_text(encoding="utf-8")
     assert "2byteasr" in json.loads(config.read_text(encoding="utf-8"))["mcpServers"]
     assert "已写入" in dialog.mcp_status.text() and "实际已连线" not in dialog.mcp_status.text()
     dialog.mcp_export_dir.setText(str(home / "exports"))
@@ -242,8 +266,25 @@ def test_settings_page_asks_before_enabling_and_writes_only_after_confirming(hom
     dialog.mcp_allow_glossary.setChecked(True)
     assert dialog.mcp_values()["allow_glossary"] is True
     dialog.mcp_client.setCurrentIndex(dialog.mcp_client.findData("claude_code"))
-    assert not dialog.mcp_write.isHidden() and dialog.mcp_write.text() == "写入 Claude Code 配置"
+    assert not dialog.mcp_write.isHidden() and not dialog.mcp_write.isEnabled()        # not here: nothing to write to
     assert dialog.mcp_copy.text() == "复制命令" and "Claude Code：这台电脑上没有找到" in dialog.mcp_status.text()
+    # Another client, same page: Codex reads TOML from its own file.
+    (home / "home" / ".codex").mkdir(parents=True)
+    dialog.mcp_client.setCurrentIndex(dialog.mcp_client.findData("codex"))
+    assert "尚未写入" in dialog.mcp_status.text() and dialog.mcp_copy.text() == "复制配置"
+    dialog.mcp_write.click()
+    toml = home / "home" / ".codex" / "config.toml"
+    assert toml.read_text(encoding="utf-8").startswith("[mcp_servers.2byteasr]")
+    assert dialog.mcp_remove.isEnabled()
+    dialog.mcp_remove.click()                             # per client: Claude Desktop keeps its entry
+    assert toml.read_text(encoding="utf-8").strip() == "" and "2byteasr" in config.read_text(encoding="utf-8")
+    dialog.mcp_client.setCurrentIndex(dialog.mcp_client.findData("other"))
+    dialog.mcp_copy.click()
+    assert json.loads(QApplication.clipboard().text())["mcpServers"]["2byteasr"]["args"][-1] == "--mcp-stdio"
+    assert dialog.mcp_write.isHidden() and "stdio" in dialog.mcp_steps.text()
+    preview = panel.ChangePreview(dialog, shown[-1][0], "OpenAI Codex CLI")
+    assert "[mcp_servers.2byteasr]" in preview.text.toPlainText() and preview.text.isReadOnly()
+    preview.deleteLater()
     dialog.close()
     dialog.deleteLater()
     app.processEvents()
@@ -261,7 +302,7 @@ def test_settings_page_refuses_while_claude_desktop_runs(home, monkeypatch):
     dialog = ApplicationSettingsDialog(None, {}, home / "Projects", browse=lambda *a: None,
                                        clear_recent=lambda: None, reset_layout=lambda: None)
     dialog.ensure_section('外部 AI（MCP）')               # 2026-10-25: built and refreshed when selected
-    assert dialog.mcp_steps.text().startswith("2. 完全退出 Claude")             # quit first, then write
+    assert dialog.mcp_steps.text().startswith("先完全退出 Claude")             # quit first, then write
     assert "正在运行" in dialog.mcp_status.text()
     dialog.mcp_write.click()
     assert warnings and "正在运行" in warnings[0] and not questions        # refused before asking

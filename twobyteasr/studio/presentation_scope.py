@@ -6,6 +6,7 @@ from twobyteasr.projects.document_read import lookup_for_runtime
 
 from twobyteasr.projects.document_read import read_cues, read_lookup, root_of
 from dataclasses import dataclass
+from operator import itemgetter
 from ..caption_style.caption_layer_transform import target_ids
 from ..caption_style.bilingual_layout import translation_for_cue,translations_of
 
@@ -110,6 +111,15 @@ def capture_scope(page, *, scope=None, layer=None, ids=None):
     cache=vars(page).setdefault('_presentation_scopes',{}) if key is not None and hasattr(page,'__dict__') else {}
     known=cache.get((kind,language))
     if known is not None and all(a is b for a,b in zip(known[0][:3],key)) and known[0][3:]==key[3:]:return known[1]
+    # The all-original ID query after undo often has the exact immutable
+    # file order already. Never shortcut a selection, language or lock test.
+    if (root is not None and kind == 'all' and language == 'original' and ids is None
+            and not locked and not locked_speakers):
+        order = root.tree.original_order
+        eligible = order if type(order) is tuple else tuple(map(itemgetter(0), pairs))
+        result = PresentationScope(str(project.project_id), kind, language, eligible)
+        cache[kind, language] = key, result
+        return result
     eligible=[];skipped=[];missing=[]
     for identity,speaker in pairs:
         if wanted is not None and identity not in wanted or speakers is not None and speaker not in speakers:continue
@@ -121,6 +131,28 @@ def capture_scope(page, *, scope=None, layer=None, ids=None):
     result=PresentationScope(str(project.project_id),kind,language,tuple(eligible),tuple(skipped),tuple(missing))
     cache[kind,language]=key,result
     return result
+
+
+def selection_face_ids(page, root, scope):
+    """Return None only for the current, proven full original selection.
+
+    The inspector reads every face in this case. Building a temporary set
+    of every ID and intersecting every leaf would ask the same question
+    again. Never infer this from the number of selected rows alone.
+    """
+    import os
+    if (scope.scope == 'all' and scope.layer == 'original'
+            and os.getenv('TWOBYTE_SELECTION_SCOPE', os.getenv('TWOBYTE_SUBTITLE_INDEX')) == '1'
+            and not scope.locked_ids and not scope.missing_layer_ids
+            and len(scope.cue_ids) == len(root.tree)):
+        saved = getattr(page, '_presentation_scopes', {}).get(('all', 'original'))
+        if saved is not None and saved[1] is scope:
+            project, pairs, _, wanted, speakers, locked, locked_speakers, _ = saved[0]
+            if (wanted is None and speakers is None and not locked and not locked_speakers
+                    and project is page.project and root_of(project) is root
+                    and pairs is root.known('_identities')):
+                return None
+    return set(scope.cue_ids)
 
 
 def describe_scope(page, scope):

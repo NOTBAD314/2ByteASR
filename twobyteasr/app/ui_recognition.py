@@ -15,8 +15,8 @@ their own size while Qt was laying the window out; two of them pushed each other
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen, QPixmap
+from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal, Slot
+from PySide6.QtGui import QColor, QFontMetricsF, QGuiApplication, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QWidget
 
 from twobyteasr.i18n import current_language, translate
@@ -27,7 +27,7 @@ from ..design.ui_motion import reduced_motion
 from ..i18n import bind_text, tr
 from .home_paint import (CARD_RADIUS, InkLabel, LinkButton, MiniSwitch, ThickButton, body_font, columns, draw_glyph,
                          fitted_size, paint_focus)
-from .ui_zoom import logical, px
+from .ui_zoom import effective_factor, logical, px
 
 _ROLE_LABELS = {"primary": "主力转写", "timeline": "字幕时间轴", "review": "文字复核"}
 _ROLE_DESCRIPTIONS = {
@@ -473,6 +473,8 @@ class RecognitionPlanWidget(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.card_height, self.pad = CARD_HEIGHT, 12
         self._other_names: tuple[str, ...] = ()
+        self._name_fit = None
+        QGuiApplication.instance().fontDatabaseChanged.connect(self._forget_name_fit)
         self.cards: dict[str, RecognitionRoleCard] = {}
         for role in ("primary", "timeline", "review"):
             card = self.cards[role] = RecognitionRoleCard(role, self)
@@ -522,11 +524,25 @@ class RecognitionPlanWidget(QWidget):
             self._other_names = names
             self.fit_names()
 
+    @Slot()
+    def _forget_name_fit(self) -> None:
+        self._name_fit = None
+
     def fit_names(self) -> None:
         cards = list(self.cards.values())
         room, scale = min(card.name_room() for card in cards), min(card.scale() for card in cards)
-        size = min(fitted_size(name, NAME_PX * scale, LEAST_NAME_PX, room)
-                   for name in (*self._other_names, *(card.model_label.text() for card in cards)))
+        names = (*self._other_names, *(card.model_label.text() for card in cards))
+        key = (names, room, scale, effective_factor(), current_language(), self.devicePixelRatioF())
+        if self._name_fit is None or self._name_fit[0] != key:
+            size = NAME_PX * scale
+            for name in dict.fromkeys(names):
+                size = min(size, fitted_size(name, NAME_PX * scale, LEAST_NAME_PX, room))
+                if size == LEAST_NAME_PX:
+                    break
+            self._name_fit = key, size
+        # Keep just this row's last measurement. Status or recovery controls
+        # may still need layout even when the model names have not changed.
+        size = self._name_fit[1]
         for card in cards:
             card.set_name_px(size)
 

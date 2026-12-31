@@ -229,8 +229,32 @@ def _close(page):
     APP.processEvents()
 
 
-def test_ai_proofread_without_a_key_explains_and_sends_nothing(monkeypatch):
+@pytest.fixture
+def offline_project(monkeypatch):
+    import socket
+    from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleProject
+
+    project = SubtitleProject(StudioMedia("fixture.mp4", duration_ms=3000),
+                              cues=[StudioCue("first", 100, 1500, "本地校对")])
+    project.validate()
+    before = copy.deepcopy(project.cues)
+    attempts = []
+
+    def offline(*args, **kwargs):
+        attempts.append(True)
+        raise AssertionError("unexpected network request without credentials")
+
+    for method in ("connect", "connect_ex", "sendto"):
+        monkeypatch.setattr(socket.socket, method, offline)
+    monkeypatch.setattr(socket, "getaddrinfo", offline)
+    yield project
+    assert not attempts
+    assert project.cues == before
+
+
+def test_ai_proofread_without_a_key_explains_and_sends_nothing(monkeypatch, offline_project):
     page, asked, runs, checked = _proofread(monkeypatch, missing=True)
+    page._project = offline_project
     try:
         page.ai_button.click()
         assert asked == [page] and runs == [] and checked == ["polish"]
@@ -409,24 +433,33 @@ def test_find_replace_glossary_ai_preview_without_a_key(monkeypatch):
     assert dialog.status_label.text() == "AI 校对没有运行：还没填 API Key"
 
 
-def test_translation_without_a_key_explains_instead_of_a_grey_button(monkeypatch):
-    from PySide6.QtWidgets import QPushButton
-    from twobyteasr.app import api_key_explainer
+def test_translation_without_a_key_explains_instead_of_a_grey_button(monkeypatch, offline_project):
     from twobyteasr.caption_design.studio_ai import GLOBAL_PROVIDER_REGISTRY
+    from twobyteasr.local_models import local_translation
     from twobyteasr.studio.studio_translation_dialog import SubtitleTranslationDialog
-    asked = []
-    monkeypatch.setattr(api_key_explainer, "offer_api_key_help", lambda widget: asked.append(widget) or "cancel")
+    started = []
+    monkeypatch.setattr(local_translation, "chosen", lambda: None)
+    monkeypatch.setattr(local_translation, "translation_provider", lambda settings: started.append(True))
     monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY, "settings", lambda: _settings())
-    dialog = SimpleNamespace(service=QLabel(), start_button=QPushButton(), status=QLabel(), _scope_ids=lambda: None,
-                             settings_button=QPushButton(), service_dot=QLabel(), _repolish=lambda _widget: None)
     _keys(monkeypatch)
-    assert SubtitleTranslationDialog._describe_service(dialog)
-    assert dialog.service.text() == "这个功能要用 AI，需要先填 API Key" and dialog.start_button.isEnabled()
-    SubtitleTranslationDialog._start(dialog)           # stops before touching the project
-    assert len(asked) == 1 and dialog.status.text() == "翻译没有运行：还没填 API Key"
-    _keys(monkeypatch, {"bailian": "sk-test"})
-    assert SubtitleTranslationDialog._describe_service(dialog)
-    assert "只发字幕文字" in dialog.service.text() and dialog.start_button.isEnabled()
+    page = QWidget()
+    page.project = offline_project
+    page.selected_cue_ids = lambda: []
+    dialog = SubtitleTranslationDialog(page, page, scope="all", target="en")
+    try:
+        assert dialog._describe_service() and dialog.start_button.isEnabled()
+        assert "还没填 API Key" in dialog.service.text()
+        assert dialog.settings_button.text() == "去填写"
+        dialog.start_button.click()
+        assert "翻译没有运行" in dialog.status.text() and "API Key" in dialog.status.text()
+        assert not started and dialog._thread is None
+        _keys(monkeypatch, {"bailian": "sk-test"})
+        assert dialog._describe_service() and dialog.start_button.isEnabled()
+        assert "可能产生费用" in dialog.service.text()
+        assert "只发送字幕文字" in dialog.service.toolTip() and "不发送音频" in dialog.service.toolTip()
+    finally:
+        dialog.close()
+        page.close()
 
 
 def test_translation_other_configuration_problems_keep_the_grey_button(monkeypatch):

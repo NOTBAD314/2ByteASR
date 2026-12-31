@@ -548,7 +548,7 @@ class EndpointEditor(QFrame):
 
         # Compatibility controls remain available to the existing persistence
         # and summary code, but the user selects a concrete service above.
-        self.transport = FramelessPopupCombo()
+        self.transport = FramelessPopupCombo(self)
         self.transport.addItem("API", AITransport.OPENAI_COMPATIBLE.value)
         self.transport.addItem("Google Antigravity", AITransport.ANTIGRAVITY_CLI.value)
         self.transport.addItem("Grok Account", AITransport.GROK_CLI.value)
@@ -559,7 +559,7 @@ class EndpointEditor(QFrame):
         self.transport.hide()
         current_transport = active["transport"]
         self.transport.setCurrentIndex(max(0, self.transport.findData(current_transport)))
-        self.provider = FramelessPopupCombo()
+        self.provider = FramelessPopupCombo(self)
         for key, spec in PROVIDER_PRESETS.items():
             self.provider.addItem(spec["label"], key)
         current_provider = active["provider"]
@@ -676,7 +676,8 @@ class EndpointEditor(QFrame):
         form.setVerticalSpacing(8)
         self.custom_name_label = QLabel("Provider 名称")
         form.addRow(self.custom_name_label, self.custom_name)
-        self.provider_label = QLabel("服务商预设")
+        self.provider_label = QLabel("服务商预设", self)
+        self.provider_label.hide()
         self.base_url_label = QLabel("Base URL")
         self.protocol_label = QLabel("协议")
         # The step caption 「② 贴上 API Key」 names the key box (2026-10-22).

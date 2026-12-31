@@ -3,6 +3,18 @@ import json
 from pathlib import Path
 
 
+EXACT_GRAPH = 'sws_flags=bicubic+accurate_rnd+full_chroma_int;'
+
+
+def exact_graph(graph):
+    """The same graph with FFmpeg's exact conversions wherever it passes through RGB; every other graph as it was.
+
+    A mask, a shape, an opacity or a large caption is put on in RGB, and FFmpeg adds the step there and the step back by
+    itself. Its fast way rounds down: the film came out 0.7 luma levels darker, and as much again for every such layer."""
+    through_rgb = any(word in graph for word in ('format=gbr', 'format=rgb', 'format=argb', 'format=bgra', 'format=auto'))
+    return EXACT_GRAPH + graph if through_rgb and not graph.startswith('sws_flags=') else graph
+
+
 def append_region_overlay(filters, base, pixels, *, bounds, width, height,
                           pixel_format, tag, eof_action='repeat', enable='', full_canvas=False):
     """Blend straight RGBA inside an even, padded video region.
@@ -21,8 +33,10 @@ def append_region_overlay(filters, base, pixels, *, bounds, width, height,
         px, py = (0, 0) if full_canvas else (x, y)
         filters.append(f'{base}{pixels}overlay=x={px}:y={py}:format=auto:eof_action={eof_action}{condition}{output}')
         return output
-    filters.append(f'{base}split=2[{tag}main][{tag}area]')
-    filters.append(f'[{tag}area]crop={rw}:{rh}:{rx}:{ry},format=rgba[{tag}rgb]')
+    # The format is said before the split: otherwise FFmpeg settles it from the area's rgba and turns the whole picture to RGB and back.
+    # FFmpeg's fast way to RGB rounds down, one to two levels darker, so the area asks for the exact one (seen 2026-12-25).
+    filters.append(f'{base}format=yuv420p,split=2[{tag}main][{tag}area]')
+    filters.append(f'[{tag}area]crop={rw}:{rh}:{rx}:{ry},scale=flags=accurate_rnd+full_chroma_int+full_chroma_inp,format=rgba[{tag}rgb]')
     if full_canvas:
         filters.append(f'{pixels}crop={rw}:{rh}:{rx}:{ry}[{tag}pixels]')
         pixels, px, py = f'[{tag}pixels]', 0, 0

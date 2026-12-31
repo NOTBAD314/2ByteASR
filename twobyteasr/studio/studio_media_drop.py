@@ -6,7 +6,7 @@ from PySide6.QtGui import QUndoCommand
 
 from ..timeline.studio_edit_sequence import VideoSegment, sequence_of, replace_runtime_sequence
 from ..timeline.studio_media_pool import (MediaAssetLookup, add_media_asset, add_video_clip, create_video_track, insert_video_track,
-                                          primary_video_track_id)
+                                          linked_sound_locked, primary_video_track_id)
 from ..projects.studio_runtime_state import DirtyDomain, state_for
 from ..media.animated_gif import is_frame_image
 from .timeline_lane_target import OUTSIDE
@@ -33,14 +33,23 @@ def is_sound_only(result) -> bool:
     return not result.has_video and not is_frame_image(result.source_path)
 
 
+def placed_length(result) -> int:
+    """What a file takes on the timeline: a film or a sound its own length, one picture the length every
+    new still gets (``still_length``)."""
+    from ..timeline.still_length import placed_file_ms
+    return placed_file_ms(result.source_path, result.duration_ms, getattr(result, "fps", None))
+
+
 class MediaDropCommand(QUndoCommand):
-    def __init__(self, project, results, position_ms, track_id=""):
+    def __init__(self, project, results, position_ms, track_id="", *, on_picture_track=False):
+        """``on_picture_track``: a sound file becomes a clip with its sound linked, because something is bound to that
+        clip (the captions of a download); else it takes an A lane, as when it is let go on the timeline."""
         super().__init__("拖入媒体")
         self.project = project
         self.before = copy.deepcopy(self._snapshot(project))
         working = self._working(project)
         lookup = MediaAssetLookup(working.media_pool)
-        total = sum(r.duration_ms for r in results)
+        total = sum(placed_length(r) for r in results)
         position = max(0, int(position_ms))
         selected = track_id or str(working.studio_state.get("selected_video_track_id") or "")
         tracks = sorted(working.video_tracks, key=lambda t: t.id != selected)
@@ -48,7 +57,9 @@ class MediaDropCommand(QUndoCommand):
         # 2026-11-18: GIFs and pictures dropped without pointing at a track are
         # overlays. They stay off the main track once it holds the main video.
         overlay = not track_id and all(is_frame_image(r.source_path) for r in results)
+        sound = any(r.has_audio for r in results)
         track = next((t for t in tracks if not t.locked and (not track_id or t.id == track_id)
+                      and not (sound and linked_sound_locked(working, t.id))
                       and not (overlay and t.id == primary and t.clips)
                       and not any(c.timeline_in_ms < position+total and c.timeline_out_ms > position
                                   for c in t.clips)), None)
@@ -64,8 +75,17 @@ class MediaDropCommand(QUndoCommand):
             sequence.source_path = first.source_path
             sequence.source_duration_ms = first.duration_ms
             sequence.video_track_locked = False
+        sound_at = position
         for result in results:
-            asset = _pool_asset(working, result, lookup)
+            # The pool puts a sound file it did not know on an A lane by itself; with the clip placed here it was heard twice.
+            asset = _pool_asset(working, result, lookup, materialize_audio=False)
+            if is_sound_only(result) and primary and not (on_picture_track or getattr(result, "subtitle_bundle", None)):
+                from ..timeline.studio_media_pool import add_audio_clip, create_audio_track, free_sound_lane
+                end = sound_at + result.duration_ms
+                lane = free_sound_lane(working, sound_at, end) or create_audio_track(working)
+                add_audio_clip(working, lane.id, asset.asset_id, timeline_in_ms=sound_at)
+                sound_at = end
+                continue
             if track is None:
                 track = create_video_track(working, locked=False,
                     synchronize=not is_frame_image(result.source_path))
@@ -73,26 +93,29 @@ class MediaDropCommand(QUndoCommand):
                 # The first lane did not exist when primary was resolved.
                 # Its clips must enter the same sequence used by seek/reload.
                 primary = primary_video_track_id(working)
-            clip = add_video_clip(working, track.id, asset.asset_id, timeline_in_ms=position)
+            length = placed_length(result)
+            clip = add_video_clip(working, track.id, asset.asset_id, timeline_in_ms=position, source_out_ms=length)
             if track.id == primary:
                 sequence.empty_timeline = False
                 sequence.segments.append(VideoSegment(id=clip.id, source_path=result.source_path,
-                    source_in_ms=0, source_out_ms=result.duration_ms,
-                    timeline_in_ms=position, timeline_out_ms=position+result.duration_ms))
-            position += result.duration_ms
+                    source_in_ms=0, source_out_ms=length,
+                    timeline_in_ms=position, timeline_out_ms=position+length))
+            position += length
         sequence.segments.sort(key=lambda s: (s.timeline_in_ms, s.id))
-        working.studio_state["selected_video_track_id"] = track.id
+        if track is not None:
+            working.studio_state["selected_video_track_id"] = track.id
         self._finish(working)
 
     _graph = ("media", "media_pool", "video_tracks", "audio_tracks", "av_track_groups")
     _selection = "selected_video_track_id"
+    _state = (_selection,)
 
     @classmethod
     def _snapshot(cls, project):
         state = project.studio_state
         return dict({k: getattr(project, k) for k in cls._graph},
                     sequence=sequence_of(project),
-                    selection={cls._selection: state[cls._selection]} if cls._selection in state else {})
+                    selection={key: state[key] for key in cls._state if key in state})
 
     def _working(self, project):
         from ..timeline.studio_edit_sequence import EditSequenceRuntime
@@ -104,7 +127,7 @@ class MediaDropCommand(QUndoCommand):
             setattr(working, key, copy.deepcopy(self.before[key]))
         working._edit_sequence_runtime = EditSequenceRuntime(copy.deepcopy(self.before["sequence"]))
         working.studio_state = {key: project.studio_state[key] for key in
-                                (self._selection, "primary_video_track_id", "audio_track_gain_db", "audio_master_track_id")
+                                {*self._state, "primary_video_track_id", "audio_track_gain_db", "audio_master_track_id"}
                                 if key in project.studio_state}
         return working
 
@@ -139,23 +162,57 @@ class MediaDropCommand(QUndoCommand):
             dirty |= DirtyDomain.PROJECT_METADATA
         runtime = state_for(self.project)
         with runtime.transaction(self.project, action_id="media_drop", dirty=dirty,
-                                 studio_state_keys=None if main_changed else {self._selection},
+                                 studio_state_keys=None if main_changed else set(self._state),
                                  replace_media=runtime._active is None):
             for key in self._graph:
                 if key == "media" and not main_changed:
                     continue
                 setattr(self.project, key, copy.deepcopy(data[key]))
             replace_runtime_sequence(self.project, copy.deepcopy(data["sequence"]))
-            if data["selection"]:
-                self.project.studio_state.update(data["selection"])
-            else:
-                self.project.studio_state.pop(self._selection, None)
+            for key in self._state:
+                if key in data["selection"]:
+                    self.project.studio_state[key] = copy.deepcopy(data["selection"][key])
+                else:
+                    self.project.studio_state.pop(key, None)
 
     def redo(self):
         self._apply(self.after)
 
     def undo(self):
         self._apply(self.before)
+
+
+class MediaContractCommand(MediaDropCommand):
+    """What a look at the main film found out: its length, picture, sound and lanes, in one step.
+
+    ``rebuild`` starts from nothing, for the first film of a project."""
+    _state = (MediaDropCommand._selection, "media_time_mapping", "primary_video_track_id")
+
+    def __init__(self, project, identity, source_path, *, text, rebuild=False):
+        QUndoCommand.__init__(self, text)
+        from ..projects.studio_project import SubtitleProject, hydrate_media_contract
+        from ..timeline.studio_edit_sequence import identity_sequence
+        self.project = project
+        self.before = copy.deepcopy(self._snapshot(project))
+        working = self._working(project)
+        if rebuild:
+            media = working.media
+            media.path, media.display_name = str(source_path), Path(source_path).name
+            for name in ("duration_ms", "fingerprint", "width", "height"):
+                setattr(media, name, identity[name])
+            for name in self._graph[1:]:
+                setattr(working, name, [])
+        hydrate_media_contract(working, identity, source_path=source_path)
+        if rebuild:
+            sequence = identity_sequence(working.media)
+            # A project gives its first film the first lane when it is checked.
+            first = SubtitleProject(media=working.media, media_pool=working.media_pool,
+                                    edit_sequence={"video_track_locked": sequence.video_track_locked})
+            first.validate()
+            for name in self._graph:
+                setattr(working, name, getattr(first, name))
+            replace_runtime_sequence(working, sequence, validate=False)
+        self._finish(working)
 
 
 class PlacedMediaDropCommand(MediaDropCommand):
@@ -181,14 +238,15 @@ class PlacedMediaDropCommand(MediaDropCommand):
             raise ValueError("工程还没有主媒体")
         position = max(0, int(position_ms))
         pictures = [r for r in results if not is_sound_only(r)]
-        span = sum(r.duration_ms for r in pictures)
+        span = sum(placed_length(r) for r in pictures)
         # Into the pool first: adding an asset settles the A rows, which would give a new, still empty track one.
         # Every clip and its sound is placed below; the pool's own placement would add a second copy
         # of a sound file at 0 ms on a new A lane (2026-12-10 review).
         assets = [_pool_asset(working, result, lookup, materialize_audio=False) for result in results]
         track = next((t for t in working.video_tracks if t.id == track_id), None) if track_id else None
-        if track is not None and (track.locked or any(c.timeline_in_ms < position + span and c.timeline_out_ms > position
-                                                     for c in track.clips)):
+        if track is not None and (track.locked or any(r.has_audio for r in pictures) and linked_sound_locked(working, track.id)
+                                  or any(c.timeline_in_ms < position + span and c.timeline_out_ms > position
+                                         for c in track.clips)):
             track = None
         self.made_track = bool(pictures) and track is None
         if self.made_track:
@@ -210,7 +268,8 @@ class PlacedMediaDropCommand(MediaDropCommand):
                 add_audio_clip(working, lane.id, asset.asset_id, timeline_in_ms=sound_at)
                 sound_at = end
                 continue
-            clip = add_video_clip(working, track.id, asset.asset_id, timeline_in_ms=at,
+            length = placed_length(result)
+            clip = add_video_clip(working, track.id, asset.asset_id, timeline_in_ms=at, source_out_ms=length,
                                   audio_enabled=bool(result.has_audio))
             if transform:
                 clip = next(c for c in track_of(working, track.id).clips if c.id == clip.id)
@@ -221,9 +280,9 @@ class PlacedMediaDropCommand(MediaDropCommand):
             if track.id == primary:
                 sequence.empty_timeline = False
                 sequence.segments.append(VideoSegment(id=clip.id, source_path=result.source_path,
-                    source_in_ms=0, source_out_ms=result.duration_ms,
-                    timeline_in_ms=at, timeline_out_ms=at+result.duration_ms))
-            at += result.duration_ms
+                    source_in_ms=0, source_out_ms=length,
+                    timeline_in_ms=at, timeline_out_ms=at+length))
+            at += length
         sequence.segments.sort(key=lambda s: (s.timeline_in_ms, s.id))
         self.track_id = track.id if track is not None else ""
         if track is not None:
@@ -261,6 +320,7 @@ class LibraryDropCommand(QUndoCommand):
         from ..timeline.studio_media_commands import MediaPoolAssetsCommand
         from .asset_vault_ui import vault_metadata
         super().__init__('贴图加入画中画' if pip else '从本机素材库加入时间线')
+        self.project=project
         staging = copy.copy(project)
         staging.media_pool = copy.deepcopy(project.media_pool)
         staging.studio_state = dict(project.studio_state)

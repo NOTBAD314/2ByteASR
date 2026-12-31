@@ -18,8 +18,8 @@ from PySide6.QtGui import QImage, QUndoStack
 from twobyteasr.projects.studio_project import StudioMedia, SubtitleProject, VideoTransform
 from twobyteasr.system.platform_media import ffmpeg_tool
 from twobyteasr.system.processes import run_hidden_subprocess
-from twobyteasr.timeline.freeze_frame import (FREEZE_ASSET_MS, FREEZE_CLIP_MS, freeze_asset, freeze_at, is_freeze,
-                                               source_clip_at)
+from twobyteasr.timeline.freeze_frame import FREEZE_ASSET_MS, freeze_asset, freeze_at, is_freeze, source_clip_at
+from twobyteasr.timeline.still_length import DEFAULT_STILL_MS as FREEZE_CLIP_MS       # one rule for every still (2026-12-23)
 from twobyteasr.timeline.studio_media_pool import add_media_asset, add_video_clip, create_video_track, trim_video_clip
 
 from .test_w2e_object_mask_and_tracking import await_gui, drag, movie, studio_masks  # noqa: F401
@@ -75,7 +75,7 @@ def test_the_picture_is_one_frame_that_lasts_an_hour_and_is_written_once(tmp_pat
 
 
 @needs_ffmpeg
-def test_freezing_lays_a_five_second_clip_above_the_source_as_one_undo_step(tmp_path):
+def test_freezing_lays_a_clip_above_the_source_as_one_undo_step(tmp_path):
     from twobyteasr.exports.frame_export import decode_frame
     from twobyteasr.projects.studio_project_controller import load_project, save_project
     project, blue_track, blue = _project(tmp_path)
@@ -204,8 +204,8 @@ def test_a_frozen_frame_is_cut_out_without_tracking(studio_masks):
     await_gui(lambda: len(page.project.video_tracks) == tracks + 1, lambda: panel.status.text())
     layer = page.project.video_tracks[-1].clips[0]
     cutout = ObjectMask.from_dict(layer.effects[EFFECT_KEY][0])
-    assert cutout.use == 'cutout' and layer.asset_id == clip.asset_id
-    assert (layer.timeline_in_ms, layer.timeline_out_ms) == (clip.timeline_in_ms, clip.timeline_out_ms)
+    assert cutout.use == 'cutout' and layer.asset_id != clip.asset_id and cutout.active_at(600_000)
+    assert (layer.timeline_in_ms, layer.timeline_out_ms) == (300, 300 + FREEZE_CLIP_MS)     # it was one frame until 2026-12-23
     page.undo_stack.undo()                                                           # the cut-out
     page.undo_stack.undo()                                                           # the box
     page.undo_stack.undo()                                                           # the freeze
@@ -264,3 +264,155 @@ def test_a_frozen_picture_keeps_its_clear_parts(tmp_path):
     command = freeze_at(project, 500, clip.id, directory=tmp_path/'generated')
     picture = decode_frame(command.asset.canonical_source, 0)[0]
     assert picture.pixelColor(300, 90).alpha() == 0 and picture.pixelColor(100, 90).alpha() == 255
+
+
+@needs_ffmpeg
+def test_selected_object_stays_clear_over_film_through_extension_reload_and_export(tmp_path):
+    import av
+    from twobyteasr.exports.studio_render import RenderJob, RenderSettings, run_render_job
+    from twobyteasr.exports.video_export import capture_video_graph
+    from twobyteasr.projects.studio_project_controller import load_project, save_project
+    from twobyteasr.rendering.ass_compiler import compile_ass
+    from twobyteasr.timeline.freeze_frame import selection_picture
+    from twobyteasr.timeline.object_masks import EFFECT_KEY, ObjectMask, Shape, extract_command
+    from twobyteasr.playback.masked_picture import masked_picture
+    from twobyteasr.exports.frame_export import decode_frame
+    project, track, blue = _project(tmp_path)
+    project.media_pool[0].video_metadata['fps'] = 30000/1001
+    asset = next(a for a in project.media_pool if a.asset_id == blue.asset_id)
+    blue.timeline_in_ms, blue.timeline_out_ms = 100, 900
+    blue.source_in_ms, blue.source_out_ms, blue.playback_rate = 400, 2000, 2.
+    blue.transform.rotation = 15
+    blue.effects.update(crop={'left': 5}, video_keyframes={'position_x': [[400,.5,'linear'], [2000,.9,'linear']]})
+    mask = ObjectMask.new(1200, Shape.box('rect', (.25, .25, .75, .75)), 1300)
+    blue.effects[EFFECT_KEY] = [mask.to_dict()]
+    still = selection_picture(asset, blue.effects, 1200, mask, 1200, directory=tmp_path/'generated')
+    cmd, lane, cid = extract_command(project, track.id, blue.id, mask.id, still=still, position_ms=500)
+    stack = QUndoStack()
+    stack.push(cmd)
+    clip = _freeze_clip(project)[1]
+    assert (clip.timeline_in_ms, clip.timeline_out_ms, clip.playback_rate) == (500, 3500, 1.)
+    assert clip.transform.position_x == pytest.approx(.7) and clip.transform.rotation == 15
+    assert clip.effects['crop']['left'] == 5
+    assert still[0].video_metadata['generator']['source_ms'] == 1200
+    stack.undo()
+    assert blue.effects[EFFECT_KEY] and still[0] not in project.media_pool
+    stack.redo()
+    track.enabled = False
+    for duration in (5000, 30000, 600000):
+        trim_video_clip(project, lane, cid, source_in_ms=0, source_out_ms=duration)
+        reopened = load_project(save_project(project, tmp_path/f'held-{duration}.2byteproj'))
+        held = _freeze_clip(reopened)[1]
+        assert held.timeline_out_ms == 500 + duration
+        matte = ObjectMask.from_dict(held.effects[EFFECT_KEY][0])
+        for ms in (0, duration//2, duration-1):
+            frame = decode_frame(still[0].canonical_source, Fraction(ms,1000))[0]
+            pixels = masked_picture(frame, [matte], ms)
+            assert pixels.pixelColor(160,90).alpha() == 255 and pixels.pixelColor(25,50).alpha() == 0
+    ass = tmp_path/'empty.ass'
+    ass.write_text(compile_ass(reopened), encoding='utf-8-sig')
+    job = RenderJob(str(reopened.media.path), str(ass), str(tmp_path/'alpha.mkv'),
+                    RenderSettings(container='mkv', encoder='libx264', preset='ultrafast', audio_codec='none',
+                                   fps=10, quality=0, pixel_format='yuv444p'),
+                    start_seconds=1.1, duration_seconds=.4, video_graph=capture_video_graph(reopened))
+    with av.open(str(run_render_job(FFMPEG, job))) as movie:
+        frames = [frame.to_ndarray(format='rgb24') for frame in movie.decode(video=0)]
+    assert len(frames) == 4
+    for rgb in frames:
+        assert rgb[54,224,2] > 200 and rgb[54,224,0] < 55
+        assert rgb[54,164,0] > 200 and rgb[54,164,2] < 55
+    from dataclasses import replace
+    from twobyteasr.timeline.freeze_frame import bake_command, bake_picture
+    baked = bake_picture(still[0], matte, 0, directory=tmp_path/'generated')
+    bake_command(reopened, lane, cid, matte, baked).redo()
+    job = replace(job, output_path=str(tmp_path/'baked.mkv'), video_graph=capture_video_graph(reopened))
+    with av.open(str(run_render_job(FFMPEG, job))) as movie:
+        baked_frames = [frame.to_ndarray(format='rgb24') for frame in movie.decode(video=0)]
+    assert len(baked_frames) == len(frames)
+    for before, after in zip(frames, baked_frames):
+        assert after[54,224,2] > 200 and after[54,164,0] > 200
+        assert np.mean(np.abs(after.astype(np.int16)-before)) < 1
+
+
+def test_bake_and_png_preserve_alpha_and_transform_without_source(tmp_path):
+    from copy import deepcopy
+    from dataclasses import replace
+    from PIL import Image
+    from twobyteasr.projects.studio_project_controller import save_project, load_project
+    from twobyteasr.timeline.freeze_frame import (selection_picture, bake_command, bake_picture, transparent_object,
+                                                 save_object_png)
+    from twobyteasr.timeline.object_masks import ObjectMask, Shape, EFFECT_KEY, extract_command
+    from twobyteasr.exports.frame_export import decode_frame
+    rgba = np.zeros((120, 200, 4), np.uint8)
+    rgba[8:-8, 5:-5] = [40, 100, 250, 155]
+    path = tmp_path/'source.png'
+    Image.fromarray(rgba).save(path)
+    project = SubtitleProject(media=StudioMedia(path=str(path), duration_ms=2000, width=200, height=120))
+    project.validate()
+    track = project.video_tracks[0]
+    source = track.clips[0]
+    asset = project.media_pool[0]
+    mask = replace(ObjectMask.new(0, Shape.box('ellipse', (.22,.24,.65,.72)), 2000), feather=3)
+    source.effects[EFFECT_KEY] = [mask.to_dict()]
+    for _ in range(4):
+        picture, held, preview = selection_picture(asset, source.effects, 0, mask, 0, directory=tmp_path, preview=True)
+    assert len(list(tmp_path.glob('*.mkv'))) == 1 and preview[1].pixelColor(90, 60).alpha() == 155
+    stack = QUndoStack()
+    cmd, lane, cid = extract_command(project, track.id, source.id, mask.id, still=(picture,held), position_ms=0)
+    stack.push(cmd)
+    trim_video_clip(project, lane, cid, source_in_ms=0, source_out_ms=600000)
+    top, clip = _freeze_clip(project)
+    clip.transform = VideoTransform(scale_x=.75, scale_y=.8, position_x=.62, position_y=.44, rotation=22, opacity=.6)
+    twin = deepcopy(clip)
+    twin.id = 'copy'
+    twin.timeline_in_ms, twin.timeline_out_ms = 600000, 1200000
+    top.clips.append(twin)
+    path.unlink()  # The original decoder is no longer available.
+    isolated = transparent_object(picture, {}, 0, held, 0)
+    layer = {'clip_id': cid, 'effects': clip.effects, 'transform': vars(clip.transform)}
+    for crop in (False, True):
+        save_object_png(tmp_path/f'{crop}.png', isolated, layer, (400, 240), crop=crop)
+    with Image.open(tmp_path/'False.png') as full, Image.open(tmp_path/'True.png') as cropped:
+        bounds = full.getchannel('A').getbbox()
+        assert full.size == (400, 240) and cropped.info['CanvasSize'] == '400,240'
+        assert cropped.info['CanvasOrigin'] == f'{bounds[0]},{bounds[1]}'
+        assert full.crop(bounds).tobytes() == cropped.tobytes()
+        alpha = np.array(full)[:, :, 3]
+        assert 91 <= alpha.max() <= 94 and len(np.unique(alpha)) > 20
+    baked = bake_picture(picture, held, 0, directory=tmp_path)
+    stack.push(bake_command(project, lane, cid, held, baked))
+    assert clip.asset_id == baked.asset_id and EFFECT_KEY not in clip.effects
+    assert twin.asset_id == picture.asset_id and EFFECT_KEY in twin.effects
+    stack.undo()
+    assert clip.asset_id == picture.asset_id and EFFECT_KEY in clip.effects and baked not in project.media_pool
+    stack.redo()
+    reopened = load_project(save_project(project, tmp_path/'baked.2byteproj'))
+    final = next(item for t in reopened.video_tracks for item in t.clips if item.id == cid)
+    assert final.transform == clip.transform and final.timeline_out_ms == 600000 and EFFECT_KEY not in final.effects
+    assert len(list(tmp_path.glob('*.mkv'))) == 2
+    for ms in (0, 599999):
+        result = decode_frame(baked.canonical_source, Fraction(ms, 1000))[0]
+        assert result == isolated
+
+
+def test_ui_extract_bake_export_and_undo(studio_masks, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+    from PIL import Image
+    from twobyteasr.timeline.object_masks import EFFECT_KEY
+    page, c = studio_masks
+    c.set_tool('rect')
+    drag(c, (26,23), (51,54))
+    assert c.freeze_selection()
+    await_gui(lambda: c.on_still() and c.frame is not None and c.current(), c.panel.status.text)
+    c.paint_layers()
+    original = c.target[1].asset_id
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *a: (str(tmp_path/'object.png'), '裁剪到对象边界 (*.png)'))
+    c.canvas.dock.buttons['png'].click()
+    await_gui(lambda: c._png_job is None, c.panel.status.text)
+    with Image.open(tmp_path/'object.png') as png:
+        assert 'CanvasOrigin' in png.info and png.width < 144
+    c.canvas.dock.buttons['bake'].click()
+    await_gui(lambda: c.target and c.target[1].asset_id != original and c.frame is not None, c.panel.status.text)
+    assert EFFECT_KEY not in c.target[1].effects
+    page.undo_stack.undo()
+    await_gui(lambda: c.target and c.target[1].asset_id == original and c.masks(), c.panel.status.text)

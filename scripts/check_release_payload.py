@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 PUBLIC_RENDERER_AUDIO = {
+    'twobyteasr/app/pairing_sample.wav': '6181ccda30a870d334e8f1e50f562475b0511ea57b1f60a3c7252286abfa7244',
     'assets/diagnostics/speech_zh.wav':'92fadad02200d5a9295f16c4e904855efd7771fc2cb7ab73935af2bf69a9b557',
     'assets/diagnostics/speech_ja.wav':'86a3f2ec4e22e84810282e2a4786f2b9bec47f59d78f082fdbd98006fac880f5',
     'renderer/node_modules/@remotion/studio-server/web/beep.wav':
@@ -19,7 +20,8 @@ def user_directory(relative: Path) -> bool:
     if set(parts).intersection({'.git','__pycache__','.pytest_cache','.mimosa','.cache','logs','reports'}):
         return True
     if parts and parts[0]=='models':return True
-    code_project=(len(parts)>=3 and parts[:2]==('twobyteasr','projects') and relative.suffix=='.py')
+    code_project=(len(parts)>=3 and parts[:2]==('twobyteasr','projects') and (
+        relative.suffix=='.py' or parts==('twobyteasr','projects','project_fields.json')))
     return 'projects' in parts and not code_project
 
 

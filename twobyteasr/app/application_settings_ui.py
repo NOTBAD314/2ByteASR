@@ -24,14 +24,14 @@ from ..i18n import tr
 # reading one builds its category first (without showing it).
 _SECTION_CONTROLS = {
     '工程与保存': ('tray_residency_box', 'startup_page', 'root_edit', 'frame_directory', 'auto_save', 'interval', 'recovery_policy', 'completion_format', 'completion_labels'),
-    'Studio 与维护': ('cover', 'restore_layout_box', 'speaker_tracks', 'caption_pause_on_edit', 'caption_default_layer'),
+    'Studio 与维护': ('cover', 'restore_layout_box', 'speaker_tracks', 'caption_pause_on_edit', 'caption_default_layer', 'still_duration'),
     '存储与缓存': ('model_root_edit', 'model_root_browse', 'model_root_scan', 'storage_panel'),
     '外观': ('theme_now', 'theme_decoration', 'reduce_motion_box', 'ui_font_choice', 'accent_font_choice'),
-    '高级设置': ('advanced_controls',),
+    '高级设置': ('advanced_controls', 'vision_settings'),
     '快捷键': ('shortcut_panel', '_shortcut_saved'),
     '外部 AI（MCP）': ('mcp_enabled', 'mcp_scope', 'mcp_allow_edits', 'mcp_allow_export', 'mcp_allow_glossary',
                      'mcp_export_dir', 'mcp_client', 'mcp_write', 'mcp_remove', 'mcp_copy', 'mcp_steps',
-                     'mcp_status', 'mcp_revoke', '_mcp_acknowledged', '_mcp_message', '_mcp_refresh', '_mcp_timer'),
+                     'mcp_status', 'mcp_revoke', 'mcp_test', 'mcp_panel', '_mcp_acknowledged', '_mcp_refresh', '_mcp_timer'),
     '关于': ('update_reminder_box',),
 }
 _CONTROL_SECTION = {name: label for label, names in _SECTION_CONTROLS.items() for name in names}
@@ -247,6 +247,17 @@ class ApplicationSettingsDialog(SpringDialog):
             self.caption_default_layer.addItem(tr('原文优先'),'original')
             self.caption_default_layer.setCurrentIndex(max(0,self.caption_default_layer.findData(str(preferences.get('caption_default_layer','translation')))))
             stacked(editing,'E 默认编辑内容',ChoiceChips(self.caption_default_layer),'双语时优先使用所选内容；没有译文时打开原文，直接选定某层仍编辑该层')
+            # 2026-12-23 (user): how long a picture is when it is first put on the timeline (timeline/still_length.py).
+            from PySide6.QtWidgets import QDoubleSpinBox
+            from ..timeline.still_length import DEFAULT_STILL_MS, LONGEST_STILL_MS, SETTING, SHORTEST_STILL_MS, usable_ms
+            pictures=section(studio,'把图片放到时间线时，要多长？')
+            self.still_duration=field_width(QDoubleSpinBox(),'compact')
+            self.still_duration.setDecimals(1);self.still_duration.setSingleStep(.5)
+            self.still_duration.setRange(SHORTEST_STILL_MS/1000,LONGEST_STILL_MS/1000)
+            self.still_duration.setSuffix(' '+str(tr('秒')))
+            self.still_duration.setValue(usable_ms(preferences.get(SETTING,DEFAULT_STILL_MS/1000))/1000)
+            bind_text(self.still_duration, '静态图片默认时长', property='accessibleName')
+            row(pictures,'静态图片默认时长',self.still_duration,'导入的图片、抠出的静态图片和静止帧刚放上时间线时的长度；之后可以拖两边改，已有的片段不变')
             layout=section(studio,'打开工程时，要帮你准备什么？')
             self.cover=toggle(preferences.get('auto_cover',True));bind_text(self.cover, '自动生成工程封面', property='accessibleName')
             row(layout,'生成工程封面',self.cover,'从素材中生成工程库缩略图')
@@ -284,13 +295,18 @@ class ApplicationSettingsDialog(SpringDialog):
             self.model_root_browse = button_role(bind_text(QPushButton(), '浏览…'), 'secondary')
             self.model_root_browse.clicked.connect(lambda: browse(self, self.model_root_edit))
             model_row.addWidget(self.model_root_browse)
-            self.model_root_scan = button_role(bind_text(QPushButton(), '自动查找'), 'secondary')
+            self.model_root_scan = button_role(bind_text(QPushButton(), '重新扫描模型位置'), 'secondary')
+            bind_text(self.model_root_scan, '到各个磁盘重新找已下载的模型。平时启动只看用过的位置，不会叫醒其他硬盘。', property='toolTip')
             self.model_root_scan.setObjectName('modelDownloadRootScan')
             def _scan_model_root():
                 from .path_recovery_dialog import choose_discovered_model_root
                 chosen = choose_discovered_model_root(self, install_root=get_runtime_paths().install_root)
                 if chosen is not None:
                     self.model_root_edit.setText(str(chosen))
+                window = parent.window() if parent is not None else None
+                if callable(getattr(window, 'built_page', None)):
+                    from .model_location_check import refresh_models
+                    refresh_models(window)
             self.model_root_scan.clicked.connect(_scan_model_root)
             model_row.addWidget(self.model_root_scan); models.addLayout(model_row)
             note = bind_text(QLabel(), '新下载的模型和下载临时文件保存在此目录。可选择其他磁盘；现有模型保留原位置，继续可用。')
@@ -330,6 +346,14 @@ class ApplicationSettingsDialog(SpringDialog):
 
         def build_advanced():
             advanced = page('高级设置', '调整本批识别、输出和缓存策略。保存后生效。')
+            def memory():
+                from ..glossary.adaptive_ui import open_memory
+                open_memory(self)
+
+            self.memory_button = button_role(bind_text(QPushButton(), '兔白记忆'), 'secondary')
+            self.memory_button.clicked.connect(memory)
+            row(section(advanced), tr('本地纠错与学习'), self.memory_button,
+                tr('查看学习记录、暂停学习或调整应用模式。记忆设置在单独的窗口里保存。'))
             group=section(advanced,'FireRedASR2-AED')
             key='firered_full_pass_for_api'
             from ..storage.settings import load_runtime_settings
@@ -347,6 +371,19 @@ class ApplicationSettingsDialog(SpringDialog):
             self.compositor_gpu.setObjectName('compositorGpu')
             self.compositor_gpu.setAccessibleName(title)
             row(group,title,self.compositor_gpu,tr('默认开启。显卡可用时用它合成工作台画面，不可用时自动改用原来的合成方式。画面异常时可以关闭。'))
+            from ..media import sam2_preheat
+            self.mask_preheat=field_width(StudioComboBox(),'preferred')
+            for index,(key,label) in enumerate(sam2_preheat.POLICIES.items()):
+                self.mask_preheat.addItem(tr(label),key)
+                self.mask_preheat.setItemData(index,tr(sam2_preheat.POLICY_HINTS[key]),Qt.ItemDataRole.ToolTipRole)
+            self.mask_preheat.setCurrentIndex(self.mask_preheat.findData(sam2_preheat.load_policy()))
+            self.mask_preheat.setAccessibleName(tr('对象蒙版模型'))
+            row(group,tr('对象蒙版模型'),self.mask_preheat,tr('什么时候载入 SAM 2.1。智能预热会等电脑空下来，拿起蒙版工具就马上载入。'))
+            from ..studio.sam2_switch import EngineSwitch
+            self.mask_engine=EngineSwitch()
+            row(group,tr('对象蒙版模型现在'),self.mask_engine,tr('SAM 2.1 载入后约占 1.5 GB 显存。识别、对齐、人声分离和本机翻译要用显卡时会先让出。'))
+            chosen=self.mask_preheat.currentData()
+            self.accepted.connect(lambda:self.mask_preheat.currentData()==chosen or sam2_preheat.save_policy(self.mask_preheat.currentData()))
             from PySide6.QtWidgets import QSpinBox
             from ..playback.render_cache_settings import options
             from ..playback.render_cache_settings import profile
@@ -370,6 +407,11 @@ class ApplicationSettingsDialog(SpringDialog):
                 control.setSuffix(suffix)
                 setattr(self,key,control)
                 row(group,tr(title),control)
+            # 2026-12-23 (user, 2.webp): moved here from the everyday AI service dialog.
+            from .vision_settings_ui import VisionSettings
+            self.vision_settings=VisionSettings()
+            self.vision_settings.load(settings)
+            section(advanced,'精绘视觉审稿').addWidget(self.vision_settings)
             groups = (
                 ('识别范围', (('dialogue_coverage', '对白覆盖', '控制角色与主播对白的保留范围'),
                             ('expected_speakers', '预计说话人数', '不确定时保留自动'))),
@@ -695,7 +737,9 @@ class ApplicationSettingsDialog(SpringDialog):
             from ..local_mcp import mcp_common
             values = mcp_common.read_settings()
             self._mcp_acknowledged = bool(values.get('acknowledged') or values.get('enabled'))
-            self._mcp_message = ''
+            self.mcp_panel.forget_message()
+        if 'vision_settings' in self.__dict__:
+            self.vision_settings._update()          # a key or a model's abilities may have changed since; offline
         self.navigation.setCurrentRow(0)
         self.setAttribute(Qt.WidgetAttribute.WA_Moved, False)
 
@@ -742,6 +786,11 @@ class ApplicationSettingsDialog(SpringDialog):
             QMessageBox.warning(self, tr('快捷键'), tr('还有快捷键冲突，请先在“快捷键”页处理。'))
             self.ensure_section('快捷键')
             return False
+        try:
+            panel.profiles.before_save()
+        except (OSError, ValueError) as exc:
+            panel.show_message(str(exc), 'error')
+            return False
         shortcut_registry.save_values(values)
         self._shortcut_saved = dict(values)
         panel.show_message(tr('已保存，立即生效。'))
@@ -752,13 +801,13 @@ class ApplicationSettingsDialog(SpringDialog):
         """外部 AI（MCP）: local access for desktop AI clients, off by default (2026-10-12).
 
         2026-10-13: what leaves the computer is said before access is turned on;
-        one export folder can be authorized; Claude Desktop is connected by
-        merging one entry into its config (backed up); the status tells
+        one export folder can be authorized; a client is connected by merging
+        one entry into its config (backed up, shown first); the status tells
         "written" apart from "a client actually called a tool".
         """
         from PySide6.QtCore import QTimer
-        from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
-        from ..local_mcp import mcp_clients, mcp_common
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+        from ..local_mcp import mcp_common
         lay = page('外部 AI（MCP）', '让 AI 客户端查字幕、制作工程和导出。制作工具按下方权限直接执行；旧版预览计划仍需逐次批准。')
         mcp_page = self._section_page
         values = mcp_common.read_settings()
@@ -818,49 +867,7 @@ class ApplicationSettingsDialog(SpringDialog):
         folder_words.addWidget(folder)
         access.addLayout(folder_words)
 
-        connect = section(lay)
-        heading = QLabel(tr('连接 AI 客户端'))
-        heading.setObjectName('settingsRowTitle')
-        connect.addWidget(heading)
-        self.mcp_client = field_width(StudioComboBox(), 'preferred')
-        self.mcp_client.addItem(tr('Claude Desktop（推荐）'), 'claude_desktop')
-        self.mcp_client.addItem(tr('Claude Code（命令行）'), 'claude_code')
-        self.mcp_client.addItem(tr('其他支持 MCP 的客户端（复制配置）'), 'other')
-        row(connect, '1. 选择客户端', self.mcp_client)
-        actions = QHBoxLayout()
-        self.mcp_write = button_role(bind_text(QPushButton(), '写入 Claude Desktop 配置'), 'primary')
-        self.mcp_write.setObjectName('mcpWriteClaude')
-        self.mcp_remove = button_role(bind_text(QPushButton(), '从 Claude Desktop 移除'), 'ghost')
-        self.mcp_remove.setObjectName('mcpRemoveClaude')
-        self.mcp_copy = button_role(bind_text(QPushButton(), '复制客户端配置'), 'secondary')
-        self.mcp_copy.setObjectName('mcpCopyConfig')
-        for widget in (self.mcp_write, self.mcp_remove, self.mcp_copy):
-            actions.addWidget(widget)
-        actions.addStretch(1)
-        connect.addLayout(actions)
-        self.mcp_steps = QLabel()
-        self.mcp_steps.setObjectName('settingsDescription')
-        self.mcp_steps.setWordWrap(True)
-        self.mcp_steps.setTextFormat(Qt.TextFormat.PlainText)
-        connect.addWidget(self.mcp_steps)
-        self.mcp_status = QLabel()
-        self.mcp_status.setObjectName('mcpStatus')
-        self.mcp_status.setWordWrap(True)
-        self.mcp_status.setTextFormat(Qt.TextFormat.PlainText)
-        self.mcp_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        connect.addWidget(self.mcp_status)
-        revoke_line = QHBoxLayout()
-        self.mcp_revoke = button_role(bind_text(QPushButton(), '撤销授权（立即断开）'), 'secondary')
-        revoke_line.addWidget(self.mcp_revoke)
-        revoke_line.addStretch(1)
-        connect.addLayout(revoke_line)
-        tools = QLabel(tr('制作工具可独立识别、AI校对、断句、文字口吃整理、检测与剪切停顿；AI使用软件中已保存的服务配置。术语库条目修改和旧预览计划仍需批准。不能执行命令或任意写入文件。'))
-        tools.setObjectName('settingsDescription')
-        tools.setWordWrap(True)
-        lay.addWidget(tools)
-        lay.addStretch()
         owner = parent.window() if parent is not None else None
-        self._mcp_message = ''
 
         def bridge():
             if owner is None:
@@ -868,66 +875,39 @@ class ApplicationSettingsDialog(SpringDialog):
             from ..local_mcp.mcp_bridge import _BRIDGE
             return _BRIDGE if _BRIDGE is not None and _BRIDGE.window is owner else None
 
-        def client():
-            return mcp_clients.CODE if self.mcp_client.currentData() == 'claude_code' else mcp_clients.DESKTOP
+        def permissions():
+            """What the running bridge allows now, not what is still unsaved on this page."""
+            held = bridge().settings
+            words = [tr('仅当前打开的工程') if held.get('scope') == 'current' else tr('工程库目录内的工程')]
+            for key, text in (('allow_edits', '可制作和修改'), ('allow_export', '可导出'), ('allow_glossary', '可用术语库')):
+                if held.get(key):
+                    words.append(tr(text))
+            return ' · '.join(words)
 
-        def location():
-            if client() == mcp_clients.CODE:
-                return mcp_clients.claude_code_location()
-            return mcp_clients.claude_desktop_location()
-
-        # 2026-10-17: Claude Desktop rewrites its config from memory while it runs,
-        # so whether it runs decides if writing can work (checked at most every 3 s).
-        claude_check = {'at': -10.0, 'started': None}
-
-        def claude_started(fresh=False):
-            import time
-            now = time.monotonic()
-            if fresh or now - claude_check['at'] > 3:
-                claude_check.update(at=now, started=mcp_clients.claude_desktop_started_at())
-            return claude_check['started']
-
-        def steps():
-            kind = self.mcp_client.currentData()
-            claude, code = kind == 'claude_desktop', kind == 'claude_code'
-            self.mcp_write.setVisible(claude or code)
-            self.mcp_remove.setVisible(claude or code)
-            bind_text(self.mcp_write, '写入 Claude Code 配置' if code else '写入 Claude Desktop 配置')
-            bind_text(self.mcp_remove, '从 Claude Code 移除' if code else '从 Claude Desktop 移除')
-            bind_text(self.mcp_copy, '复制命令' if code else '复制客户端配置')
-            if claude:
-                place = location()
-                if place is None or not place.installed:
-                    text = tr('2. 先安装 Claude Desktop：{url}', url=mcp_clients.CLAUDE_DOWNLOAD_URL)
-                else:
-                    text = tr('2. 完全退出 Claude（任务栏托盘图标 → 退出，只关窗口不算）\n'
-                              '3. 点“写入 Claude Desktop 配置”\n4. 打开 Claude，在对话里问“兔白里打开的是哪个工程？”\n'
-                              'Claude 的对话和 Code 页都会读这一项。')
-            elif code:
-                text = tr('2. 点“写入 Claude Code 配置”（或复制命令，在终端运行一次）\n'
-                          '3. 新开一个 Claude Code 会话，问“兔白里打开的是哪个工程？”')
-            else:
-                text = tr('2. 复制配置，贴到客户端的 MCP 设置里')
-            self.mcp_steps.setText(text)
-
-        def refresh():
-            steps()                     # Claude may be installed while this page is open
-            current = bridge()
-            listening = current is not None and current.listening()
-            command, args = mcp_common.server_command()
-            kind, place = client(), location()
-            state = mcp_clients.entry_state(place, command, args, kind)
-            lines = mcp_clients.connection_lines(current.stats if current is not None else {}, listening, state,
-                                                 client=kind, written=mcp_clients.written_at(kind, place),
-                                                 started=claude_started() if kind == mcp_clients.DESKTOP else None)
-            if not listening:
-                lines.insert(0, tr('状态：未开启') if not self.mcp_enabled.isChecked() else tr('状态：保存设置后开始监听'))
-            elif current.stats.get('refused'):
-                lines.append(tr('拒绝的请求：{refused} 次', refused=current.stats.get('refused', 0)))
-            if self._mcp_message:
-                lines.append(self._mcp_message)
-            self.mcp_remove.setEnabled(state in ('written', 'outdated'))
-            self.mcp_status.setText('\n'.join(lines))
+        # 2026-12-23 (user, 3.png): any client, not only Claude Desktop; the panel reads mcp_clients.CLIENTS.
+        from .settings_mcp_clients import McpClientPanel
+        connect = section(lay, '连接 AI 客户端')
+        panel = McpClientPanel(self, bridge=bridge, enabled=self.mcp_enabled.isChecked, permissions=permissions)
+        self.mcp_panel = panel
+        # Which client is looked at is not a setting: it never counts as an unsaved change.
+        panel.client.currentIndexChanged.connect(lambda *_: self.accept_external_value(panel.client))
+        self.mcp_client, self.mcp_write, self.mcp_remove = panel.client, panel.write, panel.remove
+        self.mcp_copy, self.mcp_test = panel.copy, panel.test
+        self.mcp_steps, self.mcp_status = panel.steps, panel.status
+        connect.addWidget(panel)
+        revoke_line = QHBoxLayout()
+        self.mcp_revoke = button_role(bind_text(QPushButton(), '撤销授权（立即断开）'), 'secondary')
+        revoke_line.addWidget(self.mcp_revoke)
+        revoke_note = bind_text(QLabel(), '对所有客户端生效；只断开一个，就选中它再点“移除”')
+        revoke_note.setObjectName('settingsDescription')
+        revoke_note.setWordWrap(True)
+        revoke_line.addWidget(revoke_note, 1)
+        connect.addLayout(revoke_line)
+        tools = QLabel(tr('制作工具可独立识别、AI校对、断句、文字口吃整理、检测与剪切停顿；AI使用软件中已保存的服务配置。术语库条目修改和旧预览计划仍需批准。不能执行命令或任意写入文件。'))
+        tools.setObjectName('settingsDescription')
+        tools.setWordWrap(True)
+        lay.addWidget(tools)
+        lay.addStretch()
 
         def enabled_changed(checked):
             if not checked or self._mcp_acknowledged:
@@ -951,67 +931,6 @@ class ApplicationSettingsDialog(SpringDialog):
                     return
                 self.mcp_export_dir.setText(str(Path(chosen)))
 
-        def write_claude():
-            kind, place = client(), location()
-            code = kind == mcp_clients.CODE
-            if place is None or not place.installed:
-                self._mcp_message = tr('没有找到 Claude Code，未写入。') if code else tr('没有找到 Claude Desktop，未写入。')
-                refresh()
-                return
-            if not code and claude_started(fresh=True):
-                QMessageBox.warning(
-                    self, tr('写入 Claude Desktop 配置'),
-                    tr('Claude 正在运行，现在写入会被它覆盖：Claude 只在打开时读这个文件，运行中改自己的设置时会把旧设置整份写回去。\n\n'
-                       '请先完全退出 Claude（任务栏托盘图标 → 退出，只关窗口不算），再回来点“写入”。'))
-                self._mcp_message = tr('Claude 正在运行，没有写入。完全退出 Claude 后再点“写入”。')
-                refresh()
-                return
-            command, args = mcp_common.server_command()
-            answer = QMessageBox.question(
-                self, tr('写入 Claude Code 配置') if code else tr('写入 Claude Desktop 配置'),
-                tr('会在下面的文件里加入一项 2byteasr，先备份，其他设置不变。\n\n{path}', path=str(place.path)))
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-            try:
-                backup = mcp_clients.write_entry(place, command, args, kind)
-            except (mcp_clients.ConfigError, OSError) as exc:
-                self._mcp_message = tr('没有写入：{reason}', reason=str(exc))
-            else:
-                self._mcp_message = (tr('已写入。备份：{backup}', backup=str(backup)) if backup
-                                     else tr('已写入（新建了配置文件）。'))
-                if code:
-                    self._mcp_message += tr('\n之后新开的 Claude Code 会话可用；已经开着的会话要重开。')
-                if not self.mcp_enabled.isChecked():
-                    self._mcp_message += tr('\n别忘了开启上面的“本机 MCP 访问”并保存，否则 Claude 的调用会被拒绝。')
-            refresh()
-
-        def remove_claude():
-            kind, place = client(), location()
-            if place is None:
-                return
-            try:
-                backup = mcp_clients.remove_entry(place, kind)
-            except (mcp_clients.ConfigError, OSError) as exc:
-                self._mcp_message = tr('没有修改：{reason}', reason=str(exc))
-            else:
-                if not backup:
-                    self._mcp_message = tr('配置里本来就没有 2byteasr。')
-                elif kind == mcp_clients.CODE:
-                    self._mcp_message = tr('已从 Claude Code 配置移除 2byteasr。备份：{backup}', backup=str(backup))
-                else:
-                    self._mcp_message = tr('已从 Claude Desktop 配置移除 2byteasr。备份：{backup}', backup=str(backup))
-            refresh()
-
-        def copy_config():
-            command, args = mcp_common.server_command()
-            if self.mcp_client.currentData() == 'claude_code':
-                QApplication.clipboard().setText(mcp_clients.claude_code_command(command, args))
-                self._mcp_message = tr('已复制命令（配置已生成，尚未写入任何客户端）。')
-            else:
-                QApplication.clipboard().setText(mcp_common.client_config(command, args))
-                self._mcp_message = tr('已复制配置（已生成，尚未写入任何客户端）。本程序需在运行且已开启访问。')
-            refresh()
-
         def revoke():
             current = bridge()
             if current is not None:
@@ -1022,24 +941,19 @@ class ApplicationSettingsDialog(SpringDialog):
             self.mcp_enabled.setChecked(False)
             # Already saved: closing must not ask to save it again (other edits still count).
             self.accept_external_value(self.mcp_enabled)
-            self._mcp_message = tr('已撤销：访问已关闭，新的请求都会被拒绝。需要时可重新开启。')
-            refresh()
+            panel.say(tr('已撤销：访问已关闭，新的请求都会被拒绝。需要时可重新开启。'))
 
         self.mcp_enabled.toggled.connect(enabled_changed)
         choose.clicked.connect(choose_folder)
         clear.clicked.connect(lambda: self.mcp_export_dir.setText(''))
-        self.mcp_client.currentIndexChanged.connect(lambda *_: refresh())
-        self.mcp_write.clicked.connect(write_claude)
-        self.mcp_remove.clicked.connect(remove_claude)
-        self.mcp_copy.clicked.connect(copy_config)
         self.mcp_revoke.clicked.connect(revoke)
         # Process discovery is unrelated to opening Settings: it runs when this
         # page is selected (_select_section) and every second while it is shown.
         timer = QTimer(self)
         timer.setInterval(1000)
-        timer.timeout.connect(lambda: refresh() if self.isVisible() and mcp_page.isVisible() else None)
+        timer.timeout.connect(lambda: panel.refresh() if self.isVisible() and mcp_page.isVisible() else None)
         self._mcp_timer = timer
-        self._mcp_refresh = refresh
+        self._mcp_refresh = panel.refresh
         bind_text(self.mcp_status, '打开此页后检查客户端连接状态。')
 
     def mcp_values(self):

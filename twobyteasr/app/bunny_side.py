@@ -223,7 +223,10 @@ class SideView(QFrame):
     def dress(self):
         """A new theme or zoom: the style sheets again, and every size with them."""
         self.sheet = side_sheet()
-        self.setStyleSheet(self.sheet)
+        # Restoring the first conversation also calls dress(). Reapplying
+        # an identical sheet repolishes the entire visible column.
+        if self.styleSheet() != self.sheet:
+            self.setStyleSheet(self.sheet)
         for label in (*self.rows_widgets(), self.past.title):
             if hasattr(label, 'dress'):
                 label.dress()

@@ -916,6 +916,14 @@ class VisualStyleRecipe:
         return visual
 
 
+def whole_recipes(recipes: Mapping[str, Any], held: Mapping[str, Any]) -> dict[str, Any]:
+    """``recipes`` as the project file gives them back, with every default written out. The history compares what a
+    step recorded with what is there: a recipe that only gained its defaults looked changed by somebody else.
+    ``held`` are those of the project, which are whole already."""
+    return {str(key): payload if key in held and held[key] == payload else StyleRecipe.from_dict(payload).to_dict()
+            for key, payload in recipes.items()}
+
+
 def recipe_payload_for_style(recipes: Mapping[str, Any] | None, style_id: str) -> Mapping[str, Any] | None:
     """Find the recipe for a cue style id, including fill/scope/cue derived copies."""
     mapping = recipes or {}

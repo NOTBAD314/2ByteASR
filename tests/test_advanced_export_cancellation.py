@@ -178,3 +178,16 @@ def test_stream_preserves_order_tail_and_exit_status():
     assert code == 7
     assert lines == [str(i) for i in range(400)]
     assert tail.splitlines() == lines[-120:]
+
+
+def test_failed_packet_feeder_releases_stdin_even_if_error_is_retained():
+    streams = []
+
+    def fail(stream):
+        streams.append(stream)
+        raise BrokenPipeError("packet write failed")
+
+    with pytest.raises(BrokenPipeError, match="packet write failed") as retained:
+        advanced_renderer._run_streaming_process(
+            [sys.executable, "-c", "import sys; sys.stdin.buffer.read()"], stdin_feeder=fail)
+    assert retained.value and streams[0].closed

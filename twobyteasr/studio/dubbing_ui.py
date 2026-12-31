@@ -309,6 +309,10 @@ class DubbingDialog(QDialog):
         return settings
 
     def _generate(self):
+        self._make()
+
+    def _make(self, again=None):
+        """``again``: the voices of the take before, so that a cloned one keeps its reference and every finished line."""
         try:
             settings = self._check()
         except Exception as error:  # noqa: BLE001
@@ -320,14 +324,19 @@ class DubbingDialog(QDialog):
                 self.status.setText(tr(reason))
                 return
         self._remember()
-        voices, clone, project = self.voices(), self.cloned(), self.project
+        voices, clone, project = self.voices() | (again or {}), self.cloned(), self.project
         options = dict(use_translation=self.use_translation.isChecked(), max_rate=self.max_rate.value(),
                        bed_mode=self.bed.value(), clone=clone)
-        folder = self.folder
+        folder, self.made_for = self.folder, self._film()
 
         def task(cancel, progress):
             return self.runner(project, voices, settings, folder, cancel=cancel, progress=progress, **options)
         self._start(task, self._apply, tr('正在准备配音…'))
+
+    def _film(self):
+        """What the dub is made for: where every line stands and what is heard under it."""
+        from ..playback.audio_graph import audio_graph_signature
+        return dubbing.collect_lines(self.project, use_translation=self.use_translation.isChecked()), audio_graph_signature(self.project)
 
     def _apply(self, result):
         if self.page.project is not self.project:
@@ -342,6 +351,9 @@ class DubbingDialog(QDialog):
                     if self.table.item(row, NAME).data(Qt.ItemDataRole.UserRole) == speaker:
                         self.table.item(row, VOICE).setText(voice.name)
         save_choices(self.choices)
+        if self._film() != self.made_for:
+            self._make(result.voices)                           # cut meanwhile: the finished lines are reused
+            return
         command = dubbing.tracks_command(self.project, result.dub, result.duration_ms, bed=result.bed)
         self.page.undo_stack.push(command)
         self.export.setEnabled(True)

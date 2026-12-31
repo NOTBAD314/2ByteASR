@@ -90,6 +90,20 @@ def start(window, output):
             QTest.mouseClick(button, Qt.MouseButton.LeftButton)
         QTimer.singleShot(300, run)
 
+    def accept_preview(name):
+        """2026-12-23: writing shows the exact text first; press 写入 there."""
+        from ..app.settings_mcp_clients import ChangePreview
+
+        def run():
+            box = next((w for w in QApplication.topLevelWidgets() if isinstance(w, ChangePreview) and w.isVisible()), None)
+            if box is None:
+                QTimer.singleShot(150, run)
+                return
+            result.setdefault('questions', []).append(dict(name=name, title='preview', text=box.text.toPlainText()))
+            box.grab().save(str(output / f'question-{name}.png'))
+            QTest.mouseClick(box.confirm, Qt.MouseButton.LeftButton)
+        QTimer.singleShot(300, run)
+
     def pump(seconds):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
@@ -147,7 +161,7 @@ def start(window, output):
                     QApplication.processEvents()
                 dialog.grab().save(str(output / '02a-settings-claude-running.png'))
                 mcp_clients.claude_desktop_started_at = lambda platform=None: 0.0
-                answer_question('write-claude', yes=True)
+                accept_preview('write-claude')
                 QTest.mouseClick(dialog.mcp_write, Qt.MouseButton.LeftButton)
                 QApplication.processEvents()
                 result['claude_written'] = json.loads(claude_config.read_text('utf-8'))
@@ -164,7 +178,7 @@ def start(window, output):
                 pump(1.5)                                        # the page re-reads every second
                 result['status_overwritten'] = dialog.mcp_status.text()
                 dialog.grab().save(str(output / '02c-settings-claude-overwritten.png'))
-                answer_question('write-claude-again', yes=True)
+                accept_preview('write-claude-again')
                 QTest.mouseClick(dialog.mcp_write, Qt.MouseButton.LeftButton)
                 QApplication.processEvents()
                 result['claude_rewritten'] = json.loads(claude_config.read_text('utf-8'))
@@ -176,7 +190,7 @@ def start(window, output):
                 code_config.write_text(json.dumps({'numStartups': 3, 'projects': {}}), 'utf-8')
                 dialog.mcp_client.setCurrentIndex(dialog.mcp_client.findData('claude_code'))
                 QApplication.processEvents()
-                answer_question('write-claude-code', yes=True)
+                accept_preview('write-claude-code')
                 QTest.mouseClick(dialog.mcp_write, Qt.MouseButton.LeftButton)
                 QApplication.processEvents()
                 result['claude_code_written'] = json.loads(code_config.read_text('utf-8'))

@@ -147,10 +147,8 @@ class MotionPresetStore:
         self.path = studio_data_root(base) / "motion-presets.json"
 
     def _load(self) -> dict[str, Any]:
-        if not self.path.is_file():
-            return {"schema_version": 1, "favorites": [], "presets": []}
         try:
-            return kept_copy.load(self.path) or {}
+            return kept_copy.load(self.path) or {"schema_version": 1, "favorites": [], "presets": []}
         except (OSError, ValueError, TypeError):
             return {}
 
@@ -185,14 +183,21 @@ class MotionPresetStore:
         }
         return {**system, **self.load_user()}
 
+    def _unknown(self) -> list:
+        """Presets this version cannot use, such as those with a newer effect: written back as they are."""
+        known = {*self.load_user(), *SYSTEM_MOTIONS}
+        return [item for item in self._load().get("presets", []) if isinstance(item, Mapping)
+                and str(item.get("id") or "") not in known]
+
     def _write(self, presets: Mapping[str, MotionPreset], favorites: set[str]) -> None:
+        unknown = [item for item in self._unknown() if str(item.get("id") or "") not in presets]
         kept_copy.write_json(self.path, {
             "schema_version": 1,
             "favorites": sorted(favorites),
             "presets": [
                 {key: value for key, value in asdict(preset).items() if key not in {"system", "favorite"}}
                 for preset in presets.values() if not preset.system
-            ],
+            ] + unknown,
         })
 
     def upsert(self, preset: MotionPreset) -> None:

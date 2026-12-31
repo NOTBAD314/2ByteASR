@@ -302,3 +302,28 @@ def test_a_box_that_rests_wakes_nobody_and_a_moved_one_is_another_held_picture(m
     moves = boxes((0, 0.), (900, .6))
     assert key(moves, 40) != key(moves, 600) and key(moves, 40) == key(moves, 40) is not None
     assert key(boxes((0, .3)), 40) == key(boxes((0, .3)), 600)
+
+
+def test_static_png_never_tracks_and_freezes_only_the_selected_part(page):
+    from twobyteasr.timeline.freeze_frame import is_freeze
+    from twobyteasr.timeline.object_masks import Shape
+    control = tool_on(page)
+    assert control.on_still()
+    control.set_tool('rect')
+    assert control.commit_shape(Shape.box('rect', (.1,.25,.9,.75)))
+    control.track('both')
+    assert control.tracking is None
+    assert page._freeze_frame_at_playhead()
+    await_gui(lambda: len(page.project.video_tracks) == 3, lambda: control.panel.status.text())
+    layer = page.project.video_tracks[-1].clips[0]
+    picture = next(a for a in page.project.media_pool if a.asset_id == layer.asset_id)
+    # One picture, laid down three seconds long and pulled out at will (2026-12-23, ``still_length``); it was one frame.
+    from twobyteasr.timeline.still_length import DEFAULT_STILL_MS
+    assert is_freeze(picture) and layer.timeline_out_ms - layer.timeline_in_ms == DEFAULT_STILL_MS == 3000
+    assert not control.scene.solo_clip
+    matte = object_masks.ObjectMask.from_dict(layer.effects[object_masks.EFFECT_KEY][0])
+    from twobyteasr.exports.frame_export import decode_frame
+    from twobyteasr.playback.masked_picture import masked_picture
+    pixels = masked_picture(decode_frame(picture.canonical_source, 0)[0], [matte], 300_000)
+    assert pixels.pixelColor(20,60).alpha() == 255
+    assert pixels.pixelColor(20,5).alpha() == pixels.pixelColor(120,60).alpha() == 0

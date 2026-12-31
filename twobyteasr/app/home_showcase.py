@@ -10,7 +10,6 @@ it (``RecentProjectList``) show. The choice and bounded copies of the pictures l
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import threading
 from dataclasses import asdict, dataclass, replace
@@ -43,8 +42,9 @@ def folder() -> Path:
 
 def load() -> ShowcaseChoice:
     """The saved choice; a file nobody can read is the same as none."""
+    from ..storage import kept_copy
     try:
-        raw = json.loads((folder() / "showcase.json").read_text("utf-8"))
+        raw = kept_copy.load(folder() / "showcase.json") or {}
         pictures = tuple(Path(str(name)).name for name in raw.get("pictures", ()))
         pictures = tuple(name for name in dict.fromkeys(pictures) if (folder() / name).is_file())[:MOST_PICTURES]
         show = raw.get("show") if raw.get("show") in (PROJECTS, PICTURES, BOTH) else PROJECTS
@@ -55,11 +55,8 @@ def load() -> ShowcaseChoice:
 
 
 def save(choice: ShowcaseChoice) -> None:
-    folder().mkdir(parents=True, exist_ok=True)
-    target = folder() / "showcase.json"
-    part = target.with_suffix(".part")
-    part.write_text(json.dumps({"version": 1, **asdict(choice)}, ensure_ascii=False, indent=1), "utf-8", newline="\n")
-    os.replace(part, target)
+    from ..storage import kept_copy
+    kept_copy.write_json(folder() / "showcase.json", {"version": 1, **asdict(choice)}, indent=1)
 
 
 def keep_picture(source: Path) -> str:

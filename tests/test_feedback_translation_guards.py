@@ -19,17 +19,22 @@ def sample():
 def result(p):
     source = st.translation_source(p)
     return st.TranslationResult('zh-Hans', 'model', 'provider', project_id=source.project_id,
-        project_instance=source.project_instance, content_revisions=dict(source.content_revisions),
+        project_instance=source.project_instance, 
         sources={'a': p.cues[0].text}, translations={
             'a': st.TranslatedItem('a', '你好朋友', p.cues[0].text, st.source_sha(p.cues[0].text), '')})
 
 
-def test_edited_then_undone_source_rejects_late_result():
+def test_a_late_result_needs_the_words_it_was_made_from():
+    """2026-12-24: the answer was paid for; an edit that was undone leaves the caption it belongs to."""
     p = sample(); r = result(p); stack = QUndoStack()
     stack.push(SetCueFieldsCommand(p, 'a', {'text':'Changed'}, 'Edit'))
-    stack.undo()
     before, after = st.apply_translation_result(p, r)
-    assert before == after and r.discarded == {'a':'revision_changed'}
+    assert before == after and r.discarded == {'a':'source_changed'}
+    r = result(p); r.sources['a'] = 'Hello my friend'
+    r.translations['a'] = st.TranslatedItem('a', '你好朋友', 'Hello my friend', st.source_sha('Hello my friend'), '')
+    stack.undo()
+    st.apply_translation_result(p, r)
+    assert not r.discarded and p.generation_metadata['translations'] == {'a': '你好朋友'}
 
 
 def test_deleted_or_different_project_cannot_receive_result():

@@ -98,7 +98,7 @@ class CaptionEditTarget:
             except KeyError:return None
             return cue if cue.id==self.cue_id else None
         from ..projects.studio_runtime_state import state_for
-        return state_for(project).cue_by_id.get(self.cue_id)
+        return state_for(project).read_by_id.get(self.cue_id)
 
     def read(self, project):
         cue = self.resolve(project)
@@ -179,11 +179,17 @@ class IssueDecisionsCommand(QUndoCommand):
             else:
                 self.project.studio_state.pop(DECISIONS, None)
             invalidate(self.project)
-        if self.prepared_issue_views is not None:
-            from ..subtitle_rules.current_issues import adopt_acknowledged_view
-            adopt_acknowledged_view(self.project, self.prepared_issue_views, undo=values is self.before)
+        if (show := self.on_screen()) is not None:
+            show(values is self.before)
         if self.changed:
             self.changed()
+
+    def on_screen(self):
+        project, views = self.project, self.prepared_issue_views
+        if views is None:
+            return None
+        from ..subtitle_rules.current_issues import adopt_acknowledged_view
+        return lambda undone: adopt_acknowledged_view(project, views, undo=undone)
 
     def redo(self):
         self._apply(self.after)
@@ -371,8 +377,7 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         if cue is None:
             return False
         target = replace(target, track_id=cue.speaker_id)
-        if cue.speaker_id in self.timeline.locked_speakers or (target.layer == "translation" and "translation" in self.timeline.locked_speakers):
-            self.save_state.setText("轨道已锁定，请先解锁")
+        if self.cue_controller.keeps_locked(cue, translation=target.layer == "translation"):
             return False
         text = target.read(self.project)
         if text is None:
@@ -1337,6 +1342,18 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         draft = getattr(self, '_caption_draft', None)
         if draft is None:
             return None
+        text = self.subtitle_edit_input.toPlainText()
+        if (self._caption_owns_draft(draft) and text == getattr(draft, 'opening_text', draft.before)
+                and not getattr(self.subtitle_edit_input, '_preediting', False)
+                and getattr(self, '_caption_split_session', None) is None):
+            from ..projects.studio_runtime_state import state_for
+            cue = draft.target.resolve(self.project)
+            if (cue is None or cue.speaker_id in self.timeline.locked_speakers
+                    or state_for(self.project).entity_epochs.get(cue.id, 0) != draft.entity_epoch):
+                # Nobody typed here and its caption is gone, locked or another one now: nothing to hand in.
+                self._caption_edit_locked = False
+                self._follow_caption_editor(int(self.timeline.playhead_ms), force=True)
+                return None
         position = self.subtitle_edit_input.textCursor().position()
         if not self._submit_caption_draft():
             return False
@@ -1468,6 +1485,9 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         if (cue.speaker_id in self.timeline.locked_speakers or draft.target.layer == 'translation'
                 and 'translation' in self.timeline.locked_speakers):
             return reject('track_locked', '当前字幕轨道已锁定，输入已保留；解锁后可直接重试。')
+        from .studio_text_tools import caption_locked
+        if caption_locked(self.project, cue, self.timeline):
+            return reject('caption_locked', '字幕已锁定，请先解锁')
         stored, end_mark = value, None
         from ..subtitle_rules.punctuation_style import add_mode_editing, editor_value
         if draft.target.layer == 'original' and add_mode_editing(self.project):
@@ -1493,20 +1513,25 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
             return True
         cue_id = draft.target.cue_id
         applied = True
-        if changed or changes:
-            self.undo_stack.beginMacro("编辑译文" if draft.target.layer == "translation" else "编辑原文")
-            try:
-                if changed:
-                    if draft.target.layer == "translation":
-                        applied = self.cue_controller.set_translation(cue_id, value, target=draft.target.language)
-                    else:
-                        applied = self.cue_controller.set_text(
-                            cue_id, stored, **({} if end_mark is None else {'end_mark': end_mark}))
-                if changes and applied:
-                    self.undo_stack.push(IssueDecisionsCommand(self.project, changes,
-                        lambda: self._caption_issue_decisions_changed(cue_id)))
-            finally:
-                self.undo_stack.endMacro()
+        label = "编辑译文" if draft.target.layer == "translation" else "编辑原文"
+
+        def write():
+            if draft.target.layer == "translation":
+                return self.cue_controller.set_translation(cue_id, value, target=draft.target.language)
+            return self.cue_controller.set_text(cue_id, stored, command_text=label,
+                                                **({} if end_mark is None else {'end_mark': end_mark}))
+        from ..timeline.studio_commands import seal_undo_merge
+        seal_undo_merge(self.undo_stack)                    # each visit to the editor is an entry of its own
+        if changes:
+            from .rehearsal import one_step
+            with one_step(self.undo_stack, self.project, label) as step:
+                applied = write() if changed else True
+                if applied:
+                    step.push(IssueDecisionsCommand(step.project, changes,
+                                                    lambda: self._caption_issue_decisions_changed(cue_id)))
+        elif changed:
+            applied = write()
+        seal_undo_merge(self.undo_stack)
         if not applied or draft.target.read(self.project) != stored:
             self._caption_editor_failed('字幕写入未成功，草稿已保留')
             return False
@@ -1530,18 +1555,16 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
             return False
         value=text[:start]+replacement+text[end:]
         if value==text:return False
-        self.undo_stack.beginMacro(label)
-        try:
+        from .rehearsal import one_step
+        with one_step(self.undo_stack,self.project,label) as step:
             if target.layer=='translation':
                 changed=self.cue_controller.set_translation(target.cue_id,value,target=target.language)
             else:
                 changed=self.cue_controller.set_text(target.cue_id,value,command_text=label)
-            if changed and target.read(self.project)==value:
+            if changed and target.read(step.project)==value:
                 key=patch_identity(target.__dict__,start,start+len(replacement),replacement,
                                    'model' if kind=='pronoun' else kind)
-                self.undo_stack.push(IssueDecisionsCommand(self.project,{key:dict(status='resolved',
+                step.push(IssueDecisionsCommand(step.project,{key:dict(status='resolved',
                     input_version=digest(value),options=sorted(set(options)))},
                     lambda:self._caption_issue_decisions_changed(target.cue_id)))
-        finally:
-            self.undo_stack.endMacro()
         return changed

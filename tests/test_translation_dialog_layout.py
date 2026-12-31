@@ -137,6 +137,13 @@ def test_running_and_finished_faces():
         dialog.deleteLater()
 
 
+def test_status_bar_is_only_as_full_as_the_project_is_translated():
+    QApplication.instance() or QApplication([])
+    bar = StatusBar()
+    bar.set_segments([(3, "#00ff00")], "#333333", 5)
+    assert bar.segment_widths(800.0) == [300.0]
+
+
 def test_status_bar_keeps_small_states_visible():
     QApplication.instance() or QApplication([])
     bar = StatusBar()

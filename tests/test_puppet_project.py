@@ -19,6 +19,7 @@ from twobyteasr.puppet import store
 from twobyteasr.puppet.clip_binding import KEY, binding, bound, has_puppet, referenced_docs
 from twobyteasr.puppet.document import PuppetDocumentError, canonical_bytes, digest, new_document
 from twobyteasr.puppet.store import DOC_SUFFIX, PuppetStoreError
+from .studio_layers import save_page
 
 ROOT = Path(__file__).resolve().parents[1]
 OLD = time.time() - 30 * 86400
@@ -215,7 +216,7 @@ def test_save_writes_docs_next_to_project(page, tmp_path):
     _push(page, earlier)
     _push(page, current)                                   # the undo history still names ``earlier``
     folder = tmp_path / 'project'
-    save_project(page.project, folder / 'p.2byteproj')
+    save_page(page, folder / 'p.2byteproj')
     assert _saved_doc(folder, current).read_bytes() == canonical_bytes(store.get_document(current))
     assert _saved_texture(folder, texture).read_bytes() == _png('current')
     assert _saved_doc(folder, earlier).is_file()           # what the undo history names is copied too
@@ -707,7 +708,7 @@ def test_every_document_in_the_undo_history_is_saved(page, tmp_path):
     for sha, _texture in made:
         _push(page, sha)
     folder = tmp_path / 'project'
-    save_project(page.project, folder / 'p.2byteproj')
+    save_page(page, folder / 'p.2byteproj')
     for sha, texture in made:
         assert _saved_doc(folder, sha).is_file() and _saved_texture(folder, texture).is_file()
 
@@ -719,7 +720,7 @@ def test_history_only_documents_are_saved(page, tmp_path):
     _push(page, None, '去掉木偶')
     assert not any(KEY in clip.effects for track in page.project.video_tracks for clip in track.clips)
     folder = tmp_path / 'project'
-    save_project(page.project, folder / 'p.2byteproj')
+    save_page(page, folder / 'p.2byteproj')
     assert _saved_doc(folder, sha).is_file() and _saved_texture(folder, texture).is_file()
 
 
@@ -745,7 +746,7 @@ def test_undo_target_readable_on_another_machine(page, tmp_path, monkeypatch):
     _push(page, a)
     _push(page, b)
     folder = tmp_path / 'project'
-    path = save_project(page.project, folder / 'p.2byteproj')
+    path = save_page(page, folder / 'p.2byteproj')
     _machine(tmp_path, monkeypatch, 'another-computer')
     load_project(path)
     assert _library_docs() == {a, b}

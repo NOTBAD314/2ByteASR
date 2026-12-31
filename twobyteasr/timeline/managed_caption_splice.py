@@ -1,4 +1,4 @@
-"""Localized add, delete and merge of independently owned, untranslated captions."""
+"""Localized add, delete and merge of independently owned captions."""
 from copy import deepcopy
 import marshal
 from types import MappingProxyType
@@ -6,6 +6,7 @@ from types import MappingProxyType
 from PySide6.QtGui import QUndoCommand
 
 from .caption_interval_tree import EditCost
+from .caption_locks import CaptionWrites, begin_caption_edit
 from .caption_revision import available, CaptionRevision, editable
 from .studio_caption_timeline import KEY
 from ..projects.studio_project import SubtitleProject
@@ -29,6 +30,7 @@ class ManagedSplice(QUndoCommand):
         runtime.entity_epoch_sequence += 1
         self.epoch = runtime.entity_epoch_sequence
         self.selection = runtime.selected_cue_id, selection
+        self.hand_typed = None
 
     def _apply(self, forward):
         a, b = self.caption_roots if forward else self.caption_roots[::-1]
@@ -37,10 +39,15 @@ class ManagedSplice(QUndoCommand):
         if selected and b.tree.get_by_id(selected) is None:
             selected = ''
         dirty = D.CUE_MODEL|D.CUE_CONTENT|D.CUE_TIMING|D.TIMELINE_INDEX|D.TIMELINE_PIXELS|D.NATIVE_SUBTITLE|D.QC|D.AUTOSAVE
+        if self.hand_typed:
+            self.project.studio_state, self.project.generation_metadata       # both banks exist before the switch
         with runtime.transaction(self.project, action_id=self.text(), dirty=dirty, affected_cue_ids=self.ids,
                                  affected_ranges=self.caption_roots[1].dirty_ranges, selection_after=selected,
+                                 studio_state_keys=self.hand_typed.keys if self.hand_typed else None,
                                  replace_cues=True, caption_switch=(a,b)):
             b.install(self.project, previous=a)
+            if self.hand_typed:
+                self.hand_typed.apply(self.project, forward)
             for key in self.ids:
                 epoch = (self.epoch if b.tree.get_by_id(key) is not None else None) if forward else self.old_epochs[key]
                 if epoch:
@@ -50,7 +57,14 @@ class ManagedSplice(QUndoCommand):
         if self.changed and not runtime.has_subscribers:
             self.changed()
 
-    def redo(self): self._apply(True)
+    def caption_writes(self):
+        after = self.caption_roots[1].tree
+        return CaptionWrites(self.ids, destinations=(row.speaker_id for key in self.ids
+                                                     if (row := after.get_by_id(key)) is not None))
+
+    def redo(self):
+        if begin_caption_edit(self):
+            self._apply(True)
     def undo(self): self._apply(False)
 
 
@@ -59,7 +73,15 @@ def prepare(project, action, ids, inserted, changed):
     if not owner or not owner.studio_bound or owner.legacy or getattr(project, '_caption_preview_active', False):
         return None
     root = available(project)
-    if root is None or root.translation_record_header() is not None or next(root.translation_keys(), None) is not None:
+    # translation_keys enumerates candidates, including the right-hand ID
+    # from every split even when neither half has a translation: count real ones.
+    if root is None:
+        return None
+    header = root.translation_record_header()
+    translated = header is not None or root.translation_count() != 0
+    # A merge derives one translation from its two parents. Texts without records become records first,
+    # and that is a change of every other caption's: the ordinary command does it.
+    if action == 'merge' and header is None and translated:
         return None
     base = getattr(root, 'base', root)
     if not len(root.tree) or base.overrides or 'review_confirmations' in root.state_keys:
@@ -73,7 +95,7 @@ def prepare(project, action, ids, inserted, changed):
         return None
     if action == 'delete' and not old:
         return None
-    if action == 'add' and (tree.original_order is not None or tree.get_by_id(inserted.id) is not None):
+    if action == 'add' and tree.get_by_id(inserted.id) is not None:
         return None
 
     # Compute receipt derivation, language joining, text marks and validation
@@ -82,9 +104,15 @@ def prepare(project, action, ids, inserted, changed):
     from ..projects.document_read import read_value
     receipts = {r.id: value for r in old if (value := root.row_state(r.id)[0]) is not None}
     state = {KEY: dict(version=1, instances=deepcopy(receipts))} if KEY in root.state_keys else {}
+    metadata = {'language':read_value(project,'generation_metadata','language',{})}
+    if action == 'merge' and header is not None:
+        metadata.update(
+            translations={r.id: text for r in old if (text := root.translation_at(r.id)) is not None},
+            translation_records=dict(header, records={
+                r.id: record for r in old if (record := root.translation_at(r.id, record=True)) is not None}))
     small = SubtitleProject(media=project.media, cues=[editable(r) for r in old],
                             render_settings={'_cue_domain':'timeline'}, studio_state=state,
-                            generation_metadata={'language':read_value(project,'generation_metadata','language',{})})
+                            generation_metadata=metadata)
     small.asr_evidence = root.evidence
     if action == 'delete':
         command = _splice_delete(small, ids, None)
@@ -95,16 +123,14 @@ def prepare(project, action, ids, inserted, changed):
     if command is None:
         return None
     children = tuple(RenderCueDTO.capture(cue) for cue in command._after_cues)
-    for row in (*old, *children):
-        # Neighbour reconciliation may shorten a real editorial overlap.
-        # Such edits still go through the full existing transaction.
-        if any(other.id not in ids for other in tree.query_range(row.start_ms, row.end_ms)):
-            return None
     if action == 'add':
         import bisect
-        index = bisect.bisect_right(tree, (inserted.start_ms,inserted.end_ms,inserted.id),
+        from dataclasses import replace
+        # Beside its neighbour in time, also in a document whose captions are not in time order.
+        timed = tree if tree.original_order is None else replace(tree, original_order=None, original_ranks=None)
+        index = bisect.bisect_right(timed, (inserted.start_ms,inserted.end_ms,inserted.id),
                                     key=lambda r:(r.start_ms,r.end_ms,r.id))
-        anchor = tree[min(index,len(tree)-1)]
+        anchor = timed[min(index,len(tree)-1)]
         operations = [(anchor.id, (*children,anchor) if index<len(tree) else (anchor,*children))]
     else:
         operations = [(row.id,()) for row in reversed(old[1:])]
@@ -122,11 +148,44 @@ def prepare(project, action, ids, inserted, changed):
                                          for key,value in (command._caption_after or {}).items()})
     after.dirty_ranges = tuple((r.start_ms,r.end_ms) for r in (*old,*children))
     after.splice_ids = frozenset([r.id for r in old]+[r.id for r in children])
+    if translated and action == 'delete':
+        # The removed captions take their translations with them; every other one stays where it is.
+        gone = [r.id for r in old if root.translation_at(r.id) is not None or root.translation_at(r.id, record=True) is not None]
+        if gone:
+            from .managed_caption_fields import RowTranslations
+            from ..subtitle_rules.subtitle_translation import _now
+            nothing = dict.fromkeys(gone)
+            header = root.translation_record_header()
+            after.metadata_patch = RowTranslations(root, after.tree, marshal.dumps((nothing, nothing, header), 4), _now())
+    if action == 'merge' and header is not None:
+        from .managed_caption_fields import RowTranslations
+        from ..subtitle_rules import subtitle_translation as tr
+        result = command._translation_states[1]
+        view, bank = result.get(tr.RENDER_KEY) or {}, dict(result[tr.RECORDS_KEY])
+        records = bank.pop('records')
+        after.metadata_patch = RowTranslations(root, after.tree, marshal.dumps((
+            {r.id: view.get(r.id) for r in old}, {r.id: records.get(r.id) for r in old}, bank), 4), tr._now())
+    # 2026-12-23: a new caption lasts two seconds and mostly reaches into the next one. The
+    # overlap rule reads the captions around the edit, as it does for a retimed caption.
+    from .managed_handoffs import settled, _giving_way
+    near = dict.fromkeys(row.id for row in children)
+    near.update((key, None) for row in old for key in _giving_way(tree, row.id) if after.tree.get_by_id(key) is not None)
+    final = settled(project, after.seal(), near, before=root)
+    if final is not after:
+        affected = after.splice_ids | final.splice_ids
+        final.dirty_ranges = (*after.dirty_ranges, *final.dirty_ranges)
+        final.splice_ids = affected
+        after = final
     runtime = state_for(project)
     selected = command._selection_after or runtime.selected_cue_id
     if selected and after.tree.get_by_id(selected) is None:
         selected = after.tree[min(rank(selected),len(after.tree)-1)].id if len(after.tree) and tree.get_by_id(selected) else ''
-    return ManagedSplice(project,root,after.seal(),after.splice_ids,command.text(),selected,changed)
+    result = ManagedSplice(project,root,after.seal(),after.splice_ids,command.text(),selected,changed)
+    result.translation_history = action == 'merge' and header is not None
+    if action == 'merge':
+        from .hand_typed import HandedOn
+        result.hand_typed = HandedOn(project, [(old, children)])
+    return result
 
 
 class ManagedIntervals(ManagedSplice):
@@ -149,6 +208,8 @@ class ManagedIntervals(ManagedSplice):
         with runtime.transaction(self.project,action_id=self.text(),dirty=dirty,affected_cue_ids=self.ids,
                 affected_ranges=self.caption_roots[1].dirty_ranges,replace_cues=True,caption_switch=(a,b)):
             b.install(self.project,previous=a)
+        from .rust_edit import travel
+        travel(self, forward)
         if self.changed and not runtime.has_subscribers: self.changed()
 
 

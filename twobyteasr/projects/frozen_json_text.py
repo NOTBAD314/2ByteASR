@@ -22,6 +22,7 @@ from ..diagnostics.save_trace import current as current_save_trace
 from typing import Any, Iterable
 
 from .studio_revisions import CaptionField, DeferredJSON, FrozenBlob, FrozenMap, FrozenReceiptRows, PersistenceRevision, freeze_json, thaw_json
+from .recognition_evidence_store import EvidenceRef
 
 # studio_state keys a content fingerprint ignores (studio_project).
 FINGERPRINT_IGNORED_STATE = frozenset({"last_opened", "review_risks", "review_confirmations", "cue_statuses"})
@@ -143,28 +144,73 @@ class FrozenTextCache:
     ``encoder`` is ``dump`` (autosave) or ``pretty`` (formal save).
     """
 
-    def __init__(self, encoder=dump) -> None:
+    def __init__(self, encoder=dump, *, preserve_journal=False) -> None:
         self._encoder = encoder
-        self._previous: dict[int, tuple[object, str]] = {}
-        self._current: dict[int, tuple[object, str]] = {}
+        # Compact files may keep a step of the history as the bytes it was read from.
+        self._preserve_journal = preserve_journal and encoder is dump
+        self._previous: dict[int, tuple] = {}
+        self._current: dict[int, tuple] = {}
+        self._same: dict[bytes, tuple] = {}         # frozen bytes -> their entry
+        self._steps: dict[int, tuple] = {}          # history steps as this file writes them
+        self.published_evidence = None
         self.encoded = 0
         self.reused = 0
+        self.journal_bytes = 0
 
-    def _lookup(self, value, make) -> str:
+    def _state(self, value):
+        """What a step of the history holds; its text changes when it is put in its short form."""
+        if not isinstance(value, DeferredJSON):
+            return None
+        pinned = self._steps.get(id(value))
+        return pinned[1] if pinned is not None else getattr(value.source, 'parts', None)
+
+    def pin_journal(self, values) -> None:
+        """Settle in which form this file writes each step.
+
+        Another writer or ``history_compaction`` can shorten a step at any moment, and a short
+        step points at shapes that other steps of the same file must bring."""
+        from .compact_history import complete
+        steps = {id(value): value for value in values if isinstance(value, DeferredJSON)
+                 and hasattr(value.source, 'saved_text')}
+        self._steps = {}
+        held = complete({key: value.source.parts for key, value in steps.items()})
+        self._steps = {key: (steps[key], parts) for key, parts in held.items()}
+
+    def _hit(self, value):
+        """The stored text of this very value, else of one with the same content.
+
+        2026-12-23: only identity counted. A document outside the managed path freezes all its
+        fields again for every save, so a save of an hour's edit encoded 5,484 pieces and reused 3."""
         key = id(value)
         hit = self._current.get(key) or self._previous.get(key)
         if hit is not None and hit[0] is value:
-            self._current[key] = hit
+            return hit if hit[2] == self._state(value) else None
+        if isinstance(value, FrozenBlob):
+            return self._same.get(value.data)
+        return None
+
+    def _store(self, value, text, state=None):
+        """``state``: the parts the text of a history step says; None: what it holds."""
+        hit = self._current[id(value)] = (value, text, self._state(value) if state is None else state)
+        if isinstance(value, FrozenBlob):
+            self._same[value.data] = hit
+
+    def _lookup(self, value, make) -> str:
+        hit = self._hit(value)
+        if hit is not None:
+            self._current[id(value)] = hit if hit[0] is value else (value, hit[1], None)
             self.reused += 1
             return hit[1]
         text = make()
-        self._current[key] = (value, text)
+        self._store(value, text)
         self.encoded += 1
         return text
 
     def frozen(self, value) -> str:
         """``encoder(thaw_json(value))``."""
-        if isinstance(value, (FrozenMap, FrozenBlob, FrozenReceiptRows, DeferredJSON, CaptionField)) or (isinstance(value, tuple) and value):
+        if isinstance(value, DeferredJSON) and (saved := getattr(value.source, 'saved_text', None)) is not None:
+            return self._lookup(value, lambda: saved(self._encoder, self._state(value), self._preserve_journal))
+        if isinstance(value, (FrozenMap, FrozenBlob, FrozenReceiptRows, DeferredJSON, CaptionField, EvidenceRef)) or (isinstance(value, tuple) and value):
             return self._lookup(value, lambda: self._encoder(thaw_json(value)))
         return self._encoder(thaw_json(value))
 
@@ -173,11 +219,11 @@ class FrozenTextCache:
         return self._lookup(value, lambda: self._encoder(value.to_dict()))
 
     def finish(self) -> None:
-        self._previous, self._current = self._current, {}
+        self._previous, self._current, self._steps = self._current, {}, {}
+        self._same = {hit[0].data: hit for hit in self._previous.values() if isinstance(hit[0], FrozenBlob)}
 
     def known(self, value) -> bool:
-        hit = self._current.get(id(value)) or self._previous.get(id(value))
-        return hit is not None and hit[0] is value
+        return self._hit(value) is not None
 
     def reuse_from(self, values, sources) -> tuple[int, int]:
         """Borrow encoded immutable values from compatible bounded target caches."""
@@ -187,11 +233,13 @@ class FrozenTextCache:
         for value in values:
             if self.known(value):
                 continue
-            key = id(value)
             for source in compatible:
-                hit = source._current.get(key) or source._previous.get(key)
-                if hit is not None and hit[0] is value:
-                    self._current[key] = hit
+                if (isinstance(value, DeferredJSON) and source._preserve_journal
+                        and not self._preserve_journal):
+                    continue
+                hit = source._hit(value)
+                if hit is not None:
+                    self._store(value, hit[1], hit[2])
                     reused += 1
                     characters += len(hit[1])
                     break
@@ -205,23 +253,26 @@ class FrozenTextCache:
         for the GIL). The worker does that work; the caller only pickles the
         bytes. Skipped when few are missing or the worker is busy or off.
         """
-        missing = [value for value in values if isinstance(value, FrozenBlob) and not self.known(value)]
-        if len(missing) < minimum and not any(len(value.data)>=256*1024 for value in missing):
+        missing = [value for value in values if isinstance(value, (FrozenBlob, FrozenReceiptRows, EvidenceRef))
+                   and not self.known(value)]
+        if len(missing) < minimum and not any(not isinstance(value, FrozenBlob)
+                                               or len(value.data) >= 256*1024 for value in missing):
             return 0
-        from ..system.resident_worker import shared_worker
-        worker = shared_worker()
+        from ..system.resident_worker import persistence_worker
+        worker = persistence_worker(wait=wait)
         if worker is None:
             return 0
+        # Keep compact bytes on the wire. Block maps and verified attachments
+        # otherwise expand into a whole word graph in the editor's process.
+        payload = [(v.data, v.plain) if isinstance(v, FrozenBlob) else v for v in missing]
         texts = worker.call("twobyteasr.projects.frozen_json_text:encode_blobs",
-                            (self._encoder is pretty, [(value.data, value.plain) for value in missing]),
-                            wait=wait)
+                            (self._encoder is pretty, payload), wait=wait)
         if not isinstance(texts, list) or len(texts) != len(missing):
             return 0
         for value, text in zip(missing, texts):
-            self._current[id(value)] = (value, text)
+            self._store(value, text)
         self.encoded += len(missing)
         return len(missing)
-
 
     def prefetch_captions(self, values, *, wait: bool = False) -> int:
         """Word receipts, statuses and translations at a caption root, replayed in the worker."""
@@ -229,16 +280,25 @@ class FrozenTextCache:
                    and not self.known(value)]
         if not missing:
             return 0
-        from ..system.resident_worker import shared_worker
-        worker = shared_worker()
+        from ..system.resident_worker import persistence_worker
+        worker = persistence_worker(wait=wait)
         if worker is None:
             return 0
-        texts = worker.call("twobyteasr.projects.frozen_json_text:encode_caption_fields",
-                            (self._encoder is pretty, missing), wait=wait)
+        from contextlib import nullcontext
+        from ..timeline.caption_revision_wire import qc_transport
+        from .studio_revisions import EDIT_JOURNAL_KEY
+        narrow = all((field.name == 'studio_state' and field.key != EDIT_JOURNAL_KEY)
+                     or (field.name == 'generation_metadata' and field.key in {'translations', 'translation_records'})
+                     for field in missing)
+        # Receipt/translation replay has no use for the edit journal. Limit
+        # the packet in this context only, leaving simultaneous saves intact.
+        with qc_transport() if narrow else nullcontext():
+            texts = worker.call("twobyteasr.projects.frozen_json_text:encode_caption_fields",
+                                (self._encoder is pretty, missing), wait=wait)
         if not isinstance(texts, list) or len(texts) != len(missing):
             return 0
         for value, text in zip(missing, texts):
-            self._current[id(value)] = (value, text)
+            self._store(value, text)
         self.encoded += len(missing)
         return len(missing)
 
@@ -246,40 +306,70 @@ class FrozenTextCache:
         """Text of packed edit-journal nodes, written out in the resident worker.
 
         A ripple's node still holds its two caption roots: the worker replays
-        them, and the records it returns replace the roots in the node.
+        them, and the short form it returns replaces the roots in the node.
+        A step already in its short form needs no worker; one still in the bytes
+        it was read from is copied as it is (``history_compaction`` shortens those).
         """
-        from .edit_journal import FrozenNode
+        from .edit_journal import FrozenNode, JsonNode, shapes_of
+        types = (FrozenNode,) if self._preserve_journal else (FrozenNode, JsonNode)
+        steps = [value.source for value in values if isinstance(value, DeferredJSON)
+                 and isinstance(value.source, (FrozenNode, JsonNode))]
         missing = [value for value in values if isinstance(value, DeferredJSON)
-                   and isinstance(value.source, FrozenNode) and not self.known(value)]
+                   and isinstance(value.source, types) and not self.known(value)
+                   and value.source.holder.short is None]
         if not missing:
             return 0
-        from ..system.resident_worker import shared_worker
-        worker = shared_worker()
+        before = [value.source.parts for value in missing]
+        from ..system.resident_worker import persistence_worker
+        worker = persistence_worker(wait=wait)
         if worker is None:
             return 0
-        nodes = [value.source.node for value in missing]
-        answer = worker.call("twobyteasr.projects.edit_journal:encode_nodes", (self._encoder is pretty, nodes), wait=wait)
+        nodes = [value.source.node if isinstance(value.source, FrozenNode) else value.source
+                 for value in missing]
+        shapes = shapes_of([dict(delta=source.holder) for source in steps])
+        # A deferred ripple diff reads only caption fields. Its input
+        # roots must not recursively bring along an older edit journal.
+        from ..timeline.caption_revision_wire import qc_transport
+        with qc_transport():
+            answer = worker.call("twobyteasr.projects.edit_journal:encode_nodes",
+                                 (self._encoder is pretty, nodes, shapes), wait=wait)
         if not isinstance(answer, list) or len(answer) != len(missing):
             return 0
-        for value, node, (packed, text) in zip(missing, nodes, answer):
-            if packed is not None:
-                node['delta'].settle(packed)
-            self._current[id(value)] = (value, text)
+        for value, held, (part, text) in zip(missing, before, answer):
+            if part is not None:
+                value.source.holder.settle(part, checked_parts=held)
+                held = (part,)
+            self._store(value, text, held)
         self.encoded += len(missing)
         return len(missing)
 
 
+def warm(_):
+    """Worker job: load what the first save needs."""
+    from ..timeline import caption_revision_wire, studio_caption_timeline       # noqa: F401
+    from . import edit_journal, recognition_evidence_store                      # noqa: F401
+    return True
+
+
 def encode_blobs(request) -> list[str]:
-    """Resident-worker job: text of each ``(data, plain)`` FrozenBlob."""
+    """Encode frozen fields off the GUI process, including external evidence."""
     pretty_text, blobs = request
     encoder = pretty if pretty_text else dump
     trace = current_save_trace()
     started = perf_counter_ns()
     thaw_ms = encode_ms = 0.0
     result = []
-    for data, plain in blobs:
+    processed = 0
+    for blob in blobs:
         before = perf_counter_ns()
-        value = thaw_json(FrozenBlob(data, plain))
+        if isinstance(blob, FrozenReceiptRows):
+            processed += sum(map(len, blob.blocks))
+        elif isinstance(blob, EvidenceRef):
+            processed += len(blob.manifest)
+        else:
+            blob = FrozenBlob(*blob)
+            processed += len(blob.data)
+        value = thaw_json(blob)
         middle = perf_counter_ns()
         result.append(encoder(value))
         ended = perf_counter_ns()
@@ -287,7 +377,7 @@ def encode_blobs(request) -> list[str]:
         encode_ms += (ended-middle)/1e6
     if trace:
         trace.add('json.blob_batch', started, perf_counter_ns(), blob_count=len(blobs),
-                  processed_bytes=sum(len(data) for data, _ in blobs),
+                  processed_bytes=processed,
                   thaw_ms=thaw_ms, json_ms=encode_ms, output_characters=sum(map(len, result)))
     return result
 
@@ -298,19 +388,57 @@ def encode_caption_fields(request) -> list[str]:
     encoder = pretty if pretty_text else dump
     replayed: dict = {}
     result = []
+    from .studio_revisions import EDIT_JOURNAL_KEY
     for field in fields:
-        key = id(field.revision), field.name
+        narrow = field.name == 'studio_state' and field.key not in (None, EDIT_JOURNAL_KEY)
+        key = id(field.revision), field.name, narrow
         if key not in replayed:
-            replayed[key] = field.revision.field(field.name)
-        result.append(encoder(replayed[key][field.key]))
+            replayed[key] = field.revision.field(field.name, history=not narrow, lazy=True)
+        value = replayed[key][field.key]
+        if encoder is dump and field.name == 'studio_state' and field.key == 'caption_timeline':
+            result.append(_caption_timeline_text(field.revision, value))
+        else:
+            result.append(encoder(value))
     return result
+
+
+def _caption_timeline_text(root, value) -> str:
+    """``dump(value)``, the word receipts of ``root``: three quarters of a project file.
+
+    A caption no step since the last root written here edited or moved keeps its text."""
+    from ..timeline.caption_moves import rewritten
+    rows = value.get('instances') if isinstance(value, dict) else None
+    if not isinstance(rows, dict) or not all(type(key) is str for key in rows):
+        return dump(value)
+    before, touched, moved = root, set(), False
+    while before is not None and '_row_texts' not in vars(before):
+        if before.parent is not None:
+            touched |= rewritten(before)
+            moved = moved or before.start != before.end
+        before = before.parent
+    known = vars(before).pop('_row_texts') if before is not None else {}
+    texts = {}
+    for key in rows:
+        text = known.get(key)
+        if text is None or key in touched or moved and not _same_place(before.tree, root.tree, key):
+            text = dump(rows[key])
+        texts[key] = text
+    vars(root)['_row_texts'] = texts
+    written = '{' + ','.join(encode_basestring(key) + ':' + texts[key] for key in sorted(texts)) + '}'
+    return '{' + ','.join(encode_basestring(_key_text(key)) + ':' + (written if key == 'instances' else dump(value[key]))
+                          for key in sorted(value)) + '}'
+
+
+def _same_place(before, after, key) -> bool:
+    old, new = before.get_by_id(key), after.get_by_id(key)
+    return old is not None and new is not None and (old.start_ms, old.end_ms) == (new.start_ms, new.end_ms)
 
 
 def _key(name: str) -> str:
     return json.dumps(name, ensure_ascii=False) + ":"
 
 
-def frozen_part(value, cache: FrozenTextCache, *, skip: Iterable[str] = ()) -> list[str]:
+def frozen_part(value, cache: FrozenTextCache, *, skip: Iterable[str] = (), binary=False):
     """``_canonical_json(thaw_json(value), 1)`` as pieces (children cached)."""
     skipped = frozenset(skip)
     if isinstance(value, FrozenMap):
@@ -323,7 +451,19 @@ def frozen_part(value, cache: FrozenTextCache, *, skip: Iterable[str] = ()) -> l
                 pieces.append(",")
             pieces.append(_key(key))
             if isinstance(item, FrozenMap):
-                pieces.extend(frozen_part(item, cache))
+                pieces.extend(frozen_part(item, cache, binary=binary))
+            elif binary and cache._preserve_journal and isinstance(item, DeferredJSON):
+                from .edit_journal import JsonDelta, JsonNode
+                parts = cache._state(item)
+                if (isinstance(item.source, JsonNode) and len(parts) == 1
+                        and isinstance(parts[0], JsonDelta)):
+                    # A compactor may replace holder.parts during publication.
+                    # Use this save's selected representation for both operations.
+                    pieces.extend(item.source.compact_parts(parts))
+                    cache.journal_bytes += len(parts[0].data)
+                    cache.reused += 1
+                else:
+                    pieces.append(cache.frozen(item))
             else:
                 pieces.append(cache.frozen(item))
         pieces.append("}")
@@ -439,5 +579,12 @@ def fingerprint_pieces(revision: PersistenceRevision, parts: dict[str, list[str]
     """Pieces whose UTF-8 SHA-256 is ``_content_fingerprint_payload(payload)``."""
     selected = {key: part for key, part in parts.items() if key not in FINGERPRINT_IGNORED_KEYS}
     if isinstance(revision.studio_state, FrozenMap):
-        selected["studio_state"] = frozen_part(revision.studio_state, cache, skip=FINGERPRINT_IGNORED_STATE)
+        from .edit_journal import KEY, outline
+        state = {key: frozen_part(value, cache) if isinstance(value, FrozenMap) else [cache.frozen(value)]
+                 for key, value in revision.studio_state.items
+                 if key not in FINGERPRINT_IGNORED_STATE and key != KEY}
+        history = dict(revision.studio_state.items).get(KEY)
+        if history is not None:
+            state[KEY] = [dump(outline(history))]
+        selected["studio_state"] = object_pieces(state)
     return object_pieces(selected)

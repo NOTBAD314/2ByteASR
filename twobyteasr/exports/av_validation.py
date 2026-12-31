@@ -11,7 +11,10 @@ def _checked_index(mux, byte_size, cancelled):
     if any(not s.frames or len(s.index_entries)!=s.frames for s in streams):
         return None
     video_index=mux.streams.video[0].index if mux.streams.video else None
-    keys=[]
+    # Pack dense all-intra clocks rather than allocating millions of Python ints.
+    from array import array
+    total = sum(s.frames for s in streams)
+    keys = array('q') if total > 100_000 else []
     def ranges(stream):
         last_stamp=None
         for i,entry in enumerate(stream.index_entries):
@@ -30,7 +33,9 @@ def _checked_index(mux, byte_size, cancelled):
     last_end=0
     for start,end in heapq.merge(*(ranges(stream) for stream in streams)):
         if start<last_end:
-            keys.clear()
+            if total > 250_000:
+                raise RuntimeError('导出成片检查失败：大文件样本偏移无序，无法安全验证')
+            del keys[:]
             ordered=sorted(extent for stream in streams for extent in ranges(stream))
             if any(a[1]>b[0] for a,b in zip(ordered,ordered[1:])):
                 raise RuntimeError('导出成片检查失败：样本表中的数据包重叠')
@@ -75,6 +80,8 @@ def read_metadata(path, *, segment=False, sample_index=False, opened=None, resou
                     return None
                 row = dict(index=stream.index, codec_type=stream.type,
                            codec_name=codec.codec.canonical_name,     # av1, as ffprobe says; not the decoder, libdav1d
+                           start_time=(str(float(stream.start_time * stream.time_base))
+                                       if stream.start_time is not None else None),
                            duration=str(float(stream.duration * stream.time_base)), time_base=str(stream.time_base),
                            bit_rate=str(codec.bit_rate or 0), tags=dict(stream.metadata))
                 if stream.type == 'video':
@@ -91,6 +98,7 @@ def read_metadata(path, *, segment=False, sample_index=False, opened=None, resou
                 rows.append(row)
             return dict(_sample_keys=keys,_sample_mux=mux if resources is not None else None,
                         indexed_packets=count,metadata_backend='pyav', streams=rows, format=dict(filename=str(path), format_name=mux.format.name,
+                        start_time=str((mux.start_time or 0)/av.time_base),
                         duration=str(mux.duration/av.time_base), bit_rate=str(mux.bit_rate),
                         size=str(path.stat().st_size), tags=dict(mux.metadata)))
     except (ValueError, OSError, AttributeError):
@@ -101,10 +109,13 @@ def _sample_threads(distance,limit):
     return min(limit,max(1,int(distance)//10))
 
 
-def decode_sample(path, window, cancelled, *, max_threads=8, opened=None):
+def decode_sample(path, window, cancelled, *, max_threads=8, opened=None, strict_rate=None):
     import av
     from .export_validation import _check_cancelled
     start, end = (Fraction(str(t)) for t in window)
+    if strict_rate:
+        from math import ceil
+        first, stop = ceil(start * strict_rate), ceil(end * strict_rate)
     deadline = time.monotonic() + 30
     try:
         from contextlib import nullcontext
@@ -122,7 +133,7 @@ def decode_sample(path, window, cancelled, *, max_threads=8, opened=None):
                     codec.thread_count = 1
                 target = (origin+start)/stream.time_base
                 seek_at = int(target)
-                if stream.type=='video':
+                if stream.type=='video' and not strict_rate:
                     # Prefer an independently decodable picture in the requested window.
                     # The demuxer may land earlier; frame PTS still determines success.
                     entries = stream.index_entries
@@ -154,7 +165,7 @@ def decode_sample(path, window, cancelled, *, max_threads=8, opened=None):
                 frames = 0
                 # Decode all packets at and after the first target presentation
                 # timestamp, even when a reordered B-frame has a smaller DTS.
-                preroll = stream.type=='video' and start>0
+                preroll = stream.type=='video' and start>0 and not strict_rate
                 if preroll:
                     codec.skip_frame='NONREF'
                 past_end = False
@@ -180,11 +191,16 @@ def decode_sample(path, window, cancelled, *, max_threads=8, opened=None):
                             frames += stamp+Fraction(frame.samples,frame.sample_rate)>start
                         else:
                             if stamp >= start:
+                                if strict_rate and stamp * strict_rate != first + frames:
+                                    raise RuntimeError('智能渲染边界存在缺帧、重复帧或错误的显示时间')
                                 frames += 1
                                 if first_video is None:
                                     first_video = float(stamp)
-                    if frames or past_end or (packet.dts is not None and packet.dts*stream.time_base-origin >= end and stream.type=='audio'):
+                    enough = frames >= stop-first if strict_rate and stream.type == 'video' else frames
+                    if enough or past_end or (packet.dts is not None and packet.dts*stream.time_base-origin >= end and stream.type=='audio'):
                         break
+                if strict_rate and stream.type == 'video' and frames != stop - first:
+                    raise RuntimeError('智能渲染边界视频帧不完整')
                 counts[stream.index] = frames
                 if stream.type=='audio' and stream.duration and stream.start_time is not None:
                     audio_start = stream.start_time*stream.time_base-origin
@@ -198,7 +214,7 @@ def decode_sample(path, window, cancelled, *, max_threads=8, opened=None):
     except av.FFmpegError as error:
         raise RuntimeError('导出成片解码检查失败') from error
 
-def decode_sample_batch(path, windows, cancelled, max_threads):
+def decode_sample_batch(path, windows, cancelled, max_threads, *, strict_rate=None):
     """Each worker owns one demuxer and checks the same video and audio intervals."""
     import av
     with av.open(str(path),timeout=30) as mux:
@@ -207,7 +223,7 @@ def decode_sample_batch(path, windows, cancelled, max_threads):
         video.codec_context.thread_count = min(max_threads,4)
         video.codec_context.thread_type = 'FRAME'
         video.codec_context.open()
-        return [decode_sample(path,window,cancelled,max_threads=max_threads,opened=mux) for window in windows]
+        return [decode_sample(path,window,cancelled,max_threads=max_threads,opened=mux,strict_rate=strict_rate) for window in windows]
 
 
 def decode_indexed_anchors(mux, keys, windows, pool, cancelled):

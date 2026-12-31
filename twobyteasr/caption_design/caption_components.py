@@ -126,20 +126,19 @@ def compose(value):
         motionSpec=dict(version=2,runtime='gsap',buildMs=c['buildMs'],resolveMs=c['resolveMs'],tracks=tracks))
 
 
-def capability_text(style=None):
-    if style == 'noita':
-        from .caption_noita import capability_text as noita_capability
-        from .pixel_motion import capability_text as pixel_capability
-        return noita_capability()+'\n'+pixel_capability()
-    if style == 'ice':
-        from .caption_ice import capability_text as ice_capability
-        return ice_capability()
-    if style == 'balatro':
-        from .caption_living_motion import capability_text as card_capability
-        return card_capability()
-    from .caption_kits import capability_text as kit_capability
-    from .caption_templates import capability_text as template_capability
-    return template_capability()+'\n'+kit_capability()+'''
-另有旧文字组件 caption-components-2（同一块底板的几何/材质/边线/字面/动作五轴），只在用户明确要“印刷底板”这类克制条幅时使用：PARAMETERS.components组合，HTML/CSS/STAGE_CSS留空；宿主一次展开同份源码用于预览/采用/导出。也可完全自创安全HTML/CSS+MotionSpec，二者不可混用；组件不是源码能力上限。
-components: {version:2,geometry:inset内嵌|chamfer斜角|capsule弧角,surface:print印刷纹理|duotone分区|glass局部半透,border:registration复合套边|rails上下色轨|prism折射色边,lettering:intaglio压印|offset定向厚度|spectral渐变反射,motion:stamp套色扣合压印|relay色轨交接带动文字|refract轮廓建立反光收齐,fontSize:40..100,fontFamily:打包字体名,ink/paper/accent/edge:#RRGGBB,emphasis:[真实重点字组],buildMs:180..650,resolveMs:120..400}。值只写冒号后的英文ID，不含中文说明。各轴独立组合，版面随实际文本伸缩换行，无关键词仍有完整字面。version:1仅旧基线兼容，不是生成失败的默认退路。
-源码能力：静态多层描边/轻压印/双色套印/局部字面渐变、SVG strokeDashoffset边框描线、局部clipPath、受控数值CSS变量--caption-reveal(0..1)/--caption-sheen(0..100)。关键帧使用不重叠的顺序from/to轨道；不支持任意JS回调/任意CSS变量/GSAP插件，不能静默替代。'''
+def capability_text():
+    """Every built-in component, named by how it looks and moves. The author picks by need; no subject has its own."""
+    from .caption_kits import ENERGIES, KAI, KITS, MOTIONS, _SPEC
+    from .caption_templates import INTENSITIES, _DESC
+    templates = '\n'.join(f'- {name}：{_DESC[name]}' for name in _DESC)
+    kits = '\n'.join(f'- {name}：{_SPEC[name][0]}（默认字体 {_SPEC[name][2]}）' for name in KITS)
+    return f'''可选组件：六种现成的做法，和题材无关，地位相同。先想这句话在这个题目里应该长成什么样，再挑最接近的一种，配色、字体、重点和动作由你定。用户点名哪一种就用哪一种。几个候选要在结构、字面和动作上拉开，各用不同的做法，不只换颜色。
+写法：交付只写 components 一个对象，HTML/CSS/STAGE_CSS 留空，宿主展开成同一份源码供预览、采用和导出。version 与标了“必填”的项之外都可省略，省略就用设计好的默认值。选项只写英文 ID。颜色一律 #RRGGBB，文字色与底色高反差，最抢眼的颜色用量最少，题目有公认配色时用它的配色。fontFamily 写已打包的字体名。emphasis 摘录字幕原文里连续出现的 1 至 2 组重点字（每组 2 至 4 字），不要改字；没有重点字时画面仍然完整。
+1. 动态模板 {{version:12,template:必填,intensity:{'|'.join(INTENSITIES)},seed:0..999999,palette:{{ink:文字,base:框底,accent:框线与反白}},fontFamily,fontSize:44..96,emphasis}}，进场、停留和退场已编排好：
+{templates}
+2. 设计套件 {{version:11,kit:必填,palette:{{ink:文字,base:底或描边深色,accent:主强调,accent2:第二强调}},fontFamily:也可写"{KAI}",fontSize:40..110,emphasis,motion:{'|'.join(MOTIONS)},energy:{'|'.join(ENERGIES)},tilt:-6..6,buildMs:200..800,resolveMs:120..500}}。motion 写 native 用套件自带的进退场，或换成 pop 逐字弹出、rise 上浮、type 打字、drop 掉落回弹、fade 淡入；energy 从克制、有呼吸到带冲击；tilt 给俏皮的款式：
+{kits}
+3. 阶梯像素字牌 {{version:10,direction:tablet厚石板带刻线|scroll焦边卷纸|reaction薄牌旁立一只小玻璃瓶|warning缺口警示牌,entryEffect/exitEffect:alchemy小方点成簇聚拢与散开|mineral方块归位与坠落|sigil从两侧锚点召回与收走,fontSize:44..88,fontFamily,ink/paper/accent/edge,emphasis,intensity:0..2,seed,blockSize:6..64,buildMs:420..620,resolveMs:320..500}}。实心点阵字压在切角的阶梯暗底上，边上有细刻纹和几粒碎光，框、字、小物件先后成形。默认字体 Cubic 11。
+4. 冰晶与磨砂玻璃分片 {{version:7,geometry:shelf厚台|facet切面,frost:rime细霜|snow积雪,lettering:carved刻入|clear通透,motion:crystallize凝结|lock扣合,wiggle:off|weak|medium|strong,wiggleSeed,fontSize:40..100,fontFamily,ink/paper/accent/edge,emphasis,buildMs:180..650,resolveMs:120..400}}。一块有厚边、内部切面和前壳的半透明体，由十二片短距归位拼成，停住时整体轻颤并有一处反光，退出沿裂线带着字分开。
+5. 卡牌与印刷叠层 {{version:5,structure:seal层叠效果框|table宽肩牌匾|legend叠层封套,surface:paper纸墨|felt织物压纹|foil边缘刻纹,lettering:pressed压印|enamel厚字|silver银墨,keyword:mult暖红底|chip蓝底|sticker紫底,labels:必填，两枚角签的短词["",""],motion:deal扣牌|press压合|sleeve入套,typeEffect:crt屏幕细横纹|score双色厚字|foil虹彩反光,transition:crt亮线展开再压线熄灭|score冲击回弹锁定|foil双向遮罩开合,fontSize:40..100,fontFamily,ink/paper/accent/edge,emphasis,buildMs:180..650,resolveMs:120..400}}。外壳、阅读窗和扣在框边的两枚角签，各轴可任意组合。keyword 是重点字的底色；labels 每个 12 字以内，写和这个题目有关的短词，写空字符串就不显示那一枚。
+6. 克制印刷底板 {{version:2,geometry:inset内嵌|chamfer斜角|capsule弧角,surface:print印刷纹理|duotone分区|glass局部半透,border:registration套色边|rails上下色轨|prism折射色边,lettering:intaglio压印|offset定向厚度|spectral渐变反射,motion:stamp扣合压印|relay色轨带动文字|refract轮廓反光收齐,fontSize:40..100,fontFamily,ink/paper/accent/edge,emphasis,buildMs:180..650,resolveMs:120..400}}。一块随文字伸缩的薄底板，适合安静的条幅。'''

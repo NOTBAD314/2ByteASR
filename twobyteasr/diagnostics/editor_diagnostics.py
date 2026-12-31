@@ -124,7 +124,10 @@ class Recorder(EventStore):
         self._write_session()
         self.record("session.start", dict(result="started", build=self.session["build"], entry=self.session["entry"]))
         self.fault_file = open(self.directory/"native-fault.txt", "wb", buffering=0)
-        faulthandler.enable(file=self.fault_file, all_threads=True)
+        # Only the thread that failed. Windows also reports exceptions somebody handles, such as 0x8001010d at
+        # every start under UI Automation; the other threads keep running Python while faulthandler walks their
+        # frames without the GIL, and lose references: imports fail for the rest of the run, or the program ends.
+        faulthandler.enable(file=self.fault_file, all_threads=False)
         self._old_sys_hook = sys.excepthook
         self._old_thread_hook = threading.excepthook
         self._old_unraisable = sys.unraisablehook
@@ -148,17 +151,30 @@ class Recorder(EventStore):
         def gc_event(phase, info):
             identity = (threading.get_ident(), info.get("generation", -1))
             if phase == "start":
-                gc_started[identity] = time.perf_counter()
+                # No heap enumeration here: holding Python wrappers across a
+                # nested paint can outlive Qt's borrowed backing store.
+                gc_started[identity] = (time.perf_counter(), time.thread_time(), time.process_time(),
+                                        gc.get_count(), gc.get_threshold())
             else:
-                elapsed = (time.perf_counter()-gc_started.pop(identity, time.perf_counter()))*1000
+                ended = time.perf_counter()
+                before = gc_started.pop(identity, None)
+                if before is None:
+                    return
+                started, cpu, process, counts, thresholds = before
+                elapsed = (ended-started)*1000
                 if elapsed >= 20:
                     self.record("GC_PAUSE", dict(duration_ms=round(elapsed, 3), generation=identity[1],
-                        thread=threading.current_thread().name, collected=info.get("collected", 0)))
+                        start_qpc=started, end_qpc=ended, counts_before=counts, thresholds=thresholds,
+                        thread_cpu_ms=round((time.thread_time()-cpu)*1000, 3),
+                        process_cpu_ms=round((time.process_time()-process)*1000, 3),
+                        thread=threading.current_thread().name, collected=info.get("collected", 0),
+                        uncollectable=info.get("uncollectable", 0)))
         self.gc_callback = gc_event
         gc.callbacks.append(gc_event)
-        self.environment_timer = threading.Timer(4, self._environment)
-        self.environment_timer.daemon = True
-        self.environment_timer.start()
+        # The computer's facts for a problem report: PowerShell asks Windows for the graphics cards.
+        # In the window's process that waits for Home (``gui_did_present``): it used to begin four
+        # seconds after the start, in the middle of a slow one.
+        self._start_environment_timer(60 if defer_gui_modules else 4)
         threading.Thread(target=self._resources, name="diagnostic-resources", daemon=True).start()
         if prepare_source_identity:
             # Only prime the process-wide immutable identity. Session files
@@ -174,8 +190,16 @@ class Recorder(EventStore):
             self._write_session()
             self.record("session.build", dict(build=self.session["build"]))
 
+    def _start_environment_timer(self, seconds):
+        self.environment_timer = threading.Timer(seconds, self._environment)
+        self.environment_timer.daemon = True
+        self.environment_timer.start()
+
     def gui_did_present(self, window):
         self._gui_window = weakref.ref(window)
+        if self._defer_gui_modules and not self._finished and self.environment_timer.is_alive():
+            self.environment_timer.cancel()
+            self._start_environment_timer(12)
 
     def _queue_application_modules(self, pages):
         if not self._defer_gui_modules or self._application_modules_started or self._finished:

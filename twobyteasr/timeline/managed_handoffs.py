@@ -30,7 +30,7 @@ def _giving_way(tree, key):
     row = tree.get_by_id(key)
     return [] if row is None else [
         other.id for other in tree.query_range(max(0, row.start_ms - _NEAR), row.start_ms + _NEAR)
-        if editable(other).transform.get('display_handoff', {}).get('successor_id') == key]
+        if str(editable(other).transform.get('display_handoff', {}).get('successor_id', '')) == key]
 
 
 def changes_near(project, root, keys, previous=(), before=None):
@@ -87,7 +87,10 @@ def after_cut(project, before, root, locked):
         # where that one began, so it survives only at the cut or on a kept track.
         for row in step.parent.tree.query_range(max(0, step.start - _NEAR), step.end if locked else step.start + 1):
             giving = editable(row).transform.get('display_handoff')
-            if giving and tree.get_by_id(row.id) is not None and tree.get_by_id(giving.get('successor_id')) is None:
+            # Older recognition receipts store numeric IDs even though
+            # the caption tree's keys are strings.
+            if (giving and tree.get_by_id(row.id) is not None
+                    and tree.get_by_id(str(giving.get('successor_id', ''))) is None):
                 keys[row.id] = None
         step = step.parent
     for row in tree.query_range(first, float('inf')) if locked.intersection(tree.lanes) else ():

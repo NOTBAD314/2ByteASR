@@ -37,6 +37,38 @@ def shown(cue, language, base, project_ms):
                    project_ms - cue.start_ms)
 
 
+def moves(cue):
+    from ..projects.studio_revisions import thaw_json
+    return any(row.get('keyframes') for row in (thaw_json(cue.transform) or {}).get('language_layers', {}).values())
+
+
+def begin_later(cue, ms):
+    """The keys count from the caption's start: a part of it that begins ``ms`` later goes on with the same movement."""
+    if not ms or not moves(cue):
+        return
+    cue.transform = deepcopy(cue.transform)
+    for row in cue.transform['language_layers'].values():
+        if row.get('keyframes'):
+            row['keyframes'] = {key: [[point[0] - ms, *point[1:]] for point in points] for key, points in row['keyframes'].items()}
+
+
+def close_gap(cue, begin, end):
+    """``begin`` to ``end`` of the caption goes: what comes after it keeps the movement it had there."""
+    if not any(row.get('keyframes') for row in (cue.transform or {}).get('language_layers', {}).values()):
+        return
+    cue.transform = deepcopy(cue.transform)
+    for row in cue.transform['language_layers'].values():
+        for key, points in (row.get('keyframes') or {}).items():
+            if not points:
+                continue
+            was, now = (float(sample(points, ms, None)) for ms in (begin, end))
+            running = next((point[2] for point in reversed(points) if point[0] <= end), 'linear')
+            joint = [[begin - 1, was, 'hold'], [begin, now, 'hold' if running == 'hold' else 'linear']] if was != now else []
+            row['keyframes'][key] = ([list(point) for point in points if point[0] < begin - 1] + joint
+                                     + [[point[0] - (end - begin), *point[1:]] for point in points if point[0] > end]
+                                     or [[begin, now, 'linear']])
+
+
 def put(curves, key, stamp, value, ease=None):
     if key not in FIELDS or not isfinite(value):
         raise ValueError('Invalid caption key')

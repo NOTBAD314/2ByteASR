@@ -136,6 +136,13 @@ class GlossarySnapshot:
         return tuple(dict.fromkeys(term.canonical for library in self.libraries
             for term in library.terms if term.confirmed and term.correction_enabled))
 
+    @cached_property
+    def numeral_names(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """Confirmed names and aliases with a numeral: (never rewritten, stems such as 五条)."""
+        from ..subtitle_rules.number_names import glossary_protection
+        return glossary_protection(self.canonical_terms, [alias for library in self.libraries for term in library.terms
+            if term.confirmed and term.correction_enabled for alias in (*term.aliases, *term.legal_aliases)])
+
     @property
     def hotword_terms(self) -> tuple[str, ...]:
         """``canonical_terms`` reordered for recognition hints, most useful first.
@@ -774,39 +781,78 @@ def deletion_embedding(source: str, target: str) -> list[int] | None:
     return picks[::-1]
 
 
+def spoken_characters(text: str) -> str:
+    """``text`` without punctuation and spaces, the way the pipeline keeps its words."""
+    from ..subtitle_rules.language_rules import CONTENT_CHAR_CLASS
+    return "".join(re.findall(f"[{CONTENT_CHAR_CLASS}]", text))
+
+
+def word_text_spans(source: str, words: Iterable[WordUnit]) -> list[tuple[int, int, WordUnit]] | None:
+    """Where each word stands in ``source`` (its text without spaces), or None when they say something else.
+
+    2026-12-31 (user's hour of game talk, MAI word times): the pipeline keeps the words of a
+    line as bare characters, the line itself has its commas and full stops. Compared as they
+    are, the two never agree, so writing 四 as 4 or one glossary name threw away the measured
+    times of the whole line, and its captions were spread evenly over speech and silence alike.
+    A mark the words do not carry belongs to no span.
+    """
+    words = [word for word in words if re.sub(r"\s", "", word.text)]
+    texts = [re.sub(r"\s", "", word.text) for word in words]
+    joined = "".join(texts)
+    if joined.casefold() == source.casefold() and len(joined) == len(source):
+        places = range(len(source))
+    else:
+        texts = [spoken_characters(text) for text in texts]
+        joined = "".join(texts)
+        places = [index for index, char in enumerate(source) if spoken_characters(char)]
+        if not joined or len(places) != len(joined) or "".join(source[i] for i in places).casefold() != joined.casefold():
+            return None
+    spans, cursor = [], 0
+    for word, text in zip(words, texts):
+        if text:
+            spans.append((places[cursor], places[cursor + len(text) - 1] + 1, word))
+        cursor += len(text)
+    return spans
+
+
 def remap_words(original: str, text: str, words: Iterable[WordUnit], start: float,
                 end: float, confidence: float = .0) -> list[WordUnit]:
     """Transfer whole existing word spans; replacements never invent acoustic anchors."""
     words = list(words)
     compact = lambda value: re.sub(r"\s", "", value)
     source, target = compact(original), compact(text)
-    joined = compact("".join(word.text for word in words))
-    if joined.casefold() != source.casefold() or len(joined) != len(source):
+    spans = word_text_spans(source, words)
+    if spans is None:
         return [WordUnit(start, end, text, confidence)] if text else []
+    # Punctuation the words never carried has no time of its own.
+    anchors = [None] * len(source)
+    for low, high, word in spans:
+        anchors[low:high] = [word] * (high - low)
+    unspoken = None in anchors
     if source.casefold() == target.casefold() and len(source) == len(target):
-        result, offset = [], 0
-        for word in words:
-            count = len(compact(word.text))
-            result.append(WordUnit(word.start, word.end, target[offset:offset+count], word.probability))
-            offset += count
-        return result
-    anchors = [word for word in words for _ in compact(word.text)]
+        return [WordUnit(word.start, word.end, target[low:high], word.probability) for low, high, word in spans]
     output = []
     kept = deletion_embedding(source, target)
     if kept is not None:
         # Pure deletion (stammer cleanup, removed filler): every remaining
         # character keeps its own spoken anchor; a repeated unit keeps the
         # later, fluent copy (这这次 -> 这次 keeps the 这 spoken before 次).
-        output = [(char, anchors[index]) for char, index in zip(target, kept)]
+        output = [(char, anchors[index]) for char, index in zip(target, kept) if anchors[index] is not None]
     for op, a, b, c, d in (() if kept is not None else
                            SequenceMatcher(None, source, target, autojunk=False).get_opcodes()):
         if op == "equal":
-            output.extend((char, anchors[a+index]) for index, char in enumerate(target[c:d]))
+            output.extend((char, anchors[a+index]) for index, char in enumerate(target[c:d])
+                          if anchors[a+index] is not None)
         elif d > c:
-            affected = anchors[a:b] or anchors[max(0, a-1):min(len(anchors), a+1)]
+            fresh = [char for char in target[c:d] if not unspoken or spoken_characters(char)]
+            if not fresh:
+                continue
+            affected = [word for word in anchors[a:b] if word is not None] or [
+                word for word in (next((w for w in reversed(anchors[:a]) if w is not None), None),
+                                  next((w for w in anchors[b:] if w is not None), None)) if word is not None]
             anchor = WordUnit(min(x.start for x in affected) if affected else start,
                 max(x.end for x in affected) if affected else end, "", confidence)
-            output.extend((char, anchor) for char in target[c:d])
+            output.extend((char, anchor) for char in fresh)
     result = []
     previous = None
     for char, anchor in output:
@@ -831,16 +877,11 @@ def remap_literal_words(original: str, result: Resolution, words: Iterable[WordU
     words = list(words)
     compact = lambda value: re.sub(r"\s", "", str(value))
     source = compact(original)
-    if not words or compact("".join(word.text for word in words)).casefold() != source.casefold():
+    spans = word_text_spans(source, words) if words else None
+    if not spans:
         return remap_words(original, result.text, words, start, end, confidence), []
     if original.casefold() == result.text.casefold():
         return remap_words(original, result.text, words, start, end, confidence), []
-    spans, cursor = [], 0
-    for word in words:
-        count = len(compact(word.text))
-        if count:
-            spans.append((cursor, cursor + count, word))
-        cursor += count
     mapped, proofs = [], []
     def unchanged(a, b):
         for lo, hi, word in spans:
@@ -917,7 +958,7 @@ def apply_resolution(segment, result: Resolution, snapshot: GlossarySnapshot) ->
     """Write resolved names into one segment, its words and its receipt."""
     original = segment.text
     words = list(getattr(segment, "words", ()) or ())
-    aligned = re.sub(r"\s", "", "".join(x.text for x in words)).casefold() == re.sub(r"\s", "", original).casefold()
+    aligned = word_text_spans(re.sub(r"\s", "", original), words) is not None
     segment.words, span_mappings = remap_literal_words(original, result, words,
         segment.start, segment.end, segment.confidence)
     segment.text = result.text

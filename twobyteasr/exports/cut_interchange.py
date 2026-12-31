@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import quote
 from xml.sax.saxutils import escape
 
+from ..storage.half_characters import whole
 from ..projects.studio_project import SubtitleProject
 
 
@@ -107,35 +108,38 @@ def to_otio(project, fps, stills, name='') -> dict:
     """An OpenTimelineIO document (``Timeline.1``) as a mapping, ready for ``json.dump``."""
     video, audio, _lost = _rows(project, stills)
 
-    def time(ms):
-        return {'OTIO_SCHEMA': 'RationalTime.1', 'rate': float(fps), 'value': float(_frames(ms, fps))}
+    def time(frames):
+        return {'OTIO_SCHEMA': 'RationalTime.1', 'rate': float(fps), 'value': float(frames)}
 
     def span(start, length):
         return {'OTIO_SCHEMA': 'TimeRange.1', 'start_time': time(start), 'duration': time(length)}
 
-    def track(row, kind):
+    def track(row, kind, enabled):
+        # A clip's place is the sum of the lengths before it. Round the positions and take the lengths from
+        # them: lengths rounded one by one drift further off with every cut.
         children, cursor = [], 0
         for clip in row['clips']:
-            if clip['start'] > cursor:
-                children.append({'OTIO_SCHEMA': 'Gap.1', 'name': '', 'source_range': span(0, clip['start'] - cursor),
+            start, stop = _frames(clip['start'], fps), _frames(clip['end'], fps)
+            if start > cursor:
+                children.append({'OTIO_SCHEMA': 'Gap.1', 'name': '', 'source_range': span(0, start - cursor),
                                  'effects': [], 'markers': [], 'metadata': {}})
             reference = {'OTIO_SCHEMA': 'ExternalReference.1', 'target_url': file_url(clip['path']),
-                         'available_range': None if clip.get('still') else span(0, clip.get('duration') or 0),
+                         'available_range': None if clip.get('still') else span(0, _frames(clip.get('duration') or 0, fps)),
                          'metadata': {}, 'name': Path(clip['path']).name}
             metadata = {'2byteasr': {k: clip[k] for k in ('gain',) if k in clip}}
             if clip.get('layer'):
                 metadata['2byteasr']['flattened_layer'] = True
             children.append({'OTIO_SCHEMA': 'Clip.2', 'name': clip['name'],
-                             'source_range': span(clip['src_in'] if not clip.get('still') else 0,
-                                                  clip['end'] - clip['start']),
+                             'source_range': span(0 if clip.get('still') else _frames(clip['src_in'], fps), stop - start),
                              'media_references': {'DEFAULT_MEDIA': reference},
                              'active_media_reference_key': 'DEFAULT_MEDIA',
                              'effects': [], 'markers': [], 'metadata': metadata, 'enabled': True})
-            cursor = clip['end']
+            cursor = stop
         return {'OTIO_SCHEMA': 'Track.1', 'name': row['name'], 'kind': kind, 'children': children,
-                'source_range': None, 'effects': [], 'markers': [], 'metadata': {}, 'enabled': True}
+                'source_range': None, 'effects': [], 'markers': [], 'metadata': {}, 'enabled': enabled}
 
-    tracks = [track(row, 'Video') for row in video] + [track(row, 'Audio') for row in audio]
+    tracks = ([track(row, 'Video', row['enabled']) for row in video]
+              + [track(row, 'Audio', not row['muted']) for row in audio])
     return {'OTIO_SCHEMA': 'Timeline.1', 'name': name or Path(project.media.path).stem, 'global_start_time': None,
             'metadata': {'2byteasr': {'fps': fps}},
             'tracks': {'OTIO_SCHEMA': 'Stack.1', 'name': 'tracks', 'children': tracks, 'source_range': None,
@@ -218,14 +222,14 @@ def export_all(project: SubtitleProject, folder, *, fps, name='', missing=()) ->
     """Write ``<name>.otio``, ``<name>.xml``, ``<name>.srt`` and ``导出说明.md`` into ``folder``."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    stem = name or Path(project.media.path).stem
+    stem = whole(name or Path(project.media.path).stem)
     stills = render_stills(project, folder / 'layers')
     _video, _audio, lost = _rows(project, stills)
     paths = {'otio': folder / f'{stem}.otio', 'xml': folder / f'{stem}.xml', 'srt': folder / f'{stem}.srt',
              'notes': folder / '导出说明.md'}
-    paths['otio'].write_text(json.dumps(to_otio(project, fps, stills, stem), ensure_ascii=False, indent=1), encoding='utf-8')
-    paths['xml'].write_text(to_xmeml(project, fps, stills, stem), encoding='utf-8')
-    paths['srt'].write_text(to_srt(project), encoding='utf-8')
+    paths['otio'].write_text(whole(json.dumps(to_otio(project, fps, stills, stem), ensure_ascii=False, indent=1)), encoding='utf-8')
+    paths['xml'].write_text(whole(to_xmeml(project, fps, stills, stem)), encoding='utf-8')
+    paths['srt'].write_text(whole(to_srt(project)), encoding='utf-8')
     layers = len(stills)
     notes = [f'# {stem} 导出说明', '',
              f'- {paths["xml"].name}：Premiere Pro「文件 → 导入」（Final Cut Pro 7 XML），帧率 {fps}。',
@@ -240,5 +244,5 @@ def export_all(project: SubtitleProject, folder, *, fps, name='', missing=()) ->
     notes += [f'- {line}' for line in lost]
     if missing:
         notes += ['', '## 还在用占位卡的素材', ''] + [f'- {what}' for what in sorted(set(missing))]
-    paths['notes'].write_text('\n'.join(notes) + '\n', encoding='utf-8')
+    paths['notes'].write_text(whole('\n'.join(notes)) + '\n', encoding='utf-8')
     return {key: str(value) for key, value in paths.items()} | {'layers': layers, 'lost': lost}

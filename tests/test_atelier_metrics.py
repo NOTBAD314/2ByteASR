@@ -58,7 +58,8 @@ def test_bridge_area_is_informational_not_a_quality_gate():
     assert measured['metrics']['baseline_ratio'] < .85 and not measured['errors']
     assert measured['motion_score']==measure(small,'bridge')['motion_score']
     assert not any('85%' in m for m in measure(small,'crown',baseline=base)['errors'])
-    assert measure(frames(size=0),'bridge')['errors']
+    without=measure(frames(size=0),'bridge')
+    assert not without['errors'] and any('图形' in m for m in without['warnings'])
 
 
 def test_uniform_fade_translation_and_noise_cannot_win():

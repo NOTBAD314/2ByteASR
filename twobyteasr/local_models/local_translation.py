@@ -30,6 +30,7 @@ from pathlib import Path
 
 from ..runtime_paths import get_runtime_paths
 from ..subtitle_rules.hymt_translation import WORKERS, is_hymt
+from ..system.gpu_room import wanted
 
 ENGINE = 'b13368'
 ENGINE_ARCHIVE = f'llama-{ENGINE}-bin-win-vulkan-x64.zip'
@@ -156,10 +157,19 @@ def choose(use: str) -> None:
 
 def remember_file(path) -> None:
     """Keep a file the person picked; ValueError when it is not a Hy-MT model."""
+    validate_file(path)
+    _write(file=str(path))
+
+
+def activate_file(path):
+    validate_file(path)
+    _write(file=str(path), use='file')
+
+
+def validate_file(path):
     path = Path(path)
     if not any(is_hymt(name) for name in (path.name, *gguf_names(path))):
         raise ValueError('这个文件不是 Hy-MT 翻译模型')
-    _write(file=str(path))
 
 
 def gguf_names(path) -> list[str]:
@@ -201,43 +211,75 @@ def missing_bytes(model: Model) -> int:
     return (0 if engine() else ENGINE_BYTES) + (0 if model.present else model.size)
 
 
-def install(control, report, model: Model | None = None) -> None:
-    """Download what is missing: the engine, and ``model`` unless the person's own file is used.
+def partial_bytes(model=None):
+    if model is not None:
+        return max(0, _size(model.path.with_name(model.file + '.partial')))
+    folder = get_runtime_paths().managed_runtime_root / 'llama.cpp' / 'downloads'
+    return max(0, _size(folder / (ENGINE_ARCHIVE + '.partial')))
 
-    ``report(phase, bytes so far, source)`` comes about once a second. A stopped download keeps
-    what it has and goes on from there next time.
-    """
-    from ..media.vocal_model_download import _open
+
+def install(control, report, model: Model | None = None, *, source='auto', archive=None) -> None:
+    """An archive-only job never probes any network source."""
     from ..repository_download import preparation_lock
-    from ..system.runtime_package_download import WheelDownload, rank_sources
+    from .hymt_download import PinnedDownload, interruptible_sleep, selected_sources, verified_archive
+
     if not offered():
         raise RuntimeError('本机翻译目前只有 Windows 版')
+    if archive is not None and model is not None:
+        raise ValueError('离线导入引擎不能同时下载模型')
+    if model is not None and model not in MODELS:
+        raise ValueError('模型不在当前清单中')
+    sources = selected_sources(model, source) if model else []
     paths = get_runtime_paths()
     home = paths.managed_runtime_root / 'llama.cpp'
     home.mkdir(parents=True, exist_ok=True)
     before = 0
 
-    def heard(download, phase, now, _speed):
-        if phase == 'download':
-            control.check()
-        report(phase, before + now, download.sources[download.reading]['label'])
-
-    def fetch(folder, name, sha256, sources):
-        _room(folder, name, ENGINE_BYTES * 4 if name == ENGINE_ARCHIVE else model.size)
-        ranked, _measured = rank_sources(list(sources), name, opener=_open)
+    def fetch(folder, name, sha256, choices, expected):
+        from ..media.vocal_model_download import _open
+        from ..system.runtime_package_download import rank_sources
+        part = '引擎' if name == ENGINE_ARCHIVE else '模型'
+        report(part + ' · 检查磁盘空间', before, choices[0]['label'] if len(choices) == 1 else '自动')
+        _room(folder, name, ENGINE_BYTES * 4 if part == '引擎' else expected)
         control.check()
-        WheelDownload(folder, name, [sha256], ranked, family='Hy-MT3', reporter=heard, quiet=True, opener=_open).fetch()
+        if len(choices) > 1:
+            report(part + ' · 测速', before, '自动')
+            choices, _ = rank_sources(list(choices), name, opener=_open)
+        control.check()
+
+        def heard(download, phase, now, _speed):
+            report(part + ' · ' + phase, before + now, download.sources[download.reading]['label'])
+
+        PinnedDownload(folder, name, [sha256], choices, family='Hy-MT3', reporter=heard, quiet=True,
+                       opener=_open, expected=expected, check=control.check,
+                       sleep=lambda seconds: interruptible_sleep(seconds, control.check)).fetch()
 
     with preparation_lock(home / '.prepare.lock', timeout=0):
         control.check()
+        downloads = home / 'downloads'
+        if archive is not None:
+            archive = Path(archive)
+            report('引擎 · verify', 0, '本地 ZIP')
+            with archive.open('rb') as stream:
+                data = verified_archive(stream, archive.name, ENGINE, ENGINE_BYTES, ENGINE_SHA256, control.check)
+            if engine() is None:
+                _room(home, ENGINE_ARCHIVE, ENGINE_BYTES * 4)
+                report('引擎 · 解压与核对运行库', 0, '本地 ZIP')
+                _unpack(data, home / ENGINE, control.check, offline=True)
+            return
         if engine() is None:
-            downloads = home / 'downloads'
-            fetch(downloads, ENGINE_ARCHIVE, ENGINE_SHA256, ENGINE_SOURCES)
-            _unpack(downloads / ENGINE_ARCHIVE, home / ENGINE)
-            shutil.rmtree(downloads, ignore_errors=True)
+            fetch(downloads, ENGINE_ARCHIVE, ENGINE_SHA256, ENGINE_SOURCES, None)
+            control.check()
+            report('引擎 · 解压与准备运行库', ENGINE_BYTES, ENGINE_SOURCES[0]['label'])
+            _unpack(downloads / ENGINE_ARCHIVE, home / ENGINE, control.check, report=report)
+            (downloads / ENGINE_ARCHIVE).unlink(missing_ok=True)
+            try:
+                downloads.rmdir()
+            except OSError:
+                pass
             before = ENGINE_BYTES
         if model is not None and not model.present:
-            fetch(model.path.parent, model.file, model.sha256, model.sources)
+            fetch(model.path.parent, model.file, model.sha256, sources, model.size)
 
 
 def _room(folder: Path, name: str, size: int) -> None:
@@ -247,20 +289,38 @@ def _room(folder: Path, name: str, size: int) -> None:
         raise RuntimeError('磁盘空间不够，还需要约 %.1f GB' % (needed / 10 ** 9))
 
 
-def _unpack(archive: Path, target: Path) -> None:
-    from .haas_runtime import _stage_crt, cpu_runtime_directory
+def _unpack(archive, target: Path, check, *, offline=False, report=None) -> None:
+    from .haas_runtime import CRT_FILES, _files_verified, _stage_crt, cpu_runtime_directory
     with tempfile.TemporaryDirectory(dir=target.parent, prefix='.unpack-') as temporary:
         stage = Path(temporary) / 'engine'
         stage.mkdir()
         with zipfile.ZipFile(archive) as package:
             for member in package.infolist():
+                check()
                 name = Path(member.filename).name
                 if not member.is_dir() and _ENGINE_FILES.fullmatch(name):
                     with package.open(member) as origin, (stage / name).open('xb') as output:
                         shutil.copyfileobj(origin, output)
-        # The Microsoft runtime beside it: a computer without the VC++ package still starts it.
-        _stage_crt(stage, cpu_runtime_directory(get_runtime_paths().install_root), archive.parent)
-        shutil.rmtree(target, ignore_errors=True)
+        if not (stage / 'llama-server.exe').is_file():
+            raise ValueError('引擎包缺少 llama-server.exe')
+        bundled = cpu_runtime_directory(get_runtime_paths().install_root)
+        if offline:
+            # _stage_crt may otherwise contact PyPI. Never use it for a local ZIP.
+            if not _files_verified(bundled, CRT_FILES):
+                raise RuntimeError('本机缺少已校验的 Windows 运行库，离线导入已停止，未联网')
+            for name in CRT_FILES:
+                shutil.copy2(bundled / name, stage / name)
+            if not _files_verified(stage, CRT_FILES):
+                raise RuntimeError('Windows 运行库校验失败')
+        else:
+            check()
+            if report:
+                label = '本机' if _files_verified(bundled, CRT_FILES) else 'PyPI'
+                report('引擎 · 准备 Windows 运行库', ENGINE_BYTES, label)
+            _stage_crt(stage, bundled, archive.parent)
+        check()
+        if target.exists():
+            raise RuntimeError('引擎目录已存在但不完整，请检查该版本。原目录未改动')
         stage.rename(target)
 
 
@@ -386,9 +446,11 @@ class LocalTranslator:
     def invocation_trace(self):
         return self._client.invocation_trace() if self._client is not None else {}
 
+    @wanted('translation')
     def start(self, cancel_check=None) -> None:
         SERVER.ensure(self._choice.path, cancel_check)
 
+    @wanted('translation')
     def complete(self, messages, **kwargs):
         from ..providers import llm_config
         from ..providers.ai_providers import provider_for_stage

@@ -66,6 +66,9 @@ def test_review(chat):
     assert page.project.to_dict() == before
     buttons(chat,'apply')[0].click()
     assert page.undo_stack.index() == 1
+    from twobyteasr.timeline.ai_review_commands import writes
+    done = writes(page.project)
+    assert done                                             # what she did, so that a note about it counts as answered
     chat._question = '把花字都拿掉'
     bunny_huazi.start(chat, 'remove')
     deadline = time.monotonic() + 3
@@ -75,7 +78,7 @@ def test_review(chat):
     assert chat._huazi['plan']['remove'] == [3]
     assert page.project.style_recipes
     buttons(chat,'apply')[0].click()
-    assert not page.project.style_recipes
+    assert not page.project.style_recipes and writes(page.project) == done + 1
 
 
 def test_stale_and_revoked(chat, monkeypatch):

@@ -31,7 +31,6 @@ import hashlib
 import json
 import math
 import os
-import queue
 import threading
 import time
 import uuid
@@ -39,9 +38,7 @@ from dataclasses import asdict
 from fractions import Fraction
 from pathlib import Path
 
-FORMAT = 2        # 2: opaque nests are H.264; a picture is never reused across formats
-OPAQUE = dict(preset="ultrafast", crf="13", **{"x264-params": "colorprim=bt709:transfer=bt709:colormatrix=bt709"})
-LOSSLESS = dict(level="3", slices="12", slicecrc="0")     # slices: decoded in parallel
+FORMAT = 3        # 2: opaque nests are H.264. 3: times rounded down. A picture is never reused across formats
 
 
 def renders_root():
@@ -56,13 +53,16 @@ def nest_graph(project, record):
     tracks = copy.deepcopy(record["video_tracks"])
     used = {clip["asset_id"] for track in tracks for clip in track["clips"]}
     pool = [asset for asset in project.media_pool if asset.asset_id in used]
+    from ..media.reference_identity import require_current
+    for asset in pool:
+        require_current(asset)
     reference = next((asset for asset in project.media_pool if asset.canonical_source == project.media.path), None)
     metadata = (reference.video_metadata or {}) if reference else {}
     for index, track in enumerate(tracks):
         track["z_index"] = index
     return dict(media_pool=[asdict(asset) for asset in pool], audio_mix=[], audio_tracks=[],
                 clip_transitions=copy.deepcopy(record.get("clip_transitions") or []),
-                video_tracks=export_tracks(tracks, pool),
+                video_tracks=export_tracks(tracks, project.media_pool),
                 width=int(project.media.width or metadata.get("width") or 1920),
                 height=int(project.media.height or metadata.get("height") or 1080),
                 fps=project_fps(project) or 30, duration_ms=int(record["duration_ms"]), transparent=True)
@@ -71,8 +71,24 @@ def nest_graph(project, record):
 def _digest(graph):
     from ..playback import puppet_layer
     identity = {key: value for key, value in graph.items() if key != "media_pool"}
-    identity["media"] = sorted((asset["asset_id"], asset["canonical_source"], asset.get("fingerprint", ""))
-                               for asset in graph["media_pool"])
+    from ..system.cache_identity import file_revision
+    def source(asset):
+        path = asset["canonical_source"]
+        try:
+            revision = file_revision(path, allow_scan=False)
+        except OSError:
+            # Missing assets remain representable in an offline project.
+            revision = None
+        return asset["asset_id"], path, asset.get("fingerprint", ""), revision
+    identity["media"] = sorted(source(asset) for asset in graph["media_pool"])
+    from ..media.media_availability import picture_sources
+    extras = sorted(set(picture_sources(graph)))
+    if extras:
+        identity["external"] = [source({"asset_id": "", "canonical_source": path}) for path in extras]
+    from ..media.reference_identity import origin
+    references = sorted((a['asset_id'], origin(a)['stamp']) for a in graph['media_pool'] if origin(a).get('stamp'))
+    if references:
+        identity['referenceVersions'] = references
     identity["format"] = FORMAT
     from ..timeline.layer3d import enabled as spatial
     from ..playback.color_grading_engine import has_color
@@ -101,7 +117,8 @@ def _frames(graph, count, cancelled, missed=None):
             continue
         for clip in track["clips"]:
             span = windows.get((track["id"], clip["id"]), windows.get(clip["id"], {}))
-            clips.append(dict(clip, track_id=track["id"], **{key: value for key, value in span.items() if key != "id"}))
+            # A transition window carries its own track_id. As in effect_still, bind the lane once, last.
+            clips.append({**clip, **{k: v for k, v in span.items() if k != "id"}, "track_id": track["id"]})
     plan = dict(width=graph["width"], height=graph["height"], fps=Fraction(str(graph["fps"])), start=0, clips=clips,
                 assets=assets, indexes={}, transparent=True)
     if missed is not None:
@@ -130,7 +147,7 @@ def render_graph(graph, *, cancelled=None, progress=None):
     result = dict(path=str(path), digest=digest, width=graph["width"], height=graph["height"], fps=float(fps))
     with _LOCK:
         _SESSION.add(digest)
-    if path.is_file():
+    if _verified_picture(path, graph):
         _write_note(path, graph)
         return result
     count = max(1, math.ceil(graph["duration_ms"] * fps / 1000))
@@ -146,6 +163,8 @@ def render_graph(graph, *, cancelled=None, progress=None):
                 break
             except _ShowsThrough:
                 continue
+        if _digest(graph) != digest:
+            raise ValueError("嵌套渲染期间素材已改变")
         if missed.is_set():
             # Never under the nest's own name: that would be found again once the painter draws.
             digest = f"{digest}-fallback-{uuid.uuid4().hex[:12]}"
@@ -156,7 +175,7 @@ def render_graph(graph, *, cancelled=None, progress=None):
         os.replace(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
-    _write_note(path, graph)
+    _write_note(path, graph, published=True)
     return result
 
 
@@ -167,48 +186,11 @@ class _ShowsThrough(Exception):
 def _write(target, graph, fps, count, kind, cancelled, progress, missed=None):
     """Paint here, encode on a thread: ``kind`` 'opaque' is H.264 (raises ``_ShowsThrough`` at the first
     frame with any transparency), 'alpha' is FFV1 with straight alpha. ``missed``: see ``_frames``."""
-    import av
     import numpy as np
     from PySide6.QtGui import QImage
-    from av.video.reformatter import ColorRange, Colorspace
+    from .lossless_video import FilmWriter
     opaque = kind == "opaque"
-    waiting = queue.Queue(maxsize=6)        # painted frames the encoder has not taken yet (8 MB each at 1080p)
-    failure = []
-    stop = threading.Event()
-
-    def encode():
-        try:
-            with av.open(str(target), mode="w", format="matroska") as container:
-                stream = container.add_stream("libx264" if opaque else "ffv1", rate=fps)
-                stream.width, stream.height = graph["width"], graph["height"]
-                stream.pix_fmt = "yuv420p" if opaque else "bgra"
-                stream.options = dict(OPAQUE if opaque else LOSSLESS)
-                while True:
-                    frame = waiting.get()
-                    if frame is None or stop.is_set():
-                        break
-                    if opaque:
-                        frame = frame.reformat(format="yuv420p", dst_colorspace=Colorspace.ITU709,
-                                               dst_color_range=ColorRange.MPEG)
-                    for packet in stream.encode(frame):
-                        container.mux(packet)
-                if not stop.is_set():
-                    for packet in stream.encode():
-                        container.mux(packet)
-        except BaseException as error:  # noqa: BLE001 - handed to the painting thread
-            failure.append(error)
-            stop.set()
-
-    def hand(frame):
-        while not stop.is_set():
-            try:
-                waiting.put(frame, timeout=.1)
-                return
-            except queue.Full:
-                continue
-
-    worker = threading.Thread(target=encode, name="nest-encode", daemon=True)
-    worker.start()
+    writer = FilmWriter(target, graph["width"], graph["height"], fps, opaque=opaque, name="nest-encode")
     try:
         for index, picture in enumerate(_frames(graph, count, cancelled, missed)):
             image = picture.convertToFormat(QImage.Format.Format_ARGB32)    # straight alpha, B G R A in memory
@@ -216,29 +198,12 @@ def _write(target, graph, fps, count, kind, cancelled, progress, missed=None):
             pixels = pixels[:, :image.width() * 4].reshape(image.height(), image.width(), 4)
             if opaque and int(pixels[:, :, 3].min()) < 255:
                 raise _ShowsThrough
-            frame = av.VideoFrame.from_ndarray(pixels, format="bgra")       # a copy: the painter reuses its canvas
-            frame.pts = index
-            hand(frame)
-            if failure:
-                raise failure[0]
+            writer.write(pixels)
             if progress is not None:
                 progress(index + 1, count)
-        hand(None)
-        worker.join()
-        if failure:
-            raise failure[0]
+        writer.finish()
     finally:
-        stop.set()
-        while worker.is_alive():            # let a blocked encoder see the stop
-            try:
-                waiting.get_nowait()
-            except queue.Empty:
-                pass
-            try:
-                waiting.put_nowait(None)
-            except queue.Full:
-                pass
-            worker.join(.05)
+        writer.stop()
 
 
 # ---------------------------------------------------------------- what a picture was drawn from; cleaning up
@@ -253,14 +218,32 @@ def note_of(path):
     return Path(path).with_suffix(".json")
 
 
-def _write_note(path, graph):
+def _sources(graph):
+    from ..media.media_availability import picture_sources
+    return sorted({a["canonical_source"] for a in graph["media_pool"]} | set(picture_sources(graph)))
+
+
+def _verified_picture(path, graph):
+    from ..system.cache_identity import digest_file, file_revision
+    try:
+        note = json.loads(note_of(path).read_text("utf-8"))
+        return (note["format"] == FORMAT and note["key"] == path.stem
+                and all(file_revision(source, allow_scan=False) for source in _sources(graph))
+                and not path.is_symlink() and note["sha256"] == digest_file(path))
+    except (OSError, TypeError, ValueError, KeyError, RecursionError):
+        return False
+
+
+def _write_note(path, graph, *, published=False):
     """Write the note, or only mark it used now. Never raises: the picture is what matters."""
     note = note_of(path)
     try:
-        if note.is_file():
+        if note.is_file() and not published:
             os.utime(note, None)
             return
-        payload = dict(format=FORMAT, sources=sorted({asset["canonical_source"] for asset in graph["media_pool"]}))
+        from ..system.cache_identity import digest_file
+        payload = dict(format=FORMAT, key=path.stem, sha256=digest_file(path),
+                       sources=_sources(graph))
         temporary = note.with_name(uuid.uuid4().hex + ".part")
         temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         os.replace(temporary, note)

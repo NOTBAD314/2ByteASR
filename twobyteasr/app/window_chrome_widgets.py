@@ -71,7 +71,7 @@ class WindowTitleBar(QFrame):
         # The product brand belongs to the main header below.  Keeping the
         # draggable chrome intentionally quiet prevents a duplicate wordmark
         # while the title bar still reads as part of the same warm surface.
-        self.title = QLabel("2ByteASR  兔白字幕")
+        self.title = QLabel("2ByteASR  兔白字幕", self)
         self.title.setObjectName("windowChromeTitle")
         self.title.hide()
         row.addStretch(1)

@@ -12,7 +12,7 @@ def location(key):
     from ..projects.studio_project import studio_data_root
     import av
     # Decoder policy and binary identity are part of the cache format.
-    ffmpeg,path,size,mtime = key
+    ffmpeg,path = key[:2]
     probe = Path(ffmpeg).with_name('ffprobe.exe' if os.name=='nt' else 'ffprobe')
     try:
         st = probe.stat()
@@ -43,7 +43,7 @@ def restore(key):
         value=MediaIndex(**obj)
         touch_cache(path)
         return value
-    except (OSError,ValueError,KeyError,TypeError,ZeroDivisionError,zlib.error):
+    except (OSError,ValueError,KeyError,TypeError,ZeroDivisionError,zlib.error,RecursionError,AttributeError):
         return None
 
 

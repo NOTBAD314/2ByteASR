@@ -20,6 +20,7 @@ import re
 import time
 from typing import TYPE_CHECKING, Callable, Sequence
 import uuid
+from ..providers import ai_journal
 
 if TYPE_CHECKING:
     from .highlight_summary import Chunk
@@ -219,6 +220,7 @@ def join_short(chapters, min_ms) -> list[dict]:
     return rows
 
 
+@ai_journal.one_press
 def plan_chapters(cues, provider, *, duration_ms, target='auto', style='short', extra='', min_seconds=None,
                   speaker_name: Callable[[str], str] = lambda sid: sid,
                   progress: Callable[[int, int], None] | None = None,
@@ -236,7 +238,7 @@ def plan_chapters(cues, provider, *, duration_ms, target='auto', style='short', 
     _low, high = target_range(target, duration_ms)
     minimum = min_seconds if min_seconds is not None else default_min_seconds(duration_ms, high)
     _words, limit = style_of(style)
-    found, problems = [], []
+    found, problems, said = [], [], []
     for index, chunk in enumerate(parts):
         if cancel_check and cancel_check():
             raise PlanError('已取消。')
@@ -245,19 +247,26 @@ def plan_chapters(cues, provider, *, duration_ms, target='auto', style='short', 
         messages = chunk_messages(chunk, index=index, count=len(parts), duration_ms=duration_ms, target=target,
                                   style=style, extra=extra, min_seconds=minimum, speaker_name=speaker_name)
         try:
-            payload = provider.structured_complete(messages, PLAN_SCHEMA, timeout=timeout, cancel_check=cancel_check,
-                                                   temperature=0.2, max_tokens=3000, stage='studio_chapter_plan',
-                                                   operation_kind='polish')
+            with ai_journal.asking('chapters', judge=False) as kept:
+                payload = provider.structured_complete(messages, PLAN_SCHEMA, timeout=timeout, cancel_check=cancel_check,
+                                                       temperature=0.2, max_tokens=3000, stage='studio_chapter_plan',
+                                                       operation_kind='polish')
         except AIProviderError as exc:
             if getattr(exc, 'category', '') == 'cancelled':
                 raise PlanError('已取消。') from exc
             problems.append(f'{clock(chunk.start_ms)}–{clock(chunk.end_ms)}：{exc}')
             continue
-        found.extend(boundaries_from_payload(payload, chunk, limit=limit))
+        rows = boundaries_from_payload(payload, chunk, limit=limit)
+        said.append(kept)
+        if not rows and payload.get('chapters') != []:      # a part may have none; places that do not exist are no answer
+            kept.refuse(ValueError('no chapters'))
+        found.extend(rows)
     if progress:
         progress(len(parts), len(parts))
     chapters = renumber(merge_boundaries(found, duration_ms, min_ms=int(minimum * 1000)))
     if not chapters:
+        for kept in said:
+            kept.refuse(ValueError('no chapters'))
         if problems:
             raise PlanError('AI 没有给出能用的分章：{problem}', problem=problems[0])
         raise PlanError('AI 没有给出能用的分章。')

@@ -31,7 +31,6 @@ from twobyteasr.projects.studio_project import (
 from twobyteasr.caption_design.web_theme import (
     builtin_web_themes,
     export_theme_archive,
-    fallback_web_theme,
     import_theme_archive,
 )
 
@@ -236,7 +235,7 @@ def test_refine_failure_keeps_original_theme(monkeypatch, tmp_path):
     from twobyteasr.caption_design import studio_ai
     from twobyteasr.caption_design.web_theme import WebThemeDocument
 
-    original = fallback_web_theme("原主题").to_dict()
+    original = builtin_web_themes()["clean-glass"].to_dict()
     studio_ai = _install_fake_provider(
         monkeypatch, _PayloadProvider(["完全不是主题格式的输出", "还是不行"]),
     )

@@ -108,40 +108,24 @@ def _shift_spans(rows, before, after):
     return moved
 
 
-def _deliver_validated_numbers(segment, result, detail):
-    from .terminology import runtime_snapshot
-    from ..subtitle_rules.number_fidelity import apply_number_format, format_numbers, numeric_events
+def _deliver_numbers(segment, *, names=None):
+    """The number format is a local rule on the source's own words, so it needs no AI receipt.
 
-    confirmed = {(e.get('output_start'), e.get('output_end'), e.get('source'), e.get('value'))
-                 for e in detail.get('number_events', ()) if e.get('kind') != 'source_style_restore'}
-    if not confirmed or detail.get('final_text') != result.text:
+    2026-12-23 (user, a two-hour MOSS PRO recording in Chinese numerals): it was delivered only
+    where AI proofreading was on and had confirmed the same number. With proofreading off, or in
+    any batch that failed, the source came back in Chinese; a model that writes digits itself
+    hid that. A quantity the AI changed is still only a suggestion: this reads the source alone.
+    ``names``: the numerals this film uses as names (``film_names``); 五条 stays 五条 in every line.
+    """
+    from ..subtitle_rules.language_rules import is_english, is_european, is_japanese, is_korean
+    from ..subtitle_rules.number_fidelity import format_segment
+    if (is_japanese() or is_english() or is_korean() or is_european()
+            or (segment.caption_arbitration or {}).get('background_music_evidence')):       # sung lines keep their words
         return []
-    original = segment.text
-    formatted, events = format_numbers(original, protected_terms=runtime_snapshot().canonical_terms)
-    blocks = SequenceMatcher(None, formatted, result.text, autojunk=False).get_matching_blocks()
-    final_events = {(e.start, e.end, e.value) for e in numeric_events(result.text)}
-    original_receipts = {(e.get('start'), e.get('end'), e.get('source'), e.get('value'))
-                         for e in detail.get('number_events', ()) if e.get('kind') != 'source_style_restore'
-                         and detail.get('input_text') == original}
-    edits, parts, cursor, shift = [], [], 0, 0
-    for event in events:
-        a, b = event['output_start'], event['output_end']
-        original_match = (event['start'], event['end'], event['source'], event['value']) in original_receipts
-        if not any(i <= a and b <= i + n and (j+a-i, j+b-i, event['value']) in final_events
-                   and (original_match or (j+a-i, j+b-i, event['source'], event['value']) in confirmed)
-                   for i, j, n in blocks):
-            continue
-        start, end = event['start'], event['end']
-        parts.extend((original[cursor:start], event['value']))
-        cursor = end
-        event['output_start'] = start + shift
-        shift += len(event['value']) - (end - start)
-        event['output_end'] = end + shift
-        edits.append(event)
-    if edits:
-        parts.append(original[cursor:])
-        apply_number_format(segment, ''.join(parts), edits)
-    return edits
+    before = len(segment.caption_arbitration.get('numeric_formatting', ()))
+    format_segment(segment, names=names)
+    receipts = segment.caption_arbitration.get('numeric_formatting', ())
+    return [event for receipt in receipts[before:] for event in receipt['events']]
 
 
 def preserve_source_for_delivery(baseline, analysis, *, record, summary=None):
@@ -152,10 +136,12 @@ def preserve_source_for_delivery(baseline, analysis, *, record, summary=None):
     guard = settings_policy(context.asr_settings_snapshot, context.requested_language)
     analyzed = {segment.segment_id: segment for segment in analysis}
     switches = context.asr_settings_snapshot.get('switches', {})
-    allow_numbers = switches.get('enable_ai_polish') and switches.get('prefer_arabic_numbers', True)
+    allow_numbers = switches.get('prefer_arabic_numbers', True)
     from ..recognition.content_scene import runtime_content_scene
     from .terminology import runtime_snapshot
     snapshot, scene = runtime_snapshot(), runtime_content_scene()
+    from ..subtitle_rules.number_fidelity import film_names
+    names = film_names((segment.text for segment in baseline), snapshot.numeral_names[1]) if allow_numbers else None
     total = body_edits = alias_edits = 0
     for segment in baseline:
         result = analyzed.get(segment.segment_id)
@@ -166,7 +152,7 @@ def preserve_source_for_delivery(baseline, analysis, *, record, summary=None):
         alias_edits += len(aliases)
         body_edits += len(aliases)
         source_text = segment.text
-        numbers = _deliver_validated_numbers(segment, result, detail) if allow_numbers else []
+        numbers = _deliver_numbers(segment, names=names) if allow_numbers else []
         body_edits += len(numbers)
         before = segment.text
         alternatives = []
@@ -242,7 +228,8 @@ def preserve_source_for_delivery(baseline, analysis, *, record, summary=None):
             detail['source_text_before_formatting'] = source_text
         detail['proposed_edits'] = proposals
         detail['delivered_aliases'] = aliases
-        detail['disposition'] = 'pending' if proposals or detail.get('rejected_edits') else 'applied' if numbers or aliases else 'unchanged'
+        detail['disposition'] = 'pending' if proposals or detail.get('rejected_edits') else 'applied' if numbers or aliases else (
+            'not_sent' if detail.get('response_state') == 'not_sent' else 'unchanged')
         segment.caption_arbitration['terminology_polish'] = detail
         total += len(proposals)
     if isinstance(summary, dict) and (summary or body_edits or total):

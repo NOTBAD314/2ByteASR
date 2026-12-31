@@ -63,13 +63,11 @@ def adopt_selected(page, project, rows):
     if not safe:
         return 0
     changed = 0
-    page.undo_stack.beginMacro('采用画面证据修正字幕')
-    try:
+    from .rehearsal import one_step
+    with one_step(page.undo_stack, page.project, '采用画面证据修正字幕'):
         for cue_id, replacement in safe.items():
             changed += bool(page.cue_controller.set_text(cue_id, replacement, command_text='采用画面证据修正字幕',
                                                          origin=MutationOrigin.MODEL_ADOPTION))
-    finally:
-        page.undo_stack.endMacro()
     return changed
 
 

@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QApplication
 
 from twobyteasr.timeline import cut_compile as cc
 from twobyteasr.timeline import cut_sheet as cs
+from twobyteasr.timeline import edit_ledger as el
 
 
 @pytest.fixture(scope='module')
@@ -167,8 +168,9 @@ def test_recompiling_replaces_only_what_it_made_and_read_back_keeps_human_edits(
     assert first['picture'][0]['in'] == '00:01.200' and first['picture'][0]['out'] == '00:02.700'
     assert first['picture'][0]['audio'] == 'duck'
     assert first['layers'][0]['text'] == '无限速！'
-    manual = [layer for layer in first['layers'] if layer.get('origin') == 'manual']
-    assert manual and manual[0]['kind'] == 'image' and manual[0]['at'] == 0.6
+    assert len(first['layers']) == 1 and 'manual' not in json.dumps(back)              # the sheet is the AI's
+    listed = cc.user_clips(project, el.read(project))
+    assert [(row['id'], row['kind'], row['start_s'], row['near']) for row in listed] == [(own.id, 'image', 0.6, 's01')]
     assert back['narration']['drop'] == [{'vo_from': '00:04.000', 'vo_to': '00:05.000', 'why': '重录'}]
     # the read-back sheet compiles again; the person's own clip is left where it was
     report2 = cc.compile_now(project, back, generated_dir=tmp_path / 'gen', previous=sidecar)

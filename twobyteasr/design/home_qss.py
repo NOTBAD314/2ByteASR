@@ -70,7 +70,6 @@ QLabel#aiGuideBadge[step="next"] {{ background: {blend_hex(t.surface, t.text, 0.
 QLabel#aiGuideBadge[step="done"] {{ background: {t.success}; }}
 QLabel#aiGuideBadge[step="plain"] {{ background: transparent; }}
 QFrame#aiGuide QWidget#aiGuideSteps, QFrame#aiGuide QWidget#aiWin {{ background: transparent; }}
-QLabel#aiWinEyebrow {{ color: {t.success}; font-size: 12px; font-weight: 700; }}
 QLabel#aiWinHeading {{ color: {t.text}; font-size: 17px; font-weight: 700; }}
 QLabel#aiWinMeta {{ color: {t.text_secondary}; font-size: 12px; }}
 QLabel#aiWinCaption {{ color: {t.text_secondary}; font-size: 12px; font-weight: 700; }}

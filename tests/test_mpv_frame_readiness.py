@@ -44,7 +44,7 @@ def test_pause_restart_after_playback_does_not_reuse_old_seek_target():
 def actor_fixture():
     seek = dict(generation=4, target=12., perf_counter=1.)
     controller = SimpleNamespace(source_epoch=4, _subtitle_binding_epoch=3,
-        _subtitle_media_path='C:/fixture.mp4', applied_seek_state=lambda:dict(seek))
+        _subtitle_media_path='C:/fixture.mp4', applied_seek_state=lambda:dict(seek), current_speed=lambda: 1.)
     actor = _MpvCommandActor.__new__(_MpvCommandActor)
     actor.controller = controller
     actor._source_generation = 4
@@ -290,3 +290,53 @@ def test_first_picture_comes_from_the_recorded_probe():
     assert first_picture_seconds(project, 'H:/record/a.flv') is None
     assert first_picture_seconds(None, 'H:/record/a.flv') is None
 
+
+
+def test_w_end_excludes_next_frame_even_when_the_seek_tolerance_would_accept_it():
+    # #336 was an experimental path. Replay its source times against the
+    # default actor, using time-pos as in frame_in_clip (no VO PTS on Windows).
+    actor, seek, state, calls = actor_fixture()
+    actor._properties['container-fps'] = 30.
+    seek['target'] = 91 / 30
+    actor.controller._source_out_request = actor.controller._source_out_applied = (3, 3055)
+    ready = []
+    actor.controller._seek_frame_ready = lambda _, gen: ready.append(gen)
+    for position in (92 / 30, 3.055):
+        state['time-pos'] = position
+        actor._capture_frame_witness(4, 3, dict(seek), 2.)
+        assert actor.frame_observation()['status'] != 'ready', position
+        assert not ready and getattr(actor, '_proven_frame_identity', None) is None
+    # A valid replacement still settles on its first reply.
+    state['time-pos'] = 91 / 30
+    actor._capture_frame_witness(4, 3, dict(seek), 2.)
+    assert actor.frame_observation()['status'] == 'ready' and ready == [4]
+    assert len(calls) == 12
+
+
+def test_w_shortens_a_cached_frame_without_poisoning_replay_or_another_file():
+    actor, seek, state, calls = actor_fixture()
+    state['time-pos'] = seek['target'] = 92 / 30
+    actor._capture_frame_witness(4, 3, dict(seek), 2.)
+    assert actor.frame_observation()['status'] == 'ready'
+    # Qt has already shortened this file but the actor has not applied end.
+    actor.controller._source_out_request = (3, 3055)
+    assert actor.frame_observation()['status'] != 'ready'
+    assert len(calls) == 4
+    actor.controller._source_out_applied = (3, 3055)
+    actor.controller._source_out_request = (3, None)
+    actor.controller._source_out_applied = (3, None)
+    actor.begin_seek(5, 0.)
+    seek.update(generation=5, target=0., perf_counter=3.)
+    state['time-pos'] = 0.
+    actor._capture_frame_witness(5, 3, dict(seek), 4.)
+    replay = actor.frame_observation()
+    assert replay['status'] == 'ready' and replay['position'] == 0.
+    actor._capture_frame_witness(4, 3, dict(seek), 5.)
+    assert actor.frame_observation() == replay and len(calls) == 8
+    actor.controller._source_out_request = (3, 3055)
+    actor.controller._subtitle_binding_epoch = 4
+    actor.begin_seek(6, 4.)
+    seek.update(generation=6, target=4., perf_counter=6.)
+    state['time-pos'] = 4.
+    actor._capture_frame_witness(6, 4, dict(seek), 7.)
+    assert actor.frame_observation()['status'] == 'ready'

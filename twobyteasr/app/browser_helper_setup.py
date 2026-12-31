@@ -160,6 +160,10 @@ def registration(root, name, *, change=None):
             return False
         return isinstance(value, str) and value.casefold() == str(manifest).casefold()
 
+    if os.environ.get("TWOBYTEASR_PORTABLE_RC1") == "1":
+        if change == "install":
+            raise ValueError("RC1 独立试用版不改动系统浏览器注册。")
+        return False
     if change == "install":
         import sys
         if not getattr(sys, "frozen", False) or not manifest.is_file() or not (manifest.parent.parent / "2ByteASR.exe").is_file():

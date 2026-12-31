@@ -38,6 +38,7 @@ from ..runtime_paths import (
     recover_missing_model_root_to_default,
     reset_runtime_paths,
     scan_model_roots_deep,
+    search_model_locations,
     set_model_root,
     user_data_root,
 )
@@ -159,6 +160,9 @@ QPushButton#primaryButton:hover {{
 """
 
 
+_LEFT_RUNNING: list[QThread] = []
+
+
 class _DeepScanThread(QThread):
     progress_text = Signal(str)
     scan_finished = Signal(list)
@@ -181,6 +185,23 @@ class _DeepScanThread(QThread):
             progress=lambda text: self.progress_text.emit(str(text)),
         )
         self.scan_finished.emit([(str(path), complete, partial) for path, complete, partial in rows])
+
+
+class _KnownPlacesThread(QThread):
+    """The usual places on every disk. A sleeping disk takes seconds: never on the window's thread."""
+
+    def __init__(self, install_root: Path, data_root: Path, parent=None) -> None:
+        super().__init__(parent)
+        self.install_root, self.data_root = Path(install_root), Path(data_root)
+        self.rows: list[tuple[Path, int, int]] = []
+
+    def run(self) -> None:
+        try:
+            search_model_locations(self.install_root, self.data_root)
+            self.rows = [(path, count, partial_model_count(path, self.install_root))
+                         for path, count in find_relocated_model_roots(self.install_root, self.data_root, drives=[])]
+        except OSError:
+            self.rows = []
 
 
 def _format_candidate_row(path: Path, complete: int, partial: int = 0) -> str:
@@ -535,6 +556,7 @@ class ModelRootScanDialog(QDialog):
         super().__init__(parent)
         self.install_root = Path(install_root)
         self.selected_path: Path | None = None
+        self._seed_thread: _KnownPlacesThread | None = None
         self._scan_thread: _DeepScanThread | None = None
 
         self.setWindowTitle(tr("自动查找本机模型目录"))
@@ -598,10 +620,18 @@ class ModelRootScanDialog(QDialog):
         self._seed_fast_candidates()
 
     def _seed_fast_candidates(self) -> None:
-        rows = [
-            (path, count, partial_model_count(path, self.install_root))
-            for path, count in find_relocated_model_roots(self.install_root, user_data_root())
-        ]
+        self.scan_status_label.setText(tr("正在各磁盘的常见位置查找…"))
+        self._seed_thread = thread = _KnownPlacesThread(self.install_root, user_data_root(), self)
+        thread.finished.connect(self._seed_finished)
+        thread.start()
+        if thread.wait(300):           # awake disks: the list is there when the window opens
+            self._seed_finished()
+
+    def _seed_finished(self) -> None:
+        thread, self._seed_thread = self._seed_thread, None
+        if thread is None or (self._scan_thread is not None and self._scan_thread.isRunning()):
+            return
+        rows = thread.rows
         self._populate(rows)
         if not rows:
             self.scan_status_label.setText(tr("常见位置未发现完整模型，可点击「深度扫描各磁盘」继续查找。"))
@@ -639,6 +669,9 @@ class ModelRootScanDialog(QDialog):
         self.scan_button.setEnabled(True)
         self.scan_button.setText(tr("深度扫描各磁盘"))
         rows = [(Path(path), int(complete), int(partial)) for path, complete, partial in raw_rows]
+        # Their models can be used from now on, whether one of them becomes the download folder or not.
+        from ..local_models import model_locations
+        model_locations.add(user_data_root(), [path for path, _complete, _partial in rows])
         self._populate(rows)
         if not rows:
             self.scan_status_label.setText(tr("未扫描到已下载的模型目录，请尝试「手动选择目录…」。"))
@@ -659,6 +692,11 @@ class ModelRootScanDialog(QDialog):
             self.accept()
 
     def _stop_scan_thread(self) -> None:
+        seed, self._seed_thread = self._seed_thread, None
+        if seed is not None and seed.isRunning():
+            # A disk that does not answer cannot be interrupted; the thread outlives the window.
+            seed.setParent(None)
+            _LEFT_RUNNING.append(seed)
         if self._scan_thread is not None and self._scan_thread.isRunning():
             self._scan_thread.request_stop()
             self._scan_thread.wait(2000)

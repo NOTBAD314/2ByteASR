@@ -378,7 +378,7 @@ def start(window, output):
                     content_rects=[self.rect(rect.toRect()) for rect in card.content_rects()],
                     desired_height=card.desired_height(card.width())) for card in window.result_action_grid.cards],
                 summary_layout=dict(margins=dict(left=margins.left(),top=margins.top(),right=margins.right(),bottom=margins.bottom()),
-                    spacing=summary_layout.spacing(),copy_spacing=window.result_content._summary_copy.spacing()),
+                    spacing=summary_layout.horizontalSpacing(),copy_spacing=window.result_summary_card.copy.spacing()),
                 measured_headers=headers,measured_bodies=[measured(window.result_files),measured(window.result_console)],
                 measured_secondary=[measured(button) for button in (*(card.action for card in group.cards), window.result_more_button)],
                 secondary_bar=dict(bounds=self.rect(self.box(group,viewport)),columns=group.columns,
@@ -420,7 +420,7 @@ def start(window, output):
                 fold_geometry.append(dict(bounds=self.rect(bounds), title=self.rect(title), arrow=self.rect(arrow), panel_contract=contract))
             summary = window.result_summary_card
             self.check(phase + ': summary title and body retain readable font sizes',
-                28 <= window.result_title.font().pixelSize() <= 32 and 14 <= window.result_summary.font().pixelSize() <= 16)
+                window.result_single_filename.shape_for(window.result_single_filename.width())[0].pixelSize() >= 24 and 14 <= window.result_summary.font().pixelSize() <= 16)
             for label in (window.result_title, window.result_summary, window.result_exception_summary, window.result_task_summary):
                 if label.isVisible() and label.text():
                     available = label.contentsRect()
@@ -929,7 +929,7 @@ def start(window, output):
             second_path.write_text(json.dumps(second_payload, ensure_ascii=False), 'utf8')
             second_item = replace(second_item, media_path=second_payload['media']['path'], project_path=str(second_project))
             self.complete(QueueResult((first_item, second_item), actual.elapsed_seconds*2)); yield self.notifications_closed; yield .15
-            self.check('multi result has compact selector', window.result_task_selector.isVisible() and not window.result_single_filename.isVisible())
+            self.check('multi result has compact selector', window.result_task_selector.isVisible() and window.result_single_filename.isVisible())
             window.result_task_selector.setCurrentIndex(1); yield .2
             self.check('multi selection updates report and project identity', Path(window._last_studio_project).resolve() == second_project.resolve()
                 and Path(window._last_recognition_report).resolve() == second_path.resolve())

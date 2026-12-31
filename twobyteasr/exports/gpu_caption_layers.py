@@ -30,20 +30,23 @@ PSNR 79.8 dB. Any doubt (more distinct pictures than MAX_STATES, a caption
 rectangle over half the frame, a missing filter, an encoder whose bitstream
 cannot be cropped, a failed start) keeps or restores the usual route.
 """
+from contextlib import closing
 from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 import math
 import os
 import subprocess
+import threading
 import time
 
 import numpy as np
 
+from .export_acceleration import card_route_rests, note_card_failure
+
 SWITCH = 'TWOBYTEASR_CAPTION_LAYERS'     # 0 / 1 overrides the default for a measurement
 DEFAULT_ENABLED = True
 MAX_STATES = 1500
-RETRY_SECONDS = 600
 ALIGN = 32                               # the CUDA scaler's and padder's pool alignment
 BACKGROUNDS = ((16, 16, 16), (235, 240, 240))
 CROP_FILTERS = {'h264_nvenc': 'h264_metadata', 'hevc_nvenc': 'hevc_metadata'}
@@ -62,22 +65,26 @@ def enabled(job):
     return bool(choice)
 
 
-@lru_cache(maxsize=8)
 def _tools_present(binary, mtime_ns):
+    try:
+        return _read_tools(binary, mtime_ns)
+    except (OSError, subprocess.SubprocessError):
+        return False        # not remembered: only an answer is
+
+
+@lru_cache(maxsize=8)
+def _read_tools(binary, mtime_ns):
     from ..system.processes import run_hidden_subprocess
     names = set()
-    try:
-        for option in ('-filters', '-bsfs'):
-            listing = run_hidden_subprocess([binary, '-hide_banner', option], purpose='caption layer filter check',
-                                            capture_output=True, timeout=10).stdout.decode('utf8', 'replace')
-            names |= {word for row in listing.splitlines() for word in row.split()[:2]}
-    except (OSError, subprocess.SubprocessError):
-        return False
+    for option in ('-filters', '-bsfs'):
+        listing = run_hidden_subprocess([binary, '-hide_banner', option], purpose='caption layer filter check',
+                                        capture_output=True, timeout=10).stdout.decode('utf8', 'replace')
+        names |= {word for row in listing.splitlines() for word in row.split()[:2]}
     return {'overlay_cuda', 'scale_cuda', 'pad_cuda', 'hwupload', 'h264_metadata', 'hevc_metadata'} <= names
 
 
 def remember_failure(ffmpeg):
-    _failed[str(Path(ffmpeg).resolve())] = time.monotonic() + RETRY_SECONDS
+    note_card_failure(_failed, ffmpeg)
 
 
 def padded(size):
@@ -161,6 +168,39 @@ def layer_planes(dark, bright):
     return q(up(colour)), q(up(su)), q(up(sv)), q(alpha * 255)
 
 
+SILENT_SECONDS = 45.        # libass gives a picture in milliseconds; one that stays away this long will not come
+
+
+def drawn_pictures(process, size, count, cancelled):
+    """Yield ``count`` raw pictures of ``size`` bytes from a program of ours, and end it."""
+    from .export_resources import stop_program
+    asked, ended = [None], threading.Event()
+
+    def watch():
+        """A read cannot be interrupted, so its program is: when the export was cancelled, or when nothing comes."""
+        while not ended.wait(.2):
+            since = asked[0]
+            if (cancelled and cancelled()) or (since is not None and time.monotonic() - since > SILENT_SECONDS):
+                process.kill()
+                return
+    threading.Thread(target=watch, name='caption-layer-watch', daemon=True).start()
+    try:
+        for _ in range(count):
+            asked[0] = time.monotonic()
+            data = process.stdout.read(size)
+            asked[0] = None             # between two reads it waits for us
+            if cancelled and cancelled():
+                raise InterruptedError('caption layers cancelled')
+            if len(data) < size:
+                raise OSError('libass stopped before every caption picture was drawn')
+            yield data
+    finally:
+        ended.set()
+        process.kill()
+        process.stdout.close()
+        stop_program(process, 10)
+
+
 def _render(binary, ass_filter, start, rate, unique, width, height, box, folder, background, signature, cancelled):
     """Yield (y, u, v) float planes of the caption rectangle for each distinct frame, in order."""
     from ..system.processes import popen_hidden_subprocess
@@ -184,60 +224,11 @@ def _render(binary, ass_filter, start, rate, unique, width, height, box, folder,
                '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-']
     process = popen_hidden_subprocess(command, purpose='caption layer drawing', stdout=subprocess.PIPE,
                                       stderr=subprocess.DEVNULL)
-    size = w * h * 3 // 2
-    try:
-        for _ in unique:
-            if cancelled and cancelled():
-                raise InterruptedError('caption layers cancelled')
-            data = process.stdout.read(size)
-            if len(data) < size:
-                raise OSError('libass stopped before every caption picture was drawn')
+    with closing(drawn_pictures(process, w * h * 3 // 2, len(unique), cancelled)) as drawn:
+        for data in drawn:
             flat = np.frombuffer(data, np.uint8).astype(np.float64)
             yield (flat[:w * h].reshape(h, w), flat[w * h:w * h * 5 // 4].reshape(h // 2, w // 2),
                    flat[w * h * 5 // 4:].reshape(h // 2, w // 2))
-    finally:
-        process.kill()
-        process.wait(timeout=10)
-
-
-def _libass_milliseconds(start, rate, frame):
-    """The time libass is given for a frame on the usual route.
-
-    The ``ass`` filter computes ``pts * time_base * 1000`` in double precision and
-    libass takes it as whole milliseconds (truncated); the pts come from
-    ``native_frame_windows._caption_clock``. At 60 fps frame 474 is 7899 ms, not 7900.
-    """
-    ticks = math.lcm(start.denominator, rate.numerator)
-    if ticks <= 2 ** 31 - 1:
-        pts = frame * int(ticks / rate) + int(start * ticks)
-        return int(pts * (1 / ticks) * 1000)
-    pts = round((frame / float(rate) + float(start)) * 1000000)
-    return int(pts * (1 / 1000000) * 1000)
-
-
-def libass_edges(path, mapping, start, rate):
-    """Give every frame that libass's clock puts on the other side of a caption edge its own picture.
-
-    ``gpu_caption_tiles.samples`` places edges with exact fractions; libass on
-    the usual route sometimes sees a frame a millisecond early. That frame is
-    drawn by itself with the usual route's clock instead of sharing a picture;
-    a span that used it as its representative is drawn from its next frame.
-    """
-    from .foreground_ass import dialogue_intervals
-    edges = sorted({edge * 10 for span in dialogue_intervals(path) or () for edge in span})
-    early = set()
-    for edge in edges:
-        frame = math.ceil((Fraction(edge, 1000) - start) * rate)
-        if 0 <= frame < len(mapping) and _libass_milliseconds(start, rate, frame) < edge:
-            early.add(frame)
-    result = list(mapping)
-    standing_in = {}
-    for frame, shown in enumerate(mapping):
-        if shown in early and frame not in early:
-            result[frame] = standing_in.setdefault(shown, frame)
-    for frame in early:
-        result[frame] = frame
-    return result
 
 
 def build(binary, job, spec, ass_filter, folder, cancelled=None):
@@ -249,7 +240,7 @@ def build(binary, job, spec, ass_filter, folder, cancelled=None):
     start = Fraction(str(job.start_seconds or 0))
     count = int(-(-Fraction(str(job.duration_seconds)) * rate // 1))
     width, height = spec['width'], spec['height']
-    mapping = libass_edges(job.ass_path, samples(job.ass_path, start, rate, count), start, rate)
+    mapping = samples(job.ass_path, start, rate, count)
     unique = sorted({i for i in mapping if i is not None})
     if not unique or len(unique) > MAX_STATES:
         return None
@@ -262,7 +253,8 @@ def build(binary, job, spec, ass_filter, folder, cancelled=None):
     darks = _render(binary, ass_filter, start, rate, unique, width, height, box, folder, BACKGROUNDS[0], signature, cancelled)
     brights = _render(binary, ass_filter, start, rate, unique, width, height, box, folder, BACKGROUNDS[1], signature, cancelled)
     packets = {}
-    with av.open(str(path), 'w', format='nut') as out:
+    # Both drawings end with this block. A cancelled one would otherwise run on for as long as the error is kept.
+    with closing(darks), closing(brights), av.open(str(path), 'w', format='nut') as out:
         stream = out.add_stream('ffv1', rate=rate)
         stream.width, stream.height, stream.pix_fmt = 2 * w, 2 * h, 'yuva420p'
         stream.codec_context.time_base = 1 / rate
@@ -285,8 +277,30 @@ def build(binary, job, spec, ass_filter, folder, cancelled=None):
             if not packets[value]:
                 raise OSError('caption layer encoder returned no picture')
             _mux(out, stream, packets[value][0], frame_number, rate)
-    return dict(path=str(path), box=(x, y, w, h), rate=str(rate), frames=count,
+    from ..system.cache_identity import digest_file
+    return dict(path=str(path), sha256=digest_file(path), box=(x, y, w, h), rate=str(rate), frames=count,
                 changes=[f for f, _ in changes], width=padded(width), height=padded(height), distinct=len(unique))
+
+
+def _short_static_clip(job, spec):
+    """Keep libass at delivery resolution for short 1080p60 H.264 windows."""
+    if (job.settings.encoder != 'h264_nvenc' or not spec.get('regular')
+            or (spec.get('width'), spec.get('height'), spec.get('fps')) != (1920, 1080, 60)
+            or not 0 < (job.duration_seconds or 0) <= 16
+            or any(job.export_context.get(key) is not None for key in ('caption_strip', 'caption_layers'))
+            or SWITCH in os.environ or 'TWOBYTEASR_CAPTION_STRIP' in os.environ):
+        return False
+    # Animated samples own a different image at each instant. Leave their
+    # scheduling, explicit overrides and any unrecognised clocks alone.
+    import re
+    body = Path(job.ass_path).read_text(encoding='utf-8-sig')
+    if re.search(r'\\(?:t\(|fad[e]?\(|move\(|k[oft]?\d)|,(?:Banner|Scroll)\s*;', body, re.I):
+        return False
+    from .gpu_caption_tiles import samples
+    count = math.ceil(Fraction(str(job.duration_seconds)) * 60)
+    mapping = samples(job.ass_path, Fraction(str(job.start_seconds or 0)), Fraction(60), count)
+    return any(x is not None for x in mapping) and len(set(mapping)) <= max(2, count // 4)
+
 
 
 def planned(job, spec, ass_filter, folder, cancelled=None):
@@ -302,12 +316,15 @@ def planned(job, spec, ass_filter, folder, cancelled=None):
     try:
         if not enabled(job):
             reason, code = 'switched off', 'off'
-        elif time.monotonic() < _failed.get(str(binary), 0):
+        elif card_route_rests(_failed, binary):
             reason, code = 'a recent start of this route failed', 'recent_failure'
         elif job.settings.encoder not in CROP_FILTERS:
             reason, code = f'{job.settings.encoder} output cannot be cropped in the bitstream', 'encoder'
         elif not spec.get('regular') or spec['color_signature'][0] not in (0, 1):
             reason, code = 'irregular frame clock or full-range source', 'source'
+        elif _short_static_clip(job, spec):
+            spec['native_caption_colour'] = colour_tags(spec['color_signature'])
+            reason, code = 'short static window at native resolution', 'short_native'
         elif not _tools_present(str(binary), binary.stat().st_mtime_ns):
             reason, code = 'this FFmpeg build has no CUDA overlay/pad filters or metadata bitstream filters', 'ffmpeg'
         else:
@@ -340,6 +357,9 @@ def route_text(route):
     if not route:
         return None
     if route.get('route') == 'card' and route.get('static'):
+        if route.get('qt_intervals'):
+            return tr('字幕：静态图片在显卡上叠加（CUDA，{count} 路），局部画面变换保留原始绘制',
+                      count=route['segments'])
         return tr('字幕：静态图片在显卡上叠加（CUDA，{count} 路）', count=route['segments'])
     if route.get('route') == 'card':
         return tr('字幕：在显卡上叠加')
@@ -357,8 +377,9 @@ def route_text(route):
         'surface': tr('画面尺寸超出显卡合成范围'),
         'mixed': tr('同时有普通和高级字幕'),
         'static_failed': tr('静态字幕显卡合成失败，已用原路线重试'),
+        'short_native': tr('短片字幕按输出分辨率直接绘制'),
         'off': tr('显卡叠加已关闭'),
-        'recent_failure': tr('上次显卡叠加没有启动成功，十分钟内先用 CPU'),
+        'recent_failure': tr('显卡叠加连续两次没有成功，十分钟内先用 CPU'),
         'encoder': tr('所选编码器不支持在显卡上叠加'),
         'source': tr('素材帧率不固定或是全范围色彩'),
         'ffmpeg': tr('当前 FFmpeg 缺少显卡叠加需要的滤镜'),
@@ -393,11 +414,29 @@ def _mux(out, stream, data, frame_number, rate):
 def segment_stream(plan, first, count, folder):
     """The overlay stream for project frames [first, first+count), its clock starting at 0."""
     import av
-    if first == 0 and count >= plan['frames']:
+    from ..system.cache_identity import digest_file, checksum
+    from .native_frame_windows import NativeRouteUnavailable
+    whole = first == 0 and count >= plan['frames']
+    # A whole-stream input can be wired by the command planner before its
+    # producer starts. No derived file is looked up in that case.
+    if whole and 'sha256' not in plan:
         return plan['path']
-    target = Path(folder) / f'caption-layers-{first}-{count}.nut'
-    if target.is_file():
-        return str(target)
+    try:
+        master = digest_file(plan['path'])
+    except OSError as exc:
+        raise NativeRouteUnavailable('caption layer source is unavailable') from exc
+    if master != plan.get('sha256', master):
+        raise NativeRouteUnavailable('caption layer source changed')
+    if whole:
+        return plan['path']
+    key = checksum([master, plan['rate'], first, count])
+    target = Path(folder) / f'caption-layers-{key}.nut'
+    receipt = target.with_suffix('.sha256')
+    try:
+        if receipt.read_text('ascii') == checksum([key, digest_file(target)]):
+            return str(target)
+    except (OSError, UnicodeError):
+        pass
     rate = Fraction(plan['rate'])
     shown = []
     with av.open(plan['path']) as source:
@@ -412,11 +451,18 @@ def segment_stream(plan, first, count, folder):
         stream = out.add_stream_from_template(source.streams.video[0])
         for start, data in [(0, held[0])] + later if held else later:
             _mux(out, stream, data, start, rate)
-    os.replace(partial, target)       # parallel parts may ask for the same window at once
+    note = partial.with_suffix('.stamp')
+    try:
+        note.write_text(checksum([key, digest_file(partial)]), encoding='ascii')
+        os.replace(partial, target)
+        os.replace(note, receipt)
+    finally:
+        note.unlink(missing_ok=True)
+        partial.unlink(missing_ok=True)
     return str(target)
 
 
-def chain(index, plan, frames, signature, clock):
+def chain(index, plan, frames, signature, clock, *, primary=None, overlay=None):
     """Filter text for one window: (filters, output chain). The output has the padded size.
 
     ``clock`` numbers the window's frames from 0, the overlay stream's clock.
@@ -424,13 +470,19 @@ def chain(index, plan, frames, signature, clock):
     x, y, w, h = plan['box']
     width, height = plan['width'], plan['height']
     tag = f'cl{index}'
+    primary = primary or f'[{index}:v:0]'
+    overlay = overlay or f'[{index+1}:v:0]'
+    # overlay_cuda takes two pictures of one colour. A film without tags says so here as well, with the matrix its captions got.
+    colour = colour_tags(signature)
     return [
-        f'[{index}:v:0]trim=end_frame={frames},{clock},scale_cuda=format=yuv420p,'
+        f'{primary}{colour}trim=end_frame={frames},{clock},scale_cuda=format=yuv420p,'
         f'pad_cuda=w={width}:h={height}:x=0:y=0,'
         f'scale_cuda=w={2 * width}:h={2 * height}:interp_algo=nearest:use_filters=0[{tag}big]',
-        f'[{index + 1}:v:0]{colour_tags(signature)}hwupload[{tag}layer]',
+        f'{overlay}{colour}hwupload[{tag}layer]',
     ], (f'[{tag}big][{tag}layer]overlay_cuda=x={2 * x}:y={2 * y}:eval=init,'
-        f'scale_cuda=w={width}:h={height}:interp_algo=bilinear:use_filters=0')
+        # Padding changes SAR to keep DAR. After the bitstream crops off
+        # those rows we must restore the original square-pixel geometry.
+        f'scale_cuda=w={width}:h={height}:interp_algo=bilinear:use_filters=0,setsar=1')
 
 
 def bitstream_filter(encoder, plan, width, height):

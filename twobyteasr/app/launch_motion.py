@@ -199,8 +199,11 @@ class LaunchMotion:
         # Python hands the interpreter to another thread every 5 ms by default; the loading work
         # on the GUI thread then left this one about 13 frames a second (measured). 1 ms gives it
         # its turn on time; set back when it stops.
-        self._interval = sys.getswitchinterval()
-        sys.setswitchinterval(min(self._interval, SWITCH_INTERVAL_S))
+        # Filed as a request (2026-12-23): Home asks for the same as this ends, and setting the old value
+        # back here would undo that.
+        from ..studio.gui_thread_handoff import request_switch_interval
+        self._interval = ('launch-motion', id(self))
+        request_switch_interval(self._interval, SWITCH_INTERVAL_S)
         self._thread = threading.Thread(target=self._run, args=(helper,), name='launch-motion', daemon=True)
         self._thread.start()
         return True
@@ -215,7 +218,8 @@ class LaunchMotion:
         interval = getattr(self, '_interval', None)
         if interval is not None:
             self._interval = None
-            sys.setswitchinterval(interval)
+            from ..studio.gui_thread_handoff import release_switch_interval
+            release_switch_interval(interval)
         helper = self._helper
         if helper is not None:
             try:

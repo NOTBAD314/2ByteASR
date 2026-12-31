@@ -875,11 +875,14 @@ def discover_global_domain_term_mappings(segments, project_context, glossary, ve
     combined = TermVerificationResult()
     cached = False
     if cache_path:
+        from ..recognition.film_cache import earlier_wordings
+        saved_key = next((asked for asked in (key, *map(stable_digest, earlier_wordings(identity, cache_context)))
+                          if cache_path.with_name(asked + '.json').is_file()), key)
         try:
-            payload = json.loads(cache_path.read_text(encoding='utf-8'))
+            payload = json.loads(cache_path.with_name(saved_key + '.json').read_text(encoding='utf-8'))
             checked = payload.get('checked_ids')
             evidence = payload.get('search_evidence')
-            if (payload.get('version') == 2 and payload.get('identity') == key and
+            if (payload.get('version') == 2 and payload.get('identity') == saved_key and
                     isinstance(checked, list) and checked and all(type(x) is int for x in checked) and
                     len(set(checked)) == len(checked) and set(checked) <= scope_ids and
                     _has_search_evidence(evidence) and _search_result_urls(evidence) and

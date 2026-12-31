@@ -32,6 +32,10 @@ def lease_overlay(path, producer):
         return nullcontext()
 
 
+def _defer_overlay_exit(lease):
+    _storage_queue().put((lease.__exit__, (None, None, None)))
+
+
 class _DeferredLease:
     """lease_overlay() executed on a storage thread, released after it.
 
@@ -44,7 +48,7 @@ class _DeferredLease:
 
     def __init__(self, path, producer):
         self._lock = threading.Lock()
-        self._lease = None
+        self._retire = None
         self._released = False
         _storage_queue().put((self._acquire, (path, producer)))
 
@@ -55,16 +59,20 @@ class _DeferredLease:
         lease = lease_overlay(path, producer)
         with self._lock:
             if not self._released:
-                self._lease = lease
+                # Keep the context manager outside a possible cycle of pixels
+                # and completion callbacks. Its generator must remain live
+                # until the storage thread consumes the handoff.
+                self._retire = weakref.finalize(self, _defer_overlay_exit, lease)
+                self._retire.atexit = False
                 return
         lease.__exit__(None, None, None)
 
     def __exit__(self, *_exc):
         with self._lock:
             self._released = True
-            lease, self._lease = self._lease, None
-        if lease is not None:
-            _storage_queue().put((lease.__exit__, (None, None, None)))
+            retire, self._retire = self._retire, None
+        if retire is not None:
+            retire()
         return False
 
 
@@ -86,6 +94,9 @@ def _storage_queue():
                         job(*args)
                     except Exception:
                         pass
+                    finally:
+                        # An idle consumer must not become the final reader.
+                        del job, args
             threading.Thread(target=run, name='overlay-storage-lease', daemon=True).start()
         return _storage_jobs
 
@@ -142,7 +153,7 @@ def retire_overlay_session(folder, *, workers=(), controller=None):
                     continue
                 for path in directory.glob('*.rgba'):
                     owned_name = re.fullmatch(
-                        r'(?:overlay-\d+-(?:sync-)?[01]|web-overlay-\d+-[01]|native-[a-f0-9]+-\d+-[01]|[a-f0-9]{32})\.rgba', path.name)
+                        r'(?:overlay-\d+-(?:(?:sync-)?[01]|gap)|web-overlay-\d+-[01]|native-[a-f0-9]+-\d+-[01]|[a-f0-9]{32})\.rgba', path.name)
                     if owned_name and safe_path(path, (folder,)):
                         path.unlink(missing_ok=True)
             # Do not recursively delete unexpected assets, even in our folder.

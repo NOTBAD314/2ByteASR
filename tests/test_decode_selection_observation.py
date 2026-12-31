@@ -35,32 +35,36 @@ def run_worker(monkeypatch, *, rate, paused, detailed, advances=()):
                 captured['clock'] += advance
     class Thread:
         def __init__(self, target, **kwargs): self.target=target
+        def join(self, timeout=None): pass
+        def is_alive(self): return False
         def start(self):
-            cells = dict(zip(self.target.__code__.co_freevars,
-                             (cell.cell_contents for cell in self.target.__closure__)))
+            # By name: the pixel ring's cells stay empty while the ring is off.
+            cells = dict(zip(self.target.__code__.co_freevars, self.target.__closure__))
             if self.target.__name__ == 'reader':
-                cells['latest'][0] = dict(request)
-                captured['closed'] = cells['closed']
+                cells['latest'].cell_contents[0] = dict(request)
+                captured['closed'] = cells['closed'].cell_contents
             else:
-                captured['outgoing'] = cells['outgoing']
+                captured['outgoing'] = cells['outgoing'].cell_contents
     stream = SimpleNamespace(sample_aspect_ratio=1, start_time=0,
         time_base=Fraction(1,1000), codec_context=SimpleNamespace(name='fixture'))
     frames = [SimpleNamespace(pts=pts,dts=pts,time_base=Fraction(1,1000),
-                              format=SimpleNamespace(name='fixture')) for pts in range(0,1000,20)]
+                              width=16,height=9,
+                              format=SimpleNamespace(name='fixture',has_palette=False,components=())) for pts in range(0,1000,20)]
     container = SimpleNamespace(start_time=0, seek=lambda *args,**kwargs:None,
                                 decode=lambda stream: iter(frames), close=lambda:None)
     monkeypatch.setattr(worker,'threading',SimpleNamespace(Condition=Condition,
                          Thread=Thread,Event=threading.Event))
-    monkeypatch.setattr(worker,'sys',SimpleNamespace(platform='unit',stderr=sys.stderr))
+    monkeypatch.setattr(worker,'sys',SimpleNamespace(platform='unit',stderr=sys.stderr,argv=['worker']))
     monkeypatch.setattr(worker.time,'perf_counter',lambda:captured['clock'])
     monkeypatch.setattr(worker,'open_decoder',lambda *args:(container,stream,{}))
-    def raster(frame,sar,size,*,costs=None):
+    def raster(frame,sar,size,*,costs=None,**colour):
         costs.update(pixel_bytes=4,input_pixels=[1,1],raster_pixels=[1,1])
         return 1,1,b'abcd'
     monkeypatch.setattr(worker,'display_bgra',raster)
     old_profile = sys.getprofile()
     def observe(frame,event,arg):
-        if event=='return' and frame.f_code is worker.main.__code__:
+        # Absent when main() raised early: let that error show instead of a KeyError here.
+        if event=='return' and frame.f_code is worker.main.__code__ and 'next_publish' in frame.f_locals:
             captured['budget'] = frame.f_locals['next_publish']
             captured['published_pts'] = frame.f_locals['published_pts']
     try:

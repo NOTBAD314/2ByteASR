@@ -19,6 +19,7 @@ def samples(path, start, rate, count):
         raise NativeRouteUnavailable('unrecognised ASS event clock')
     text = Path(path).read_text(encoding='utf-8-sig')
     events = []
+    pictures = []
     fields = []
     for line in text.splitlines():
         kind,_,value = line.strip().partition(':')
@@ -27,6 +28,9 @@ def samples(path, start, rate, count):
         elif kind.lower()=='dialogue' and 'text' in fields:
             row=value.split(',',len(fields)-1)
             events.append((row[fields.index('text')], row[fields.index('effect')].strip() if 'effect' in fields else ''))
+            # Scoped to this script and raster size. Keep every visual field,
+            # including layer, margins, explicit overrides and style name.
+            pictures.append(tuple((k, v) for k, v in zip(fields, row) if k not in ('start', 'end')))
     if len(events)!=len(spans):
         raise NativeRouteUnavailable('ASS event layout requires libass streaming')
     timed = re.compile(r'\\(?:t\(|fad[e]?\(|move\(|[kK][fot]?\d)|,(?:Banner|Scroll)\s*;',re.I)
@@ -46,6 +50,9 @@ def samples(path, start, rate, count):
         for key,on in changes.get(i,()):
             (active.add if on else active.discard)(key)
         signature = tuple(sorted(active))
+        if len(signature) == 1 and r'\pos(' in events[signature[0]][0]:
+            # Explicitly placed, static singletons cannot be moved by collisions.
+            signature = ('placed', pictures[signature[0]])
         result.append(None if not active else i if animated & active else seen.setdefault(signature,i))
     return result
 
@@ -87,6 +94,8 @@ def tiles(ffmpeg, ass_path, ass_filter, start, rate, count, width, height, cance
 
         def read_frames():
             allocated = 0
+            tiles_by_pixels = {}
+            previous_png = previous_index = None
             try:
                 for i in unique:
                     png = bytearray(proc.stdout.read(8))
@@ -106,14 +115,30 @@ def tiles(ffmpeg, ass_path, ass_filter, start, rate, count, width, height, cance
                         png.extend(data)
                         if kind == b'IEND':
                             break
+                    # A hold inside a timed event can repeat the entire raster.
+                    # Compare only after reading and validating all PNG chunks.
+                    if png == previous_png:
+                        images[i] = images.get(previous_index)
+                        last_progress[0] = time.monotonic()
+                        continue
+                    previous_png, previous_index = png, i
                     with Image.open(io.BytesIO(png)) as image:
                         rgba = image.convert('RGBA')
                         bounds = rgba.getchannel('A').getbbox()
                         if bounds:
-                            tile = np.asarray(rgba.crop(bounds))
-                            allocated += tile.nbytes
-                            if allocated > 24*1024**2:
-                                raise NativeRouteUnavailable('animated caption tiles exceed the window budget')
+                            # Motion can change placement without changing the glyphs.
+                            # The atlas uses tile identity. Share only exact, immutable
+                            # RGBA in this window, keeping each frame's own bounds.
+                            crop = rgba.crop(bounds)
+                            pixels = crop.tobytes()
+                            key = crop.size, pixels
+                            tile = tiles_by_pixels.get(key)
+                            if tile is None:
+                                allocated += len(pixels)
+                                if allocated > 24*1024**2:
+                                    raise NativeRouteUnavailable('animated caption tiles exceed the window budget')
+                                tile = np.frombuffer(pixels, np.uint8).reshape(crop.height, crop.width, 4)
+                                tiles_by_pixels[key] = tile
                             images[i] = (bounds[:2],tile)
                     last_progress[0] = time.monotonic()
             except Exception as exc:

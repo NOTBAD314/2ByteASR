@@ -67,16 +67,110 @@ def test_advanced_settings_stand_beside_the_set_book(window):  # noqa: F811
 
 # ---- two ways in -----------------------------------------------------------------------------
 
-def test_the_two_buttons_go_to_the_library_and_to_the_last_project(window, monkeypatch):  # noqa: F811
+def _library(tmp_path, monkeypatch):
+    from twobyteasr.projects import studio_project_controller as projects
+    monkeypatch.setattr(projects, "project_library_root", lambda: tmp_path / "library")
+    return projects
+
+
+def _entered(window, monkeypatch, studio=None, records=()):
+    from twobyteasr.app import recent_project_checks
     opened = []
     monkeypatch.setattr(window, "open_studio_project", lambda path=None, **options: opened.append((path, options)))
-    monkeypatch.setattr(window, "built_page", lambda _name: None)
-    window._studio_recent_entries = [{"path": "C:/work/last.2byteproj"}, {"path": "C:/work/older.2byteproj"}]
+    monkeypatch.setattr(window, "built_page", lambda _name: studio)
+    monkeypatch.setattr(recent_project_checks, "home_records", lambda _owner, _studio: list(records))
+    return opened
+
+
+def test_the_two_buttons_go_to_the_library_and_to_a_new_empty_project(window, monkeypatch, tmp_path):  # noqa: F811
+    """User, 2026-12-22: 进入字幕工作台 opened the last project; it should make an empty one."""
+    from twobyteasr.projects.studio_project import load_project
+    _library(tmp_path, monkeypatch)
+    opened = _entered(window, monkeypatch, records=[{"path": "C:/work/last.2byteproj", "cue_count": 9}])
     window.studio_entry_open.click()
     window.studio_entry_workbench.click()
-    window._studio_recent_entries = []
+    assert opened[0] == (None, {"library": True})
+    path = tmp_path / "library" / "未命名工程" / "未命名工程.2byteproj"
+    assert opened[1:] == [(path, {})] and path.is_file()
+    project = load_project(path)
+    assert not project.cues and not project.media.path
+    assert window._studio_loading_session.view.fresh_path == str(path.resolve())    # the opening shows it as empty
+
+
+def test_an_empty_project_nobody_used_is_taken_again(window, monkeypatch, tmp_path):  # noqa: F811
+    """Going in and out must not fill the library (and the pictures on this page) with empty projects."""
+    from twobyteasr.projects.studio_project import StudioCue, load_project, save_project
+    projects = _library(tmp_path, monkeypatch)
+    first = projects.new_blank_project()
+    records = [{"path": str(first), "cue_count": 0, "source_media": ""}]
+    opened = _entered(window, monkeypatch, records=records)
     window.studio_entry_workbench.click()
-    assert opened == [(None, {"library": True}), ("C:/work/last.2byteproj", {}), (None, {"library": True})]
+    assert opened == [(first, {})]
+    # an unsaved recovery copy means somebody did work in it
+    kept = first.parent / "autosave" / "x.2byteproj"
+    kept.write_text("{}", encoding="utf-8")
+    window.studio_entry_workbench.click()
+    assert opened[1][0].stem == "未命名工程 2"
+    kept.unlink()
+    # one with a caption is never handed out as empty, whatever the list says
+    project = load_project(first)
+    project.cues = [StudioCue(id="c1", start_ms=0, end_ms=900, text="有字了")]
+    save_project(project, first)
+    window.studio_entry_workbench.click()
+    assert opened[2][0].stem == "未命名工程 3"
+
+
+def test_an_empty_project_does_not_take_the_large_picture(window, monkeypatch):  # noqa: F811
+    from twobyteasr.app import recent_project_checks
+    records = [{"path": "C:/a/empty.2byteproj", "cue_count": 0, "source_media": ""},
+               {"path": "C:/a/work.2byteproj", "cue_count": 9, "source_media": "C:/a/v.mp4"},
+               {"path": "C:/a/film.2byteproj", "cue_count": 0, "source_media": "C:/a/w.mp4"}]
+    seen = []
+    monkeypatch.setattr(recent_project_checks, "home_records", lambda _owner, _studio: list(records))
+    monkeypatch.setattr(recent_project_checks, "checked_entries", lambda _owner, rows: seen.extend(rows) or [])
+    window._refresh_studio_entry_card()
+    assert [row["path"][5:-10] for row in seen] == ["work", "film", "empty"]
+
+
+class _Studio:
+    def __init__(self, path, answer=True, dirty=False):
+        self.project, self.project_path, self.calls = object(), str(path), []
+        guard = type("Guard", (), {})()
+        guard.confirm = lambda action, **_k: self.calls.append(action) or answer
+        guard.is_dirty = lambda: dirty
+        self.project_controller = type("Controller", (), {"dirty_guard": guard})()
+        self._recognition_running = False
+
+    def show_project_hub(self, *, skip_dirty_guard=False):
+        self.calls.append(("closed", skip_dirty_guard))
+        self.project = None
+        return True
+
+
+def test_the_open_project_is_asked_about_and_closed_first(window, monkeypatch, tmp_path):  # noqa: F811
+    _library(tmp_path, monkeypatch)
+    studio = _Studio(tmp_path / "work.2byteproj", dirty=True)
+    opened = _entered(window, monkeypatch, studio)
+    window._enter_workbench()
+    assert studio.calls == ["新建工程", ("closed", True)]
+    assert [path.stem for path, _options in opened] == ["未命名工程"]
+
+
+def test_cancel_stays_on_home_and_makes_nothing(window, monkeypatch, tmp_path):  # noqa: F811
+    _library(tmp_path, monkeypatch)
+    studio = _Studio(tmp_path / "work.2byteproj", answer=False, dirty=True)
+    opened = _entered(window, monkeypatch, studio)
+    window._enter_workbench()
+    assert opened == [] and studio.project is not None and not (tmp_path / "library").exists()
+
+
+def test_a_project_waiting_for_its_recognition_is_shown_again(window, monkeypatch, tmp_path):  # noqa: F811
+    _library(tmp_path, monkeypatch)
+    studio = _Studio(tmp_path / "work.2byteproj")
+    studio._recognition_running = True
+    opened = _entered(window, monkeypatch, studio)
+    window._enter_workbench()
+    assert opened == [(None, {})] and studio.calls == [] and not (tmp_path / "library").exists()
 
 
 # ---- the pictures ------------------------------------------------------------------------------

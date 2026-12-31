@@ -27,9 +27,11 @@ def ready(settings):
                 service='deepseek',model='deepseek-flash',message='已配置',target='a'*64)
 
 
-def test_save_and_reload_allow_empty_model_never_reference_paths(tmp_path, monkeypatch):
+def test_save_and_reload_allow_empty_model_never_reference_paths(app, tmp_path, monkeypatch):
+    """2026-12-23: the group is saved by 应用设置, and saving the AI service dialog leaves it as it is."""
+    from types import SimpleNamespace
     from twobyteasr.storage import settings
-    from twobyteasr.app import ui
+    from twobyteasr.app import application_settings, ui, vision_settings_ui
     import subtitle_core as legacy
     monkeypatch.setattr(settings,'stable_settings_root',lambda:tmp_path)
     monkeypatch.setattr(ui,'read_api_key',lambda *args:('','未设置'))
@@ -38,15 +40,83 @@ def test_save_and_reload_allow_empty_model_never_reference_paths(tmp_path, monke
     endpoint=dict(service='deepseek',transport='openai_compatible',provider='deepseek',
                   model='deepseek-flash',base_url='https://api.deepseek.com/v1',protocol='auto',key='')
     assert settings.DEFAULT_SETTINGS['models']['ai_design_vision_mode']=='auto'
-    for mode,service,model in [('on','openai','test-visual'),('off','auto','')]:
+    for mode,service,model in [('on','openai','test-visual'),('off','auto',''),('auto','custom','我的 视觉模型')]:
         values=dict(ai_design_vision_mode=mode,ai_design_vision_service=service,ai_design_vision_model=model)
-        ui.persist_ai_configuration(legacy,endpoint,endpoint,unified=True,share_key=False,require_ready=False,
-                                    vision=dict(values,ai_design_reference_images=['NOT_SAVED'],api_key='NO'))
+        editor=vision_settings_ui.VisionSettings()
+        editor.load(dict(models=dict(legacy.RUNTIME_SETTINGS['models'],**values)))
+        assert editor.values()==values                    # what was saved before the move reads the same
+        application_settings._store_vision_choice(SimpleNamespace(vision_settings=editor),legacy.RUNTIME_SETTINGS)
+        settings.save_runtime_settings(legacy.RUNTIME_SETTINGS)
+        ui.persist_ai_configuration(legacy,endpoint,endpoint,unified=True,share_key=False,require_ready=False)
         saved,path,_=settings.load_runtime_settings()
         assert all(saved['models'][k]==v for k,v in values.items())
         assert 'ai_design_reference_images' not in saved['models']
-        assert 'NOT_SAVED' not in Path(path).read_text('utf8')
         assert saved['models']['polish_model']=='deepseek-flash'
+        again=vision_settings_ui.VisionSettings()
+        again.load(saved)
+        assert again.values()==values
+
+
+def test_the_advanced_page_saves_and_cancels_it(app,monkeypatch):
+    """The real 应用设置 entry: 取消 stores nothing, 保存 stores the three fields, reopening shows them."""
+    from PySide6.QtWidgets import QMessageBox, QWidget
+    from twobyteasr.app import application_settings
+    from twobyteasr.app.application_settings_ui import ApplicationSettingsDialog
+    from twobyteasr.storage import settings
+    stored=lambda:{k:v for k,v in settings.load_runtime_settings()[0]['models'].items() if k.startswith('ai_design_vision')}
+    held=settings.load_runtime_settings()[0]              # only services that were set up once are offered
+    held['models']['provider_profiles']={'custom':{'model':'m','base_url':'https://relay.example/v1'}}
+    settings.save_runtime_settings(held)
+    before,seen,asked=stored(),[],[]
+    monkeypatch.setattr(QMessageBox,'question',lambda *a:asked.append(a[1]) or QMessageBox.Discard)
+    def visit(finish,change=True):
+        def run(dialog):
+            dialog.ensure_section('高级设置')
+            editor=dialog.vision_settings
+            seen.append(editor.values())
+            assert dialog.reusable()                      # opening it is not a change
+            if change:
+                editor.service.setCurrentIndex(editor.service.findData('custom'))
+                editor.model.setEditText('我的 视觉模型')
+                assert not dialog.reusable()
+            getattr(dialog,finish)()
+            return dialog.result()
+        return run
+    owner=QWidget()
+    monkeypatch.setattr(ApplicationSettingsDialog,'exec',visit('reject'))
+    assert not application_settings.open_application_settings(owner)
+    assert stored()==before and len(asked)==1             # an unsaved change like any other
+    monkeypatch.setattr(ApplicationSettingsDialog,'exec',visit('accept'))
+    assert application_settings.open_application_settings(owner)
+    wanted=dict(ai_design_vision_mode='auto',ai_design_vision_service='custom',ai_design_vision_model='我的 视觉模型')
+    assert stored()==wanted
+    monkeypatch.setattr(ApplicationSettingsDialog,'exec',visit('reject',change=False))
+    application_settings.open_application_settings(owner)
+    assert seen==[before,before,wanted] and len(asked)==1
+    owner.deleteLater()
+
+
+def test_the_state_line_tells_a_missing_key_from_a_blind_model(app,monkeypatch):
+    from twobyteasr.app import vision_settings_ui as ui
+    asked=[]
+    monkeypatch.setattr(ui.QMessageBox,'question',lambda *a:asked.append(a[2]) or ui.QMessageBox.StandardButton.No)
+    editor=ui.VisionSettings()
+    base=dict(service='deepseek',model='deepseek-flash')
+    for info,word,can_try in ((dict(base,enabled=False,available=False,credentials=False),'还没有 Key',False),
+                      (dict(base,enabled=False,available=False,credentials=True),'没有看图能力',False),
+                      (dict(base,enabled=True,available=True,credentials=True,needs_probe=True),'还没确认',True),
+                      (dict(base,enabled=True,available=True,credentials=True),'能看图',True)):
+        monkeypatch.setattr(ui,'status',lambda _s,info=info:info)
+        editor.check.click()                              # offline: reads what is known, asks nothing
+        assert word in editor.state.text() and editor.try_image.isEnabled()==can_try and not asked
+    # A command-line service signs in with its own account: there is no key to send the user to.
+    blind=dict(enabled=False,available=False,credentials=False)
+    for service in ('codex_cli','claude_code_cli'):
+        line=ui.capability_line(dict(blind,service=service,model=''))
+        assert 'Key' not in line and '没有看图能力' in line,line
+    assert 'Key' not in ui.capability_line(dict(blind,service='',model='',message='读不到'))
+    editor.try_image.click()                              # the paid one asks first; "no" sends nothing
+    assert len(asked)==1 and '计费' in asked[0] and editor._sight is None
 
 
 def test_independent_service_selection_and_restore(app,monkeypatch):
@@ -55,16 +125,17 @@ def test_independent_service_selection_and_restore(app,monkeypatch):
     saved=sample()
     editor=ui.VisionSettings()
     editor.load(saved)
-    assert editor.mode.currentData()=='auto' and editor.service.currentData()=='auto'
-    editor.mode.setCurrentIndex(editor.mode.findData('on'))
+    assert editor.enabled.isChecked() and editor.service.currentData()=='auto'
     editor.service.setCurrentIndex(editor.service.findData('openai'))
     editor.model.setEditText('own-vision')
     assert editor.values()['ai_design_vision_model']=='own-vision'
     assert saved==sample()
     editor.service.setCurrentIndex(editor.service.findData('deepseek'))
     assert editor.model.currentText()!='own-vision'
-    editor.mode.setCurrentIndex(editor.mode.findData('off'))
-    assert not editor.model.isEnabled()
+    editor.enabled.setChecked(False)                      # a switch since 2026-12-23: 'on' and 'auto' act alike
+    assert not editor.model.isEnabled() and editor.values()['ai_design_vision_mode']=='off'
+    editor.reset.click()
+    assert editor.values()==dict(ai_design_vision_mode='auto',ai_design_vision_service='auto',ai_design_vision_model='')
     editor.load(saved)
     assert editor.values()==dict(ai_design_vision_mode='auto',ai_design_vision_service='auto',ai_design_vision_model='')
 

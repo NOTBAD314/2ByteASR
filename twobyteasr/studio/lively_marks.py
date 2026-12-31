@@ -254,7 +254,14 @@ def run_lively_marks(page, *, selected: bool = False, scope: str | None = None, 
     from .studio_text_tools import SCOPE_ALL, SCOPE_CURRENT, SCOPE_SELECTED, SCOPE_SPEAKER, scope_cue_ids
     wanted = {"current": SCOPE_CURRENT, "speaker": SCOPE_SPEAKER, "all": SCOPE_ALL}.get(
         str(scope or ""), SCOPE_SELECTED if selected else SCOPE_ALL)
+    from ..subtitle_rules.subtitle_translation import locked_cue_ids
+    from ..timeline.studio_caption_timeline import locked_caption_speakers
+    locked = lambda: locked_cue_ids(project, locked_caption_speakers(project, page), layer='original')
     ids = scope_cue_ids(page, wanted)
+    excluded = locked() if ids else ()
+    if ids and not (ids := [key for key in ids if key not in excluded]):
+        studio_message_box(page, QMessageBox.Icon.Information, title, tr("字幕轨道已锁定，未修改。"))
+        return
     rows, kept = candidates(project, ids)
     if not rows:
         studio_message_box(page, QMessageBox.Icon.Information, title,
@@ -276,7 +283,7 @@ def run_lively_marks(page, *, selected: bool = False, scope: str | None = None, 
     dialog.setAutoReset(False)
     cancel = threading.Event()
     mailbox: queue.Queue = queue.Queue()
-    dialog.canceled.connect(cancel.set)
+    dialog.canceled.connect(lambda: cancel.set())  # not the bound method: the thread lets go last
 
     def work():
         try:
@@ -295,6 +302,8 @@ def run_lively_marks(page, *, selected: bool = False, scope: str | None = None, 
         applied = 0
         if result:
             overrides = overrides_for(page.project, result, sent) if page.project is project else {}
+            for key in locked() & set(overrides):            # a track can be locked while the request is out
+                overrides.pop(key)
             if overrides:
                 from ..timeline.studio_commands import SetCuesAppearanceCommand
                 page.session.undo_stack.push(SetCuesAppearanceCommand(

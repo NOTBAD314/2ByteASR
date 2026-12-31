@@ -12,20 +12,22 @@ from __future__ import annotations
 import json
 import threading
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout,
                                QWidget, QApplication)
 
 from ..i18n import bind_text, tr, user_text
-from .translation_dialog_parts import (LayoutButton, ScopeCard, StatusBar, build_translation_dialog_qss, chip,
-                                       passive, step_badge)
+from ..projects.document_read import read_value
+from .translation_dialog_parts import (LayoutButton, RunNumbers, ScopeCard, StatusBar, build_translation_dialog_qss,
+                                       chip, passive, step_badge)
+from .translation_issue_panel import IssuePanel
 
 from ..subtitle_rules.recognition_translation import load_cache, save_cache  # noqa: E402
 
 # Derived per-cue states (subtitle_translation.STATUSES), in display order.
 STATUS_LABELS = (("untranslated", "未翻译"), ("done", "已翻译"), ("manual", "人工译文"),
-                 ("needs_update", "需更新 / 合并后部分缺译"), ("failed", "失败"))
+                 ("needs_update", "需更新 / 合并后部分缺译"), ("review", "待复核"), ("failed", "失败"))
 
 
 def failure_reason(code) -> str:
@@ -41,6 +43,8 @@ def failure_reason(code) -> str:
         return "模型照抄了原文"
     if code == "misaligned":
         return "译文对到了别的字幕上"
+    if code == "number_mismatch":
+        return "数字和原文对不上"
     if code in ("too_long", "timestamp"):
         return "译文格式不对"
     if code.endswith("_output") or code.startswith("not_") or code == "no_chinese":
@@ -173,7 +177,7 @@ class SubtitleTranslationDialog(QDialog):
         self.script.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         for language_target in targets_for(language):
             self.script.addItem(TARGET_LABELS[language_target], language_target)
-        stored = (target or (self.project.generation_metadata.get("translation_records") or {}).get("target")
+        stored = (target or (read_value(self.project, 'generation_metadata', 'translation_records') or {}).get("target")
                   or (self.project.generation_metadata.get("subtitle_output") or {}).get("translation_script")
                   or "zh-Hans")
         self.script.setCurrentIndex(max(0, self.script.findData(stored)))
@@ -216,6 +220,9 @@ class SubtitleTranslationDialog(QDialog):
         self._scroll.setWidgetResizable(True)
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._scroll.setMinimumHeight(160)
+        # Languages with longer words: the rows share the width there is, or the buttons at the right end
+        # (「定位」 among them) would lie outside the window with no way to scroll to them.
+        body.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self._scroll.setWidget(body)
         outer.addWidget(self._scroll, 1)
         # 2026-12-12 (user): after a failed run the result and its 定位 sat below the fold.
@@ -243,6 +250,7 @@ class SubtitleTranslationDialog(QDialog):
             self.scope_group.addButton(card)
             self.scope_buttons[key] = card
             cards.addWidget(card, 1)
+        bind_text(self.scope_buttons['pending'], '需更新：翻译之后，这一条或它前后的原文改过。', property='toolTip')
         section.addLayout(cards)
         layout.addWidget(self.scope_section)
         self.scope_buttons["selected"].set_values(len(selected), tr("时间轴上选中的") if selected
@@ -375,9 +383,21 @@ class SubtitleTranslationDialog(QDialog):
         result = QVBoxLayout(self.result_card)
         result.setContentsMargins(16, 12, 16, 14)
         result.setSpacing(6)
+        title_row = QHBoxLayout()
+        title_row.setSpacing(12)
         self.result_title = QLabel()
         self.result_title.setObjectName('translationResultTitle')
         self.result_title.setWordWrap(True)
+        self.result_time = QLabel()
+        self.result_time.setObjectName('translationResultTime')
+        title_row.addWidget(self.result_title, 1)
+        title_row.addWidget(self.result_time, 0, Qt.AlignmentFlag.AlignTop)
+        self.run_numbers = RunNumbers()
+        # 2026-12-23: the numbers of a run and of the project are two things; one line says why they differ.
+        self.run_note = QLabel()
+        self.run_note.setObjectName('translationStatus')
+        self.run_note.setWordWrap(True)
+        self.run_note.hide()
         self.status = QLabel()
         self.status.setObjectName('translationStatus')
         self.status.setWordWrap(True)
@@ -385,7 +405,9 @@ class SubtitleTranslationDialog(QDialog):
         self.accept_suggestions_button.setObjectName('translationSecondary')
         self.accept_suggestions_button.hide()
         self.accept_suggestions_button.clicked.connect(self._accept_suggestions)
-        result.addWidget(self.result_title)
+        result.addLayout(title_row)
+        result.addWidget(self.run_numbers)
+        result.addWidget(self.run_note)
         result.addWidget(self.status)
         result.addWidget(self.accept_suggestions_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.result_card.hide()
@@ -405,36 +427,38 @@ class SubtitleTranslationDialog(QDialog):
         self.counts.setWordWrap(True)
         section.addWidget(self.counts)
         # 2026-10-27 (user): in a long video one failed line was impossible to find.
-        self.failed_box = QFrame()
-        self.failed_box.setObjectName('translationAlert')
-        failed_row = QHBoxLayout(self.failed_box)
-        failed_row.setContentsMargins(12, 10, 12, 10)
-        failed_row.setSpacing(12)
-        alert_icon = QLabel()
-        alert_icon.setObjectName('translationAlertIcon')
-        alert_icon.setFixedSize(32, 32)
-        alert_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        alert_icon.setPixmap(colored_icon('ph.warning-circle', theme.surface).pixmap(18, 18))
-        failed_text = QVBoxLayout()
-        failed_text.setSpacing(2)
-        self.failed_title = QLabel()
-        self.failed_title.setObjectName('translationAlertTitle')
-        self.failed_title.setTextFormat(Qt.TextFormat.RichText)
-        self.failed_note = QLabel()
-        self.failed_note.setWordWrap(True)
-        self.failed_note.setObjectName("translationAlertDetail")
-        self.failed_note.setTextFormat(Qt.TextFormat.PlainText)
-        failed_text.addWidget(self.failed_title)
-        failed_text.addWidget(self.failed_note)
-        self.locate_failed_button = QPushButton(tr("定位"))
-        self.locate_failed_button.setObjectName('translationPillButton')
-        self.locate_failed_button.setIcon(colored_icon('ph.crosshair', theme.text))
-        self.locate_failed_button.clicked.connect(self._locate_failed)
-        failed_row.addWidget(alert_icon, 0, Qt.AlignmentFlag.AlignTop)
-        failed_row.addLayout(failed_text, 1)
-        failed_row.addWidget(self.locate_failed_button, 0, Qt.AlignmentFlag.AlignVCenter)
-        self._outcome.addWidget(self.failed_box)
-        self._failed_ids, self._failed_cursor = [], 0
+        self.news = QLabel()                              # what 重新检查 found, also when nothing is left to list
+        self.news.setObjectName('translationNews')
+        self.news.setWordWrap(True)
+        self.news.hide()
+        self._outcome.addWidget(self.news)
+        self.failed_box, self.review_box = IssuePanel(theme, 'failed'), IssuePanel(theme, 'review')
+        for panel in (self.failed_box, self.review_box):
+            panel.locate.connect(lambda cue_id, panel=panel: self._locate(panel, cue_id))
+            panel.adopt.connect(lambda cue_id, panel=panel: self._adopt(panel, cue_id))
+            panel.edit.connect(lambda cue_id, panel=panel: self._edit(panel, cue_id))
+            panel.retry.connect(self._retry)
+            panel.recheck.connect(self._recheck)
+            panel.keep.connect(self._keep_present)
+            panel.resized.connect(self._fit_height)
+            self._outcome.addWidget(panel)
+        self.failed_title, self.failed_note = self.failed_box.title, self.failed_box.note
+        self.locate_failed_button = self.failed_box.locate_button
+        self._job = None                                  # the running run's answers on disk
+        self._retry_ids = None                            # only these, when the run repeats failed captions
+        self._run = None                                  # numbers of the last run, see _remember_run
+        # An edit, an undo or a caption fixed by hand changes the numbers here without reopening the window.
+        self._stale = QTimer(self)
+        self._stale.setSingleShot(True)
+        self._stale.setInterval(150)
+        self._stale.timeout.connect(self._refresh_if_stale)
+        stack = getattr(page, 'undo_stack', None)
+        if stack is not None:
+            stack.indexChanged.connect(self._project_edited)
+        locks = getattr(getattr(page, 'timeline', None), 'subtitle_lock_changed', None)
+        if locks is not None:
+            locks.connect(self._project_edited)           # not an undo step
+        self._skipped_locked = 0                          # captions the last run left out for their lock
         layout.addWidget(self.overview)
 
         # -- 请求日志与用量（默认收起） -------------------------------------------
@@ -507,7 +531,7 @@ class SubtitleTranslationDialog(QDialog):
         self.start_button.setObjectName("translationStart")
         self.start_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.start_button.setDefault(True)
-        self.start_button.clicked.connect(self._start)
+        self.start_button.clicked.connect(self._start_scope)
         self.cancel_button = QPushButton(tr("关闭"))
         self.cancel_button.setObjectName('translationClose')
         self.cancel_button.clicked.connect(self._cancel_or_close)
@@ -524,6 +548,8 @@ class SubtitleTranslationDialog(QDialog):
 
         self._show_engine()
         self._refresh_counts()
+        self._recheck(opening=True)
+        self._show_earlier_run()
         self._refresh_target_flag()
         self._refresh_advanced_summary()
         self._refresh_log_toggle()
@@ -664,6 +690,8 @@ class SubtitleTranslationDialog(QDialog):
     def _refresh_start_label(self) -> None:
         card = next((card for card in self.scope_buttons.values() if card.isChecked()), None)
         bind_text(self.start_button, '开始翻译 · {count} 条', count=card.count() if card is not None else 0)
+        held = getattr(self, '_locked_by_scope', {}).get(card, 0)
+        self.start_button.setToolTip(tr('跳过锁定的字幕 {count} 条', count=held) if held else '')
 
     SHADOW = 14                                          # room around the round card for its soft shadow
     RADIUS = 26
@@ -709,6 +737,10 @@ class SubtitleTranslationDialog(QDialog):
         screen = self.screen() or QApplication.primaryScreen()
         limit = screen.availableGeometry().height() - 80 if screen is not None else wanted
         self.resize(max(self.width(), self.minimumWidth()), max(360, min(wanted, limit)))
+        if screen is not None and self.isVisible():       # it grew downwards: the buttons stay on the screen
+            below = self.geometry().bottom() - screen.availableGeometry().bottom()
+            if below > 0:
+                self.move(self.x(), max(screen.availableGeometry().top(), self.y() - below))
 
     @staticmethod
     def _repolish(widget: QWidget) -> None:
@@ -721,11 +753,15 @@ class SubtitleTranslationDialog(QDialog):
         running = phase == 'run'
         for widget in (self.scope_section, self.style_section, self.advanced_section, self.overview):
             widget.setVisible(not running)
-        self.failed_box.setVisible(not running and bool(self._failed_ids))
+        for panel in (self.failed_box, self.review_box):
+            panel.setVisible(not running and bool(panel.ids))
         self.run_box.setVisible(running)
         self.start_button.setVisible(not running)
         if running:
             self.result_card.hide()
+            self.news.hide()
+            self.failed_box.say()
+            self.review_box.say()
             self.run_percent.setText('0%')
         self.cancel_button.setProperty('stop', running)
         bind_text(self.cancel_button, '停止' if running else '关闭')
@@ -736,6 +772,8 @@ class SubtitleTranslationDialog(QDialog):
         """The card above the overview: ``tone`` ok / bad / info, ``self.status`` holds the details."""
         self.result_card.setProperty('tone', tone)
         bind_text(self.result_title, title, **values)
+        self.status.setVisible(bool(self.status.text()))
+        self._show_run_numbers()
         self._repolish(self.result_card)
         for child in self.result_card.findChildren(QLabel):
             self._repolish(child)
@@ -770,89 +808,328 @@ class SubtitleTranslationDialog(QDialog):
             hint = '术语对照（可选，每行一条）：原文 = 译文，例如 派蒙 = Paimon'
         bind_text(self.glossary, hint, property='placeholderText')
 
+    @property
+    def _failed_ids(self) -> list[str]:
+        return self.failed_box.ids
+
+    def _project_edited(self, *_args) -> None:
+        if self._thread is None:
+            self._stale.start()
+
+    def _refresh_if_stale(self) -> None:
+        if self._thread is None and self._owns_project():
+            self._refresh_counts()
+            self._fit_height()
+
     def _refresh_counts(self) -> None:
-        from ..subtitle_rules.subtitle_translation import status_counts
-        counts = status_counts(self.project, target=self._target())
-        t = self._theme
+        """Everything that says how the project stands now, from one look at the project."""
+        from .translation_actions import present_state
+        self._stale.stop()
+        run = self._result if getattr(self._result, 'target', None) == self._target() else None
+        from .translation_actions import locked_captions, project_ids
+        locked = locked_captions(self.page, self.project)
+        state = present_state(self.project, self._target(), attempted=getattr(run, 'failed', None) or (), locked=locked)
+        counts, reachable, t = state.counts, state.open, self._theme
         colors = {"untranslated": t.text_muted, "done": t.success, "manual": t.accent_text,
-                  "needs_update": t.warning, "failed": t.danger}
+                  "needs_update": t.warning, "review": t.text_secondary, "failed": t.danger}
         self.counts.setText("&nbsp;&nbsp;&nbsp;".join(
-            f'<span style="color:{colors[key]}">●</span>&nbsp;{tr(label)}&nbsp;<b>{counts.get(key, 0)}</b>'
-            for key, label in STATUS_LABELS))
-        self.status_bar.set_segments([(counts.get(key, 0), colors[key])
-                                      for key in ("done", "manual", "needs_update", "failed")], t.selected)
-        pending = sum(counts.get(key, 0) for key in ("untranslated", "failed", "needs_update"))
-        self.scope_buttons["pending"].set_values(pending, tr("失败 {failed} · 未译 {untranslated} · 需更新 {update}",
-                                                             failed=counts.get("failed", 0),
-                                                             untranslated=counts.get("untranslated", 0),
-                                                             update=counts.get("needs_update", 0)))
-        self.scope_buttons["all"].set_values(sum(counts.values()), tr("人工译文会保留"))
+            f'<span style="color:{colors[key]}">●</span>&nbsp;{tr(label)}&nbsp;<b>{counts[key]}</b>'
+            for key, label in STATUS_LABELS if key != "review" or counts[key]))
+        self.status_bar.set_segments([(counts[key], colors[key])
+                                      for key in ("done", "manual", "needs_update", "review", "failed")], t.selected,
+                                     counts["untranslated"])
+        pending = sum(reachable[key] for key in ("untranslated", "failed", "needs_update"))
+        detail = tr("失败 {failed} · 未译 {untranslated} · 需更新 {update}", failed=reachable["failed"],
+                    untranslated=reachable["untranslated"], update=reachable["needs_update"])
+        if counts["review"]:
+            # Finished captions: a new translation of 待处理 leaves them alone, so the big number does too.
+            detail += ' · ' + str(tr("另有 {count} 条待复核", count=counts["review"]))
+        if self._thread is None:
+            from ..subtitle_rules.translation_jobs import recovery_items
+            recovery = recovery_items(self.project, self._target())
+            if recovery['ready']:
+                detail += ' · ' + str(tr("{count} 条上次已翻好，设置没变就直接使用", count=len(recovery['ready'])))
+            if recovery['verify']:
+                detail += ' · ' + str(tr("{count} 条回复待本机校验", count=len(recovery['verify'])))
+            if recovery['unknown']:
+                detail += ' · ' + str(tr("{count} 条结果待核对，暂勿重发", count=len(recovery['unknown'])))
+        self.scope_buttons["pending"].set_values(pending, detail)
+        shut = sum(counts.values()) - sum(reachable.values())
+        self._locked_by_scope = {self.scope_buttons["all"]: shut}
+        self.scope_buttons["all"].set_values(sum(reachable.values()), tr("人工译文会保留；锁住的 {count} 条不翻", count=shut)
+                                             if shut else tr("人工译文会保留"))
+        if self._selected:
+            shut = len(locked.intersection(project_ids(self.project, self._selected)))
+            self._locked_by_scope[self.scope_buttons["selected"]] = shut
+            self.scope_buttons["selected"].set_values(len(self._selected) - shut, tr("锁住的 {count} 条不翻", count=shut)
+                                                      if shut else tr("时间轴上选中的"))
         self._refresh_start_label()
-        self._refresh_failed()
+        self._refresh_issues(state)
+        self._refresh_run_note()
 
     def _cue_number(self, cue_id: str) -> str:
         """The caption's number in the workbench list (#), else its id."""
         index = (getattr(self.page, "_cue_jump_index", None) or {}).get(str(cue_id))
         return str(index + 1) if index is not None else str(cue_id)
 
-    def _refresh_failed(self) -> None:
-        from ..subtitle_rules.subtitle_translation import FAILED, failed_translations, records_of
-        run = self._result if getattr(self._result, 'target', None) == self._target() else None
-        reasons = failed_translations(self.project, target=self._target(), attempted=getattr(run, 'failed', None) or ())
-        failed = list(reasons)
-        if failed != self._failed_ids:
-            self._failed_ids, self._failed_cursor = failed, 0
-        self.failed_note.setVisible(bool(failed))
-        self.locate_failed_button.setVisible(bool(failed))
-        self.failed_box.setVisible(bool(failed))
+    def _issue_rows(self, rows) -> list[dict]:
+        from .studio_cue_table import _speaker_name
+        wanted = {row['id'] for row in rows}
+        cues = {cue.id: cue for cue in self.project.cues if cue.id in wanted} if wanted else {}
+        return [dict(row, number=self._cue_number(row['id']), start_ms=cues[row['id']].start_ms,
+                     speaker=_speaker_name(self.project, cues[row['id']].speaker_id))
+                for row in rows if row['id'] in cues]
+
+    def _refresh_issues(self, state) -> None:
+        self.failed_box.set_rows(self._issue_rows(state.failed))
+        self.review_box.set_rows(self._issue_rows(state.review))
+        def big(count, colour):
+            return f'<b style="color:{colour}; font-size:15px">{count}</b>'
+        if state.review:
+            self.review_box.title.setText(str(tr('{count} 条译文待复核',
+                                                 count=big(len(state.review), self._theme.warning))))
+            bind_text(self.review_box.note, '数字的写法没法自动判断对错，译文已经写入，请看一眼。')
+        failed = self.failed_box.rows.rows
         if not failed:
             return
-        self.failed_title.setText(str(tr('{count} 条没翻成功', count=f'<b style="color:{self._theme.danger}; '
-                                                                   f'font-size:15px">{len(failed)}</b>')))
-        def described(cue_id):
-            text = f"#{self._cue_number(cue_id)} {tr(failure_reason(reasons[cue_id]))}"
-            kind, _, names = reasons[cue_id].partition(":")
+        self.failed_title.setText(str(tr('{count} 条没翻成功', count=big(len(failed), self._theme.danger))))
+        def described(row):
+            text = f"#{row['number']} {tr(failure_reason(row['reason']))}"
+            kind, _, names = row['reason'].partition(":")
             names = names.strip() if kind == "terminology_mismatch" else ""
             return f"{text}（{names if len(names) <= 40 else names[:39] + '…'}）" if names else text
-        items = " · ".join(described(cue_id) for cue_id in failed[:3])
+        items = " · ".join(described(row) for row in failed[:3])
         if len(failed) > 3:
             items += " · " + tr("等 {count} 条", count=len(failed))
-        records = records_of(self.project)
-        if any((records.get(cue_id) or {}).get("status") != FAILED for cue_id in failed):
+        if any(row['kept'] for row in failed):
             bind_text(self.failed_note, "失败的字幕：{items}。原来的译文还在", items=items)
         else:
             bind_text(self.failed_note, "失败的字幕：{items}", items=items)
-        if len(failed) == 1:
-            bind_text(self.locate_failed_button, "定位")
-        else:
-            bind_text(self.locate_failed_button, "定位下一条 {index}/{total}",
-                      index=self._failed_cursor % len(failed) + 1, total=len(failed))
 
-    def _locate_failed(self) -> None:
-        """Select the next failed caption in the workbench and move the playhead there; the dialog stays open."""
-        if not self._failed_ids or not self._owns_project():
+    # -- one failed caption --------------------------------------------------
+    def _locate(self, panel, cue_id: str) -> None:
+        """Go to the caption in the workbench and open what is known about it; the dialog stays open."""
+        if not self._owns_project():
             return
-        cue_id = self._failed_ids[self._failed_cursor % len(self._failed_ids)]
-        self._failed_cursor += 1
-        page = self.page
-        model = getattr(page, "cue_model", None)
-        if (model is not None and not getattr(page, "_review_mode", False) and model.row_for_cue_id(cue_id) < 0
-                and model.filter_status != "all" and callable(getattr(page, "_activate_filter", None))):
-            page._activate_filter("all")  # a list filter must not hide the caption being located
-        index = (getattr(page, "_cue_jump_index", None) or {}).get(cue_id)
-        order = getattr(page, "_cue_jump_order", None) or ()
-        if index is not None and index < len(order) and callable(getattr(page, "_go_to_listed_cue", None)):
-            page._go_to_listed_cue(order[index])
-        elif callable(getattr(page, "select_cue", None)):
-            page.select_cue(cue_id)
-        table = getattr(page, "cue_table", None)
-        row = model.row_for_cue_id(cue_id) if model is not None else -1
-        if table is not None and row >= 0:
-            # The selection scope marks the row before the controller's
-            # scroll step runs, which then skips it: scroll here.
-            from PySide6.QtWidgets import QAbstractItemView
-            table.scrollTo(model.index(row, 3), QAbstractItemView.ScrollHint.EnsureVisible)
-        self._refresh_failed()
+        from .translation_actions import locate_caption
+        said = locate_caption(self.page, cue_id)
+        for other in (self.failed_box, self.review_box):
+            other.say()
+        panel.open(cue_id)
+        if said:
+            panel.say('{what}。', what=said)
+            self._fit_height()
+        QTimer.singleShot(0, panel, lambda: self._bring_into_view(panel))      # its new height is known then
+
+    def _bring_into_view(self, panel) -> None:
+        """A low screen: the caption's details if they fit, the heading with 下一条 in any case."""
+        self._scroll.ensureWidgetVisible(panel.detail, 0, 8)
+        self._scroll.ensureWidgetVisible(panel.title, 0, 24)
+
+    def _locked(self, panel, cue_id: str) -> bool:
+        from .translation_actions import locked_captions
+        if not locked_captions(self.page, self.project, (cue_id,)):
+            return False
+        panel.say('这条字幕所在的轨道已锁定，没有改动；先解锁再试。')
+        self._fit_height()
+        return True
+
+    def _write(self, before, after, cue_ids, label: str) -> bool:
+        """One undo step. The numbers and the lists follow at once."""
+        from .studio_bilingual import ApplyTranslationSnapshotCommand
+        command = ApplyTranslationSnapshotCommand(self.project, before, after, cue_ids, label=label,
+                                                  refresh_text_ids=cue_ids)
+        outcome = command.outcome                          # the stack may delete a failed command
+        self._submit(command, outcome)
+        self._refresh_counts()
+        return bool(outcome['applied'])
+
+    def _submit(self, command, outcome) -> None:
+        """A refused write is told here: raised out of a finished run it would take the paid answers along."""
+        try:
+            self.page.undo_stack.push(command)
+        except (RuntimeError, ValueError) as error:
+            outcome.update(applied=False, error=error)
+            state = getattr(self.page, 'save_state', None)
+            if state is not None:
+                state.setText(tr("翻译结果未写入：{error}", error=str(error)))
+
+    def _adopt(self, panel, cue_id: str) -> None:
+        """The person says this text is right: the refused candidate, or a finished one with unsure numbers."""
+        if self._thread is not None or not self._owns_project() or self._locked(panel, cue_id):
+            return
+        from ..subtitle_rules.translation_failures import adopt
+        row, text = panel.row(cue_id), None
+        if row is None:
+            return
+        if panel is self.review_box:
+            text = str((read_value(self.project, 'generation_metadata', 'translations') or {}).get(cue_id) or '')
+        before, after = adopt(self.project, cue_id, text, commit=False)
+        if self._write(before, after, (cue_id,), tr('采用译文')):
+            if panel is self.review_box:
+                panel.say('#{number} 已确认，算作人工译文；可以撤销。', number=row['number'])
+            else:
+                panel.say('#{number} 已采用，算作人工译文；可以撤销。', number=row['number'])
+        self._fit_height()
+
+    def _edit(self, panel, cue_id: str) -> None:
+        if self._thread is not None or not self._owns_project() or self._locked(panel, cue_id):
+            return
+        from .studio_translation_edit import edit_candidate
+        row = panel.row(cue_id)
+        if row is not None and not edit_candidate(self.page, cue_id, row['candidate'] if panel is self.failed_box else ''):
+            panel.say('没能打开这条字幕的译文编辑框。')
+            self._fit_height()
+
+    def _retry(self, cue_ids) -> None:
+        """Send these failed captions again and nothing else."""
+        if self._thread is not None or not self._owns_project():
+            return
+        from .translation_actions import locked_captions
+        locked = locked_captions(self.page, self.project, cue_ids)
+        wanted = [cue_id for cue_id in cue_ids if cue_id not in locked]
+        if not wanted:
+            self.failed_box.say('这些字幕所在的轨道已锁定，没有发送；先解锁再试。')
+            self._fit_height()
+            return
+        self._retry_ids = wanted
+        self._start()
+
+    def _keep_present(self, cue_ids) -> None:
+        """The person is content with the text these captions still have."""
+        if self._thread is not None or not self._owns_project():
+            return
+        from ..subtitle_rules.translation_failures import keep_present
+        from .translation_actions import locked_captions
+        locked = locked_captions(self.page, self.project, cue_ids)
+        numbers = {row['id']: row['number'] for row in self.failed_box.rows.rows}
+        before, after, ids = keep_present(self.project, [cue_id for cue_id in cue_ids if cue_id not in locked],
+                                          commit=False)
+        if not ids:
+            if locked:
+                self.failed_box.say('这条字幕所在的轨道已锁定，没有改动；先解锁再试。')
+        elif self._write(before, after, ids, tr('保留现在的译文')):
+            if len(ids) == 1:
+                self._tell('#{number} 保留了现在的译文；可以撤销。', number=numbers.get(ids[0], ids[0]))
+            else:
+                self._tell('{count} 条保留了现在的译文；可以撤销。', count=len(ids))
+        self._fit_height()
+
+    def _tell(self, text: str, **values) -> None:
+        """News about the failed list; on its own line only when that list is gone."""
+        left = bool(self._failed_ids)
+        self.news.setVisible(not left)
+        if left:
+            self.failed_box.say(text, **values)
+        else:
+            bind_text(self.news, text, **values)
+
+    def _recheck(self, *, opening=False) -> None:
+        """Look at the refused answers again with today's rules: free, and nothing is sent.
+
+        Opening the window only writes when nothing is lost by it: a new step would clear what can still be
+        redone, and a caption whose check was undone in this session stays as the person left it.
+        """
+        kept = [row for row in self.failed_box.rows.rows if row['candidate']]
+        if not kept or self._thread is not None or not self._owns_project() or opening and self.page.undo_stack.canRedo():
+            return
+        written = getattr(self.page, '_rechecked_captions', None) or set()
+        project_id = self.project.project_id
+        from ..subtitle_rules.subtitle_translation import RECORDS_KEY, RENDER_KEY
+        from ..subtitle_rules.translation_failures import NUMBER, recheck
+        from .translation_actions import locked_captions
+        before, after, passed = recheck(self.project, target=self._target(), commit=False)
+        locked = locked_captions(self.page, self.project, passed)
+        undone = {cue_id for cue_id in passed if (project_id, cue_id) in written} if opening else set()
+        locked |= undone
+        for key, part in ((RECORDS_KEY, 'records'), (RENDER_KEY, None)):
+            for cue_id in locked:              # these keep what they have
+                old, new = ((state.get(key) or {}).get(part, {}) if part else state.get(key) or {}
+                            for state in (before, after))
+                if cue_id in old:
+                    new[cue_id] = old[cue_id]
+                else:
+                    new.pop(cue_id, None)
+        kinds = {row['id']: row['kind'] for row in kept}
+        passed = [cue_id for cue_id in passed if cue_id not in locked]
+        if passed and self._write(before, after, passed, tr('重新检查译文')):
+            self.page._rechecked_captions = written | {(project_id, cue_id) for cue_id in passed}
+            text = ('重新检查了 {count} 条留下的译文：{passed} 条通过，已经写入（数字写法不同，数值相同）。'
+                    if all(kinds.get(cue_id) == NUMBER for cue_id in passed) else
+                    '重新检查了 {count} 条留下的译文：{passed} 条通过，已经写入。')
+        else:
+            if undone:
+                return
+            text = '重新检查了 {count} 条留下的译文：没有新通过的。'
+        self._tell(text, count=max(len(kept), len(passed)), passed=len(passed))
+        self._fit_height()
+
+    # -- the last run, next to how things stand now ----------------------------
+    def _remember_run(self, *, total, done, failed, manual, at, target, ids=None) -> None:
+        self._run = dict(total=max(total, done + failed + manual), done=done, failed=failed, manual=manual,
+                         at=at, target=target, ids=ids)
+
+    def _show_earlier_run(self) -> None:
+        """The window was opened again, maybe on a saved project: what the last run did is in its records."""
+        from datetime import datetime
+        container = read_value(self.project, 'generation_metadata', 'translation_records') or {}
+        entry = next((row for row in reversed(container.get('history') or ())
+                      if row.get('kind') == 'ai' and row.get('requested')), None)
+        if entry is None or entry.get('target') != self._target():
+            return
+        try:
+            at = datetime.fromisoformat(str(entry.get('at'))).astimezone()
+        except ValueError:
+            at = None
+        self._remember_run(total=int(entry['requested']), done=int(entry.get('succeeded') or 0),
+                           failed=int(entry.get('failed') or 0), at=at, target=entry['target'],
+                           manual=max(int(entry.get('suggestions') or 0), int(entry.get('skipped_manual') or 0)))
+        run = self._run
+        if run['failed'] or run['total'] > run['done'] + run['manual'] or self._failed_ids:
+            self._show_result('info', '上次翻译的结果')
+
+    def _show_run_numbers(self) -> None:
+        run = self._run
+        self.run_numbers.setVisible(run is not None)
+        self.result_time.setVisible(run is not None and run['at'] is not None)
+        if run is None:
+            self.run_note.hide()
+            return
+        self.run_numbers.set_values(run)
+        if run['at'] is not None:
+            from datetime import datetime
+            at = run['at']
+            if at.date() == datetime.now().astimezone().date():
+                bind_text(self.result_time, '今天 {time}', time=f'{at:%H:%M}')
+            else:
+                self.result_time.setText(f'{at:%m-%d %H:%M}')
+        self._refresh_run_note()
+
+    def _refresh_run_note(self) -> None:
+        """Why the failures of that run and the failures now are two numbers, when they are."""
+        run, now = self._run, self._failed_ids
+        self.run_note.hide()
+        if run is None or run['target'] != self._target():
+            return
+        if run['ids'] is not None:
+            fixed, older = len(run['ids'] - set(now)), len(set(now) - run['ids'])
+        else:
+            fixed, older = max(0, run['failed'] - len(now)), max(0, len(now) - run['failed'])
+        if not fixed and not older:
+            return
+        values = dict(run=run['failed'], fixed=fixed, older=older, now=len(now))
+        if fixed and older:
+            text = '这轮失败的 {run} 条里，{fixed} 条后来处理好了；另有 {older} 条是更早留下的，现在共 {now} 条。'
+        elif fixed and now:
+            text = '这轮失败的 {run} 条里，{fixed} 条后来处理好了，现在还剩 {now} 条。'
+        elif fixed:
+            text = '这轮失败的 {run} 条后来都处理好了。'
+        elif run['failed']:
+            text = '除了这轮失败的 {run} 条，还有 {older} 条是更早留下的，现在共 {now} 条。'
+        else:
+            text = '这轮没有失败；下面的 {older} 条是更早留下的。'
+        bind_text(self.run_note, text, **values)
+        self.run_note.show()
 
     def _show_engine(self) -> None:
         """Who translates, and what that one can take besides the text."""
@@ -955,11 +1232,19 @@ class SubtitleTranslationDialog(QDialog):
     def _scope_ids(self, project=None):
         from ..subtitle_rules.subtitle_translation import ids_with_status
         project = self.project if project is None else project
+        if self._retry_ids is not None:
+            return list(self._retry_ids)
         if self.scope_buttons["selected"].isChecked():
             return list(self._selected)
         if self.scope_buttons["all"].isChecked():
             return None
-        return ids_with_status(project, {"untranslated", "failed", "needs_update"}, target=self._target())
+        wanted = ids_with_status(project, {"untranslated", "failed", "needs_update"}, target=self._target())
+        extra = set(self._failed_ids).difference(wanted)   # failed again, and the earlier text is still good
+        if not extra:
+            return wanted
+        extra.update(wanted)
+        return [cue.id for cue in sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+                if cue.id in extra]
 
     # -- run ---------------------------------------------------------------
     def _owns_project(self) -> bool:
@@ -976,10 +1261,15 @@ class SubtitleTranslationDialog(QDialog):
                           decision=decision, cancelled=bool(getattr(result, "cancelled", False)),
                           applied_count=0)
 
+    def _start_scope(self) -> None:
+        self._retry_ids = None              # 开始翻译 means the range that is shown, not a retry left unfinished
+        self._start()
+
     def _start(self) -> None:
         if self._thread is not None:
             return
         if not self._owns_project():
+            self._run = None
             bind_text(self.status, '工程已切换或关闭，请在当前工程重新打开翻译。')
             self._show_result('info', '没有开始')
             return
@@ -987,19 +1277,25 @@ class SubtitleTranslationDialog(QDialog):
         from ..subtitle_rules.subtitle_translation import translation_source
         from copy import copy
         pairs = parse_glossary(self.glossary.toPlainText())
+        from ..projects.version_service import snapshot
+        snapshot(self.page, "翻译前")
         scope_project = copy(self.project)
         scope_project.generation_metadata = dict(self.project.generation_metadata,
             translation_glossary=[list(pair) for pair in pairs])
         ids = self._scope_ids(scope_project)
-        source = translation_source(self.project)
+        from .translation_actions import locked_captions, project_ids
+        source = translation_source(self.project, locked_ids=locked_captions(self.page, self.project))
         eligible = {cue.id for cue in source.cues}
         if ids is not None:
-            from ..timeline.studio_edit_sequence import source_cue_id_of
-            canonical = {cue.id for cue in self.project.cues}
-            ids = list(dict.fromkeys(cue_id if cue_id in canonical else source_cue_id_of(cue_id) for cue_id in ids))
-            ids = [cue_id for cue_id in ids if cue_id in eligible]
+            ids = [cue_id for cue_id in project_ids(self.project, ids) if cue_id in eligible]
+        locked = source.locked_ids.intersection(eligible if ids is None else ids)
+        self._skipped_locked = len(locked)
+        if locked:
+            ids = [cue_id for cue_id in (ids if ids is not None else (cue.id for cue in source.cues)) if cue_id not in locked]
         if ids is not None and not ids:
-            bind_text(self.status, "所选内容没有属于本次源语言的待处理原文；独立译文轨道请使用译文校对。")
+            self._retry_ids = self._run = None
+            bind_text(self.status, '这些字幕所在的轨道已锁定，没有发送；先解锁再试。' if locked else
+                      "所选内容没有属于本次源语言的待处理原文；独立译文轨道请使用译文校对。")
             self._show_result('info', '没有要翻译的字幕')
             return
         from ..local_models import local_translation
@@ -1007,13 +1303,14 @@ class SubtitleTranslationDialog(QDialog):
         choice = local_translation.chosen()
         if choice is None and text_ai_key_missing(GLOBAL_PROVIDER_REGISTRY.settings(), 'polish'):
             self._describe_service()
+            self._run = None
             bind_text(self.status, '翻译没有运行：请点击右下角“去填写”填写当前文字服务的 API Key；保存后会检查原文并继续。')
             self._show_result('info', '还差一步：填写 API Key')
             self.settings_button.setFocus()
             return
         self.request_log.clear()
         self.accept_suggestions_button.hide()
-        self._result = None
+        self._result = self._run = None
         from ..subtitle_rules.translation_diagnostics import TranslationLog
         self._log = TranslationLog()
         self.copy_log_button.setEnabled(True)
@@ -1065,6 +1362,9 @@ class SubtitleTranslationDialog(QDialog):
         bind_text(self.run_detail, '正在把 {count} 条翻成{target}', count=self._run_total, target=self.script.currentText())
         self.progress.setValue(0)
         self._set_phase('run')
+        from .translation_actions import source_revision
+        from ..subtitle_rules.translation_jobs import TranslationJob
+        self._job = job = TranslationJob(source.project_id, revision=source_revision(self.project), project=self.project)
         cache = load_cache()
 
         def record(event):
@@ -1089,15 +1389,18 @@ class SubtitleTranslationDialog(QDialog):
                                  task_label=getattr(getattr(self.project, 'media', None), 'display_name', '')):
                     result = translate(source, ids, provider, cancel_check=self._cancel.is_set,
                                        progress=progress, cache=cache, suggest_for_manual=True,
-                                       event=record, **options)
-                try:
-                    save_cache(cache)
-                except OSError:
-                    pass
+                                       event=record, job=job, **options)
             except Exception as exc:  # noqa: BLE001 - reported in the dialog
                 from ..providers.provider_diagnostics import redact_diagnostics
                 record({"event": "error", "error": str(redact_diagnostics(str(exc)))})
                 result = exc
+            try:
+                save_cache(cache)                           # a run that failed half way was paid for as far as it went
+                if not isinstance(result, Exception):
+                    job.cached()
+            except Exception as exc:  # noqa: BLE001 - the answers are on disk with the job; the cache only spares a later request
+                record({"event": "error", "category": "cache", "error": f'{type(exc).__name__}: {exc}'})
+            job.finish()                                    # also when the window is gone by now
             from shiboken6 import isValid
             if isValid(self._signals):
                 self._signals.finished.emit(result)
@@ -1181,10 +1484,28 @@ class SubtitleTranslationDialog(QDialog):
         QApplication.clipboard().setText(str(redact_diagnostics(text)))
 
     def _on_finished(self, result) -> None:
+        job, self._job = self._job, None
+        try:
+            self._finish_run(result, job)
+        finally:
+            if job is not None:
+                job.finish()
+
+    def _finish_run(self, result, job) -> None:
         from ..storage.project_stage_history import record_stage
+        from .translation_actions import kept_note, refused_write, source_revision
+        def tell(text, **values):
+            """Do not promise recovery in a different file or after a journal failure."""
+            note = kept_note(job)
+            if job is not None and (job.error or not job.owns(self.project)):
+                note = tr('请先保留当前工程并核对原工程的记录，暂勿重发。')
+            if note:
+                self.status.setText(f'{tr(text, **values)}\n{note}')
+            else:
+                bind_text(self.status, text, **values)
 
         project_id = getattr(self.project, "project_id", "")
-        self._thread = None
+        self._thread = self._retry_ids = None
         self._set_phase('done')
         self.script.setEnabled(True)
         self._enable_tone()
@@ -1192,14 +1513,14 @@ class SubtitleTranslationDialog(QDialog):
         self.engine_button.setEnabled(True)
         for key, button in self.scope_buttons.items():
             button.setEnabled(key != 'selected' or bool(self._selected))
-        if not self._owns_project():
+        if not self._owns_project() or (job is not None and not job.owns(self.project)):
             self._log_disowned_result(result)
             record_stage(project_id, "translation", "failed")
             self._result = None
             self.start_button.setEnabled(False)
             self.accept_suggestions_button.hide()
             bind_text(self.cancel_button, '关闭')
-            bind_text(self.status, '工程已切换或关闭，这次翻译结果未写入。')
+            tell('工程已切换或关闭，这次翻译结果未写入。')
             self._show_result('info', '结果没有写入')
             self.translation_finished.emit(False, {})
             return
@@ -1217,7 +1538,8 @@ class SubtitleTranslationDialog(QDialog):
             from .translation_actions import failure_hint
             error = failure_hint(getattr(result, 'category', '')) + str(redact_diagnostics(str(result)))
             self.request_log.appendPlainText(error)
-            bind_text(self.status, "翻译没有完成：{error}。已完成的部分没有写入，可以再试。", error=error[:200])
+            tell("翻译没有完成：{error}。已完成的部分没有写入，可以再试。", error=error[:200])
+            self._refresh_counts()
             self._show_result('bad', '这一次没翻成功')
             self._refresh_log_toggle()
             self.translation_finished.emit(False, {})
@@ -1228,41 +1550,48 @@ class SubtitleTranslationDialog(QDialog):
             record_stage(project_id, "translation", "failed")
             background_result(getattr(self,"_diagnostic",{}), self.project,
                               decision="discarded_target_changed", cancelled=result.cancelled, applied_count=0)
-            bind_text(self.status, '目标语言已变化，迟到的翻译结果没有写入。')
+            tell('目标语言已变化，迟到的翻译结果没有写入。')
             self._show_result('info', '结果没有写入')
             self.translation_finished.emit(False, {})
             return
         if (self.page.project is not self.project
                 or getattr(self, "_session_generation", None) != getattr(getattr(self.page, "session", None), "generation", None)):
             self._log_disowned_result(result)
-            bind_text(self.status, '工程已切换，迟到的翻译结果没有写入。请求用量仍保留在记录中。')
+            tell('工程已切换，迟到的翻译结果没有写入。请求用量仍保留在记录中。')
             self._show_result('info', '结果没有写入')
             self.translation_finished.emit(False, {})
             return
         from ..subtitle_rules.subtitle_translation import apply_translation_result
-        from .studio_bilingual import (ApplyTranslationSnapshotCommand, apply_display, current_settings,
+        from .studio_bilingual import (ApplyTranslationSnapshotCommand, current_settings,
                                       settings_for_changes, sync_controls)
         from ..diagnostics.event_log import context
+        display = None
         with context(**getattr(self, "_diagnostic", {})):
-            before, after = apply_translation_result(self.project, result, commit=not self._atomic_display)
+            from .translation_actions import locked_captions
+            before, after = apply_translation_result(self.project, result, commit=False,
+                                                     locked=locked_captions(self.page, self.project))
             changed_ids = sorted(set(result.translations) | set(result.failed))
             if before != after:
                 display = (settings_for_changes(self.project, mode="bilingual")
-                           if self._atomic_display and result.translations and current_settings(self.page).mode == "original"
+                           if result.translations and current_settings(self.page).mode == "original"
                            else None)
                 command = ApplyTranslationSnapshotCommand(self.project, before, after, changed_ids,
                                                            label="AI 翻译字幕", display_settings=display, refresh_text_ids=result.translations)
                 outcome = command.outcome
-                self.page.undo_stack.push(command)
-                if self._atomic_display and not outcome["applied"]:
+                self._submit(command, outcome)
+                if not outcome["applied"]:
                     from ..diagnostics.event_log import emit, exception_info
                     error = outcome["error"] or RuntimeError("translation transaction was not committed")
                     emit("translation.failed", level="ERROR", result="failed", exception=exception_info(error))
                     record_stage(project_id, "translation", "failed")
-                    bind_text(self.status, "翻译结果未写入：{error}", error=str(error))
+                    tell("翻译结果未写入：{error}", error=refused_write(outcome))
+                    self._refresh_counts()
                     self._show_result('bad', '结果没有写入')
                     self.translation_finished.emit(False, {})
                     return
+            if job is not None:
+                job.written(result.translations if before != after else (), source_revision(self.project))
+                job.left({**result.discarded, **dict.fromkeys(result.suggestions, 'manual')})
             decision = ("partially_accepted" if result.discarded and result.translations else
                         "discarded_stale" if result.discarded else
                         "accepted" if result.translations else
@@ -1281,11 +1610,20 @@ class SubtitleTranslationDialog(QDialog):
         record_stage(project_id, "translation", outcome,
                      applied=written, failed=len(result.failed), stale=len(result.discarded),
                      suggested=len(result.suggestions))
-        parts = [tr("成功 {count} 条", count=len(result.translations))]
+        from datetime import datetime
+        self._remember_run(total=len(result.requested), done=len(result.translations), failed=len(result.failed),
+                           manual=len(set(result.suggestions) | set(result.skipped_manual)), at=datetime.now().astimezone(),
+                           target=result.target, ids=set(result.failed))
+        parts = []                          # the numbers stand above; these are the rest
         if result.terminology_warnings:
             parts.append(tr('译名或语境需核对 {count} 条；可打开AI词库校对，选择译文', count=len(result.terminology_warnings)))
-        if result.discarded:
-            parts.append(tr('跳过 {count} 条已修改、撤销或删除的字幕', count=len(result.discarded)))
+        shut = sum(reason == 'locked' for reason in result.discarded.values())
+        if len(result.discarded) > shut:
+            parts.append(tr('跳过 {count} 条已修改、撤销或删除的字幕', count=len(result.discarded) - shut))
+        if shut:
+            parts.append(tr('跳过锁定的字幕 {count} 条，翻译期间已锁定，未写入', count=shut))
+        if self._skipped_locked:
+            parts.append(tr('跳过锁定的字幕 {count} 条，未发送', count=self._skipped_locked))
         if result.cache_hits:
             parts.append(tr("其中 {count} 条来自翻译缓存", count=len(result.cache_hits)))
         refine = getattr(result, 'refine', None)
@@ -1295,24 +1633,34 @@ class SubtitleTranslationDialog(QDialog):
             if refine.problems:
                 parts.append(refine.problems[0])
         if result.failed:
-            parts.append(tr("失败 {count} 条（选“待处理”可以再试）", count=len(result.failed)))
             from ..providers.provider_diagnostics import redact_diagnostics
-            reason = str(redact_diagnostics(result.fatal_error or next(iter(result.failed.values()))))
-            if result.fatal_error:
+            # The service, not the captions: one reason for all of them, the last one it gave.
+            told = [text for text in result.failed.values() if text.startswith('provider_error')]
+            service = result.fatal_error or (told[-1] if len(told) == len(result.failed) else '')
+            reason = str(redact_diagnostics(service or next(iter(result.failed.values()))))
+            if service:
                 from .translation_actions import failure_hint
                 category, _, words = reason.removeprefix('provider_error:').partition(': ')
                 parts.append(tr("失败原因：{error}（详情见请求日志）", error=(failure_hint(category) or words or reason)[:180]))
-            else:
-                parts.append(tr("失败原因：{reason}（{error}，详情见请求日志）", reason=tr(failure_reason(reason)),
-                                error=reason.removeprefix("terminology_mismatch:")[:180]))
+            elif len(result.failed) == 1:   # several: each has its own reason in the list below
+                code, _, names = reason.partition(':')
+                words = tr(failure_reason(reason))
+                if names.strip():
+                    words = f'{words}（{names.strip()[:180]}）'
+                parts.append(tr("没有通过检查：{reason}（请求日志里记作 {code}）", reason=words, code=code[:80]))
         if result.suggestions:
-            parts.append(tr("人工译文 {count} 条保留不变（AI 结果可选择替换）", count=len(result.suggestions)))
+            parts.append(tr("人工译文保留不变，AI 的结果可以选择替换"))
             self.accept_suggestions_button.show()
         if getattr(result, "pending", None):
-            parts.append(tr("未处理 {count} 条", count=len(result.pending)))
+            parts.append(tr("还有 {count} 条没轮到", count=len(result.pending)))
         if result.cancelled:
-            parts.append(tr("已停止；已完成的部分已保存"))
-        bind_text(self.status, "；".join(parts) + "。")
+            parts.append(tr("已停止，请核对已完成的译文并保存工程"))
+            out = sum(map(len, list(job.out.values()))) if job is not None and not job.error else 0
+            if out:
+                parts.append(tr("仍有 {count} 条等待回复，请先核对，暂勿重发", count=out))
+        if job is not None and job.error:
+            parts.insert(0, tr("请先保存或另存工程，恢复记录异常，重开后可能无法取回，暂勿重发"))
+        bind_text(self.status, "；".join(str(part) for part in parts) + "。" if parts else "")
         if result.failed and result.translations:
             self._show_result('bad', '翻好 {done} 条，{failed} 条没成功', done=len(result.translations),
                               failed=len(result.failed))
@@ -1326,13 +1674,12 @@ class SubtitleTranslationDialog(QDialog):
             self._show_result('info', '这次没有新的译文')
         self.progress.setValue(100)
         self._refresh_counts()
-        if result.translations and self._atomic_display:
+        self._fit_height()
+        if result.translations and (display is not None or self._atomic_display):
             sync_controls(self.page)
             for name in ("_refresh_ass_preview", "_present_caption_scene"):
                 callback = getattr(self.page, name, None)
                 if callable(callback): callback()
-        elif result.translations and current_settings(self.page).mode == "original":
-            apply_display(self.page, mode="bilingual")
         self.translation_finished.emit(bool(result.translations), dict(result.translations))
 
     def _accept_suggestions(self) -> None:
@@ -1345,16 +1692,25 @@ class SubtitleTranslationDialog(QDialog):
         from .studio_bilingual import ApplyTranslationSnapshotCommand
         from ..diagnostics.studio_events import background_result
         from ..diagnostics.event_log import context
+        from .translation_actions import locked_captions
+        locked = locked_captions(self.page, self.project, self._result.suggestions)
         with context(**getattr(self, "_diagnostic", {})):
-            before, after = accept_suggestions(self.project, self._result)
+            before, after = accept_suggestions(self.project, self._result, locked=locked, commit=False)
+            taken = [cue_id for cue_id in self._result.suggestions if cue_id not in locked]
             if before != after:
-                self.page.undo_stack.push(ApplyTranslationSnapshotCommand(
-                    self.project, before, after, list(self._result.suggestions), label="采用 AI 译文"))
+                command = ApplyTranslationSnapshotCommand(self.project, before, after, taken, label="采用 AI 译文")
+                outcome = command.outcome
+                self._submit(command, outcome)
+                if not outcome['applied']:
+                    bind_text(self.status, "翻译结果未写入：{error}", error=str(outcome['error'] or ''))
+                    return
             background_result(getattr(self,"_diagnostic",{}), self.project,
                               decision="accepted" if before != after else "skipped",
                               stale_ids=self._result.discarded, discard_reasons=self._result.discarded,
-                              applied_count=len(self._result.suggestions) if before != after else 0)
-        self.accept_suggestions_button.hide()
+                              applied_count=len(taken) if before != after else 0)
+        self.accept_suggestions_button.setVisible(bool(locked))
+        if locked:
+            bind_text(self.status, '锁住的 {count} 条没有改动；解锁后可以再采用。', count=len(locked))
         self._refresh_counts()
 
     def _cancel_or_close(self) -> None:

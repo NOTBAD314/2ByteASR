@@ -9,6 +9,9 @@ Scopes decide what may share a key:
 * ``studio.review`` — priority review inside the workbench; while review is on
                       these win over ``studio`` keys (a shared key is shown as
                       "审核时优先", not as an error);
+* ``studio.listen`` — 智能听校 inside the workbench: its keys belong to the listen-check list and
+                      work only while that list has the focus, so they never clash with
+                      ``studio`` or ``studio.review`` keys;
 * ``home``          — the recognition home page;
 * ``proofread``     — the AI 词库校对 page;
 * ``app``           — everywhere (interface zoom). Clashes with any scope.
@@ -73,9 +76,9 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     _a('audition_loop', '开始或停止整句循环试听', 'F8', category='播放'),
     _a('jump_cue_boundary', '跳转到当前字幕起点／终点', 'Alt+J', category='播放',
        note='使用主动选中的字幕；连续按键往返起点和终点，E 编辑浮窗也可使用，文本框保留标准编辑键'),
-    _a('speed_down', '播放减速', '', category='播放'),
-    _a('speed_up', '播放加速', '', category='播放'),
-    _a('speed_reset', '恢复 1 倍速', '', category='播放'),
+    _a('speed_down', '预览减速', '', category='播放'),
+    _a('speed_up', '预览加速', '', category='播放'),
+    _a('speed_reset', '预览恢复 1 倍速', '', category='播放'),
     # Studio — timeline (tools, then view)
     _a('selection_tool', '选择工具', 'V', category='时间轴'),
     _a('track_forward_tool', '轨道向前选择', 'A', category='时间轴'),
@@ -128,7 +131,7 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     _a('split_at_playhead', '在播放头分割所有未锁视频轨', 'Ctrl+K', category='剪辑'),
     # 2026-12-08 (user): hold the picture under the playhead as its own clip, to mask or cut out.
     _a('freeze_frame', '在播放头生成静止帧', 'Ctrl+Shift+K', category='剪辑',
-       note='把播放头这一帧定住，放到上方轨道，默认 5 秒，可拖长'),
+       note='把播放头这一帧定住，放到上方轨道，默认 3 秒，两边都能拉长'),
     # 2026-12-16 (user): the two frame holds Premiere has, and its Paste Attributes.
     _a('frame_hold', '从播放头开始定住画面，直到片段结束', '', category='剪辑', note='后面的片段不动，声音照常播放'),
     _a('insert_frame_hold', '在播放头插入 2 秒定格，后面往后移', '', category='剪辑', note='后面的片段、字幕和标记一起往后移'),
@@ -177,6 +180,26 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     _a('toggle_cue_list', '显示 / 隐藏字幕列表', '', category='窗口'),
     _a('toggle_tool_panel', '显示 / 隐藏工具面板', '', category='窗口'),
     _a('fullscreen', '全屏 / 退出全屏', 'F11', category='窗口'),
+    _a('workspace_captions', '工作区 · 字幕精校', 'Ctrl+Alt+1', category='窗口'),
+    _a('workspace_edit', '工作区 · 视频剪辑', 'Ctrl+Alt+2', category='窗口'),
+    _a('workspace_highlights', '工作区 · 精华挑选', 'Ctrl+Alt+3', category='窗口'),
+    _a('workspace_style', '工作区 · 字幕样式与动画', 'Ctrl+Alt+4', category='窗口'),
+    _a('workspace_audio', '工作区 · 音频处理', 'Ctrl+Alt+5', category='窗口'),
+    _a('workspace_dual', '工作区 · 双屏工作', 'Ctrl+Alt+6', category='窗口',
+       note='在另一台显示器预览，关闭预览窗口即可放回'),
+    _a('workspace_custom', '工作区 · 切换自定义布局', 'Ctrl+Alt+7', category='窗口'),
+    _a('workspace_picture', '工作区 · 大画面', 'Ctrl+Alt+8', category='窗口'),
+    _a('workspace_previous', '恢复上一个工作区', 'Ctrl+Alt+9', category='窗口'),
+    _a('workspace_default', '恢复默认布局', 'Ctrl+Alt+0', category='窗口'),
+    _a('workspace_focus_list', '聚焦字幕列表', 'Alt+1', category='窗口'),
+    _a('workspace_focus_tools', '聚焦工具面板', 'Alt+2', category='窗口'),
+    _a('workspace_focus_preview', '聚焦预览画面', 'Alt+3', category='窗口'),
+    _a('workspace_focus_timeline', '聚焦时间轴', 'Alt+4', category='窗口'),
+    _a('workspace_maximize', '放大鼠标所在面板 / 还原', 'F9', category='窗口',
+       note='再次按下或按 Esc 还原。输入文字时保留编辑键。'),
+    _a('workspace_max_preview', '放大预览 / 还原', 'Ctrl+F9', category='窗口'),
+    _a('workspace_max_timeline', '放大时间轴 / 还原', 'Shift+F9', category='窗口'),
+    _a('workspace_preview_window', '独立预览窗口 / 放回工作台', 'Ctrl+Shift+F9', category='窗口'),
     _a('speaker_manager', '说话人管理', '', category='窗口'),
     _a('performance_panel', '播放性能面板', 'Ctrl+Shift+P', category='窗口'),
     # Studio — review mode
@@ -202,6 +225,20 @@ ACTIONS: tuple[ShortcutAction, ...] = (
     # pronoun of the caption being played without opening E. The id stays, so saved keys stay.
     _a('review_cycle_pronoun', '切换目标代称（他 → 她 → 它）', 'Shift+F', 'studio', '编辑',
        note='播放或暂停时直接改播放头处字幕，不用先按 E；E 编辑框里改草稿'),
+    # 智能听校 (2026-12-24): one key per decision, taken by the listen-check list while it has the focus.
+    _a('listen.confirm_extra', '确认多字，删除', 'A', 'studio.listen', '听校'),
+    _a('listen.keep_spoken', '确实有说，保留', 'S', 'studio.listen', '听校'),
+    _a('listen.correct', '识别错误，修改', 'D', 'studio.listen', '听校'),
+    _a('listen.move_prev', '移至前一句', 'F', 'studio.listen', '听校'),
+    _a('listen.move_next', '移至后一句', 'Shift+F', 'studio.listen', '听校'),
+    _a('listen.editing_choice', '剪辑需要（不学习）', 'X', 'studio.listen', '听校'),
+    _a('listen.unsure', '不确定', 'U', 'studio.listen', '听校'),
+    _a('listen.skip', '跳过', 'K', 'studio.listen', '听校'),
+    _a('listen.play', '播放 / 重听原声', 'Space', 'studio.listen', '听校'),
+    _a('listen.next', '下一条', 'Tab', 'studio.listen', '听校'),
+    _a('listen.previous', '上一条', 'Shift+Tab', 'studio.listen', '听校'),
+    _a('listen.undo', '撤销上一个决定', 'Ctrl+Z', 'studio.listen', '听校'),
+    _a('listen.exit', '退出智能听校', 'Esc', 'studio.listen', '听校'),
     # Home page
     _a('home.start_run', '开始生成字幕', 'Ctrl+Return', 'home', '首页'),
     _a('home.choose_media', '选择素材', 'Ctrl+O', 'home', '首页'),
@@ -222,9 +259,10 @@ ACTIONS: tuple[ShortcutAction, ...] = (
 )
 
 BY_ID = {action.id: action for action in ACTIONS}
-SCOPE_LABELS = {'studio': '字幕工作台', 'studio.review': '审核模式（工作台内）', 'studio.editor': '独立字幕编辑框', 'home': '首页',
+SCOPE_LABELS = {'studio': '字幕工作台', 'studio.review': '审核模式（工作台内）', 'studio.listen': '智能听校（审核模式内）',
+                'studio.editor': '独立字幕编辑框', 'home': '首页',
                 'proofread': 'AI 词库校对页', 'app': '全局'}
-CATEGORY_ORDER = ('播放', '编辑', '时间轴', '剪辑', '工作台', '审核', '文件', '窗口', '首页', '词库校对页', '全局')
+CATEGORY_ORDER = ('播放', '编辑', '时间轴', '剪辑', '工作台', '审核', '听校', '文件', '窗口', '首页', '词库校对页', '全局')
 
 # Kept out of the editor on purpose; listed in settings so nobody guesses.
 FIXED_GESTURES = (
@@ -498,8 +536,9 @@ def settings_path():
 
 
 def read_stored() -> dict:
+    from ..storage import kept_copy
     try:
-        payload = json.loads(settings_path().read_text(encoding='utf-8'))
+        payload = kept_copy.load(settings_path())       # held for a moment: its copy answers, not the defaults
         value = payload.get('shortcuts', {}) if isinstance(payload, dict) else {}
         return dict(value) if isinstance(value, dict) else {}
     except (OSError, ValueError, TypeError):
@@ -553,12 +592,13 @@ def _notify() -> None:
             unsubscribe(callback)  # the widget behind it was deleted
 
 
-def keep_keys(bindings: dict) -> None:
+def keep_keys(bindings: dict, *, owner=None) -> None:
     """Give widgets their registry keys now and after every save.
 
     ``bindings`` maps action id -> a QShortcut, or a callable ``apply(key)``
     (for buttons with ``setShortcut`` and tooltips). Entries whose Qt object
-    was deleted are dropped automatically.
+    was deleted are dropped automatically. Retire the whole group with its
+    owner even if the next shortcut edit never comes.
     """
     from PySide6.QtGui import QKeySequence
 
@@ -579,6 +619,8 @@ def keep_keys(bindings: dict) -> None:
 
     apply(current_values())
     subscribe(apply)
+    if owner is not None:
+        owner.destroyed.connect(lambda: unsubscribe(apply))
 
 
 def key_for(action_id: str, values: dict | None = None) -> str:

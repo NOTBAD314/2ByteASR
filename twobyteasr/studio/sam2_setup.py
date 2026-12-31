@@ -40,8 +40,8 @@ class OfferRow(QFrame):
         line.addWidget(self.get, 0, Qt.AlignmentFlag.AlignTop)
         self.hide()
 
-    def offer(self):
-        self.setVisible(sam2_engine.status() == 'no-model')
+    def offer(self, status=None):
+        self.setVisible((status or sam2_engine.status()) == 'no-model')
         self.get.setEnabled(not getattr(self.page, '_sam2_setup_active', False))
 
     def settle(self):

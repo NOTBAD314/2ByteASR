@@ -1,11 +1,12 @@
 import copy
 import pytest
-from twobyteasr.caption_design.atelier_direction import resolve_layers, apply_patch, rate, palette, build_score
+from tests.old_drafts import build_score, palette, resolve_layers
+from twobyteasr.caption_design.atelier_direction import apply_patch, merge_edits, rate
 
 
 def layout():
     return resolve_layers([{'kind':'prism','width':82,'r':142},{'kind':'arc','r':195,'sweep':55},
-                           {'kind':'ray','r':76}], 'ornamental')
+                           {'kind':'ray','r':76}])
 
 
 def test_identity_and_local_patch():
@@ -25,44 +26,43 @@ def test_identity_and_local_patch():
         with pytest.raises(ValueError):apply_patch(state,bad,[rows[1]['id']],'ornamental')
 
 
-def test_anchor_and_hybrid():
-    m=resolve_layers([{'kind':'visor','width':22},{'kind':'chronograph','r':12}],'digital')
-    assert m[0]['kind']=='chronograph' and m[0]['r']==70 and m[0]['sweep']<=150
-    assert m[1]['kind']=='visor' and m[1]['width']>=150
-    assert len({r['id'] for r in m})==2
-    assert not any(l['kind']=='vault' for l in layout())
-    with pytest.raises(ValueError):resolve_layers([{'kind':'chronograph'},{'kind':'crystal'}],'ornamental')
-    assert resolve_layers([{'kind':'path','d':'M0 -121L100 90L-73 75Z'},{'kind':'filigree'}],'mixed')
+def test_any_two_kinds_of_shape_may_meet():
+    """Until 2026-12-31 a work was either "digital" or "ornamental" and each forbade the other's shapes."""
+    rows=resolve_layers([{'kind':'chronograph'},{'kind':'crystal'},{'kind':'branch'},{'kind':'visor'},{'kind':'filigree'}])
+    assert [r['kind'] for r in rows]==['chronograph','crystal','branch','visor','filigree']
+    state=dict(layers=rows[:1],style=palette({},'digital','夜城'),score=build_score(rows[:1],{}))
+    added=apply_patch(state,[dict(target='add',set=dict(kind='branch'))],[],'digital')
+    assert [r['kind'] for r in added['layers']]==['chronograph','branch']
 
 
-def test_calibrated_floors():
-    r=dict(verdict='pass',issues=[],scores=dict(subject=94,finish=92,balance=85,light=87,motion=88),
-           flags=[],locks=[],changes=[],evidence=['主体从晶脊展开','小枝中部有亮暗变化'])
+def report(**changes):
+    return dict(dict(verdict='pass',issues=[],scores=dict(subject=94,finish=92,balance=85,light=87,motion=88),
+                     flags=[],locks=[],changes=[],evidence=['主体从晶脊展开','小枝中部有亮暗变化']),**changes)
+
+
+def test_only_a_broken_picture_is_sent_back():
     probe=dict(metrics={},errors=[],motion_score=87)
-    assert rate(r,probe)['accepted']
-    assert not rate(dict(r,flags=['cartoon']),probe)['accepted']
-    assert not rate(r,dict(probe,motion_score=57))['accepted']
-    assert not rate(r,dict(probe,errors=['主体面积不足']))['accepted']
-    assert not rate(dict(r,scores=dict(r['scores'],finish=40)),probe)['accepted']
-    assert not rate(dict(r,scores=dict(r['scores'],motion=79)),probe)['accepted']
+    assert rate(report(),probe)['accepted']
+    for flag in ('blank','unreadable','overlap','missing_text','broken'):
+        outcome=rate(report(flags=[flag]),probe)
+        assert not outcome['accepted'] and outcome['blocking_reasons']==[flag]
+    assert not rate(report(),dict(probe,errors=['停留时看不到图形。']))['accepted']
 
 
-def test_thin_ornament_and_provider_dimensions_can_be_recovered():
-    rows=resolve_layers([dict(kind='prism',radius=144,width=38),
-        dict(kind='ray',width=8,height=218,inner=116,angle=82)],'ornamental')
-    assert rows[0]['r']==144 and rows[1]['r']==218
-    with pytest.raises(ValueError):
-        resolve_layers([dict(kind='scroll'),dict(kind='vault'),dict(kind='crystal')],'ornamental')
+@pytest.mark.parametrize('opinion',[
+    dict(verdict='revise'), dict(flags=['cartoon']), dict(flags=['clashing','flat_panel']), dict(scores=dict(subject=20,finish=30,balance=40,light=10,motion=5))])
+def test_taste_and_low_marks_are_advice(opinion):
+    outcome=rate(report(**opinion),dict(metrics={},errors=[],motion_score=12,silhouette=dict(flags=[],notes=['和之前的一稿轮廓很接近。'])))
+    assert outcome['accepted'] and not outcome['flags']
 
 
 def test_named_line_is_an_ink_not_a_css_width():
-    rows=resolve_layers([dict(kind='chronograph',line='metal'),dict(kind='visor',ink='deep',line='energy')],'digital')
+    rows=resolve_layers([dict(kind='chronograph',line='metal'),dict(kind='visor',ink='deep',line='energy')])
     assert rows[0]['ink']=='metal' and isinstance(rows[0]['line'],(float,int))
-    with pytest.raises(ValueError):resolve_layers([dict(kind='chronograph',line='url()'),dict(kind='visor')],'digital')
+    with pytest.raises(ValueError):resolve_layers([dict(kind='chronograph',line='url()'),dict(kind='visor')])
 
 
 def test_server_feedback_keeps_locked_targets_even_in_mixed_reply():
-    from twobyteasr.caption_design.atelier_direction import merge_edits
     rows=layout()
     state=dict(layers=rows,score=build_score(rows,{}),style=palette({},'ornamental','示例'))
     original=copy.deepcopy(state)

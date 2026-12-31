@@ -80,9 +80,11 @@ def test_fixed_provider_translation_apply_undo_redo_and_save_reopen(page, tmp_pa
     page.undo_stack.undo()
     assert translation.snapshot(page.project) == before
     assert settings_from_state(page.project.studio_state).mode == "original"
+    QTest.qWait(50)                                     # the panels follow a step in the next turns
     assert not page.timeline.bilingual
     page.undo_stack.redo()
     assert translation.snapshot(page.project) == after
+    QTest.qWait(50)
     assert settings_from_state(page.project.studio_state).mode == "bilingual" and page.timeline.bilingual
     path = save_project(page.project, tmp_path / "translated.2byteproj")
     reopened = load_project(path)
@@ -90,7 +92,7 @@ def test_fixed_provider_translation_apply_undo_redo_and_save_reopen(page, tmp_pa
     assert settings_from_state(reopened.studio_state).mode == "bilingual"
 
 
-def test_translation_preparation_checks_live_revision_without_mutating(page):
+def test_translation_preparation_checks_live_words_without_mutating(page):
     source = translation.translation_source(page.project)
     cue = source.cues[1]
     result = translation.translate(source, [cue.id], FixedProvider(), target="zh-Hans")
@@ -99,9 +101,11 @@ def test_translation_preparation_checks_live_revision_without_mutating(page):
     assert first != after and page.project.generation_metadata == before
     assert not page.undo_stack.count()
     stale = translation.translate(source, [cue.id], FixedProvider(), target="zh-Hans")
-    state_for(page.project).content_revisions[cue.id] = 99
+    live = next(row for row in page.project.cues if row.id == cue.id)
+    words, live.text = live.text, "something else"
     first, after = translation.apply_translation_result(page.project, stale, commit=False)
-    assert first == after and stale.discarded[cue.id] == "revision_changed"
+    live.text = words
+    assert first == after and stale.discarded[cue.id] == "source_changed"
     assert page.project.generation_metadata == before
 
 

@@ -59,6 +59,8 @@ MOSS_TIMEOUT_SECONDS = 7200
 MOSS_NO_PROGRESS_TIMEOUT_SECONDS = 900
 MOSS_CHUNK_SECONDS = 180.0
 MOSS_CHUNK_OVERLAP_SECONDS = 20.0
+# Faster than anyone speaks: (letters and digits, other characters), seconds each.
+COPY_MIN_SECONDS_PER_CHARACTER = (0.03, 0.08)
 MOSS_SINGLE_PASS_MAX_SECONDS = 210.0
 MOSS_SPEAKER_PAD_SECONDS = 0.30
 # Keep pathological FireRed token tails from becoming false sentence timing.
@@ -1840,14 +1842,15 @@ def _strip_partial_duplicate_covers(segments, legacy):
                 continue
             if str(piece.get("speaker") or "S00") != str(cover.get("speaker") or "S00"):
                 continue
-            piece_content = legacy.content_only(piece.get("text", ""))
-            if len(piece_content) < 6:
-                continue
             piece_start = float(piece["start"])
             piece_end = float(piece["end"])
             # 允许短段在时间上越过长段边界（S03 案例重叠比仅 0.46）：
             # 定位由下方“映射时间与短段相邻”校验和 ≥6 连续字重合保证。
-            if _time_overlap(cover_start, cover_end, piece_start, piece_end) < 0.25:
+            shared_seconds = _time_overlap(cover_start, cover_end, piece_start, piece_end)
+            if shared_seconds < 0.25:
+                continue
+            piece_content = legacy.content_only(piece.get("text", ""))
+            if len(piece_content) < 6:
                 continue
             # 短段文本可能与长段只部分重合（短段=长段子串+额外内容，或反之），
             # 用最长公共连续子串对齐；≥6 个连续汉字/字母的精确重合已足够强。
@@ -1856,8 +1859,21 @@ def _strip_partial_duplicate_covers(segments, legacy):
             ).find_longest_match(0, len(cover_content), 0, len(piece_content))
             if match.size < 6:
                 continue
-            pos = match.a
-            # 公共子串可能落在长段里同一句话的另一处；要求映射时间与短段相邻。
+            # 2026-12-28：同一句话连说几遍时，两行只会在交界处叠一点点。叠住的时间
+            # 说不完这些字，就是又说了一遍，不是重送的副本，不能删。
+            repeated = piece_content[match.b : match.b + match.size]
+            letter, other = COPY_MIN_SECONDS_PER_CHARACTER
+            if shared_seconds < sum(letter if char.isascii() else other for char in repeated):
+                continue
+            # 公共子串在长段里可能出现几次；取时间上最接近短段的那一次，
+            # 并仍要求映射时间与短段相邻。
+            spoken_at = piece_start + (piece_end - piece_start) * match.b / len(piece_content)
+            places = [
+                place
+                for place in range(len(cover_content) - match.size + 1)
+                if cover_content.startswith(repeated, place)
+            ]
+            pos = min(places, key=lambda place: abs(cover_start + cover_duration * place / len(cover_content) - spoken_at))
             mapped_start = cover_start + cover_duration * pos / len(cover_content)
             if abs(mapped_start - piece_start) > 10.0:
                 continue
@@ -1945,6 +1961,38 @@ def _strip_partial_duplicate_covers(segments, legacy):
     return [item for index, item in enumerate(survivors) if alive[index]]
 
 
+def _report_window_seams(seams, legacy):
+    """One review item per join that a person should hear; every join goes into the run record."""
+    legacy.record_run_event("moss_window_seams", seams=len(seams), doubts=sum(len(seam["doubts"]) for seam in seams),
+                            details=[dict(start=seam["start"], end=seam["end"], cuts=seam["cuts"], doubts=seam["doubts"]) for seam in seams])
+    review = getattr(legacy, "add_review_item", None)
+    for seam in seams:
+        doubts = seam["doubts"]
+        if not doubts or review is None:
+            continue
+        kept = [row["text"] for row in doubts if row["adopted"] and row["kind"] == "one_window"]
+        cut_off = [row["text"] for row in doubts if row["kind"] == "cut_off"]
+        left_out = [row["text"] for row in doubts if not row["adopted"] and row["kind"] != "differs"]
+        differs = [row["text"] for row in doubts if row["kind"] == "differs"]
+        parts = []
+        if kept:
+            parts.append("只有一段听到、已保留：" + "／".join(kept[:4]))
+        if cut_off:
+            parts.append("只有一段在边缘听到、可能不完整、已保留：" + "／".join(cut_off[:4]))
+        if left_out:
+            parts.append("只有一段听到或像是重复收尾、没有采用：" + "／".join(left_out[:4]))
+        if differs:
+            parts.append("两段听到的不一样、没有采用的写法：" + "／".join(differs[:4]))
+        if any(row["kind"] == "cut" for row in doubts):
+            parts.append("两段在这里的文字对不齐，请听一下前后有没有少字")
+        if any(row["kind"] == "time" for row in doubts):
+            parts.append("这一句的起止时间只能估到前后两句之间，请看一下时间")
+        review(doubts[0]["start"], "分段接合待复核",
+               f"长录音两段识别的重叠处（{seam['start']:.1f}–{seam['end']:.1f} 秒）" + "；".join(parts) + "。",
+               text=(kept + cut_off + left_out + differs + [""])[0], priority=2,
+               ranges=[[row["start"], row["end"], row["text"], row["adopted"]] for row in doubts])
+
+
 def _merge_moss_chunks(payload, audio_seconds, legacy, shared_audio=None):
     _validate_moss_worker_payload(
         payload,
@@ -1974,7 +2022,7 @@ def _merge_moss_chunks(payload, audio_seconds, legacy, shared_audio=None):
         lambda: _compute_chunk_speaker_embeddings(chunks, shared_audio, audio_seconds, legacy),
         None, legacy, step='chunk_voiceprints', default={}, category='跨片声纹待复核',
         detail='声纹比对没有完成，各段说话人只按重叠处的文字接起来，可能标错人；可以在说话人管理里试听和合并。')
-    merged = []
+    windows = []
     previous_full = []
     known_speakers = set()
     next_speaker_id = 1
@@ -2033,19 +2081,7 @@ def _merge_moss_chunks(payload, audio_seconds, legacy, shared_audio=None):
             item["speaker"] = mapping[item["speaker"]]
         known_speakers.update(mapping.values())
 
-        owned_start = offset if chunk_index == 0 else offset + MOSS_CHUNK_OVERLAP_SECONDS / 2.0
-        chunk_end = min(audio_seconds, offset + duration)
-        owned_end = (
-            chunk_end
-            if chunk_index == len(chunks) - 1
-            else chunk_end - MOSS_CHUNK_OVERLAP_SECONDS / 2.0
-        )
-        for item in current_full:
-            center = (item["start"] + item["end"]) / 2.0
-            if owned_start <= center < owned_end or (
-                chunk_index == len(chunks) - 1 and center <= owned_end
-            ):
-                merged.append(item)
+        windows.append((offset, min(audio_seconds, offset + duration), current_full))
         previous_full = current_full
         chunk_summaries.append(
             {
@@ -2058,7 +2094,11 @@ def _merge_moss_chunks(payload, audio_seconds, legacy, shared_audio=None):
             }
         )
 
-    merged.sort(key=lambda item: (item["start"], item["end"]))
+    from twobyteasr.recognition.window_seams import join_windows
+    from twobyteasr.subtitle_rules.chinese_script import fold
+    joined = join_windows(windows, content=legacy.content_only, fold=lambda text: fold(text).casefold())
+    merged = sorted(joined.rows, key=lambda item: (item["start"], item["end"]))
+    _report_window_seams(joined.seams, legacy)
     deduplicated = []
     for item in merged:
         if deduplicated:
@@ -2098,7 +2138,8 @@ def _merge_moss_chunks(payload, audio_seconds, legacy, shared_audio=None):
         nested_lists=0,
     )
     from twobyteasr.recognition.speaker_evidence import label_summary
-    canonical.setdefault('metadata', {})['speaker_stages'] = {
+    canonical.setdefault('metadata', {})['window_seams'] = joined.seams
+    canonical['metadata']['speaker_stages'] = {
         'parsed_chunks': [label_summary(chunk.get('segments', [])) for chunk in chunks],
         'global_identities': label_summary(canonical['segments']),
     }
@@ -2293,7 +2334,8 @@ def _normalize_moss_windows(payload, shared_audio, legacy, duration):
     canonical["metadata"].update(inference_mode=INFERENCE_MODE, cache_version=CACHE_VERSION,
         raw_speaker_to_internal_speaker_id=mapping,
         speaker_stages={"parsed_chunks": [label_summary(chunk["segments"]) for chunk in chunks],
-                        "global_identities": label_summary(canonical["segments"])})
+                        "global_identities": label_summary(canonical["segments"])},
+        window_seams=merged["metadata"].get("window_seams", []))
     legacy.add_review_item(0, "长音频分段识别",
         f"音频约 {duration / 60:.0f} 分钟，超出本机单次识别容量，已分 {len(chunks)} 段识别；"
         "跨段的说话人由声纹拼接，请抽查同一人是否被分成两个编号或两人被合并。", priority=2)
@@ -2403,15 +2445,17 @@ def detect_firered_vad(audio, legacy, *, _owned_polling=False):
         raise RuntimeError(f"FireRedVAD worker 运行环境缺失: python={python}, worker={worker}")
     from twobyteasr.recognition.asr import _run_isolated_asr_worker
     from twobyteasr.system.processes import python_utf8_command
-    from twobyteasr.recognition.vad import CHUNK_SECONDS, decode
+    from twobyteasr.recognition.vad import CHUNK_SECONDS, decode, quiet_gain_db
 
+    # One piece of a film being read while it plays: a pause in it is not a quiet recording.
+    gain = 0.0 if _owned_polling else quiet_gain_db(audio)
     with tempfile.TemporaryDirectory(prefix="firered_vad_") as temp_dir:
         wav_path = os.path.join(temp_dir, "audio.wav")
         legacy.write_pcm16_wav(wav_path, audio)
         output_path = os.path.join(temp_dir, "regions.json")
         payload = _run_isolated_asr_worker(python_utf8_command([python, '-I', '-u', str(worker),
             '--wav', wav_path, '--model-dir', paths['firered_vad'], '--output', output_path,
-            '--chunk-seconds', str(CHUNK_SECONDS)]), output_path,
+            '--chunk-seconds', str(CHUNK_SECONDS), *(['--gain-db', str(gain)] if gain else [])]), output_path,
             model_id='firered_vad', audio_input='bounded PCM WAV', model_path=paths['firered_vad'],
             entrypoint='firered_vad_worker.py', timeout_seconds=1800)
         regions = decode(payload)
@@ -2848,19 +2892,9 @@ def _dialogue_coverage_mode(runtime_context, legacy):
     return mode if mode in {"all_dialogue", "host_priority", "host_only"} else "all_dialogue"
 
 
-def _trustworthy_dialogue_text(item, text, speech_overlap, duration, legacy):
-    """Reject non-speech labels and low-confidence/VAD-empty MOSS rows."""
-    content = legacy.content_only(text)
-    if not content or _NON_SPEECH_ONLY_RE.fullmatch(str(text or "")):
-        return False
-    confidence = item.get("confidence")
-    if confidence is not None:
-        try:
-            if float(confidence) < 0.25:
-                return False
-        except (TypeError, ValueError):
-            return False
-    return speech_overlap >= min(0.12, max(0.01, duration) * 0.25)
+def _speech_label_only(text, legacy):
+    """「音乐」「(笑声)」 and empty rows: a description, not something somebody said."""
+    return not legacy.content_only(text) or bool(_NON_SPEECH_ONLY_RE.fullmatch(str(text or "")))
 
 
 def _firered_token_window(tokens, start, end, *, bounded=False):
@@ -3026,12 +3060,8 @@ def build_moss_host_primary_segments(
     # Forced-aligner tokens are this transcript's own words placed in time:
     # timing evidence only, never an independent second opinion on the text.
     aligner_mode = bool(tokens) and all(str(token.get("source") or "") == "qwen-forced-aligner" for token in tokens)
-    aligned_by_key = {}
-    if aligner_mode:
-        for token in tokens:
-            for field in ("alignment_key", "alignment_job", "alignment_text_sha256"):
-                token[field] = str(token.get(field) or "")
-            aligned_by_key.setdefault(token["alignment_key"], []).append(token)
+    from twobyteasr.recognition.word_ownership import aligned_tokens, alignment_index, alignment_window
+    aligned_by_key = alignment_index(tokens) if aligner_mode else {}
     from twobyteasr.subtitle_rules.language_rules import JA as _JA, japanese_display_source
     from twobyteasr.forced_alignment import segment_alignment_key
     japanese = getattr(runtime_context, "task_language", "") == _JA
@@ -3040,7 +3070,8 @@ def build_moss_host_primary_segments(
     region_index = TimeWindowIndex(speech_regions)
     speaker_index = TimeWindowIndex(moss_segments)
     retained_native_rows = []
-    dropped_no_speech = 0
+    from twobyteasr.recognition.voice_evidence import KEPT_UNCONFIRMED, judge_line, nothing_to_hear, record_lines
+    dropped, unconfirmed = [], []
     unchecked_other = []
     from types import SimpleNamespace
     for index, moss in enumerate(moss_segments):
@@ -3050,39 +3081,25 @@ def build_moss_host_primary_segments(
         start = max(0.0, float(moss["start"]))
         end = max(start + 0.01, float(moss["end"]))
         raw_moss_text = str(moss.get("text", "") or "")
-        moss_text = clean(japanese_display_source(raw_moss_text) if japanese else raw_moss_text)
+        moss_text = clean(japanese_display_source(raw_moss_text)) if japanese else raw_moss_text.strip()
         if not content(moss_text):
             continue
         speech_overlap = sum(
             _time_overlap(start, end, float(region["start"]), float(region["end"]))
             for region in region_index.candidates(start, end)
         )
-        if not _trustworthy_dialogue_text(
-            moss, moss_text, speech_overlap, end - start, legacy
-        ):
-            dropped_no_speech += 1
+        if _speech_label_only(moss_text, legacy):
+            dropped.append((start, end, moss_text, "not_speech"))
             continue
 
         aligned_window = None
         if aligner_mode:
             key = segment_alignment_key(moss.get("speaker"), moss["start"], moss["end"])
-            text_revision = hashlib.sha256(raw_moss_text.encode("utf-8")).hexdigest()
-            matching = [token for token in aligned_by_key.get(key, ())
-                        if token["alignment_text_sha256"] == text_revision]
-            legacy_tokens = [token for token in aligned_by_key.get(key, ()) if not token["alignment_text_sha256"]]
-            if legacy_tokens and len({token["alignment_job"] for token in legacy_tokens}) != 1:
-                legacy_tokens = []
-            own = matching or legacy_tokens
-            if own:
-                # Earlier per-copy jobs shared one speaker/time key. Use one
-                # matching receipt so its character clock is never duplicated.
-                receipt = own[0]["alignment_job"]
-                own = [token for token in own if token["alignment_job"] == receipt]
+            own = aligned_tokens(aligned_by_key, key, raw_moss_text)
             nearby_tokens = own
             raw_firered, firered_candidate, firered_similarity, firered_window = "", "", 0.0, None
             if own:
-                aligned_window = {"start": min(t["start"] for t in own), "end": max(t["end"] for t in own),
-                                  "job": key, "token_count": len(own), "kind": "forced_alignment_span"}
+                aligned_window = alignment_window(key, own)
         else:
             low, high = start - MOSS_SPEAKER_PAD_SECONDS, end + MOSS_SPEAKER_PAD_SECONDS
             nearby_tokens = [t for t in token_index.candidates(low, high)
@@ -3100,22 +3117,33 @@ def build_moss_host_primary_segments(
                 if firered_candidate
                 else None
             )
+        keep, voice_basis = judge_line(
+            moss, voice_seconds=speech_overlap, duration=end - start, support=firered_similarity,
+            silent=nothing_to_hear(shared_audio, start, end),
+        )
+        if not keep:
+            dropped.append((start, end, moss_text, voice_basis))
+            continue
         if (
             coverage_mode == "host_priority"
             and speaker not in host_speakers
             and not recovery_speaker(speaker)
             and firered_similarity < 0.64
         ):
-            if tokens or aligner_mode:
+            # FireRed writing other words here speaks against the line; FireRed
+            # writing nothing is no evidence, like a FireRed that did not run.
+            if aligner_mode or content(raw_firered):
+                dropped.append((start, end, moss_text, "other_speaker_heard_differently"))
                 continue
             # FireRed did not run: nothing to check against, keep (see
             # apply_alternate_dialogue_coverage). Aligner tasks keep their
             # own Qwen-supported restore of other roles.
             unchecked_other.append(SimpleNamespace(start=start, speaker=speaker, text=moss_text))
         confidence = 0.78 if firered_similarity >= 0.78 else (0.64 if firered_similarity >= 0.55 else 0.50)
-        if aligner_mode:
-            # No second recognizer text here (the aligner reuses this text):
-            # a neutral baseline; the Qwen review decides real disputes.
+        if aligner_mode or not tokens:
+            # No second recognizer text here (the aligner reuses this text, or
+            # FireRed did not run): a neutral baseline; the review decides
+            # real disputes.
             confidence = 0.64
         overlap_conflict = any(
             str(other.get("speaker") or "S00") != speaker
@@ -3157,6 +3185,10 @@ def build_moss_host_primary_segments(
             segment.caption_arbitration = dict(segment.caption_arbitration or {},
                                                forced_alignment_window=dict(aligned_window))
         segment.caption_arbitration['word_timing'] = {'basis': 'uniform_display_estimate', 'source': 'moss_sentence_bounds'}
+        if voice_basis != "voice":
+            segment.caption_arbitration['voice_evidence'] = voice_basis
+        if voice_basis == KEPT_UNCONFIRMED:
+            unconfirmed.append(segment)
         if overlap_conflict:
             legacy.add_review_item(
                 start,
@@ -3193,8 +3225,11 @@ def build_moss_host_primary_segments(
         f"未再补入 {outside} "
         + ("个段外对齐时间片（属于未选说话人）。" if aligner_mode else "个段外 FireRed 字词。")
     )
-    if dropped_no_speech:
-        print(f"   [VAD拒绝] {dropped_no_speech} 个 MOSS 段缺少实际人声覆盖。")
+    if dropped:
+        print(f"   [对白筛选] {len(dropped)} 个 MOSS 段没有留下（原文和原因记在处理记录里）。")
+    if unconfirmed:
+        print(f"   [对白筛选] {len(unconfirmed)} 句语音检测没听到人声，文字保留并列入待核对。")
+    record_lines(legacy, dropped, unconfirmed, stage="moss_host_assembly")
     if unchecked_other:
         _note_unchecked_other_speakers(unchecked_other, legacy)
     return result
@@ -3324,10 +3359,23 @@ def attach_qwen_review_evidence(segments, qwen_chunks, legacy):
 
 
 def _alternate_bounds(row):
-    """Keep measured short words intact. Only repair empty/reversed spans."""
-    start = max(0.0, float(row.get("start", 0.0)))
-    end = float(row.get("end", start))
-    return start, end if end > start else start + 0.04
+    """Keep the legacy point-marker span separate from actual ASR evidence."""
+    from twobyteasr.recognition.asr import _transcript_interval
+    if isinstance(row, dict) and "text" not in row:
+        # A bare marker may have no width. This compatibility preview is
+        # never accepted as a timed transcript by either ingress below.
+        start, end = row.get("start"), row.get("end")
+        if (type(start) in (int, float) and type(end) in (int, float)
+                and 0 <= end <= start < float("inf")):
+            return start, start + .04
+    return _transcript_interval(row, "primary reference")
+
+
+def _partly_timed(row, text, start, end, unusable):
+    """The characters of a line whose own provider timed only part of its words, or None."""
+    from twobyteasr.recognition.word_ownership import partly_timed_words
+    own = () if unusable else (row.get('tokens') or (row.get('provider_source') or {}).get('valid_word_times') or ())
+    return partly_timed_words(text, own, start, end) if own else None
 
 
 def build_alternate_primary_segments(references, timeline_tokens, legacy, backend):
@@ -3342,17 +3390,29 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
     # Forced-aligner tokens are this transcript's own words placed in time
     # (aligned per primary row by ``alignment_key``): timing only, never a
     # second opinion on the text, never borrowed by another row.
-    aligner_mode = bool(timeline_tokens) and all(
-        str(token.get("source") or "") == "qwen-forced-aligner" for token in timeline_tokens)
     from twobyteasr.forced_alignment import segment_alignment_key
     from twobyteasr.timeline.studio_edit_sequence import TemporalIntervalIndex
     from twobyteasr.recognition.independent_review import source_word_text
-    rows = sorted(references or [], key=lambda row: (float(row['start']), float(row['end'])))
+    from twobyteasr.recognition.word_ownership import (
+        ESTIMATED_SOURCES, aligned_tokens, alignment_index, alignment_window)
+    from twobyteasr.recognition.time_window_index import TimeWindowIndex
+    aligned_by_key = alignment_index(timeline_tokens or ())
+    independent = [token for token in (timeline_tokens or ())
+                   if not token.get("primary_timing_only") and token.get("timing_basis") != "firered_unverified"
+                   and token.get("source") != "qwen-forced-aligner" and not token.get("alignment_key")]
+    timeline_index = TimeWindowIndex(independent)
+    rows = list(references or [])
+    from twobyteasr.recognition.asr import _transcript_interval
+    for index, row in enumerate(rows):
+        _transcript_interval(row, "primary reference")
+        if not isinstance(row.get('text'), str) or not row['text'].strip():
+            raise ValueError(f"ASR primary reference[{index}]: invalid or missing text")
+    rows.sort(key=lambda row: float(row['start']))
     speakers = TemporalIntervalIndex((round(float(row['start']) * 1000), round(float(row['end']) * 1000),
                                       str(row.get('speaker') or 'S00')) for row in rows)
     for row in rows:
         start, end = _alternate_bounds(row)
-        text = legacy.clean_subtitle_text(row.get("text", ""))
+        text = row["text"].strip()
         if not legacy.content_only(text):
             continue
         local_speaker = str(row.get("speaker") or "S00")
@@ -3360,11 +3420,16 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
         row_tokens = list(row.get("tokens") or [])
         streaming=backend in {'vibevoice_1_5b','vibevoice_7b'}
         aligned_own = []
+        unassigned = []
         aligned_key = ""
-        if aligner_mode and not row_tokens and not streaming:
+        projected = any(t.get("source") in ESTIMATED_SOURCES for t in row_tokens)
+        if aligned_by_key and (not row_tokens or projected) and not streaming:
             aligned_key = segment_alignment_key(local_speaker, row.get("start", 0.0), row.get("end", 0.0))
-            aligned_own = [token for token in timeline_tokens if str(token.get("alignment_key")) == aligned_key]
-            row_tokens = list(aligned_own)
+            aligned_own = aligned_tokens(aligned_by_key, aligned_key, row["text"])
+            unassigned = [t for t in aligned_own if t["end"] <= start or t["start"] >= end]
+            aligned_own = [t for t in aligned_own if t["end"] > start and t["start"] < end]
+            if aligned_own:
+                row_tokens = list(aligned_own)
         if row.get('source') == 'qwen_local_language_recovery' and aligned_own:
             # Qwen-ASR windows are input bounds, not measured sentence times.
             # Retain all audio in ASR, then let this transcript's measured word
@@ -3374,13 +3439,17 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
         if streaming:
             from twobyteasr.recognition.optional_timing import exact_tokens
             row_tokens=row_tokens or exact_tokens(row,timeline_tokens)
-        if not row_tokens and not streaming and not aligner_mode:
+        competing = any(owner != local_speaker for owner in
+                        speakers.query(round(start * 1000), round(end * 1000)))
+        nearby = list(timeline_index.candidates(start, end))
+        if not row_tokens and not streaming and not competing:
             row_tokens = [
                 item
-                for item in (timeline_tokens or [])
+                for item in nearby
                 if start <= (float(item.get("start", 0.0)) + float(item.get("end", 0.0))) / 2.0 <= end
             ]
         words = []
+        partly = None
         for token in row_tokens:
             token_text = legacy.clean_subtitle_text(token.get("text", ""))
             if not legacy.content_only(token_text):
@@ -3388,6 +3457,8 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
             token_start = max(start, float(token.get("start", start)))
             token_end = min(end, float(token.get("end", end)))
             if token_end <= token_start:
+                if row.get("tokens"):
+                    unassigned.append(token)
                 continue
             words.append(
                 legacy.WordUnit(
@@ -3401,7 +3472,10 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
         # measured unit placed them); such rows must never count as measured.
         spread = not words and not streaming
         if spread:
-            words = _distributed_words(text, start, end, 0.76, legacy)
+            partly = _partly_timed(row, text, start, end,
+                                   projected or aligned_own or (row.get("firered_pause") or {}).get("unverified_words"))
+            words = ([legacy.WordUnit(*unit, 0.76) for unit in partly] if partly
+                     else _distributed_words(text, start, end, 0.76, legacy))
         segments.append(
             legacy.SpeechSegment(
                 segment_id=len(segments) + 1,
@@ -3419,6 +3493,25 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
         segment = segments[-1]
         if row.get('speaker_evidence'):
             segment.caption_arbitration['speaker_evidence']=copy.deepcopy(row['speaker_evidence'])
+        if unassigned:
+            segment.caption_arbitration["unassigned_word_times"] = copy.deepcopy(unassigned)
+        if aligned_own and projected:
+            segment.caption_arbitration["prior_display_tokens"] = copy.deepcopy(row["tokens"])
+        original_tokens = row.get("tokens") or row_tokens
+        if any(t.get('cif_projection') for t in original_tokens):
+            # Preserve the decoder slots, including damaged and surplus ones.
+            # Positions on a repaired display grid are not measured word times.
+            segment.caption_arbitration['paraformer_cif_projection'] = copy.deepcopy(original_tokens)
+            segment.caption_arbitration['paraformer_clock_review'] = True
+        if row.get("decoder_window"):
+            segment.caption_arbitration["decoder_window"] = list(row["decoder_window"])
+        if row.get('firered_pause'):
+            segment.caption_arbitration['firered_pause'] = copy.deepcopy(row['firered_pause'])
+        if row.get('paraformer_pause'):
+            evidence = copy.deepcopy(row['paraformer_pause'])
+            segment.caption_arbitration['paraformer_pause'] = evidence
+            if not evidence['words_usable']:
+                segment.caption_arbitration['paraformer_clock_review'] = True
         if streaming:
             segment.caption_arbitration.update(native_model_probability=None,
                 confidence_kind='acoustic_alignment_support' if words else 'unknown',
@@ -3429,15 +3522,19 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
             if not words:
                 legacy.add_review_item(start,'VibeVoice 字级对齐未完成','保留主转写文字、原生身份和块级范围；未知模型概率不作为零概率。',priority=2)
             continue
+        if row.get("background_music_evidence"):
+            segment.caption_arbitration["background_music_evidence"] = True
+        if row.get('recording_edit'):
+            segment.caption_arbitration['recording_edit'] = copy.deepcopy(row['recording_edit'])
+        if row.get('recovered_speaker'):
+            segment.caption_arbitration['recovered_speaker'] = row['recovered_speaker']
         if row.get('provider_source'):
             segment.caption_arbitration['provider_source'] = copy.deepcopy(row['provider_source'])
             available = row['provider_source'].get('confidence_available', True)
             segment.caption_arbitration.update(native_model_probability=segment.confidence if available else None,
                 confidence_kind='provider_reported' if available else row['provider_source'].get('confidence_source','not_reported'))
         if aligned_own:
-            segment.caption_arbitration = dict(segment.caption_arbitration or {}, forced_alignment_window={
-                "start": min(float(t["start"]) for t in aligned_own), "end": max(float(t["end"]) for t in aligned_own),
-                "job": aligned_key, "token_count": len(aligned_own), "kind": "forced_alignment_span"})
+            segment.caption_arbitration["forced_alignment_window"] = alignment_window(aligned_key, aligned_own)
             if row.get('source') == 'qwen_local_language_recovery':
                 segment.caption_arbitration.update(native_model_probability=None,confidence_kind='not_reported')
                 segment.caption_arbitration['source_window_timing'] = {
@@ -3445,13 +3542,9 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
                     'measured': [start,end], 'job':aligned_key}
         # Independent text is evidence, never a replacement word sequence for
         # an unrelated API transcript. Project matching anchors onto this text.
-        nearby = [] if aligner_mode else [token for token in (timeline_tokens or [])
-                  if float(token.get('end',0)) >= start and float(token.get('start',0)) <= end]
         raw_firered = legacy.clean_subtitle_text(''.join(str(token.get('text','')) for token in nearby))
         candidate, similarity = legacy.best_alternate_window(text, raw_firered)
         coverage = legacy.firered_anchor_coverage(segment, nearby)
-        competing = any(owner != local_speaker for owner in
-                        speakers.query(round(start * 1000), round(end * 1000)))
         segment.overlapping_speaker_conflict = competing
         observed = legacy.clean_subtitle_text(source_word_text(nearby, start, end, text))
         if observed and not competing:
@@ -3465,10 +3558,18 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
                 segment.firered_alignment_confidence = min(window['confidence'], coverage['coverage'])
                 segment.reference_consensus = similarity
                 segment.caption_arbitration = dict(segment.caption_arbitration or {}, timing_evidence=dict(window))
-        primary_words_match = bool(row.get('tokens')) and legacy.content_only(''.join(word.text for word in segment.words)) == legacy.content_only(text)
-        aligner_words_match = bool(aligned_own) and legacy.content_only(''.join(word.text for word in segment.words)) == legacy.content_only(text)
+        unverified = bool((row.get("firered_pause") or {}).get("unverified_words")) and not aligned_own
+        estimated_axis = any(t.get('source') in ESTIMATED_SOURCES for t in row_tokens)
+        primary_words_match = (not spread and not aligned_own and not unverified and not estimated_axis
+                               and bool(row.get('tokens'))
+                               and legacy.content_only(''.join(word.text for word in segment.words)) == legacy.content_only(text))
+        aligner_words_match = (not spread and bool(aligned_own)
+                               and legacy.content_only(''.join(word.text for word in segment.words)) == legacy.content_only(text))
         if legacy.content_only(''.join(word.text for word in segment.words)) != legacy.content_only(text):
-            segment.words = _distributed_words(text, start, end, float(row.get('confidence',.76)), legacy)
+            partly = _partly_timed(row, text, start, end, projected or unverified or aligned_own)
+            confidence = float(row.get('confidence',.76))
+            segment.words = ([legacy.WordUnit(*unit, confidence) for unit in partly] if partly
+                             else _distributed_words(text, start, end, confidence, legacy))
             spread = True
         # MLX recognition only knows its padded VAD window, not where speech
         # starts and ends: that is not a native sentence time (2026-10-14).
@@ -3482,6 +3583,20 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
         provider_words = [{'text': word.text, 'start_ms': int(round(float(word.start) * 1000)),
                            'end_ms': int(round(float(word.end) * 1000))}
                           for word in segment.words if legacy.content_only(word.text)] if measured_basis else []
+        edge_sources = []
+        if primary_words_match and (row.get("firered_pause") or {}).get("original_ctc"):
+            from twobyteasr.recognition.word_timing_provenance import ACOUSTIC_TIME
+            adjusted = {(legacy.clean_subtitle_text(t["text"]), round(t["start"]*1000), round(t["end"]*1000))
+                        for t in row_tokens if t.get("end_basis") == ACOUSTIC_TIME}
+            for word in provider_words:
+                if (word["text"], word["start_ms"], word["end_ms"]) in adjusted:
+                    word["end_basis"] = ACOUSTIC_TIME
+            # Project rows flatten words to text/start/end. The existing
+            # per-edge receipt retains the mixed clock across save and reopen.
+            edge_sources = [[None, w.get("end_basis")] for w in provider_words]
+        if aligner_words_match:
+            from twobyteasr.recognition.word_ownership import alignment_edges
+            edge_sources = alignment_edges(provider_words, aligned_own)
         segment.words = legacy.segment_content_timeline(
             segment, nearby if segment.firered_end > segment.firered_start and not (
                 primary_words_match or aligner_words_match or native_sentence) else ())
@@ -3492,7 +3607,17 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
         elif native_sentence:
             segment.final_timing_owner=f'{backend.upper()} native sentence timestamps'
         firered_used = segment.firered_end > segment.firered_start and not native_sentence
-        if not (primary_words_match or aligner_words_match) and (native_sentence or spread) and not firered_used:
+        if competing and not measured_basis:
+            segment.caption_arbitration['ambiguous_speaker_timing'] = True
+        if unverified:
+            segment.final_timing_owner = "FireRed window (token timing unverified)"
+            segment.caption_arbitration["word_timing"] = {"basis": "unavailable", "source": "firered_legacy"}
+        elif estimated_axis:
+            segment.final_timing_owner = f'{backend.upper()} sentence bounds (estimated)'
+            segment.caption_arbitration = dict(segment.caption_arbitration or {}, word_timing={
+                'basis': 'uniform_display_estimate', 'source': 'distributed_timeline',
+                'timestamp_source': str(row_tokens[0].get('source') or '')})
+        elif not (primary_words_match or aligner_words_match) and (native_sentence or spread) and not firered_used:
             # Only row bounds exist (MOSS Pro cloud segments, sentence-only
             # Flash/Spark/OpenAI-compatible results, MLX VAD windows): the
             # characters are spread evenly for display only. Mark them so the
@@ -3502,16 +3627,17 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
                 segment.final_timing_owner = f'{backend.upper()} VAD window bounds (estimated)'
             segment.caption_arbitration = dict(segment.caption_arbitration or {}, word_timing={
                 'basis': 'uniform_display_estimate',
-                'source': 'vad_window_bounds' if vad_window else 'api_sentence_bounds' if native_sentence
-                else 'row_bounds',
+                'source': 'partial_provider_words' if partly else 'vad_window_bounds' if vad_window
+                else 'api_sentence_bounds' if native_sentence else 'row_bounds',
                 'timestamp_source': str(row.get('timestamp_source') or '')})
-        elif measured_basis and any(len(legacy.content_only(word['text'])) > 1 for word in provider_words):
-            # Keep the measured granularity: evidence stores the provider's (or
-            # the aligner's) whole words, so the razor never cuts inside one;
-            # the even split inside each word is display only (2026-10-14).
+        elif measured_basis and provider_words:
+            # Native single-character units can carry real pauses too. Keep
+            # them for grouping, and label subdivisions only where applicable.
+            subdivided = any(len(legacy.content_only(word['text'])) > 1 for word in provider_words)
             segment.caption_arbitration = dict(segment.caption_arbitration or {}, word_timing={
                 'basis': measured_basis, 'granularity': 'word',
-                'display_subdivision': 'even_within_word',
+                **({'aligned_edges': edge_sources} if edge_sources else {}),
+                **({'display_subdivision': 'even_within_word'} if subdivided else {}),
                 'timestamp_source': str(row.get('timestamp_source') or ''),
                 'measured_words': provider_words})
     if not segments:
@@ -3550,23 +3676,26 @@ def apply_alternate_dialogue_coverage(
 ):
     """Filter existing alternate objects; anonymous candidates are not true identities."""
     mode = _dialogue_coverage_mode(runtime_context, legacy)
-    rows = [row for row in sorted(references or [], key=lambda row: (float(row["start"]), float(row["end"])))
-            if legacy.content_only(legacy.clean_subtitle_text(row.get("text", "")))]
+    rows = [row for row in sorted(references or [], key=lambda row: float(row["start"]))
+            if legacy.content_only(row["text"].strip())]
     if len(rows) != len(segments):
         raise RuntimeError("独立主稿覆盖筛选的原始证据数量不一致；未猜测说话人或复制字幕。")
+    from twobyteasr.recognition.word_ownership import aligned_tokens, alignment_index
+    aligned_by_key = None
     pairs = []
     for segment, source_row in zip(segments, rows):
         expected_start, expected_end = _alternate_bounds(source_row)
         receipt = (segment.caption_arbitration or {}).get('source_window_timing') or {}
         if source_row.get('source') == 'qwen_local_language_recovery' and receipt:
-            own = [t for t in timeline_tokens if t.get('source')=='qwen-forced-aligner'
-                   and t.get('alignment_key')==receipt.get('job')]
+            if aligned_by_key is None:
+                aligned_by_key = alignment_index(timeline_tokens)
+            own = aligned_tokens(aligned_by_key, receipt.get('job'), source_row['text'])
             if own and receipt.get('window') == [expected_start,expected_end]:
                 measured = [max(expected_start,min(float(t['start']) for t in own)),
                             min(expected_end,max(float(t['end']) for t in own))]
                 if receipt.get('measured') == measured:
                     expected_start,expected_end = measured
-        if (segment.text != legacy.clean_subtitle_text(source_row.get("text", ""))
+        if (segment.text != source_row["text"].strip()
                 or abs(segment.start - expected_start) > 1e-8
                 or abs(segment.end - expected_end) > 1e-8):
             raise RuntimeError("独立主稿覆盖筛选的原始文字或时间证据不一致；未猜测归属。")
@@ -3592,30 +3721,42 @@ def apply_alternate_dialogue_coverage(
     # mode used to become "host only" there (2026-10-15, MOSS Pro).
     independent = any(str(token.get("source") or "") != "qwen-forced-aligner" for token in timeline_tokens or [])
     kept, decisions, unchecked = [], [], []
+    dropped, unconfirmed = [], []
     from twobyteasr.recognition.speech_coverage import recovery_speaker
+    from twobyteasr.recognition.voice_evidence import KEPT_UNCONFIRMED, judge_line, record_lines
     for segment, row in pairs:
         reason, similarity = "all_dialogue", None
         retain = True
         if mode != "all_dialogue" and not recovery_speaker(segment.speaker):
             overlap = sum(_time_overlap(segment.start, segment.end,
                           float(region["start"]), float(region["end"])) for region in speech_regions)
-            retain = _trustworthy_dialogue_text(row, segment.text, overlap,
-                                                segment.end - segment.start, legacy)
-            reason = "trustworthy_dialogue" if retain else "no_reliable_speech"
+            context = ""
+            if independent:
+                nearby = [token for token in timeline_tokens or []
+                          if float(token.get("end", 0)) >= segment.start - MOSS_SPEAKER_PAD_SECONDS
+                          and float(token.get("start", 0)) <= segment.end + MOSS_SPEAKER_PAD_SECONDS]
+                context = legacy.clean_subtitle_text("".join(str(token.get("text", "")) for token in nearby))
+                _candidate, similarity = legacy.best_alternate_window(segment.text, context)
+            if _speech_label_only(segment.text, legacy):
+                retain, reason = False, "not_speech"
+            else:
+                retain, reason = judge_line(row, voice_seconds=overlap, duration=segment.end - segment.start,
+                                            support=similarity or 0.0)
+            unvoiced = reason == KEPT_UNCONFIRMED
             if retain and segment.speaker not in selected:
                 if mode == "host_only":
                     retain, reason = False, "outside_selected_candidates"
-                elif not independent:
+                elif similarity is not None and similarity >= 0.64:
+                    reason = "independent_firered_support"
+                elif independent and legacy.content_only(context):
+                    retain, reason = False, "noncandidate_heard_differently"
+                else:
                     reason = "kept_without_second_recognizer"
                     unchecked.append(segment)
-                else:
-                    nearby = [token for token in timeline_tokens or []
-                              if float(token.get("end", 0)) >= segment.start - MOSS_SPEAKER_PAD_SECONDS
-                              and float(token.get("start", 0)) <= segment.end + MOSS_SPEAKER_PAD_SECONDS]
-                    context = legacy.clean_subtitle_text("".join(str(token.get("text", "")) for token in nearby))
-                    _candidate, similarity = legacy.best_alternate_window(segment.text, context)
-                    retain = similarity >= 0.64
-                    reason = "independent_firered_support" if retain else "noncandidate_without_firered_support"
+            if retain and unvoiced:
+                unconfirmed.append(segment)
+            if not retain and reason != "outside_selected_candidates":
+                dropped.append((segment.start, segment.end, segment.text, reason))
         if retain:
             kept.append(segment)
         decisions.append(dict(segment_id=segment.segment_id, speaker=segment.speaker,
@@ -3631,7 +3772,11 @@ def apply_alternate_dialogue_coverage(
                    selection_source="anonymous_timeline_persistence_and_text_amount",
                    needs_confirmation=mode != "all_dialogue", decisions=decisions,
                    second_recognizer=independent, kept_unchecked=len(unchecked))
+    if mode != "all_dialogue":
+        for index, segment in enumerate(kept, 1):
+            segment.segment_id = index
     # Execute outside the cached conversion so every job records its own policy.
+    record_lines(legacy, dropped, unconfirmed, stage="alternate_dialogue_coverage")
     legacy.record_run_event("host_filter_summary", **summary)
     if unchecked:
         _note_unchecked_other_speakers(unchecked, legacy)
@@ -3647,9 +3792,6 @@ def apply_alternate_dialogue_coverage(
             priority=3)
     if not kept:
         raise RuntimeError("覆盖筛选未保留可靠对白；请使用全部对白并在说话人管理中确认匿名候选。")
-    if mode != "all_dialogue":
-        for index, segment in enumerate(kept, 1):
-            segment.segment_id = index
     return kept
 
 
@@ -3743,13 +3885,9 @@ def restore_qwen_supported_dialogue_segments(
             from twobyteasr.subtitle_rules.language_rules import japanese_display_source
             raw_text = japanese_display_source(raw_text)
         text = legacy.clean_subtitle_text(raw_text)
-        speech_overlap = sum(
-            _time_overlap(start, end, float(region["start"]), float(region["end"]))
-            for region in speech_regions
-        )
-        if not _trustworthy_dialogue_text(
-            item, text, speech_overlap, duration, legacy
-        ):
+        # The review recogniser has to have heard these words (below), so the
+        # voice detector's opinion adds nothing here.
+        if _speech_label_only(text, legacy):
             continue
         if any(
             segment.speaker == speaker
@@ -3782,11 +3920,11 @@ def restore_qwen_supported_dialogue_segments(
             # own segment only, never a second text source.
             from twobyteasr.forced_alignment import segment_alignment_key
             key = segment_alignment_key(item.get("speaker"), item.get("start", 0.0), item.get("end", 0.0))
-            own = [token for token in nearby_tokens if str(token.get("alignment_key")) == key]
+            from twobyteasr.recognition.word_ownership import aligned_tokens, alignment_index, alignment_window
+            own = aligned_tokens(alignment_index(nearby_tokens), key, str(item.get("text") or ""))
             firered_context, firered_candidate, firered_similarity, firered_window = "", "", 0.0, None
             if own:
-                aligned_window = {"start": min(float(t["start"]) for t in own), "end": max(float(t["end"]) for t in own),
-                                  "job": key, "token_count": len(own), "kind": "forced_alignment_span"}
+                aligned_window = alignment_window(key, own)
         else:
             firered_context = legacy.clean_subtitle_text(
                 "".join(token.get("text", "") for token in nearby_tokens)
@@ -3866,95 +4004,98 @@ def restore_qwen_supported_dialogue_segments(
     return combined, len(restored)
 
 
-def reconcile_firered_moss_qwen(segments, legacy):
-    # Two independent local ASR models often agree on a one- or two-character
-    # correction inside an otherwise nearly identical sentence.  Apply those
-    # shared spans before the broader arbitration scores are calculated.
-    segments = legacy.apply_reference_consensus_corrections(segments)
-    promoted = 0
+def _review_witnesses(segments, legacy, timeline_tokens=None):
+    """{line id: [texts of the other models that count for it]} (recognition/review_decision.py)."""
+    from twobyteasr.recognition.review_decision import ReviewGate
+    gate = ReviewGate(segments, timeline_tokens=timeline_tokens, terms=())
+    result = {}
+    for segment in segments:
+        # FireRed wrote these rows, so its own words cannot confirm them.
+        own = str(segment.primary_source or "").startswith("firered")
+        texts, _silent = gate.witnesses(segment, {
+            "firered": "" if own else segment.firered_text or segment.alternate_text,
+            "qwen": segment.qwen_asr_text,
+        })
+        result[id(segment)] = [text for text in (texts["firered"], texts["qwen"]) if text]
+    return result
+
+
+def reconcile_firered_moss_qwen(segments, legacy, *, timeline_tokens=None):
+    """Let two independent recognisers correct a line, a few characters at a time.
+
+    2026-12-26: nothing here replaces a whole line any more. The line's own text
+    used to stand in as the second witness, so one reviewing model could rewrite
+    it. Lines on which the others clearly disagree are listed for the user.
+    """
+    from twobyteasr.recognition.review_decision import heard_note, pending_items
+    from twobyteasr.recognition.voice_evidence import KEPT_UNCONFIRMED
+    segments = legacy.apply_reference_consensus_corrections(segments, timeline_tokens=timeline_tokens)
     from twobyteasr.subtitle_rules.language_rules import is_japanese
-    # Japanese kanji are not traditional Chinese: compare and adopt as written.
+    # Japanese kanji are not traditional Chinese: compare as written.
     simplify = (lambda text: text) if is_japanese() else legacy.simplify_chinese
+    witnesses = _review_witnesses(segments, legacy, timeline_tokens)
+    listed = set()
+    for segment, detail in pending_items(segments):
+        listed.add(segment.segment_id)
+        legacy.add_review_item(segment.start, "多模型争议", detail, segment.text,
+                               priority=2, segment_id=segment.segment_id)
+    disagreeing = 0
     for segment in segments:
         primary = legacy.clean_subtitle_text(simplify(segment.text))
-        moss = legacy.clean_subtitle_text(
-            simplify(segment.moss_text or segment.alternate_text)
-        )
-        firered = legacy.clean_subtitle_text(
-            simplify(segment.firered_text or segment.alternate_text)
-        )
-        qwen = legacy.clean_subtitle_text(simplify(segment.qwen_asr_text))
         if not primary:
             continue
-        first_reference = firered if segment.primary_source.startswith("moss-host") else moss
-        if first_reference and qwen:
-            consensus = legacy.asr_consensus_similarity(first_reference, qwen)
+        supports = [legacy.clean_subtitle_text(simplify(text)) for text in witnesses[id(segment)]]
+        supports = [text for text in supports if text]
+        if not supports:
+            continue
+        scores = [legacy.asr_consensus_similarity(primary, text) for text in supports]
+        best_support = max(scores)
+        note = heard_note(dict(zip(("firered", "qwen"), supports)))
+        if len(supports) == 2:
+            consensus = legacy.asr_consensus_similarity(*supports)
             segment.reference_consensus = consensus
-            first_support = legacy.asr_consensus_similarity(primary, first_reference)
-            qwen_support = legacy.asr_consensus_similarity(primary, qwen)
-            primary_support = max(
-                first_support,
-                qwen_support,
-            )
-            if (
-                len(legacy.content_only(primary)) >= 4
-                and consensus >= 0.76
-                and primary_support < 0.62
-            ):
+            if len(legacy.content_only(primary)) >= 4 and consensus >= 0.76 and best_support < 0.62:
+                disagreeing += 1
+                listed.add(segment.segment_id)
                 legacy.add_review_item(
                     segment.start,
                     "多模型文本冲突",
-                    "FireRed/Qwen3 互相支持，但与 MOSS 主播稿明显不同；保留主播稿并等待受限校对",
+                    f"另外两个模型彼此一致，但和字幕这一行明显不同；字幕保持原样。{note}",
                     segment.text,
                     priority=3,
                     segment_id=segment.segment_id,
                 )
-            if (
-                not segment.overlapping_speaker_conflict
-                and consensus >= legacy.ASR_CONSENSUS_MIN_SIMILARITY
-                and (segment.confidence < 0.60 or primary_support < 0.60)
-            ):
-                candidate = qwen
-                if legacy.consensus_candidate_is_safe(primary, candidate, segment.confidence):
-                    segment.text = candidate
-                    segment.primary_source = (
-                        "moss-host+refs"
-                        if segment.primary_source.startswith("moss-host")
-                        else "moss+qwen3-consensus"
-                    )
-                    promoted += 1
-        supports = [value for value in (first_reference, qwen) if value]
-        if supports:
-            best_support = max(legacy.asr_consensus_similarity(primary, value) for value in supports)
-            if segment.confidence < 0.62 or best_support < 0.58:
-                legacy.add_review_item(
-                    segment.start,
-                    "多模型争议",
-                    f"主稿证据分 {segment.confidence:.2f}，最佳外部支持 {best_support:.0%}",
-                    segment.text,
-                    priority=2,
-                    segment_id=segment.segment_id,
-                )
-    print(f"   [完成] 本地仲裁：{promoted}/{len(segments)} 段由两套独立参考安全接管。")
+        # Already listed when the line was built: nobody but its writer heard it.
+        unheard = (segment.caption_arbitration or {}).get("voice_evidence") == KEPT_UNCONFIRMED
+        # The score alone says little (2026-12-26, human transcripts): nine in ten of
+        # the lines it listed were fully confirmed by the reviewing model and held no
+        # more errors than the others. Below .80 support seven in ten had one.
+        doubtful = best_support < 0.58 or (segment.confidence < 0.62 and best_support < 0.80)
+        if segment.segment_id not in listed and not unheard and doubtful:
+            legacy.add_review_item(
+                segment.start,
+                "多模型争议",
+                f"主稿证据分 {segment.confidence:.2f}，最佳外部支持 {best_support:.0%}。{note}",
+                segment.text,
+                priority=2,
+                segment_id=segment.segment_id,
+            )
+    from twobyteasr.glossary.adaptive_delivery import fusion
+    fusion(segments)
+    print(f"   [完成] 本地仲裁：{len(listed)}/{len(segments)} 段保留主稿并列入待核对"
+          + (f"，其中 {disagreeing} 段另外两个模型都不同意。" if disagreeing else "。"))
     return segments
 
 
 def _disputed_segments(segments, legacy):
     disputed = []
+    witnesses = _review_witnesses(segments, legacy)
     for segment in segments:
-        moss = segment.moss_text or segment.alternate_text
-        firered = segment.firered_text or segment.alternate_text
-        qwen = segment.qwen_asr_text
         primary = segment.text
-        first_reference = firered if segment.primary_source.startswith("moss-host") else moss
-        external_consensus = (
-            legacy.asr_consensus_similarity(first_reference, qwen)
-            if first_reference and qwen
-            else 0.0
-        )
+        supports = witnesses[id(segment)]
+        external_consensus = legacy.asr_consensus_similarity(*supports) if len(supports) == 2 else 0.0
         primary_support = max(
-            [legacy.asr_consensus_similarity(primary, value) for value in (first_reference, qwen) if value]
-            or [0.0]
+            [legacy.asr_consensus_similarity(primary, value) for value in supports] or [0.0]
         )
         if (
             not segment.overlapping_speaker_conflict
@@ -4284,6 +4425,8 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                     raise
 
             incremental_started = time.perf_counter()
+            from twobyteasr.glossary.adaptive_delivery import input_signature
+            adaptive_input = input_signature("primary_"+primary_backend,runtime_context)
             incremental_pipeline = IncrementalASRPipeline(
                 media_path,
                 duration_ms=metadata.duration_ms,
@@ -4291,7 +4434,8 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 model_revision=model_revision,
                 settings={"sample_rate": legacy.AUDIO_SAMPLE_RATE,
                           "requested_locale": runtime_context.requested_language,
-                          "speaker_source": runtime_context.speaker_source},
+                          "speaker_source": runtime_context.speaker_source,
+                          **({"adaptive_input": adaptive_input} if adaptive_input else {})},
                 ffmpeg_path=ffmpeg_path,
                 cache_root=Path(cache_context["cache_dir"]) / "incremental-asr",
                 recognize_chunk=recognize_incremental,
@@ -4337,6 +4481,10 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     from twobyteasr.system.task_resources import task_budget
     runtime_context.execution_budget = task_budget()
     stream_ok, stream_reason = eligible(runtime_context, legacy, audio_seconds)
+    from twobyteasr.recognition import local_live
+    local_stream = local_live.admitted(runtime_context, legacy, audio_seconds)
+    if local_stream:
+        stream_ok, stream_reason = True, 'local_paraformer_windows'
     long_pipeline = live_input.graph if live_input is not None else None
     if stream_ok and long_pipeline is None:
         long_pipeline = LongMediaPipeline(context=runtime_context, legacy=legacy, pipeline=sys.modules[__name__],
@@ -4396,12 +4544,11 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
 
     def primary_signature(regions):
         fast_mai = mai_independent_cache
-        from twobyteasr.recognition.firered_silence_recheck import VERSION as silence_recheck_version
+        from twobyteasr.recognition.word_ownership import local_clock_signature
         signature = {
             "backend": primary_backend,
             "vad": None if fast_mai else regions,
-            # A result saved before 2026-12-11 may miss windows FireRed gave up on.
-            **({"firered_silence_recheck": silence_recheck_version} if primary_backend == "firered" else {}),
+            **local_clock_signature(primary_backend),
             **(
                 # 三十六轮 bump v2：VAD 区间 + 10s 短块 + 切分缝
                 # 不互 pad（v1=verbose_json 25s 块），旧缓存不复活。
@@ -4494,7 +4641,9 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 "cohere_transcribe": "GPU/CPU",
                 "cohere_transcribe_nano": "GPU/CPU",
             }
-            if incremental_primary_rows:
+            if local_stream:
+                references = local_live.transcribe(long_pipeline)
+            elif incremental_primary_rows:
                 # Adjacent chunks share 0.5 s of audio; overlapping rows let a
                 # time sort interleave their characters (2026-10-21 report).
                 from twobyteasr.recognition.incremental_asr import split_chunk_overlaps
@@ -4645,9 +4794,11 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             legacy.record_run_event("vad_backend_selected", backend="lightweight_vad",
                                     reason="main_runtime_missing")
 
-        from twobyteasr.recognition.vad import (ALGORITHM, selected_detection, encode, decode, cacheable)
+        from twobyteasr.recognition.vad import (ALGORITHM, selected_detection, encode, decode, cacheable, quiet_gain_db)
         from twobyteasr.recognition.asr import _raise_if_queue_cancelled
         requested = 'firered_vad' if use_firered_vad else 'lightweight_vad'
+        # Only a very quiet recording gets a new cache key; every other keeps its own.
+        gain = quiet_gain_db(shared_audio) if use_firered_vad else 0.0
         def detect_selected_vad():
             return selected_detection(lambda: detect_firered_vad(shared_audio, legacy),
                 lambda: detect_lightweight_vad(shared_audio, legacy), requested=requested,
@@ -4659,7 +4810,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 encoder=encode, decoder=decode, should_cache=cacheable,
                 extra_signature=dict(algorithm_version=ALGORITHM, requested_backend=requested,
                     model=_path_signature(paths['firered_vad']) if use_firered_vad else '',
-                    sample_rate=legacy.AUDIO_SAMPLE_RATE)))
+                    sample_rate=legacy.AUDIO_SAMPLE_RATE, **({'quiet_gain_db': gain} if gain else {}))))
         legacy.record_run_event('vad_execution', **vad_result.execution)
         if long_pipeline is not None:
             long_pipeline.set_vad(vad_result)
@@ -4754,6 +4905,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             )
         primary_references = moss_payload.get("references", [])
         if timeline_backend == "local" and primary_backend == "firered":
+            from twobyteasr.recognition.firered_pause import primary_clock
             return _run_audited_model_stage(
                 legacy,
                 model_id="firered",
@@ -4763,10 +4915,10 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 worker=str(getattr(legacy, "FIRERED_SOURCE_DIR", "") or ""),
                 runtime=str(getattr(legacy, "FIRERED_MODEL_DIR", "") or ""),
                 runner=lambda: canonical_result_from_segments(
-                    [token for item in primary_references for token in item.get("tokens", [])],
+                    primary_clock(primary_references),
                     producer="primary_firered_reference",
                     consumer="firered_stage",
-                    backend="firered",
+                    backend="firered", allow_empty=True,
                 ),
                 selected=True,
                 allow_failure=True,
@@ -4858,6 +5010,35 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             gate_worker = ""
         else:
             gate_worker = gate_runtime = ""
+
+        def recognize_timeline():
+            # Reusing primary words already returns an ASRResult above. The
+            # independent Whisper and Paraformer adapters return flat tokens.
+            # Normalize here, before auditing, and keep the Stage 5 gate strict.
+            if timeline_backend == "qwen_aligner":
+                return canonical_result_from_segments(
+                    legacy.transcribe_qwen_aligner_reference(
+                        shared_audio, moss_payload.get("segments", []), evidence_dir=timing_evidence_root),
+                    producer="qwen_aligner_worker", consumer="firered_stage",
+                    backend="qwen_aligner", allow_empty=True)
+            if timeline_backend == "whisper_turbo":
+                chunks = legacy.transcribe_whisper_reference(media_path, speech_regions, shared_audio)
+                return canonical_result_from_segments(
+                    legacy.reference_chunks_to_timeline_tokens(chunks, source="whisper-timeline"),
+                    producer="independent_whisper_reference", consumer="firered_stage",
+                    backend="whisper-turbo", allow_empty=True)
+            if timeline_backend == "paraformer":
+                return canonical_result_from_segments(
+                    legacy.transcribe_paraformer_timeline(shared_audio),
+                    producer="independent_paraformer_reference", consumer="firered_stage",
+                    backend="paraformer", allow_empty=True)
+            return with_task_pcm(
+                shared_audio, legacy.transcribe_firered_reference, shared_audio, audio_seconds,
+                speech_regions=None if independent_acoustic_lanes else speech_regions,
+                **({"review_plan": review_plan} if review_plan is not None and review_plan.mode == "gap_only" else {}),
+                **({"beam_size": 1} if mai_independent_cache and
+                   os.environ.get("TWOBYTEASR_MAI_EVIDENCE_BEAM_SIZE") == "1" else {}))
+
         return _run_audited_model_stage(
             legacy,
             model_id="mfa_aligner" if mfa_selected else requested_aligner_backend if requested_aligner_backend in {"qwen_ultra_aligner", "qwen_ultra_head"} else "firered" if timeline_backend == "local" else timeline_backend,
@@ -4871,32 +5052,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 stage_total,
                 stage_label,
                 "CPU" if mfa_selected else "GPU",
-                lambda: (
-                    canonical_result_from_segments(
-                        legacy.transcribe_qwen_aligner_reference(shared_audio, moss_payload.get("segments", []),
-                                                                 evidence_dir=timing_evidence_root),
-                        producer="qwen_aligner_worker", consumer="firered_stage", backend="qwen_aligner",
-                        allow_empty=True)
-                    if timeline_backend == "qwen_aligner"
-                    else (
-                        legacy.reference_chunks_to_timeline_tokens(
-                            legacy.transcribe_whisper_reference(
-                                media_path, speech_regions, shared_audio
-                            ),
-                            source="whisper-timeline",
-                        )
-                        if timeline_backend == "whisper_turbo"
-                        else (
-                            legacy.transcribe_paraformer_timeline(shared_audio)
-                            if timeline_backend == "paraformer"
-                            else with_task_pcm(shared_audio, legacy.transcribe_firered_reference, shared_audio, audio_seconds,
-                                          speech_regions=None if independent_acoustic_lanes else speech_regions,
-                                          **({"review_plan":review_plan} if review_plan is not None and review_plan.mode=="gap_only" else {}),
-                                          **({"beam_size": 1} if mai_independent_cache and
-                                             os.environ.get("TWOBYTEASR_MAI_EVIDENCE_BEAM_SIZE") == "1" else {}))
-                        )
-                    )
-                ),
+                recognize_timeline,
             ),
             selected=True,
             allow_failure=True,
@@ -5108,6 +5264,9 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             independent_tokens = _flatten_firered_stage5_result(firered_early)
         except Exception as exc:  # noqa: BLE001 - evidence only; the stage 5 boundary reports schema errors
             legacy.record_run_event("independent_gap_evidence_skipped", backend="firered", error=str(exc)[:300])
+    if primary_backend == "api":
+        from twobyteasr.recognition.recording_corrections import prepare_filetrans
+        prepare_filetrans(moss_payload)
     audit_primary(moss_payload, speech_regions, runtime_context, duration=audio_seconds, legacy=legacy,
                   runner=None if review_plan and review_plan.mode=='gap_only' else recover_coverage_range, source=primary_backend,
                   independent=independent_tokens, fill_independent=bool(independent_tokens))
@@ -5122,10 +5281,23 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                              insert=not one_speaker_lane)
         except Exception as exc:  # noqa: BLE001 - optional evidence; the primary text stands
             legacy.record_run_event("overlap_speech_fill_skipped", error=str(exc)[:300])
+    # A missing early AED grid can still be checked once against a short
+    # native-word tail. Never turn on a disabled model or a remote service.
+    can_check_tail = (one_speaker_lane and getattr(runtime_context, "recognition_purpose", "final") == "final"
+                      and getattr(legacy, "FIRERED_ASR_BACKEND", "") == "local"
+                      and getattr(legacy, "USE_FIRERED_BOUNDARY_REFINEMENT", False))
+    if primary_backend == 'api' and use_chinese_evidence and (independent_tokens or can_check_tail):
+        from twobyteasr.recognition.recording_foreground import audit_recording
+        audit_recording(moss_payload, independent_tokens, shared_audio, runtime_context, legacy,
+                        single_lane=one_speaker_lane, cancel=_parallel_cancel_poll, sound=firered_early)
     if one_speaker_lane:
         from twobyteasr.recognition.speech_coverage import fold_recovery_lanes
         legacy.record_run_event("recovery_lanes_folded", rows=fold_recovery_lanes(moss_payload),
                                 reason="speakers_turned_off")
+    else:
+        from twobyteasr.recognition.speech_coverage import fold_enclosed_recovery
+        if enclosed := fold_enclosed_recovery(moss_payload):
+            legacy.record_run_event("recovery_lanes_folded", rows=enclosed, reason="inside_one_sentence")
     stage_index = 3
 
     # The language this task runs with: a manual choice, otherwise the kana
@@ -5314,7 +5486,13 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             from twobyteasr.subtitle_rules.display_timing import protect_runtime_display_tails
             overlap_audit = protect_runtime_display_tails(cues, segments)
             legacy.relock_display_timing(cues, audio_seconds, timeline_fps, stage='ready_shards_collection', bridge=False)
-            cues = legacy.validate_final_cues(cues, segments, audio_seconds, validate_text=False)
+            from twobyteasr.recognition import last_good_result
+            from twobyteasr.subtitle_rules.sentence_heads import name_heard_lines
+            name_heard_lines(cues)
+            # All of it is recognized and paid for here: a failed check keeps the lines and lists them.
+            cues = last_good_result.finalized(
+                lambda: legacy.validate_final_cues(cues, segments, audio_seconds, validate_text=False),
+                cues, segments, legacy, audio_seconds=audio_seconds, fps=timeline_fps)
             if speaker_mode != 'single':
                 review_scoped_voiceprints(cues, shared_audio, legacy, runtime_context, paths, speaker_processing, audit_branch,
                                           future=vp_future, source_rows=segments)
@@ -5563,6 +5741,10 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
         flat_segment_count=len(firered_tokens),
     )
 
+    from twobyteasr.recognition.model_execution import timeline_model_id
+    axis_model = timeline_model_id(getattr(legacy, 'FIRERED_ASR_BACKEND', 'local'), _model_stage_summary(legacy))
+    axis_label = {'firered': 'FireRed', 'paraformer': 'Paraformer', 'whisper-turbo': 'Whisper-turbo',
+                  'qwen_aligner': 'Qwen3-ForcedAligner'}.get(axis_model, axis_model)
     firered_selected = str(getattr(legacy, "FIRERED_ASR_BACKEND", "local")) not in {"off", "haas_native"}
     gap_checked=isinstance(firered_result,dict) and firered_result.get('metadata',{}).get('review_scope')=='gap_only'
     no_speech=isinstance(firered_result,dict) and firered_result.get('metadata',{}).get('no_speech_windows')
@@ -5570,18 +5752,18 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     if firered_failed:
         legacy.add_review_item(
             0.0,
-            "时间轴模型 FireRed 未完成",
-            "时间轴模型 FireRed 未完成，当前时间轴退化为 MOSS",
+            "时间轴模型 FireRed 未完成" if axis_model == 'firered' else "时间轴模型失败",
+            f"时间轴模型 {axis_label} 未完成，保留 {primary_backend.upper()} 主稿及现有时间范围。",
             priority=3,
             severity="warning",
-            model_id="firered",
+            model_id=axis_model,
         )
         legacy.record_run_event(
             "model_degraded",
-            model_id="firered",
+            model_id=axis_model,
             role="timeline_alignment",
-            fallback_owner="moss",
-            reason="no_firered_timeline_output",
+            fallback_owner=primary_backend,
+            reason="no_firered_timeline_output" if axis_model == 'firered' else "no_timeline_output",
         )
     qwen_selected = bool(not analysis_transcript and legacy.USE_QWEN_ASR_REFERENCE
                          and not (legacy.QWEN_ASR_BACKEND in {'haas_ja', 'cohere_transcribe', 'cohere_transcribe_nano'}
@@ -5595,10 +5777,10 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     )
     primary_dependency = {
         'speaker_strategy':speaker_mode,
-        'speaker_policy': 'primary-native-identities-v4',
+        'speaker_policy': 'primary-native-identities-v5' if primary_backend == 'api' else 'primary-native-identities-v4',
         'firered_review_scope': review_plan.mode if review_plan else 'full',
         "asr_result_schema_version": ASR_RESULT_SCHEMA_VERSION,
-        "stage5_input_schema": "ASRResult+moss-flat-firered-flat-v2",
+        "stage5_input_schema": "ASRResult+moss-flat-firered-flat-v3-owned-clocks",
         "backend": primary_backend,
         "primary": moss_payload["segments"],
         "vad": speech_regions,
@@ -5703,8 +5885,12 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     coverage = (0, round(audio_seconds * 1000))
     primary_model = (('asr-api:' + str(getattr(legacy, 'QWEN_ASR_API_MODEL', '') or 'unrecorded'))
                      if primary_backend == 'api' else primary_backend)
+    # Supplementary AED and API windows are not another native primary vote.
+    from twobyteasr.recognition.speech_coverage import recovery_speaker, FILL_ROW_SOURCE
+    primary_readings = [r for r in moss_payload['segments'] if not (r.get('source') == FILL_ROW_SOURCE
+                        or r.get('recovered_speaker') or recovery_speaker(r.get('speaker')))]
     runtime_context.independent_asr_runs.append(reading_run(primary_model, primary_backend,
-        'primary_transcription', moss_payload['segments'], job_id=runtime_context.job_id,
+        'primary_transcription', primary_readings, job_id=runtime_context.job_id,
         language=run_language, coverage=coverage, input_identity=audio_identity))
     review_receipt = model_receipts.get(review_model, {})
     if review_receipt.get('role') != 'text_verification':
@@ -5764,7 +5950,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
         moss_payload,
         legacy,
     )
-    segments = reconcile_firered_moss_qwen(segments, legacy)
+    segments = reconcile_firered_moss_qwen(segments, legacy, timeline_tokens=firered_tokens)
     segments = protect_fusion(before_fusion, segments, guard_policy, legacy.record_run_event)
     qwen_failed = review_status in {"empty", "failed"}
     if qwen_failed:
@@ -5786,23 +5972,16 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             fallback_owner=primary_model,
             reason="empty_result" if review_status == "empty" else "review_failed",
         )
+    review_label = 'Qwen3' if review_backend == 'local' else review_backend
+    from twobyteasr.recognition.word_ownership import acoustic_observations
+    word_index = TimeWindowIndex(firered_tokens or ())
     for segment in segments:
         # Preserve each model's own evidence.  ``reference_consensus`` is a
         # lexical similarity score and must never overwrite FireRed timing or
         # Qwen confidence.
         segment.caption_arbitration = dict(segment.caption_arbitration or {})
-        segment.caption_arbitration['acoustic_words'] = [
-            {'text': str(token.get('text') or ''), 'start_ms': round(float(token['start'])*1000),
-             'end_ms': round(float(token['end'])*1000),
-             'model': 'qwen3_forced_aligner' if token.get('source') == 'qwen-forced-aligner' else 'firered',
-             **({'granularity': token.get('granularity'), 'start_basis': token.get('start_basis'),
-                 'end_basis': token.get('end_basis')} if token.get('source') == 'qwen-forced-aligner' else {})}
-            for token in (firered_tokens or []) if token.get('text') and float(token['end']) > segment.start
-            and float(token['start']) < segment.end
-            # An aligner token belongs to the speaker segment it was aligned in.
-            and (token.get('source') != 'qwen-forced-aligner'
-                 or str(token.get('alignment_key')) == str(
-                     (segment.caption_arbitration.get('forced_alignment_window') or {}).get('job')))]
+        segment.caption_arbitration['acoustic_words'] = acoustic_observations(
+            segment, word_index.candidates(segment.start, segment.end), axis_model)
         segment.moss_start = float(segment.moss_start or segment.start)
         segment.moss_end = float(segment.moss_end or segment.end)
         if segment.firered_text and segment.firered_end > segment.firered_start:
@@ -5828,7 +6007,13 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             segment.final_end = max(
                 segment.final_start + 0.01, float(segment.firered_end)
             )
-            segment.final_timing_owner = "FireRed"
+            segment.final_timing_owner = axis_label
+            if axis_model == 'whisper-turbo' or (axis_model == 'paraformer'
+                                                  and not segment.caption_arbitration['acoustic_words']):
+                segment.caption_arbitration['word_timing'] = {
+                    'basis': 'uniform_display_estimate', 'source': 'distributed_timeline',
+                    'timestamp_source': 'whisper-timeline' if axis_model == 'whisper-turbo' else 'paraformer-distributed'}
+                segment.final_timing_owner += ' sentence bounds (estimated)'
         elif (segment.caption_arbitration.get('forced_alignment_window') or {}).get('end', 0) > (
                 segment.caption_arbitration.get('forced_alignment_window') or {}).get('start', 0):
             window = segment.caption_arbitration['forced_alignment_window']
@@ -5839,16 +6024,16 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             segment.final_start = float(segment.start)
             segment.final_end = float(segment.end)
             segment.final_timing_owner = (
-                f"{primary_backend.upper()} (degraded: FireRed unavailable)"
+                f"{primary_backend.upper()} (degraded: {axis_label} unavailable)"
                 if firered_failed
                 else primary_backend.upper()
             )
-        segment.final_text_owner = (
-            primary_backend.upper()+"+FireRed+Qwen3" if segment.firered_text and segment.qwen_text
-            else primary_backend.upper()+"+FireRed" if segment.firered_text
-            else primary_backend.upper()+"+Qwen3" if segment.qwen_text
-            else primary_backend.upper()
-        )
+        owners = [primary_backend.upper()]
+        if segment.firered_text and axis_model in {'firered', 'paraformer', 'whisper-turbo'}:
+            owners.append(axis_label)
+        if segment.qwen_text and review_label not in {'off', ''}:
+            owners.append(review_label)
+        segment.final_text_owner = '+'.join(owners)
     fused_review_counts = _record_fused_review_classification(
         legacy,
         segments,
@@ -6008,12 +6193,14 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
         from twobyteasr.subtitle_rules.pause_marks import mark_pause_spaces, PROMPT_VERSION as PAUSE_PROMPT
         _unmarked = segments
         pause_token = runtime_context.cancellation_token
+        pause_failures = []
         segments = legacy.run_cached_stage(
             'pause_marks', cache_context,
             lambda: mark_pause_spaces(_unmarked, runtime_context.provider_snapshot,
-                                      record=legacy.record_run_event,
+                                      record=legacy.record_run_event, failed=pause_failures,
                                       cancel_check=lambda: bool(pause_token and pause_token.is_cancelled)),
             encoder=legacy.serialize_segments, decoder=legacy.deserialize_segments,
+            should_cache=lambda _rows: not pause_failures,
             extra_signature={'segments': legacy.serialize_segments(_unmarked), 'prompt': PAUSE_PROMPT,
                              'provider': runtime_context.provider_snapshot.fingerprint})
     # Segmentation conserves the adopted post-proofread source. Its legal

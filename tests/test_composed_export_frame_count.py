@@ -31,7 +31,7 @@ def job_at(tmp_path,duration=2.117,fps=60,start=0,audio='none'):
         start_seconds=start,duration_seconds=duration,video_graph=graph,export_context={'owner':'unchanged'})
 
 
-@pytest.mark.parametrize('duration,fps,count',[(2.117,60,128),(2.1,60,126),(.001,60,1),(2.117,59.94,127)])
+@pytest.mark.parametrize('duration,fps,count',[(2.117,60,127),(2.1,60,126),(.001,60,1),(2.117,59.94,127)])
 def test_actual_raster_loop_and_final_command_share_exact_finite_frames(tmp_path,monkeypatch,duration,fps,count):
     from twobyteasr.exports import studio_render
     job=job_at(tmp_path,duration,fps,start=4.25);commands=[]

@@ -8,9 +8,7 @@ delegate that paints only the visible cards, and a picture worker that makes a c
 """
 from __future__ import annotations
 
-import ctypes
 import subprocess
-import sys
 import threading
 import time
 from collections import OrderedDict
@@ -145,11 +143,7 @@ class VaultPictures(QObject):
         self.updated.emit(asset_id)
 
     def _work(self):
-        if sys.platform == 'win32':
-            kernel = ctypes.WinDLL('kernel32')
-            kernel.GetCurrentThread.restype = ctypes.c_void_p
-            kernel.SetThreadPriority.argtypes = [ctypes.c_void_p, ctypes.c_int]
-            kernel.SetThreadPriority(kernel.GetCurrentThread(), -1)
+        # Never with a lower priority (see FilmstripCache._work): it holds the lock the window needs.
         while True:
             with self.condition:
                 while not self.closed and all(key in self.active for key in self.wanted):

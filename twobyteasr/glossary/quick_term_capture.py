@@ -21,6 +21,7 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Sequence
+from ..providers import ai_journal
 
 MAX_FREEFORM_CHARS = 16000
 MAX_EXTRACTED_ROWS = 200
@@ -295,19 +296,20 @@ def extract_terms_with_ai(
     if provider is None:
         from ..providers.ai_providers import provider_for_stage
         provider = provider_for_stage(settings or {}, "polish")
-    payload = provider.structured_complete(
-        build_ai_capture_messages(raw, game, suggest_homophones=suggest_homophones),
-        QUICK_AI_SCHEMA,
-        stage="glossary_update",
-        operation_kind="glossary_quick_capture",
-        max_tokens=8000,
-        temperature=0.1,
-        timeout=(8, 180),
-        cancel_check=cancel_check,
-        enable_thinking=False,
-    )
-    if not isinstance(payload, dict) or not isinstance(payload.get("entries"), list):
-        raise ValueError("文字 AI 没有按约定格式返回词条")
+    with ai_journal.asking('terms_from_text') as kept:
+        payload = provider.structured_complete(
+            build_ai_capture_messages(raw, game, suggest_homophones=suggest_homophones),
+            QUICK_AI_SCHEMA,
+            stage="glossary_update",
+            operation_kind="glossary_update",
+            max_tokens=8000,
+            temperature=0.1,
+            timeout=(8, 180),
+            cancel_check=cancel_check,
+            enable_thinking=False,
+        )
+        if not isinstance(payload, dict) or not isinstance(payload.get("entries"), list):
+            raise ValueError("文字 AI 没有按约定格式返回词条")
 
     rows: list[QuickTermCandidate] = []
     for item in payload["entries"][:MAX_EXTRACTED_ROWS]:
@@ -331,6 +333,7 @@ def extract_terms_with_ai(
                 ))
     cleaned = _dedupe_and_lint(rows)
     if not cleaned:
+        kept.refuse(ValueError('no terms'))
         raise ValueError("没有从这段内容里整理出可加入术语库的专名")
     return cleaned, str(payload.get("summary") or f"AI 已整理出 {len(cleaned)} 条候选")
 

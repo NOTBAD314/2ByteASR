@@ -4,8 +4,8 @@ Importing any ``twobyteasr.<module>`` runs this file first, including inside
 model workers that run in other Python environments and the stdlib-only
 ``--mcp-stdio`` process.  So the public names below are looked up on first
 use (PEP 562) instead of importing the recognition service up front.  Only
-the opt-in test isolation boundary is installed here, because it must take
-effect before any module reads user-data paths.
+the boundary that keeps tests and scripts out of the user's data is installed
+here, because it must take effect before any module reads user-data paths.
 
 Package map: twobyteasr/README.md.
 """

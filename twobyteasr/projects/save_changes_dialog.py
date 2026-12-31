@@ -163,7 +163,9 @@ class _Tile(QPushButton):
 class SaveChangesDialog(CandyPrompt):
     WIDTH = 500
 
-    def __init__(self, parent, action: str, project_name: str = '', *, title: str = '', detail: str = ''):
+    def __init__(self, parent, action: str, project_name: str = '', *, title: str = '', detail: str = '',
+                 kept: bool = False):
+        # ``kept``: the version history takes the edits even when they are not saved (2026-12-31).
         # ``title`` / ``detail`` let other documents (a cover, a GIMP file) reuse the window
         # without calling themselves a 工程 (2026-12-06).
         super().__init__(parent, object_name='saveChangesDialog', title=str(title or tr('保存工程修改')),
@@ -196,7 +198,7 @@ class SaveChangesDialog(CandyPrompt):
         self.save_button = _Tile('save', self.icon_label('fa5s.save', t.text_on_accent, 18), str(tr('保存')),
                                  str(tr('留下这次的修改')), str(tr('推荐')))
         self.discard_button = _Tile('drop', self.icon_label('fa5s.trash-alt', t.danger, 18), str(tr('不保存')),
-                                    str(tr('这次的修改不要了')))
+                                    str(tr('之后可在版本历史找回') if kept else tr('这次的修改不要了')))
         self.cancel_button = _Tile('back', self.icon_label('fa5s.undo-alt', t.text_secondary, 18), str(tr('取消')),
                                    str(tr('回去继续编辑')))
         for button, value in ((self.save_button, 'save'), (self.discard_button, 'discard'), (self.cancel_button, 'cancel')):
@@ -248,9 +250,10 @@ class SaveChangesDialog(CandyPrompt):
         super().reject()
 
 
-def ask_save_changes(parent, action: str, project_name: str = '', *, title: str = '', detail: str = '') -> str:
+def ask_save_changes(parent, action: str, project_name: str = '', *, title: str = '', detail: str = '',
+                     kept: bool = False) -> str:
     """'save' / 'discard' / 'cancel'."""
-    dialog = SaveChangesDialog(parent, action, project_name, title=title, detail=detail)
+    dialog = SaveChangesDialog(parent, action, project_name, title=title, detail=detail, kept=kept)
     try:
         dialog.exec()
         return dialog.choice

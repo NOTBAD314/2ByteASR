@@ -260,7 +260,9 @@ class CanvasOverlaysMixin:
                 continue
             try:
                 started = perf_counter()
-                frame_identity = (epoch, self._sync_overlay_generation.get(overlay_id, 0), image.cacheKey(), display_rect.getRect())
+                # A player started anew has none of the pictures its predecessor was given.
+                frame_identity = (epoch, self._sync_overlay_generation.get(overlay_id, 0), image.cacheKey(), display_rect.getRect(),
+                                  getattr(controller, 'instance_id', None) or id(controller))
                 if last_frames.get(overlay_id) == frame_identity:
                     continue
                 acknowledged = threading.Event()
@@ -612,12 +614,19 @@ class CanvasOverlaysMixin:
                 "display_width": display_rect.width(), "display_height": display_rect.height(),
             }
             generation = self._sync_overlay_generation.get(int(overlay_id), 0)
-            identity = (generation, hashlib.sha256(cropped.constBits()).digest(), tuple(geometry.values()),
+            # Offline cards are private immutable Qt images. cacheKey
+            # changes on detach and avoids hashing 8 MiB on every gap tick.
+            gap = (context or {}).get('caller') == 'offline_placeholder'
+            content = ('gap', cropped.cacheKey()) if gap else hashlib.sha256(cropped.constBits()).digest()
+            identity = (generation, content, tuple(geometry.values()),
                         (context or {}).get('cue_id'), self._web_live_epoch, self._video_overlay_epoch)
             if self._sync_overlay_identity.get(int(overlay_id)) == identity:
                 return True
             slots = [slot for slot in (0, 1) if (int(overlay_id), slot) not in self._sync_overlay_busy]
-            if not slots:
+            # The card is the same 8 MB at every gap of the film: it is written once and stays. Writing it anew at
+            # each one held the window for seconds on a busy disk (45-minute run, 2026-12-26).
+            write = not gap or self._gap_written != content
+            if not slots or gap and write and len(slots) < 2:
                 # Two immutable submissions are already waiting for reads.
                 # Do not overwrite either; the next visual tick retries.
                 return False
@@ -625,8 +634,13 @@ class CanvasOverlaysMixin:
             # The video publisher retains mmap-backed overlay-N-S files.
             # A gap/offline synchronous frame must not truncate those files:
             # Windows rejects it with EINVAL while the mapping is alive.
-            path = self._compositor_overlay_dir / f"overlay-{int(overlay_id)}-sync-{slot}.rgba"
-            path.write_bytes(cropped.constBits())
+            path = self._compositor_overlay_dir / f"overlay-{int(overlay_id)}-{'gap' if gap else f'sync-{slot}'}.rgba"
+            if write:
+                if gap:
+                    self._gap_written = None        # a full disk can leave half a card
+                path.write_bytes(cropped.constBits())
+            if gap:
+                self._gap_written = content
             from ..rendering.overlay_session import lease_overlay_deferred
             lease = lease_overlay_deferred(path, 'mpv_sync_overlay')
             self._sync_overlay_busy.add((int(overlay_id), slot))
@@ -637,7 +651,10 @@ class CanvasOverlaysMixin:
                         return
                     released.set()
                     try:
-                        target.unlink(missing_ok=True)
+                        if not gap:
+                            target.unlink(missing_ok=True)
+                        elif not ok:
+                            self._gap_written = None        # the file may be gone: write it again
                     except OSError:
                         pass
                     self._sync_overlay_busy.discard((oid, buffer_slot))
@@ -736,7 +753,10 @@ class CanvasOverlaysMixin:
             try:
                 post = getattr(self.controller, "post_remove_overlay", None)
                 extra={'cue_id':details.get('cue_id')} if boundary is not None else {}
-                if not callable(post) or not post(overlay_id,**extra):
+                if callable(post):
+                    if not post(overlay_id, **extra):
+                        return False
+                else:
                     self.controller.remove_overlay(overlay_id)
             except RuntimeError:
                 pass
@@ -794,6 +814,18 @@ class CanvasOverlaysMixin:
         if controller is None or not controller.running:
             self._native_subtitle_visibility_controller = None
             return
+        pending = getattr(self, '_deferred_scene_ass', None)
+        if visible and pending is not None:
+            # Native handoff after scene retirement: queue the replacement
+            # on the foreground lane before the visibility command. A
+            # project change, media switch or newer file retires the old path.
+            if pending == (id(getattr(page, 'project', None)), id(controller),
+                           getattr(controller, '_subtitle_binding_epoch', None), self._ass_path):
+                if not os.path.isfile(self._ass_path) or not controller.post_subtitle_file(
+                        self._ass_path, before_visibility=True):
+                    self._native_subtitle_visibility_controller = None
+                    return
+            self._deferred_scene_ass = None
         post = getattr(controller, "post_set_subtitle_visible", None)
         if callable(post) and post(visible):
             self._native_subtitle_visibility_controller = controller

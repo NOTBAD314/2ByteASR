@@ -168,6 +168,19 @@ def batch_command(parts, label):
         return parts[0]
 
     class Batch(QUndoCommand):
+        def studio_proposal(self, project):
+            from ..projects.studio_runtime_state import DirtyDomain as D
+            rows=[]
+            dirty=D.AUTOSAVE
+            for part in parts:
+                prepare=getattr(part,'studio_proposal',None)
+                if prepare is None:
+                    return None
+                records,flags=prepare(project)
+                rows.extend(records)
+                dirty |= flags
+            return rows,dirty
+
         def journal_delta(self, project, changes):
             return [record for part in parts for record in part.journal_delta(project, changes)]
 
@@ -179,7 +192,13 @@ def batch_command(parts, label):
             for part in reversed(parts):
                 part.undo()
 
-    return Batch(label)
+    command=Batch(label)
+    owners={id(part.project):part.project for part in parts if hasattr(part,'project')}
+    if len(owners)>1:
+        raise ValueError('不能跨工程合并关键帧')
+    if owners:
+        command.project=next(iter(owners.values()))
+    return command
 
 
 def edited_mask(mask, points, pasted=None):
@@ -482,6 +501,7 @@ class VideoKeyframeEditor(QFrame):
         trace = self.paint_state[2] if self.paint_state else None
         if trace: desc+=f'  |  追踪 {trace[0]}–{trace[1]} ms，停点 {trace[2]} ms'
         self.status.setText(desc); self.strip.update()
+        self.filled_ms = self.ms                    # the moment the boxes speak of; ``ms`` runs on while the film plays
 
     def factor(self):
         lane = self.lane
@@ -566,6 +586,8 @@ class VideoKeyframeEditor(QFrame):
     def edit_value(self):
         lane = self.lane
         if not lane or not lane.field or self.ms is None: return
+        self.ms = self.filled_ms
+        if self.ms is None: return
         field = lane.field
         val = field.clean(self.text.text() if field.control in ('text','color') else self.value.value()/self.factor())
         existing = sample(lane.points,self.ms,lane.base,hold=field.interpolation=='hold')

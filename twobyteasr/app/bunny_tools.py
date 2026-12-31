@@ -28,6 +28,7 @@ from typing import Callable
 
 MAX_PER_ROUND = 4
 from .bunny_progress import LIMIT as MAX_ROUNDS
+from ..projects.document_read import read_value
 
 
 class ToolError(Exception):
@@ -199,6 +200,32 @@ def snapshot(window) -> dict:
     except Exception:  # noqa: BLE001 - a half-built page gives what it has
         pass
     return state
+
+
+def moment(window) -> dict:
+    """What 「这里」 and 「这个」 mean in a question, read once when it leaves: the film plays on while she thinks."""
+    from ..local_mcp import this_moment
+    from ..local_mcp.mcp_bridge import BridgeError
+    from . import bunny_permissions
+    page = _built(window, 'studio')
+    project = getattr(page, 'project', None)
+    if project is None or not bunny_permissions.load()['read_subtitles']:
+        return {}
+    here = this_moment.where(page, project)
+
+    def framed(clip_id=''):
+        try:
+            found = this_moment.framing(project, round(here['playhead_s']*1000), clip_id)
+        except BridgeError as why:
+            return f'推不动：{why}'
+        return (f"片段 {found['clip_id']}（{found['track']}「{found['name']}」，{found['start_s']}–{found['end_s']} 秒没有剪接点），"
+                f"现在 {found['zoom']} 倍，接着推用 x={found['x']}、y={found['y']}")
+    chosen = [framed(row['clip_id']) if row['start_s'] <= here['playhead_s'] < row['end_s'] else
+              f"片段 {row['clip_id']}（{row['track']}「{row['name']}」，{row['start_s']}–{row['end_s']} 秒），播放头不在它上面"
+              for row in here['selected_clips']]
+    if here['selected_total'] > len(chosen):
+        chosen.append(f"一共选中 {here['selected_total']} 个")
+    return dict(playhead_s=str(here['playhead_s']), seen=framed(), selected_clip='；'.join(chosen) or '没有选中')
 
 
 STALL_SECONDS = 30               # an export this long without new progress is called stuck
@@ -505,7 +532,7 @@ def _read_cues(window, args) -> str:
     except (TypeError, ValueError):
         count = 10
     start = max(1, min(start, len(cues)))
-    translations = page.project.generation_metadata.get('translations') or {}
+    translations = read_value(page.project, 'generation_metadata', 'translations') or {}
     flagged = _flagged(page.project)
     rows = [_cue_line(n, cues[n - 1], translations, flagged) for n in range(start, min(len(cues), start + count - 1) + 1)]
     return f'一共 {len(cues)} 条，这是第 {start}–{start + len(rows) - 1} 条：\n' + '\n'.join(rows)
@@ -517,7 +544,7 @@ def _find_cues(window, args) -> str:
     if not needle:
         raise ToolError('要给要找的字')
     cues = _cues(page.project)
-    translations = page.project.generation_metadata.get('translations') or {}
+    translations = read_value(page.project, 'generation_metadata', 'translations') or {}
     hits = [(n, cue) for n, cue in enumerate(cues, 1)
             if needle.casefold() in str(cue.text or '').casefold()
             or needle.casefold() in str(translations.get(cue.id) or '').casefold()]
@@ -543,7 +570,7 @@ def _project_info(window, _args) -> str:
                 + ('，游戏声' if categories.get(s.id) == 'game' else '') + '）'
                 for s in getattr(project, 'speakers', ())]
     lines.append('说话人：' + ('、'.join(speakers) or '没有'))
-    translations = project.generation_metadata.get('translations') or {}
+    translations = read_value(project, 'generation_metadata', 'translations') or {}
     if translations:
         done = sum(1 for cue in cues if translations.get(cue.id))
         lines.append(f'译文：{done}/{len(cues)} 条有译文')
@@ -611,6 +638,9 @@ def _organize_speakers(window, args):
         category='game' if operation=='game' else None, label=label, refreshed=page._populate_speakers)
     if command is None:
         raise ToolError('当前工程已经是该状态，没有产生新的修改')
+    from ..studio.studio_text_tools import moves_refused
+    if reason := moves_refused(page.project, command.moves, getattr(page, 'timeline', None)):
+        raise ToolError(f'没有合并：{reason}')
     before = page.undo_stack.index()
     page.undo_stack.push(command)
     if command.error or page.undo_stack.index() == before:
@@ -911,9 +941,21 @@ def _shift_timing(window, args):
         raise ToolError('移动范围不明确。')
     if not ids:
         raise ToolError('没有选中的字幕（可以用 scope=all 移全部）')
+    from ..studio.studio_text_tools import cue_locked, locked_caption_ids
+    locks = locked_caption_ids(page.project, page.timeline)
+    locked = {cue.id for cue in page.project.cues if cue_locked(cue, locks)}.intersection(ids)
+    ids = [cue_id for cue_id in ids if cue_id not in locked]
+    if not ids:
+        raise ToolError((f'第 {n} 条锁定了' if 'number' in args else f'这 {len(locked)} 条字幕都锁定了')
+                        + '，没有移动；要移请小兔纸先解锁字幕或它的轨道')
     from .bunny_readback import checked
-    wanted = set(ids)
-    limit = int(page.project.media.duration_ms or 0)
+    from .bunny_subtitle_tools import _open_captions
+    wanted, kept = _open_captions(page, ids, '要移动')
+    if locked:
+        kept += f'；跳过锁定的字幕 {len(locked)} 条，没有移动'
+    ids = [cue_id for cue_id in ids if cue_id in wanted]
+    from ..projects.project_range import captions_end_ms
+    limit = captions_end_ms(page.project)
     clipped = sum(c.start_ms + ms < 0 or bool(limit and c.end_ms+ms > limit)
                   for c in page.project.cues if c.id in wanted)
     expected = {c.id: (max(0, c.start_ms + ms), min(limit,c.end_ms+ms) if limit else c.end_ms+ms)
@@ -930,7 +972,7 @@ def _shift_timing(window, args):
     which = f'第 {n} 条' if 'number' in args else f'{len(ids)} 条字幕'
     a,b = actual[ids[0]]
     sample = (f'{clipped} 条已限制在工程边界，' if clipped else '') + ('首条' if len(ids) > 1 else '')
-    return f'{which}{"提前" if ms < 0 else "推后"} {abs(ms)} 毫秒，{sample}现为 {a}–{b} 毫秒（Ctrl+Z 可以撤销）', undo
+    return f'{which}{"提前" if ms < 0 else "推后"} {abs(ms)} 毫秒，{sample}现为 {a}–{b} 毫秒（Ctrl+Z 可以撤销）{kept}', undo
 
 
 def _speaker_by(project, value):
@@ -1094,10 +1136,10 @@ def _ai_refine(window, args):
     if started is None or not started.isRunning():
         hint = getattr(getattr(page, 'save_state', None), 'text', lambda: '')()
         raise ToolError(f'AI 断句没开始{"：" + hint if hint else ""}')
-    from .bunny_subtitle_tools import watch_refine
+    from .bunny_subtitle_tools import refine_skipped, watch_refine
     watch_refine(page, 'full', [])
     what = {'failed': '上次失败的', 'all': '整个工程的', 'selected': '选中的'}[scope]
-    return f'已派发 AI 重新断句：{what}范围，任务 ID {task_id}'
+    return f'已派发 AI 重新断句：{what}范围，任务 ID {task_id}' + refine_skipped(page)
 
 
 def _refine_status(window, args):
@@ -1207,6 +1249,17 @@ def edit_context(window) -> tuple:
             glossary = object()  # unreadable stores cannot authorize an old proposal
     return (current_page(window), id(getattr(page, 'project', None)), selected, index,
             stack.command(index - 1) if index else None, home, glossary)
+
+
+def moved(before, now, calls) -> bool:
+    """Whether what these calls act on may have changed between two ``edit_context``.
+
+    The bridge's tools name their clips and the revision they read, and the bridge refuses what no longer fits: for them
+    the film may play on and the user may click elsewhere. All others act on what is selected now."""
+    acting = {name for name, _args in calls if name == 'local_mcp' or TOOLS[name].acts or TOOLS[name].edit}
+    if acting == {'local_mcp'}:
+        before, now = before[:2], now[:2]
+    return before != now
 
 
 # Background tools: slow reads that run beside her AI request, off the GUI thread (bunny_lookup).
@@ -1551,7 +1604,10 @@ def _run_one(window, tool, name, args, permissions, confirmed, result) -> None:
         result.receipts.append(f'- {shown}：还没做，等小兔纸按「帮我做」才会做（{why}）')
         return
     try:
-        done = tool.run(window, args)
+        from .bunny_mcp import own_write
+        # What only moves the view changes nothing: a note is not answered with it.
+        with own_write(window, later=bool(tool.edit or tool.paid or name in ('ui_press', 'run_command'))):
+            done = tool.run(window, args)
         if isinstance(done, tuple):
             done, record = done
             result.undo.append(record)

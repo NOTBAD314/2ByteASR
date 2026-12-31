@@ -29,6 +29,7 @@ def start(window, output):
     from ..diagnostics.build_identity import load_build_identity
     from ..projects.studio_project import load_project, save_project
     from ..studio.studio_speaker_manager import SpeakerManagerDialog
+    from ..system.studio_mode import daily
 
     output = Path(output)
     project_path = output / 'project.2byteproj'
@@ -37,19 +38,30 @@ def start(window, output):
     original_hash = hashlib.sha256(project_path.read_bytes()).hexdigest()
     result = {'passed':False,'frozen':bool(getattr(sys,'frozen',False)),
               'identity':load_build_identity().to_dict(),'checks':[],
-              'human_listening_verified':False,'confirmation':'simulated on isolated copy','expect':expect}
+              'human_listening_verified':False,'daily':daily(),'confirmation':'simulated on isolated copy','expect':expect}
 
     def check(name, value, detail=''):
         result['checks'].append({'name':name,'passed':bool(value),'detail':str(detail)})
         if not value:
             raise AssertionError(name+': '+str(detail))
 
+    def close_boxes():
+        # A question nobody answers would hold the run until its time is up.
+        for box in QApplication.topLevelWidgets():
+            if isinstance(box,QMessageBox) and box.isVisible():
+                result.setdefault('boxes',[]).append(box.windowTitle()+': '+box.text())
+                box.done(0)
+    boxes=QTimer(window)
+    boxes.timeout.connect(close_boxes)
+    boxes.start(200)
+
     def wait_until(predicate, seconds):
         deadline=time.monotonic()+seconds
         while time.monotonic()<deadline:
             if predicate():
                 return True
-            QTest.qWait(50)
+            QApplication.processEvents()
+            time.sleep(.05)      # qWait keeps the interpreter: a comparison in a thread stood still
         return bool(predicate())
 
     def run():
@@ -100,6 +112,10 @@ def start(window, output):
                 check('remaining candidates offered',manager.voiceprint_button.text()=='查看声纹候选',
                       manager.voiceprint_button.text())
                 report=manager._voiceprint_report
+            elif manager._voiceprint_report:
+                # What the recognition itself had heard, kept although the captions were tidied since.
+                result['saved_candidates']=True
+                report=manager._voiceprint_report
             else:
                 QTest.mouseClick(manager.voiceprint_button,Qt.MouseButton.LeftButton)
                 check('analysis started',not manager.voiceprint_button.isEnabled(),manager.status.text())
@@ -120,14 +136,23 @@ def start(window, output):
             check('muted sample audition started',manager._preview_timer.isActive() and page.volume_slider.value()==0)
             manager._stop_preview()
             manager.grab().save(str(output/'voiceprint-candidates.png'))
-            def accept_question():
-                box=next((w for w in QApplication.topLevelWidgets() if isinstance(w,QMessageBox) and w.isVisible()),None)
-                if box is not None:
-                    box.grab().save(str(output/'voiceprint-confirm.png'))
-                    QTest.mouseClick(box.button(QMessageBox.StandardButton.Yes),Qt.MouseButton.LeftButton)
-            QTimer.singleShot(250,accept_question)
+            question=manager._voiceprint_dialog
+            if question is None or not question.isVisible():      # a comparison that just ended opens it itself
+                QTest.mouseClick(manager.voiceprint_button,Qt.MouseButton.LeftButton)
+                question=manager._voiceprint_dialog
+            QTest.qWait(400)
+            check('the question is the program\'s own window',question.isVisible() and len(question.ticks)==len(groups))
+            result['rows']=[dict(people=[p['name']+' '+p['meta'] for p in row['people']],words=tick.text(),ticked=tick.isChecked())
+                            for row,tick in zip(question.rows,question.ticks)]
+            question.grab().save(str(output/'voiceprint-confirm.png'))
+            QTest.mouseClick(question.players[label],Qt.MouseButton.LeftButton)
+            check('audition from the question',manager._preview_timer.isActive())
+            for tick in question.ticks:
+                tick.setChecked(True)
             undo_before=page.undo_stack.index()
-            QTest.mouseClick(manager.voiceprint_button,Qt.MouseButton.LeftButton)
+            QTest.mouseClick(question.merge_tile,Qt.MouseButton.LeftButton)
+            QTest.qWait(300)
+            manager.grab().save(str(output/'voiceprint-joined.png'))
             check('one undoable correction',len(page.project.speakers)==int(expect['after'])
                   and page.undo_stack.index()==undo_before+1,manager.status.text())
             check('captions preserved',before==[(c.id,c.start_ms,c.end_ms,c.text) for c in page.project.cues])
@@ -136,8 +161,15 @@ def start(window, output):
             check('undo restores the labels',len(page.project.speakers)==speakers)
             page.undo_stack.redo();QTest.qWait(100)
             check('redo merges again',len(page.project.speakers)==int(expect['after']))
-            saved=save_project(page.project,output/'corrected-copy.2byteproj')
-            reopened=load_project(saved)
+            manager.close();manager=None
+            if daily():                                  # only the workbench may save an open 2.0 project
+                path,opened=str(page.project_path),[]
+                page.save();QTest.qWait(800)
+                window.open_studio_project(path,mode='edit',source='voiceprint-audit',on_ready=lambda *a,**k:opened.append(1))
+                check('saved project opens again',wait_until(lambda:opened,60))
+                reopened=page.project
+            else:
+                reopened=load_project(save_project(page.project,output/'corrected-copy.2byteproj'))
             check('saved copy retains translations',len(reopened.speakers)==int(expect['after'])
                   and translations==dict(reopened.generation_metadata.get('translations') or {}))
             receipt=reopened.generation_metadata['speaker_recovery']['voiceprint_review']

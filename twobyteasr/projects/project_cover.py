@@ -24,6 +24,12 @@ AUDIO_ONLY_SUFFIXES = frozenset({'.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg'
 
 
 def canonical_cover(project_path) -> Path:
+    from ..system.studio_mode import daily
+    if daily() or os.environ.get("TWOBYTEASR_PORTABLE_RC1") == "1":
+        import hashlib
+        from ..runtime_paths import user_data_root
+        key = hashlib.sha256(str(Path(project_path).resolve()).casefold().encode()).hexdigest()
+        return user_data_root() / "covers" / key / "project-cover.jpg"
     return Path(project_path).resolve().parent / 'preview' / 'project-cover.jpg'
 
 
@@ -122,8 +128,8 @@ def write_project_cover(project_path, project, *, run=None, timeout: float = 20)
     project_path = Path(project_path)
     if run is None:
         from ..system.processes import run_hidden_subprocess as run
-    preview_dir = project_path.resolve().parent / "preview"
-    cover = preview_dir / "project-cover.jpg"
+    cover = canonical_cover(project_path)
+    preview_dir = cover.parent
     if cover.is_file() and cover.stat().st_size > 1024:
         # This helper runs on the existing cover worker. QImage decoding
         # is thread-safe; a large corrupt JPEG must not count as cached.
@@ -261,6 +267,18 @@ class CoverQueue:
         self._pending: deque = deque()
         self._listeners: dict[str, list] = {}
         self._running = 0
+        self._held = False
+
+    def hold(self) -> None:
+        """Start nothing new until ``release``: the program is starting and needs the disk itself."""
+        with self._lock:
+            self._held = True
+
+    def release(self) -> None:
+        with self._lock:
+            self._held = False
+        for _slot in range(self.limit):
+            self._pump()
 
     def keys(self) -> set[str]:
         with self._lock:
@@ -281,7 +299,7 @@ class CoverQueue:
     def _pump(self) -> None:
         while True:
             with self._lock:
-                if self._running >= self.limit or not self._pending:
+                if self._held or self._running >= self.limit or not self._pending:
                     return
                 key, work = self._pending.popleft()
                 self._running += 1

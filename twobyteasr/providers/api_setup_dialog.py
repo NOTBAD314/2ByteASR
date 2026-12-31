@@ -277,6 +277,8 @@ QLabel#apiSetupStepOf {{ color: {t.text_muted}; font-size: 12px; background: tra
 QLabel#apiSetupStepTitle, QLabel#apiSetupDoneTitle {{ color: {t.text}; font-size: 23px; font-weight: 700;
     background: transparent; }}
 QLabel#apiSetupStepLines {{ color: {t.text_secondary}; font-size: 15px; background: transparent; }}
+QLabel#apiSetupCaution {{ color: {t.danger}; background: {t.danger_soft}; border: 1.5px solid {t.danger};
+    border-radius: 12px; padding: 8px 12px; font-size: 13px; font-weight: 600; }}
 QFrame#apiSetupNote {{ background: {t.panel}; border: 0; border-radius: 14px; }}
 QFrame#apiSetupNote[noteKind="free"] {{ background: {c['success_soft']}; }}
 QFrame#apiSetupNote[noteKind="warn"] {{ background: {t.warning_soft}; }}
@@ -377,11 +379,9 @@ class ApiSetupDialog(SpringDialog):
         self.site_label.setObjectName('apiSetupSite')
         names.addWidget(self.site_label)
         # 2026-10-25: 千问AI平台 (中国站) / Qwen Cloud (国际站) are one entry.
-        self._qwen_site = None
+        self._sites = {}
         self.qwen_site_box = QComboBox()
         self.qwen_site_box.setObjectName('apiSetupQwenSite')
-        for site, label in catalog.QWEN_SITES:
-            self.qwen_site_box.addItem(tr(label), site)
         self.qwen_site_box.setVisible(False)
         self.qwen_site_box.currentIndexChanged.connect(self._choose_qwen_site)
         names.addWidget(self.qwen_site_box)
@@ -414,6 +414,16 @@ class ApiSetupDialog(SpringDialog):
         self.switch_button.setMenu(self.provider_menu)
         provider.addWidget(self.switch_button, 0, Qt.AlignmentFlag.AlignVCenter)
         outer.addLayout(provider)
+
+        self.caution = QLabel()
+        self.caution.setObjectName('apiSetupCaution')
+        self.caution.setWordWrap(True)
+        self.caution_row = QWidget()
+        caution_row = QHBoxLayout(self.caution_row)
+        caution_row.setContentsMargins(28, 12, 28, 0)
+        caution_row.addWidget(self.caution)
+        self.caution_row.hide()
+        outer.addWidget(self.caution_row)
 
         self.progress = StepProgress()
         self.progress.step_clicked.connect(self._go)
@@ -524,24 +534,26 @@ class ApiSetupDialog(SpringDialog):
     # ------------------------------------------------------- the provider
     def _guides(self, kind: str):
         source = catalog.ASR_GUIDES if kind == 'asr' else catalog.TEXT_GUIDES
-        return [catalog.QWEN_SITE_GUIDES[self._current_qwen_site()] if guide.site_variant else guide
+        return [catalog.SITE_GUIDES[guide.key][self._current_site(guide.key)] if guide.site_variant else guide
                 for guide in source if self.show_advanced or not guide.advanced_only]
 
-    def _current_qwen_site(self) -> str:
-        """The Qwen site shown: chosen here, else the saved address, else the interface language."""
-        if self._qwen_site is None:
+    def _current_site(self, key: str) -> str:
+        """The official site shown: chosen here, else the saved address, else the interface language."""
+        if key not in self._sites:
             settings = self.host.settings() or {}
             models = settings.get('models', {}) if isinstance(settings, dict) else {}
-            saved = models.get('qwen_asr_api_provider') == 'qwen_cloud_filetrans'
-            self._qwen_site = catalog.qwen_site_for(str(models.get('qwen_asr_api_url') or '') if saved else '')
-        return self._qwen_site
+            saved = str(models.get('qwen_asr_api_provider') or '')
+            # Qwen-Audio-4-ASR starts at the site another Qwen entry already uses.
+            own = saved == key or key == 'qwen_audio_4' and saved in {'qwen_cloud_filetrans', 'qwen31_filetrans', 'qwen_audio_flash'}
+            self._sites[key] = catalog.site_for(key, str(models.get('qwen_asr_api_url') or '') if own else '')
+        return self._sites[key]
 
     def _choose_qwen_site(self, index: int) -> None:
         site = self.qwen_site_box.itemData(index)
-        if not site or site == self._qwen_site or self._guide is None or not self._guide.site_variant:
+        if not site or self._guide is None or not self._guide.site_variant or site == self._sites.get(self._guide.key):
             return
-        self._qwen_site = site
-        self._show(catalog.QWEN_SITE_GUIDES[site])
+        self._sites[self._guide.key] = site
+        self._show(catalog.SITE_GUIDES[self._guide.key][site])
 
     def _choose_mai_channel(self, index: int) -> None:
         key = self.mai_channel_box.itemData(index)
@@ -597,7 +609,7 @@ class ApiSetupDialog(SpringDialog):
         if guide is None:
             return
         if guide.site_variant:
-            guide = catalog.QWEN_SITE_GUIDES[self._current_qwen_site()]
+            guide = catalog.SITE_GUIDES[guide.key][self._current_site(guide.key)]
         if guide.advanced_only:
             self.show_advanced = True
         self._show(guide)
@@ -609,6 +621,8 @@ class ApiSetupDialog(SpringDialog):
         self.name_label.setText(tr(guide.name))
         self.name_label.setToolTip(ui_literal(guide.title + '\n' + guide.role))
         self.site_label.setText(' · '.join(str(tr(part)) for part in (guide.site, KIND_LABELS[guide.kind]) if part))
+        self.caution.setText(tr(guide.caution) if guide.caution else '')
+        self.caution_row.setVisible(bool(guide.caution))
         self.mai_channel_box.setVisible(bool(guide.mai_channel))
         if guide.mai_channel:
             self.mai_channel_box.blockSignals(True)
@@ -617,6 +631,9 @@ class ApiSetupDialog(SpringDialog):
         self.qwen_site_box.setVisible(bool(guide.site_variant))
         if guide.site_variant:
             self.qwen_site_box.blockSignals(True)
+            self.qwen_site_box.clear()
+            for site, label in catalog.SITE_NAMES[guide.key]:
+                self.qwen_site_box.addItem(tr(label), site)
             self.qwen_site_box.setCurrentIndex(max(0, self.qwen_site_box.findData(guide.site_variant)))
             self.qwen_site_box.blockSignals(False)
         while self.facts.count():
@@ -1186,7 +1203,7 @@ class ApiSetupDialog(SpringDialog):
         models = settings.get('models', {}) if isinstance(settings, dict) else {}
         same_provider = models.get('qwen_asr_api_provider') == guide.key
         current_url = str(models.get('qwen_asr_api_url') or '') if same_provider else ''
-        if guide.site_variant and current_url and catalog.qwen_site_for(current_url, language='') != guide.site_variant:
+        if guide.site_variant and current_url and catalog.site_for(guide.key, current_url, language='') != guide.site_variant:
             current_url = ''
         main, more = self._main_form, self._more_form
         if guide.models:
@@ -1267,7 +1284,7 @@ class ApiSetupDialog(SpringDialog):
             self._fields[spec.key] = editor
             rows = [editor, hint]
             address = None
-            if spec.key == 'api_host' or (spec.key == 'url' and guide.key in {'mosi_moss_pro', 'qwen_cloud_filetrans'}):
+            if spec.key == 'api_host' or (spec.key == 'url' and guide.key in {'mosi_moss_pro', *catalog.SITE_GUIDES}):
                 address = self.address_view = QLabel()
                 self.address_view.setObjectName('fieldHint')
                 self.address_view.setWordWrap(True)
@@ -1320,7 +1337,7 @@ class ApiSetupDialog(SpringDialog):
             if spec.show_when:
                 self._field_rows[spec.key] = (spec, rows)
         source = 'api_host' if 'api_host' in self._fields else (
-            'url' if guide.key in {'mosi_moss_pro', 'qwen_cloud_filetrans'} else '')
+            'url' if guide.key in {'mosi_moss_pro', *catalog.SITE_GUIDES} else '')
         if source:
             self._fields[source].textChanged.connect(lambda _t: self._describe_address())
             self._describe_address()
@@ -1411,6 +1428,8 @@ class ApiSetupDialog(SpringDialog):
             self._go(index)
 
     def _initial_value(self, guide, spec, models, current_url):
+        if (guide.key in catalog.RECORDING_SERVICES or spec.key == 'qwen_audio_4_context') and not spec.secret:
+            return str(models.get(spec.key) or '')
         if spec.key == 'api_host':
             if not current_url:
                 return ''
@@ -1455,6 +1474,8 @@ class ApiSetupDialog(SpringDialog):
                 return str(self._spark_saved(current_url).get(spec.key) or '')
             if spec.key == 'api_key':
                 url = current_url or next((f.prefilled for f in guide.fields if f.key == 'url'), '')
+                if guide.key in catalog.RECORDING_SERVICES:
+                    url = catalog.RECORDING_SERVICES[guide.key].url
                 return str(self.host.saved_key(guide.key, url) or '')
             if spec.key in {'oss_access_key_id', 'oss_access_key_secret'}:
                 ident, secret = (tuple(self.host.saved_oss_credentials() or ()) + ('', ''))[:2]
@@ -1470,6 +1491,10 @@ class ApiSetupDialog(SpringDialog):
                 info = describe_mosi(self._value('url'))
             elif self._guide.key == 'qwen_cloud_filetrans':
                 info = describe_dashscope(self._value('url') or self._prefilled_url(self._guide))
+            elif self._guide.key == 'qwen_audio_4':
+                from .qwen4_asr import endpoint_url
+                url = self._value('url') or self._prefilled_url(self._guide)
+                info = dict(describe_dashscope(url), endpoint=endpoint_url(url))
             else:
                 info = describe_dashscope(self._value('api_host'))
         except EndpointInputError as exc:
@@ -1493,7 +1518,7 @@ class ApiSetupDialog(SpringDialog):
         if widget is None:
             return ''
         if isinstance(widget, QComboBox):
-            return str(widget.currentData() or widget.currentText() or '')
+            return str(widget.currentText() if widget.currentData() is None else widget.currentData())
         if isinstance(widget, QCheckBox):
             return widget.isChecked()
         return widget.text().strip()
@@ -1519,6 +1544,9 @@ class ApiSetupDialog(SpringDialog):
                                          'maas.qwencloudapi.com 或 dashscope-intl.aliyuncs.com）。'
                                          '阿里云百炼的地址请到“阿里云百炼 · 录音文件识别”填写。')
             values['url'] = address.filetrans_url
+        elif guide.key == 'qwen_audio_4':
+            from .qwen4_asr import endpoint_url
+            values['url'] = endpoint_url(values.get('url') or self._prefilled_url(guide))
         elif guide.key == 'mosi_moss_pro':
             from .mosi_asr import normalize_api_base
             values['url'] = normalize_api_base(values.get('url', ''))
@@ -1541,6 +1569,9 @@ class ApiSetupDialog(SpringDialog):
                 endpoint[name] = values.get(name) or saved.get(name, '')
             return endpoint
         key = values.get('api_key') or read_asr_api_key(self._guide.key, endpoint['url'])[0]
+        from .recording_catalog import options
+        saved = (self.host.settings() or {}).get('models') or {} if self._guide.key == 'qwen_audio_4' else {}
+        endpoint.update(options(self._guide.key, dict(saved, **values)))
         endpoint['api_key'] = key
         for name in ('app_id', 'api_secret'):
             if values.get(name):

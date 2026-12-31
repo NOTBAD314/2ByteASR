@@ -10,6 +10,7 @@ from tests.paint_page import LIFT, MOVE, PRESS, at, click, draw, drag, kernel_or
 from twobyteasr.playback import content_layer
 from twobyteasr.playback import paint_store as ps
 from twobyteasr.timeline import content_paint as cp
+from tests.studio_layers import save_page
 
 CONTROL, SHIFT = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
 
@@ -299,7 +300,7 @@ def test_a_save_during_a_stroke_saves_the_finished_ones_and_the_stroke_goes_on(t
         draw(page, card)
         points = wave(middle=60, high=20)
         draw(page, card, points, lift=False, start=5000)
-        path = save_project(page.project, tmp_path / 'during.2byteproj')
+        path = save_page(page, tmp_path / 'during.2byteproj')
         assert card.editor.busy
         pen(page, LIFT, at(card, *points[-1]), time=9000)
         assert len(strokes(card)) == 2

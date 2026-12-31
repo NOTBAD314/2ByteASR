@@ -191,3 +191,12 @@ def test_the_notes_beside_the_switches_keep_to_one_line_when_the_window_has_room
     assert row.geometry().width() >= row.sizeHint().width()
     for note in w._ai_duty_notes.values():
         assert note.width() >= note.sizeHint().width() - 1, note.text()
+
+
+def test_the_visual_reviewer_is_not_in_the_everyday_dialog(window):
+    """2026-12-23 (user, 2.webp): 精绘视觉审稿 moved to 设置 → 高级设置
+    (saving and cancelling there: tests/test_vision_design_ui.py)."""
+    from PySide6.QtWidgets import QLabel, QWidget
+    dialog, _scroll = _open_advanced(window)
+    assert dialog.findChild(QWidget, 'aiVisionSettings') is None
+    assert not any('审稿' in label.text() for label in dialog.findChildren(QLabel))

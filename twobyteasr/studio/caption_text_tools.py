@@ -9,6 +9,7 @@ from ..caption_style.text_marks import (parse_markdown, markdown_text, layer_mar
     heading_level, heading_scale)
 from ..diagnostics.input_latency import InputLatencyTextEdit
 from ..i18n import bind_text, tr
+from ..projects.document_read import read_selected, read_value
 
 
 class CaptionInputEdit(InputLatencyTextEdit):
@@ -60,8 +61,8 @@ class CaptionInputEdit(InputLatencyTextEdit):
         if tools.mode.currentIndex():
             _,_,positions=parse_markdown(raw)
             start=sum(i<start for i in positions)
-        tools.page.undo_stack.beginMacro('粘贴字幕与局部格式')
-        try:
+        from .rehearsal import one_step
+        with one_step(tools.page.undo_stack, tools.page.project, '粘贴字幕与局部格式'):
             self.insertPlainText(markdown_text(text,marks) if tools.mode.currentIndex() else text)
             if tools.layer == 'translation' and callable(getattr(self, 'commit', None)):
                 self.commit()  # the bound draft must exist before pasted marks target its text
@@ -70,7 +71,6 @@ class CaptionInputEdit(InputLatencyTextEdit):
                 kept=[m for m in layer_marks(cue,tools.layer) if not (start<=m['start'] and m['end']<=start+len(text))]
                 tools.apply(tools.body(cue), kept +
                     [dict(m,start=m['start']+start,end=m['end']+start) for m in marks])
-        finally: tools.page.undo_stack.endMacro()
 
 
 class MarkHighlighter(QSyntaxHighlighter):
@@ -81,7 +81,7 @@ class MarkHighlighter(QSyntaxHighlighter):
         self.marks = []
 
     def highlightBlock(self, text):
-        if self.editor.property('captionMarkdown'):
+        if not self.marks or self.editor.property('captionMarkdown'):
             return
         body = self.editor.toPlainText()
         offset = self.currentBlock().position()
@@ -134,9 +134,19 @@ class CaptionTextTools(QWidget):
     def current(self):
         binding = getattr(self.editor, "binding", None)
         if self.layer == "translation" and binding is not None:
-            return (next((cue for cue in binding[0].cues if cue.id == binding[1]), None)
+            # A draft may still belong to the previous selection. Look up
+            # exactly that ID without borrowing the project's mutable cues.
+            return (next(iter(read_selected(self._written(), (binding[1],))), None)
                     if self.page.project is binding[0] else None)
+        project = self._written()
+        if project is not self.page.project:
+            return next(iter(read_selected(project, (self.page.selected_cue_id,))), None)
         return self.page.session._cue_lookup.get(self.page.selected_cue_id)
+
+    def _written(self):
+        """The project with what an open step wrote so far."""
+        from .rehearsal import in_step
+        return in_step(self.page.undo_stack, self.page.project)
 
     def content_change(self, position, removed, added):
         raw = self.editor.toPlainText()
@@ -153,10 +163,13 @@ class CaptionTextTools(QWidget):
         return pos
 
     def body(self, cue):
-        return (str(self.page.project.generation_metadata.get('translations', {}).get(cue.id, ''))
-                if self.layer == 'translation' else cue.text)
+        if self.layer == 'translation':
+            translations = read_value(self._written(), 'generation_metadata', 'translations', {})
+            return str(translations.get(cue.id, ''))
+        return cue.text
 
     def hydrate(self, cue, body):
+        previous_marks = self.highlighter.marks
         self.highlighter.marks = layer_marks(cue, self.layer)
         if not getattr(self.page, '_text_input_in_progress', False):
             value = markdown_text(body, self.highlighter.marks) if self.mode.currentIndex() else body
@@ -170,7 +183,8 @@ class CaptionTextTools(QWidget):
         if self.layer == 'original':
             # A project note; known notes are catalog keys (older Traditional ones show as written).
             bind_text(self.editor, str(cue.appearance_override.get('text_marks_review', '')), property='toolTip')
-        self.rehighlight()
+        if previous_marks or self.highlighter.marks:
+            self.rehighlight()
 
     def rehighlight(self):
         # QTextDocument formatting can emit the editor's textChanged signal.
@@ -231,22 +245,31 @@ class CaptionTextTools(QWidget):
         cue = self.current()
         if cue is None: return
         marks = normalize_marks(body, marks)
-        override = with_marks(cue, marks, self.layer)
-        if self.layer == 'translation' and body != self.body(cue):
-            override.pop('translation_group', None)
-        if body == self.body(cue) and override == cue.appearance_override:
+        # Empty marks on an unformatted caption are not a style edit.
+        # Removing actual marks still needs an explicit empty layer.
+        marked = bool(marks or layer_marks(cue, self.layer))
+        override = with_marks(cue, marks, self.layer) if marked else cue.appearance_override
+        text_changed = body != self.body(cue)
+        if self.layer == 'translation' and text_changed and 'translation_group' in override:
+            override = dict(override)
+            override.pop('translation_group')
+        if not text_changed and override == cue.appearance_override:
+            return
+        if self.page.cue_controller.keeps_locked(cue, translation=self.layer == 'translation'):
             return
         stack = self.page.session.undo_stack
         self.page._text_input_in_progress = True
         try:
-            if self.layer == 'translation':
-                stack.beginMacro('编辑译文与局部格式')
-                try:
+            if self.layer == 'translation' and not marked and override == cue.appearance_override:
+                # No second command or macro is needed for an unstyled draft.
+                self.page.cue_controller.set_translation(cue.id, body)
+            elif self.layer == 'translation':
+                from .rehearsal import one_step
+                with one_step(stack, self.page.project, '编辑译文与局部格式') as step:
                     self.page.cue_controller.set_translation(cue.id, body)
                     if override != cue.appearance_override:
-                        stack.push(SetCueFieldsCommand(self.page.project, cue.id, {'appearance_override': override},
+                        step.push(SetCueFieldsCommand(step.project, cue.id, {'appearance_override': override},
                             '修改译文局部格式', self.page._changed))
-                finally: stack.endMacro()
             else:
                 changes = {}
                 if body != cue.text: changes['text'] = body
@@ -254,14 +277,15 @@ class CaptionTextTools(QWidget):
                 if changes:
                     if 'text' in changes:
                         self.page._manual_text_baselines.setdefault(cue.id,cue.text)
-                    stack.push(SetCueFieldsCommand(self.page.project, cue.id, changes, '编辑字幕与局部格式',
+                    stack.push(SetCueFieldsCommand(self._written(), cue.id, changes, '编辑字幕与局部格式',
                         lambda: self.page.cue_controller.cue_changed(cue.id, columns=(3, 4)),
                         learning_observer=self.page.cue_controller.observe_learnable_text))
                     if 'text' in changes:self.page._manual_learning_timer.start()
         finally:
             self.page._text_input_in_progress = False
-        self.highlighter.marks = marks
-        self.rehighlight()
+        if self.highlighter.marks or marks:
+            self.highlighter.marks = marks
+            self.rehighlight()
 
     def format_selection(self, field):
         cue = self.current()

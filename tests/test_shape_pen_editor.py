@@ -22,6 +22,7 @@ from tests.layer_parity import SIZE
 from twobyteasr.studio.crop_shape_editor import GRAB, LINE_GRAB
 from twobyteasr.studio.shape_pen_editor import HINTS, smoothed
 from twobyteasr.timeline import content_shapes as cs
+from tests.studio_layers import planted
 
 ALT = Qt.KeyboardModifier.AltModifier
 SQUARE = [(120., 60.), (340., 60.), (340., 210.), (120., 210.)]
@@ -398,6 +399,7 @@ def test_one_drag_is_one_undo_step_and_undo_brings_the_path_back(tmp_path, monke
         page.project.video_tracks[1].locked = True
         page._refresh_video_transform_panel()
         assert not editor.active
+        planted(page)
 
 
 def test_path_keys_at_two_playheads_morph_between_them(tmp_path, monkeypatch):

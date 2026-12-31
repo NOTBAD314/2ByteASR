@@ -93,6 +93,7 @@ def main(output_directory):
     import subtitle_core as core
     from ..recognition.run_context import RuntimeContext, activate_runtime_context
     from ..subtitle_rules.language_rules import language_scope
+    from .line_answers import answer, full_request
     from ..subtitle_rules import grouping
     from ..subtitle_rules.grouping_quality import BoundaryQuality, quality_for_segments, QUALITY_VERSION
     from ..providers.asr_provider_snapshot import resolve_provider_snapshot
@@ -119,13 +120,15 @@ def main(output_directory):
         result["requests"].append(dict(body=body,max_tokens=kwargs["max_tokens"],timeout=kwargs["timeout"]))
         if body.get("failed_constraints"):
             return '{"boundaries":[1]}'
+        wire, body = body, full_request(body, result["events"])
+        result["requests"][-1]["body"] = body
         if body["source_text"]==fixture["source_text"]:
-            return json.dumps(dict(boundaries=valid_boundaries if response_mode=="normal" else fixture["model_boundaries"]))
+            return answer(wire, valid_boundaries if response_mode=="normal" else fixture["model_boundaries"])
         if body["source_text"]=="先看左边再看右边":
-            return '{"boundaries":[4,8]}'
+            return answer(wire, [4,8])
         quality=BoundaryQuality(body["source_text"])
         cuts,_=quality.repair([quality.total])
-        return json.dumps(dict(boundaries=cuts))
+        return answer(wire, cuts)
 
     def check(name, value):
         result["checks"].append(dict(name=name,passed=bool(value)))

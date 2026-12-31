@@ -10,12 +10,15 @@ from types import SimpleNamespace
 
 from .caption_arbitration import content, usable_transcript
 from .cue_evidence_slice import slice_evidence
-from .model_execution import canonical_model_id, primary_model_id, review_model_id
+from .model_execution import canonical_model_id, primary_model_id, review_model_id, timeline_model_id
 
 
 MODEL_LABELS = {'moss': 'MOSS', 'firered': 'FireRed', 'qwen3-asr': 'Qwen',
     'firered_llm': 'FireRedASR2-LLM',
-    'whisper-turbo': 'Whisper', 'sensevoice': 'SenseVoice', 'funasr-nano': 'FunASR Nano'}
+    'whisper-turbo': 'Whisper', 'sensevoice': 'SenseVoice', 'funasr-nano': 'FunASR Nano',
+    'paraformer': 'Paraformer', 'haas-ja-v1.0': 'Haas-ja',
+    'cohere_transcribe': 'Cohere Transcribe', 'cohere_transcribe_nano': 'Cohere Transcribe Nano',
+    'mlx_qwen3_asr': 'MLX Qwen3-ASR', 'mlx_qwen3_asr_1_7b': 'MLX Qwen3-ASR 1.7B'}
 _NON_ASR = {'current', '当前', '当前字幕', 'alternate', 'alternate_text',
     'firered 校对', 'final', 'final_text',
     'polished', 'llm', 'web', 'terminology'}
@@ -70,14 +73,17 @@ def _observations(row, role_models=None):
         primary = role_models.get('primary', '')
     if not primary and not row.get('primary_source') and row.get('moss_text'):
         primary = 'moss'
+    # The stored field is a role. A Paraformer/Whisper clock is not FireRed,
+    # and a forced alignment of the primary transcript adds no reading.
+    timeline = role_models.get('timeline', 'firered')
     values = [
         (primary, original.get('primary', row.get('moss_text') or row.get('text')), 'primary'),
-        ('firered', original.get('firered', row.get('firered_text')), 'firered'),
+        (timeline, original.get('firered', row.get('firered_text')), 'firered'),
         (role_models.get('review', 'qwen3-asr'), original.get('qwen', row.get('qwen_asr_text') or row.get('qwen_text')), 'qwen'),
     ]
     # A recorded review backend replaces a historical Qwen role label.
     review_models = [independent_model(key) for key in coverage
-                     if independent_model(key) not in {'', primary, 'firered'}]
+                     if independent_model(key) not in {'', primary, timeline, 'firered'}]
     if len(review_models) == 1:
         values[2] = (review_models[0], values[2][1], 'qwen')
     if isinstance(row.get('hypotheses'), (tuple, list)):
@@ -206,7 +212,8 @@ def _timeline_row_observations(project, cue, reference, row, role_models, receip
     confusing the current video's clock with an independently moved caption.
     """
     if receipt is None:
-        receipt = ((project.studio_state.get('caption_timeline') or {}).get('instances') or {}).get(cue.id) or {}
+        from ..projects.document_read import read_fields
+        receipt = ((read_fields(project, 'studio_state').get('caption_timeline') or {}).get('instances') or {}).get(cue.id) or {}
         spans = receipt.get('source_spans') or []
         if spans:
             return [observation for span in spans if reference in span.get('evidence_refs', ())
@@ -228,9 +235,9 @@ def _timeline_row_observations(project, cue, reference, row, role_models, receip
             return []
         selected = list(words)
     acoustic = receipt.get('acoustic_word_observation') or {}
-    original_words = (acoustic.get('words') if clock_reference in acoustic.get('evidence_refs', ()) else None) or (
-        (clock_row.get('caption_arbitration') or {}).get('acoustic_words')) or clock_row.get('words') or []
-    from .word_timing_provenance import estimated_word_timing
+    from .word_timing_provenance import estimated_word_timing, observation_words
+    observed = acoustic.get('words') if clock_reference in acoustic.get('evidence_refs', ()) else None
+    original_words = observed or observation_words(clock_row)
     if (estimated_word_timing(clock_row) and not acoustic
             and not (clock_row.get('caption_arbitration') or {}).get('acoustic_words')):
         original_words = []
@@ -363,7 +370,7 @@ def _has_competing_speaker(project, cue):
     # Project snapshots retain a cue-local temporal index; never scan all
     # captions for each reference or infer ownership from a display colour.
     runtime = getattr(project, '_studio_state_runtime', None)
-    if runtime is not None and runtime.cue_by_id:
+    if runtime is not None and runtime.read_by_id:
         peers = runtime.visible_cues(cue.start_ms, cue.end_ms)
     else:
         from ..timeline.studio_edit_sequence import TemporalIntervalIndex
@@ -435,6 +442,9 @@ def cue_source_hypotheses(project, cue, *, index=None):
                 actual = str(settings.get('qwen_asr_api_model') or '').strip()
                 return f'asr-api:{actual}' if actual else ''
             return independent_model(review_model_id(backend))
+        if settings.get('firered_asr_backend'):
+            role_models['timeline'] = independent_model(timeline_model_id(
+                settings['firered_asr_backend'], project.generation_metadata.get('model_statuses')))
         if settings.get('qwen_asr_backend'):
             role_models['review'] = identity(settings['qwen_asr_backend'])
         if settings.get('primary_asr_backend'):
@@ -490,6 +500,40 @@ def cue_source_hypotheses(project, cue, *, index=None):
                 result.append(projected)
     result.sort(key=lambda item: (item['start_ms'], item['reference']))
     return tuple(_mark_neighbor_context(result, cue))
+
+
+def _complete_fragment_partition(rows):
+    """Several source intervals may tile one merged cue without a whole-cue vote.
+
+    Keep every fragment context-only. Prove the aggregate coverage only when
+    the original clocks and the normalized character positions meet exactly.
+    """
+    parts = {}
+    for row in rows:
+        owner = row.get('reference')
+        if (not owner or row.get('ownership_reason') != 'partial_reference_agreement_does_not_delete_unobserved_words'
+                or row.get('ownership') in {'needs_confirmation', 'other_source_context'}
+                or row.get('projection_basis') == 'frozen_caption_source_interval'
+                or row.get('reference_speaker_id') not in ('', None, row.get('cue_speaker_id'))):
+            return False
+        span = tuple(row.get(k) for k in ('start_ms','end_ms','cue_text_start','cue_text_end'))
+        if (any(type(x) is not int for x in span) or span[0] >= span[1] or span[2] >= span[3]
+                or (row.get('original_start_ms'), row.get('original_end_ms')) != span[:2]
+                or parts.setdefault(owner, span) != span):
+            return False
+    if len(parts) < 2:
+        return False
+    first = rows[0]
+    if any(any(row.get(k) != first.get(k) for k in
+               ('cue_id', 'cue_speaker_id', 'cue_start_ms', 'cue_end_ms', 'cue_text_length'))
+           for row in rows):
+        return False
+    clock, text = first.get('cue_start_ms'), 0
+    for a, b, i, j in sorted(parts.values()):
+        if (a, i) != (clock, text):
+            return False
+        clock, text = b, j
+    return (clock, text) == (first.get('cue_end_ms'), first.get('cue_text_length'))
 
 
 def coverage_summary(hypotheses):
@@ -559,7 +603,8 @@ def coverage_summary(hypotheses):
              for model_rows in grouped.values()]
     known_texts = [value for value in texts if value]
     conflict = any(left != right for left, right in local_comparisons) if local_comparisons else len(set(known_texts)) > 1
-    unknown_coverage = any(row.get('coverage_unknown') for row in rows)
+    unknown_coverage = (any(row.get('coverage_unknown') for row in rows)
+                        and not _complete_fragment_partition(rows))
     partial = bool((spans or text_spans) and minimum < len(present))
     return dict(models=sorted(present), known_count=len(present), minimum_count=minimum,
         maximum_count=maximum, spans=spans, text_spans=text_spans,

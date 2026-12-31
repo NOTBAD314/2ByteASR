@@ -1,0 +1,17 @@
+@font-face{font-family:Smiley;src:url(https://tubai.invalid/SmileySans-Oblique.woff2)}
+@font-face{font-family:Oxa;src:url(https://tubai.invalid/Oxanium-Variable.ttf);font-weight:200 800}
+*{box-sizing:border-box}
+body{font-family:Smiley,"Source Han Sans SC","Microsoft YaHei",sans-serif;color:#fff;--gold:#ffb21e;--slate:#191d28;--line:#4b5468}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0}
+.strap{position:absolute;top:-300px;width:15px;margin-left:-8px;background:linear-gradient(90deg,#0a0c11,#232835 45%,#0a0c11);border-left:2px solid #3a4150}
+.strap:after{content:"";position:absolute;inset:0 6px;background:repeating-linear-gradient(180deg,var(--gold) 0 9px,transparent 9px 21px);opacity:.75}
+.clasp{position:absolute;background:linear-gradient(#cfd5e2,#6b7385);border-radius:3px;box-shadow:0 2px 0 #0008}
+.ink{-webkit-text-stroke:var(--ink,12px) #0b0a0f;paint-order:stroke fill}
+.board{position:absolute;top:0;width:964px;transform-origin:50% 0}
+.board .plate{position:relative;margin-top:118px;padding:34px 72px 46px 44px;background:#171b26f2;display:flex;flex-direction:column;gap:30px;clip-path:polygon(0 0,100% 0,100% calc(100% - 46px),calc(100% - 46px) 100%,0 100%)}
+.board .plate:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#262d3d,transparent 26%)}
+.board .plate>*{position:relative}
+.board .edge{position:absolute;right:0;top:0;bottom:0;width:26px;background:repeating-linear-gradient(135deg,#0c0e14 0 16px,var(--gold) 16px 32px)}
+.board .head{font-size:40px;line-height:1;white-space:nowrap}
+.board .head i{display:inline-block;width:12px;height:33px;background:var(--gold);transform:skewX(-14deg);margin-right:18px;vertical-align:-4px}
+.board .head em{font:600 19px Oxa;letter-spacing:.06em;color:#8a94ab;margin-left:16px}

@@ -49,6 +49,7 @@ def test_theme_labels_are_preserved_as_unreviewed_evidence(tmp_path):
     # source remains bound to the accepted art contract and raw brief hash.
     ledger.stage('design_spec',{'core_metaphor':'草土浮岛'},require_semantics=True)
     ledger.stage('art_direction_contract',{'theme':'terminal'},require_semantics=True)
-    assert ledger.value['theme']=='Minecraft'
+    assert ledger.value['theme']=='user-defined' and ledger.value['raw_user_prompt']=='Minecraft像素风格'
+    assert ledger.value['stages'][0]['author_theme']=='Minecraft草地方块小场景'
     assert ledger.value['stages'][-1]['author_theme']=='terminal'
     assert ledger.value['stages'][-1]['semantic_review']=='pending'

@@ -9,7 +9,7 @@ and the nest is drawn again.
 A nest whose picture file is gone (deleted, cleaned up, another computer) is drawn again from its
 record on a worker thread when the media check finds it offline (``NestedPictures``); old pictures
 nothing uses are cleaned up in the background (``schedule_cleanup``), and old puppet documents with
-them (``schedule_puppet_cleanup``).
+them (``schedule_puppet_cleanup``), and films of code clips (``schedule_code_cleanup``).
 """
 from __future__ import annotations
 
@@ -73,21 +73,29 @@ def nest_selection(page, clip_ids, cue_ids=(), *, name=""):
     project, stack = page.project, page.undo_stack
     stamp = int(page.timeline.playhead_ms)
     try:
+        from ..timeline.nested_instances import caption_lock_reason
+        protected = caption_lock_reason(project, clip_ids, cue_ids, page=page)
+        if protected:
+            raise ValueError(protected)
+        if cue_ids:
+            caption_parents._captions(project, cue_ids)
+        cursor = stack.index()
         command, info = nests.nest_command(project, clip_ids, name=name, playhead_ms=stamp,
                                            render=_renderer(page, "正在生成嵌套画面…"))
     except InterruptedError:
         return None
-    except ValueError as error:
+    except (KeyError, ValueError, RuntimeError, OSError) as error:
         bind_text(page.save_state, str(error))
         return None
+    if page.project is not project or stack.index() != cursor:
+        bind_text(page.save_state, '生成画面时工程已改变，请重新选择要嵌套的片段')
+        return None
     if cue_ids:
-        stack.beginMacro(tr(nests.LABEL))
-        try:
-            stack.push(command)
-            stack.push(caption_parents.bind_command(project, sorted(cue_ids), info["clip_id"], stamp,
-                                                    changed=page._changed, text=tr(nests.LABEL)))
-        finally:
-            stack.endMacro()
+        from .rehearsal import one_step
+        with one_step(stack, project, tr(nests.LABEL)) as step:
+            step.push(command)
+            step.push(caption_parents.bind_command(step.project, sorted(cue_ids), info["clip_id"], stamp,
+                                                   changed=page._changed, text=tr(nests.LABEL)))
     else:
         command.setText(tr(nests.LABEL))
         stack.push(command)
@@ -98,6 +106,7 @@ def nest_selection(page, clip_ids, cue_ids=(), *, name=""):
     page._video_clip_selected(info["track_id"], info["clip_id"])
     page._refresh_video_transform_panel()
     page._sync_video_compositor(stamp)
+    bind_text(page.save_state, '已嵌套画面。原声、配乐与字幕留在父序列，双击可继续编辑。')
     return info
 
 
@@ -105,32 +114,46 @@ def add_nest_actions(page, menu, track_id, clip_id, chosen=None):
     """The timeline's right-click menu on a video clip: 嵌套 / 预合成, and 打开嵌套序列 on a nest."""
     import qtawesome as qta
     ids, cues = chosen or selection_for(page, clip_id)
-    reason = nests.refusal(page.project, ids)
+    from ..timeline.nested_instances import caption_lock_reason
+    reason = nests.refusal(page.project, ids) or caption_lock_reason(page.project, ids, cues, page=page)
     action = menu.addAction(qta.icon("fa5s.layer-group"),
                             tr("嵌套 / 预合成（{reason}）", reason=tr(reason)) if reason else tr("嵌套 / 预合成"))
-    action.setToolTip(tr("把选中的片段合成一个嵌套序列片段，双击它可以打开继续剪"))
+    action.setToolTip(tr("嵌套所选画面，双击继续剪。原声和配乐留在父序列，选中的字幕跟随嵌套。"))
     action.setEnabled(not reason)
     action.triggered.connect(lambda: nest_selection(page, ids, cues))
     clip = next((item for track in page.project.video_tracks if track.id == track_id
                  for item in track.clips if item.id == clip_id), None)
-    if clip is not None and nests.nest_id(clip.effects):
+    if nests.host_id(page.project, clip):
         menu.addAction(qta.icon("fa5s.folder-open"), tr("打开嵌套序列"),
                        lambda: open_nested_sequence(page, track_id, clip_id))
+        from .nested_navigation_ui import add_actions
+        add_actions(page, menu, track_id, clip_id)
 
 
 def open_nested_sequence(page, track_id, clip_id):
     """The nest under a double-click, in its own window (the same one again if it is already open)."""
     clip = next((item for track in page.project.video_tracks if track.id == track_id
                  for item in track.clips if item.id == clip_id), None)
-    sequence_id = nests.nest_id(clip.effects) if clip is not None else ""
+    sequence_id = nests.host_id(page.project, clip)
     if not sequence_id or nests.record_of(page.project, sequence_id) is None:
         bind_text(page.save_state, "这个嵌套序列的内容找不到了")
         return None
     editors = page.__dict__.setdefault("_nested_editors", {})
     window = editors.get(sequence_id)
-    if window is None:
-        window = editors[sequence_id] = NestedSequenceWindow(page, sequence_id)
-        window.destroyed.connect(lambda *_args: editors.pop(sequence_id, None))
+    if window is None or window.finished:
+        try:
+            from ..timeline.nested_graph import check
+            from .nested_navigation_ui import remember
+            current = page.project.studio_state.get('nestedEditor') or {}
+            check(page.project, sequence_id, forbidden=(*current.get('ancestors', ()), current.get('sequence_id')))
+            saved = remember(page, clip)
+            window = NestedSequenceWindow(page, sequence_id, return_state=saved)
+        except (KeyError, ValueError, OSError) as exc:
+            page.save_state.setText(str(exc))
+            return None
+        editors[sequence_id] = window
+        window.destroyed.connect(lambda *_args: editors.pop(sequence_id, None)
+                                 if editors.get(sequence_id) is window else None)
     window.show()
     window.raise_()
     window.activateWindow()
@@ -140,7 +163,7 @@ def open_nested_sequence(page, track_id, clip_id):
 class NestedSequenceWindow(QWidget):
     """A nest edited as a project of its own; its edits go back to the main sequence when it closes."""
 
-    def __init__(self, page, sequence_id):
+    def __init__(self, page, sequence_id, *, return_state=None):
         super().__init__(None, Qt.WindowType.Window)
         from ..projects.studio_project import save_project, studio_data_root
         from .studio_ui import SubtitleStudioPage
@@ -152,28 +175,33 @@ class NestedSequenceWindow(QWidget):
         self.setWindowTitle(tr("嵌套序列 · {name}", name=record["name"]))
         bar = QHBoxLayout()
         bar.setContentsMargins(12, 8, 12, 8)
-        above = getattr(page, "nested_trail", "")             # opened from inside another nest: the whole path
-        self.trail = QLabel(f"{above}  ›  {record['name']}" if above else tr("主序列  ›  {name}", name=record["name"]))
-        self.trail.setObjectName("nestedTrail")
-        self.done = QPushButton(tr("完成，回到主序列"))
+        from .nested_navigation_ui import breadcrumb
+        self._return_state = return_state
+        trail = breadcrumb(self, page, bar, record['name'])
+        self.done = QPushButton(tr("完成，回到父序列") if getattr(page, 'nested_trail', '') else tr("完成，回到主序列"))
         self.done.setObjectName("primaryButton")
         self.done.clicked.connect(self.close)
-        bar.addWidget(self.trail)
-        bar.addStretch(1)
         bar.addWidget(self.done)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addLayout(bar)
         self.page = SubtitleStudioPage()
+        # Narrow toolbars hide the save label. The breadcrumb always stays in view.
+        from PySide6.QtCore import QTimer
+        self._impact_hint = self.impact.text()
+        self._notice_timer = QTimer(self, singleShot=True, interval=6000)
+        self._notice_timer.timeout.connect(self._clear_notice)
+        self.page.nested_notice = self._show_notice
         # A working copy, not a project of the user's: not in the recent list, no library cover.
         self.page.working_copy = True
-        self.page.nested_trail = self.trail.text()
+        self.page.nested_trail = trail
         self.page._queue_open_project_cover = lambda *_args, **_kwargs: None
         layout.addWidget(self.page, 1)
         inner = nests.subproject(page.project, sequence_id)
         self._child_id = inner.project_id
-        folder = studio_data_root() / "nested-edit" / sequence_id
+        # Different parent projects may contain the same sequence ID and name.
+        folder = studio_data_root() / "nested-edit" / inner.project_id
         folder.mkdir(parents=True, exist_ok=True)
         named = re.sub(r'[\\/:*?"<>|]+', "_", record["name"]).strip(" .") or "nest"   # the page shows the file's name
         self.path = save_project(inner, folder / f"{named}.2byteproj")
@@ -198,6 +226,17 @@ class NestedSequenceWindow(QWidget):
         top = min(max(room.top() + 10, main.center().y() - height // 2), room.bottom() - height - 40)
         self.move(left, top)
 
+    def _clear_notice(self):
+        self.impact.setText(self._impact_hint)
+
+    def _show_notice(self, message):
+        self._notice_timer.stop()
+        if message:
+            self.impact.setText(str(message))
+            self._notice_timer.start()
+        else:
+            self._clear_notice()
+
     def _opened(self):
         from copy import deepcopy
         project = self.page.project
@@ -206,6 +245,12 @@ class NestedSequenceWindow(QWidget):
         # The parent may undo nest creation while this independent window is open.
         self._opening_tracks = [asdict(track) for track in project.video_tracks if track.clips]
         self._opening_transitions = deepcopy(project.studio_state.get(nests.TRANSITIONS) or [])
+        self._opening_sound = [[asdict(c) for c in t.clips] for t in project.audio_tracks if t.clips]
+        self._opening_paths = {a.asset_id: a.canonical_source for a in project.media_pool
+                               if not a.video_metadata.get(nests.CLIP_KEY)}
+        location = self.__dict__.get('_return_state')
+        if location and location[3]:
+            self.page._seek(location[3] / 1000)
         self.ready = True
         self.page.undo_stack.clear()
 
@@ -216,7 +261,13 @@ class NestedSequenceWindow(QWidget):
             return False
         tracks = self.__dict__.get('_opening_tracks', (record or {}).get("video_tracks"))
         transitions = self.__dict__.get('_opening_transitions', (record or {}).get(nests.TRANSITIONS) or [])
-        return ([asdict(track) for track in project.video_tracks if track.clips] != tracks
+        paths = self.__dict__.get('_opening_paths', {})
+        used = {clip.asset_id for lane in project.video_tracks for clip in lane.clips}
+        moved = any(a.asset_id in paths and a.asset_id in used and paths[a.asset_id] != a.canonical_source
+                    for a in project.media_pool)
+        return (moved or [asdict(track) for track in project.video_tracks if track.clips] != tracks
+                or bool(project.cues)
+                or [[asdict(c) for c in t.clips] for t in project.audio_tracks if t.clips] != getattr(self, '_opening_sound', [])
                 or (project.studio_state.get(nests.TRANSITIONS) or []) != transitions
                 or bool(nests.changed_inside(project, self.sequence_id)))     # a nest inside it was edited
 
@@ -252,6 +303,14 @@ class NestedSequenceWindow(QWidget):
         try:
             command = nests.write_back_command(main.project, self.sequence_id, self.page.project,
                                                render=describe)
+            from .nested_navigation_ui import confirm_shared
+            cursor = main.undo_stack.index()
+            if not confirm_shared(self):
+                self._shared_cancelled = True
+                return False
+            if (main.project is not self._parent_project or main.undo_stack.index() != cursor
+                    or getattr(getattr(main, 'session', None), 'generation', None) != self._parent_generation):
+                raise ValueError('确认期间父工程已变化，请重新检查')
             command.setText(tr(nests.EDIT_LABEL))
             main.undo_stack.push(command)
         except Exception as error:
@@ -301,11 +360,16 @@ class NestedSequenceWindow(QWidget):
             except Exception as error:
                 bind_text(self.page.save_state, "嵌套编辑未写回：{reason}", reason=str(error))
                 wrote = False
+            if self.__dict__.pop('_shared_cancelled', False):
+                event.ignore()
+                return
             if not wrote and not self._discard_failed_write(self.page.save_state.text()):
                 event.ignore()
                 return
             self.finished = True
             self.page.close_page()
+            from .nested_navigation_ui import restore
+            restore(self)
         super().closeEvent(event)
 
 
@@ -359,7 +423,20 @@ def _drawings():
     return _DRAWINGS
 
 
-def invalidate_relinked_pictures(project, changed):
+def pictures_of_this_computer(project):
+    """Before the writer takes a project over: a nest whose picture is not there names the one this computer draws.
+    A project from another computer has the other one's folder in it."""
+    try:
+        missing = {sid for asset in project.media_pool if (sid := (asset.video_metadata or {}).get(nests.CLIP_KEY))
+                   and not Path(asset.canonical_source).is_file()}
+        if missing:
+            invalidate_relinked_pictures(project, (), missing)
+    except Exception as error:                              # drawn again and told when it is there
+        import logging
+        logging.getLogger(__name__).warning('nested pictures keep their place: %s', error)
+
+
+def invalidate_relinked_pictures(project, changed, missing=frozenset()):
     """Repoint each affected nest inside the relink undo command, children first."""
     from ..exports import nested_render
     records = nests.records(project)
@@ -385,10 +462,12 @@ def invalidate_relinked_pictures(project, changed):
         for key in used:
             if sequence_for.get(key):
                 update(sequence_for[key])
-        if not used.intersection(changed):
+        if not used.intersection(changed) and sid not in missing:
             return
         graph = nested_render.nest_graph(project, record)
         picture = nested_render.picture_path(graph)
+        if (record.get("render") or {}).get("path") == str(picture):
+            return
         record["render"] = dict(path=str(picture), digest=picture.stem, width=graph["width"],
                                 height=graph["height"], fps=float(graph["fps"]))
         for key in hosts.get(sid, ()):
@@ -421,11 +500,21 @@ class NestedPictures(QObject):
         self.waiting = {}                     # picture path -> (project, sequence id)
         self.failed = {}                      # (id(project), picture path) -> why; not tried again
         self._shown = 0.
+        self._drawing_cancel = None
         closed = self.closed = threading.Event()
         self.destroyed.connect(lambda *_args: closed.set())
         drawings = _drawings()
         drawings.progressed.connect(self._progressed)
         drawings.finished.connect(self._finished)
+
+    def retire_project(self):
+        """Forget this page's requests, never the shared drawing or its file."""
+        self.project = None
+        self.waiting.clear()
+        self.failed.clear()
+        if self._drawing_cancel is not None:
+            self._drawing_cancel.set()
+            self._drawing_cancel = None
 
     def notice(self):
         page = self.page
@@ -467,8 +556,11 @@ class NestedPictures(QObject):
         drawings = _drawings()
         if path not in drawings.running:
             closed, page = self.closed, self.page
+            if self._drawing_cancel is None:
+                self._drawing_cancel = threading.Event()
+            cancelled = self._drawing_cancel
             drawings.start(path, nests.record_of(project, sequence_id)["name"], graph,
-                           lambda: closed.is_set() or page.project is not project)
+                           lambda: closed.is_set() or cancelled.is_set() or page.project is not project)
 
     def _opened(self, project):
         """A project opened here: its pictures were used today, and old unused ones may be cleaned up."""
@@ -540,9 +632,26 @@ class NestedPictures(QObject):
         bind_text(page.save_state, "已重画嵌套画面 · {name}", name=record["name"] if record else "")
 
     def _point_at(self, project, sequence_id, result):
-        """The nest's media and record name the picture on this computer. Usually they already do; not when
-        the project comes from another computer or the footage inside moved (another digest). Not an undo
-        step: undoing it would only point back at a file that is not there."""
+        """The nest's media and record name the picture on this computer. They already do: opening the project and
+        relinking the footage inside see to it. What is left goes through the writer like any other change."""
+        from ..projects.unified_document import attached
+        if attached(project) is not None:
+            names = {asset.asset_id for asset in project.media_pool
+                     if (asset.video_metadata or {}).get(nests.CLIP_KEY) == sequence_id
+                     and (asset.canonical_source, asset.fingerprint) != (result["path"], result["digest"])}
+            if not names:
+                return False
+            from ..timeline.studio_media_commands import media_graph_command
+
+            def point(working):
+                for asset in working.media_pool:
+                    if asset.asset_id in names:
+                        asset.canonical_source, asset.fingerprint = result["path"], result["digest"]
+                record = nests.record_of(working, sequence_id)
+                if record is not None:
+                    record["render"] = dict(record.get("render") or {}, **result)
+            self.page.undo_stack.push(media_graph_command(project, tr("嵌套画面"), point))
+            return True
         moved = False
         for asset in project.media_pool:
             if ((asset.video_metadata or {}).get(nests.CLIP_KEY) == sequence_id
@@ -611,18 +720,36 @@ def _studio_pages():
     return pages
 
 
-def pictures_in_use():
-    """Every nest picture an open Studio page shows, or can show again with undo or redo (paths, digests)."""
-    found = set()
+def _pictures_and_steps():
+    """What the open pages show or keep in their undo steps, and the history entries that other steps stand for."""
+    from .history_drawer_ui import journal
+    found, entries = set(), []
     for page in _studio_pages():
         project = getattr(page, "project", None)
         if project is not None:
             _pictures_in(project, found)
-        stack = getattr(page, "undo_stack", None)
+        stack, nodes = getattr(page, "undo_stack", None), None
         for index in range(stack.count() if stack is not None else 0):
-            _command_pictures(stack.command(index), found)
+            command = stack.command(index)
+            _command_pictures(command, found)
+            if (key := getattr(command, "target_key", None)) is not None:       # a step of the writer names its entry
+                nodes = journal(project)["nodes"] if nodes is None else nodes
+                if key in nodes:
+                    entries.append(nodes[key])
     found.discard("")
-    return found
+    return found, entries
+
+
+def _pictures_named(entries):
+    """The pictures that history entries name. It writes them out as text: not for the GUI thread."""
+    from ..exports.nested_render import renders_root
+    return set(re.findall(re.escape(renders_root().name) + r"[\\/]+([0-9a-f]{64})", _history_text(entries)))
+
+
+def pictures_in_use():
+    """Every nest picture an open Studio page shows, or can show again with undo or redo (paths, digests)."""
+    found, entries = _pictures_and_steps()
+    return found | _pictures_named(entries)
 
 
 def schedule_cleanup(page, *, force=False):
@@ -643,16 +770,17 @@ def schedule_cleanup(page, *, force=False):
     if not policy.get("enabled"):
         return None
     _LAST_CLEANUP[0] = now
-    keep, days = pictures_in_use(), int(policy["retention_days"])
-    thread = threading.Thread(target=nested_render.prune, args=(keep,), kwargs=dict(days=days),
+    (keep, entries), days = _pictures_and_steps(), int(policy["retention_days"])
+    thread = threading.Thread(target=lambda: nested_render.prune(keep | _pictures_named(entries), days=days),
                               name="nested-render-cleanup", daemon=True)
     thread.start()
-    try:                                                  # the same moment; a puppet document unused for a month at least
-        schedule_puppet_cleanup(max(days, PUPPET_MIN_DAYS))
-    except Exception as error:                            # must not keep missing nest pictures from being redrawn
-        trace = getattr(page, "_studio_trace", None)
-        if trace is not None:
-            trace("PUPPET_CLEANUP_FAILED", error=f"{type(error).__name__}: {error}"[:300])
+    for name, clean in (("PUPPET", schedule_puppet_cleanup), ("CODE", schedule_code_cleanup)):
+        try:                                              # the same moment; what was unused for a month at least
+            clean(max(days, PUPPET_MIN_DAYS))
+        except Exception as error:                        # must not keep missing nest pictures from being redrawn
+            trace = getattr(page, "_studio_trace", None)
+            if trace is not None:
+                trace(f"{name}_CLEANUP_FAILED", error=f"{type(error).__name__}: {error}"[:300])
     return thread
 
 
@@ -673,6 +801,52 @@ def _history_text(nodes):
     node: a ripple's captions are not written out)."""
     from ..projects.edit_journal import searchable
     return "[" + ", ".join(searchable(node) for node in nodes) + "]"
+
+
+def _named_elsewhere(named, histories, recovery_folders):
+    """What undo histories and recovery points name; ``named`` finds it in a text. On a worker thread."""
+    found = set()
+    for nodes in histories:
+        found |= named(_history_text(nodes))
+    for recovery in dict.fromkeys(recovery_folders):
+        for path in sorted(recovery.rglob("*")) if recovery.is_dir() else ():
+            try:
+                if path.is_file():
+                    found |= named(path.read_bytes().decode("utf-8", "ignore"))
+            except OSError:
+                continue
+    return found
+
+
+def schedule_code_cleanup(days):
+    """Delete films of code clips unused for ``days``: nobody's page shows them, no undo history and no recovery point
+    names them. Their pages stay, so one that is missed is drawn again with a click. Returns the thread, or None."""
+    from ..playback import code_store
+    from ..projects.studio_project import studio_data_root
+    from ..timeline.code_clips import records
+    from .history_drawer_ui import journal
+    if not code_store.library().is_dir():
+        return None
+    shown, histories, recovery_folders = set(), [], [studio_data_root() / "autosaves"]
+    for page in _studio_pages():
+        project = getattr(page, "project", None)
+        if project is not None:
+            shown |= {(record.get("render") or {}).get("digest") for record in records(project).values()}
+            shown |= {Path(asset.canonical_source).stem for asset in project.media_pool}
+            histories.append(list(journal(project)["nodes"].values()))
+        project_path = getattr(page, "project_path", None)
+        if project_path:
+            recovery_folders.append(Path(project_path).parent / "autosave")
+
+    def work():
+        try:
+            code_store.prune(shown | _named_elsewhere(code_store.films_in_text, histories, recovery_folders), days=days)
+        except Exception:                                 # a worker thread: nobody to raise to
+            import logging
+            logging.getLogger(__name__).exception("代码片段的旧画面清理失败")
+    thread = threading.Thread(target=work, name="code-clips-cleanup", daemon=True)
+    thread.start()
+    return thread
 
 
 def schedule_puppet_cleanup(days):
@@ -700,17 +874,7 @@ def schedule_puppet_cleanup(days):
 
     def work():
         try:
-            keep = set(shown)
-            for nodes in histories:
-                keep |= store.shas_in_text(_history_text(nodes))
-            for recovery in dict.fromkeys(recovery_folders):
-                for path in sorted(recovery.rglob("*")) if recovery.is_dir() else ():
-                    try:
-                        if path.is_file():
-                            keep |= store.shas_in_text(path.read_bytes().decode("utf-8", "ignore"))
-                    except OSError:
-                        continue
-            store.prune(keep, days=days)
+            store.prune(shown | _named_elsewhere(store.shas_in_text, histories, recovery_folders), days=days)
         except Exception:                                 # a worker thread: nobody to raise to
             import logging
             logging.getLogger(__name__).exception("木偶文档库清理失败")

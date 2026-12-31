@@ -92,6 +92,8 @@ def eligible_automatic_cut_preview(project, plan, spec):
 
 def describe_primary_cut_preview(project, plan) -> PrimaryCutPreview | None:
     """Use the canonical path for graphs the prepared renderer cannot match."""
+    if getattr(plan,'linked_preview',None) is not None:
+        return plan.linked_preview.preview
     from ..projects.studio_project import VideoTransform
     from ..timeline.studio_media_pool import asset_has_video
     from ..timeline.studio_transitions import transition_records
@@ -109,12 +111,16 @@ def describe_primary_cut_preview(project, plan) -> PrimaryCutPreview | None:
     runs = []
     previous_end = 0
     default = VideoTransform()
+    sources={}
     for _, clip, _ in index.rows:
         asset = plan.assets[clip.asset_id]
-        source = Path(asset.canonical_source)
-        supported = source.suffix.lower() in {'.mp4', '.mkv', '.mov', '.flv'}
-        if not (source.is_absolute() and supported
-                and asset_has_video(asset) and clip.playback_rate == 1 and clip.transform == default
+        if clip.asset_id not in sources:
+            source=Path(asset.canonical_source)
+            if not source.is_absolute() or source.suffix.lower() not in {'.mp4', '.mkv', '.mov', '.flv'} or not asset_has_video(asset):
+                return None
+            sources[clip.asset_id]=source
+        source=sources[clip.asset_id]
+        if not (clip.playback_rate == 1 and clip.transform == default
                 and (clip.effects.get('blendMode') or 'normal') == 'normal'
                 and not (clip.effects.get('chromaKey') or {}).get('enabled')):
             return None
@@ -131,8 +137,9 @@ def describe_primary_cut_preview(project, plan) -> PrimaryCutPreview | None:
         if layer is not None and (
                 layer['timeline_in_ms'] != clip.timeline_in_ms or layer['timeline_out_ms'] != clip.timeline_out_ms
                 or layer['source_in_ms'] != clip.source_in_ms or layer['source_out_ms'] != clip.source_out_ms
-                or Path(layer['source_path']) != source or layer['playback_rate'] != 1 or layer['stream_start_ms']
-                or layer['audio_envelopes']):
+                or (layer['source_path'] != asset.canonical_source and Path(layer['source_path']) != source)
+                or layer['playback_rate'] != 1 or layer['stream_start_ms']
+                or layer.get('effects') or layer['audio_envelopes']):
             return None
         part = CutRun(str(source), clip.source_in_ms, clip.source_out_ms,
             layer['stream_index'] if layer is not None else None,

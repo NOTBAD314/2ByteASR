@@ -81,7 +81,7 @@ def acceptable(quality, current, candidate, start, end):
     indivisible = set(indivisible_spans(quality))
     edges = [start, *[x for x in candidate if start < x <= end]]
     for a, b in zip(edges, edges[1:]):
-        if b - a > quality.max_chars and (a, b) not in indivisible:
+        if b - a > quality.max_chars and (a, b) not in indivisible and not quality.intact_overhang(a, b):
             return 'length'
     hard = lambda cuts: [x for x in inspect(quality, cuts) if start <= x['start'] < end
                          and x['kind'] in {'protected_boundary_missing', 'semantic_boundary'}

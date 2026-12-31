@@ -1,4 +1,8 @@
-"""Motion plates for data-driven printing techniques, sharing one title layout and clock."""
+"""Motion plates for data-driven printing techniques, sharing one title layout and clock.
+
+Only draws captions saved while the five fixed media existed (until 2026-12-31), so that they keep looking as they did.
+New captions never come here: see open_design and open_scene.
+"""
 from .precision_vector import fmt
 from .web_theme import WebThemeDocument
 from .precision_paint import FACES

@@ -36,6 +36,7 @@ RATES = {'deepseek-flash': ('0.003', '0.15', '0.6'),
          'deepseek-v4-pro': ('0.022', '0.66', '1.98')}
 ALIASES = {'deepseek-v4-flash': 'deepseek-flash', 'deepseek-v4-flash-vision-exp': 'deepseek-flash'}
 _scope = ContextVar('api_usage_scope', default={})
+_watched = ContextVar('api_usage_watched', default=None)
 _queue = queue.Queue()
 _lock = threading.Lock()
 _writer = None
@@ -53,6 +54,26 @@ def usage_scope(*, project_id='', task_id='', media_fingerprint='', task_label='
         yield
     finally:
         _scope.reset(token)
+
+
+class RequestLimit(RuntimeError):
+    """One request more than somebody agreed to. It has not been sent."""
+    category = 'request_limit'
+
+
+@contextmanager
+def watched(limit=None):
+    """The rows of the requests sent from inside this block, repeated ones included, in a list that grows.
+
+    With ``limit`` the request after that many is refused before it leaves. The block has to end only after the
+    requests did; their threads are recognised because every transport hands its context on.
+    """
+    rows = []
+    token = _watched.set((rows, limit))
+    try:
+        yield rows
+    finally:
+        _watched.reset(token)
 
 
 def context():
@@ -212,9 +233,16 @@ class Attempt:
         self.row['cost'] = dict(known=False, reason='尚未取得用量')
         self.started = False
         self.started_at = None
+        self.watched = _watched.get()
 
     def start(self):
         if not self.started:
+            if self.watched is not None:
+                rows, limit = self.watched
+                with _lock:
+                    if limit is not None and len(rows) >= limit:
+                        raise RequestLimit('到了同意的上限，没有再发送')
+                    rows.append(self.row)
             self.started = True
             self.started_at = time.perf_counter()
             enqueue(self.row, self.path)

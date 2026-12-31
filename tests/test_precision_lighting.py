@@ -1,7 +1,7 @@
 """The light pass follows the approved drawing and never owns type layout."""
 import pytest
 
-from twobyteasr.caption_design.atelier_direction import build_score, palette
+from tests.old_drafts import build_score, palette
 from twobyteasr.caption_design.motion_ownership import motion_ownership_issues
 from twobyteasr.caption_design.precision_score import compile_scene
 
@@ -51,15 +51,6 @@ def test_no_mechanical_dial_for_split_serif_and_hold_does_not_reset():
                     assert not set(t["to"]).intersection(release["from"])
 
 
-def test_optical_balance_does_not_reward_a_tipped_half_form_for_novelty():
-    from twobyteasr.caption_design.focus_design import _choice
-    row = [dict(kind="path", role="focus")]
-    def rank(imbalance, similarity):
-        return _choice(row, dict(metrics=dict(center=.3, solid=.28, aspect=1.6,
-                        imbalance=imbalance, nearest=similarity)), 'ornamental')
-    assert rank(.48,.47) > rank(.02,.75)
-
-
 def test_repeated_collinear_strokes_do_not_turn_into_a_fence():
     from twobyteasr.caption_design.focus_design import _polar_pen
     with pytest.raises(ValueError, match='重合'):
@@ -67,17 +58,6 @@ def test_repeated_collinear_strokes_do_not_turn_into_a_fence():
     strokes = _polar_pen(dict(mirror=True, rays=[[0, 0, 275, 17], [0, -22, 144, 15], [0, 45, 96, 7]]))
     assert len({round(s[0]) for s in strokes}) == 3
     assert max(s[2] for s in strokes) > 100
-
-
-def test_ornamental_rim_is_registered_from_either_half():
-    from twobyteasr.caption_design.focus_design import _normalize
-    def rim(sign):
-        shape = dict(kind='path', role='focus', mirror=True,
-                     rays=[[0, 0, 260, 16], [56, 34, 200, 14]])
-        side = dict(kind='path', role='accent', fill='none',
-                    d=f'M {sign*40} 12 Q {sign*68} -6 {sign*46} -23')
-        return _normalize([shape, side], 'ornamental', '远山')[1]
-    assert rim(1)['mirror'] and rim(1)['d'] == rim(-1)['d']
 
 
 def test_single_accent_keeps_its_authored_registration():

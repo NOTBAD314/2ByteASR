@@ -156,6 +156,11 @@ def rearrange_now(page, cue_ids):
     if not ids:
         page._show_studio_hint(tr('先选中要重新排版的字幕'))
         return 0
+    from ..timeline.caption_locks import locked_ids
+    ids -= locked_ids(project, page, ids)
+    if not ids:
+        page._show_studio_hint(tr('轨道已锁定，请先解锁'))
+        return 0
     kept = {key for key in ids if manual_position(cues[key]) or _has_keyframes(cues[key].transform)}
     command, layout = rearrange_subtitles_command(project, ids - kept, changed=page._changed)
     moved = 0 if command is None else sum(1 for key, after in command.after.items()

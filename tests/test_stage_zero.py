@@ -60,13 +60,15 @@ def test_local_only_brief_can_be_resumed():
 
 
 def test_transient_publication_failure_only_retries_verified_targets(monkeypatch):
-    from twobyteasr.caption_design import visual_research as research,official_sources
+    from twobyteasr.caption_design import subject_facts, visual_research as research
     seen={}
     def fetch(url,timeout):
-        assert url in official_sources.URLS
         seen[url]=seen.get(url,0)+1
+        if not url.startswith(research._ARTICLES):raise ConnectionError()
         if seen[url]==1:raise TimeoutError()
-        return b'<p>Noita every pixel is simulated. spells you use.</p>'
+        if url.startswith(subject_facts.ZH_WIKI):raise ValueError('not a public page')
+        return '<p>《山海旅人》是一款像素画风的冒险游戏，画面以水墨和暖色灯笼为特点。</p>'.encode()
     monkeypatch.setattr(research,'_fetch',fetch)
-    assert research.research('Noita')['sources']
-    assert max(seen.values())==2
+    assert research.research('山海旅人风格')['confidence']=='high'
+    articles={url:n for url,n in seen.items() if url.startswith(research._ARTICLES)}
+    assert len(articles)==2 and set(articles.values())=={2}, 'a late page is asked once more, a missing one is not'

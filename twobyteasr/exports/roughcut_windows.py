@@ -3,10 +3,11 @@ from bisect import bisect_left
 from contextlib import contextmanager
 from dataclasses import replace
 from fractions import Fraction
-from math import ceil
+from math import ceil, floor
 from pathlib import Path
 from uuid import uuid4
 
+from .cut_frames import GUARD, HALF, clip_frames, frame_count, frame_index, in_slices, source_offset
 from .export_preview import PREVIEW_SCALE
 from .native_frame_windows import candidate, prepare
 
@@ -19,15 +20,15 @@ def plan(job, graph, ffmpeg):
     if len(tracks) != 1 or width * graph['height'] != height * graph['width']:
         return None
     track = tracks[0]
-    clips = sorted(track['clips'], key=lambda c: c['timeline_in_ms'])
+    clips = sorted(in_slices(track['clips']), key=lambda c: c['timeline_in_ms'])
     if len(clips) < 2 or any(a['timeline_out_ms'] > b['timeline_in_ms'] for a,b in zip(clips, clips[1:])):
         return None
     start = Fraction(str(job.start_seconds or 0))
     rate = Fraction(str(job.settings.fps or graph['fps'])).limit_denominator(100100)
-    count = ceil(Fraction(str(job.duration_seconds))*rate)
+    count = frame_count(job.duration_seconds, rate)
 
     def edge(ms):
-        return min(count, max(0, ceil((Fraction(str(ms))/1000-start)*rate)))
+        return min(count, max(0, frame_index(Fraction(str(ms)), start, rate)))
 
     bounds = {0, count}
     raster = []
@@ -37,15 +38,10 @@ def plan(job, graph, ffmpeg):
     assets = {asset['asset_id']: asset for asset in graph['media_pool']}
     previous_edge = 0
     for clip in clips:
-        a,b = edge(clip['timeline_in_ms']), edge(clip['timeline_out_ms'])
         # 2026-12-06 first-frame black: a sub-frame gap before a clip (at the
         # head, frame 0) is filled by the clip instead of a black window.
-        # The clip's source clock moves by the same sub-frame amount so the
-        # snapped first frame is its first source frame, never a cut frame.
-        from .export_filtergraph import snap_subframe_gap
-        snapped = snap_subframe_gap(a, previous_edge, clip['timeline_in_ms'], start, rate)
-        head_shift = (Fraction(clip['timeline_in_ms'], 1000) - start - Fraction(snapped)/rate) if snapped != a else 0
-        a = snapped
+        # Its first frame is its first source frame, never a cut frame.
+        a,b = clip_frames(clip, start, rate, count, previous_edge)
         if b > a:
             previous_edge = b
         effects = dict(clip.get('effects') or {})
@@ -70,10 +66,21 @@ def plan(job, graph, ffmpeg):
                 single, spec, graded = original, native_grade, False
         if not spec or not spec['regular']:
             return None
-        if head_shift:
-            spec = dict(spec, offset=spec['offset'] + head_shift)
+        offset, ahead = source_offset(clip, asset, start, a, rate)
+        spec = dict(spec, offset=offset, ahead=ahead)
+        full = b
+        if b > a:
+            # A rounded last cut can lie one frame behind the file's last picture, which then stays for that frame.
+            opens = floor((start+a/rate+offset+ahead-spec['video_delay'])*rate)
+            b = max(a, min(b, a+spec['pictures']-opens))
         identities[spec['path']] = spec['identity']
         signatures.add((spec['color_signature'], spec['chroma_location']))
+        if b < full:
+            bounds.update((b,full))
+            if graded:
+                raster.append((b,full))
+            else:
+                entries.append((b,full,single,dict(spec,sample_floor=True,offset=offset-Fraction(full-b)/rate)))
         if a == b:
             continue
         if graded:
@@ -88,10 +95,12 @@ def plan(job, graph, ffmpeg):
             continue
         if spec['mask']:
             for key in ('start_ms','end_ms'):
-                bounds.add(max(a,min(b,edge(spec['mask'][key]-spec['offset']*1000))))
+                at = Fraction(str(spec['mask'][key]))/1000 - HALF - spec['offset']
+                bounds.add(max(a,min(b,ceil((at-start)*rate))))
         entries.append((a,b,single,dict(spec, sample_floor=True)))
     if len(signatures) != 1 or not entries:
         return None
+    entries.sort(key=lambda entry: entry[0])
     color, _ = signatures.pop()
     # The CPU painter returns display-referred RGB. Its inverse matrix is
     # defined here for standard-definition and BT.709 SDR deliveries.
@@ -160,12 +169,15 @@ def prepare_timeline(job, graph, spec, folder):
         kind,clip_graph,local = entry
         mask = local and local['mask']
         if mask and not local.get('shader_gpu') and mask['use']!='cutout':
-            first_sample = (origin+local['offset']+a/rate)*1000
-            last_sample = (origin+local['offset']+(b-1)/rate)*1000
+            first_sample = (origin+local['offset']+HALF+a/rate)*1000
+            last_sample = first_sample + (b-1-a)/rate*1000
             if last_sample < mask['start_ms'] or first_sample >= mask['end_ms']:
                 local = dict(local,mask=None)
                 entry = kind,clip_graph,local
-        if prev and local is not None and prev[2] is local and not local['mask']:
+        # Adjacent pieces of a single take may have identical effects, but
+        # merging across a verified IDR would discard the decoder entry point.
+        if (prev and local is not None and prev[2] is local and not local['mask']
+                and a not in spec.get('cut_idr_boundaries', ())):
             merged.pop((first,a))
         else:
             first = a
@@ -299,17 +311,19 @@ def source_playlist(batch, part, folder):
 
 
 def compile_batch(job, batch, burn):
-    from math import floor
-    from .native_frame_windows import _caption_clock
+    from .native_frame_windows import _caption_clock, encoder_colour
     fps = Fraction(str(job.settings.fps)).limit_denominator(100100)
     start = Fraction(job.export_context['_native_start'])
     width,height = job.settings.width or job.direct_video_graph['width'],job.settings.height or job.direct_video_graph['height']
     args = ['-init_hw_device','cuda=cutgpu:0,primary_ctx=1','-filter_hw_device','cutgpu']
     chains, labels = [], []
     color = job.export_context.get('_roughcut_color')
-    tag = f',setparams=range=tv:colorspace={color[1]}' if job.export_context.get('_gpu_color_tag') else ''
+    colour = encoder_colour(job)
+    tag = (f',setparams=range=tv:colorspace={color[1]}' if job.export_context.get('_gpu_color_tag') else ','+colour if colour else '')
     index = 0
-    playlist = job.export_context['native_windows'].get('playlist')
+    native = job.export_context['native_windows']
+    playlist = native.get('playlist')
+    layers = native.get('caption_layers')
     if playlist:
         args += ['-hwaccel_device','cutgpu','-hwaccel','cuda','-hwaccel_output_format','cuda','-threads','1',
                  '-copyts','-f','concat','-auto_convert','0','-safe','0','-segment_time_metadata','1','-i',playlist]
@@ -327,7 +341,7 @@ def compile_batch(job, batch, burn):
             stream = f'color=c=black:s={width}x{height}:r={fps},format=nv12,hwupload,'
         else:
             clock = start + (a-batch[0][0])/fps + clip['offset']
-            seek = floor(clock*fps)/fps
+            seek = floor((clock + clip.get('ahead', GUARD))*fps)/fps
             args += ['-hwaccel_device','cutgpu','-hwaccel','cuda','-hwaccel_output_format','cuda',
                      '-threads','1','-analyzeduration','1','-probesize','32768','-fpsprobesize','0',
                      '-ss',f'{float(seek):.9f}','-t',f'{float((count+2)/fps):.9f}','-i',clip.get('decode_path',clip['path'])]
@@ -336,7 +350,7 @@ def compile_batch(job, batch, burn):
         label = f'[cut{len(labels)}]'
         # The decoders share a device, but each owns a different frame pool.
         # Download on the input pad when a software filter needs the pixels.
-        download = ',hwdownload,format=nv12' if burn != 'null' or job.preview_url else ''
+        download = ',hwdownload,format=nv12' if not layers and (burn != 'null' or job.preview_url) else ''
         chains.append(f'{stream}trim=end_frame={count},setpts=PTS-STARTPTS{download}{label}')
         labels.append(label)
     if playlist and not job.preview_url:
@@ -349,13 +363,25 @@ def compile_batch(job, batch, burn):
                      '-frames:v',str(job.export_context['_native_count'])]
     if not playlist:
         chain = ''.join(labels)+f'concat=n={len(labels)}:v=1:a=0'
-    if burn != 'null':
+    if layers:
+        # Concatenate only hardware surfaces. The sparse, local-time bitmap
+        # stream is the sole upload; framesync holds each image to its next PTS.
+        from .gpu_caption_layers import chain as layer_chain
+        from .native_frame_windows import _frame_clock
+        chains.append(chain + '[cutmain]')
+        args += ['-i', native['layer_path']]
+        extra, chain = layer_chain(index, layers, job.export_context['_native_count'],
+                                   color, _frame_clock(Fraction(0), fps),
+                                   primary='[cutmain]', overlay=f'[{index}:v:0]')
+        chains.extend(extra)
+    elif burn != 'null':
         chain += f',{_caption_clock(start,fps)},{burn},format=nv12'
     chain += tag+f',settb=1/({fps}),setpts=N'
     if job.preview_url:
         chains.append(chain+'[joined]')
         chains.append('[joined]split[encoded][monitor]')
-        chains.append('[monitor]fps=2:round=up:start_time=0:eof_action=pass,'+PREVIEW_SCALE+'[exportpreview]')
+        download = f'hwdownload,format=yuv420p,crop={width}:{height}:0:0,' if layers else ''
+        chains.append('[monitor]fps=2:round=up:start_time=0:eof_action=pass,'+download+PREVIEW_SCALE+'[exportpreview]')
     else:
         chains.append(chain+'[encoded]')
     return args+['-filter_complex_threads','2','-filter_complex',';'.join(chains),
@@ -379,8 +405,15 @@ def prepared_part(part, window, original, folder, ffmpeg, cancelled):
         if any(Path(local['path']).resolve() not in paths for _,_,local in graph if isinstance(local,dict)):
             raise NativeRouteUnavailable('resolved batch source changed')
         captions = bool(part.ass_path and any(local is None or local.get('captions',True) for _,_,local in graph))
-        context['native_windows'] = dict(batch=graph,playlist=source_playlist(graph,part,folder),
-                                         geometry=False,caption_hwdecode=bool(captions or part.preview_url))
+        layers = timeline.get('caption_layers') if timeline.get('cut_parallel') else None
+        context['native_windows'] = dict(batch=graph, playlist=None if layers else source_playlist(graph,part,folder),
+                                         geometry=False, caption_hwdecode=bool(not layers and (captions or part.preview_url)))
+        if layers:
+            from .gpu_caption_layers import segment_stream
+            first = context['_static_first']
+            layer_path = segment_stream(layers, first, context['_native_count'], folder)
+            context['native_windows'].update(caption_layers=layers, layer_path=layer_path,
+                                             width=timeline['width'], height=timeline['height'])
         batch_part=replace(part,ass_path=part.ass_path if captions else '')
         raster=next(((a,b) for a,b,local in graph if local=='raster'),None)
         if raster is None:

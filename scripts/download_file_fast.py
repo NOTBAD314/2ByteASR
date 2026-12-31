@@ -589,7 +589,9 @@ def stream_download(
     while True:
         attempt += 1
         offset = partial.stat().st_size if partial.is_file() else 0
-        if offset > size:
+        # Without a locked digest, retries must never splice two revisions.
+        # A full invalid partial cannot be resumed at EOF either.
+        if offset and (not expected_sha256 or offset >= size):
             partial.unlink(missing_ok=True)
             offset = 0
         headers = {"Range": f"bytes={offset}-"} if offset else {}
@@ -623,8 +625,8 @@ def stream_download(
                 )
                 if offset and not resumed:
                     partial.unlink(missing_ok=True)
-                    offset = 0
-                if attempt == 1:
+                    offset = last_reported_bytes = 0
+                if attempt == 1 or not resumed:
                     _reused_bytes = offset
                 mode = "ab" if resumed else "wb"
                 with partial.open(mode) as handle:
@@ -660,7 +662,7 @@ def stream_download(
             return 0
         except BaseException as exc:
             _last_failure = exc
-            progressed = (partial.stat().st_size if partial.is_file() else 0) > offset
+            progressed = bool(expected_sha256) and (partial.stat().st_size if partial.is_file() else 0) > offset
             if progressed:
                 resumes += 1
             else:
@@ -670,6 +672,8 @@ def stream_download(
                 return 1
             delay = _retry_delay(exc, failures + resumes)
             state = "已有进展，保留断点续传" if progressed else "没有进展"
+            if not expected_sha256:
+                state = "未锁定 SHA-256，从头重试"
             print(f"第 {attempt} 次中断（{state}），{delay:.1f} 秒后重试：{exc}", file=sys.stderr)
             _retry_count += 1
             time.sleep(delay)
@@ -706,7 +710,6 @@ def download_from_source(
         raise OSError('磁盘空间不足：下载分片与原子合并需要额外空间')
     if out_file.exists():
         print(f"[重下] 已有文件大小或哈希不正确：{out_file}", file=sys.stderr)
-        out_file.unlink()
 
     print(f"[下载] {url}")
     print(f"       大小 {size / 1024 / 1024:.0f} MB")
@@ -718,9 +721,12 @@ def download_from_source(
         }, ensure_ascii=False), flush=True)
     except Exception:
         pass
-    if not range_supported or size < min_parallel_size:
-        reason = "小文件" if range_supported else "服务器不支持并行分片"
-        print(f"       {reason}，使用可续传单流下载")
+    if not expected_sha256 or not range_supported or size < min_parallel_size:
+        if expected_sha256:
+            reason = "小文件" if range_supported else "服务器不支持并行分片"
+            print(f"       {reason}，使用可续传单流下载")
+        else:
+            print("       未锁定 SHA-256，使用单流下载，中断后从头重试")
         result = stream_download(url, out_file, size, expected_sha256, host=part_host)
         if result == 0:
             write_download_meta(

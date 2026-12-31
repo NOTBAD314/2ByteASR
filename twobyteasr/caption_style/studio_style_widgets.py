@@ -62,9 +62,17 @@ class CompactLayerComboBox(StudioComboBox):
         return self.sizeHint()
 
     def paintEvent(self,event):
+        painter=QStylePainter(self)
+        if not painter.isActive():
+            return
+        try:
+            self._draw_contents(painter, event)
+        finally:
+            painter.end()
+
+    def _draw_contents(self, painter, event):
         option=QStyleOptionComboBox();self.initStyleOption(option)
         text=option.currentText;option.currentText=''
-        painter=QStylePainter(self)
         painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox,option)
         rect=self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox,option,
                                         QStyle.SubControl.SC_ComboBoxEditField,self)
@@ -347,9 +355,18 @@ class ElidedComboBox(StudioComboBox):
             text, Qt.TextElideMode.ElideRight, max(0, field.width() - icon - 4 - (12 if modified else 0)))
 
     def paintEvent(self, event) -> None:
-        from PySide6.QtWidgets import QStyle, QStyleOptionComboBox, QStylePainter
-
+        from PySide6.QtWidgets import QStylePainter
         painter = QStylePainter(self)
+        if not painter.isActive():
+            return
+        try:
+            self._draw_contents(painter, event)
+        finally:
+            painter.end()
+
+    def _draw_contents(self, painter, event):
+        from PySide6.QtWidgets import QStyle, QStyleOptionComboBox
+
         option = QStyleOptionComboBox()
         self.initStyleOption(option)
         option.currentText=''
@@ -817,7 +834,7 @@ class StyleColorButton(QToolButton):
         self._ink_image = None
         self._enabled_state = bool(enabled)
         self._ink_changed()
-        self.setToolTip(self._color.name(QColor.NameFormat.HexArgb).upper() if color.isValid() else '无效颜色')
+        self.setToolTip(self._color.name(QColor.NameFormat.HexArgb).upper() if color.isValid() else tr('无效颜色'))
         self.setAccessibleName(label or self.toolTip())
         self.update()
 
@@ -1426,6 +1443,14 @@ class StylePreview(QWidget):
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
+        if not painter.isActive():
+            return
+        try:
+            self._draw_contents(painter, _event)
+        finally:
+            painter.end()
+
+    def _draw_contents(self, painter, _event):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         from PySide6.QtCore import QRectF
         from PySide6.QtGui import QLinearGradient

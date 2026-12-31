@@ -190,6 +190,10 @@ class StudioSubtitleTaskMixin:
             self._subtitle_task_panel().hide()
             from .studio_realign import start_realign
             start_realign(self, ids, enhance_voice=getattr(task, "enhance_voice", False), retry=True)
+        elif task.kind == '局部重新识别':
+            row = task.rows['source']
+            self._subtitle_task_panel().hide()
+            self._open_recognition_sheet(range_ms=[row['start_ms'], row['end_ms']])
         elif task.kind == '工程重新识别':
             self._subtitle_task_panel().hide()
             self._open_recognition_sheet()

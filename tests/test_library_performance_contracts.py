@@ -26,9 +26,11 @@ def test_reader_coalesces_and_never_lends_mutable_data(tmp_path,monkeypatch):
     from twobyteasr.projects import project_read_cache as cache
     import time
     path=tmp_path/'p.2byteproj';path.write_text(json.dumps({'cues':[{'text':'before'}]}))
-    cache.clear();calls=[];original=cache.json.load
-    def read(*args,**kwargs):calls.append(1);time.sleep(.03);return original(*args,**kwargs)
-    monkeypatch.setattr(cache.json,'load',read)
+    cache.clear();calls=[];original=cache.Path.open
+    def read(file,mode='r',*args,**kwargs):
+        if mode=='rb' and file==path:calls.append(1);time.sleep(.03)
+        return original(file,mode,*args,**kwargs)
+    monkeypatch.setattr(cache.Path,'open',read)
     with ThreadPoolExecutor(4) as pool:values=list(pool.map(cache.read_payload,[path]*4))
     assert len(calls)==1
     values[0]['cues'][0]['text']='edit'

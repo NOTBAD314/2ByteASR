@@ -29,6 +29,9 @@ class Studio(QWidget):
 
 
 class Shell(QWidget):
+    _start_button_rect = MainWindow._start_button_rect
+    _place_home_studio_card = MainWindow._place_home_studio_card
+
     def __init__(self):
         super().__init__()
         self.content_layout = QVBoxLayout(self)
@@ -97,7 +100,7 @@ def test_home_handoff_keeps_navigation_block_after_paint(shell):
 
 
 def test_native_cover_mode_retires_video_before_home_destination_paint(shell):
-    shell._studio_loading_session = SimpleNamespace(uses_native_cover=True)
+    shell._studio_loading_session = SimpleNamespace(uses_native_cover=True, view=QWidget(shell))
     MainWindow._switch_page(shell, shell.studio)
     MainWindow._switch_page(shell, shell.settings_scroll)
     assert shell.paints[-1] == {'navigation'}
@@ -107,7 +110,7 @@ def test_native_cover_mode_retires_video_before_home_destination_paint(shell):
 
 
 def test_native_cover_mode_hot_entry_waits_for_destination_paint(shell):
-    shell._studio_loading_session = SimpleNamespace(uses_native_cover=True)
+    shell._studio_loading_session = SimpleNamespace(uses_native_cover=True, view=QWidget(shell))
     MainWindow._switch_page(shell, shell.studio)
     assert shell.studio.visible_reasons[-1] == {'page-handoff'}
     assert shell.paints[-1] == {'page-handoff'}

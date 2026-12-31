@@ -60,5 +60,15 @@ def test_export_fields_fit_and_stay_stable_on_retheme(workspace, size):
         assert window.settings_scroll.horizontalScrollBar().maximum() == 0
     # All preset commands remain reachable after compacting the crowded row.
     assert [a.text() for a in window.preset_menu_button.menu().actions() if not a.isSeparator()] == [
-        "保存预设", "另存为…", "删除自定义预设",
+        "保存预设", "另存为…", "删除自定义预设", "创作者记忆…",
     ]
+
+    assert not window.incremental.isChecked()
+    for mode in ('full', 'auto'):
+        window.delivery_mode.setCurrentIndex(window.delivery_mode.findData(mode))
+        app.processEvents()
+        assert window.incremental.isVisible() == (mode == 'full')
+        assert window.settings_scroll.horizontalScrollBar().maximum() == 0
+        if mode == 'full':
+            window.incremental.click()
+        assert window._render_settings(commit=False).incremental == (mode == 'full')

@@ -118,9 +118,10 @@ def _skip_tracks(project):
 
 def collect_lines(project, *, use_translation=True):
     """One line per spoken caption in timeline order: the translation when there is one, else the text."""
+    from ..projects.document_read import read_cues          # looked at beside an open window: never taken out of the document
     skip = _skip_tracks(project) | set(project.hidden_speaker_ids())
     lines = []
-    for cue in sorted(project.cues, key=lambda row: (row.start_ms, row.end_ms)):
+    for cue in sorted(read_cues(project), key=lambda row: (row.start_ms, row.end_ms)):
         if cue.speaker_id in skip or cue.end_ms <= cue.start_ms:
             continue
         original = ' '.join(str(cue.text).split())
@@ -184,6 +185,30 @@ def _file_digest(path):
         return ''
 
 
+def whole_clip(path) -> bool:
+    """A kept clip that is all there. Its header names the full length even when the disk was full half way."""
+    path = Path(path)
+    try:
+        size = path.stat().st_size
+        with path.open('rb') as file:
+            riff = file.read(12)
+            if size <= 64 or path.suffix.lower() == '.wav' and not any(riff):
+                return False
+            if riff[:4] != b'RIFF':
+                return True                                 # another format under this name: FFmpeg reads it
+            at = 12                                         # not ``wave``: it refuses float and extensible files
+            while len(head := file.read(8)) == 8:
+                length = int.from_bytes(head[4:], 'little')
+                at += 8
+                if head[:4] == b'data':
+                    return size >= at + length or length > 0x7fffff00      # a stream that did not know its length
+                at += length + length % 2
+                file.seek(at)
+        return False
+    except OSError:
+        return False
+
+
 def audio_ms(path, *, ffmpeg=None):
     path = Path(path)
     if path.suffix.lower() == '.wav':
@@ -195,7 +220,7 @@ def audio_ms(path, *, ffmpeg=None):
     return round(len(decode(path, 1., ffmpeg=ffmpeg)) * 1000 / STEM_RATE)
 
 
-def synthesize_lines(lines, voices, settings, folder, *, progress=None, cancel=None, synth=None):
+def synthesize_lines(lines, voices, settings, folder, *, progress=None, cancel=None, synth=None, also=()):
     """Clips for ``lines`` (``voices[speaker_id]`` → ``Voice``): [(line, path, duration_ms)] and failures."""
     from ..providers import tts_providers as tts
     synth = synth or tts.synthesize
@@ -209,7 +234,7 @@ def synthesize_lines(lines, voices, settings, folder, *, progress=None, cancel=N
         if voice is None:
             continue
         key = clip_key(line, voice, settings)
-        cached = next((path for path in folder.glob(key + '.*') if path.stat().st_size > 64), None)
+        cached = next((path for place in (folder, *also) for path in place.glob(key + '.*') if path.suffix != '.tmp' and whole_clip(path)), None)
         try:
             path = cached or synth(settings, line.text, voice, folder / f'{key}.wav')
             done.append((line, Path(path), audio_ms(path)))
@@ -414,6 +439,37 @@ def work_folder(project, project_path=''):
 
 
 # ---- the whole run -------------------------------------------------------------------------------
+_TAKES_HERE: set[str] = set()
+
+
+def drop_old_takes(newest, project, *, days=1.) -> None:
+    """Every take is a sound of the film's whole length. Drop those no save, no recovery point and no undo leads to.
+
+    An undo can lead only to a take of this run of the program, or to one the opened save names. A save that cannot be
+    read as text means nobody knows, and then everything stays."""
+    from ..projects.studio_project import studio_data_root
+    newest = Path(newest)
+    folder = newest.parent
+    try:
+        takes, before = {}, newest.stat().st_mtime - days * 86400
+        for path in folder.glob('*.wav'):
+            kind, _, take = path.stem.rpartition('-')
+            if kind in ('dub', 'bed-ducked') and len(take) == 12 and take not in _TAKES_HERE and path.stat().st_mtime < before:
+                takes.setdefault(take, []).append(path)
+        if not takes:
+            return
+        saves = [path for place in (folder.parent, folder.parent / 'backup', folder.parent / 'autosave', studio_data_root() / 'autosaves')
+                 if place.is_dir() for path in place.iterdir() if '.2byteproj' in path.name and path.is_file()]
+        saves += (studio_data_root() / 'ai-repair').rglob('*.2byteproj')             # 「兔白处理之前」
+        texts = [''.join(asset.canonical_source for asset in project.media_pool).encode(), *(path.read_bytes() for path in saves)]
+        if any(text and text.lstrip()[:1] not in (b'{', b'[') for text in texts[1:]):
+            return
+        for take, paths in takes.items():
+            if not any(take.encode() in text for text in texts):
+                for path in paths:
+                    path.unlink()
+    except OSError:
+        pass
 def original_lane(project):
     """The audio lane the dub replaces: the first enabled lane with clips that is not a stem or a dub."""
     pool = {asset.asset_id: asset for asset in project.media_pool}
@@ -428,7 +484,8 @@ def original_lane(project):
 
 
 def project_duration(project):
-    ends = [cue.end_ms for cue in project.cues]
+    from ..projects.document_read import read_cues
+    ends = [cue.end_ms for cue in read_cues(project)]
     for track in list(project.audio_tracks) + list(project.video_tracks):
         ends += [clip.timeline_out_ms for clip in track.clips]
     duration = int(getattr(project.media, 'duration_ms', 0) or 0)
@@ -526,18 +583,24 @@ def run(project, voices, settings, folder, *, use_translation=True, max_rate=1.2
             say('正在克隆音色…')
             voices[speaker_id].name = (cloner or clone_voice)(settings, f'2ByteASR {speaker_id}', [path])
     say(f'正在配音 0 / {len(lines)}…')
-    clips, failures = synthesize_lines(lines, voices, settings, folder / 'clips', cancel=stopped, synth=synth,
+    # A project saved under another name has a new folder; the lines already paid for are beside its dub.
+    paid = {Path(asset.canonical_source).parent / 'clips' for asset in project.media_pool if Path(asset.canonical_source).name.startswith('dub')}
+    clips, failures = synthesize_lines(lines, voices, settings, folder / 'clips', cancel=stopped, synth=synth, also=sorted(paid),
                                        progress=lambda done, total, _line: say(f'正在配音 {done} / {total}…'))
     if not clips:
         raise RuntimeError('一句也没有配成：' + (failures[0] if failures else '配音服务没有返回声音'))
     placed, summary = place(clips, max_rate=max_rate, total_ms=duration)
     summary.failures = failures
     say('正在合成配音轨…')
-    dub = render_stem(placed, duration, folder / 'dub.wav', cancel=stopped)
+    # A name of its own for every take: undo leads back to the earlier one, and that has to be there still.
+    take = hashlib.sha1(repr([duration, bed_mode, *((Path(clip.path).name, clip.line.start_ms, clip.plan) for clip in placed)]).encode()).hexdigest()[:12]
+    dub = render_stem(placed, duration, folder / f'dub-{take}.wav', cancel=stopped)
+    _TAKES_HERE.add(take)
+    drop_old_takes(dub, project)
     intervals = [(item.line.start_ms, item.line.start_ms + item.plan.keep_ms) for item in placed]
     if bed is not None and bed_mode == 'duck':
         say('正在压低原声…')
-        bed = duck_bed(bed, intervals, folder / 'bed-ducked.wav')
+        bed = duck_bed(bed, intervals, folder / f'bed-ducked-{take}.wav')
     return DubResult(dub, duration, bed, summary, placed, intervals, voices)
 
 

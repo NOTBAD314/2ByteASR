@@ -118,6 +118,21 @@ def test_a_caption_follows_the_parent_that_is_being_dragged(bound, monkeypatch):
     assert until(lambda: shown_at(page) == pytest.approx([x+.1*width, y-.1*height], abs=.6)), shown_at(page)
 
 
+def test_a_dragged_caption_goes_back_on_the_canvas_too(bound):
+    # The project went back and the picture did not: a step that puts back whole rows said it knew every caption
+    # it changed, and named none.
+    page, _track, _layer = bound
+    page.undo_stack.undo()                              # no parent: the most ordinary caption there is
+    page.caption_transform_panel.sync_overlay()
+    x, y = shown_at(page)
+    page._position_overlay_interaction_started()
+    page._position_overlay_committed(round(x)+60, round(y)-40)
+    assert until(lambda: shown_at(page) == pytest.approx([x+60, y-40], abs=1.5)), shown_at(page)
+    for step, place in (('undo', [x, y]), ('redo', [x+60, y-40]), ('undo', [x, y])):
+        getattr(page.undo_stack, step)()
+        assert until(lambda: shown_at(page) == pytest.approx(place, abs=1.5)), (step, shown_at(page))
+
+
 def test_a_bound_caption_stays_under_the_pointer(bound):
     page, track, layer = bound
     page._video_transform_committed(track.id, layer.id, dict(position_x=.4, position_y=.45, scale_x=.5, scale_y=.5, rotation=90.))

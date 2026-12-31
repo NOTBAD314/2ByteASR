@@ -3,7 +3,8 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from twobyteasr.caption_design.art_medium import drawing, materials, timing
+from twobyteasr.caption_design.art_medium import drawing, timing
+from tests.old_drafts import materials
 from twobyteasr.caption_design.atelier_direction import apply_patch
 from twobyteasr.caption_design.motion_artwork import ArtSession
 from twobyteasr.caption_design.design_task_budget import DesignTaskBudget
@@ -52,6 +53,6 @@ def test_optional_medium_and_invalid_wrapped_object(tmp_path):
     session=ArtSession(SimpleNamespace(complete=complete),'短标题','创意',tmp_path,
                        DesignTaskBudget(120,2),lambda:False,lambda *a:None)
     ideas=session.plan(1)
-    assert ideas[0]['medium']=='pop' and 'medium' not in ideas[1]
+    assert [set(i) for i in ideas]==[{'name','design'}]*len(ideas)      # an answer that still names a medium is read without it
     assert session.ask('lettering','',lambda o:o['style'].get('stress'))==1
     assert len(session.budget.repairs)==1

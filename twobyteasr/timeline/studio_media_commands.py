@@ -118,6 +118,8 @@ class MediaGraphCommand(QUndoCommand):
         self.before_av_track_groups = copy.deepcopy(project.av_track_groups)
         self.after_pool = copy.deepcopy(after_pool)
         self.after_tracks = copy.deepcopy(after_tracks)
+        for place, track in enumerate(self.after_tracks):       # as the project counts them: a track in the middle may have gone
+            track.z_index = place
         self.after_audio_tracks = copy.deepcopy(after_audio_tracks)
         self.after_av_track_groups = copy.deepcopy(after_av_track_groups)
         after_state = project.studio_state if after_state is None else after_state
@@ -161,10 +163,21 @@ class MediaGraphCommand(QUndoCommand):
         old = {a.asset_id: a for a in self.before_pool}
         changed = {a.asset_id: a for a in self.after_pool if a.asset_id in old and
                    (a.canonical_source != old[a.asset_id].canonical_source or
-                    (a.relink_state == "relinked" and (a.fingerprint, a.duration_ms) !=
-                     (old[a.asset_id].fingerprint, old[a.asset_id].duration_ms)))}
+                    a.video_metadata.get('projectReference') != old[a.asset_id].video_metadata.get('projectReference') or
+                    (a.relink_state == "relinked" and
+                     (a.fingerprint, a.duration_ms, a.offline) !=
+                     (old[a.asset_id].fingerprint, old[a.asset_id].duration_ms, old[a.asset_id].offline)))}
         if not changed:
             return None
+        # A command can be constructed for the same location immediately
+        # after it becomes readable. Only that original offline observation
+        # is older than the user's choice, not a failure reported afterwards.
+        health = getattr(self.project, '_media_availability', {})
+        self._prior_offline = {a.canonical_source: health[a.canonical_source] for uid, a in changed.items()
+                               if old[uid].offline and not a.offline
+                               and old[uid].canonical_source == a.canonical_source
+                               and health.get(a.canonical_source, {}).get('status') in
+                               ('offline', 'missing', 'unreadable', 'unavailable')}
         before = copy.deepcopy(self.project.media), copy.deepcopy(sequence_of(self.project))
         media, seq = copy.deepcopy(before)
         by_path = {_normalized_media_source(old[k].canonical_source): a for k, a in changed.items()}
@@ -265,7 +278,9 @@ class MediaGraphCommand(QUndoCommand):
             self.project,
             action_id="media_relink" if self.relink else self.text(),
             dirty=dirty,
-        ):
+        ) as transaction:
+            if self.relink and media_pool is self.after_pool:
+                transaction.superseded_media = self._prior_offline
             self.project.media_pool = copy.deepcopy(media_pool)
             self.project.video_tracks = copy.deepcopy(video_tracks)
             self.project.audio_tracks = copy.deepcopy(audio_tracks)
@@ -286,6 +301,8 @@ class MediaGraphCommand(QUndoCommand):
                 sequence.empty_timeline = seq.empty_timeline
                 store_sequence(self.project, sequence)
             sequence_of(self.project).video_track_locked = target_primary_lock
+        if self.relink:
+            self._prior_offline = {}
 
     def redo(self) -> None:
         self._apply(
@@ -310,6 +327,7 @@ class TrackStateCommand(QUndoCommand):
     """Only scalar track switches, names, linked sound and legacy solo aliases."""
 
     _solo = 'audio_solo_track_ids'
+    retired = None
 
     def __init__(self, project, text, mutate):
         from ..projects.save_ownership import access
@@ -335,6 +353,8 @@ class TrackStateCommand(QUndoCommand):
                             self.dirty |= domain
                             if field == 'enabled' and name == 'video_tracks':
                                 self.dirty |= DirtyDomain.VIDEO_COMPOSITION
+            if self.old_state != self.new_state:
+                self.dirty |= DirtyDomain.AUDIO_TRACKS      # S of an older project: no field changes, the sound does
             primary = primary_video_track_id(project)
             self.old_lock = sequence_of(project).video_track_locked
             self.new_lock = next((t.locked for t in working.video_tracks if t.id == primary), self.old_lock)
@@ -344,8 +364,11 @@ class TrackStateCommand(QUndoCommand):
     def _apply(self, forward):
         from .studio_edit_sequence import sequence_of
         state = self.new_state if forward else self.old_state
+        lanes = (list(self.project.audio_tracks), list(self.project.av_track_groups))
         with state_for(self.project).transaction(self.project, action_id=self.text(), dirty=self.dirty,
                                                   studio_state_keys={self._solo}):
+            if not forward and self.retired:
+                self.project.audio_tracks, self.project.av_track_groups = map(list, self.retired)
             for name, key, field, old, new in self.edits:
                 track = next(t for t in getattr(self.project, name) if t.id == key)
                 setattr(track, field, new if forward else old)
@@ -356,6 +379,9 @@ class TrackStateCommand(QUndoCommand):
                     self.project.studio_state.pop(self._solo, None)
             if self.old_lock != self.new_lock:
                 sequence_of(self.project).video_track_locked = self.new_lock if forward else self.old_lock
+        if forward:
+            # Unlocked or unmuted, an empty lane of silent pictures is a default one again; validation takes it away.
+            self.retired = lanes if len(self.project.audio_tracks) != len(lanes[0]) else None
 
     def redo(self):
         self._apply(True)
@@ -364,13 +390,46 @@ class TrackStateCommand(QUndoCommand):
         self._apply(False)
 
     def journal_delta(self, project, changes):
+        from ..projects.studio_project import borrowed_record
         result = []
         for name, key, field, old, new in self.edits:
-            rank = next(i for i, track in enumerate(getattr(project, name)) if track.id == key)
+            tracks = self.retired[0] if self.retired and name == 'audio_tracks' else getattr(project, name)
+            rank = next(i for i, track in enumerate(tracks) if track.id == key)
             changes(old, new, [name, rank, field], result)
+        if self.retired:
+            for name, before in zip(('audio_tracks', 'av_track_groups'), self.retired):
+                changes(borrowed_record(before), borrowed_record(getattr(project, name)), [name], result)
         changes(self.old_state, self.new_state, ['studio_state'], result)
         changes(self.old_lock, self.new_lock, ['edit_sequence', 'video_track_locked'], result)
         return result
+
+
+def state_to_change(project) -> dict:
+    """A copy of ``studio_state`` for a step to change. The undo history in it is the project's own: no step touches it,
+    and after some dozens of cuts in a long film a copy took seconds (2026-12-23)."""
+    from ..projects.document_read import EDIT_JOURNAL_KEY
+    state = project.studio_state
+    return {key: state[key] if key == EDIT_JOURNAL_KEY else copy.deepcopy(state[key]) for key in list(state)}
+
+
+def detached(project, captions=True):
+    """A copy to try steps on: its own media graph and state, none of the project's runtime objects. ``captions``: the
+    steps change those too."""
+    import dataclasses
+    from ..projects.document_read import EDIT_JOURNAL_KEY
+    from .studio_edit_sequence import EditSequenceRuntime, sequence_of
+    trial = copy.copy(project)
+    fields = {item.name for item in dataclasses.fields(project)} if dataclasses.is_dataclass(project) else set()
+    trial.generation_metadata                               # of a film just opened it is read out of the captions'
+    for name in [name for name in vars(trial) if name.startswith('_') and name not in (*fields, '_external_asr')]:
+        delattr(trial, name)                                # compact form, which goes here; the evidence is read when asked for
+    for name in ('media_pool', 'video_tracks', 'audio_tracks', 'av_track_groups'):
+        setattr(trial, name, copy.deepcopy(getattr(project, name)))
+    trial.studio_state = state_to_change(project)
+    trial.studio_state.pop(EDIT_JOURNAL_KEY, None)          # a cut writes the state out and reads it again: without it
+    trial.cues = copy.deepcopy(project.cues) if captions else list(project.cues)
+    trial._edit_sequence_runtime = EditSequenceRuntime(copy.deepcopy(sequence_of(project)))     # with the cuts since the last save
+    return trial
 
 
 def media_graph_command(
@@ -385,9 +444,13 @@ def media_graph_command(
     working.video_tracks = copy.deepcopy(project.video_tracks)
     working.audio_tracks = copy.deepcopy(project.audio_tracks)
     working.av_track_groups = copy.deepcopy(project.av_track_groups)
-    working.studio_state = copy.deepcopy(project.studio_state)
+    working.studio_state = state_to_change(project)
     mutate(working)
-    return MediaGraphCommand(
+    from ..projects.studio_project import sync_linked_av_contract
+    sync_linked_av_contract(working)        # as reading the project completes it: else the step and the screen differ,
+    for track in (*working.video_tracks, *working.audio_tracks):
+        track.clips.sort(key=lambda c: (c.timeline_in_ms, c.timeline_out_ms, c.id))
+    return MediaGraphCommand(               # and undo finds a list "changed outside the history"
         project,
         working.media_pool,
         working.video_tracks,

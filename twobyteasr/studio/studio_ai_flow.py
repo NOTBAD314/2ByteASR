@@ -1404,7 +1404,45 @@ class StudioAIFlowMixin:
         cue_id = str(self.selected_cue_id or "")
         if cue_id: self._theme_drafts().adopt(theme,cue_id,label='校验导入档案')
 
+    def _retire_ai_variant_cards(self, *, project_closed: bool = False) -> None:
+        """A revision reply belongs to the exact set of cards it was made for."""
+        self._ai_revision_generation += 1
+        cancel = self._ai_revision_cancel
+        self._ai_revision_cancel = None
+        self._ai_revision_active = False
+        if cancel is not None:
+            cancel.set()
+        if project_closed:
+            self._ai_variant_revisions.clear()
+        row = getattr(self, "ai_variant_row", None)
+        if row is None:
+            return
+        self.ai_variant_cards = []
+        self._ai_variant_preview_labels = []
+        self._ai_variant_preview_paths = []
+        self._ai_variant_preview_done.clear()
+        while row.count():
+            item = row.takeAt(0)
+            widget = item.widget() if item else None
+            if widget is not None:
+                widget.hide()
+                widget.deleteLater()
+
+    def _retire_ai_variant_previews(self, *, project_closed: bool = False) -> None:
+        """Invalidate pending stills and release transient motion callbacks."""
+        self._ai_variant_preview_generation += 1
+        timers = tuple(self._ai_variant_motion_timers.values())
+        self._ai_variant_motion_timers.clear()
+        for timer in timers:
+            timer.stop()
+            timer.deleteLater()
+        self._retire_ai_variant_cards(project_closed=project_closed)
+
     def _ai_ready(self, suggestion: AIDesignSuggestion) -> None:
+        if self._close_requested or getattr(self, "_closing_project", False):
+            return
+        self._retire_ai_variant_previews()
+        generation = self._ai_variant_preview_generation
         self._ai_request_active = False
         self._ai_cancel_event = None
         self._finish_ai_progress_bar()
@@ -1415,15 +1453,6 @@ class StudioAIFlowMixin:
             fallback_button.setVisible(not suggestion.provider_succeeded)
         if hasattr(self, "ai_suggestion_card"):
             self.ai_suggestion_card.show()
-        while self.ai_variant_row.count():
-            item = self.ai_variant_row.takeAt(0)
-            widget = item.widget() if item else None
-            if widget is not None:
-                widget.deleteLater()
-        self.ai_variant_cards = []
-        self._ai_variant_preview_labels = []
-        self._ai_variant_preview_paths = []
-        self._ai_variant_preview_done.clear()
         variants = list(suggestion.variants) or []
         if not variants:
             try:
@@ -1444,6 +1473,13 @@ class StudioAIFlowMixin:
         self._ai_history = ([suggestion] + self._ai_history)[:8]
         directions = list(suggestion.art_directions)
         quality_scores = list(suggestion.quality_scores)
+        def action(slot, handler, *args):
+            # Button events may already be queued when the previous card is removed.
+            def invoke(_checked=False):
+                if self._variant_preview_current(generation, slot):
+                    handler(*args)
+            return invoke
+
         for index, visual in enumerate(variants):
             direction = directions[index] if index < len(directions) else None
             quality = quality_scores[index] if index < len(quality_scores) else None
@@ -1505,29 +1541,15 @@ class StudioAIFlowMixin:
             restore.setVisible(bool(self._ai_variant_revisions.get(index)))
             # Selecting a card is a click on the card itself; there is no
             # separate 选择 action. Apply/Save act on this card's variant.
-            card.clicked.connect(
-                lambda item=visual: self._select_ai_variant(item, suggestion)
-            )
-            play_motion.clicked.connect(
-                lambda _checked=False, row=index, item=visual: self._play_ai_variant_motion(row, item)
-            )
+            card.clicked.connect(action(index, self._select_ai_variant, visual, suggestion))
+            play_motion.clicked.connect(action(index, self._play_ai_variant_motion, index, visual))
             play_motion.setEnabled(has_motion)
             if not has_motion:
                 bind_text(play_motion, '无动效')
-            apply.clicked.connect(
-                lambda _checked=False, item=visual: self._apply_ai_variant(item, suggestion)
-            )
-            refine.clicked.connect(
-                lambda _checked=False, row=index, item=visual: self._request_ai_revision(
-                    row, item, suggestion,
-                )
-            )
-            save.clicked.connect(
-                lambda _checked=False, item=visual: self._save_ai_variant(item, suggestion)
-            )
-            restore.clicked.connect(
-                lambda _checked=False, row=index: self._restore_ai_variant_revision(row)
-            )
+            apply.clicked.connect(action(index, self._apply_ai_variant, visual, suggestion))
+            refine.clicked.connect(action(index, self._request_ai_revision, index, visual, suggestion))
+            save.clicked.connect(action(index, self._save_ai_variant, visual, suggestion))
+            restore.clicked.connect(action(index, self._restore_ai_variant_revision, index))
             for button in (play_motion, apply, refine, save, restore):
                 button.setCursor(Qt.CursorShape.PointingHandCursor)
                 actions.addWidget(button)
@@ -1563,7 +1585,9 @@ class StudioAIFlowMixin:
         self, index: int, visual: VisualStyleRecipe, suggestion: AIDesignSuggestion,
     ) -> None:
         """“微调设计”: one-round PATCH dialog on a single approved variant."""
-        if not self.project:
+        project = self.project
+        owner = self._ai_variant_preview_generation
+        if not project or not self._variant_preview_current(owner, index):
             return
         if self._ai_revision_active:
             bind_text(self.ai_confidence, '上一轮微调仍在进行')
@@ -1572,7 +1596,8 @@ class StudioAIFlowMixin:
             return
         feedback, accepted = _revision_feedback_dialog(self, index)
         feedback = str(feedback or "").strip()
-        if not accepted or not feedback:
+        if (not accepted or not feedback or self.project is not project
+                or not self._variant_preview_current(owner, index)):
             return
         directions = list(suggestion.art_directions)
         direction = directions[index] if index < len(directions) else None
@@ -1587,7 +1612,6 @@ class StudioAIFlowMixin:
         self._ai_revision_generation += 1
         generation = self._ai_revision_generation
         bind_text(self.ai_confidence, '正在微调方案 {value0} …', value0=chr(65 + index))
-        project = self.project
         base_instruction = str(getattr(self, "_ai_last_instruction", "") or "")
         settings = GLOBAL_PROVIDER_REGISTRY.settings()
         cancel_event = threading.Event()
@@ -1610,10 +1634,8 @@ class StudioAIFlowMixin:
             except Exception as exc:  # noqa: BLE001 - surfaced through the signal
                 if generation == self._ai_revision_generation:
                     self.ai_revision_failed_signal.emit(generation, str(exc)[:300])
-            finally:
-                if generation == self._ai_revision_generation:
-                    self._ai_revision_active = False
 
+        # Only the owning UI callbacks or cancellation may clear active state.
         threading.Thread(target=work, daemon=True, name="studio-ai-revision").start()
 
     def _ai_revision_ready(
@@ -1624,7 +1646,8 @@ class StudioAIFlowMixin:
         direction,
         notes: str,
     ) -> None:
-        if generation != self._ai_revision_generation:
+        if (generation != self._ai_revision_generation or self._close_requested
+                or getattr(self, "_closing_project", False)):
             return
         self._ai_revision_active = False
         self._ai_revision_cancel = None
@@ -1655,7 +1678,8 @@ class StudioAIFlowMixin:
         bind_text(self.ai_confidence, '方案 {value0} 已更新为 Version {value1}{suffix}', value0=chr(65 + index), value1=len(self._ai_variant_revisions[index]) + 1, suffix=suffix)
 
     def _ai_revision_failed(self, generation: int, message: str) -> None:
-        if generation != self._ai_revision_generation:
+        if (generation != self._ai_revision_generation or self._close_requested
+                or getattr(self, "_closing_project", False)):
             return
         self._ai_revision_active = False
         self._ai_revision_cancel = None
@@ -1834,7 +1858,6 @@ class StudioAIFlowMixin:
         return build_visual_cue_snapshot(project, cue.id, width=640, height=240, fps=30.0)
 
     def _start_ai_variant_previews(self, variants: list[VisualStyleRecipe]) -> None:
-        self._ai_variant_preview_generation += 1
         generation = self._ai_variant_preview_generation
         snapshots = [self._ai_variant_snapshot(visual, index) for index, visual in enumerate(variants)]
 
@@ -1878,13 +1901,21 @@ class StudioAIFlowMixin:
 
         threading.Thread(target=work, daemon=True, name="ai-style-card-previews").start()
 
+    def _variant_preview_current(self, generation: int, index: int, label=None) -> bool:
+        return (not self._close_requested and not getattr(self, "_closing_project", False)
+                and generation == self._ai_variant_preview_generation
+                and 0 <= index < len(self._ai_variant_preview_labels)
+                and (label is None or self._ai_variant_preview_labels[index] is label))
+
     def _ai_variant_preview_ready(self, generation: int, index: int, value: str, success_or_hit: bool) -> None:
-        if generation != self._ai_variant_preview_generation or not (0 <= index < len(self._ai_variant_preview_labels)):
+        if not self._variant_preview_current(generation, index):
             return
         label = self._ai_variant_preview_labels[index]
         pixmap = QPixmap(value)
         if pixmap.isNull():
             bind_text(label, '暂时无法生成预览；可重试生成方案')
+            if not self._variant_preview_current(generation, index, label):
+                return
             label.setToolTip(value)
         else:
             self._ai_variant_preview_paths[index] = value
@@ -1893,7 +1924,11 @@ class StudioAIFlowMixin:
                 Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation,
             )
             label.setPixmap(display)
+            if not self._variant_preview_current(generation, index, label):
+                return
             bind_text(label, '使用成片渲染器生成{value0}', property='toolTip', value0=tr(' · 已缓存') if success_or_hit else '')
+        if not self._variant_preview_current(generation, index, label):
+            return
         self._ai_variant_preview_done.add(index)
         if len(self._ai_variant_preview_done) >= len(self._ai_variant_preview_labels):
             self._ai_stage_changed(
@@ -1901,25 +1936,40 @@ class StudioAIFlowMixin:
             )
 
     def _play_ai_variant_motion(self, index: int, visual: VisualStyleRecipe) -> None:
-        if not (0 <= index < len(self._ai_variant_preview_labels)):
+        generation = self._ai_variant_preview_generation
+        if not self._variant_preview_current(generation, index):
             return
         label = self._ai_variant_preview_labels[index]
-        snapshot = self._ai_variant_snapshot(visual, index)
-        if snapshot is None:
-            return
-        generation = self._ai_variant_preview_generation
         old = self._ai_variant_motion_timers.pop(index, None)
         if old is not None:
             old.stop()
             old.deleteLater()
-        graph_payload = (
-            snapshot.style_recipe.get("visualGraph")
-            if isinstance(snapshot.style_recipe, Mapping)
-            else None
-        )
+        # Claim the slot before preparing the snapshot. Preparation can reenter
+        # this method, replacing the request before its first frame exists.
+        timer = QTimer(self)
+        timer.setInterval(33)
+        self._ai_variant_motion_timers[index] = timer
+
+        def owns_slot() -> bool:
+            return (self._ai_variant_motion_timers.get(index) is timer
+                    and self._variant_preview_current(generation, index, label))
+
+        def retire() -> None:
+            # A late tick must never pop the replacement at this same index.
+            if self._ai_variant_motion_timers.get(index) is timer:
+                del self._ai_variant_motion_timers[index]
+                timer.stop()
+                timer.deleteLater()
+
         try:
+            snapshot = self._ai_variant_snapshot(visual, index)
+            if snapshot is None or not owns_slot():
+                retire()
+                return
             from ..caption_design.visual_design_graph import compile_live_scene
 
+            graph_payload = (snapshot.style_recipe.get("visualGraph")
+                             if isinstance(snapshot.style_recipe, Mapping) else None)
             duration = max(240, int(snapshot.end_ms - snapshot.start_ms))
             scene = compile_live_scene(
                 graph_payload if isinstance(graph_payload, Mapping)
@@ -1929,40 +1979,54 @@ class StudioAIFlowMixin:
             layers = render_live_layers(snapshot, width=640, height=240)
             pivot = composition_pivot_for_snapshot(snapshot, 640, 240)
         except Exception as exc:
-            bind_text(label, '实时动效暂不可用：{exc}', exc=exc)
+            current = owns_slot()
+            retire()
+            if current:
+                bind_text(label, '实时动效暂不可用：{exc}', exc=exc)
+            return
+        if not owns_slot():
+            retire()
             return
         started = time.monotonic()
-        timer = QTimer(self)
-        timer.setInterval(33)
-        self._ai_variant_motion_timers[index] = timer
 
         def show_next() -> None:
-            if generation != self._ai_variant_preview_generation:
-                timer.stop()
+            if not owns_slot():
+                retire()
                 return
-            relative_ms = min(duration, round((time.monotonic() - started) * 1000.0))
-            frame, _sample = composite_live_scene_layers(
-                layers, scene, relative_ms, pivot=pivot
-            )
-            pixmap = QPixmap.fromImage(frame)
-            if not pixmap.isNull():
-                label.setPixmap(pixmap.scaled(
-                    max(1, label.width()), max(180, label.height()),
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                ))
-            if relative_ms >= duration:
-                timer.stop()
-                self._ai_variant_motion_timers.pop(index, None)
-                cached_path = self._ai_variant_preview_paths[index]
-                if cached_path:
-                    self._ai_variant_preview_ready(generation, index, cached_path, True)
-                else:
-                    bind_text(label, 'LIVE 编译场景播放完成', property='toolTip')
+            try:
+                relative_ms = min(duration, round((time.monotonic() - started) * 1000.0))
+                frame, _sample = composite_live_scene_layers(
+                    layers, scene, relative_ms, pivot=pivot
+                )
+                if not owns_slot():
+                    retire()
+                    return
+                pixmap = QPixmap.fromImage(frame)
+                if not pixmap.isNull():
+                    label.setPixmap(pixmap.scaled(
+                        max(1, label.width()), max(180, label.height()),
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    ))
+                # A widget notification can synchronously undo or change cards.
+                if not owns_slot():
+                    retire()
+                    return
+                if relative_ms >= duration:
+                    retire()
+                    cached_path = self._ai_variant_preview_paths[index]
+                    if cached_path:
+                        self._ai_variant_preview_ready(generation, index, cached_path, True)
+                    else:
+                        bind_text(label, 'LIVE 编译场景播放完成', property='toolTip')
+            except Exception:
+                retire()
+                raise
 
         timer.timeout.connect(show_next)
         show_next()
-        timer.start()
+        if owns_slot():
+            timer.start()
 
     def _select_ai_variant(self, visual: VisualStyleRecipe, source: AIDesignSuggestion) -> None:
         visual.validate()
@@ -2188,7 +2252,7 @@ class StudioAIFlowMixin:
                 bind_text(self.advanced_style_chips, '多层 Stroke · Glow · Motion')
 
     def _apply_advanced_gallery_preset(self, prompt: str) -> None:
-        if not self.project or not self.selected_cue_id:
+        if not self.style_controller._caption_to_style():
             return
         recipe = style_recipe_for_prompt(prompt)
         self._preview_visual_recipe(VisualStyleRecipe.from_style_recipe(recipe))

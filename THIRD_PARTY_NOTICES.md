@@ -206,3 +206,25 @@ Remotion4.0.513已回复：**所请求覆盖GPL下游的特殊豁免已拒绝**�
 模型权重 `dw-ll_ucoco_384.onnx`（DWPose，以 Apache-2.0 发布，134,399,116 字节）不随安装包或更新分发：用户在「AI 拆层」窗口点「下载 DWPose」后，应用才从 hf-mirror.com 或 huggingface.co 的 `yzd-v/DWPose` 提交 `1a7144101628d69ee7a3768d1ee3a094070dc388` 下载，并核对固定的大小与 SHA-256。`scripts/puppet_pose_worker.py` 按模型的输入输出约定自己写成，没有拷它的代码。
 
 [DWPose](https://github.com/IDEA-Research/DWPose) · [权重页](https://huggingface.co/yzd-v/DWPose)
+
+## 2026-12-27 字幕查找引擎 subsearch
+
+「智能查找」用的单独程序 `native/subsearch.exe`（Mac 版 `native/subsearch`，源码 `native/subtitle_search/`，自有部分 GPL-3.0-only），由 `scripts/build_subtitle_search.py` 构建；没构建时照旧打包，应用里不出现「智能查找」。
+
+它静态链接 43 个 Rust crate（Windows 版 43 个、Mac 版 39 个）和 Rust 标准库 1.100.0：34 个是 MIT OR Apache-2.0；fancy-regex、strsim、zmij 是 MIT；aho-corasick、memchr 是 Unlicense OR MIT；foldhash 是 Zlib；tinyvec 是 Zlib OR Apache-2.0 OR MIT；unicode-normalization 是 MIT OR Apache-2.0，另加 Unicode-3.0；xxhash-rust 是 BSL-1.0；标准库是 Apache-2.0 OR MIT。都与 GPLv3 兼容，都不要求提供源码。许可原文按 Cargo.lock 锁定的 SHA-256 从 crates.io 发行包原样取出，放在 `licenses/materials/rust-subtitle-search/<名字>-<版本>/`；逐个版本、许可与原文 SHA-256 见 [subtitle-search-crates.json](licenses/subtitle-search-crates.json)，逐项见[组件目录](licenses/COMPONENTS.md)第 756–798 条。Cargo.lock 变了要重跑 `scripts/collect_subtitle_search_licenses.py`。
+
+编进程序里的数据（`native/subtitle_search/crates/ss-core/data/`，来历和 MIT 全文在该目录的 `NOTICE.md`）：
+
+| 来源 | 放在哪里、怎么用 | 许可 |
+|---|---|---|
+| OpenCC 1.4.2 词典数据 | `fold.txt`：繁简字对照 | Apache-2.0，原文在 `licenses/materials/opencc/1.4.2/` |
+| pypinyin 0.55.0 的读音 | `pinyin.txt`：每个字的读音 | MIT，Copyright (c) 2016 mozillazg, 闲耘，原文在 `licenses/materials/frozen/pypinyin-0.55.0/` |
+| jieba 0.42.1 的词频 | `pinyin.txt` 里常用读音的判断；`everyday.txt`：常见词，同音查找时不拿它们当结果 | MIT，Copyright (c) 2013 Sun Junyi，原文在上述 `NOTICE.md` |
+
+## 2027-01-01 工程核心与导出程序（2.0）
+
+2.0 的 Windows 版带三个自己写的原生部件，自有部分都是 GPL-3.0-only，源码随对应源码包和公开仓库提供：工程核心 `native/twobyte-document.exe`（源码 `rust-document/`、`rust-subtitles/`）、导出程序 `native/twobyte-render-worker.exe`（源码 `rust-render/`）、变速不变调模块 `native/tb_tempo/artifacts/tb_tempo.dll`（源码 `native/tb_tempo/`，只用 Rust 标准库）。
+
+前两个静态链接 30 个 Rust crate 和 Rust 标准库 1.100.0：26 个是 MIT OR Apache-2.0；generic-array、zmij 是 MIT；memchr 是 Unlicense OR MIT；zlib-rs 是 Zlib；标准库是 Apache-2.0 OR MIT。都与 GPLv3 兼容，都不要求提供源码。许可原文按 Cargo.lock 锁定的 SHA-256 从 crates.io 发行包原样取出，放在 `licenses/materials/rust-studio-core/<名字>-<版本>/`；逐个版本、许可与原文 SHA-256 见 [studio-core-crates.json](licenses/studio-core-crates.json)，逐项见[组件目录](licenses/COMPONENTS.md)第 799–828 条。两个 Cargo.lock 变了要重跑 `scripts/collect_studio_core_licenses.py`。
+
+批量整理用的 Python 扩展 regex 2026.7.19 是 Apache-2.0 AND CNRI-Python，原文在 `licenses/python/regex-2026.7.19/`。

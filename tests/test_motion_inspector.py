@@ -102,3 +102,34 @@ def test_loop_validation_is_optional_and_bounded():
     with pytest.raises(EffectValidationError): validate_effect({'loop': {'type':'word_reveal'}})
     with pytest.raises(EffectValidationError): validate_effect({'loop': {'type':'loop_float','duration':0}})
     with pytest.raises(EffectValidationError): validate_effect({'loop': {'type':'loop_float','duration':100}})
+
+
+def test_motion_loader_pauses_on_hide_and_finishes_after_return(tmp_path):
+    from PySide6.QtTest import QTest
+    from twobyteasr.caption_style.motion_inspector_ui import CHOICES
+
+    app, page = make_page(tmp_path)
+    try:
+        inspector = page.motion_inspector
+        inspector.setParent(None)
+        inspector.show()
+        inspector._ensure_current_tiles()
+        stage = inspector.stages[inspector.tabs.currentIndex()]
+        expected = {(stage, key) for key, _ in CHOICES[stage]}
+        initial = expected.intersection(inspector._cards)
+        assert initial and initial < expected
+        inspector.hide()
+        assert not inspector._tile_timer.isActive()
+        QTest.qWait(120)
+        assert initial == expected.intersection(inspector._cards)
+        inspector.show()
+        for _ in range(100):
+            if expected.issubset(inspector._cards):
+                break
+            QTest.qWait(20)
+        assert expected.issubset(inspector._cards)
+        assert stage not in inspector._tiles_pending
+    finally:
+        inspector.hide()
+        inspector.setParent(page)
+        close(page)

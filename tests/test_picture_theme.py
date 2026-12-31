@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter
 from PySide6.QtWidgets import QApplication
 
 from twobyteasr.design import picture_theme, theme_manager
+from twobyteasr.design.control_tokens import control_tokens
 from twobyteasr.design.home_colours import home_colours, mix
 from twobyteasr.design.ui_theme import THEME_TRAITS, THEMES, contrast_ratio, theme_definition
 
@@ -58,6 +59,9 @@ def test_every_picture_gives_a_readable_theme(home, tmp_path, name):
         weak = [(a, b, round(contrast_ratio(getattr(theme, a), getattr(theme, b)), 2)) for a, b, need in READABILITY
                 if contrast_ratio(getattr(theme, a), getattr(theme, b)) < need - 0.05]
         assert not weak, (main, brightness, weak)
+        menu = control_tokens(theme).popup                         # 2026-12-23: light ones had a mid-grey menu
+        assert contrast_ratio(theme.text, menu.sheet) >= 4.5 and contrast_ratio(menu.sheet, theme.panel) < (1.35 if theme.is_light else 3)
+        assert not theme.is_light or "#ffffff" not in (theme.surface_elevated, menu.sheet)
         for decorated in (True, False):
             colours = home_colours(theme, decorated=decorated)
             for ground, ink in ((colours.calm.ground, colours.ink), (colours.work.ground, colours.ink), (theme.surface, theme.text)):
@@ -76,6 +80,19 @@ def test_the_picture_is_kept_and_found_again_after_a_restart(home, tmp_path):
     theme_manager._forget_theme_key()
     assert theme_manager.theme_key() == key and theme_definition(key).key == key
     assert picture_theme.choice_of(key) == choice
+
+
+@pytest.mark.parametrize("brightness", (20, 90))
+def test_a_stored_picture_is_a_theme_when_it_is_chosen_and_at_the_next_start(home, tmp_path, brightness):
+    """As the picker does it: stored first, then made known. A light one asked for itself without an end (2026-12-23)."""
+    choice = picture_theme.take_picture(painted(tmp_path / "a.png", ("#7a3f86", "#e8c9d4")))
+    choice = picture_theme.measured(replace(choice, brightness=brightness))
+    picture_theme.save(choice)
+    key = picture_theme.register(choice)
+    chosen = THEMES[key]
+    assert chosen.is_light == (brightness >= 50) and control_tokens(chosen).raised == chosen.surface_elevated
+    THEMES.pop(key), THEME_TRAITS.pop(key), picture_theme._choices.clear()          # another process
+    assert theme_definition(key) == chosen
 
 
 def test_a_lost_or_broken_picture_goes_back_to_the_default(home, tmp_path):

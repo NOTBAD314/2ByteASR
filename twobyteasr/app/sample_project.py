@@ -8,6 +8,7 @@ never starts a model or a cloud service. Deleting the folder is safe, it is
 recreated on demand.
 """
 from __future__ import annotations
+from collections.abc import Mapping
 
 import subprocess
 import threading
@@ -264,4 +265,4 @@ def tutorial_ai_preview(project, cue_ids, snapshot, settings, *, cancel_token=No
 
 def is_sample_project(project) -> bool:
     metadata = getattr(project, 'generation_metadata', None) or {}
-    return isinstance(metadata, dict) and isinstance(metadata.get('sample_project'), dict)
+    return isinstance(metadata, Mapping) and isinstance(metadata.get('sample_project'), Mapping)

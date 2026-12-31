@@ -25,7 +25,7 @@ def settle(times=6):
 @contextmanager
 def text_page(tmp_path, monkeypatch, text='周末爬山记'):
     """A page with a 480 × 270 text layer above the film, selected, its fonts read; (page, card, kernel)."""
-    from tests.studio_layers import select, studio
+    from tests.studio_layers import clip_with, select, studio, write
     from twobyteasr.timeline.media_generators import CreateGeneratorCommand, GeneratorSpec
     kernel = text_kernel.use(monkeypatch)
     with studio(tmp_path, monkeypatch) as page:
@@ -33,7 +33,10 @@ def text_page(tmp_path, monkeypatch, text='周末爬山记'):
         page.undo_stack.push(CreateGeneratorCommand(page.project, GeneratorSpec('text', width=SIZE[0], height=SIZE[1], duration_ms=4000), 0, ''))
         track, clip = next((track, clip) for track in page.project.video_tracks for clip in track.clips if clip.id not in before)
         layer = ct.new_layer(*SIZE, text)
-        clip.effects = dict(clip.effects, **{ct.KEY: layer})
+        clip_id = clip.id
+        write(page, lambda project: vars(clip_with(project, clip_id)).update(
+            effects=dict(clip_with(project, clip_id).effects, **{ct.KEY: layer})))
+        track, clip = next((track, clip) for track in page.project.video_tracks for clip in track.clips if clip.id == clip_id)
         text_fonts._read(ct.fonts_of(layer))        # the page reads fonts on a worker; here they are read before
         card = page.text_card
         select(page, track, clip)

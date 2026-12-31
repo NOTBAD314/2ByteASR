@@ -58,8 +58,10 @@ def test_discovery_adds_the_production_and_layer_tools_without_replacing_legacy_
     from twobyteasr.local_mcp.mcp_stdio import build_server
     tools = asyncio.run(build_server().list_tools())
     names = [t.name for t in tools]
-    # 18 legacy, 13 production, 13 layer, 12 puppet, 3 cut tools (2026-12-13), 3 handoff tools (2026-12-14)
-    assert len(names) == len(set(names)) == 62
+    # 18 legacy, 13 production, 13 layer, 12 puppet, 3 cut tools (2026-12-13), 3 handoff tools (2026-12-14),
+    # 24 for effects, sound, the list of edits, themes, chapters and 花字; 8 for cutting, blending and fading, 3 for code clips
+    # and 2 for the notes a person leaves on the film (2026-12-23)
+    assert len(names) == len(set(names)) == 99
     assert OPERATIONS <= set(names)
     schemas = {t.name: t.input_schema for t in tools}
     assert set(schemas["apply_plan"]["properties"]) == {"plan_id", "wait_seconds"}
@@ -94,6 +96,57 @@ def test_job_runs_off_thread_and_applies_on_gui_thread(service):
     final = core.op_get_job(job["job_id"])
     assert final["status"] == "completed" and final["result"] == {"value": 2}
     assert calls[0][1] != gui and calls[1] == ("apply", gui)
+
+
+def test_a_finished_job_gives_the_revision_it_left(service):
+    """The next call uses the revision on top of the answer; it was the one the job had started from."""
+    from PySide6.QtGui import QUndoCommand
+    core, page, bridge = service
+    bridge._page()                                      # follows the undo stack from now on
+    started = core.snapshot(page, page.project)
+
+    def apply(result, job):
+        page.project.cues[0].text = "改过的字幕"
+        page.undo_stack.push(QUndoCommand("改字幕"))
+        return {**core.snapshot(page, page.project), "applied": 1}
+    job = core.run_job("test", started, lambda token, progress: None, apply)
+    wait_until(lambda: core.jobs[job["job_id"]]["status"] not in ACTIVE)
+    final = core.op_get_job(job["job_id"])
+    assert final["status"] == "completed" and bridge.revision == started["revision"] + 1
+    assert (final["revision"], final["started_at_revision"]) == (bridge.revision, started["revision"])
+    core.require_project(final["project_id"], final["revision"])
+    core.check_snapshot(final)                          # the fingerprint on top belongs to that revision too
+
+
+def test_a_job_that_changed_nothing_or_failed_keeps_its_own_revision(service):
+    core, page, _bridge = service
+    started = core.snapshot(page, page.project)
+
+    def fails(result, job):
+        raise BridgeError("not_wanted", "用户撤掉过")
+    for apply, status in ((lambda result, job: {"revision": "a4"}, "completed"),
+                          (lambda result, job: core.snapshot(page, page.project), "completed"), (fails, "failed")):
+        job = core.run_job("test", started, lambda token, progress: None, apply)
+        wait_until(lambda: core.jobs[job["job_id"]]["status"] not in ACTIVE)
+        final = core.op_get_job(job["job_id"])
+        assert final["status"] == status and "started_at_revision" not in final
+        assert {key: final[key] for key in started} == started
+
+
+def test_a_job_that_opened_a_project_has_no_revision_it_started_at(service):
+    core, page, _bridge = service
+    job = core.run_job("open", {}, lambda token, progress: None, lambda result, job: core.snapshot(page, page.project))
+    wait_until(lambda: core.jobs[job["job_id"]]["status"] not in ACTIVE)
+    final = core.op_get_job(job["job_id"])
+    assert final["revision"] == core.snapshot(page, page.project)["revision"] and "started_at_revision" not in final
+
+
+def test_a_stale_revision_is_told_with_the_current_one_and_where_to_look(service):
+    core, page, bridge = service
+    with pytest.raises(BridgeError) as error:
+        core.require_project(page.project.project_id, bridge.revision + 7)
+    assert error.value.code == "stale_revision"
+    assert all(word in str(error.value) for word in (f"revision {bridge.revision}", "get_cut_context", "list_edits"))
 
 
 def test_cancel_owns_one_task_and_waits_for_native_ack(service):

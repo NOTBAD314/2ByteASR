@@ -38,7 +38,13 @@ def _track_clips(timeline, track_id):
     snapshot = painting_snapshot(drag)
     tracks = snapshot[1] if snapshot else timeline.project.audio_tracks
     track = next((item for item in tracks if item.id == track_id), None)
-    return list(track.clips) if track is not None else []
+    if track is None:
+        return ()
+    if not snapshot and len(track.clips) >= 64 and hasattr(timeline, 'visible_start_ms'):
+        from ..timeline.media_lane_index import index_for
+        start = timeline.visible_start_ms
+        return index_for(timeline.project, track).window(start-1, start+timeline.visible_duration_ms+1)
+    return track.clips
 
 
 def segments(timeline, track_id, row, value=None):
@@ -142,6 +148,8 @@ def hit(timeline, point):
     if not timeline.project or not timeline.waveform_visible or not QRectF(timeline.rect()).contains(point): return ''
     if timeline._media_edge_at(point.toPoint()): return ''     # an end of the clip: its length, not its volume
     for key, row in timeline._audio_track_rects().items():
+        if not geometry(timeline, key, row).adjusted(-8, 2, 8, -2).contains(point):
+            continue
         if not audio_track_locked(timeline.project, key) and any(
                 piece.adjusted(0,2,0,-2).contains(point) for piece in segments(timeline, key, row)): return key
     return ''

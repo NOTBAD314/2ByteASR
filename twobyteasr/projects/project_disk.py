@@ -89,14 +89,26 @@ class Publication:
 
 @contextmanager
 def writing(path, base, *, exclusive=False):
-    with write_lock(path):
+    # Check the caller's version only after acquiring the interprocess lock.
+    # A second window that waited for publication must refuse its stale base.
+    from ..storage.durable import locked
+    with write_lock(path), locked(Path(path).resolve()):
         ticket = Publication(path, base, exclusive=exclusive)
         ticket.check()
+        parent=_current.get()
         token = _current.set(ticket)
         try:
             yield ticket
+            if parent is not None and parent.key==ticket.key and ticket.incoming is not None:
+                parent.incoming=ticket.incoming
         finally:
             _current.reset(token)
+
+
+def expected_version(path):
+    ticket=_current.get()
+    if ticket is not None and ticket.key==path_key(path):
+        return ticket.expected
 
 
 def before_replace(temporary, target):
@@ -109,6 +121,9 @@ def before_replace(temporary, target):
 def save_candidate(project, candidate, path):
     """A retry commits a detached copy of this live document, not a new owner."""
     from .studio_project import save_project
+    from .unified_document import attached
+    if attached(project) is not None:
+        raise RuntimeError('已绑定的工程必须先由 Rust 提交修改')
     with writing(path, getattr(project, "_studio_disk_version", None)) as ticket:
         save_project(candidate, path)
         project._studio_disk_version = ticket.receipt()

@@ -5,7 +5,7 @@ edited, instead of a card above the timeline. It stays a separate top-level
 tool window: a Qt child over mpv's native surface is what broke earlier
 on-video editing attempts (hidden video, stale GDI pixels).
 """
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QGraphicsDropShadowEffect
 
@@ -89,6 +89,11 @@ class CaptionEditorWindow(QWidget):
         self._fitting = True
         try:
             self._fit_component()
+            # Measuring throws the layouts away and Qt posts a request for each. This pass has answered
+            # them; delivered, they asked for the next pass, without end while the editor was open. What
+            # a widget inside asks for afterwards still comes up through its own layout.
+            for widget in (self.panel, self):
+                QCoreApplication.removePostedEvents(widget, QEvent.Type.LayoutRequest.value)
         finally:
             self._fitting = False
 

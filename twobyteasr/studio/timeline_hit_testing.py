@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QWidget
 from .studio_cue_table import _speaker_name
 from ..timeline.studio_edit_sequence import sequence_of
 from ..projects.studio_project import StudioCue
+from ..i18n import tr
 from ..timeline.timeline_cue_gesture import preview_intervals
 
 
@@ -42,14 +43,30 @@ class TimelineHitTestingMixin:
         )
         if track is None:
             return None
+        from ..timeline.native_intervals import media
+        matches = media(self, track, timeline_ms, timeline_ms + 1)
+        if matches is not None:
+            return matches[-1] if matches else None
+        clips = track.clips
+        if len(clips) >= 64 and not self._clip_drag:
+            from ..timeline.media_lane_index import index_for
+            clips = index_for(self.project, track).window(timeline_ms, timeline_ms + 1)
         return next(
             (
                 clip
-                for clip in reversed(track.clips)
+                for clip in reversed(clips)
                 if clip.timeline_in_ms <= timeline_ms < clip.timeline_out_ms
             ),
             None,
         )
+
+    def _video_clip_near(self, track_id: str, x: float, zones=('move',)):
+        """The clip at ``x`` on a video lane, or the few-pixel clip whose zone reaches there (``_clip_zone``)."""
+        clip = self._video_clip_at(track_id, self._x_to_time(x))
+        if clip is None and self.project is not None:
+            track = next((item for item in self.project.video_tracks if item.id == track_id), None)
+            clip = self._narrow_clip_near(track.clips, x, zones) if track is not None else None
+        return clip
 
     def _group_row_at(self, point) -> tuple[str, QRectF] | None:
         """('group' | 'group_header', rect) when ``point`` is on the group's own row."""
@@ -66,7 +83,8 @@ class TimelineHitTestingMixin:
             return []
         # Half-open time intervals avoid binding a shared edge to two cues.
         time_ms = self._x_to_time(point.x())
-        return [cue for cue in self.visible_cues() if cue.start_ms <= time_ms < cue.end_ms
+        return [cue for cue in self._cues_intersecting(time_ms, time_ms + 1)
+                if cue.start_ms < self.visible_start_ms + self.visible_duration_ms
                 and self._subtitle_cue_visible(cue, 'translation')]
 
     def _resolve_translation_at(self, point, *, choose=False):
@@ -90,20 +108,29 @@ class TimelineHitTestingMixin:
         speaker_rects, translation, _waveform = self._track_layout()
         if translation and translation.contains(point):
             return self._resolve_translation_at(point), "translation"
-        visible = self.visible_cues()
+        # Search the existing interval index, including long overlaps and
+        # live drag previews. Round out by 1 ms at both ends: resize handles
+        # include their exact 10 px boundary, interval queries are half-open.
+        reach = 10
+        start = max(self.visible_start_ms, self._x_to_time(point.x() - reach) - 1)
+        end = min(self.visible_start_ms + self.visible_duration_ms, self._x_to_time(point.x() + reach) + 1)
+        visible = self._cues_intersecting(start, end)
         # The active cue wins ties when neighboring blocks touch. This keeps
         # the selected cue recoverable while dragging it back from an overlap.
         ordered = sorted(visible, key=lambda cue: cue.id != self.selected_id)
         edge_hits = []
         bodies = []
+        eyes = {}
         for cue in ordered:
-            if not self._subtitle_cue_visible(cue):
-                continue
             track = speaker_rects.get(cue.speaker_id)
             if not track or not track.contains(point):
                 continue
             track = self._cue_band(cue, track)
             if not track.contains(point):
+                continue
+            if cue.speaker_id not in eyes:
+                eyes[cue.speaker_id] = self._subtitle_cue_visible(cue)
+            if not eyes[cue.speaker_id]:
                 continue
             left = self._time_to_x(cue.start_ms)
             right = self._time_to_x(cue.end_ms)
@@ -113,7 +140,7 @@ class TimelineHitTestingMixin:
             if track.top()+7 <= point.y() <= track.bottom()-7:
                 for edge, x in (("left", left), ("right", right)):
                     distance = abs(point.x()-x)
-                    if distance <= 10:
+                    if distance <= reach:
                         edge_hits.append((distance, cue.id != self.selected_id, cue, edge))
             if left <= point.x() <= right:
                 bodies.append(cue)
@@ -151,6 +178,12 @@ class TimelineHitTestingMixin:
         never lands on another speaker's overlapping caption.
         """
         value = int(milliseconds)
+        if not getattr(self, "_timing_preview", None) and (
+                getattr(self, "_native_caption", None) or getattr(self, "_caption_tree", None) is not None):
+            for cue in self._cues_intersecting(value, value + 1):
+                if (not speaker_id or cue.speaker_id == speaker_id) and self._subtitle_cue_visible(
+                        cue, self.active_subtitle_layer):
+                    return cue
         cues = [cue for cue in self._cues_by_start if not speaker_id or cue.speaker_id == speaker_id]
         # Visibility depends on the speaker only; one ask per speaker instead
         # of one per cue (2026-12-07: 0.5 s per cut on 10,000 cues).
@@ -193,7 +226,24 @@ class TimelineHitTestingMixin:
         cached = self._razor_alignment_cache.get(key)
         if cached is None:
             from ..timeline.studio_timing import split_alignment
-            cached = split_alignment(cue, self.project)
+            # A mutable caption-bank loan retires save ownership, which can
+            # expand the entire edit journal during a single pointer move.
+            from ..projects.document_read import evidence_view, published_root
+            from ..projects.save_ownership import access
+            with access(self.project):
+                root = published_root(self.project)
+                source = evidence_view(self.project)
+                # caption_timeline's header includes the entire source archive.
+                # Independent alignment only consumes this cue's two banks.
+                if (root is not None and self.project.render_settings.get('_cue_domain') == 'timeline'
+                        and 'caption_timeline' in source.studio_state):
+                    from types import SimpleNamespace
+                    receipt, override = root.row_state(cue.id)
+                    source = SimpleNamespace(render_settings=self.project.render_settings,
+                        asr_evidence=self.project.asr_evidence,
+                        studio_state={'caption_timeline': {'instances': {cue.id: receipt or {}}},
+                                      'term_word_overrides': {cue.id: override or {}}})
+                cached = split_alignment(cue, source)
             if len(self._razor_alignment_cache) > 64:
                 self._razor_alignment_cache.clear()
             self._razor_alignment_cache[key] = cached
@@ -369,10 +419,12 @@ class TimelineHitTestingMixin:
     def _group_speaker_shift(self, drag, point) -> dict[str, str]:
         """{cue id: new speaker} while selected lines are dragged up or down (2026-11-20): every
         line moves by the rows the pointer moved, keeping their layout. Only for a selection of
-        original-layer lines, not for a copy."""
+        original-layer lines; a copy has its own rule (``_group_copy_speakers``)."""
+        if drag.get('copy'):
+            return self._group_copy_speakers(drag, point)
         selection = drag.get('selection')
         origin = drag.get('origin_speaker') or ''
-        if (not origin or drag.get('copy') or selection is None or selection.video_ids or selection.audio_ids
+        if (not origin or selection is None or selection.video_ids or selection.audio_ids
                 or not selection.cue_ids or getattr(selection, 'subtitle_layer', 'original') == 'translation'):
             return {}
         target = self._speaker_at(point)
@@ -382,6 +434,47 @@ class TimelineHitTestingMixin:
         speakers = {key: cue.speaker_id for key in selection.cue_ids
                     if (cue := self._timeline_cue_by_id.get(key)) is not None and cue.speaker_id not in self.locked_speakers}
         return shifted_speakers(speakers, self._speaker_rows(), origin, target, self.locked_speakers)
+
+    def _group_copy_speakers(self, drag, point) -> dict[str, str]:
+        """{caption id: track} for an Alt copy of captions held over a subtitle track.
+
+        Lines of one track all go to the track under the pointer; lines of several keep their distance, counted
+        from the line that was pressed. Empty: every copy goes where it went before (its own track, or a new
+        translation track). ``drag['refused']`` says why nothing may be put down here; a copy never lands on
+        another track than the one it is shown on."""
+        selection = drag['selection']
+        drag['refused'] = ''
+        if selection.video_ids or selection.audio_ids or not selection.cue_ids:
+            return {}
+        translated = getattr(selection, 'subtitle_layer', 'original') == 'translation'
+        lane = self._track_layout()[1] if translated else None
+        if lane is not None and lane.contains(point):
+            return {}
+        rows, target = self._speaker_rows(), self._speaker_at(point)
+        if target not in rows:                              # between rows: keep the last place
+            drag['refused'] = drag.get('last_refused', '')
+            return dict(drag.get('speakers') or {})
+        own = {key: cue.speaker_id for key in selection.cue_ids
+               if (cue := self._timeline_cue_by_id.get(key)) is not None}
+        tracks = set(own.values())
+        if len(tracks) == 1:
+            landing = dict.fromkeys(own, target)
+        else:
+            anchor = own.get(drag.get('pressed'), drag.get('origin_speaker') or '')
+            shift = rows.index(target) - rows.index(anchor) if anchor in rows else None
+            places = {key: rows.index(speaker) + shift if shift is not None and speaker in rows else -1
+                      for key, speaker in own.items()}
+            if shift == 0 and not translated:
+                landing = dict(own)
+            elif all(0 <= place < len(rows) for place in places.values()):
+                landing = {key: rows[place] for key, place in places.items()}
+            else:
+                landing = {}
+                drag['refused'] = '有字幕会超出字幕轨道，未复制'
+        if set(landing.values()) & set(self.locked_speakers):
+            landing, drag['refused'] = {}, tr('轨道已锁定，请先解锁')
+        drag['last_refused'] = drag['refused']
+        return {} if landing == own and not translated else landing
 
     def _group_speaker_at(self, point, rect: QRectF) -> str:
         """Speaker under the pointer on the shared secondary row: the owner of
@@ -494,12 +587,16 @@ class TimelineHitTestingMixin:
         time=self._x_to_time(point.x())
         video=self._video_track_at(point)
         if video:
-            clip=self._video_clip_at(video,time)
+            clip=self._video_clip_near(video,point.x())
             return ('video',video),clip.id if clip else '',clip.timeline_in_ms if clip else time
         audio=self._audio_track_at(point)
         if audio:
             track=next(t for t in self.project.audio_tracks if t.id==audio)
-            clip=next((c for c in track.clips if c.timeline_in_ms<=time<c.timeline_out_ms),None)
+            clips = track.clips
+            if len(clips) >= 64 and not self._clip_drag:
+                from ..timeline.media_lane_index import index_for
+                clips = index_for(self.project, track).window(time, time + 1)
+            clip=next((c for c in clips if c.timeline_in_ms<=time<c.timeline_out_ms),None)
             return ('audio',audio),clip.id if clip else '',clip.timeline_in_ms if clip else time
         cue,_=self._cue_at(point)
         speaker=self._speaker_at(point)
@@ -513,7 +610,19 @@ class TimelineHitTestingMixin:
         speaker = self._speaker_at(point)
         if not speaker or speaker in self.locked_speakers:
             return None
-        cues = sorted((c for c in self._cues_by_start if c.speaker_id == speaker), key=lambda c:(c.start_ms,c.end_ms))
+        # A valid join has both edges within 7 px plus the allowed 250 ms
+        # silence. Include every cue starting after the earliest possible
+        # left-hand cue so that short cues nested inside it still block a join.
+        low = self._x_to_time(point.x() - 7) - 251
+        high = self._x_to_time(point.x() + 7) + 251
+        if self._timing_preview:
+            rows = self._cues_by_start
+        else:
+            rows = self._cues_intersecting(low, high)
+            first = min((c.start_ms for c in rows if c.speaker_id == speaker), default=low)
+            if first < low:
+                rows = self._cues_intersecting(first, high)
+        cues = sorted((c for c in rows if c.speaker_id == speaker), key=lambda c:(c.start_ms,c.end_ms))
         candidates = []
         for left, right in zip(cues, cues[1:]):
             if not 0 <= right.start_ms-left.end_ms <= 250:

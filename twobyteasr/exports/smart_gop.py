@@ -308,6 +308,52 @@ def _intervals(graph, clips, job, rate):
     return path, intervals
 
 
+def caption_windows(job, rate):
+    """Reserve every frame that can contain a libass event, in export frame coordinates."""
+    from math import ceil
+    from .foreground_ass import dialogue_intervals
+    if not job.ass_path:
+        return ()
+    start = Fraction(str(job.start_seconds or 0)) * rate
+    count = Fraction(str(job.duration_seconds)) * rate
+    # For these exact rates a centisecond ASS edge is either on a frame
+    # or at least 1/300 s from it, beyond the libass clock adjustment.
+    if rate not in (30, 60) or start.denominator != 1 or count.denominator != 1:
+        raise GopUnavailable('unsupported caption clock')
+    intervals = dialogue_intervals(job.ass_path)
+    if intervals is None or not intervals:
+        raise GopUnavailable('unverified ASS event coverage')
+    ranges = []
+    for lo, hi in sorted(intervals):
+        if lo < 0 or hi <= lo:
+            raise GopUnavailable('invalid ASS event range')
+        first = max(0, ceil(Fraction(lo, 100) * rate - start))
+        stop = min(int(count), ceil(Fraction(hi, 100) * rate - start))
+        if first >= stop:
+            continue
+        if ranges and first <= ranges[-1][1]:
+            ranges[-1] = (ranges[-1][0], max(stop, ranges[-1][1]))
+        else:
+            ranges.append((first, stop))
+    return tuple(ranges)
+
+
+def try_caption_delivery(ffmpeg, job, graph, progress, cancelled, trace):
+    """Only an identified earlier local encode can supply unchanged picture GOPs."""
+    from .effect_stream import has_video_effects
+    if (not job.ass_path or job.export_context.get('force_video_encode')
+            or job.export_context.get('delivery_mode') not in ('auto', 'smart')
+            or not has_receipts() or has_video_effects(graph)
+            or job.settings.audio_codec not in ('aac', 'none') or job.settings.encoder == 'auto'):
+        return None
+    # Project dimensions and rate are the actual output when set to 'source'.
+    s = job.settings
+    settings = replace(s, width=s.width or graph.get('width'), height=s.height or graph.get('height'),
+                       fps=s.fps or graph.get('fps'))
+    direct = replace(job, video_graph=None, direct_video_graph=graph, settings=settings)
+    return attempt(ffmpeg, direct, progress=progress, cancelled=cancelled, trace=trace)
+
+
 def attempt(ffmpeg, job, *, progress=None, cancelled=None, trace=None):
     from .export_run_log import note_export
     from .export_filtergraph import direct_video_layout
@@ -323,7 +369,7 @@ def attempt(ffmpeg, job, *, progress=None, cancelled=None, trace=None):
             not graph
             or any(t.get('media') == 'video' for t in graph.get('clip_transitions', ()))
             or graph.get('chapter_bar')
-            or job.ass_path
+            or job.export_context.get('force_video_encode')
             or job.preview_callback
             or job.preview_url
             or job.edit_segments
@@ -365,12 +411,22 @@ def attempt(ffmpeg, job, *, progress=None, cancelled=None, trace=None):
             raise GopUnavailable('no trusted local encoder receipt')
         if receipt.contract != _contract(ffmpeg, s):
             raise GopUnavailable('source encoder settings, bitrate, or binary differ')
+        dirty = tuple(info.get('spans', ()))
+        caption_id = None
+        if job.ass_path:
+            caption_file = Path(job.ass_path).resolve()
+            before = caption_file.stat()
+            caption_id = (str(caption_file), before.st_size, before.st_mtime_ns)
+            expected = job.export_context.get('ass_sha256')
+            if expected and expected != _fingerprint(caption_file, cancelled).hex():
+                raise SourceChanged('字幕文件与导出快照不一致')
+            dirty += caption_windows(job, rate)
         stat = path.stat()
         if receipt.digest != _fingerprint(path, cancelled):
             raise GopUnavailable('source bytes do not match the encoder receipt')
         with av.open(str(path), timeout=4) as source:
             bounds = index_gops(source, rate, s, cancelled)
-        spans = timeline_runs(bounds, intervals, info.get('spans', ()), cancelled)
+        spans = timeline_runs(bounds, intervals, dirty, cancelled)
         decision = dict(
             segments=min(len(spans), requested_segments(job) or 2),
             reason='closed IDR GOP copy with compatible encoded edges',
@@ -384,12 +440,16 @@ def attempt(ffmpeg, job, *, progress=None, cancelled=None, trace=None):
         )
         ctx = dict(
             job.export_context,
-            smart_gop=dict(path=path, spans=spans, identity=(stat.st_size, stat.st_mtime_ns)),
+            smart_gop=dict(path=path, spans=spans, identity=(stat.st_size, stat.st_mtime_ns),
+                           caption_identity=caption_id),
             parallel_decision=decision,
         )
-        return render_parallel_native(
+        result = render_parallel_native(
             ffmpeg, replace(job, export_context=ctx), progress=progress, cancelled=cancelled, trace=trace
         )
+        job.completion_metadata['gop_windows'] = [
+            dict(first=r.first, stop=r.stop, source=r.source) for r in spans]
+        return result
     except (InterruptedError, SourceChanged):
         raise
     except Exception as exc:

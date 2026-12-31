@@ -1,4 +1,8 @@
-"""Small editorial illustrations, separated into three animatable plates."""
+"""Small editorial illustrations, separated into three animatable plates.
+
+Only draws captions saved while the five fixed media existed (until 2026-12-31), so that they keep looking as they did.
+New captions never come here: see open_design and open_scene.
+"""
 import re
 from math import sin, cos, radians
 

@@ -62,6 +62,8 @@ def fill_display_menu(page, menu) -> None:
         switch = getattr(page, name, None)
         if switch is not None:
             _mirror(menu, switch, label)
+    from .picture_bar_layout import add_layout_entry
+    add_layout_entry(page, menu)
     menu.addSeparator()
     add_header(menu, tr('次要角色'))
     if getattr(page, 'project', None) is None:
@@ -110,6 +112,10 @@ def fill_audio_menu(page, menu) -> None:
     menu.addAction(_icon('fa5s.music'), tr('BGM 自动闪避与关键帧…'), lambda: split(1))
     menu.addSeparator()
     menu.addAction(_icon('fa5s.comment-dots'), tr('AI 配音…'), dub)
+    if getattr(getattr(page, 'timeline', None), 'selected_audio_clip_ids', ()):
+        from .palette_places import open_clip_retime
+        menu.addSeparator()
+        menu.addAction(_icon('fa5s.music'), str(tr('片段变速与音高…')), lambda: open_clip_retime(page))
     menu.setToolTipsVisible(True)
 
 
@@ -137,11 +143,81 @@ def fill_capture_menu(page, menu) -> None:
 VIEW_COUNTS = ((1, '只看摄像机画面'), (2, '两个视图：摄像机和顶视图'), (4, '四个视图：摄像机、顶视图、前视图、自定义视图'))
 
 
-def fill_picture_menu(page, menu) -> None:
+def add_quality(page, menu) -> None:
+    """预览画质 as three entries: each sets the page's own box."""
+    from ..design.rich_menu import add_header
+    box = page.preview_scale_box
+    add_header(menu, tr('预览画质'))
+    for index in range(box.count()):
+        action = menu.addAction(box.itemText(index))
+        action.setCheckable(True)
+        action.setChecked(index == box.currentIndex())
+        action.setToolTip(box.toolTip())
+        action.triggered.connect(lambda _checked=False, index=index: box.setCurrentIndex(index))
+
+
+def add_volume(page, menu) -> None:
+    """播放音量 as a slider in the menu; it and the page's own slider follow each other."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QHBoxLayout, QLabel, QSlider, QWidget, QWidgetAction
+    from ..design.rich_menu import add_header
+    from .preview_foot_bar import _IconLabel, foot_colours, slider_rules
+    own, colours = page.volume_slider, foot_colours()
+    add_header(menu, tr('播放音量'))
+    row = QWidget(menu)
+    row.setObjectName('pictureVolumeRow')
+    row.setStyleSheet('QWidget#pictureVolumeRow { background: transparent; }\n'
+                      f"QWidget#pictureVolumeRow > QLabel {{ background: transparent; color: {colours['ink']}; font-size: 12px; }}\n"
+                      + slider_rules('QWidget#pictureVolumeRow > QSlider', colours))
+    line = QHBoxLayout(row)
+    line.setContentsMargins(12, 4, 12, 6)
+    line.setSpacing(8)
+    glyph = _IconLabel('fa5s.volume-up', row)
+    glyph.tint(colours['mute'])
+    slider = QSlider(Qt.Orientation.Horizontal, row)
+    slider.setRange(own.minimum(), own.maximum())
+    slider.setValue(own.value())
+    slider.setMinimumWidth(120)
+    slider.setToolTip(own.toolTip())
+    slider.setAccessibleName(str(tr('播放音量')))
+    value = QLabel(str(own.value()), row)
+    value.setFixedWidth(value.fontMetrics().horizontalAdvance('000') + 4)
+    value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    for widget, stretch in ((glyph, 0), (slider, 1), (value, 0)):
+        line.addWidget(widget, stretch)
+    slider.valueChanged.connect(own.setValue)
+    slider.valueChanged.connect(value.setNum)
+    own.valueChanged.connect(slider.setValue)
+    page.play_volume.follow(slider)
+    page.play_volume.glyph(glyph)
+    action = QWidgetAction(menu)
+    action.setDefaultWidget(row)
+    menu.addAction(action)
+
+
+def fill_picture_menu(page, menu, *, layouts=False, whole=False) -> None:
     """「…」 under the picture, in a column too narrow for the three side by side: 标尺 and 截图 as submenus (their
-    own menus), then how many 3D views."""
+    own menus), then how many 3D views. 2026-12-23: also 「画面工具」 in the playback capsule and in 「更多」
+    (``picture_bar_layout``); 预览画质 and 播放音量 come first there whenever no bar shows them, always when ``whole``."""
     from ..design.rich_menu import add_header
     menu.clear()
+    placed = getattr(page, 'picture_bar_layout', None)
+    away = placed.folded(every=whole) if placed is not None else ()
+    if 'quality' in away:
+        add_quality(page, menu)
+    if 'volume' in away:
+        add_volume(page, menu)
+    if away:
+        menu.addSeparator()
+
+    preview = getattr(page, 'proxy_preview', None)
+    if preview is not None and (whole or not preview.button.isVisible()):
+        preview.menu.setTitle(tr('代理预览'))
+        menu.addMenu(preview.menu)
+    layout_button = getattr(page, 'canvas_layout_button', None)
+    if layout_button is not None and (whole or not layout_button.isVisible()):
+        layout_button.menu().setTitle(tr('画布构图'))
+        menu.addMenu(layout_button.menu())
     rulers = getattr(getattr(page, 'canvas_guides', None), 'menu', None)
     if rulers is not None:
         rulers.setTitle(tr('标尺与参考线'))
@@ -159,3 +235,6 @@ def fill_picture_menu(page, menu) -> None:
             action.setCheckable(True)
             action.setChecked(grid.count == count)
             action.triggered.connect(lambda _checked=False, count=count: grid.set_count(count))
+    if layouts and placed is not None:
+        menu.addSeparator()
+        menu.addMenu(placed.choices_menu(menu))

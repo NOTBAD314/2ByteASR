@@ -5,7 +5,9 @@ Part of ``WaveformTimeline`` (see ``studio_timeline.py``).
 
 from __future__ import annotations
 
-from .studio_track_header import CONTENT_LEFT, CONTROL_LEFT, paint_button, paint_track_tag, paint_track_title
+from .studio_track_header import CONTENT_LEFT, button_rect, paint_button, paint_track_tag, paint_track_title
+from .timeline_media_lanes import _aligned_picture
+from .studio_video_track import speed_label
 from collections import OrderedDict
 import os
 import re
@@ -17,6 +19,7 @@ from ..design.typography import weighted_font
 from ..timeline.studio_edit_sequence import runtime_of, sequence_of
 from ..design.themed_icons import paint_cached_icon
 from ..design.timeline_theme import TimelinePalette, mix
+from ..playback.audio_playback_graph import tracks_with_solo
 from ..playback.waveform_cache import WaveformCache, clip_waveform_cache_key
 from ..i18n import tr
 
@@ -25,6 +28,31 @@ from ..i18n import tr
 # [-1, 1]; the display maps |amplitude| through a fixed dBFS curve so the same
 # audio keeps the same visual strength at every zoom level (no per-view AGC).
 WAVEFORM_FLOOR_DB = 48.0
+
+
+def _compact_speed(painter, body, colors, rate, view_left, view_right):
+    """Keep the multiplier on a short independent lane without rescaling the wave."""
+    left = max(body.left(), view_left) + 3
+    room = min(body.right(), view_right) - left - 3
+    if room < 16 or body.height() < 14:
+        return
+    text = speed_label('', rate).strip()
+    painter.save()
+    try:
+        font = painter.font()
+        font.setPixelSize(10)
+        painter.setFont(font)
+        width = painter.fontMetrics().horizontalAdvance(text) + 6
+        if width > room:
+            return  # never elide a rate into a different number
+        box = QRectF(left, body.top() + 1, width, 13)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(colors.pill)
+        painter.drawRoundedRect(box, 3, 3)
+        painter.setPen(colors.text)
+        painter.drawText(box, Qt.AlignCenter, text)
+    finally:
+        painter.restore()
 
 
 _RESOLVED_SOURCES: dict[str, str] = {}
@@ -123,8 +151,9 @@ class TimelineWaveformLanesMixin:
             overlap_out = min(end, segment.timeline_out_ms)
             if overlap_out <= overlap_in:
                 continue
-            source_in = segment.source_in_ms + (overlap_in - segment.timeline_in_ms)
-            source_out = segment.source_in_ms + (overlap_out - segment.timeline_in_ms)
+            from ..timeline.media_edit_time import source_at
+            source_in = round(source_at(segment, overlap_in))
+            source_out = round(source_at(segment, overlap_out))
             pixels = max(1, round(content_width * (overlap_out - overlap_in) / duration))
             _level, pairs = self.cache.read_window(source_in, source_out, pixels)
             if len(pairs):
@@ -257,6 +286,8 @@ class TimelineWaveformLanesMixin:
         metadata = getattr(cache, "metadata", None)
         identity = ((str(getattr(metadata, "source_path", "")), int(getattr(metadata, "audio_stream", 0) or 0))
                     if metadata is not None else id(cache))
+        if getattr(cache,'published_stage',None)=='indexed':
+            identity = (identity,id(cache),cache.epoch)
         pieces = []
         first = int(float(source_in) // tile_ms)
         last = int(max(float(source_in), float(source_out) - 1e-6) // tile_ms)
@@ -363,6 +394,11 @@ class TimelineWaveformLanesMixin:
         if epoch is not self.project or result is None:
             return
         path, stats, complete = result
+        if getattr(cache,'published_stage',None)=='indexed':
+            if cache.link.closed or cache not in self.waveform_caches.values():
+                return
+            if self.waveform_state=='LOADING' and stats.get('buckets'):
+                self.set_waveform_state("READY")
         if complete:
             getattr(self, '_waveform_partial_tiles', {}).pop(key, None)
             tiles = getattr(self, '_waveform_tile_cache', None)
@@ -457,9 +493,21 @@ class TimelineWaveformLanesMixin:
         """Second header line of a lane playing one stream of a multi-track source."""
         if track is None or not self.project:
             return None
-        from ..timeline.audio_stream_lanes import lane_stream_record
-        from ..media.audio_streams import asset_streams, stream_caption
-        asset, record = lane_stream_record(self.project, track)
+        from ..media.audio_streams import asset_streams, stream_caption, stream_by_ordinal
+        # The label uses only the first resolved source. The tooltip still
+        # lists every source. At equal start times lane_sources orders by ID.
+        assets = {asset.asset_id: asset for asset in self.project.media_pool}
+        first = None
+        for clip in track.clips:
+            if first is not None and clip.timeline_in_ms > first.timeline_in_ms and not self._clip_drag:
+                break  # committed AudioTrack.validate sorts by start time
+            if clip.asset_id in assets and (first is None or
+                    (clip.timeline_in_ms, clip.id) < (first.timeline_in_ms, first.id)):
+                first = clip
+        if first is None:
+            return None
+        asset = assets[first.asset_id]
+        record = stream_by_ordinal(asset, int(first.stream_index))
         if record is None or (getattr(track, 'stream_ordinal', -1) < 0 and len(asset_streams(asset)) < 2):
             return None
         return stream_caption(record)
@@ -485,14 +533,14 @@ class TimelineWaveformLanesMixin:
         return "\n".join(lines)
 
     def _paint_audio_lane_label(self, painter, palette, audio_id, track, rect) -> None:
-        # 2026-11-23 (header draft B): [A2] 音轨  +0.0 dB on the shared card;
-        # the stream caption (language/name) replaces 音轨 when there is one.
-        # The volume moved here from the label that sat on the waveform.
+        # 2026-11-23 (header draft B): [A2] 音轨 on the shared card, the volume (once on the
+        # waveform) under it since the lock took its place beside it (2026-12-23);
+        # the name or language of a stream replaces 音轨 when there is one (its number is in the tooltip).
         from .timeline_track_gain import shown_gain
 
-        caption = self._audio_lane_caption(track)
+        caption = str(self._audio_lane_caption(track) or '').rpartition('｜')[2]
         toggle = self._stream_toggle_rect(audio_id, rect)
-        right = (toggle.left() - 4) if not toggle.isNull() else CONTROL_LEFT - 6
+        right = button_rect('audio', 'muted', rect).left() - 6
         # A lane made by a tool (separated stems, a dub) has a long id nobody should read: 「A」 and its own name.
         numbered = len(str(audio_id)) <= 4
         x = paint_track_tag(painter, palette, str(audio_id) if numbered else 'A', CONTENT_LEFT, rect.center().y()) + 7
@@ -504,8 +552,10 @@ class TimelineWaveformLanesMixin:
             gain = ""
         if not numbered and gain == '+0.0 dB':
             gain = ''                                           # its name needs the room
-        paint_track_title(painter, palette, x, right, rect,
-                          str(caption) if caption else tr("音轨"), detail=gain)
+        if toggle.isNull() or rect.height() >= self.AUDIO_TWO_LINES:
+            # The fold button of further streams stands on the second line, and in a low row instead of the name.
+            paint_track_title(painter, palette, x, right, rect, caption or tr("音轨"),
+                              second_line=gain if toggle.isNull() else ' ', two_lines_from=self.AUDIO_TWO_LINES)
         if not toggle.isNull():
             video_id = next((g.video_track_id for g in self.project.av_track_groups
                              if g.audio_track_id == audio_id and g.video_track_id), '')
@@ -541,27 +591,29 @@ class TimelineWaveformLanesMixin:
         tracks = {track.id: track for track in (snapshot[1] if snapshot else self.project.audio_tracks)} if self.project else {}
         assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
         linked_groups = {group.id for group in self.project.av_track_groups if group.linked} if self.project else set()
-        pictures = {clip.id for lane in self.project.video_tracks for clip in lane.clips} if self.project else set()
+        pictures = None
         visible_start = int(self.visible_start_ms)
         visible_end = visible_start + int(self.visible_duration_ms)
-        patch = self._static_patch_rect
-        in_header = patch is None or patch.left() < self.TRACK_HEADER_WIDTH
+        in_header = self._patch_needs_headers()
+        from ..timeline.studio_track_gain import audio_track_locked
+        solos = tracks_with_solo(self.project) if self.project and in_header else ()
         painter.save()
         for audio_id, rect in rects.items():
             # Retain the empty-lane grid; each real audio clip owns its fill.
             track = tracks.get(audio_id)
             muted = bool(track and track.muted)
-            locked = bool(track and track.locked)
+            locked = bool(in_header and track and audio_track_locked(self.project, audio_id))
             if in_header:
                 self._paint_audio_lane_label(painter, palette, audio_id, track, rect)
-            soloed = bool(track and getattr(track, "soloed", False))
+            soloed = audio_id in solos
             for action, icon_name in (
                 ("muted", "fa5s.volume-mute" if muted else "fa5s.volume-up"),
                 ("solo", "S"),
+                ("locked", "fa5s.lock" if locked else "fa5s.unlock"),
                 ("delete", "fa5s.trash-alt"),
             ) if in_header else ():
                 active = (self._hover_header_action == (f"audio:{audio_id}", action)
-                          or action == 'muted' and muted or action == 'solo' and soloed)
+                          or action == 'muted' and muted or action == 'solo' and soloed or action == 'locked' and locked)
                 paint_button(painter, palette, 'audio', action, rect, icon_name,
                              active=active, solo=action == 'solo' and soloed,
                              disabled=action == 'delete' and locked)
@@ -594,13 +646,20 @@ class TimelineWaveformLanesMixin:
             # follows a picture leaves the name to the picture (``audio_clip_trim.owner``'s rule).
             from .media_clip_folder import (CREASE_THIN, card_band, clip_shape, format_clip_duration, media_colors,
                                             paint_audio_card, paint_clip_name, paint_cut_crease)
-            by_out = {int(item.timeline_out_ms): item for item in track.clips}
-            by_in = {int(item.timeline_in_ms): item for item in track.clips}
             card_top, card_height = card_band(rect)
 
             def follows_picture(item):
-                return (item.linked_video_clip_id in pictures
-                        and (item.link_group_id in linked_groups or track.stream_ordinal >= 0))
+                nonlocal pictures
+                key = item.linked_video_clip_id
+                if not key or (item.link_group_id not in linked_groups and track.stream_ordinal < 0):
+                    return False
+                # Followers normally share one interval with their picture.
+                # Detached timing and drag previews still resolve by exact ID.
+                if pictures is None:
+                    if any(_aligned_picture(lane.clips, item, key) is not None for lane in self.project.video_tracks):
+                        return True
+                    pictures = {clip.id for lane in self.project.video_tracks for clip in lane.clips}
+                return key in pictures
 
             colors_for_asset = {}
             def clip_colors(item):
@@ -612,15 +671,29 @@ class TimelineWaveformLanesMixin:
                 return colors_for_asset[item.asset_id]
 
             cuts = []
+            short_rates = []
             from .timeline_track_gain import shown_gain
             lane_gain = shown_gain(self, str(audio_id)) if self.project else 0.
             content_right = self._content_right()
             first_cut = self._x_to_time(self.TRACK_HEADER_WIDTH - 20) - 1
             last_cut = self._x_to_time(content_right + 20) + 1
+            # Include neighbours beyond both viewport edges for flush corners
+            # and creases. A detached drag snapshot has no committed index.
+            clips = track.clips
+            if not snapshot and len(clips) > 64:
+                from ..timeline.native_intervals import media
+                window = media(self, track, first_cut - 1, last_cut + 1)
+                if window is not None:
+                    clips = window
+                else:
+                    from ..timeline.media_lane_index import index_for
+                    clips = index_for(self.project, track).window(first_cut - 1, last_cut + 1)
+            by_out = {int(item.timeline_out_ms): item for item in clips}
+            by_in = {int(item.timeline_in_ms): item for item in clips}
             damage = getattr(self, '_partition_time_window', None)
             if damage is not None:
                 first_cut, last_cut = max(first_cut,damage[0]), min(last_cut,damage[1])
-            for clip in track.clips:
+            for clip in clips:
                 if not first_cut <= clip.timeline_in_ms <= last_cut:
                     continue
                 previous = by_out.get(int(clip.timeline_in_ms))
@@ -629,7 +702,7 @@ class TimelineWaveformLanesMixin:
                     continue
                 cuts.append((x, min(x - self._time_to_x(previous.timeline_in_ms),
                                     self._time_to_x(clip.timeline_out_ms) - x) < CREASE_THIN))
-            for clip in track.clips:
+            for clip in clips:
                 overlap_in = max(visible_start, int(clip.timeline_in_ms))
                 overlap_out = min(visible_end, int(clip.timeline_out_ms))
                 if damage is not None and (overlap_out < damage[0] or overlap_in > damage[1]):
@@ -648,10 +721,14 @@ class TimelineWaveformLanesMixin:
                     flush_left=previous is not None, flush_right=following is not None)
                 silhouette = shape.path()
                 paint_audio_card(painter, shape, colors)
-                named = not follows_picture(clip) and paint_clip_name(
-                    painter, shape, colors, asset.display_name if asset else tr('素材缺失'),
+                independent = not follows_picture(clip)
+                named = independent and paint_clip_name(
+                    painter, shape, colors, speed_label(asset.display_name if asset else tr('素材缺失'),
+                                                        clip.playback_rate),
                     format_clip_duration(clip.timeline_out_ms - clip.timeline_in_ms),
                     self.TRACK_HEADER_WIDTH, self._content_right(), shade=False)
+                if independent and not named and clip.playback_rate != 1.:
+                    short_rates.append((shape.body, colors, clip.playback_rate))
                 # Under its name the waveform has the rest of the card to itself.
                 wave = QRectF(rect.left(), card_top + 14, rect.width(), card_height - 14) if named else rect
                 painter.save()
@@ -727,6 +804,8 @@ class TimelineWaveformLanesMixin:
                     stats.setdefault('waveforms', []).append(dict(self._last_waveform_envelope_stats))
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing, antialias)
                 painter.restore()
+            for body, colors, rate in short_rates:
+                _compact_speed(painter, body, colors, rate, self.TRACK_HEADER_WIDTH, content_right)
             for x, thin in cuts:
                 if self.TRACK_HEADER_WIDTH <= x <= content_right:
                     paint_cut_crease(painter, palette, x, card_top, card_height, thin=thin)

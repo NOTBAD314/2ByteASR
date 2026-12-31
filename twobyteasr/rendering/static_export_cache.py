@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import uuid
 
+from ..system.cache_identity import checksum
+
 @lru_cache(maxsize=1)
 def _engine():
     from PySide6.QtCore import qVersion
@@ -44,28 +46,34 @@ def restore(key,target,width,height):
     from .advanced_renderer import _copy_verified_overlay,_overlay_digest
     source,meta=_paths(key)
     try:
-        data=json.loads(meta.read_text('utf8'));box=data['bounds']
+        data=json.loads(meta.read_text('utf8'))
+        if not isinstance(data,dict) or data.pop('proof', None) != checksum(data):
+            return None
+        box=data['bounds']
         if (data.get('key')!=key or data.get('canvas')!=[width,height] or len(box)!=4
             or not all(type(v) is int for v in box)
             or not (0<=box[0]<box[2]<=width and 0<=box[1]<box[3]<=height)
-            or data.get('sha256')!=_overlay_digest(source)):
+            or not data.get('sha256')):
             return None
         if not _copy_verified_overlay(source,target):return None
+        if _overlay_digest(target)!=data['sha256']:
+            target.unlink(missing_ok=True)
+            return None
         image=QImage(str(target))
         if image.isNull() or (image.width(),image.height())!=(box[2]-box[0],box[3]-box[1]):
             target.unlink(missing_ok=True);return None
         os.utime(source,None)
         return (target,tuple(box),None)
-    except (OSError,ValueError,KeyError,TypeError):return None
+    except (OSError,ValueError,KeyError,TypeError,RecursionError):return None
 
 def store(key,source,bounds,width,height):
     if not key:return
     from .advanced_renderer import _cache_overlay,_overlay_digest
     target,meta=_paths(key);staged=meta.with_suffix('.'+uuid.uuid4().hex+'.tmp')
     try:
+        data=dict(key=key,bounds=list(bounds),canvas=[width,height],sha256=_overlay_digest(source))
         _cache_overlay(source,target)
-        staged.write_text(json.dumps(dict(key=key,bounds=list(bounds),canvas=[width,height],
-                          sha256=_overlay_digest(source))),encoding='utf8')
+        staged.write_text(json.dumps(dict(data,proof=checksum(data))),encoding='utf8')
         os.replace(staged,meta)
     except OSError:pass
     finally:staged.unlink(missing_ok=True)

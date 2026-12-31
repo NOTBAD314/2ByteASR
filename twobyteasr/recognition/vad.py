@@ -7,6 +7,32 @@ ALGORITHM = 'pcm-chunks30-scored-context500-energy-bounded-v3'
 CHUNK_SECONDS = 30
 
 
+# Recordings are normally between -26 and -9 dBFS in their loud seconds. The
+# detector misses real speech well below that: 1.6 % of spoken lines at 35 dB
+# less, 14 % at 45 dB less (public recordings, 2026-12-26).
+QUIET_RECORDING_DB = -38.
+QUIET_TARGET_DB = -20.
+QUIET_MAX_GAIN_DB = 40.
+SILENT_RECORDING_DB = -85.
+
+
+def quiet_gain_db(samples, sample_rate=16000):
+    """How far to lift a very quiet recording for the voice detector; 0.0 for any other."""
+    samples = np.asarray(samples).reshape(-1)
+    seconds = len(samples)//sample_rate
+    if not seconds:
+        return 0.
+    power = np.empty(seconds, dtype=np.float64)
+    for index in range(seconds):
+        piece = samples[index*sample_rate:(index+1)*sample_rate]
+        power[index] = float(np.mean(np.square(piece, dtype=np.float32)))
+    # The loudest seconds but a stray bang: one second in a hundred may be louder.
+    loud = 10*np.log10(float(np.percentile(power, 99, method='lower'))+1e-12)
+    if not SILENT_RECORDING_DB < loud < QUIET_RECORDING_DB:
+        return 0.
+    return round(min(QUIET_MAX_GAIN_DB, QUIET_TARGET_DB-loud), 1)
+
+
 class VadRegions(list):
     def __init__(self, regions=(), *, execution):
         super().__init__(regions)

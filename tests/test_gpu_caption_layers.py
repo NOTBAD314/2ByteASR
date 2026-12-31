@@ -168,6 +168,8 @@ def test_planning_never_raises_and_honours_the_switch(tmp_path, monkeypatch):
     assert layers.planned(job, spec, BURN, str(tmp_path))['path'] == 'x.nut'
     assert job.completion_metadata['caption_route'] == dict(route='card')
     layers.remember_failure(binary)
+    assert layers.planned(job_with(tmp_path), spec, BURN, str(tmp_path))['path'] == 'x.nut'
+    layers.remember_failure(binary)
     assert layers.planned(job_with(tmp_path), spec, BURN, str(tmp_path)) is None
     assert 'recent start' in notes[-1][1]['reason']
 
@@ -194,7 +196,7 @@ def test_the_window_lays_the_captions_on_the_picture_on_the_card(tmp_path):
     text = command[command.index('-filter_complex') + 1]
     assert command[:len(layers.INPUT)] == layers.INPUT
     assert command[command.index('-i') + 3] == 'layers.nut'
-    assert ('[0:v:0]trim=end_frame=120,settb=1/60,setpts=N*1+0,scale_cuda=format=yuv420p,pad_cuda=w=1920:h=1088:x=0:y=0,'
+    assert ('[0:v:0]setparams=colorspace=bt709:range=tv,trim=end_frame=120,settb=1/60,setpts=N*1+0,scale_cuda=format=yuv420p,pad_cuda=w=1920:h=1088:x=0:y=0,'
             'scale_cuda=w=3840:h=2176:interp_algo=nearest:use_filters=0[cl0big];'
             '[1:v:0]setparams=colorspace=bt709:range=tv,hwupload[cl0layer];'
             '[cl0big][cl0layer]overlay_cuda=x=1092:y=1924:eval=init,'
@@ -252,7 +254,7 @@ def test_a_failed_start_is_retried_once_with_libass_on_the_cpu(tmp_path, monkeyp
     job = replace(job_with(tmp_path), video_graph=dict(video_tracks=[]))
     assert inner('ffmpeg', job) == Path(job.output_path)
     assert seen == [True, False]
-    assert layers._failed                                 # the next exports skip the route for a while
+    assert layers._failed                                 # another one skips the route for a while
     assert job.completion_metadata['caption_route'] == dict(route='cpu', reason='start_failed')
 
 
@@ -289,43 +291,20 @@ Dialogue: 0,0:00:08.20,0:00:09.90,Default,,0,0,0,,second
 '''
 
 
-def test_a_frame_libass_s_clock_puts_on_the_other_side_of_a_caption_edge_gets_its_own_picture(tmp_path, monkeypatch):
-    """At 60 fps libass sees frame 474 as 7.899 s (float time, truncated to ms): 'first' still shows."""
+def test_caption_pictures_change_exactly_on_the_edges_libass_used_to_miss(tmp_path, monkeypatch):
+    """Frame 474 is exactly 7.90 s and frame 3132 exactly 52.20 s; truncated float times once made them a millisecond early."""
     from twobyteasr.exports import gpu_caption_strip
     captions = tmp_path / 'captions.ass'
     captions.write_text(ASS, encoding='utf-8')
-    drawn_for = []
-
-    def render(binary, ass_filter, start, rate, unique, width, height, box, folder, background, signature, cancelled):
-        drawn_for.append(list(unique))
-        return (drawn(10 if i < 480 else 40, background) for i in unique)
-
     monkeypatch.setattr(gpu_caption_strip, 'rectangle', lambda *a: BOX)
-    monkeypatch.setattr(layers, '_render', render)
+    monkeypatch.setattr(layers, '_render', lambda binary, ass_filter, start, rate, unique, width, height, box, folder, background,
+                        signature, cancelled: (drawn(10, background) for i in unique))
     job = SimpleNamespace(ass_path=str(captions), start_seconds=0, duration_seconds=10)
-    plan = layers.build('ffmpeg', job, dict(fps=60, width=1920, height=1080, color_signature=(1, 1, 1, 1)), BURN, str(tmp_path))
-    assert int(474 * (1 / 60) * 1000) == 7899 and 474 in drawn_for[0]
-    assert [start for start, _ in pictures(plan['path'])] == [0, 372, 474, 475, 492, 594]
-
-
-def test_a_caption_whose_first_frame_libass_sees_early_is_drawn_from_its_second_frame(tmp_path, monkeypatch):
-    """52.20 s is frame 3132 at 60 fps; libass gets 52199 ms there and shows nothing yet."""
-    from twobyteasr.exports import gpu_caption_strip
-    captions = tmp_path / 'captions.ass'
+    spec = dict(fps=60, width=1920, height=1080, color_signature=(1, 1, 1, 1))
+    assert [start for start, _ in pictures(layers.build('ffmpeg', job, spec, BURN, str(tmp_path))['path'])] == [0, 372, 474, 492, 594]
     captions.write_text(ASS.replace('0:00:06.20,0:00:07.90', '0:00:52.20,0:00:53.90'), encoding='utf-8')
-    drawn_for = []
-
-    def render(binary, ass_filter, start, rate, unique, width, height, box, folder, background, signature, cancelled):
-        drawn_for.append(list(unique))
-        return (drawn(10, background) for i in unique)
-
-    monkeypatch.setattr(gpu_caption_strip, 'rectangle', lambda *a: BOX)
-    monkeypatch.setattr(layers, '_render', render)
-    job = SimpleNamespace(ass_path=str(captions), start_seconds=0, duration_seconds=60)
-    plan = layers.build('ffmpeg', job, dict(fps=60, width=1920, height=1080, color_signature=(1, 1, 1, 1)), BURN, str(tmp_path))
-    assert int(3132 * (1 / 60) * 1000) == 52199
-    assert 3132 in drawn_for[0] and 3133 in drawn_for[0]
-    assert [start for start, _ in pictures(plan['path'])][-4:] == [594, 3132, 3133, 3234]
+    job.duration_seconds = 60
+    assert [start for start, _ in pictures(layers.build('ffmpeg', job, spec, BURN, str(tmp_path))['path'])][-3:] == [594, 3132, 3234]
 
 
 def test_the_export_page_names_the_caption_route_and_why_the_card_was_not_used():
@@ -398,3 +377,29 @@ def test_sparse_chroma_is_identical_to_full_frame_calculation(shape):
         expected = np.clip(expected + np.where(total > 1e-9, need*4*room / np.maximum(total, 1e-9), 0), lo, hi)
     np.testing.assert_array_equal(layers._chroma_alpha(y, c), expected)
     np.testing.assert_array_equal(y, original)
+
+
+@pytest.mark.parametrize('route', ['layers', 'effects'])
+def test_a_cancelled_drawing_leaves_no_program_behind(tmp_path, monkeypatch, route):
+    """Only one of the two libass programs ended; the other stayed as long as the error was kept."""
+    from twobyteasr.exports import cuda_effect_route, gpu_caption_strip, gpu_caption_tiles
+    from twobyteasr.exports.studio_render import native_ass_filter
+    from twobyteasr.system import processes
+    from tests.test_untagged_colour import ASS, FFMPEG
+    if not FFMPEG.is_file():
+        pytest.skip('bundled ffmpeg required')
+    ass = tmp_path / 'captions.ass'
+    ass.write_text(ASS + 'Dialogue: 0,0:00:00.00,0:00:09.00,A,,0,0,0,,{\\fad(4000,4000)}.\n', encoding='utf8')
+    monkeypatch.setattr(gpu_caption_tiles, 'samples', lambda path, start, rate, count: list(range(count)))
+    monkeypatch.setattr(gpu_caption_strip, 'rectangle', lambda *a: (0, 0, 640, 360))
+    started, start = [], processes.popen_hidden_subprocess
+    monkeypatch.setattr(processes, 'popen_hidden_subprocess', lambda *a, **k: started.append(start(*a, **k)) or started[-1])
+    job = RenderJob('source.mp4', str(ass), str(tmp_path / 'film.mp4'), RenderSettings(fps=30), start_seconds=0, duration_seconds=6)
+    spec = dict(fps=30, start=Fraction(0), rate=Fraction(30), count=180, width=1280, height=720, color_signature=(1, 1, 1, 1))
+    both = lambda: len(started) == 2
+    with pytest.raises(InterruptedError) as kept:
+        if route == 'layers':
+            layers.build(FFMPEG, job, spec, native_ass_filter(job), str(tmp_path), both)
+        else:
+            cuda_effect_route.plan_captions(FFMPEG, job, spec, str(tmp_path), both)
+    assert kept.value and len(started) == 2 and all(process.poll() is not None for process in started)

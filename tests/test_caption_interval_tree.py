@@ -58,3 +58,32 @@ def test_suffix_allocations_do_not_scale_with_suffix_size():
         assert cost.visits < 100 and cost.nodes < 100
         assert cost.boundary_rows == 0 and cost.suffix_marks == 2
         assert before.get_by_id(str(n-1)).end_ms - after.get_by_id(str(n-1)).end_ms == n
+
+
+def test_the_order_of_the_document_is_read_once_whatever_was_spliced(monkeypatch):
+    """A document that is not in the order of time: each splice adds a step to its order."""
+    from twobyteasr.timeline import caption_interval_tree as module
+    rng = random.Random(77)
+    rows = [Row(str(i), str(i % 3), i*10, i*10+30) for i in range(400)]
+    rng.shuffle(rows)
+    tree, expected, made = CaptionTree.capture(rows), [row.id for row in rows], 0
+    for _ in range(30):
+        key = expected[rng.randrange(len(expected))]
+        row = tree.get_by_id(key)
+        kind = rng.randrange(3)
+        if kind == 0:
+            born = ()
+        elif kind == 1:
+            born = (row.with_interval(row.start_ms, row.end_ms+5),)
+        else:
+            made += 1
+            born = (row.with_interval(row.start_ms, row.start_ms+4), Row(f'n{made}', row.speaker_id, row.start_ms+4, row.end_ms))
+        tree = tree.replace_row(key, born, EditCost())
+        at = expected.index(key)
+        expected[at:at+1] = [item.id for item in born]
+        assert list(tree.original_order) == expected
+        assert [row.id for row in tree] == expected
+        assert list(tree) == [tree.get_by_id(key) for key in expected]
+    with monkeypatch.context() as m:
+        m.setattr(module, '_find', lambda *args: (_ for _ in ()).throw(AssertionError('a search for every caption')))
+        assert len(list(tree)) == len(expected)

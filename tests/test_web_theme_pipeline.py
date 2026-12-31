@@ -30,7 +30,6 @@ from twobyteasr.caption_design.web_theme import (
     WebThemeDocument,
     WebThemeValidationError,
     builtin_web_themes,
-    fallback_web_theme,
     substitute_placeholders,
 )
 
@@ -209,11 +208,6 @@ def test_project_roundtrip_preserves_web_theme(tmp_path):
     restored = StyleRecipe.from_dict(loaded.style_recipes[loaded.styles[0].id])
     assert restored.web_theme["cueHtml"]
     assert restored.engine == "remotion"
-
-
-def test_fallback_web_theme_routes_by_instruction():
-    assert fallback_web_theme("balatro 小丑牌赌桌").name == "Balatro Dealer Press"
-    assert fallback_web_theme("清晰简洁").name == "Clean Glass"
 
 
 def test_parse_web_theme_sections_tolerant_forms():

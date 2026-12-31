@@ -30,6 +30,15 @@ def _object(path, *, strict=False):
     return value if isinstance(value, dict) else {}
 
 
+def _learned(path):
+    """The user's glossary for a reader: a damaged file answers with its spare copy."""
+    from ..storage import kept_copy
+    try:
+        return kept_copy.load(path) or {}
+    except (OSError, ValueError):
+        return {}
+
+
 class HomeSummary:
     """Only the data needed for the first real Home, including enabled-library counts."""
     def __init__(self, root, settings):
@@ -47,7 +56,7 @@ class HomeSummary:
         self._profiles = _object(self.GAME_PROFILES_PATH).get("profiles",{})
         if not isinstance(self._profiles, dict):
             self._profiles = {}
-        personal = _object(self.LEARNED_TERMS_PATH)
+        personal = _learned(self.LEARNED_TERMS_PATH)
         self._hidden = set(map(str,personal.get("hidden_profile_ids", ())))
         self._catalog = catalog.catalog_rows(self._profiles, personal.get("games", {}), self._hidden)
         games = personal.get("games", {})
@@ -74,8 +83,10 @@ class HomeSummary:
         return self._names
 
     def load_learned_term_payload(self, *, strict=False):
-        if strict or self._personal is None:
-            return _object(self.LEARNED_TERMS_PATH, strict=strict)
+        if strict:
+            return _object(self.LEARNED_TERMS_PATH, strict=True)
+        if self._personal is None:
+            return _learned(self.LEARNED_TERMS_PATH)
         return self._personal
 
     def _learned_term_payload_view(self):

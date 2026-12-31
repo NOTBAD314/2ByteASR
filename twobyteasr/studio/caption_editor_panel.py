@@ -1317,11 +1317,7 @@ class CaptionEditorPanel(QFrame):
             f"QPushButton#captionCandidateButton:checked,QPushButton#captionCandidateButton:focus{{background:{AMBER};border-bottom:3px solid {AMBER_EDGE};}}"
             f"QLabel#captionSuggestionHandled{{color:{MUTED};font-size:12px;padding:0 10px;min-height:38px;}}"
             f"QLabel#captionEditorReference{{color:{MUTED};background:{CHIP};padding:4px 8px;font-size:12px;border-radius:8px;}}"
-            "QLabel#captionEditorError{color:#B4432A;font-size:12px;font-weight:600;}"
-            f"QMenu#captionMoreMenu{{background:{CREAM};color:{INK};border:1px solid {PERFORATION};border-radius:10px;padding:5px;}}"
-            f"QMenu#captionMoreMenu::item{{padding:6px 16px 6px 10px;border-radius:7px;font-size:12px;}}"
-            f"QMenu#captionMoreMenu::item:selected{{background:{CHIP};}}"
-            f"QMenu#captionMoreMenu::separator{{height:1px;background:{PERFORATION};margin:4px 6px;}}")
+            "QLabel#captionEditorError{color:#B4432A;font-size:12px;font-weight:600;}")
         )
         for button in (self.split_button, self.more_button, self.split_previous, self.split_next,
                        self.split_undo, self.split_redo):

@@ -7,11 +7,18 @@ One path for all of them (``compositor`` plays it, so a busy GUI thread costs no
 
 1. The real window is cloaked the moment it is shown: active, laid out and painting as usual, but not on
    the screen. That was the black frame: the full-size window waiting around the panel that still grew.
-2. Its panel (its own colour and corners) starts to grow at once; nothing has to be drawn for that.
-3. What it shows is taken from the window's own pixels as soon as it has painted itself (0.3 ms, instead
-   of drawing the whole tree a second time) and fades in on the moving panel. Late content does not hold
-   the motion up.
+2. It paints itself once, still unseen, and its panel (its own colour and corners, with what it shows on it:
+   the window's own pixels, 0.3 ms, instead of drawing the whole tree a second time) starts to grow, its dim
+   in the same frame. 2026-12-23 (user: the first frame must have the right corners, size and layout): the
+   panel used to start empty and got its content 30-150 ms later.
+3. What comes later (a list that is read from the disk) blends in on the moving panel and holds nothing up.
 4. At rest the real window takes over from the picture in the same frame.
+
+2026-12-23: a card inside the main window (the model pickers, the term library's selector) has no window of
+its own to dim behind, so its stage carries the whole scene: the window as it was, the same dim the dialogs
+have (``SCRIM_IN``, ``SCRIM_ALPHA``), then the panel. Nothing in it waits for the main window to paint.
+A card whose content is not built yet (the first opening) starts with its frame and dim, and its content comes
+onto the moving panel when it is made (``ModalHost.open_ahead``, ``PanelFlight.fill``).
 
 Closing runs the other way round, and the dialog's result is delivered at once instead of after the motion.
 Where the compositor cannot be used (``usable()``), the painted motions of ``transitions`` remain.
@@ -30,7 +37,7 @@ from . import motion_tokens as tokens
 
 log = logging.getLogger(__name__)
 
-CONTENT_FADE = tokens.Tween(110, tokens.FADE_EASE)      # the content on the moving panel
+CONTENT_FADE = tokens.Tween(90, tokens.FADE_EASE)       # the content on the moving panel
 LANDED_MS = 50                  # the picture stays over the real thing until that has been presented
 CONTENT_LATEST_MS = 400         # a window that never reports a paint is drawn once for its picture
 SAFETY_MS = 4000                # nothing stays cloaked longer than this, whatever went wrong
@@ -55,7 +62,10 @@ def pixels(widget: QWidget, rect: QRect | None = None) -> QImage:
     device_area = QRect(round(area.x() * ratio), round(area.y() * ratio),
                         round(area.width() * ratio), round(area.height() * ratio))
     store = window.backingStore()
-    device = store.paintDevice() if store is not None else None
+    # 2026-12-23 (the advanced settings, opened soon after the start, ended the program): until a window has
+    # painted once its store has no image, and Qt reads through a null pointer when asked for it.
+    painted = store is not None and not store.size().isEmpty()
+    device = store.paintDevice() if painted else None
     if isinstance(device, QImage) and not device.isNull() and device.rect().contains(device_area):
         return device.copy(device_area)
     picture = window.grab(area).toImage()
@@ -187,6 +197,10 @@ class WindowPanel:
             return image
         return rounded(image, self._radius() * (self.dialog.devicePixelRatioF() or 1.0), self._border())
 
+    def paint(self):
+        """Its first paint, before it is seen."""
+        self.dialog.repaint()
+
     def conceal(self):
         compositor.cloak(self.hwnd, True)
 
@@ -237,9 +251,22 @@ class CardPanel:
         return 0, 0, width, height, self.radius(), QColor(theme.surface), QColor(theme.border)
 
     def picture(self) -> QImage:
-        image = self.dialog.grab().toImage()                    # masked away in the window: drawn for this
+        # Masked away in the window: drawn for this. 2026-12-23 (user: the picker's four corners are square for
+        # about a second): ``grab()`` first fills the whole rectangle with the palette's window colour, so
+        # cream corners stuck out around the round card until the real one took over. Nothing is under it here.
+        card, ratio = self.dialog, self.window.devicePixelRatioF() or 1.0
+        image = QImage(max(1, round(card.width() * ratio)), max(1, round(card.height() * ratio)),
+                       QImage.Format.Format_ARGB32_Premultiplied)
+        image.setDevicePixelRatio(ratio)
+        image.fill(Qt.GlobalColor.transparent)
+        flags = QWidget.RenderFlag.DrawChildren | QWidget.RenderFlag.IgnoreMask
+        card.render(image, QPoint(), QRegion(), flags)
         image.setDevicePixelRatio(1.0)
-        return image
+        return rounded(image, self.radius())                    # a child that paints into a corner, too
+
+    def paint(self):
+        from .ui_motion import flush_layout_requests
+        flush_layout_requests()                                 # laid out for good; ``picture`` draws it
 
     def conceal(self):
         # Shown, laid out and answering to the program as always, but painting nothing.
@@ -261,6 +288,12 @@ class PanelFlight(QObject):
         self.retired = retired
         self.stage = None
         self.group = None
+        self.scene = None                   # the window under a card as it was, held until the card has landed
+        self.dim = None
+        self.dim_alpha = 0.0
+        self.starts = []                    # what begins in the same frame (a dialog's dim)
+        self.replaces = None                # the motion of the same panel that still runs the other way
+        panel.dialog.__dict__['_panel_flight'] = self
         self.opening = True
         self.full = panel.rect()
         self.away = None
@@ -276,38 +309,103 @@ class PanelFlight(QObject):
         self._safety.timeout.connect(self.finish)
 
     # ------------------------------------------------ opening
-    def open(self, origin=None, *, under=None) -> bool:
+    def _mine(self) -> bool:
+        """No later motion has taken this panel over: a late timer of an older one must not show or hide it."""
+        from shiboken6 import isValid
+        dialog = self.panel.dialog
+        return isValid(dialog) and dialog.__dict__.get('_panel_flight') is self
+
+    def place(self):
+        """Where its picture is now: ``(x, y, scale, opacity)`` in desktop pixels, or None."""
+        if self.stage is None or self.group is None:
+            return None
+        left, top = self.stage.rect[:2]
+        now = self.group.now
+        return now('x') + left, now('y') + top, now('sx'), now('opacity')
+
+    def dimmed(self) -> float:
+        return 0.0 if self.dim is None or self.stage is None else self.dim.now('opacity')
+
+    def _begin_together(self):
+        starts, self.starts = self.starts, []
+        for start in starts:
+            start()
+
+    def guard(self):
+        """From here on the window comes back by itself, whatever fails."""
+        self._safety.start(SAFETY_MS)
+
+    def open(self, origin=None, *, under=None, dim=None) -> bool:
         """Start growing now. ``origin``: the pressed control in desktop pixels. ``under``: a picture of the
-        window below as it was, which fades away (an in-window card's dim is already painted behind it)."""
+        window below as it was, and where; ``dim``: ``(colour, opacity)`` over it. Both stay until the card has
+        landed in the window, which paints the same dim by then."""
+        before, self.replaces = self.replaces, None
+        begun = before.place() if before is not None else None
+        self.guard()                                # before it is hidden: whatever fails below, it comes back
         try:
             self.panel.conceal()
             self.stage = compositor.Stage.acquire(self.panel.owner, self.panel.screen_rect(), above=self.panel.above)
             if self.stage is None:
                 raise OSError('no stage')
+            image = None
+            if self.panel.visible():
+                self.panel.paint()
+                image = self.panel.picture()
             self.full = self.panel.rect()
+            if image is not None and (image.width(), image.height()) != tuple(self.full[2:]) and not self.panel.framed:
+                image = None                                    # its first paint gave it another size: look again
             self.away = _away(self.full, origin)
             if under is not None:
-                image, (x, y) = under
-                old = self.stage.picture(image).put(x=x - self.stage.rect[0], y=y - self.stage.rect[1])
-                old.play(tokens.SCRIM_IN, delay_ms=60, opacity=(1.0, 0.0))
-                self._ends = time.perf_counter() + (tokens.SCRIM_IN.ms + 60) / 1000
+                behind, (x, y) = under
+                x, y = x - self.stage.rect[0], y - self.stage.rect[1]
+                self.scene = self.stage.picture(behind).put(x=x, y=y)
+                if dim is not None:
+                    color, self.dim_alpha = QColor(dim[0]), float(dim[1])
+                    color.setAlpha(255)
+                    level = before.dimmed() if before is not None else 0.0
+                    self.dim = self.stage.fill(color, behind.width(), behind.height()).put(x=x, y=y)
+                    self.dim.play(tokens.SCRIM_IN, opacity=(level, self.dim_alpha))
+                    self._ends = time.perf_counter() + tokens.SCRIM_IN.ms / 1000
             shape = self.panel.shape()
-            if shape is not None:
-                self._grow(shape)
+            if shape is not None or image is not None:
+                if begun is None:
+                    self._grow(shape)
+                else:                                           # it was still leaving: turn around where it is
+                    left, top = self.stage.rect[:2]
+                    self._grow(shape, (begun[0] - left, begun[1] - top, begun[2]))
+                    self.group.play(tokens.DIALOG_FADE_IN, opacity=(begun[3], 1.0))
+            if image is not None:
+                self.group.picture(image)
+                self.content = True
+            self._begin_together()
             self.stage.show()
-        except OSError:
+            if before is not None:
+                before.finish()
+        except Exception:                           # its whole first paint runs in here, with every widget's own code
             log.exception('a panel opens without its motion')
+            if before is not None:
+                before.finish()
             self.finish()
             return False
         watched = self.panel.watched()
         watched.installEventFilter(self)
-        self._safety.start(SAFETY_MS)
-        if isinstance(self.panel, CardPanel):
+        if self.content:
+            pass
+        elif isinstance(self.panel, CardPanel):
             QTimer.singleShot(0, self, self._look)
         else:
             QTimer.singleShot(CONTENT_LATEST_MS, self, self._look)
         self._schedule()
         return True
+
+    def fill(self) -> bool:
+        """The content of a card whose frame went ahead of it (``ModalHost.open_ahead``) onto the moving panel."""
+        if self._over or self.stage is None:
+            return False
+        if not self.content:
+            self.panel.paint()
+            self._look()
+        return not self._over
 
     def _grow(self, shape, start=None, tween=None):
         x, y, width, height = self.full
@@ -330,7 +428,7 @@ class PanelFlight(QObject):
         kind = event.type()
         if kind in (QEvent.Type.Paint, QEvent.Type.UpdateRequest):
             self._dirty = True
-            if not self._painted and kind == QEvent.Type.Paint:
+            if not self._painted and not self.content and kind == QEvent.Type.Paint:
                 self._painted = True
                 QTimer.singleShot(0, self, self._look)          # once this paint is complete
         elif kind in (QEvent.Type.Resize, QEvent.Type.Move):
@@ -355,7 +453,7 @@ class PanelFlight(QObject):
                 self._ends = max(self._ends, time.perf_counter() + fade.ms / 1000)
             self.content = True
             self.stage.commit()
-        except OSError:
+        except Exception:                                       # the real window is hidden until this ends
             log.exception('a panel lands without its picture')
             self.finish()
             return
@@ -423,7 +521,8 @@ class PanelFlight(QObject):
         self._over = True
         self._safety.stop()
         try:
-            self.panel.reveal()
+            if self._mine():
+                self.panel.reveal()
         finally:
             # Same pixels: the picture stays on top until the window has surely been presented. Only a window
             # with its own soft shadow changes over at once (two shadows on each other would show).
@@ -466,6 +565,8 @@ class PanelFlight(QObject):
                 return True
             ax, ay, scale = self.away
             self.group.play(tokens.DIALOG_OUT, x=ax - left[0], y=ay - left[1], scale=scale, opacity=0.0)
+            if self.dim is not None:
+                self.dim.play(tokens.SCRIM_OUT, opacity=0.0)
             self.stage.commit()
             self.panel.conceal()
         except OSError:
@@ -493,7 +594,14 @@ class PanelFlight(QObject):
         self._land_timer.stop()
         self._safety.stop()
         self._unwatch()
-        if self.panel.alive():
+        before, self.replaces = self.replaces, None
+        if before is not None:
+            before.finish()
+        try:
+            self._begin_together()                              # a dim never waits for a motion that is not coming
+        except Exception:
+            log.exception('the dim did not start with its panel')
+        if self.panel.alive() and self._mine():
             try:
                 self.panel.reveal()
             except (OSError, RuntimeError):
@@ -504,6 +612,8 @@ class PanelFlight(QObject):
         self._gone()
 
     def _gone(self):
+        if self._mine():
+            del self.panel.dialog.__dict__['_panel_flight']
         retired, self.retired = self.retired, None
         if retired is not None:
             retired(self)
@@ -514,15 +624,26 @@ class PanelFlight(QObject):
 
 
 # ------------------------------------------------------------------ the card inside the main window
-def window_picture(window):
-    """The window's inside as painted, and where that is on the desktop."""
+def window_picture(window, *, video=False):
+    """The window's inside as painted, and where that is on the desktop. ``video``: with a surface Qt does not
+    draw (the film) in it, only the desktop has the whole picture; None when that cannot be had."""
     x, y, _w, _h = compositor.window_rect(int(window.winId()), inside=True)
+    if video:
+        from .transitions import _desktop_pixels
+        seen = _desktop_pixels(window)
+        if seen is None or seen.isNull():
+            return None
+        image = seen.toImage()
+        image.setDevicePixelRatio(1.0)
+        return image, (x, y)
     return pixels(window), (x, y)
 
 
 class CardLeaving(QObject):
     """An in-window card goes: the window is held as a picture while Qt removes the card and its dim under
-    it; then the card shrinks and the dim lifts over the window as it is now."""
+    it; then the card shrinks and the dim lifts over the window as it is now.
+
+    A card closed while it still opens does not come here: ``PanelFlight.close`` turns its motion around."""
 
     def __init__(self, card, color, alpha: float):
         super().__init__(QApplication.instance())
@@ -537,6 +658,7 @@ class CardLeaving(QObject):
         if self.stage is None:
             raise OSError('no stage')
         self.held = self.stage.picture(pixels(window))
+        self.group = self.dim = self.retired = None
         self.stage.show()
         self.stage.device.wait()
 
@@ -545,12 +667,14 @@ class CardLeaving(QObject):
         try:
             if dim:
                 fill = QColor(self.color)
-                fill.setAlphaF(self.alpha)
-                stage.fill(fill, width, height).play(tokens.SCRIM_OUT, opacity=(1.0, 0.0))
+                fill.setAlpha(255)
+                self.dim = stage.fill(fill, width, height)
+                self.dim.play(tokens.SCRIM_OUT, opacity=(self.alpha, 0.0))
             x, y, _w, _h = self.full
             ax, ay, scale = _away(self.full, None)
-            stage.picture(self.image).play(tokens.DIALOG_OUT, x=(x - left, ax - left), y=(y - top, ay - top),
-                                           scale=(1.0, scale), opacity=(1.0, 0.0))
+            self.group = stage.picture(self.image)
+            self.group.play(tokens.DIALOG_OUT, x=(x - left, ax - left), y=(y - top, ay - top),
+                            scale=(1.0, scale), opacity=(1.0, 0.0))
             stage.drop(self.held)
             stage.commit()
         except OSError:
@@ -558,10 +682,15 @@ class CardLeaving(QObject):
             return
         QTimer.singleShot(max(tokens.SCRIM_OUT.ms, tokens.DIALOG_OUT.ms) + 24, self, self.finish)
 
+    place, dimmed = PanelFlight.place, PanelFlight.dimmed       # a card opened again starts from here
+
     def finish(self):
         stage, self.stage = self.stage, None
         if stage is not None:
             stage.release()
+            retired, self.retired = self.retired, None
+            if retired is not None:
+                retired(self)
             self.deleteLater()
 
 

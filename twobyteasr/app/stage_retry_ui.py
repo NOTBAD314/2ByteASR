@@ -36,6 +36,8 @@ def open_failed_stage_review(studio,report,options=None):
     from .stage_retry_commit import commit_unit_result
     project=studio.session.project
     if project is None:return
+    settle=getattr(studio,'_settle_refine_failures',None)
+    if callable(settle):settle()
     path=getattr(studio,'project_path',None) or getattr(studio.session,'project_path',None)
     path=Path(path).resolve() if path is not None else None
     def owns_project():
@@ -119,7 +121,7 @@ def open_failed_stage_review(studio,report,options=None):
             errors.append(str(exc));failed_unit={**unit,'status':'failed','reason':str(exc),'last_attempt_input':unit.get('input')}
             if owns_project():
                 failed_unit['input']=capture_unit(project,failed_unit)
-                try:save_unit_states(project,report,[failed_unit],path=studio.project_path)
+                try:save_unit_states(project,report,[failed_unit],path=studio.project_path,stack=studio.session.undo_stack)
                 except Exception as save_error:errors.append(str(save_error))
             show_unit(failed_unit);status()
     def progress(done,total,unit):
@@ -139,7 +141,7 @@ def open_failed_stage_review(studio,report,options=None):
         if running:
             if path is None:raise ValueError('工程没有保存路径，不能标记成功或开始重试')
             ACTIVE_KEYS.update(u['key'] for u in running)
-            save_unit_states(project,report,running,path=path)
+            save_unit_states(project,report,running,path=path,stack=studio.session.undo_stack)
             for unit in running:show_unit(unit)
             copied=SubtitleProject.from_dict(copy.deepcopy(project.to_dict()))
             worker=StageRetryThread(copied,report,options,dialog);dialog._glossary_review_worker=worker
@@ -150,7 +152,7 @@ def open_failed_stage_review(studio,report,options=None):
                 cancelled=[{**u,'input':capture_unit(project,u),'status':'failed','reason':'本次重试已取消，保留原文，可继续重试'}
                     for u in recover_units(project,report) if owns_project() and u.get('status')=='running']
                 if cancelled:
-                    try:save_unit_states(project,report,cancelled,path=path)
+                    try:save_unit_states(project,report,cancelled,path=path,stack=studio.session.undo_stack)
                     except Exception as exc:errors.append(str(exc))
                 ACTIVE_KEYS.difference_update(u['key'] for u in running)
                 if dialog._review_close_pending:GlossaryReviewDialog.reject(dialog)

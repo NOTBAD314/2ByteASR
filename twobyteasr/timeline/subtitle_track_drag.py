@@ -57,7 +57,11 @@ class ReorderSubtitleTracksCommand(QUndoCommand):
     def __init__(self, page, order: Sequence[str]):
         super().__init__('调整字幕轨道顺序')
         self.page, self.project = page, page.project
-        self.before = list(self.project.studio_state.get('speaker_track_order') or page.timeline.speaker_ids())
+        self.visible_before=list(page.timeline.speaker_ids())
+        self.was_present='speaker_track_order' in self.project.studio_state
+        from copy import deepcopy
+        self.stored_before=deepcopy(self.project.studio_state.get('speaker_track_order'))
+        self.before = list(self.stored_before or self.visible_before)
         self.after = [str(item) for item in order]
 
     def _apply(self, order):

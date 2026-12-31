@@ -90,3 +90,20 @@ def test_vault_import_and_insert_is_one_reversible_operation(tmp_path):
     assert clip.transform.scale_x == .4 and stack.count() == 1
     stack.undo(); assert len(project.media_pool) == original
     stack.redo(); assert len(project.media_pool) == original + 1
+
+
+def test_the_index_is_made_in_one_transaction_and_only_once(tmp_path, monkeypatch):
+    from twobyteasr.studio.local_asset_vault import AssetVault
+    seen = []
+    real = AssetVault.connect
+
+    def connect(self):
+        db = real(self)
+        db.set_trace_callback(seen.append)
+        return db
+    monkeypatch.setattr(AssetVault, 'connect', connect)
+    vault = AssetVault(tmp_path / 'vault.sqlite3')
+    assert sum(text.strip().startswith('COMMIT') for text in seen) == 1
+    seen.clear()
+    assert AssetVault(vault.path).roots() == []
+    assert seen and not any('CREATE' in text or 'BEGIN' in text for text in seen)

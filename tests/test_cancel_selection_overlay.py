@@ -21,9 +21,8 @@ def test_cancel_selection_removes_transform_from_widget_and_native_video(tmp_pat
             ancestor = ancestor.parentWidget()
         page.position_overlay.show()
         assert page.position_overlay.isVisible()
-        if layer == 'translation':
-            page.cue_controller._mirror_clock_selection('')
-            assert page.selected_cue_id == 'a' and page.position_overlay.isVisible()
+        page.cue_controller.sync_playhead_target(page.project.duration_ms if hasattr(page.project, 'duration_ms') else 10 ** 6)
+        assert page.selected_cue_id == 'a' and page.position_overlay.isVisible()      # moving on is no choice
         before = page.project.to_dict()
         page.cue_controller.cancel_selection()
         assert page.selected_cue_id == ''

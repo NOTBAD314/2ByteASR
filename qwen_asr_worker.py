@@ -18,7 +18,8 @@ def _emit(event: str, **payload: object) -> None:
 def _atomic_write(path: Path, payload: object) -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    os.replace(temporary, path)
+    from twobyteasr.storage.atomic_files import replace_atomic
+    replace_atomic(temporary, path)      # waits while a virus scanner holds the last answer
 
 
 def main(cache=None) -> None:
@@ -97,6 +98,7 @@ def main(cache=None) -> None:
     from twobyteasr.recognition.qwen_generation import (
         generation_incomplete, generation_measure, initial_token_budget, join_overlap, retry_token_budget,
     )
+    from twobyteasr.recognition.prompt_echo import kind as prompt_echo_kind, second_is_better
     cancel_file = Path(policy['cancel_file']) if policy.get('cancel_file') else None
     if policy.get('generation_evidence'):
         original_generate = model.model.generate
@@ -121,6 +123,8 @@ def main(cache=None) -> None:
             language=[job.get('language', language) for job in jobs], return_time_stamps=False)
         if len(values) != len(jobs) or (policy.get('generation_evidence') and len(generated) != len(jobs)):
             raise RuntimeError('Qwen generation evidence/window mapping mismatch')
+        if any(not isinstance(getattr(value, "text", None), str) for value in values):
+            raise RuntimeError("Qwen generation window missing transcript text")
         return values, generated[:]
 
     try:
@@ -176,6 +180,20 @@ def main(cache=None) -> None:
                                 eos_observed=True, stop_reason='joined_complete_windows',
                                 output_tokens=sum(part['output_tokens'] for part in parts))
                 text = recovered_text or str(getattr(value, "text", "") or "").strip()
+                echo = {}
+                found = prompt_echo_kind(text, job.get('context'))
+                if found:
+                    # The prompt itself came back, or the file name alone. Listen again without the prompt.
+                    second, second_measures = decode([audio[row_index]], [dict(job, context='')],
+                        initial_token_budget(job['samples'] / sample_rate, job.get('language', language), max_new_tokens))
+                    second_text = str(getattr(second[0], "text", "") or "").strip()
+                    better = second_is_better(found, text, second_text)
+                    # Lengths only: the prompt may hold the user's private names.
+                    echo = dict(prompt_echo=dict(kind=found, letters=len(text), second_letters=len(second_text),
+                                                 used='second' if better else 'first'))
+                    if better:
+                        value, text = second[0], second_text
+                        measure = second_measures[0] if second_measures else None
                 try:
                     confidence = float(getattr(value, "confidence", 0.0)) if text else 0.0
                 except (TypeError, ValueError):
@@ -185,7 +203,7 @@ def main(cache=None) -> None:
                     "confidence": confidence, "start": job["start"], "end": job["end"],
                     "samples": job["samples"], "pcm_sha256": job["pcm_sha256"],
                     "context_sha256": hashlib.sha256(str(job.get("context") or "").encode("utf8")).hexdigest(),
-                    "request_language": job.get('language', language),
+                    "request_language": job.get('language', language), **echo,
                     **({'generation':dict(measure, input_seconds=job['samples']/sample_rate,
                          actual_language=str(getattr(value,'language','') or ''),
                          coverage=[job['start'],job['end']])} if measure else {})})

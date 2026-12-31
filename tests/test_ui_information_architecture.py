@@ -409,7 +409,9 @@ def test_modal_host_uses_stable_direct_painted_backdrop():
     assert host.backdrop.graphicsEffect() is None
     assert not hasattr(host, "_backdrop_animation")
     assert host.card.geometry() == initial_geometry
-    assert abs(host.backdrop.alpha - 0.27) < 0.01
+    # 2026-12-23 (user): a card dims the page exactly as the dialogs do (it was 0.27 of the page's own colour).
+    from twobyteasr.design.motion_tokens import SCRIM_ALPHA
+    assert abs(host.backdrop.alpha - SCRIM_ALPHA / 255) < 0.01
 
     host.hide_content()
     assert host.card.isHidden()

@@ -6,13 +6,14 @@ from twobyteasr.projects.document_read import read_selected
 import json
 
 from PySide6.QtCore import QEvent, QMimeData, QTimer, Qt
-from PySide6.QtGui import QKeySequence
+from PySide6.QtGui import QKeySequence, QTextCursor
 from PySide6.QtWidgets import QApplication, QInputDialog, QScrollArea
 
 from .caption_text_tools import CaptionInputEdit as InputLatencyTextEdit
 from PySide6.QtWidgets import QPlainTextEdit
 from PySide6.QtGui import QKeyEvent
 from ..i18n import tr
+from ..projects.document_read import read_value
 from ..subtitle_rules.subtitle_translation import TARGET_LABELS, container_target, mark_manual_intent
 
 MIME = "application/x-2byteasr-translation-text+json"
@@ -28,7 +29,7 @@ def selected_ids(page):
 def copy_translation(page):
     if not page.project:
         return False
-    view = page.project.generation_metadata.get("translations", {})
+    view = read_value(page.project, 'generation_metadata', 'translations', {})
     cues = {cue.id: cue for cue in page.project.cues}
     entries = [{"text": view[key], "start_ms": cues[key].start_ms, "end_ms": cues[key].end_ms}
                for key in selected_ids(page) if view.get(key)]
@@ -52,22 +53,39 @@ def paste_translation(page):
     if len(ids) != 1:
         page.save_state.setText(tr("请只选择一条目标译文；多行文字会保留在同一条字幕中。"))
         return False
+    if _refused(page, ids):
+        return False
     mime = QApplication.clipboard().mimeData()
     if not mime or not mime.hasText():
         return False
     return page.cue_controller.set_translation(ids[0], mime.text(), target=page.timeline.subtitle_target_language)
 
 
+def _refused(page, ids) -> bool:
+    from .translation_actions import locked_captions
+    if not locked_captions(page, page.project, ids):
+        return False
+    page.save_state.setText(tr("轨道已锁定，请先解锁"))
+    return True
+
+
 def clear_translation(page):
     ids = selected_ids(page)
     if not ids:
+        return False
+    from .studio_text_tools import locked_reason, split_locked
+    ids, locked = split_locked(page.project, ids, page.timeline, translation=True)
+    if not ids:
+        page.save_state.setText(locked_reason(page.project, locked, page.timeline, translation=True))
+        return False
+    if _refused(page, ids):
         return False
     from ..subtitle_rules.subtitle_translation import manual_batch_state, _migrated_container
     from .studio_bilingual import ApplyTranslationSnapshotCommand
     target = page.timeline.subtitle_target_language or container_target(page.project)
     container = _migrated_container(page.project.generation_metadata, page.project.cues)[0] or {}
     records = container.get('records', {})
-    view = page.project.generation_metadata.get('translations', {})
+    view = read_value(page.project, 'generation_metadata', 'translations', {})
     groups = {c.id: c.appearance_override.get('translation_group', {}).get('text', '') for c in page.project.cues}
     targets = [key for key in ids if (records.get(key, {}).get('text') or view.get(key) or groups.get(key)
                                     or records.get(key, {}).get('status') == 'failed')]
@@ -89,6 +107,8 @@ def clear_translation(page):
     page.undo_stack.push(command)
     if not outcome['applied']:
         page.save_state.setText(str(outcome['error'] or tr('译文删除未提交')))
+    elif locked:
+        page.save_state.setText(tr('跳过锁定的字幕 {count} 条', count=len(locked)))
     return outcome['applied']
 
 
@@ -120,13 +140,27 @@ def edit_translation(page, cue_id=None):
         from .studio_bilingual import apply_display
         apply_display(page, mode="bilingual")
     timeline.select_translation(cue.id)
-    text = page.project.generation_metadata.get("translations", {}).get(cue.id, "")
     page._open_caption_editor(cue.id, "translation")
+    page._focus_caption_text()
+
+
+def edit_candidate(page, cue_id, text) -> bool:
+    """Open the caption editor on this translation with ``text`` filled in; nothing is written until it is confirmed."""
+    page._open_caption_editor(cue_id, "translation")
+    draft = getattr(page, "_caption_draft", None)
+    if draft is None or draft.target.layer != "translation" or draft.target.cue_id != cue_id:
+        return False
+    editor = page.subtitle_edit_input
+    if text and editor.toPlainText() != text:
+        editor.setPlainText(text)
+        editor.moveCursor(QTextCursor.MoveOperation.End)
+    page._focus_caption_text()
+    return True
 
 
 def build_menu(page, menu, cue_id):
     if cue_id:
-        view = page.project.generation_metadata.get("translations", {})
+        view = read_value(page.project, 'generation_metadata', 'translations', {})
         menu.addAction(tr("编辑译文") if view.get(cue_id) else tr("添加译文"),
                        lambda: edit_translation(page, cue_id))
         copy_action = menu.addAction(tr("复制译文"), lambda: copy_translation(page))
@@ -140,6 +174,11 @@ def build_menu(page, menu, cue_id):
         menu.addAction(tr("选择关联原文并添加译文…"), lambda: edit_translation(page, ""))
 
 
+def open_text(page, cue_id, layer):
+    page._open_caption_editor(cue_id, layer)
+    page._focus_caption_text()
+
+
 def build_cue_list_menu(page, menu, cue_id: str) -> None:
     """Context menu for a cue card in the left subtitle list."""
     from .studio_cue_table import cue_translation_text, project_has_translations
@@ -147,15 +186,16 @@ def build_cue_list_menu(page, menu, cue_id: str) -> None:
 
     if not page.project or not cue_id:
         return
-    cue = next((item for item in page.project.cues if item.id == cue_id), None)
+    from ..projects.document_read import read_lookup
+    cue = read_lookup(page.project).get(cue_id)
     has_translations = project_has_translations(page.project) or getattr(getattr(page, "cue_model", None), "text_layer", "original") != "original"
     menu.setToolTipsVisible(True)
     if has_translations:
         has_cue_trans = bool(cue is not None and cue_translation_text(page.project, cue).strip())
         menu.addAction(tr("编辑译文") if has_cue_trans else tr("添加译文"),
-                       lambda cid=cue_id: page._open_caption_editor(cid, "translation"))
+                       lambda cid=cue_id: open_text(page, cid, "translation"))
         menu.addAction(tr("编辑原文"),
-                       lambda cid=cue_id: page._open_caption_editor(cid, "original"))
+                       lambda cid=cue_id: open_text(page, cid, "original"))
         retranslate_action = menu.addAction(
             tr("重翻此句"),
             lambda cid=cue_id: translate_selected(page, cue_id=cid),
@@ -164,10 +204,20 @@ def build_cue_list_menu(page, menu, cue_id: str) -> None:
         menu.addSeparator()
     else:
         menu.addAction(tr("编辑原文"),
-                       lambda cid=cue_id: page._open_caption_editor(cid, "original"))
+                       lambda cid=cue_id: open_text(page, cid, "original"))
         menu.addAction(tr("添加译文"), lambda cid=cue_id: edit_translation(page, cid))
         menu.addSeparator()
     menu.addAction(tr("翻译所选字幕…"), lambda: translate_selected(page))
+    from .caption_trace_ui import show_trace
+    project, generation = page.project, getattr(getattr(page, 'session', None), 'generation', None)
+
+    def trace():
+        if page.project is project and page.session.generation == generation:
+            show_trace(page, cue_id)
+
+    menu.addAction(tr("逐句追溯…"), trace)
+    from .adaptive_menu import add_memory_menu
+    add_memory_menu(page, menu, cue_id)
     if callable(getattr(page, "_split_current", None)):
         menu.addSeparator()
         menu.addAction(tr("拆分"), page._split_current)

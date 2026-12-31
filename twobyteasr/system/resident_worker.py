@@ -14,6 +14,8 @@ itself, as it did before.
 from __future__ import annotations
 
 import atexit
+import gc
+from collections import OrderedDict
 import importlib
 import multiprocessing
 import os
@@ -30,9 +32,13 @@ class ResidentJobCancelled(Exception):
     """A caller retired its in-flight request."""
 
 
-def _worker_main(connection: Connection) -> None:
+def _worker_main(connection: Connection, fault_file=None) -> None:
+    from ..diagnostics.worker_faults import enable_worker_faults
+    enable_worker_faults(fault_file)
     from ..diagnostics.save_trace import SaveTrace, phase
     os.environ["TWOBYTEASR_PROCESS_ROLE"] = "resident-worker"
+    # Jobs build and drop whole documents: the standard 700 made a tenth of a save collection. No window waits here.
+    gc.set_threshold(20_000, 20, 50)
     ready_ns = time.perf_counter_ns()
     try:
         while True:
@@ -45,6 +51,10 @@ def _worker_main(connection: Connection) -> None:
                 decoded_at = time.perf_counter_ns()
             except EOFError:
                 break
+            except LookupError as exc:      # caption_revision_wire.MissingRoot: the sender sends it whole next time
+                connection.send_bytes(ForkingPickler.dumps((None, None, 0.0, f"{type(exc).__name__}: {exc}")))
+                connection.send(dict(ready_ns=ready_ns, pid=os.getpid(), trace=None))
+                continue
             if request is None:
                 break
             token, job, payload = request[:3]
@@ -52,7 +62,11 @@ def _worker_main(connection: Connection) -> None:
             if trace:
                 trace.add('ipc.request_receive', receive_started, decode_started, processed_bytes=len(raw_request))
                 trace.add('ipc.request_decode', decode_started, decoded_at, processed_bytes=len(raw_request))
+            # Release the IPC wire as soon as ownership passes to the
+            # decoded job. A reader payload can be tens of megabytes.
+            del raw_request, request
             started = time.perf_counter()
+            value = None
             try:
                 with trace.activate() if trace else nullcontext():
                     with trace.observe_gc() if trace else nullcontext():
@@ -66,6 +80,7 @@ def _worker_main(connection: Connection) -> None:
                 reply = (token, value, (time.perf_counter() - started) * 1000.0, "")
             except BaseException as exc:  # noqa: BLE001 - reported; the caller falls back
                 reply = (token, None, 0.0, f"{type(exc).__name__}: {exc}")
+            del value, payload
             try:
                 encoded_at = time.perf_counter_ns()
                 encoded = ForkingPickler.dumps(reply)
@@ -75,7 +90,9 @@ def _worker_main(connection: Connection) -> None:
                 if trace:
                     trace.add('ipc.reply_pickle', encoded_at, sent_at, processed_bytes=len(encoded))
                     trace.add('ipc.reply_send', sent_at, ended_at, processed_bytes=len(encoded))
+                del encoded, reply
                 connection.send(dict(ready_ns=ready_ns, pid=os.getpid(), trace=trace.payload() if trace else None))
+                del trace
             except (BrokenPipeError, EOFError, OSError):
                 break
     finally:
@@ -99,6 +116,7 @@ class ResidentWorker:
         self.calls = 0
         self.failures: list[str] = []
         self.last_ms = 0.0
+        self.kept_roots = OrderedDict()     # caption roots the running process has (caption_revision_wire)
 
     def _ensure_process(self) -> bool:
         if self._closed:
@@ -106,15 +124,23 @@ class ResidentWorker:
         if self._process is not None and self._process.is_alive() and self._connection is not None:
             return True
         self._stop(force=True)
+        self.kept_roots.clear()
         context = multiprocessing.get_context("spawn")
         parent, child = context.Pipe(duplex=True)
-        process = context.Process(target=_worker_main, args=(child,), daemon=True, name=self.name)
-        process.start()
-        child.close()
+        from ..diagnostics.worker_faults import fault_target
+        process = context.Process(target=_worker_main, args=(child, fault_target()), daemon=True, name=self.name)
+        try:
+            process.start()
+        except BaseException:
+            parent.close()
+            raise
+        finally:
+            child.close()
         self._process, self._connection = process, parent
         return True
 
-    def call(self, job: str, payload, *, wait: bool = True, cancel_check=None, discard_if=None):
+    def call(self, job: str, payload, *, wait: bool = True, cancel_check=None, discard_if=None,
+             transport_failure=None):
         """``job(payload)`` in the worker, or None. ``wait=False`` gives up when busy."""
         from ..diagnostics.save_trace import current as current_save_trace, phase
         trace = current_save_trace()
@@ -173,11 +199,19 @@ class ResidentWorker:
                 self._stop(force=True)
                 return None
             except (BrokenPipeError, EOFError, OSError, RuntimeError, ValueError, TypeError) as exc:
-                self.failures.append(f"{job}: {type(exc).__name__}: {exc}")
+                if self._closed:
+                    self._stop(force=True)
+                    return None
+                from ..diagnostics.worker_faults import report_lost_worker
+                status = report_lost_worker(process, job, exc)
+                if transport_failure is not None:
+                    transport_failure.update(exit_status=status, error=type(exc).__name__)
+                self.failures.append(f"{job}: {type(exc).__name__}: {exc} exit={status}")
                 del self.failures[:-32]
                 self._stop(force=True)
                 return None
             if reply_token != token or error:
+                self.kept_roots.clear()
                 self.failures.append(f"{job}: {error or 'stale reply'}")
                 del self.failures[:-32]
                 return None
@@ -200,10 +234,12 @@ class ResidentWorker:
         failure = []
         trace = current_save_trace()
 
+        from ..timeline.caption_revision_wire import keeping
+
         def send():
             try:
                 with trace.activate() if trace else nullcontext():
-                    with phase('ipc.request_pickle'):
+                    with phase('ipc.request_pickle'), keeping(self.kept_roots):
                         encoded = ForkingPickler.dumps(message)
                     if trace:
                         trace.counters['ipc_request_bytes'] = trace.counters.get('ipc_request_bytes', 0) + len(encoded)
@@ -212,7 +248,11 @@ class ResidentWorker:
             except BaseException as exc:  # noqa: BLE001
                 failure.append(exc)
 
-        sender = threading.Thread(target=send, name=f"{self.name}-send", daemon=True)
+        # Serialization happens here, not on the submitting thread. Keep
+        # scoped wire contracts (notably qc_transport) local to this send.
+        from contextvars import copy_context
+        sender = threading.Thread(target=copy_context().run, args=(send,),
+                                  name=f"{self.name}-send", daemon=True)
         sender.start()
         while sender.is_alive():
             sender.join(0.05)
@@ -222,6 +262,10 @@ class ResidentWorker:
                 raise RuntimeError("resident worker does not read its requests")
         if failure:
             raise failure[0]
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
 
     @property
     def running(self) -> bool:
@@ -242,7 +286,7 @@ class ResidentWorker:
             except OSError:
                 pass
         if process is not None:
-            process.join(timeout=1.0)
+            process.join(timeout=0 if force else 1.0)
             if process.is_alive():
                 process.terminate()
                 process.join(timeout=1.0)
@@ -264,6 +308,7 @@ class ResidentWorker:
                 process.terminate()
 
 
+_writer: ResidentWorker | None = None
 _shared: ResidentWorker | None = None
 _shared_lock = threading.Lock()
 
@@ -280,12 +325,48 @@ def shared_worker() -> ResidentWorker | None:
         return _shared
 
 
-def close_shared_worker() -> None:
-    global _shared
+def _writer_worker():
+    global _writer
+    if os.environ.get("TWOBYTEASR_RESIDENT_WORKER", "1") == "0":
+        return None
     with _shared_lock:
-        worker, _shared = _shared, None
-    if worker is not None:
-        worker.close()
+        if _writer is None or _writer._closed:
+            _writer = ResidentWorker("studio-persistence-encoder")
+        return _writer
+
+
+def warm_persistence_worker():
+    """Start the save's encoder on a thread once a project is on screen, so that the first save finds it running."""
+    worker = _writer_worker()
+    if worker is None or worker.running:
+        return None
+    thread = threading.Thread(target=worker.call, args=("twobyteasr.projects.frozen_json_text:warm", None),
+                              kwargs=dict(wait=False), name="persistence-warm-up", daemon=True)
+    thread.start()
+    return thread
+
+
+def persistence_worker(*, wait):
+    """Isolate a blocking disk writer from cancellable layout and QC jobs.
+
+    The shutdown recovery flush uses the same encoder as queued writes.
+    Otherwise it can wait behind the last full QC scan of a closing page.
+    Background prewarm and small direct saves retain the ordinary worker.
+    """
+    if not wait or threading.current_thread().name not in ("studio-persistence", "studio-close-cleanup",
+                                                           "history-compaction"):
+        return shared_worker()
+    return _writer_worker()
+
+
+def close_shared_worker() -> None:
+    global _shared, _writer
+    with _shared_lock:
+        worker, writer = _shared, _writer
+        _shared = _writer = None
+    for item in (worker, writer):
+        if item is not None:
+            item.close()
 
 
 atexit.register(close_shared_worker)

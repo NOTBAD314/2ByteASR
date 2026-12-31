@@ -72,10 +72,12 @@ class FairRequestQueue:
                         server=state.get('server_limit')
                         if server and time.monotonic()-state.get('server_limit_at',0.)>SERVER_LIMIT_MEMORY_SECONDS:
                             state.pop('server_limit',None);server=None
-                        if server:ceiling=min(ceiling,server)
+                        # Requests of stopped runs have no place here any more, and still count at the service.
+                        if server:ceiling=min(ceiling,max(1,server-state.get('going_on',0)))
                         state['ceiling']=ceiling;state['limit']=min(state['limit'],ceiling)
                         expired=item.handle.cancelled or time.monotonic()>=item.handle.deadline_monotonic
-                        if not expired and (state['active']>=state['limit'] or time.monotonic()<state['cooldown']):
+                        full = server and state['active'] + state.get('going_on', 0) >= server
+                        if not expired and (full or state['active']>=state['limit'] or time.monotonic()<state['cooldown']):
                             continue
                         self.rows[lane].popleft();self.pending-=1
                         if not self.rows[lane]:self.order.remove(lane)
@@ -84,6 +86,14 @@ class FairRequestQueue:
                 if not block:raise queue.Empty
                 if deadline is not None and time.monotonic()>=deadline:raise queue.Empty
                 self.condition.wait(.05)
+
+    def goes_on(self,account,change):
+        """A request of a stopped run is seen to its end without a place (+1), or has ended (-1)."""
+        with self.condition:
+            state=self.accounts.get(account)
+            if state is not None and change:
+                state['going_on']=max(0,state.get('going_on',0)+change)
+                self.condition.notify_all()
 
     def task_done(self,*,error=None):
         with self.condition:
@@ -98,6 +108,9 @@ class FairRequestQueue:
                 # Leave headroom for requests already in flight elsewhere on this key.
                 state['server_limit']=max(1,reported-2);state['server_limit_at']=time.monotonic()
                 state['limit']=min(state['limit'],state['server_limit'])
+            elif limited and state.get('going_on'):
+                # Refused beside requests of a stopped run: together they were too many.
+                state['server_limit']=max(1,(state['active']+1+state['going_on'])//2);state['server_limit_at']=time.monotonic()
             if limited or state['timeouts']>=3:
                 state['limit']=max(1,state['limit']//2)
                 state['cooldown']=time.monotonic()+(3. if limited else 1.)

@@ -6,26 +6,28 @@ and encoder routes. Memory is bounded by active clips, never by video length.
 """
 from __future__ import annotations
 
-import math
 import os
 import queue
 import subprocess
 import tempfile
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from dataclasses import asdict, replace
 from pathlib import Path
 from fractions import Fraction
 import json
+import logging
 import uuid
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPainter
 
 from ..system.processes import popen_hidden_subprocess
+from . import cut_frames
 from .export_media import SequentialExportDecoder, probe_media, identity_video_graph
 from .export_filtergraph import _default_geometry
+from .command_budget import fitted_command
 from ..timeline.clip_time_mapper import project_to_source_exact
 from ..playback import adjustment_transform, blend_modes, layer_crop, space_composer
 from .export_scratch import diagnostic_path, temporary_artifact
@@ -63,8 +65,18 @@ def export_tracks(tracks: list, media_pool) -> list:
     from ..timeline.camera3d import stamped_tracks
     from ..timeline.clip_matte import marked_tracks
     from ..timeline.parenting import freeze_tracks
-    return _without_control_layers(_without_idle_looks(_without_unused_masks(marked_tracks(
+    tracks = _without_control_layers(_without_idle_looks(_without_unused_masks(marked_tracks(
         stamped_tracks(freeze_tracks(tracks, media_pool)), media_pool))))
+    from ..timeline import content_paint
+    assets = None
+    for track in tracks:
+        for clip in track.get("clips", ()):
+            if content_paint.has_paint(clip.get("effects")):
+                from ..playback.paint_sources import bound_effects
+                if assets is None:
+                    assets = {(a.get("asset_id") if isinstance(a, dict) else a.asset_id): a for a in media_pool}
+                clip["effects"] = bound_effects(clip["effects"], assets)
+    return tracks
 
 
 def _without_idle_looks(tracks: list) -> list:
@@ -72,6 +84,8 @@ def _without_idle_looks(tracks: list) -> list:
     from ..playback.color_grading_engine import LOOKS, has_look
     for track in tracks:
         for clip in track.get('clips') or ():
+            # Pitch lives on the frozen audio segments. It paints no pixels.
+            (clip.get('effects') or {}).pop('playbackPitchV1', None)
             if LOOKS in (clip.get('effects') or {}) and not has_look(clip['effects']):
                 del clip['effects'][LOOKS]
     return tracks
@@ -87,7 +101,7 @@ def _without_unused_masks(tracks: list) -> list:
             effects = clip.get('effects') or {}
             rows = effects.get('object_masks')
             if rows and any(row.get('use') == 'none' for row in rows) and not uses_masks(effects.get('looksV1')):
-                kept = [row for row in rows if row.get('use') != 'none']
+                kept = [row for row in rows if row.get('use') != 'none' or row.get('id') == effects.get('dual_view',{}).get('mask')]
                 if kept:
                     effects['object_masks'] = kept
                 else:
@@ -157,7 +171,7 @@ def paint_layer(painter: QPainter, width: int, height: int, image: QImage, clip:
     if chroma.get("enabled"):
         image = apply_chroma_key(image, chroma)
     if not adjustment_transform.is_adjustment(effects):
-        image = layer_crop.picture(image, clip)
+        image = layer_crop.picture(image, clip, source_ms)
     transform = clip.get("transform") or {}
     # ``picture_size``: what the layer is placed by when its picture was drawn smaller (a puppet).
     local, matrix = layer_geometry(width, height, clip, *(clip.get('picture_size') or (image.width(), image.height())))
@@ -232,8 +246,7 @@ def _video_frame_clock(ffmpeg: Path, job):
         fps = float(Fraction(value)) if value != "0/0" else 30.
     start = float(job.start_seconds or 0.)
     duration = float(job.duration_seconds or max(.001, graph["duration_ms"] / 1000 - start))
-    frame_count = max(1, math.ceil(duration * fps - 1e-8))
-    return fps, start, duration, frame_count
+    return fps, start, duration, cut_frames.frame_count(duration, Fraction(str(fps)))
 
 
 def _painted_fit(clip, width, height):
@@ -303,7 +316,8 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
     """
     from .studio_render import export_progress, STAGE_COMPOSE_VIDEO
     from ..timeline.studio_transitions import transition_effect, transition_fx_active
-    width, height, fps, start = plan['width'], plan['height'], plan['fps'], plan['start']
+    plan = cut_frames.painted_by_cut(plan, job.video_graph)
+    width, height, fps, start, clocks = plan['width'], plan['height'], plan['fps'], plan['start'], plan['cut_clocks']
     frame_count, clips, assets, indexes = plan['frame_count'], plan['clips'], plan['assets'], plan['indexes']
     heartbeat = heartbeat if heartbeat is not None else [time.monotonic()]
     fits = {clip['id']: _painted_fit(clip, width, height) for clip in clips}
@@ -357,7 +371,6 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
                 continue
 
     writer = threading.Thread(target=write_frames, daemon=True, name="studio-compose-writer")
-    writer.start()
     index = None
     from concurrent.futures import ThreadPoolExecutor
     # Each clip owns its decoder; PyAV releases the GIL while decoding and
@@ -380,7 +393,7 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
         def read(clip):
             source_seconds = project_to_source_exact(clip, timeline_seconds)
             fit, fit_key = fits[clip['id']]
-            result = decoders[clip["id"]].read(source_seconds,context=dict(export_job_id=job_id,
+            result = decoders[clip["id"]].read(clocks[clip['track_id'],clip['id']].stamp(i),context=dict(export_job_id=job_id,
                 clip_id=clip['id'],timeline_frame_index=i,timeline_pts=str(timeline_seconds),
                 clip_local_pts=str(timeline_seconds-Fraction(clip['timeline_in_ms'],1000)),
                 clip_in=clip['source_in_ms'],clip_out=clip['source_out_ms']), fit=fit, fit_key=fit_key)
@@ -391,6 +404,7 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
     from .effect_frames import drawn_flat
     fallback_count = 0
     composer = space_composer.Composer('export')
+    writer.start()          # from here on somebody ends it
     try:
         pending = request(0) if frame_count else []
         for index in range(frame_count):
@@ -450,13 +464,13 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
                     sampled["transform"]["opacity"] = float(sampled["transform"].get("opacity",1.)) * fx["opacity"]
                     paint_layer(painter, width, height, layer, sampled, fx if transition_fx_active(fx) else None,
                                 under=under, space=space,
-                                source_ms=float(project_to_source_exact(clip, timeline_seconds)*1000) if space is not None else None)
+                                source_ms=float(project_to_source_exact(clip, timeline_seconds)*1000) if space is not None or (clip.get("effects") or {}).get("dual_view") else None)
             finally:
                 painter.end()
             if space is not None:
                 fallback_count += int(drawn_flat(space.finish(image)))
             if chapters is not None:
-                chapter_progress_bar.paint_on(image, chapters, float(timeline_ms))
+                chapter_progress_bar.paint_on(image, chapters, float(timeline_ms - plan['late']*1000))
             timings['decoder_read_seconds'] += frame_decode
             timings['receipt_json_seconds'] += frame_json
             timings['canvas_and_paint_seconds'] += time.perf_counter()-frame_started-frame_json
@@ -521,12 +535,25 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
     from .effect_stream import _source_color
     from .native_frame_windows import painter_yuv
     color_job = replace(job, export_context=dict(job.export_context or {}, _roughcut_color=_source_color(plan)))
-    command = [str(ffmpeg), "-hide_banner", "-loglevel", "error", "-y", "-nostdin",
+    layers = None if job.settings.audio_codec == 'none' else (job.video_graph or {}).get('audio_mix')
+    with fitted_command(ffmpeg, job, lambda audio: [str(ffmpeg), "-hide_banner", "-loglevel", "error", "-y", "-nostdin",
                "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{width}x{height}",
-               "-r", f"{fps:.9f}", "-i", "pipe:0", *_audio_arguments(ffmpeg, job),
+               "-r", f"{fps:.9f}", "-i", "pipe:0", *_audio_arguments(ffmpeg, _with_layers(job, audio)),
                "-map", "0:v:0", "-vf", painter_yuv(color_job) + "format=yuv444p", "-c:v", "ffv1", "-level", "3", "-slices", "12",
                "-threads", str(encoder_threads),
-               "-frames:v", str(frame_count), str(output)]
+               "-frames:v", str(frame_count), str(output)], layers, strict=False,
+               cancelled=cancelled, progress=progress) as command:
+        return _compose_to(command, job, plan, output, cancelled=cancelled, progress=progress)
+
+
+def _with_layers(job, layers):
+    if layers is None or layers is job.video_graph.get('audio_mix'):
+        return job
+    return replace(job, video_graph=dict(job.video_graph, audio_mix=layers))
+
+
+def _compose_to(command, job, plan, output, *, cancelled=None, progress=None):
+    frame_count = plan['frame_count']
     errors = output.with_suffix(".stderr")
     done = threading.Event()
     heartbeat = [time.monotonic()]
@@ -564,7 +591,10 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
             done.set()
             if process.poll() is None:
                 process.kill()
-            process.wait(timeout=2)
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:       # what stopped the export is the news, not this
+                logging.getLogger(__name__).warning('合成用的 FFmpeg 结束后还没有退出')
             if process.stdin:
                 try:
                     process.stdin.close()
@@ -592,28 +622,162 @@ def composed_stream_feeder(job):
     return _STREAMS.get(token) if token else None
 
 
-def _render_audio_track(ffmpeg, job, target, *, cancelled=None):
+def _render_audio_track(ffmpeg, job, target, *, cancelled=None, progress=None, prepared_args=None):
     """The raster job's audio (mix, slices or source range) as PCM, or None."""
-    from ..system.processes import run_hidden_subprocess
-    arguments = _audio_arguments(ffmpeg, job)
-    if arguments == ['-an']:
-        return None
+    from ..rendering.advanced_renderer import _run_streaming_process
+    from .export_failure import ffmpeg_failure
+    from .studio_render import export_progress, STAGE_PREPARE_PROJECT
     if cancelled and cancelled():
         raise InterruptedError("render cancelled")
+    original_layers = job.video_graph.get('audio_mix')
+    if prepared_args is None:
+        prepared_args = _audio_arguments(ffmpeg, job)
+    if prepared_args == ['-an']:
+        return None
+    duration = float(job.duration_seconds or job.video_graph['duration_ms'] / 1000 - float(job.start_seconds or 0))
+    from .export_progress import rising
+    batches, progress = rising(progress, 60, 85), rising(progress, 85, 100)
+
+    def report(line):
+        key, _, value = line.strip().partition('=')
+        if progress and key == 'out_time_us' and value.isdigit():
+            progress(export_progress(STAGE_PREPARE_PROJECT, stage_label='混合音轨', message='正在混合音轨…',
+                                     percent=100 * min(1., int(value) / 1e6 / max(.001, duration))))
+
     # _audio_arguments addresses its inputs from index 1 (index 0 is video).
-    run_hidden_subprocess([str(ffmpeg), '-hide_banner', '-loglevel', 'error', '-y', '-nostdin',
-                           '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', *arguments, str(target)],
-                          purpose='Studio raster export audio', check=True, capture_output=True, timeout=3600)
+    def build(audio):
+        args = prepared_args if audio is original_layers else _audio_arguments(ffmpeg, _with_layers(job, audio))
+        return [str(ffmpeg), '-hide_banner', '-loglevel', 'error', '-y', '-nostdin', '-progress', 'pipe:1',
+                '-nostats', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', *args, str(target)]
+
+    with fitted_command(ffmpeg, job, build, original_layers, strict=False,
+                        cancelled=cancelled, progress=batches) as command:
+        code, log = _run_streaming_process(command, on_line=report, cancelled=cancelled, purpose='Studio raster export audio')
+    if cancelled and cancelled():
+        raise InterruptedError("render cancelled")
+    if code:
+        raise ffmpeg_failure(code, log, encoder='pcm_s16le')
     return target
 
 
+def _source_identities(sources):
+    from .parallel_video_export import SourceChanged
+    result = {}
+    try:
+        for path in sources:
+            st = Path(path).stat()
+            result[path] = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+    except OSError as exc:
+        raise SourceChanged('导出时无法读取原素材，已停止发布') from exc
+    return result
+
+
+def _raster_sources(job):
+    # export_range_graph removed hidden and out-of-range layers. Freeze
+    # canonical inputs as well as any derived, seekable media copies.
+    graph = job.video_graph
+    used = {c['asset_id'] for track in graph.get('video_tracks', ()) for c in track.get('clips', ())}
+    sources = {row.get(k) for row in graph.get('media_pool', ()) if row['asset_id'] in used
+               for k in ('original_source_path', 'canonical_source')}
+    if job.settings.audio_codec != 'none':
+        if graph.get('audio_mix') is None:
+            sources.add(job.media_path)
+        sources.update(row.get(k) for row in graph.get('audio_mix') or ()
+                       for k in ('original_source_path', 'source_path'))
+    return _source_identities({str(Path(p).absolute()) for p in sources if p})
+
+
+def _check_source_identities(original):
+    if original and _source_identities(original) != original:
+        from .parallel_video_export import SourceChanged
+        raise SourceChanged('导出期间录像或音轨已改变，已停止发布')
+
+
+def check_raster_sources(feed):
+    _check_source_identities(getattr(feed, 'sources', None))
+
+
+def _prepare_pcm(ffmpeg, job, target, resources, feed, *, cancelled, progress):
+    """Mix once while the detached static renderer prepares its caption pictures.
+
+    The future belongs to this private feeder, never to a saved queue entry.
+    Its pool is joined before the outer composition folder can be removed.
+    """
+    from .export_run_log import note_export
+    from .gpu_caption_layers import enabled
+    settings = job.settings
+    if not hasattr(feed, 'sources'):
+        feed.sources = _raster_sources(job)
+    check_raster_sources(feed)
+    overlap = (job.export_context.get('advanced_display') and enabled(job)
+               and not job.export_context.get('damage_recovery')
+               and settings.encoder == 'h264_nvenc' and settings.audio_codec in ('copy', 'aac')
+               and settings.container in ('mp4', 'mov') and job.video_graph.get('audio_mix'))
+    started = time.perf_counter()
+    if not overlap:
+        audio = _render_audio_track(ffmpeg, job, target, cancelled=cancelled, progress=progress)
+        check_raster_sources(feed)
+        note_export('raster_pcm', dict(seconds=time.perf_counter()-started, present=bool(audio), overlap=False))
+        return audio
+    if cancelled and cancelled():
+        raise InterruptedError('render cancelled')
+    prepared_args = _audio_arguments(ffmpeg, job)
+    check_raster_sources(feed)
+    if prepared_args == ['-an']:
+        return None
+    from concurrent.futures import ThreadPoolExecutor
+    from contextvars import copy_context
+    stop = threading.Event()
+    pool = resources.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix='raster-pcm'))
+    resources.callback(stop.set)
+
+    def mix():
+        # Foreground progress belongs to the renderer. Background FFmpeg
+        # subprocess receipts and cancellation stay with the original job.
+        check_raster_sources(feed)
+        result = _render_audio_track(ffmpeg, job, target, prepared_args=prepared_args,
+                                     cancelled=lambda: stop.is_set() or (cancelled and cancelled()))
+        check_raster_sources(feed)
+        note_export('raster_pcm', dict(seconds=time.perf_counter()-started, present=True, overlap=True))
+        return result
+
+    feed.pcm = pool.submit(copy_context().run, mix)
+    if progress:
+        progress({'notice':'正在同时准备混音和字幕画面。'})
+    return target
+
+
+def wait_for_pcm(job, *, cancelled=None):
+    """A failed or cancelled mix must never be used as a partial audio source."""
+    feed = composed_stream_feeder(job)
+    future = getattr(feed, 'pcm', None)
+    if future is not None:
+        if cancelled is not None:
+            # The PCM producer belongs to the enclosing composition. A failed
+            # lane must not keep the audio consumer waiting for a whole mix.
+            from concurrent.futures import wait
+            while not future.done():
+                if cancelled():
+                    raise InterruptedError('已停止等待混音')
+                wait([future], timeout=.05)
+        future.result()
+    check_raster_sources(feed)
+
+
 def _stream_feeder(ffmpeg, job, plan, *, cancelled=None):
+    from .export_run_log import current_export_log
+    logger = current_export_log()
     def feed(stdin):
         timings = _compose_frames(job, plan, stdin.write, cancelled=cancelled, preview=False)
         timings.update(route='streamed_final_encode', intermediate_video=False,
                        includes='frames written straight into the final encoder')
-        from .export_run_log import note_export
-        note_export('video_composition_timings', timings)
+        if logger is not None:
+            logger.note('video_composition_timings', timings)
+        from . import export_bottleneck
+        export_bottleneck.record(job, export_bottleneck.of_painter(timings), logger.note if logger is not None else None)
+    # The active feeder owns the immutable preflight. Keep large packet
+    # indexes out of the serialized job and expire them with the stream.
+    feed.raster_plan = (job.video_graph, plan)
     return feed
 
 
@@ -626,6 +790,7 @@ def composed_input_args(job, overlays):
     args = ['-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f"{raw['width']}x{raw['height']}",
             '-framerate', f"{float(raw['fps']):.9f}", '-thread_queue_size', '4', '-i', 'pipe:0', *overlays]
     if raw.get('audio'):
+        wait_for_pcm(job)
         index = args.count('-i')
         return [*args, '-i', str(Path(job.media_path).resolve())], f'{index}:a'
     return args, None
@@ -649,7 +814,7 @@ def composed_video_frame_count(job):
 def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=False):
     """Resolve a media graph into a job whose media the caption routes can consume.
 
-    ``stream=True`` (the plain native-caption route only): no intermediate
+    ``stream=True`` (including static and advanced captions): no intermediate
     file. The yielded job's final encode reads composed BGRA frames from its
     stdin (``composed_stream_feeder``) and the audio from a prepared PCM file,
     so decode/paint and the final encode run once, concurrently.
@@ -658,8 +823,15 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=Fal
         yield replace(job, video_graph=None)
         return
     from .timeline_media import resolve_video_graph, export_range_graph
+    from .export_performance import export_phase
     graph = export_range_graph(job.video_graph, job.start_seconds, job.duration_seconds)
-    job = replace(job, video_graph=resolve_video_graph(graph, ffmpeg, cancelled=cancelled))
+    # Resolution can spend time building a seekable copy. Preserve the
+    # original identity even if the resolver replaces the path in place.
+    with export_phase('raster_source_lookup'):
+        originals = _raster_sources(replace(job, video_graph=graph))
+        job = replace(job, video_graph=resolve_video_graph(graph, ffmpeg, cancelled=cancelled))
+        sources = _raster_sources(job) | originals
+        _check_source_identities(sources)
     parent = Path(job.output_path).resolve().parent
     parent.mkdir(parents=True, exist_ok=True)
     if (not job.export_context.get('damage_recovery') and not job.video_graph.get('clip_transitions')
@@ -674,27 +846,38 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=Fal
         fps, _, _, _ = _video_frame_clock(Path(ffmpeg), job)
         note_export('export_route', dict(route='identity_media', reason='unchanged source video and audio',
             timestamp_index='not_required', intermediate_video=False))
+        _check_source_identities(sources)
         yield replace(job, video_graph=None, edit_segments=(), settings=replace(job.settings, fps=fps))
         return
+    fps, start, _, _ = _video_frame_clock(Path(ffmpeg), job)
+    job = replace(job, video_graph=cut_frames.without_slivers(job.video_graph, Fraction(str(start)), Fraction(str(fps))))
     try:
-        indexes = preflight_video_job(ffmpeg,job,cancelled=cancelled,progress=progress)
+        with export_phase('raster_media_preflight'):
+            indexes = preflight_video_job(ffmpeg,job,cancelled=cancelled,progress=progress)
     except Exception as exc:
         if isinstance(exc, InterruptedError):raise
         diagnostic=diagnostic_path(job, '.diagnostic.json')
         diagnostic.write_text(json.dumps(dict(getattr(exc,'receipt',{}),stage='media_preflight',detail=str(exc)),ensure_ascii=False,indent=2),encoding='utf8')
         raise RuntimeError(f'{exc}\n诊断日志：{diagnostic}') from exc
+    _check_source_identities(sources)
     if (not job.export_context.get("damage_recovery") and not job.video_graph.get("clip_transitions") and identity_video_graph(job.video_graph,job.media_path)
             and str(Path(job.media_path).resolve()) in indexes):
         index = indexes[str(Path(job.media_path).resolve())]
         yield replace(job,video_graph=None,edit_segments=(),settings=replace(job.settings,fps=job.settings.fps or float(index.fps)))
         return
     if stream:
-        with temporary_artifact(job.output_path, 'composition') as folder:
-            plan = _composition_plan(Path(ffmpeg), job, cancelled=cancelled, indexes=indexes)
-            audio = _render_audio_track(ffmpeg, job, Path(folder) / "audio.wav", cancelled=cancelled)
+        with temporary_artifact(job.output_path, 'composition') as folder, ExitStack() as resources:
+            with export_phase('raster_composition_plan'):
+                plan = _composition_plan(Path(ffmpeg), job, cancelled=cancelled, indexes=indexes)
+            feed = _stream_feeder(Path(ffmpeg), job, plan, cancelled=cancelled)
+            feed.sources = sources
+            with export_phase('raster_pcm_start'):
+                audio = _prepare_pcm(ffmpeg, job, Path(folder) / 'audio.wav', resources, feed,
+                                     cancelled=cancelled, progress=progress)
             from .effect_stream import _source_color
             token = uuid.uuid4().hex
-            _STREAMS[token] = _stream_feeder(Path(ffmpeg), job, plan, cancelled=cancelled)
+            _STREAMS[token] = feed
+            resources.callback(_STREAMS.pop, token, None)
             from .export_run_log import note_export
             note_export('export_route', dict(route='streamed_raster_composition',
                 reason='media graph needs the raster compositor; frames stream into the final encode',
@@ -702,21 +885,21 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=Fal
             settings = replace(job.settings, fps=plan['fps'],
                                audio_codec=("opus" if job.settings.container == "webm" else "aac")
                                if job.settings.audio_codec == "copy" else job.settings.audio_codec)
-            try:
-                yield replace(job, media_path=str(audio or job.media_path), settings=settings, edit_segments=(),
-                              video_graph=None, composition_resolved=True,
-                              duration_seconds=plan['frame_clock']['duration_seconds'],
-                              export_context=dict(job.export_context or {}, composed_video_frame_clock=plan['frame_clock'],
-                                  expected_output_audio=bool(audio) and job.settings.audio_codec != 'none',
-                                  _roughcut_color=_source_color(plan),
-                                  raw_video_input=dict(token=token, width=plan['width'], height=plan['height'],
-                                                       fps=plan['fps'], audio=bool(audio))))
-            finally:
-                _STREAMS.pop(token, None)
+            yield replace(job, media_path=str(audio or job.media_path), settings=settings, edit_segments=(),
+                          video_graph=None, composition_resolved=True,
+                          duration_seconds=plan['frame_clock']['duration_seconds'],
+                          export_context=dict(job.export_context or {}, composed_video_frame_clock=plan['frame_clock'],
+                              expected_output_audio=bool(audio) and job.settings.audio_codec != 'none',
+                              _roughcut_color=_source_color(plan),
+                              raw_video_input=dict(token=token, width=plan['width'], height=plan['height'],
+                                                   fps=plan['fps'], audio=bool(audio))))
+            if hasattr(feed, 'pcm'):
+                feed.pcm.result()
         return
     with temporary_artifact(job.output_path, 'composition') as folder:
         output = Path(folder) / "video.mkv"
         composed = compose_video(Path(ffmpeg), job, output, cancelled=cancelled, progress=progress,indexes=indexes)
+        _check_source_identities(sources)
         # Original ASS/Advanced timestamps remain in project time; media now
         # starts at the range origin and must not be input-seeked a second time.
         audio = job.settings.audio_codec
@@ -729,14 +912,21 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=Fal
 
 def preflight_video_job(ffmpeg, job, *, cancelled=None, progress=None):
     from .studio_render import export_progress, STAGE_PREPARE_PROJECT
+    from .export_progress import rising
     if progress: progress(export_progress(STAGE_PREPARE_PROJECT,message='检查媒体实际首尾 PTS 与完整可解码性…'))
+    report = rising(progress, 0, 60)
     graph=job.video_graph;assets={a['asset_id']:a for a in graph['media_pool']};indexes={};receipts=[]
+    resolved = {}
     fps, start, duration, frame_count = _video_frame_clock(Path(ffmpeg), job)
     origin, rate = Fraction(str(start)), Fraction(str(fps))
     from ..timeline.studio_transitions import transition_windows
     windows=transition_windows(graph,'video')
-    from .mp4_source_ranges import truncation_check
+    from .mp4_source_ranges import path_key, source_ranges, truncation_check
     missing = truncation_check(graph, job)
+    # Never decode hours of a recording for the minutes this export shows.
+    used = source_ranges(graph, job)
+    checks = max(1, len({asset.get('canonical_source') for asset in graph['media_pool']
+                         if any(key[0] == 'video' for key in used.get(path_key(asset.get('canonical_source') or ''), ()))}))
     layers = graph.get('audio_mix') or () if getattr(job.settings, 'audio_codec', None) != 'none' else ()
     for audio_path in {a['source_path'] for a in layers if a.get('source_path')}:
         if missing(audio_path):
@@ -753,17 +943,27 @@ def preflight_video_job(ffmpeg, job, *, cancelled=None, progress=None):
             # The clip and export are half-open intervals on the exact output
             # frame grid. Neither exclusive out nor a clip outside this range
             # is an actual decoder request for this job.
-            first=max(0,math.ceil((Fraction(clip['timeline_in_ms'],1000)-origin)*rate))
-            last=min(frame_count-1,math.ceil((Fraction(clip['timeline_out_ms'],1000)-origin)*rate)-1)
+            first=max(0,cut_frames.frame_index(clip['timeline_in_ms'],origin,rate))
+            last=min(frame_count-1,cut_frames.frame_index(clip['timeline_out_ms'],origin,rate)-1)
             if first>last:
                 receipts.append(dict(clip_id=clip['id'],status='not_sampled',
                     reason='no active output frame in requested range',export_start_seconds=start,
                     export_duration_seconds=duration,export_fps=fps,export_frame_count=frame_count))
                 continue
-            path=str(Path(asset['canonical_source']).resolve())
+            source = asset['canonical_source']
+            if source not in resolved:
+                resolved[source] = str(Path(source).resolve())
+            path=resolved[source]
             try:
                 new=path not in indexes
-                if new:indexes[path]=probe_media(ffmpeg,path,cancelled=cancelled,truncation_check=missing)
+                if new:
+                    number=len(indexes)
+                    def checked(fraction,number=number,name=Path(path).name):
+                        report(export_progress(STAGE_PREPARE_PROJECT,stage_label='检查素材',message='正在检查用到的画面…',
+                            percent=100*min(1.,(number+fraction)/checks),source=name))
+                    spans=[(float(lo),float(hi)) for lo,hi,_ in used.get(path_key(path),{}).get(('video',0),())]
+                    indexes[path]=probe_media(ffmpeg,path,cancelled=cancelled,truncation_check=missing,
+                        **(dict(ranges=spans) if spans else {}),**(dict(report=checked) if progress else {}))
                 media=indexes[path]
             except Exception as exc:
                 if isinstance(exc,InterruptedError):raise
@@ -783,7 +983,7 @@ def preflight_video_job(ffmpeg, job, *, cancelled=None, progress=None):
             # samples. Check representative interior/tail frames as well.
             samples=sorted({first,(first+last)//2,max(first,last-2),max(first,last-1),last})
             for index in samples:
-                timeline=origin+Fraction(index)/rate
+                timeline=max(origin+Fraction(index)/rate,Fraction(clip['timeline_in_ms'],1000))
                 value=project_to_source_exact(clip,timeline)
                 if value is None:raise RuntimeError('Preflight/raster active-frame disagreement')
                 try: target=media.target(value)

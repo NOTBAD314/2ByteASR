@@ -5,6 +5,7 @@ never obtain that list, including when a widget retains a row after an edit.
 """
 from collections.abc import ItemsView, ValuesView, Mapping
 from copy import deepcopy
+from itertools import islice
 import marshal
 
 
@@ -43,6 +44,12 @@ def read_cues(project):
     if cached is None or cached.tree is not root.tree:
         cached = attrs['_caption_read_rows'] = TimelineRows(root.tree)
     return cached
+
+
+def caption_list(project):
+    """Every caption in the document's order, to read. A command that only looks at them does not borrow them: once
+    borrowed, each later edit compares and copies them all (``caption_reclaim``)."""
+    return project.cues if root_of(project) is None else list(read_cues(project))
 
 
 def find_cue(rows, cue_id):
@@ -116,7 +123,8 @@ _HEAVY_META = frozenset(('translations','translation_records'))
 
 class IndexedDictionary(dict):
     """Detached ID reads; enumeration explicitly asks for the complete schema map."""
-    def __init__(self, lookup, materialize, candidates=None, count=None):
+    def __init__(self, lookup, materialize, candidates=None, count=None, likely=None):
+        self.likely=likely          # some IDs to try before all is read only to say that there is something
         self.candidates=candidates
         self.count=count            # the number of entries without decoding them; may answer None
         self.lookup=lookup
@@ -140,7 +148,10 @@ class IndexedDictionary(dict):
     def __iter__(self):
         if self.candidates is None:return iter(self.full())
         return (k for k in self.candidates() if self.lookup(k) is not None)
-    def __bool__(self):return next(iter(self),_MISSING) is not _MISSING
+    def __bool__(self):
+        if self._all is None and self.likely is not None and any(self.lookup(k) is not None for k in self.likely()):
+            return True
+        return next(iter(self),_MISSING) is not _MISSING
     def __len__(self):
         known=self.count() if self.count is not None and self._all is None else None
         return len(self.full()) if known is None else known
@@ -153,14 +164,70 @@ class IndexedDictionary(dict):
     def __deepcopy__(self,memo):return deepcopy(self.full(),memo)
 
 
+def _view_below(root):
+    """The view that a caption revision is, or was made on; None on the opened document. Kept per revision."""
+    steps = []
+    while '_view_below' not in vars(root) and not hasattr(root, 'facts') and root.parent is not None:
+        steps.append(root)
+        root = root.parent
+    found = root if hasattr(root, 'facts') else vars(root).get('_view_below')
+    for step in steps:
+        vars(step)['_view_below'] = found
+    return found
+
+
+def _text_written(root):
+    """Whether a translation was written since the opened document or the view below. The bank it made stays, also
+    when that caption is gone or its translation was cleared. Kept per revision."""
+    steps = []
+    while '_text_written' not in vars(root) and not hasattr(root, 'facts') and root.parent is not None:
+        steps.append(root)
+        root = root.parent
+    found = vars(root).get('_text_written', False)
+    for step in reversed(steps):
+        patch = step.metadata_patch
+        found = found or patch is not None and (
+            getattr(patch, 'wrote_text_bank', False) or any(patch.narrow[0].values()))
+        vars(step)['_text_written'] = found
+    return found
+
+
 def field_keys(root, name):
     base=getattr(root,'base',None) or root
     keys=set(root.state_keys if name=='studio_state' else base.metadata_blobs)
+    if name == 'generation_metadata':
+        keys.update(base.attachments)
+        view=_view_below(root)
+        if view is not None:                # a step made on a view adds to the banks of the view, not to those of the opening
+            keys=keys-_HEAVY_META | view.facts.meta_banks
+            if view is root:
+                return keys
     if name=='generation_metadata' and root.translation_record_header() is not None:
         keys.add('translation_records')
-        if 'translations' not in keys and any(text for text,_ in root._translation_changes()[0].values()):
+        if 'translations' not in keys and _text_written(root):
             keys.add('translations')        # the first translation of a project that had none
     return keys
+
+
+def _unchanged_banks(root):
+    """Which base archives still represent this exact revision?
+
+    Mirror CaptionRevision.field conservatively. Row edits lock all old
+    lanes. A receipt patch, unlocked ripple or translation patch invalidates
+    the corresponding archive for *all* its descendants, including branches.
+    """
+    chain = []
+    while root.parent is not None and '_unchanged_banks' not in vars(root):
+        chain.append(root)
+        root = root.parent
+    safe = vars(root).get('_unchanged_banks', _HEAVY_STATE | _HEAVY_META)
+    for step in reversed(chain):
+        if step.boundaries or step.statuses or not step.parent.tree.lanes.keys() <= step.locked:
+            safe = safe - _HEAVY_STATE
+        if step.metadata_patch is not None:
+            safe = safe - _HEAVY_META
+        vars(step)['_unchanged_banks'] = safe
+    return safe
 
 
 def root_entries(root, name):
@@ -169,19 +236,22 @@ def root_entries(root, name):
     The same objects for the life of the root (base blobs: of the document), so
     a save reuses the text it encoded for them before.
     """
-    from .studio_revisions import FrozenBlob, CaptionField
+    from .studio_revisions import FrozenBlob, FrozenMap, CaptionField
     cached=vars(root).setdefault('_field_entries',{})
     if name in cached:return cached[name]
     base=getattr(root,'base',None) or root
     blobs=base.state_blobs if name=='studio_state' else base.metadata_blobs
     shared=vars(base).setdefault('_frozen_blobs',{}).setdefault(name,{})
-    structural=_HEAVY_STATE if name=='studio_state' else _HEAVY_META
+    structural=(_HEAVY_STATE if name=='studio_state' else _HEAVY_META) - _unchanged_banks(root)
     entries={}
     for key in field_keys(root,name):
-        if key not in blobs or (root is not base and key in structural):
+        if name == 'generation_metadata' and key in base.attachments:
+            entries[key] = base.attachments[key]
+        elif key not in blobs or (root is not base and key in structural):
             entries[key]=CaptionField(root,name,key)
         else:
-            if key not in shared:shared[key]=FrozenBlob(blobs[key])
+            if key not in shared:
+                shared[key] = blobs[key] if isinstance(blobs[key], FrozenMap) else FrozenBlob(blobs[key])
             entries[key]=shared[key]
     cached[name]=entries
     return entries
@@ -197,6 +267,44 @@ def field_map(value):
     entries={key:item for key,item in root_entries(source.revision,source.name).items() if key not in deleted}
     entries.update(replacements)
     return FrozenMap(tuple(sorted(entries.items(),key=lambda pair:pair[0])))
+
+
+def thawed_fields(value, *, skip=(), only=None):
+    """A pinned document field as a plain dict the caller owns, without the keys in ``skip``.
+
+    2026-12-23: whoever wanted the settings of a pinned document wrote its whole edit history
+    out first and then dropped it (24 s for one volume change on a long project)."""
+    from .studio_revisions import CaptionField, FrozenMap, thaw_json
+    frozen = field_map(value)
+    wanted = lambda key: key not in skip and (only is None or key in only)
+    if not isinstance(frozen, FrozenMap):
+        return {key: item for key, item in thaw_json(frozen).items() if wanted(key)}
+    result, states = {}, {}
+    for key, item in frozen.items:
+        if not wanted(key):
+            continue
+        if isinstance(item, CaptionField) and item.name == 'studio_state' and item.key not in (None, EDIT_JOURNAL_KEY):
+            root = item.revision
+            if id(root) not in states:
+                states[id(root)] = root.field('studio_state', history=False)
+            result[key] = states[id(root)][item.key]
+        else:
+            result[key] = thaw_json(item)
+    return result
+
+
+def same_entry(left, right):
+    """Do two frozen entries certainly hold the same value? (False only means: look closer.)"""
+    from .studio_revisions import CaptionField, FrozenBlob
+    if left is right:
+        return True
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, FrozenBlob):
+        return left.data == right.data
+    if isinstance(left, CaptionField):
+        return left.revision is right.revision and left.name == right.name and left.key == right.key
+    return left is None or type(left) in (bool, int, float, str) and left == right
 
 
 class FieldDirectory(dict):
@@ -220,7 +328,6 @@ class FieldDirectory(dict):
         self.journal = None
         self._timeline_header = None
         self.journal_serial = 0
-        self._journal_freezer = None
         self._journal_frozen = None
         self.bind(root)
 
@@ -254,8 +361,13 @@ class FieldDirectory(dict):
         if key not in self or key in self.deleted:
             raise KeyError(key)
         if key in self.blobs and (self.root is self.base or key not in self.structural):
+            if key == EDIT_JOURNAL_KEY and self.name == 'studio_state':
+                from .edit_journal import live_graph
+                return live_graph(self.blobs[key])
             return marshal.loads(self.blobs[key])
-        return self.root.field(self.name)[key]
+        if self.name == 'generation_metadata' and key in self.base.attachments:
+            return self.base.attachments[key].thaw()
+        return self.root.field(self.name, lazy=True)[key]
 
     def peek(self,key,default=None):
         if self.released is not None:
@@ -269,8 +381,12 @@ class FieldDirectory(dict):
             # The opened document is read by caption ID too: decoding every receipt again
             # on the way back to it (undo) held the next repaint for 100 ms on 10,000 captions.
             if (key in self.structural and key in self and (root.parent is not None or
+                    root is not self.base or
                     key!='cue_statuses' and (key!='translation_records' or root.translation_header is not None))):
-                def whole():return root.field(self.name).get(key,{})
+                def whole():
+                    # These are individual structural fields, never a request
+                    # for the saved undo graph. Preserve lazy attachment access.
+                    return root.field(self.name, lazy=True, history=False).get(key, {})
                 if key=='translations':
                     value=IndexedDictionary(root.translation_at,whole,root.translation_keys,root.translation_count)
                 elif key=='translation_records':
@@ -280,11 +396,15 @@ class FieldDirectory(dict):
                                                                lambda:whole().get('records',{}),lambda:root.translation_keys(record=True),
                                                                lambda:root.translation_count(record=True)))
                 elif key=='caption_timeline':
-                    if self._timeline_header is None or self._timeline_header[0] is not self.base:
-                        self._timeline_header=self.base,marshal.loads(self.base.timeline_header)
+                    first=root
+                    while first.parent is not None:first=first.parent
+                    if self._timeline_header is None or self._timeline_header[0] is not first.timeline_header:
+                        self._timeline_header=first.timeline_header,marshal.loads(first.timeline_header)
                     value=dict(self._timeline_header[1])
-                    value['instances']=IndexedDictionary(lambda k:root.row_state(k)[0],lambda:whole().get('instances',{}))
+                    value['instances']=IndexedDictionary(lambda k:root.row_state(k)[0],lambda:whole().get('instances',{}),
+                        likely=lambda:(row.id for row in islice(root.tree.query_range(float('-inf'),float('inf')),32)))
                     value['instances'].may_have_parents = root.may_have_parents
+                    value['instances'].stored_parents = root.stored_parents
                 elif key=='term_word_overrides':
                     value=IndexedDictionary(lambda k:root.row_state(k)[1],whole)
                 else:
@@ -292,15 +412,11 @@ class FieldDirectory(dict):
                     stack=[];step=root
                     while step.parent is not None:
                         stack.append(step);step=step.parent
+                    if hasattr(step,'native_statuses'):value=step.with_statuses(value) or {}
                     for step in reversed(stack):value.update(step.statuses)
                 self.read_cache[key]=value
                 return value
-            try:
-                value = self._decode(key)
-                if key==EDIT_JOURNAL_KEY and self.name=='studio_state':
-                    from .edit_journal import compact_graph
-                    value = compact_graph(value)
-                self.read_cache[key] = value
+            try:self.read_cache[key] = self._decode(key)
             except KeyError:return default
         return self.read_cache[key]
 
@@ -312,13 +428,13 @@ class FieldDirectory(dict):
             self.owner.retire()
             return self.released[key]
         if key not in self.live:
-            if key==EDIT_JOURNAL_KEY and self.journal is not None:
-                # A plain reader gets (and may keep) the saved form.
-                from .edit_journal import plain_graph
-                value,self.journal = plain_graph(self.journal),None
-                self.journal_serial += 1
-            else:
-                value = self._decode(key)
+            if key == EDIT_JOURNAL_KEY and self.name == 'studio_state' and key in self:
+                # The history reads like the saved one and stays packed. Its nodes are
+                # append-only: a writer assigns a new graph, nobody edits this one.
+                value = self.peek(key)
+                if isinstance(value, dict):
+                    return value
+            value = self._decode(key)
             dict.__setitem__(self,key,value)
             if isinstance(value,(dict,list)):
                 self.live[key] = value
@@ -328,9 +444,6 @@ class FieldDirectory(dict):
 
     def __setitem__(self,key,value):
         if self.released is not None:
-            if key==EDIT_JOURNAL_KEY:
-                from .edit_journal import plain_graph
-                value = plain_graph(value,keep=True)
             self.released[key]=value
             return
         dict.__setitem__(self,key,value)
@@ -395,7 +508,10 @@ class FieldDirectory(dict):
 
     def popitem(self):
         if not self:raise KeyError('empty dictionary')
-        key=next(reversed(self.keys()))
+        # A released EvidenceDirectory exposes a non-reversible KeysView.
+        # Enumerate only keys, never load all attachments to find the last.
+        keys = self.keys()
+        key = next(reversed(keys if hasattr(keys, "__reversed__") else tuple(keys)))
         return key,self.pop(key)
 
     def clear(self):
@@ -428,9 +544,8 @@ class FieldDirectory(dict):
                 self.signatures[key]=packed
                 self.pinned=None
         if self.journal is not None and self._journal_frozen!=self.journal_serial:
-            from .edit_journal import JournalFreezer
-            if self._journal_freezer is None:self._journal_freezer=JournalFreezer()
-            self.replacements[EDIT_JOURNAL_KEY]=self._journal_freezer.freeze(self.journal)
+            from .edit_journal import freezer_of
+            self.replacements[EDIT_JOURNAL_KEY]=freezer_of(self.owner).freeze(self.journal)
             self._journal_frozen=self.journal_serial
             self.pinned=None
         if self.pinned is None:
@@ -448,16 +563,31 @@ class FieldDirectory(dict):
 
     def release(self):
         if self.released is None:
-            values=self.root.field(self.name)
-            values.update(self.live)
-            if self.journal is not None:
-                from .edit_journal import plain_graph
-                values[EDIT_JOURNAL_KEY]=plain_graph(self.journal,keep=True)
+            values=self.root.field(self.name, lazy=True, history=False)
+            if self.name == 'studio_state' and EDIT_JOURNAL_KEY in self:
+                values[EDIT_JOURNAL_KEY] = self.peek(EDIT_JOURNAL_KEY)
                 self.journal=None
-            for key in self.deleted:values.pop(key,None)
+            values.update(self.live)
+            for key in self.deleted:
+                if key in values:
+                    del values[key]
             self.released=values
             self.read_cache.clear()
         return self.released
+
+    def snapshot_metadata(self, clone):
+        """Detach the metadata bank, including any live in-place mutations."""
+        from .recognition_evidence_store import EvidenceDirectory, with_attachments
+        if self.released is not None:
+            if isinstance(self.released, EvidenceDirectory):
+                return self.released.snapshot(clone)
+            return clone(self.released)
+        refs = {k: v for k, v in self.base.attachments.items() if k in self and k not in self.live}
+        inline = self.root.field(self.name, inline_only=True)
+        inline.update(self.live)
+        for key in self.deleted:
+            inline.pop(key, None)
+        return with_attachments(clone(inline), refs)
 
 
 class ReadFields(dict):
@@ -480,8 +610,18 @@ class ReadFields(dict):
     def values(self):return ValuesView(self)
 
 
+def _read_bank(project, name):
+    # Before the first panel opens, a scoped command can request a field while inside access().
+    owner = getattr(project, '__dict__', {}).get('_formal_owner')
+    if owner is not None and owner.read_depth and name in ('studio_state', 'generation_metadata'):
+        bank = owner.directory(project, name)
+        if bank is not None:
+            return bank
+    return getattr(project, name, {})
+
+
 def read_fields(project, name):
-    data=getattr(project,name,{})
+    data=_read_bank(project, name)
     if isinstance(data,FieldDirectory):
         view=getattr(data,'read_view',None)
         if view is None:
@@ -498,5 +638,5 @@ def read_records(project):
 
 def read_value(project, name, key, default=None):
     if project is None:return default
-    data=getattr(project,name,{})
+    data=_read_bank(project, name)
     return data.peek(key,default) if isinstance(data,FieldDirectory) else data.get(key,default)

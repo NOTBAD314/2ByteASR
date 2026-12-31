@@ -85,7 +85,14 @@ def _fake_page(**overrides):
 
 def test_every_studio_action_has_a_command(qapp):
     from twobyteasr.studio.studio_shortcut_actions import extra_command_callbacks
-    handled = _install_shortcut_ids() | set(extra_command_callbacks(_fake_page()))
+    from twobyteasr.studio.quick_command_palette import editor_callbacks
+    from twobyteasr.studio.listen_check_ui import listen_callbacks
+    page = _fake_page()
+    handled = _install_shortcut_ids()
+    for factory in (extra_command_callbacks, editor_callbacks, listen_callbacks):
+        callbacks = factory(page)
+        assert all(callable(callback) for callback in callbacks.values())
+        handled.update(callbacks)
     studio_ids = {action.id for action in reg.ACTIONS if action.scope in ("studio", "studio.review")}
     assert studio_ids <= handled, sorted(studio_ids - handled)
 

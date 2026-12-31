@@ -260,6 +260,34 @@ def test_a_shadow_set_aside_is_not_text_running_out_of_its_box():
     assert facts(90)['too_tall'] is False and facts(140)['too_tall'] is True
 
 
+@pytest.mark.parametrize('missing', ([], ['鱼']))
+def test_adopting_a_design_asks_what_making_it_asked(tmp_path, monkeypatch, missing):
+    """2026-12-31: a caption whose shadow stands beside its letters was finished, shown as usable, and refused on 采用."""
+    from tests.test_authored_generation import fixture
+    from twobyteasr.caption_design import composed_text_probe, picture_check, web_theme
+    from twobyteasr.caption_design.theme_draft import DraftValidationError, ThemeDraft, validate_draft_frames
+    from twobyteasr.rendering import renderer_service
+
+    class Page:
+        def __init__(self, service):
+            pass
+
+        def _live_request(self, message, timeout):
+            return dict(diagnostics=dict(roots=[], semantic_text_runs=[], cue_text=''))
+        live_pause = lambda self, **_: Line().png('shown')
+        live_set = live_text = lambda self, *_, **__: None
+        close = lambda self: None
+    monkeypatch.setattr(renderer_service, 'LiveRendererSession', Page)
+    monkeypatch.setattr(web_theme, 'theme_archive_html', lambda *args, **kwargs: '<html></html>')
+    monkeypatch.setattr(composed_text_probe, 'composed_text_probe', lambda *_: dict(passed=False, layout_overflow=True, too_tall=False))
+    monkeypatch.setattr(picture_check, 'read_line', lambda *_, **__: dict(characters=6, missing=missing))
+    draft = ThemeDraft('r', 1, 'A', '样例', '', 'subtitle', '', '').with_theme(fixture()[0][0]['generated_source'])
+    with pytest.raises(DraftValidationError) as caught:                                       # an empty page has other faults
+        validate_draft_frames(draft, tmp_path/'adopted', cancel_check=lambda: False)
+    unseen = [e for e in caught.value.render_evidence['errors'] if '合成正文不可见' in e or '没有可见像素贡献' in e]
+    assert bool(unseen) == bool(missing)
+
+
 def test_a_movement_the_page_refuses_goes_back_to_the_author_not_to_the_browser(tmp_path, monkeypatch):
     from tests.test_authored_generation import fixture
     from twobyteasr.caption_design.theme_draft import DraftValidationError, ThemeDraft, validate_draft_frames

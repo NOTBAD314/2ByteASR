@@ -72,6 +72,7 @@ class CanvasBackground(QObject):
         self.image = ''
         self.dragging = None                 # the uncommitted value the preview shows
         self._filling = False
+        self._asked_in = None                # the project whose frame is being read for its colours
         self._token = None
         self.mode.activated.connect(self.commit)
         for spin in (self.blur, self.dim):
@@ -168,6 +169,14 @@ class CanvasBackground(QObject):
         self.dragging = None
         self.page.undo_stack.push(CanvasBackgroundCommand(self.page, after))     # redo() refreshes the panel
 
+    def withdraw(self) -> bool:
+        """Undo pressed while the frame is still being read: its colours are not wanted any more."""
+        if self.sample.isEnabledTo(self.sample.parentWidget()) or self._asked_in is not self.page.project:
+            return False
+        self._token = None
+        self.sample.setEnabled(True)
+        return True
+
     def choose_color(self, which):
         from ..caption_style.studio_fill_editors import pick_colour
         current = QColor(self.colors[min(which, len(self.colors) - 1)])
@@ -194,6 +203,7 @@ class CanvasBackground(QObject):
     def sample_colors(self):
         """「从画面取色」: three muted colours from the lowest clip's frame under the playhead."""
         page = self.page
+        self._asked_in = page.project
         try:
             layers = page._multitrack_preview_layers(int(page.timeline.playhead_ms))
         except Exception:
@@ -203,7 +213,7 @@ class CanvasBackground(QObject):
             bind_text(self.hint, '播放头这里没有画面，移到有画面的位置再取色。')
             return
         path, stamp = str(layer['source_path']), int(layer.get('source_ms') or 0)
-        self._token = token = object()
+        self._token = token = page.project, object()
         self.sample.setEnabled(False)
 
         def read():
@@ -228,6 +238,8 @@ class CanvasBackground(QObject):
         if token is not self._token:
             return
         self.sample.setEnabled(True)
+        if token[0] is not self.page.project:                # the colours are of the film that was open before
+            return
         if not colours:
             bind_text(self.hint, '这一帧读不出来，换个位置再取色。')
             return

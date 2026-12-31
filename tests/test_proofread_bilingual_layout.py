@@ -52,11 +52,10 @@ def test_translation_sits_beside_its_caption_and_visible_lists_every_text(review
     captions = len({w._rows[i]['cue_id'] for i in w.list.visible} - {translation} -
                    {k for k in keys if k.startswith('translation:')})
     assert f"{captions} 条" in w.filter_buttons['all'].text()
-    # The header boxes drive the same model.
-    w.columns_header.translation.setChecked(False)
-    assert w.text_targets.mode_value() == 'original' and not w.list.paired
-    w.columns_header.source.setChecked(False)  # never both off
-    assert w.columns_header.source.isChecked() and w.text_targets.mode_value() == 'original'
+    # Back to one layer: one text to a sentence.
+    w.text_targets.mode.setCurrentIndex(w.text_targets.mode.findData('original'))
+    w._apply_filter()
+    assert not w.list.paired and all(right is None for _left, right in w.list.slots)
 
 
 def test_filtered_translation_brings_its_caption_as_context(review):
@@ -95,24 +94,25 @@ def test_bubble_paints_adopt_and_ignore_targets(review):
     w._apply_filter()
     w.resize(1400, 800)
     w.show()
+    w.list.current = 'source-a'
     APP.processEvents()
     w.list.repaint()
     actions = {action for _rect, action, cue, _index in w.list._hit_boxes if cue == 'source-a'}
-    assert {'check', 'ignore_group', 'detail', 'rowcheck', 'edit', 'play'} <= actions
+    assert {'check', 'ignore_group', 'detail', 'text'} <= actions
 
 
 def test_narrow_page_wraps_commands_without_horizontal_clipping(review):
     w, _p = review
+    from PySide6.QtCore import QPoint, QRect
     w.resize(1024, 720)
     w.show()
+    w.show_find(True, focus=False)
     for _ in range(5):
         APP.processEvents()
-    viewport = w.page_scroll.viewport()
-    assert w.page_scroll.widget().width() <= viewport.width()
-    assert w.page_scroll.horizontalScrollBar().maximum() == 0
-    for control in (w.search, w.ai_button, w.undo_button, w.batch_all, w.select_all):
-        w.page_scroll.ensureWidgetVisible(control, 8, 8)
-        APP.processEvents()
-        from PySide6.QtCore import QPoint
-        left = control.mapTo(viewport, QPoint()).x()
-        assert left >= 0 and left + control.width() <= viewport.width()
+    assert w.width() == 1024
+    tops = (w.back_button, w.find_button, w.library_button, w.ai_button, w.undo_button, w.select_all)
+    for control in (*tops, w.search, w.replace_input, w.replace_go, w.dock):
+        assert control.isVisible()
+        assert w.rect().contains(QRect(control.mapTo(w, QPoint()), control.size())), control.objectName()
+    places = [QRect(control.mapTo(w, QPoint()), control.size()) for control in tops]
+    assert not any(a.intersects(b) for a in places for b in places if a is not b)

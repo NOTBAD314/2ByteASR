@@ -99,9 +99,9 @@ def test_review_replay_holds_the_selection_across_neighbouring_captions(tmp_path
         page._release_review_playback()
         page.cue_controller.sync_playhead_target(4400)
         assert page.selected_cue_id == "b"
-        # A later clock target change follows the clock again.
+        # Nor does playing on into another caption choose that one.
         page.cue_controller.sync_playhead_target(1500)
-        assert page.selected_cue_id == "a"
+        assert page.selected_cue_id == "b" and page.session.playhead_target_id == "a"
     finally:
         page.close_page()
         page.deleteLater()

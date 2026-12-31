@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication
 
 from twobyteasr.playback import color_grading_engine as color, looks_catalog, looks_engine as looks
 
-from .studio_layers import add_adjustment, select, studio
+from .studio_layers import planted, add_adjustment, select, studio
 from .test_w2e_object_mask_and_tracking import await_gui
 
 
@@ -155,6 +155,7 @@ def test_a_look_this_version_cannot_read_is_kept_until_another_is_chosen(opened)
     panel.basic['exposure'][1].setValue(.2)
     settled(panel, page, 1)
     assert effects_of(page)[looks.KEY] == dict(version=9, secret=1)
+    planted(page)
 
 
 def test_the_button_opens_the_studio_for_this_clip(opened, monkeypatch):

@@ -12,6 +12,7 @@ from ..timeline.studio_transitions import transition_effect
 from ..timeline.video_keyframes import sampled_effects, sampled_transform
 import threading
 import time
+import numpy as np
 from PySide6.QtCore import QRect,QRectF,Qt
 from PySide6.QtGui import QImage,QPainter,QTransform
 
@@ -38,6 +39,111 @@ def stage_cuts(layer):
     return bool(layer.get('picture_masks') or layer['effects'].get('object_masks'))
 
 
+REPLAY_FROM_MS = 8.     # half of what a 60 fps film has for one picture
+PLACED_BYTES = 96*1024*1024
+
+
+def still_key(layer, frame):
+    """What a sampled layer's picture depends on while nothing in it moves with the film, else None.
+
+    Equal keys mean equal pixels: the decoded frame itself, every value the painter reads, and for masks,
+    redaction boxes and content layers the moment they stand at. Values that move (keys, parents, cameras)
+    are already worked out in ``layer`` and make another key; effects, transitions, puppets and fades are
+    never taken for still, nor is a subject in front of the captions (its raster has its own owner).
+    """
+    transform = layer.get('transform') or {}
+    effects = layer['effects']
+    if (not layer.get('one_frame') or layer.get('transition_fx') or layer.get('fades') or layer.get('shields')
+            or 'puppet_ms' in layer or puppet_layer.has_puppet(effects) or clip_matte.any_in(effects)
+            or layer.get('render_cache_key') or transform.get(parenting.FOLLOW) or transform.get(layer3d.CAMERA)):
+        return None
+    content = None
+    if 'content_ms' in layer:
+        content = content_layer.frame_key(effects, layer['content_ms'], frame_ms=layer_shutter.frame_of(layer))
+        if content is not None and content[0] == 'failed':
+            return None
+    return _Same(frame), transform, effects, layer.get('picture_masks'), layer.get('mask_moments'), \
+        layer.get('redaction_places'), content, layer.get('source_w'), layer.get('source_h'), layer.get('crop_applied')
+
+
+class _Same:
+    """One object, equal only to itself and alive as long as a key names it (its pixels are never compared)."""
+    __slots__ = ('it',)
+
+    def __init__(self, it):
+        self.it = it
+
+    def __eq__(self, other):
+        return isinstance(other, _Same) and self.it is other.it
+
+    __hash__ = None
+
+
+class PlacedStills:
+    """Still layers above a running film, drawn once where they stand, without their clear border.
+
+    One picture per clip: a value that changes makes another key, which replaces it, and a clip that is not
+    in the picture any more loses its. A layer has to stand still for two pictures before it is kept, so one
+    that moves is never drawn twice. Together they stay within ``PLACED_BYTES``.
+    """
+
+    def __init__(self, limit=None):
+        self.limit = PLACED_BYTES if limit is None else limit
+        self.entries = {}       # clip id -> [key and canvas, picture or None, its place]
+        self.drawn = 0
+        self.asked = None
+
+    @property
+    def bytes(self):
+        return sum(entry[1].sizeInBytes() for entry in self.entries.values() if entry[1] is not None)
+
+    def keep(self, keys):
+        for clip_id in [clip_id for clip_id in self.entries if keys.get(clip_id) is None]:
+            del self.entries[clip_id]
+
+    def get(self, clip_id, key, canvas):
+        self.asked = None
+        if key is None:
+            return None
+        key = key, canvas
+        entry = self.entries.get(clip_id)
+        if entry is None or entry[0] != key:
+            self.entries[clip_id] = [key, None, None]
+            return None
+        if entry[1] is None:
+            self.asked = clip_id
+            return None
+        return entry[1], entry[2]
+
+    def wanted(self, clip_id):
+        return self.asked is not None and self.asked == clip_id
+
+    def draw(self, clip_id, pixels, local, matrix, canvas):
+        from PySide6.QtCore import QPoint
+        self.asked = None
+        area = matrix.mapRect(local).toAlignedRect().adjusted(-1, -1, 1, 1).intersected(QRect(0, 0, *canvas))
+        if area.isEmpty():
+            self.entries[clip_id][1:] = QImage(), QPoint()
+            return
+        if self.bytes+area.width()*area.height()*4 > self.limit:
+            return
+        picture = QImage(area.size(), QImage.Format_ARGB32_Premultiplied)
+        picture.fill(Qt.transparent)
+        painter = QPainter(picture)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        painter.setTransform(matrix*QTransform.fromTranslate(-area.x(), -area.y()))
+        painter.drawImage(local, pixels)
+        painter.end()
+        alpha = np.frombuffer(picture.constBits(), np.uint8).reshape(picture.height(), picture.bytesPerLine())[:, 3::4]
+        rows, columns = np.flatnonzero(alpha.any(axis=1)), np.flatnonzero(alpha.any(axis=0))
+        self.drawn += 1
+        if not len(rows):
+            self.entries[clip_id][1:] = QImage(), QPoint()
+            return
+        seen = QRect(int(columns[0]), int(rows[0]), int(columns[-1]-columns[0])+1, int(rows[-1]-rows[0])+1)
+        self.entries[clip_id][1:] = picture if seen == picture.rect() else picture.copy(seen), area.topLeft()+seen.topLeft()
+
+
 class VideoCompositionWorker:
     def __init__(self,publish):
         self.publish=publish;self.condition=threading.Condition();self.state=None;self.frames={}
@@ -50,6 +156,10 @@ class VideoCompositionWorker:
         self.mattes=matte_paint.Mattes('playback',wait=False,ready=self._redraw)       # 轨道遮罩
         self.matte_frame=None           # those of the frame being drawn (``foreground`` wants them)
         self.pace=space_composer.Pace() # such frames are drawn smaller while they take too long
+        self.still=None                 # (what the last picture was made of, it, its place), while nothing in it moves
+        self.still_count=0              # pictures of a moment that needed no drawing
+        self.placed=PlacedStills()
+        self.flat_ms=0.                 # what a flat picture took to draw lately
         self.dirty=False;self.closed=False;self.version=0;self.signature=None
         self.projected = {}
         self.samples=deque(maxlen=1200)
@@ -79,6 +189,8 @@ class VideoCompositionWorker:
                             for layer, before in zip(layers, self.state['layers']))):
                 self.dirty = True       # no decoded frame will wake an animated or carried colour matte
             self.state = state
+            if state is None:           # paused or gone: nothing to keep pictures for
+                self.still,self.placed=None,PlacedStills()
             if state is not None and self.dirty:
                 self.condition.notify()
 
@@ -111,6 +223,8 @@ class VideoCompositionWorker:
             layer = dict(layer, mask_ms=stamp, mask_moments=tuple(mask.moment(stamp) for mask in masks))
         if layer.get('one_frame') and layer['effects'].get('redactions'):
             layer = dict(layer, redaction_ms=stamp, redaction_places=redaction.places(layer['effects'], stamp))
+        if layer['effects'].get('dual_view'):
+            layer = dict(layer, dual_ms=stamp)
         if content_layer.KEY in layer['effects']:
             layer = dict(layer, content_ms=stamp)
         if puppet_layer.KEY in layer['effects']:
@@ -219,6 +333,22 @@ class VideoCompositionWorker:
     def foreground(self, state, current):
         return None
 
+    def _still_picture(self, state, current, version):
+        """What the whole picture depends on when nothing in it moves with the film, else None.
+
+        A cutout, a title or a photo above the film is the same picture for all of its clip. It used to be
+        drawn, copied and sent to the player again for each frame of the film (2026-12-23).
+        """
+        if (len(current) != len(state['layers']) or state.get('chapter_bar') or state.get('verify_block')
+                or (state.get('background') or {}).get('image') or matte_paint.marked(state['layers'])
+                or space_composer.wants(layer for layer,_ in current)):
+            return None
+        keys = [still_key(layer, frame) for layer,frame in current]
+        if None in keys:
+            return None
+        return (version, state['size'], state['display_rect'], state['base'], state.get('publication_epoch'),
+                state.get('background'), *keys)
+
     def _run(self):
         from .video_compositor import layer_geometry,apply_chroma_key,redacted_frame,_BLEND_COMPOSITION_MODES
         from . import blend_modes
@@ -284,6 +414,18 @@ class VideoCompositionWorker:
             ahead=moment-state['project_ms']
             current=[(self._sample(layer,frame,ahead),frame) for layer,frame in current]
             samples_for_key = current
+            still=self._still_picture(state,current,version) if current else None
+            held,self.still=self.still,None
+            if still is not None and held is not None and held[0]==still:
+                # The very same picture object: the player's thread sees that it has it already.
+                self.still=held
+                _,image,rect,kept=held
+                with self.condition:
+                    if version==self.version and not self.closed and self.state is not None and not (model_epoch and model_epoch.is_set()):
+                        self.still_count += 1
+                        self._submit(image,rect,dict(kept,project_ms=round(moment),compose_start=start,
+                            compose_end=time.perf_counter(),composition_ms=(time.perf_counter()-start)*1000,still=True))
+                continue
             current=[(self._shown_live(layer,frame),frame) for layer,frame in current]
             self.shown={key:value for key,value in self.shown.items() if key in frames}
             if not current or (state['base'] and current[0][0]['clip_id'] != state['layers'][0]['clip_id']):
@@ -302,8 +444,11 @@ class VideoCompositionWorker:
             limit = mib*1024**2 if enabled else 0
             self.replay.limit(limit)
             quality = self.live.quality_losses,color_grading_engine.paint_failures()
+            # Knowing a picture again costs a digest of the film's pixels and room to keep it. A flat one that
+            # is drawn in less than half a frame is drawn: kept, it took longer and filled the memory (2026-12-23).
             key = self.replay.key(state,samples_for_key,state['project_ms']+ahead) if (
-                enabled and state.get('full_preview',True) and (in_space or len(current)>1)) else None
+                enabled and state.get('full_preview',True) and still is None
+                and (in_space or len(current)>1 and self.flat_ms>REPLAY_FROM_MS)) else None
             hit = self.replay.get(key)
             verify = bool(hit and os.environ.get('TWOBYTEASR_RENDER_CACHE')=='verify' and self.replay.hits%30==0)
             if hit and not verify:
@@ -317,6 +462,7 @@ class VideoCompositionWorker:
                             compose_end=time.perf_counter(),composition_ms=(time.perf_counter()-start)*1000,
                             frame_replay=True))
                 continue
+            composed_from=time.perf_counter()
             if in_space and not state.get('full_preview', True) and self.pace.scale<1. and not verify:
                 # As if the monitor were that much smaller: the player stretches the picture back.
                 width,height=max(2,round(width*self.pace.scale)),max(2,round(height*self.pace.scale))
@@ -330,7 +476,7 @@ class VideoCompositionWorker:
                         and layer['effects'].get('blendMode','normal')=='normal'
                         and not (layer['effects'].get('chromaKey') or {}).get('enabled')
                         and not layer['effects'].get('redactions')
-                        and layer_crop.of(layer['effects']) is None and not transform.get(parenting.FOLLOW)
+                        and not layer['effects'].get('dual_view') and layer_crop.of(layer['effects']) is None and not transform.get(parenting.FOLLOW)
                         and not layer.get('transition_fx') and not clip_matte.any_in(layer['effects'])):
                     local,matrix=layer_geometry(width,height,layer,*layer.get('picture_size', (frame.width,frame.height)))
                     placed=matrix.mapRect(local)
@@ -353,7 +499,9 @@ class VideoCompositionWorker:
                     if version != self.version:
                         self.invalidated_count += 1
                     elif not self.closed and self.state is not None and not (model_epoch and model_epoch.is_set()):
-                        self._submit(image,self._display_rect(state,placed),context)
+                        rect=self._display_rect(state,placed)
+                        if self._submit(image,rect,context) and still is not None and not layer.get('render_cache_key'):
+                            self.still=still,image,rect,context
                 continue
             # Paint only the area the layers can touch. A transparent canvas
             # outside that box carried no pixels but still cost a full-size
@@ -384,7 +532,19 @@ class VideoCompositionWorker:
             if mattes is not None:
                 pictures={layer['clip_id']:frame for layer,frame in current}
                 stack=[(layer,pictures[layer['clip_id']],as_matte) for layer,as_matte in mattes.passes([layer for layer,_ in current])]
+            stills=({} if still is not None or mattes is not None or space is not None else
+                    {layer['clip_id']:still_key(layer,frame) for layer,frame in samples_for_key})
+            placed_stills=self.placed
+            placed_stills.keep(stills)
             for layer,frame,as_matte in stack:
+                shown=placed_stills.get(layer['clip_id'],stills.get(layer['clip_id']),(width,height)) if backdrop is None else None
+                if shown is not None:
+                    picture,at=shown
+                    if not picture.isNull():
+                        painter.save();painter.setOpacity(max(0,min(1,float(layer['transform'].get('opacity',1)))))
+                        painter.drawImage(at-region.topLeft(),picture);painter.restore()
+                    presented.append(self._frame_context(layer,frame))
+                    continue
                 local,matrix=layer_geometry(width,height,layer,*layer.get('picture_size', (frame.width,frame.height)))
                 view=content_layer.viewport(layer['effects'],local,matrix,width,height)
                 if view is not None:
@@ -400,10 +560,12 @@ class VideoCompositionWorker:
                     if space is not None:space.backdrop_painted()
                 if isinstance(chroma,dict) and chroma.get('enabled') and not puppet_layer.video_texture(effects):
                     pixels=apply_chroma_key(pixels,chroma)
-                pixels=layer_crop.picture(pixels,layer)
+                pixels=layer_crop.picture(pixels,layer,layer.get('dual_ms'))
                 local=content_layer.drawing_box(local,view)
-                matrix=matrix*offset
                 mode=_BLEND_COMPOSITION_MODES.get(effects.get('blendMode','normal'),QPainter.CompositionMode_SourceOver)
+                if placed_stills.wanted(layer['clip_id']) and mode==QPainter.CompositionMode_SourceOver:
+                    placed_stills.draw(layer['clip_id'],pixels,local,matrix,(width,height))
+                matrix=matrix*offset
                 if mattes is not None and mattes.paint(painter,layer,as_matte,pixels,local,matrix,mode=mode,fx=layer.get('transition_fx') or None,
                                                        opacity=float(layer['transform'].get('opacity',1)),
                                                        stamp=(frame.pts_ms,frame.generation),space=space):
@@ -443,6 +605,8 @@ class VideoCompositionWorker:
                 from .render_cache_verify import verify as verify_block
                 verify_block(self,state,moment,image)
             rendered=time.perf_counter()
+            if space is None and len(current)>1:
+                self.flat_ms=(rendered-composed_from)*1000*.3+self.flat_ms*.7
             with self.condition:
                 if presented:
                     self.rendered_count += 1
@@ -468,7 +632,10 @@ class VideoCompositionWorker:
                             self.replay.limit(0)
                         else:
                             self.replay.put(key,image,rect,limit)
-                    submitted = self._submit(QImage(image),rect,context)
+                    picture = QImage(image)
+                    submitted = self._submit(picture,rect,context)
+                    if submitted and still is not None and foreground is None and not context.get('render_chunk'):
+                        self.still = still,picture,rect,context
                     if submitted and foreground is not None:
                         sink, raster = foreground
                         if sink is self.foreground_sink:

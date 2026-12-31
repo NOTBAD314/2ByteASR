@@ -17,7 +17,8 @@ def phase_windows(spec, duration_ms):
     # Extreme short cues use a settled pose. Still validate the authored
     # ownership on a normal cue so a short sample cannot hide bad tracks.
     readable=spec.get('timingProfile')=='readable-pixel'
-    short=duration_ms<=(260 if readable else 700 if spec.get('version') in (2,3,4) else 100)
+    natural=spec.get('timingProfile')=='natural'
+    short=duration_ms<=(260 if readable else 200 if natural else 700 if spec.get('version') in (2,3,4) else 100)
     duration=ticks(max(50,1000 if short else duration_ms))
     extended = spec.get('version') in (3,4)
     build=min(ticks(spec['buildMs']),math.floor(duration*(.27 if extended else .20)+.5))
@@ -36,6 +37,12 @@ def phase_windows(spec, duration_ms):
         resolve=ticks(min(spec['resolveMs'],500 if tier=='full' else 280 if tier=='compact' else 110,duration_ms*.25))
         # Reserve an actual encoded-frame interval, not an arbitrary fraction.
         clear=min(ticks(45),math.floor(resolve*.45+.5))
+        boundaries={'build':(0,build),'breathe':(build,duration-resolve),'resolve':(duration-resolve,duration-clear)}
+    if natural:
+        # The author's own times, held to a share of the caption: at least 38 % of it stands still to be read.
+        build=min(ticks(spec['buildMs']),math.floor(duration*.36+.5))
+        resolve=min(ticks(spec['resolveMs']),math.floor(duration*.26+.5))
+        clear=min(ticks(45),math.floor(resolve*.2+.5))
         boundaries={'build':(0,build),'breathe':(build,duration-resolve),'resolve':(duration-resolve,duration-clear)}
     return short,tier,boundaries
 

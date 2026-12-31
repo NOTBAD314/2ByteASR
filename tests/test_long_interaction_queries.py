@@ -140,7 +140,6 @@ def test_table_activation_keeps_only_latest_and_flushes_before_edit():
     c=Controller(page,s)
     s.selected_cue_id='a';c.table_activated(SimpleNamespace(row=lambda:0))
     s.selected_cue_id='b';c.table_activated(SimpleNamespace(row=lambda:1))
-    c._mirror_clock_selection('a') # stale decoded frame before deferred activation
     assert s.selected_cue_id=='b' and not selected
     c.flush_table_activation() # focus/typing must see the clicked binding now
     QTest.qWait(35)

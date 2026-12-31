@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import threading
 import uuid
+import weakref
 from dataclasses import dataclass
 from collections import OrderedDict
 from pathlib import Path
@@ -145,8 +146,8 @@ class WaveformMetadata:
 
 def media_cache_key(media_path: str | os.PathLike[str]) -> str:
     path = Path(media_path).resolve()
-    stat = path.stat()
-    identity = f"{path}|{stat.st_size}|{stat.st_mtime_ns}"
+    from ..system.cache_identity import file_revision
+    identity = f"{path}|{file_revision(path)}"
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
 
 
@@ -289,13 +290,35 @@ def clip_waveform_cache_key(
     return hashlib.sha256(identity.encode("utf-8", "replace")).hexdigest()[:32]
 
 
+def _wave_proof(root, metadata):
+    """Check completed buckets by content. Growing snapshots use change clocks,
+    so publishing another short prefix never re-reads the full growing waveform.
+    """
+    from ..system.cache_identity import checksum, digest_file, file_revision
+    stamps = []
+    for level in metadata.levels:
+        if Path(level.file).name != level.file or not level.file:
+            raise ValueError("波形文件名无效")
+        path = root / level.file
+        stamps.append(file_revision(path) if metadata.incomplete else digest_file(path))
+    clock = [metadata.origin_basis, metadata.sample_timeline_origin_ms,
+             metadata.stream_start_ms, metadata.source_start_ms]
+    return dict(content=checksum([metadata.source_path, metadata.source_size,
+                metadata.source_mtime_ns, metadata.audio_stream, metadata.sample_rate,
+                metadata.window_samples, metadata.duration_ms, metadata.coverage_end_ms,
+                metadata.incomplete, [v.__dict__ for v in metadata.levels], stamps]),
+                clock=checksum(clock))
+
+
 def _write_metadata(path: Path, metadata: WaveformMetadata) -> None:
     descriptor, temporary_name = tempfile.mkstemp(
         prefix=".metadata.", suffix=".tmp", dir=str(path.parent)
     )
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-            json.dump(metadata.to_dict(), stream, ensure_ascii=False, indent=2)
+            payload = metadata.to_dict()
+            payload["cache_proof"] = _wave_proof(path.parent, metadata)
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
@@ -323,8 +346,12 @@ def _cached_levels_valid(root: Path, metadata: WaveformMetadata) -> bool:
             if (Path(level.file).name != level.file or level.frames < 0
                     or not path.is_file() or path.stat().st_size < level.frames * 2 * 4):
                 return False
-        return True
-    except OSError:
+        stored = json.loads((root / "metadata.json").read_text("utf8")).get("cache_proof")
+        expected = _wave_proof(root, metadata)
+        # An old clock is measured again by _settle_origin. Its buckets are still verified.
+        return (isinstance(stored, dict) and stored.get("content") == expected["content"]
+                and (not metadata.origin_basis or stored.get("clock") == expected["clock"]))
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError):
         return False
 
 
@@ -669,7 +696,8 @@ def generate_waveform_cache_incremental(
                     json.loads(metadata_path.read_text(encoding="utf-8"))
                 )
                 identity_ok = (
-                    existing.source_size == stat.st_size
+                    existing.audio_stream == int(audio_stream or 0)
+                    and existing.source_size == stat.st_size
                     and existing.source_mtime_ns == stat.st_mtime_ns
                     and existing.sample_rate == SAMPLE_RATE
                     and existing.window_samples == WINDOW_SAMPLES
@@ -747,6 +775,8 @@ def generate_waveform_cache_incremental(
             audio_stream=audio_stream,
         )
         pyramid.finish()
+        if target.name != media_cache_key(media) + stream_suffix(audio_stream):
+            raise WaveformGenerationError("波形生成期间素材已改变")
         coverage_ms = pyramid.frames[0] * milliseconds_per_frame
         _publish_snapshot(
             pyramid, metadata_path, media, stat, target,
@@ -1014,7 +1044,10 @@ def _generate_waveform_variant(
             )
             stat = media.stat()
             if (
-                metadata.source_size == stat.st_size
+                not metadata.incomplete
+                and metadata.audio_stream == int(audio_stream or 0)
+                and metadata.source_path == str(media)
+                and metadata.source_size == stat.st_size
                 and metadata.source_mtime_ns == stat.st_mtime_ns
                 and metadata.sample_rate == int(sample_rate)
                 and metadata.window_samples == int(window_samples)
@@ -1066,6 +1099,8 @@ def _generate_waveform_variant(
             audio_stream=int(audio_stream or 0),
             origin_basis=str((time_mapping or {}).get("origin_basis") or ""),
         )
+        if target.name != media_cache_key(media) + key_suffix:
+            raise WaveformGenerationError("波形生成期间素材已改变")
         _write_metadata(staging / "metadata.json", metadata)
         if target.exists():
             shutil.rmtree(target)
@@ -1105,6 +1140,8 @@ def generate_progressive_waveform_cache(
     # 1) A previously completed full cache wins immediately.
     if final_path.joinpath("metadata.json").is_file():
         try:
+            if json.loads((final_path / "metadata.json").read_text("utf8")).get("incomplete"):
+                raise WaveformGenerationError("波形仍未完成")
             warm = generate_waveform_cache(
                 media, ffmpeg_path, cache_root=root, cancelled=cancelled,
                 time_mapping=time_mapping, audio_stream=audio_stream,
@@ -1235,6 +1272,9 @@ class WaveformPublication:
     def __init__(self):
         self.token = object()
         self._leases = {}
+        # Keep the generators outside the reader's reference cycle. A __del__
+        # handoff can race the collector closing the very same generators.
+        weakref.finalize(self, _retire_storage_leases, self._leases.values()).atexit = False
 
     def hold(self, path, acquire):
         # All publications of one pyramid are constructed on its decode worker.
@@ -1242,9 +1282,6 @@ class WaveformPublication:
             lease = acquire(path)
             lease.__enter__()
             self._leases[path] = lease
-
-    def __del__(self):
-        _retire_storage_leases(tuple(self._leases.values()))
 
 
 class WaveformCache:
@@ -1260,6 +1297,8 @@ class WaveformCache:
         self.stats = {'hits':0, 'misses':0, 'points':0}
         from ..storage.storage_service import cache_lease, register_cache
         self._storage_leases=[]
+        if publication is None:
+            weakref.finalize(self, _retire_storage_leases, self._storage_leases).atexit = False
         for path in [self.root/'metadata.json', *(self.root/level.file for level in self.metadata.levels)]:
             if path.is_file():
                 register_cache(path,'waveform',producer='waveform_cache',source=self.metadata.source_path,
@@ -1268,11 +1307,6 @@ class WaveformCache:
                     lease=cache_lease(path);lease.__enter__();self._storage_leases.append(lease)
                 else:
                     publication.hold(path, cache_lease)
-
-    def __del__(self):
-        leases = getattr(self, '_storage_leases', ())
-        self._storage_leases = []
-        _retire_storage_leases(leases)
 
     def choose_level(self, start_ms: int, end_ms: int, pixel_width: int) -> WaveformLevel:
         span_ms = max(1, int(end_ms) - int(start_ms))

@@ -12,16 +12,19 @@ from ..i18n import tr
 
 
 def show_load_failure(page, path, error, reopen=None) -> None:
-    """Why the project did not open, and the newest other save that does (2026-12-12)."""
+    """Why the project did not open, and the newest other save that does (2026-12-12).
+
+    2026-12-27: with no such save, a project that only lost its recognition record opens without it, if the user says so.
+    """
     from . import damaged_project
     from .project_recovery_dialog import saved_at
     result = getattr(error, "result", None)
     state = damaged_project.state(path)
     found = None
-    if state != "busy" and reopen is not None:
+    if state not in ("busy", "newer") and reopen is not None:
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            found = damaged_project.newest_readable(path)
+            found = damaged_project.newest_readable(path) or damaged_project.without_record(path)
         finally:
             QApplication.restoreOverrideCursor()
     box = QMessageBox(page)
@@ -29,9 +32,20 @@ def show_load_failure(page, path, error, reopen=None) -> None:
     box.setIcon(QMessageBox.Icon.Warning)
     box.setWindowTitle(tr("字幕工程需要检查"))
     box.setTextFormat(Qt.TextFormat.PlainText)
-    use = rescue = None
+    use = without = rescue = None
     if state == "busy":
         box.setText(tr("现在读不到这个工程文件。可能正被别的程序占用，或者所在的磁盘、网络盘断开了。文件没有改动，等一下再打开。"))
+    elif state == "newer":
+        box.setText(tr("这个工程是用较新版本的 2ByteASR 保存的，请先更新程序再打开。文件没有改动。"))
+    elif found is not None and found.kind == damaged_project.WITHOUT_RECORD:
+        box.setText(tr("这个工程的识别记录坏了或不见了，也没有找到完整的副本。{count} 条字幕的文字和时间都还在。", count=found.cue_count))
+        said = [tr("不带这份识别记录打开，可以照常修改和保存，只少了最初的识别记录。"),
+                tr("原来的工程文件会改名留在旁边，坏掉的识别记录也不会删除。")]
+        if not damaged_project.has_word_times(found.project):
+            said.insert(1, tr("逐字时间也只记在那份识别记录里，会一起少掉。"))
+        box.setInformativeText("\n".join(said))
+        without = box.addButton(tr("不带这份识别记录打开"), QMessageBox.ButtonRole.AcceptRole)
+        without.setObjectName("damagedProjectWithoutRecord")
     elif found is not None:
         at, day = saved_at(found.path)
         box.setText(tr("这个工程文件打不开了。找到一份能用的：{when} 的{kind}，{count} 条字幕。",
@@ -56,7 +70,7 @@ def show_load_failure(page, path, error, reopen=None) -> None:
     apply_secondary_surface_theme(box)
     box.exec()
     clicked = box.clickedButton()
-    if use is not None and clicked is use:
+    if clicked is not None and clicked in (use, without):
         try:
             damaged_project.put_back(path, found)
         except (OSError, ValueError) as exc:

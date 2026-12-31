@@ -368,7 +368,10 @@ class MediaService:
                 value, _produced = self.cache_manager.get_or_create(
                     identity, produce,
                     cache_result=lambda _snapshot: (2048, False))
+        from ..system.cache_identity import file_revision
         with self._metadata_lock:
+            if file_revision(source) != identity.source["revision"]:
+                raise OSError("探测期间素材已改变")
             self._known_metadata[self._path_key(path)] = value
         return value
 
@@ -550,12 +553,21 @@ class MediaService:
         if not manifest_path.is_file():
             return None
         try:
-            manifest = ProxyManifest(**json.loads(manifest_path.read_text(encoding="utf-8")))
-            if (manifest.state == 'READY' and manifest.identity_key == identity.key
-                    and manifest.proxy_path == str(manifest_path.parent / 'proxy.mp4')):
-                self._register_proxy(manifest_path, identity)
+            from ..system.cache_identity import checksum, file_revision
+            record = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if not isinstance(record, dict) or record.pop("proof", None) != checksum(record):
+                return None
+            version = record.pop("proxy_revision", None)
+            manifest = ProxyManifest(**record)
+            if manifest.schema_version != PROXY_MANIFEST_SCHEMA or manifest.identity_key != identity.key:
+                return None
+            if manifest.state == "READY":
+                if not version or version != file_revision(manifest.proxy_path):
+                    return None
+                if manifest.proxy_path == str(manifest_path.parent / "proxy.mp4"):
+                    self._register_proxy(manifest_path, identity)
             return manifest
-        except (OSError, TypeError, ValueError):
+        except (OSError, TypeError, ValueError, RecursionError):
             return None
 
     def _proxy_identity(self, source: Path, settings: ProxySettings) -> CacheIdentity:
@@ -578,12 +590,20 @@ class MediaService:
     def _write_manifest(path: Path, manifest: ProxyManifest) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-        temporary.write_text(json.dumps(asdict(manifest), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        os.replace(temporary, path)
+        from ..system.cache_identity import checksum, file_revision
+        payload = asdict(manifest)
+        if manifest.state == "READY":
+            payload["proxy_revision"] = file_revision(manifest.proxy_path)
+        payload["proof"] = checksum(payload)
+        try:
+            temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def _build_proxy(self, source: Path, settings: ProxySettings, job: ProxyJob) -> ProxyManifest:
-        metadata = self.metadata(source)
         identity = self._proxy_identity(source, settings)
+        metadata = self.metadata(source)
         target_dir = self._proxy_dir(identity)
         manifest_path = target_dir / "manifest.json"
         target = target_dir / "proxy.mp4"
@@ -640,6 +660,10 @@ class MediaService:
                 and abs(proxy_metadata.fps - metadata.fps) > max(0.05, metadata.fps * 0.02)
             ):
                 raise RuntimeError("proxy frame-rate validation failed")
+            if job.cancelled:
+                raise InterruptedError("proxy cancelled")
+            if self._proxy_identity(source, settings).key != identity.key:
+                raise OSError("代理生成期间素材已改变")
             os.replace(partial, target)
             ready = ProxyManifest(
                 identity_key=identity.key,

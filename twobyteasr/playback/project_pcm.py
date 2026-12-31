@@ -95,72 +95,35 @@ class ProjectPcm:
 
 
 class TempoPcm:
-    """One pitch-preserving filter graph for the entire project playback epoch.
+    """A pitch-preserving presentation clock for a decoded lane or the edited project."""
+    def __init__(self, source, speed, stop=None, *, companions=()):
+        from threading import Event
+        from .transport_tempo import TransportReader, TransportWindow
+        if isinstance(source, ProjectPcm):
+            frames, rate = source.stop - source.position, source.rate
+        else:
+            frames, rate = source.remaining, source.sample_rate
+        lanes = (source, *companions)
+        width = source.channels
+        self.channels = width * len(lanes)
+        self.stride = stride = self.channels * 4
 
-    Crossfades and stream delays are mixed at source rate before the graph.
-    Only a user rate change or a seek replaces the filter's overlap history.
-    """
-    def __init__(self, source, speed):
-        import av
-        from fractions import Fraction
-        from .audio_engine import _atempo_chain
-        from .av_audio_decoder import output_layout
+        class Input:
+            def read(_, count):
+                wanted = count // stride
+                if not companions:
+                    return source.read(wanted).tobytes()
+                blocks = [lane.read(wanted) for lane in lanes]
+                batch = np.zeros((max(map(len, blocks)), len(blocks), width), dtype='<f4')
+                for i, block in enumerate(blocks):
+                    batch[:len(block), i] = block
+                return batch.tobytes()
 
-        self.source = source
-        self.layout = output_layout(source.channels)
-        self.remaining = round((source.stop-source.position) / speed)
-        self.time_base = Fraction(1, source.rate)
-        self.pts = 0
-        self.flushed = False
-        # atempo needs overlap past the last input sample, especially at
-        # 8x. Feed bounded right padding, then trim at the exact output count.
-        self.padding = round(source.rate * .75)
-        self.pending = np.empty((0, source.channels), dtype='<f4')
-        graph = self.graph = av.filter.Graph()
-        graph.threads = 1
-        head = graph.add_abuffer(sample_rate=source.rate, format='flt', layout=self.layout,
-                                 time_base=self.time_base)
-        filters = [graph.add(*item.split('=', 1)) for item in _atempo_chain(speed).split(',')]
-        graph.link_nodes(head, *filters, graph.add('abuffersink'))
-        graph.configure()
+        window = TransportWindow(speed, self.channels, frames, width, rate)
+        self.reader = TransportReader(Input(), window, stop or Event())
 
     def read(self, count):
-        import av
-        size = min(count, self.remaining)
-        data = np.empty((size, self.source.channels), dtype='<f4')
-        offset = 0
-        while offset < size:
-            if len(self.pending):
-                take = min(size-offset, len(self.pending))
-                data[offset:offset+take] = self.pending[:take]
-                self.pending = self.pending[take:]
-                offset += take
-                continue
-            try:
-                frame = self.graph.pull()
-            except av.error.BlockingIOError:
-                block = self.source.read(4096)
-                if not len(block) and self.padding:
-                    n = min(4096, self.padding)
-                    self.padding -= n
-                    block = np.zeros((n, self.source.channels), dtype='<f4')
-                if not len(block):
-                    if self.flushed:
-                        raise RuntimeError('tempo graph requested input after flush')
-                    self.flushed = True
-                    self.graph.push(None)
-                    continue
-                frame = av.AudioFrame.from_ndarray(block.reshape(1,-1), format='flt', layout=self.layout)
-                frame.sample_rate = self.source.rate
-                frame.pts, frame.time_base = self.pts, self.time_base
-                self.pts += len(block)
-                self.graph.push(frame)
-            except av.error.EOFError:
-                # atempo rounds the last overlap window. Only pad the tail,
-                # never accumulate rounding error at the individual edits.
-                data[offset:] = 0
-                break
-            else:
-                self.pending = frame.to_ndarray().reshape(-1, self.source.channels)
-        self.remaining -= size
-        return data
+        if count <= 0:
+            return np.empty((0, self.channels), '<f4')
+        block = self.reader.read(count * self.stride)
+        return np.frombuffer(block, '<f4').reshape(-1, self.channels)

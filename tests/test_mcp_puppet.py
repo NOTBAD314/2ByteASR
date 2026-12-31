@@ -297,6 +297,34 @@ def test_an_import_can_be_given_its_length(tools, figure):
         tools('puppet_import_asset', job_id=job['job_id'], action='apply', end_s=50)
 
 
+def test_a_puppet_stays_as_it_is_where_the_user_locked_the_film(tools, figure):
+    """2026-12-23: a puppet is written without the list of edits, so it asks the locks by itself."""
+    from twobyteasr.timeline.ai_review_commands import lock_command
+    found, bridge, page = imported(tools, figure), tools._bridge, tools._page
+    edit = bridge._production_call('add_effect', dict(project_id=page.project.project_id, revision=bridge.revision,
+                                                      effect='saturation', start_s=1, end_s=2))['edit_id']
+    page.undo_stack.push(lock_command(page.project, edit))
+    before = page.undo_stack.count(), page.undo_stack.index()
+
+    def bend():
+        return tools('puppet_edit_transaction', action='apply', puppet_id=found['puppet_id'], puppet_revision=found['puppet_revision'],
+                     steps=[dict(op='add_pin', kind='bend', at=[200, 230]),
+                            dict(op='set_keys', channel='pin:q0.rotation', keys=[[0, 0], [.5, 35]])])
+
+    def brought(at_s):
+        job = tools.finished(tools('puppet_import_asset', path=str(figure), at_s=at_s))
+        return tools('puppet_import_asset', job_id=job['job_id'], action='apply')
+    for write in (bend, lambda: brought(1.5)):
+        with pytest.raises(BridgeError, match='1.0–2.0 秒') as refused:
+            write()
+        assert refused.value.code == 'locked_by_user' and (page.undo_stack.count(), page.undo_stack.index()) == before
+        still, = tools('puppet_list_layers')['puppets']
+        assert (still['puppet_id'], still['puppet_revision']) == (found['puppet_id'], found['puppet_revision'])
+    assert brought(6)['applied']                                                # away from the lock
+    page.undo_stack.push(lock_command(page.project, edit, False))
+    assert bend()['applied']
+
+
 def test_pictures_are_framed_round_what_is_drawn(tools, figure):
     """2026-12-13 trial: a picture showed the whole stage, the character small in its middle. The figure is drawn over
     x 100-300, y 30-580 of a 400 x 600 canvas; the stage has a quarter of it free on every side."""

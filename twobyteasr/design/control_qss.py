@@ -26,12 +26,15 @@ def build_control_qss(theme: ThemeDefinition) -> str:
     bg0 = theme.app_background
     bg1 = theme.panel
     bg2 = theme.surface
-    bg3 = theme.input_surface
+    from .control_tokens import control_tokens, menu_qss
+    from .soft_qss import chevron_icon
+    tokens = control_tokens(theme)
+    bg3 = tokens.field
     hover = theme.selected
     pressed = theme.accent_soft
-    # Opened lists, menus and tips stand off the panel (2026-12-10, ``soft_qss.popup_tokens``).
-    from .soft_qss import popup_tokens
-    lifted = popup_tokens(theme)
+    # Opened lists, menus and tips stand off the panel (2026-12-10); one look for all of them
+    # (2026-12-23, ``control_tokens``).
+    lifted = tokens.popup
     popup, popup_edge, popup_hover = lifted.sheet, lifted.edge, lifted.hover
     modal = theme.surface
     border = theme.border
@@ -39,7 +42,7 @@ def build_control_qss(theme: ThemeDefinition) -> str:
     focus = theme.accent
     text = theme.text
     muted = theme.text_muted
-    disabled = theme.disabled
+    disabled = tokens.disabled
     accent = theme.accent
     accent_soft = theme.accent_soft
     ring = theme.focus
@@ -90,6 +93,8 @@ QAbstractSpinBox:disabled, QPlainTextEdit:disabled, QTextEdit:disabled {{
     background: {bg1};
     border-color: {border};
 }}
+/* Number boxes take typing, the wheel and the arrow keys, as in Studio; Qt's own arrows are drawn broken. */
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ width: 0px; border: 0; }}
 QComboBox::drop-down {{
     border: 0;
     width: 22px;
@@ -100,6 +105,7 @@ QComboBox::down-arrow, QComboBox::down-arrow:on {{
     height: 12px;
     image: url({arrow});
 }}
+QComboBox::down-arrow:disabled {{ image: url({chevron_icon(disabled)}); }}
 QComboBox QAbstractItemView, QComboBox QListView, QComboBox QTreeView {{
     background: {popup};
     color: {text};
@@ -119,8 +125,8 @@ QComboBox QAbstractItemView::item:hover, QComboBox QListView::item:hover {{
     color: {text};
 }}
 QComboBox QAbstractItemView::item:selected, QComboBox QListView::item:selected {{
-    background: {hover};
-    color: {text};
+    background: {lifted.current};
+    color: {lifted.current_text};
 }}
 QAbstractItemView, QListView, QTreeView, QListWidget, QTreeWidget {{
     background: {bg2};
@@ -156,32 +162,9 @@ QHeaderView::section {{
     font-size: 12px;
     font-weight: 500;
 }}
+{menu_qss(theme)}
 QMenu {{
-    background: {popup};
-    color: {text};
-    border: 1px solid {popup_edge};
-    border-radius: {RADIUS_SCALE['control']}px;
-    padding: 5px;
     font-family: {UI_FONT_STACK}; font-size: 13px; font-weight: 500;
-}}
-QMenu::item {{
-    background: transparent;
-    color: {text};
-    padding: 6px 24px 6px 12px;
-    min-height: 24px;
-    border-radius: 6px;
-}}
-QMenu::item:selected {{
-    background: {popup_hover};
-    color: {text};
-}}
-QMenu::item:disabled {{
-    color: {disabled};
-}}
-QMenu::separator {{
-    height: 1px;
-    background: {lifted.separator};
-    margin: 4px 8px;
 }}
 QMenu::right-arrow {{ image: url({submenu_arrow}); width: 12px; height: 12px; }}
 QToolTip {{
@@ -289,11 +272,20 @@ QTabBar::tab {{
 QTabBar::tab:hover {{ color: {text}; background: {hover}; }}
 QTabBar::tab:selected {{ color: {text}; border-bottom: 2px solid {accent}; font-weight: 600; }}
 QTabBar::tab:disabled {{ color: {disabled}; }}
+/* A row of tabs wider than its panel gets two small arrows; Qt's own are white boxes over the last tab. */
+QTabBar::scroller {{ width: 44px; }}
+QTabBar QToolButton {{
+    background: {bg2}; color: {text}; border: 0; border-radius: 6px; margin: 4px 0; padding: 0;
+    min-width: 20px; max-width: 20px;
+}}
+QTabBar QToolButton:hover {{ background: {hover}; }}
+QTabBar QToolButton:disabled {{ color: {disabled}; }}
 QCheckBox, QRadioButton {{
     color: {text};
     spacing: 8px;
     padding: 4px 0;
 }}
+QCheckBox:disabled, QRadioButton:disabled {{ color: {disabled}; }}
 QCheckBox::indicator, QRadioButton::indicator {{
     width: 16px;
     height: 16px;
@@ -351,14 +343,15 @@ def build_button_qss(t) -> str:
     UI face is Medium; 600 is the single synthetic emphasis and Heavy is
     reserved for display titles, so buttons never mix three "bold" looks.
     """
-    from .ui_theme import blend_hex
+    from .control_tokens import control_tokens
+    k = control_tokens(t)
     sheet = []
     # Danger stays findable but quiet at rest: half-strength outline, full
     # colour and a soft wash only on hover/press.
-    danger_rest = blend_hex(t.surface, t.danger, 0.55)
+    danger_rest = k.danger_edge
     variants = {
         "primary": (t.accent, t.text_on_accent, t.accent, t.accent_hover, t.accent_pressed),
-        "secondary": (t.surface_elevated, t.text, t.border_strong, t.selected, t.border),
+        "secondary": (k.second, t.text, k.second_edge, k.second_hover, k.second_pressed),
         "ghost": ("transparent", t.text_secondary, "transparent", t.selected, t.border),
         "danger": ("transparent", t.danger, danger_rest, t.danger_soft, t.danger_soft),
         "icon": ("transparent", t.text, "transparent", t.selected, t.border),
@@ -367,7 +360,7 @@ def build_button_qss(t) -> str:
     }
     hover_border = {"primary": t.accent_hover, "danger": t.danger, "secondary": t.text_muted}
     # Plain Qt buttons inherit the secondary rule; variants follow it.
-    sheet.append(f"QPushButton {{ background: {t.surface_elevated}; color: {t.text}; border: 1px solid {t.border_strong}; border-radius: 8px; min-height: 28px; padding: 0 12px; font-size: 13px; font-weight: 500; }}")
+    sheet.append(f"QPushButton {{ background: {k.second}; color: {t.text}; border: 1px solid {k.second_edge}; border-radius: 8px; min-height: 28px; padding: 0 12px; font-size: 13px; font-weight: 500; }}")
     for role, (bg, fg, border, hover, pressed) in variants.items():
         selectors=[f'{kind}[buttonRole="{role}"]' for kind in ('QPushButton','QToolButton')]
         selectors += [f'{kind}#{name}' for name in BUTTON_ALIASES.get(role,()) for kind in ('QPushButton','QToolButton')]
@@ -383,7 +376,7 @@ def build_button_qss(t) -> str:
         # Keyboard focus: info ring; on the berry primary a light brand ring
         # reads as focus without clashing with the fill.
         rules(':focus',f'border-color: {t.accent_text if role == "primary" else t.focus};')
-        rules(':disabled',f'background: {t.panel if role in {"primary", "secondary"} else "transparent"}; color: {t.disabled}; border-color: {t.border if role in {"primary", "secondary", "danger"} else "transparent"};')
+        rules(':disabled',f'background: {t.panel if role in {"primary", "secondary"} else "transparent"}; color: {k.disabled}; border-color: {t.border if role in {"primary", "secondary", "danger"} else "transparent"};')
         # A lone [controlSize] selector loses to legacy #primary/#studioTool
         # rules. Qualify the same selectors so explicit sizes actually win.
         for size, (height, font_size, horizontal_padding) in BUTTON_SIZES.items():

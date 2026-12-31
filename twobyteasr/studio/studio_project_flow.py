@@ -32,6 +32,8 @@ class StudioProjectFlowMixin:
         return self.project_controller._ensure_project_cover(project_path, project)
 
     def _relink_media(self) -> None:
+        from ..projects.version_service import snapshot
+        snapshot(self, "更换源视频前")
         return self.project_controller._relink_media(
             probe_media_identity_fn=probe_media_identity, message_box_fn=studio_message_box
         )
@@ -65,7 +67,7 @@ class StudioProjectFlowMixin:
         # (including undo, selection, scroll and edit position); library / open
         # another project / application exit still own their dirty-save guards.
         from ..exports.foreground_export_leave import prepare_to_leave
-        if not prepare_to_leave(getattr(self, 'export_workspace', None)):
+        if not prepare_to_leave(getattr(self, 'export_workspace', None), then=lambda: self._request_return_home()):
             return
         readiness = getattr(self, '_readiness', None)
         if readiness is not None and readiness.active:
@@ -79,6 +81,13 @@ class StudioProjectFlowMixin:
 
     @observed('project.close')
     def _close_project_session(self, reason: str = "") -> int:
+        owner = self.window() if hasattr(self, "window") else None
+        center = getattr(owner, "user_tasks", None)
+        if center and center.service.pending and getattr(self, "project_path", None):
+            center.service.send("close", str(self.project_path))
+            from PySide6.QtWidgets import QToolTip
+            QToolTip.showText(owner.mapToGlobal(owner.rect().center()),
+                              "任务中心的独立文件工作会继续。绑定当前工程的工作将取消。", owner)
         paint = getattr(self, 'paint_card', None)
         if paint is not None:
             paint.finish_stroke()           # 2026-12-11 (M3): nothing of this project stays under the pen
@@ -94,7 +103,11 @@ class StudioProjectFlowMixin:
 
         from ..diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
 
+        from .library_resume import remember
+        remember(self)
         close_t0 = perf_counter()
+        if hasattr(self, '_listen_project_closed'):
+            self._listen_project_closed()               # 智能听校 ends with the project it was reading
         if getattr(self, '_shot_review', None) is not None:
             from .shot_review_ui import dispose
             dispose(self)
@@ -115,6 +128,9 @@ class StudioProjectFlowMixin:
         previous_path = str(self.project_path or "")
         parked_project, parked_store = self.project, getattr(self, '_revision_store', None)
         parked_consistency = getattr(self, '_subtitle_consistency_result', None)
+        if parked_project is not None:
+            from ..projects.recognition_evidence_store import let_go
+            let_go(parked_project.project_id, self.project_path or None)
         keep_clean = (reason == 'project_hub' and self.undo_stack.isClean()
                       and parked_consistency is not None and not getattr(self, '_recovered_autosave_pending', False))
         self._danmaku_generation = getattr(self, '_danmaku_generation', 0) + 1
@@ -137,20 +153,12 @@ class StudioProjectFlowMixin:
         release_review = getattr(self, '_release_review_playback', None)
         if callable(release_review):
             release_review()
-        self._qc_scan_token = getattr(self, '_qc_scan_token', 0) + 1
+        self._retire_review_publication()
         self._recognition_running = False
         self._recognition_cancelling = False
         self._recognition_speech_recovery = False
         self._recognition_subtitle_task = None
         self._recognition_status_sticky = ''
-        worker = getattr(self, '_qc_worker', None)
-        if worker is not None:
-            worker.close()
-            worker.deleteLater()
-            self._qc_worker = None
-        scan = getattr(self, '_qc_scan_timer', None)
-        if scan is not None:
-            scan.stop()
         from .studio_analysis_request import cancel_analysis
         cancel_analysis(self)
         self._composition_keep_resynced = False
@@ -169,6 +177,9 @@ class StudioProjectFlowMixin:
         self._ai_request_generation += 1
         self._ai_provider_probe_generation += 1
         self._ai_variant_preview_generation += 1
+        retire_cards = getattr(self, "_retire_ai_variant_cards", None)
+        if retire_cards is not None:
+            retire_cards(project_closed=True)
         self._advanced_preview_generation += 1
         self._ass_generation += 1
         self._autosave_generation += 1
@@ -189,7 +200,11 @@ class StudioProjectFlowMixin:
         self._revoke_advanced_preview(reason="project_close")
         actor = getattr(self, "_ass_actor", None)
         if actor is not None:
-            actor.invalidate_cache()
+            from .reopen_ass_preview import StudioPreviewActor
+            if keep_clean and isinstance(actor, StudioPreviewActor):
+                actor.invalidate_cache(parking=parked_store)
+            else:
+                actor.invalidate_cache()
         for timer_name in (
             "_initial_preview_timer", "_preview_timer", "_edit_preview_timer",
             "_transform_preview_timer", "_advanced_preview_timer",
@@ -202,6 +217,9 @@ class StudioProjectFlowMixin:
                 timer.stop()
         for timer in tuple(getattr(self, "_ai_variant_motion_timers", {}).values()):
             timer.stop()
+            # Each preview owns a fresh page child. Stopping it leaves the
+            # timeout closure alive until the entire workbench is destroyed.
+            timer.deleteLater()
         self._ai_variant_motion_timers.clear()
         self._advanced_prefetch_queue.clear()
         self._advanced_prefetch_running = False
@@ -260,6 +278,11 @@ class StudioProjectFlowMixin:
         # closed project alive while the hub is showing.
         self._preview_path_project = None
         self.project = None
+        if parked_project is not None and os.environ.get('TWOBYTE_UNIFIED_STUDIO') == '1':
+            from ..projects.unified_document import release
+            release(parked_project, wait=False)
+        if getattr(self, "_rough_cut_seam_session", None):
+            self._stop_rough_cut_seam_preview()
         if keep_clean:
             from ..projects.project_read_cache import park
             park(previous_path, parked_project, parked_store, parked_consistency)
@@ -282,6 +305,11 @@ class StudioProjectFlowMixin:
         from ..projects.persistence_queue import retire_autosave_session
         retire_autosave_session(self)
         generation = self.session.close(reason)
+        if parked_project is not None:
+            # The page property already cleared session.project. A parked copy
+            # or a late callback may still keep the old weak reservation alive.
+            from ..projects.project_disk import release_open
+            release_open(parked_project)
         GLOBAL_STUDIO_TRACE.emit(
             "PROJECT_CLOSE_STEP",
             {
@@ -348,6 +376,19 @@ class StudioProjectFlowMixin:
         """
         bar = getattr(self, "studio_toolbar", None)
         order = tuple(getattr(self, "_studio_toolbar_collapse_order", ()))
+        # Keep the existing audio menu next to Workspace in a narrow audio layout.
+        audio = getattr(self, 'audio_process_button', None)
+        owner = getattr(self, 'panel_layout', None)
+        if editing and audio in order and owner is not None and owner.store.active == 'audio':
+            order = tuple(button for button in order if button is not audio)
+            order = (*order[:-1], audio, *order[-1:])
+        fallbacks = []
+        if editing:
+            for name in ('bilingual_toggle_button', 'studio_export_button'):
+                fallback = getattr(self, name, None)
+                if fallback is not None and fallback not in order:
+                    fallback.setVisible(True)
+                    fallbacks.append(fallback)
         save_state = getattr(self, "save_state", None)
         collapsed = []
         self._studio_toolbar_collapsed = collapsed
@@ -398,10 +439,11 @@ class StudioProjectFlowMixin:
             layout.invalidate()
             return layout.minimumSize().width()
 
-        if not editing:
-            tidy_dividers()
-            return
+        # Export shares the editor's header. Fit its visible commands too,
+        # without offering already hidden editor tools in the overflow menu.
         for widget in order:
+            if widget.isHidden():
+                continue
             if needed() <= available:
                 break
             widget.setVisible(False)
@@ -419,6 +461,13 @@ class StudioProjectFlowMixin:
                 widget.setVisible(False)
         if save_state is not None and needed() > available:
             save_state.setVisible(False)
+        # After exhausting the old choices a portrait window can still
+        # clip the render button. Leave both routes accessible under ⋯.
+        for widget in fallbacks:
+            if needed() <= available:
+                break
+            widget.setVisible(False)
+            collapsed.append(widget)
 
     def dragEnterEvent(self, event) -> None:
         from .studio_source_monitor import read_media_part
@@ -501,6 +550,11 @@ class StudioProjectFlowMixin:
         on_ready=None,
         expected_result_ref=None,
     ) -> None:
+        if os.environ.get('TWOBYTE_UNIFIED_STUDIO') == '1':
+            from .unified_open import prepare_open
+            path = prepare_open(self, path)
+            if path is None:
+                return
         return self.project_controller.open_project_entry(path,single_shot_fn=QTimer.singleShot,
             skip_dirty_guard=skip_dirty_guard,on_ready=on_ready,expected_result_ref=expected_result_ref)
 

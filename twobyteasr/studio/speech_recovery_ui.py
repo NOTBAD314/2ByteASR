@@ -1,20 +1,13 @@
 """Persistent speech-gap list, seek and the existing single-range retry sheet."""
 from __future__ import annotations
 
-from ..i18n import tr
+from ..i18n import current_language, tr
+from ..recognition.speech_coverage import STAGE_LABELS, gap_reason
 from ..recognition.speech_recovery_project import project_ranges
+from ..recognition.worded import localized
 
 STATUS_LABELS = dict(pending='疑似漏识，待恢复', partial='部分恢复',
                      needs_confirmation='疑似语音，待试听确认', failed='处理失败，待重试',timing_confirmation='文字仍在，时间待核对')
-STAGE_LABELS = dict(parsed_response='原始响应解析', response_generation='模型生成', window_merge='跨窗合并',
-                    language_acceptance='语言接纳', speaker_filter_alignment='说话人筛选与对齐',
-                    segmentation='断句', final_cues='最终字幕', deduplication='去重',
-                    speaker_filter='说话人筛选', alignment='对齐')
-REASON_LABELS = dict(speech_without_transcript='检测到疑似人声，缺少有效字幕', token_limit='输出达到预算',
-    unfinished_transcript_tail='尾句未完整返回', unexpected_stop='生成异常结束',
-    invalid_timestamp='返回时间戳异常', downstream_text_loss='上游文字在此阶段缺失',
-    text_retained_timing_contracted='原文完整，时间范围收紧；尚未完成试听',
-    parsed_text_lost_in_merge='已有识别文字在合并时缺失', content_blocked='服务内容安全审查拒绝')
 
 
 def _clock(milliseconds):
@@ -28,11 +21,11 @@ def summary(ranges):
     from collections import Counter
     counts = Counter(row.get('classification') for row in rows)
     parts = []
-    for kind, text in (('processing_failure', '处理失败'), ('supported_speech_gap', '疑似漏识'),
-                       ('uncertain_speech', '待试听确认'),('timing_confirmation','时间待核对')):
+    for kind, text in (('processing_failure', '处理失败 {count} 处'), ('supported_speech_gap', '疑似漏识 {count} 处'),
+                       ('uncertain_speech', '待试听确认 {count} 处'), ('timing_confirmation', '时间待核对 {count} 处')):
         if counts[kind]:
-            parts.append(f'{text} {counts[kind]} 处')
-    return '识别已结束 · ' + ' · '.join(parts) if parts else '语音范围已处理'
+            parts.append(tr(text, count=counts[kind]))
+    return ' · '.join([tr('识别已结束'), *parts]) if parts else tr('语音范围已处理')
 
 
 def open_recovery(page):
@@ -89,9 +82,11 @@ def open_recovery(page):
         else:selected.append((row['id'], checkbox))
         line.addWidget(checkbox)
         start, end = row['timeline_start_ms'], row['timeline_end_ms']
-        reason = '、'.join(REASON_LABELS.get(r, r) for r in row['reason'].split(','))
-        label = QLabel(f"{_clock(start)}–{_clock(end)} · {STATUS_LABELS.get(row['status'], row['status'])}\n"
-                       f"{STAGE_LABELS.get(row['first_missing_stage'], row['first_missing_stage'])} · {reason}\n"
+        reason = localized(gap_reason(row), current_language())
+        track = f"{row['audio_lane_label']} · " if row.get('audio_lane_label') else ''
+        label = QLabel(f"{track}{_clock(start)}–{_clock(end)} · {tr(STATUS_LABELS.get(row['status'], row['status']))}\n"
+                       f"{reason}\n"
+                       f"{tr(STAGE_LABELS.get(row['first_missing_stage'], row['first_missing_stage']))} · "
                        f"{tr('已尝试')} {len(row.get('attempts', []))}", content)
         label.setToolTip(f"{row['id']} · {row.get('recovery_source') or ''}\n"
                         f"{row.get('evidence', {})}\n{row.get('processing_errors', [])}\n"

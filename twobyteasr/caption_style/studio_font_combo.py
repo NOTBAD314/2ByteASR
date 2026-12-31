@@ -269,6 +269,11 @@ class LazyFontComboBox(StudioComboBox):
     def set_preview_face(self,family,*,weight=0,style='',bold=False,filename='',face_index=0):
         self._preview_request=FontPreviewRequest(str(family),int(weight),str(style),bool(bold),str(filename),int(face_index))
         self._committed_family=str(family);self._editing_query=False
+        if not self.view().isVisible():
+            # Text and current entry must agree: QComboBox reports the text as a new choice when the box loses the keyboard.
+            index=self.findText(str(family),Qt.MatchFlag.MatchFixedString)
+            if index>=0 and index!=self.currentIndex():
+                with QSignalBlocker(self):self.setCurrentIndex(index);self.setEditText(str(family))
         if self.lineEdit() is not None:self.lineEdit().update()
 
     def preview_request_for(self,family,*,current=False):

@@ -15,6 +15,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from types import SimpleNamespace, MappingProxyType
 
+from ..projects.document_read import read_fields, read_value
 from .studio_qc import QCConfig, QCResult, QCSeverity, ReadabilityRule
 from .review_suggestions import model_suggestions, ReviewSuggestion, SuggestionOption, GLOSSARY, MAX_MARKS
 from .review_evidence_policy import evidence_only_reason, retired_review_reason, unsupported_repeat_pattern
@@ -88,7 +89,7 @@ def legacy_review_inputs(project):
 def reviewed_version(project, cue):
     from .subtitle_translation import container_target
     return digest([cue.text, cue.start_ms, cue.end_ms, cue.speaker_id,
-                   container_target(project), project.generation_metadata.get('translations', {}).get(cue.id, '')])
+                   container_target(project), read_value(project, 'generation_metadata', 'translations', {}).get(cue.id, '')])
 
 
 def legacy_scope(project,cue):
@@ -147,7 +148,7 @@ def pending_review_changes(project):
     changes = {row.issue_id: {'input_version': row.input_version,
                 'evidence_version': row.evidence_version, 'status': 'resolved',
                 'action': 'reviewed_keep_current', 'reviewed_at': reviewed_at} for row in rows}
-    for cue in project.cues:
+    for cue in read_cues(project):
         if cue.id in cue_ids:
             changes['reviewed:'+cue.id] = {'input_version': reviewed_version(project, cue),
                 'status': 'resolved', 'action': 'reviewed_keep_current', 'reviewed_at': reviewed_at}
@@ -541,7 +542,7 @@ def current_issue_view(project):
     # Keep the operation's original boundary receipt visible as a diagnosis.
     # A missing word map alone is not independent evidence of an error.
     from .studio_qc import QCCategory, QCIssue
-    receipts = project.studio_state.get('caption_timeline', {}).get('instances', {})
+    receipts = read_fields(project, 'studio_state').get('caption_timeline', {}).get('instances', {})
     phase = 1
     for cue_id, receipt in receipts.items():
         if changed is not None and str(cue_id) not in changed:continue
@@ -554,10 +555,10 @@ def current_issue_view(project):
 
     # Measure associated translation text with the same readability rule and
     # its own language. Cache individual measurements across local edits.
-    from .subtitle_translation import container_target, records_of, status_of, FAILED
+    from .subtitle_translation import container_target, read_records, status_of, FAILED
     from .studio_qc import QCCategory, QCIssue
     target = container_target(project)
-    translations = project.generation_metadata.get("translations", {})
+    translations = read_value(project, 'generation_metadata', 'translations', {})
     translation_cache = getattr(project, "_translation_issue_measurements", {})
     next_cache = ({key: value for key, value in translation_cache.items() if str(key) not in changed}
                   if changed is not None else {})
@@ -586,7 +587,7 @@ def current_issue_view(project):
         for issue in rows:
             add(issue, cue, "translation", target, str(text), version)
     project._translation_issue_measurements = next_cache
-    translation_records = records_of(project)
+    translation_records = read_records(project)
     phase = 3
     for cue_id, record in translation_records.items():
         if changed is not None and str(cue_id) not in changed:continue
@@ -641,8 +642,9 @@ def current_issue_view(project):
 
 def _decision_version(project):
     # Cue, language/model and sequence inputs are guarded by qc_revision.
-    # Review decisions are save-only and may change while that job runs.
-    return digest({key: project.studio_state.get(key, {}) for key in
+    # Review decisions are save-only and may change while that job runs. Read, not borrowed:
+    # what is borrowed once is compared again at every later edit.
+    return digest({key: read_value(project, 'studio_state', key, {}) for key in
                    (DECISIONS, 'review_confirmations', 'manual_caption_text', LEGACY_INPUTS, LEGACY_SCOPES,
                     'ai_sentence_refine')})
 
@@ -651,7 +653,7 @@ def issue_policy_version(project):
     from .language_rules import project_language
     from .subtitle_translation import container_target
     return digest([ISSUE_RULE_VERSION, project_language(project), container_target(project),
-                   (project.generation_metadata.get('subtitle_imports') or {}).get('tracks', {}),
+                   (read_value(project, 'generation_metadata', 'subtitle_imports') or {}).get('tracks', {}),
                    project.studio_state.get('punctuation')])
 
 
@@ -680,5 +682,10 @@ def adopt_issue_cache(project, qc, prepared):
     project._current_issue_dirty_ids = set()
     if prepared.get('segmentation') is not None:
         from .segmentation_review import RECORDS
-        project.studio_state[RECORDS] = prepared['segmentation']
+        from ..projects.unified_document import attached
+        owner = attached(project)
+        if owner is None:
+            project.studio_state[RECORDS] = prepared['segmentation']
+        else:
+            owner.observed_segmentation = prepared['segmentation']
     return True

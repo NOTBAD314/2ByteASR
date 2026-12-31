@@ -10,10 +10,10 @@ from twobyteasr.recognition.transcript_data import SpeechSegment, WordUnit, Subt
     ('二十到三十','20到30'),('二十加二十','20加20'),('二十加二十等于四十','20加20等于40'),
     ('五点三','5.3'),('六点六','6.6'),('零点一八','0.18'),('百分之十','10%'),
     ('两张卡','两张卡'),('第二局','第二局'),('一会儿 一点也不 死路一条','一会儿 一点也不 死路一条'),
-    ('版本一点二点三','版本1.2.3'),('编号二零二零','编号2020'),('20 20','20 20'),
+    ('版本一点二点三','版本一点二点三'),('编号二零二零','编号二零二零'),('20 20','20 20'),
     ('二十二十','二十二十'),('三万三万','三万三万'),('40','40'),
     ('五点三十分','五点三十分'),('三点半','三点半'),
-    ('1万','10000'),('1.5万','15000'),('百分之1万','10000%'),('三亿五千万','350000000'),
+    ('1万','1万'),('一万','1万'),('1.5万','1.5万'),('百分之1万','百分之1万'),('三亿五千万','3.5亿'),
     ('只是一个周常本','只是一个周常本'),('只有一个','只有一个'),
 ])
 def test_spelling_preserves_events_and_is_idempotent(source,expected):
@@ -29,19 +29,23 @@ def test_parser_never_sums_two_spoken_events():
     assert integer_value('一百零二')=='102'
 
 
-def test_word_spans_after_different_length_number_are_retained(monkeypatch):
+@pytest.mark.parametrize('tail,expected', [('个', '120 20个'), ('好', '120 二十好')])
+def test_word_spans_after_different_length_number_are_retained(monkeypatch, tail, expected):
     from twobyteasr.subtitle_rules import number_fidelity
     from twobyteasr.subtitle_rules.segmentation_alignment import segment_content_timeline
     monkeypatch.setattr(number_fidelity,'preference',lambda:True)
     words=[WordUnit(0,.1,'一',1),WordUnit(.1,.3,'百',1),WordUnit(.3,.4,'二',1),WordUnit(.4,.5,'十',1),
-           WordUnit(.9,1.,'二',1),WordUnit(1.,1.1,'十',1),WordUnit(1.8,2.,'好',1)]
-    s=SpeechSegment(1,0,2,'一百二十 二十好',1,words)
+           WordUnit(.9,1.,'二',1),WordUnit(1.,1.1,'十',1),WordUnit(1.8,2.,tail,1)]
+    s=SpeechSegment(1,0,2,'一百二十 二十'+tail,1,words)
     format_segment(s)
-    assert s.text=='120 20好'
+    assert s.text==expected
     events=s.caption_arbitration['numeric_formatting'][0]['events']
-    assert [(x['audio_start'],x['audio_end']) for x in events]==[(0,.5),(.9,1.1)]
+    # Only a counter supplies enough context to convert the second amount.
+    converted = [(0,.5),(.9,1.1)] if tail == '个' else [(0,.5)]
+    assert [(x['audio_start'],x['audio_end']) for x in events]==converted
     mapped=segment_content_timeline(s)
-    assert [(w.start,w.end) for w in mapped]==[(0,.5)]*3+[(.9,1.1)]*2+[(1.8,2.)]
+    middle = [(.9,1.1)]*2 if tail == '个' else [(.9,1.),(1.,1.1)]
+    assert [(w.start,w.end) for w in mapped]==[(0,.5)]*3+middle+[(1.8,2.)]
     before=copy.deepcopy(s);format_segment(s)
     assert s==before
 
@@ -152,7 +156,9 @@ def test_local_overlength_repair_preserves_compact_structures():
     text='你真到时候开服玩的时候他估计也就是一个只是一个周长本'
     words=[WordUnit(i*.2,(i+1)*.2,c,1) for i,c in enumerate(text)]
     row=SpeechSegment(1,0,len(text)*.2,text,1,words)
-    cues=subtitle_core.build_local_source_cues([row])
+    from twobyteasr.subtitle_rules.language_rules import language_scope
+    with language_scope('zh'):
+        cues=subtitle_core.build_local_source_cues([row])
     assert ''.join(content_exact(c.text) for c in cues)==text
     assert not any(a.text.endswith('的') and b.text.startswith('时候') for a,b in zip(cues,cues[1:]))
     assert not any(c.text.endswith('估计') for c in cues[:-1])

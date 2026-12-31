@@ -34,7 +34,8 @@ def test_gui_reuses_bound_index_and_invalidates_after_mapping_change(monkeypatch
     p=project();store=StudioRevisionStore(p);engine=SubtitleQCEngine(rules=());p._qc_result=engine.analyze(p)
     p._qc_evidence_index_cache=(p.asr_evidence,(store.mapping_revision,len(p.asr_evidence)),_EvidenceTimeIndex(p.asr_evidence))
     page=SimpleNamespace(project=p,_revision_store=store,_qc_engine=engine,_cue_lookup={c.id:c for c in p.cues},
-                         _qc_terminology=(),_pending_qc_cue_ids={'2'},selected_cue_id='',_qc_full_scan_pending=False)
+                         _qc_terminology=(),_pending_qc_cue_ids={'2'},selected_cue_id='',_qc_full_scan_pending=False,
+                         _queue_review_publication=lambda *_args,**_kwargs:None)
     calls=[];original=_EvidenceTimeIndex.__init__
     def build(self,evidence):calls.append(1);original(self,evidence)
     monkeypatch.setattr(_EvidenceTimeIndex,'__init__',build)

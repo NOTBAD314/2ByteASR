@@ -22,20 +22,34 @@ from ..playback.studio_mpv import SEEK_COVER_OVERLAY_ID as COVER_ID
 
 class CaptionSeekPreparation(QObject):
     capture_ready = Signal(int, object, str)
+    DRAWS_LATER_MS = 80          # at most this long does the edited timeline wait for a film that plays on
 
     def __init__(self, page):
         super().__init__(page)
         self.page=page;self.pending=None;self.serial=0;self.closed=False
         self.cover=None;self.cover_epoch=0;self.cover_scope=None;self.cover_posted=0.;self.cover_ready=False
         self.capture_running=False;self.capture_error='';self.status_owned=None;self.status_before=''
+        self.undrawn=None
         self.lock=threading.RLock();self.samples=[]
         self.timer=QTimer(self);self.timer.setInterval(16);self.timer.timeout.connect(self.tick)
         self.capture_ready.connect(self._captured)
+        # A layout or full-window paint can postpone the next timer for
+        # hundreds of ms. Recheck the same gate when either owner replies.
+        for signal in (getattr(page.video, '_seek_frame_ready', None),
+                       getattr(getattr(page, 'audio_engine', None), 'telemetry_changed', None)):
+            if signal is not None:
+                signal.connect(self._check_live_seek)
         reference=weakref.ref(self)
         def retire(*_):
             owner=reference()
             if owner is not None:owner.cancel(closing=True)
         page.destroyed.connect(retire)
+
+    def _check_live_seek(self, *_):
+        request = self.pending
+        if (request and request.get('transport_first') and request['phase'] == 'seek'
+                and self.page.video._seek_hold_active):
+            self.tick()
 
     def _scope(self):
         page=self.page
@@ -78,10 +92,11 @@ class CaptionSeekPreparation(QObject):
             if getattr(scene, 'published', None) is not None and showing != (tuple(c.id for c in active_cues(page, target)),):
                 video.remove_compositor_overlay(video.ADVANCED_OVERLAY_ID, force=True)
                 scene.published = None
-            page._seek_immediate(target / 1000, accurate=accurate)
+            page._seek_immediate(max(0., seconds), accurate=accurate)
             if self.pending is request:
                 request.update(phase='seek', scope=self._scope(), committed_generation=video._playback_clock.generation)
                 self.timer.start()
+                self._film_first()
             return True
         held_known=True
         if getattr(page,'_playback_mode','source')=='mapped':
@@ -93,7 +108,7 @@ class CaptionSeekPreparation(QObject):
         if (held_known and self.pending is None and self.cover is None
                 and not active_cues(page,held) and not active_cues(page,target)):
             return False
-        record=dict(serial=self.serial,scope=self._scope(),target=target,accurate=bool(accurate),
+        record=dict(serial=self.serial,scope=self._scope(),target=target,seconds=max(0., seconds),accurate=bool(accurate),
                     revision=getattr(getattr(page.session,'runtime',None),'revision',None),
                     started=time.perf_counter(),phase='prepare',held_sample_ms=held,
                     initial_generation=video._playback_clock.generation)
@@ -108,6 +123,27 @@ class CaptionSeekPreparation(QObject):
         self.timer.start()
         self.tick()
         return True
+
+    def _film_first(self):
+        """After an edit the whole timeline is drawn again, about 45 ms in one piece. The picture of the new place
+        arrives in the middle of it, and film and sound stood still until the drawing was done (2026-12-25).
+        A playing film goes on first; the timeline is drawn right after it, or after DRAWS_LATER_MS without it."""
+        page = self.page
+        timeline = page.timeline
+        if (self.undrawn is None and page.video._seek_hold_active and page.video.playback_intended
+                and callable(getattr(timeline, 'draws_an_edit', None)) and timeline.draws_an_edit()
+                and timeline.updatesEnabled()):
+            self.undrawn = timeline
+            timeline.setUpdatesEnabled(False)
+            QTimer.singleShot(self.DRAWS_LATER_MS, self, self._draw_timeline)
+
+    def _draw_timeline(self):
+        timeline, self.undrawn = self.undrawn, None
+        if timeline is not None:
+            try:
+                timeline.setUpdatesEnabled(True)
+            except RuntimeError:
+                pass                           # the page went away meanwhile
 
     def _capture(self):
         page=self.page;video=page.video;controller=video.controller
@@ -224,7 +260,7 @@ class CaptionSeekPreparation(QObject):
             self.cancel(preserve_seek_hold=intended)
             serial = self.serial
             if not request.get('transport_first'):
-                page._seek_immediate(request['target']/1000,accurate=request['accurate'])
+                page._seek_immediate(request.get('seconds', request['target']/1000), accurate=request['accurate'])
             # The immediate seek uses the normal buffered play gate. A
             # presentation timeout must not turn its internal hold into a
             # user pause, or resume a replaced project or a newer request.
@@ -247,7 +283,7 @@ class CaptionSeekPreparation(QObject):
                 request['capture_pack']=dict(self.cover.timings or {})
             scene=page._caption_scene
             with scene.lock:scene._priority_warm_time=None
-            page._seek_immediate(request['target']/1000,accurate=request['accurate'])
+            page._seek_immediate(request.get('seconds', request['target']/1000), accurate=request['accurate'])
             if self.pending is not request:return
             request['scope']=self._scope();self.cover_scope=request['scope']
             request['committed_generation']=video._playback_clock.generation
@@ -294,6 +330,7 @@ class CaptionSeekPreparation(QObject):
     def _finish(self, request, *, resume):
         if self.pending is not request:return
         page=self.page;video=page.video;intended=video.playback_intended
+        token = getattr(video, '_seek_hold_token', None)
         request['revealed_at']=time.perf_counter()
         self.samples.append({key:value for key,value in request.items() if key!='scope'})
         del self.samples[:-128]
@@ -301,9 +338,23 @@ class CaptionSeekPreparation(QObject):
         page._studio_trace('CAPTION_SEEK_PRESENTED',request_sequence=request['serial'],
             generation=video._playback_clock.generation,elapsed_ms=(request['revealed_at']-request['started'])*1000)
         self._restore_status()
-        if intended and resume:
-            if video._seek_hold_active:video._resume_after_seek_hold(video._seek_hold_token)
+        if intended and resume and self.serial == request['serial'] and video.playback_intended:
+            if video._seek_hold_active:
+                if token != video._seek_hold_token:
+                    return
+                # This path has already checked fresh video, captions, overlays
+                # and PCM together. Re-preparing would post the same paused
+                # audio control, invalidate readiness and wait out another paint.
+                if (request.get('transport_first') and request['phase'] == 'seek'
+                        and request['committed_generation'] == video._playback_clock.generation
+                        and request['scope'] == self._scope() and callable(getattr(video, 'playback_ready', None))
+                        and video.playback_ready()):
+                    video._apply_requested_pause(False, buffers_prepared=True)
+                else:
+                    video._resume_after_seek_hold(video._seek_hold_token)
             else:video.set_paused(False)
+        if self.undrawn is not None:
+            QTimer.singleShot(4, self, self._draw_timeline)      # the sound's own request goes out before it
 
     def _restore_status(self):
         if self.status_owned is not None:
@@ -325,13 +376,26 @@ class CaptionSeekPreparation(QObject):
             self.closed=bool(closing);self.cover_epoch+=1
         try:self.timer.stop()
         except RuntimeError:pass
+        self._draw_timeline()
         request,self.pending=self.pending,None;self.serial+=1
         if not closing:
             self._release_cover();self._restore_status()
             if (not preserve_seek_hold and request is not None and request['scope']==self._scope()
                     and self.page.video._seek_hold_active):
                 self.page.video.set_paused(True)
+            elif request is not None and self.page.video._seek_hold_active:
+                self._hand_over(request)
         else:self.cover=None;self.cover_scope=None
+
+    def _hand_over(self, request):
+        """The film was to play on after this seek. It is somebody else's place now, and nobody else knows of the
+        pause: the play gate lifts it once the newest place is ready, unless a newer request looks after it."""
+        page=self.page;token=page.video._seek_hold_token;session=getattr(page.session,'generation',None)
+        def lift():
+            if (not self.closed and self.pending is None and id(page.project)==request['scope'][0]
+                    and getattr(page.session,'generation',None)==session and not getattr(page,'_close_requested',False)):
+                page.video._resume_after_seek_hold(token)
+        QTimer.singleShot(0,self,lift)
 
 
 def coordinate_caption_seek(page, seconds, accurate):

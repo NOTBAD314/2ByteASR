@@ -139,6 +139,8 @@ class ProviderGuide:
     # 2026-12-04: one of the three MAI-Transcribe channels (OpenRouter, Azure
     # Speech, Vercel AI Gateway); the setup dialog switches between them.
     mai_channel: bool = False
+    # 2026-12-31: why to think twice before applying here; a red frame above every step.
+    caution: str = ''
 
     @property
     def name(self) -> str:
@@ -225,7 +227,72 @@ BAILIAN_ACCOUNT = StepText('account', lines=('用手机号注册阿里云账号�
                            shot=Shot('bailian-1-register.jpg', (0.418, 0.311, 0.513, 0.411),
                                      'https://account.aliyun.com/register/qr_register.htm', '2026-10-18'))
 
+from .recording_catalog import SERVICES as RECORDING_SERVICES
+
+def recording_fields(key, service):
+    common = (Field('api_key', 'API Key', service.summary, 'API Key', secret=True),)
+    if key == 'scribe_v3':
+        return common + (
+            Field('scribe_secondary', '辅助语言', '需指定主语言。用逗号分隔语种代码。', 'en,ja', required=False),
+            Field('scribe_numbers', '数字格式', '指定服务商的数字格式。', required=False,
+                  choices=(('', '服务商默认'), ('digits', '阿拉伯数字'), ('words', '拼写数字'))))
+    context = Field(key + '_context', '识别上下文', '仅发送本栏文字。Seed 需选择中文。', required=False)
+    if key == 'seed_standard':
+        # 2026-12-31: an Access Token of the old console was pasted as an API Key and refused with HTTP 401.
+        return (Field('api_key', 'API Key', '新版语音控制台（Speech Console）API Keys 页的 Key。不是 ModelArk 的 Key，也不是账号的 AccessKey。'
+                      '用旧版控制台时填 Access Token，并在“更多设置”填 App ID。', 'API Key', secret=True,
+                      hint='新版 Speech Console 的 API Key（不是 ModelArk 的 Key）。'),
+                context,
+                Field('seed_standard_app_id', 'App ID（仅旧版控制台）', '只有旧版语音控制台需要：填 App ID，并把 Access Token 填到 API Key 栏。'
+                      '新版控制台的 API Key 请留空。', required=False, advanced=True, hint='用新版控制台的 API Key 时留空。'))
+    return common + (context,)
+
+
+RECORDING_CHECKED = '2026-12-31'
+# Where to sign up, where the key is, and only then the interface pages: the first two steps of a guide open
+# the first two. Until 2026-12-31 both opened the interface page.
+RECORDING_LINKS = {
+    'seed_standard': (
+        Link('BytePlus 注册 / 登录', 'https://console.byteplus.com/auth/signup', RECORDING_CHECKED),
+        Link('API Keys 页面（Speech Console）', 'https://console.byteplus.com/voice/new/setting/apikeys?projectName=default',
+             RECORDING_CHECKED, needs_login=True),
+        Link('开通服务与账单（Speech Console）', 'https://console.byteplus.com/voice/new/overview?projectName=default',
+             RECORDING_CHECKED, needs_login=True),
+        Link('旧版控制台（App ID 与 Access Token）', 'https://console.byteplus.com/voice/app', RECORDING_CHECKED, needs_login=True),
+        Link('控制台操作说明', 'https://docs.byteplus.com/en/docs/byteplusvoice/Speech_Console_Guide', RECORDING_CHECKED),
+        Link('接口文档', RECORDING_SERVICES['seed_standard'].docs, RECORDING_CHECKED)),
+    'fun_flash': (
+        Link('注册阿里云账号', 'https://account.aliyun.com/register/qr_register.htm', RECORDING_CHECKED),
+        Link('百炼 API Key 页面（北京）', 'https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key',
+             RECORDING_CHECKED, needs_login=True),
+        Link('接口文档', RECORDING_SERVICES['fun_flash'].docs, RECORDING_CHECKED)),
+    'scribe_v3': (
+        Link('ElevenLabs 注册 / 登录', 'https://elevenlabs.io/app/sign-up', RECORDING_CHECKED),
+        Link('API Keys 页面', 'https://elevenlabs.io/app/developers/api-keys', RECORDING_CHECKED, needs_login=True),
+        Link('接口文档', RECORDING_SERVICES['scribe_v3'].docs, RECORDING_CHECKED)),
+}
+RECORDING_WALK = {
+    'seed_standard': (
+        StepText('account', lines=('用邮箱注册 BytePlus 账号，', '已有账号直接登录。')),
+        StepText('topup', title='开通语音服务', label='开通服务', lines=('先为账号绑定信用卡，', '再点“Service Activation”开通。'),
+                 note='没开通服务时不能识别', note_kind='warn', action='打开语音控制台'),
+        StepText('key', lines=('在 Speech Console 的 API Keys 页', '新建一把，复制完整的 Key。'),
+                 note='不要用 ModelArk 的 Key', note_kind='warn')),
+    'fun_flash': (BAILIAN_ACCOUNT, StepText('key', note='完整 Key 只显示这一次', note_kind='warn', shot=BAILIAN_KEY_SHOT)),
+    'scribe_v3': (
+        StepText('account', lines=('打开 ElevenLabs，', '注册一个账号并登录。')),
+        StepText('key', lines=('在 API Keys 页新建一把，', '权限里打开 Speech to Text。'))),
+}
+
 ASR_GUIDES = (
+    *(ProviderGuide(k, 'asr', v.title, v.summary, k + '.zh-CN.md',
+                    fields=recording_fields(k, v),
+                    models=(ModelChoice(v.model, v.title, v.summary, v.speakers, 'word', True),),
+                    links=RECORDING_LINKS[k], short_title=v.title, site=v.title,
+                    uploads=v.summary, cost=v.rate, money=v.rate,
+                    minutes=5, tag='ASR', caution=v.caution,
+                    walk=RECORDING_WALK[k])
+      for k, v in RECORDING_SERVICES.items()),
     ProviderGuide(
         'qwen_audio_flash', 'asr', '阿里云百炼 · Qwen Audio Flash',
         '通过百炼 HTTP 接口把音频片段转成文字。',
@@ -269,11 +336,11 @@ ASR_GUIDES = (
                 Field('filetrans_upload', '音频交给服务商的方式', _UPLOAD_HELP, choices=UPLOAD_CHOICES,
                       prefilled=UPLOAD_PROVIDER, hint=_UPLOAD_HINT))
         + _oss_fields('ap-southeast-1（新加坡，与 Qwen Cloud 服务同地）', international=True),
-        models=(ModelChoice('qwen-audio-3.1-asr-flash-filetrans', 'Qwen-Audio-3.1-ASR-Flash 录音文件识别（推荐）',
-                            '字/词级时间与说话人（说话人建议 2 小时内），支持热词与上下文；单文件 12 小时 / 2 GB',
+        models=(ModelChoice('qwen-audio-3.1-asr-flash-filetrans', 'Qwen-Audio-3.1-ASR-Flash 录音文件识别',
+                            '字/词级时间与说话人，支持热词与上下文；超过 2 小时自动分段识别',
                             speakers=True, timestamps='word', hotwords=True),
                 ModelChoice('qwen3-asr-flash-filetrans', 'Qwen3-ASR-Flash 录音文件识别',
-                            '字/词级时间（开启 enable_words），不区分说话人，不支持热词；单文件 12 小时 / 2 GB',
+                            '字/词级时间（开启 enable_words），不区分说话人，不支持热词；超过 12 小时自动分段识别',
                             speakers=False, timestamps='word', hotwords=False)),
         uploads='识别时把本次任务的音频（16 kHz 单声道 WAV，只有声音，不含画面）交给 Qwen Cloud：默认先传到服务商临时空间，'
                 '48 小时后由服务商自动删除；选了自己的 OSS 时，先传到你的私有 Bucket，生成限时签名链接交给服务商读取，'
@@ -360,10 +427,10 @@ ASR_GUIDES = (
                       prefilled=UPLOAD_PROVIDER, hint=_UPLOAD_HINT))
         + _oss_fields('cn-hangzhou（华东1 杭州）'),
         models=(ModelChoice('qwen3-asr-flash-filetrans', 'Qwen3-ASR-Flash 录音文件识别',
-                            '字/词级时间戳（开启 enable_words），不区分说话人，不支持热词；单文件 12 小时 / 2 GB',
+                            '字/词级时间戳（开启 enable_words），不区分说话人，不支持热词；超过 12 小时自动分段识别',
                             speakers=False, timestamps='word', hotwords=False),
                 ModelChoice('qwen-audio-3.1-asr-flash-filetrans', 'Qwen-Audio-3.1-ASR-Flash 录音文件识别',
-                            '字/词级时间戳与说话人（建议 2 小时内），支持热词与上下文；单文件 12 小时 / 2 GB',
+                            '字/词级时间戳与说话人，支持热词与上下文；超过 2 小时自动分段识别',
                             speakers=True, timestamps='word', hotwords=True)),
         uploads='识别时把本次任务音频（16 kHz 单声道 WAV，只有声音，不含画面）交给百炼：默认先传到百炼临时空间，'
                 '48 小时后由百炼自动删除；选了自己的 OSS 时，先传到你的私有 Bucket，生成限时签名链接交给百炼读取，'
@@ -689,8 +756,96 @@ TEXT_GUIDES = (
 # then the 录音文件识别 entries (2026-10-28: one key too, by default; own OSS is optional).
 # 2026-12-04: MAI-Transcribe 2.5 (three channels) leads, as in the model workshop.
 _FIRST = ('openrouter_word', 'azure_speech_mai', 'vercel_ai_gateway',
-          'mosi_moss_pro', 'qwen_cloud_filetrans', 'qwen31_filetrans')
-ASR_GUIDES = tuple(sorted(ASR_GUIDES, key=lambda g: _FIRST.index(g.key) if g.key in _FIRST else len(_FIRST)))
+          'mosi_moss_pro', 'qwen_audio_4', 'qwen_cloud_filetrans', 'qwen31_filetrans')
+
+# 2026-12-31: Qwen-Audio-4-ASR. One entry for the three places that sell it; each has its own account and keys.
+QWEN4_CHECKED = '2026-12-31'
+_QWEN4_ROLE = ('云端识别：多语言与方言，默认区分说话人（只有句子时间）；关掉区分就带字级时间。'
+               '音频分段直接发送，不用建 OSS，不需要显卡。')
+_QWEN4_CONTEXT = Field('qwen_audio_4_context', '识别上下文', '选填，最多 400 字：这场录像在说什么、有哪些人和专名。'
+                       '会随每段音频发给服务商，不另收费。启用的词库会自动作为热词发送，不用重复填。', required=False,
+                       hint='选填：这场录像在说什么。最多 400 字。')
+_QWEN4_CHOICE = ModelChoice('qwen-audio-4-asr', 'Qwen-Audio-4-ASR', '默认区分说话人（只有句子时间），关掉后带字级时间；支持热词与上下文',
+                            speakers=True, timestamps='word', hotwords=True)
+_QWEN4_KEY_SHARED = '已经填过这家的 Key 就不用再填，兔白会直接沿用。'
+
+
+def _qwen4_guide(site, *, title, key_help, key_hint, url, url_hint, links, uploads, cost, account_note, place, money, walk):
+    return ProviderGuide(
+        'qwen_audio_4', 'asr', title, _QWEN4_ROLE, 'qwen-audio-4.zh-CN.md', links=links,
+        fields=(Field('api_key', 'API Key', _KEY_HELP + key_help, 'sk-…', secret=True, hint=key_hint),
+                Field('url', '服务地址', '已预填官方地址，一般不用改。模型只在北京、新加坡和法兰克福提供，Key 与地址要属于同一地域。',
+                      url, prefilled=url, advanced=True, hint=url_hint),
+                _QWEN4_CONTEXT),
+        models=(_QWEN4_CHOICE,), uploads=uploads, cost=cost, account_note=account_note,
+        status_note='接口按 2026-12-31 的官方文档接入。', short_title='Qwen Audio 4', site=place, minutes=5, money=money,
+        tag='不用建 OSS', site_variant=site, walk=walk)
+
+
+_QWEN4_DOCS = Link('接口文档', 'https://help.aliyun.com/zh/model-studio/qwen-audio-4-asr', QWEN4_CHECKED)
+_QWEN4_CNY = '¥0.0002/秒（¥0.72/小时），按发送的音频时长计费，静音也算；热词与上下文不另收费。2026-12-31 核对，以账单为准。'
+QWEN4_GUIDES = {
+    'cn': _qwen4_guide(
+        'cn', title='千问AI平台（Qwen 官方中国站）· Qwen-Audio-4-ASR',
+        key_help='在千问AI平台的 API Key 页面创建，完整密钥只显示一次。' + _QWEN4_KEY_SHARED,
+        key_hint='在千问AI平台的 API Key 页面创建（不要用 sk-sp- 开头的 Token Plan Key）。',
+        url='https://cn-beijing.maas.qianwenaiapi.com', url_hint='已预填官方地址（北京），一般不用改。',
+        links=(Link('千问AI平台控制台（注册 / 登录）', 'https://platform.qianwenai.com/home', QWEN4_CHECKED),
+               Link('API Key 页面', 'https://platform.qianwenai.com/home/api-keys', QWEN4_CHECKED, needs_login=True),
+               Link('账单：实名认证与充值', 'https://platform.qianwenai.com/home/billing/overview', QWEN4_CHECKED, needs_login=True),
+               Link('接口文档', 'https://platform.qianwenai.com/docs/api-reference/speech-recognition/qwen-audio-asr/http-api',
+                    QWEN4_CHECKED)),
+        uploads='识别时把本次任务的声音分段（每段不超过 5 分钟）随 HTTPS 请求发送给千问AI平台，不经过 OSS。',
+        cost=_QWEN4_CNY,
+        account_note='需要千问AI平台账号。它的 Key 与 Qwen Cloud（国际站）、阿里云百炼的 Key 都不能互换。',
+        place='Qwen 官方 API', money='0.72 元 / 小时',
+        walk=(StepText('account', lines=('点右上角“登录”，', '用手机号或阿里云账号登录。'),
+                       shot=Shot('qianwen-1-home.jpg', (0.855, 0.024, 0.124, 0.08), 'https://platform.qianwenai.com/home',
+                                 '2026-10-25')),
+              StepText('topup', title='认证与充值', label='充值',
+                       lines=('新用户先有体验额度；', '用完后完成实名认证并充值。'), action='打开账单页'),
+              StepText('key', lines=('打开 API Key 页面，', '点“创建 API Key”新建一把。'),
+                       note='不要用 sk-sp- 开头的 Token Plan Key', note_kind='warn'))),
+    'intl': _qwen4_guide(
+        'intl', title='Qwen Cloud（Qwen 官方国际站）· Qwen-Audio-4-ASR',
+        key_help='在 Qwen Cloud 的 API Key 页面创建，完整密钥只显示一次。' + _QWEN4_KEY_SHARED,
+        key_hint='在 Qwen Cloud 的 API Key 页面创建（不要用 sk-sp- 开头的 Token Plan Key）。',
+        url='https://ap-southeast-1.maas.qwencloudapi.com', url_hint='已预填官方地址（新加坡），一般不用改。',
+        links=(Link('Qwen Cloud 控制台（注册 / 登录）', 'https://home.qwencloud.com/', QWEN4_CHECKED),
+               Link('API Key 页面', 'https://home.qwencloud.com/api-keys', QWEN4_CHECKED, needs_login=True),
+               Link('账单：补全付款信息', 'https://home.qwencloud.com/billing/overview?target=payment', QWEN4_CHECKED,
+                    needs_login=True), _QWEN4_DOCS),
+        uploads='识别时把本次任务的声音分段（每段不超过 5 分钟）随 HTTPS 请求发送给 Qwen Cloud，不经过 OSS。',
+        cost='新加坡与法兰克福为 ¥0.000219/秒（约 ¥0.79/小时），按发送的音频时长计费，静音也算；热词与上下文不另收费。'
+             '2026-12-31 核对，以账单为准。',
+        account_note='需要 Qwen Cloud 账号（用阿里云国际账号登录）。它的 Key 与千问AI平台（中国站）、阿里云百炼的 Key 都不能互换。',
+        place='Qwen 官方 API', money='约 0.79 元 / 小时',
+        walk=(StepText('account', lines=('点右上角“Get Started”，', '用阿里云国际账号登录。'),
+                       shot=Shot('qwencloud-1-home.jpg', (0.855, 0.028, 0.124, 0.075), 'https://home.qwencloud.com/',
+                                 '2026-10-18')),
+              StepText('topup', title='补全付款信息', label='付款信息',
+                       lines=('在账单页补全付款信息，', '新账号每个模型有 90 天免费额度。'), action='打开账单页'),
+              StepText('key', lines=('打开 API Key 页面，', '点“Create API key”新建一把。'),
+                       note='不要用 sk-sp- 开头的 Token Plan Key', note_kind='warn'))),
+    'bailian': _qwen4_guide(
+        'bailian', title='阿里云百炼 · Qwen-Audio-4-ASR',
+        key_help='在百炼控制台的 API Key 页面创建，完整密钥只显示一次。' + _QWEN4_KEY_SHARED,
+        key_hint='百炼北京地域的按量付费 Key（不要用 sk-sp- 开头的 Token Plan Key）。',
+        url='https://dashscope.aliyuncs.com',
+        url_hint='已预填百炼北京的共用地址；也可以改填控制台“API Host”里的工作空间专属域名。',
+        links=(Link('注册阿里云账号', 'https://account.aliyun.com/register/qr_register.htm', QWEN4_CHECKED),
+               Link('百炼 API Key 页面（北京）', 'https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key',
+                    QWEN4_CHECKED, needs_login=True),
+               _QWEN4_DOCS,
+               Link('模型价格', 'https://help.aliyun.com/zh/model-studio/model-pricing', QWEN4_CHECKED)),
+        uploads='识别时把本次任务的声音分段（每段不超过 5 分钟）随 HTTPS 请求发送给阿里云百炼，不经过 OSS。',
+        cost=_QWEN4_CNY,
+        account_note='需要阿里云百炼账号。它的 Key 与千问AI平台、Qwen Cloud 的 Key 都不能互换。',
+        place='阿里云百炼', money='0.72 元 / 小时',
+        walk=(BAILIAN_ACCOUNT, StepText('key', note='完整 Key 只显示这一次', note_kind='warn', shot=BAILIAN_KEY_SHOT))),
+}
+ASR_GUIDES = tuple(sorted(ASR_GUIDES + (QWEN4_GUIDES['cn'],),
+                          key=lambda g: _FIRST.index(g.key) if g.key in _FIRST else len(_FIRST)))
 ALL_GUIDES = ASR_GUIDES + TEXT_GUIDES
 # 录音文件识别 entries: audio is handed over by URL (official temporary upload or own OSS).
 FILETRANS_GUIDES = frozenset({'qwen_cloud_filetrans', 'qwen31_filetrans'})
@@ -761,6 +916,10 @@ QIANWEN_FILETRANS_GUIDE = ProviderGuide(
           StepText('storage', lines=('在阿里云 OSS 建一个私有 Bucket，', '再为它建一把 AccessKey。'))))
 QWEN_SITE_GUIDES = {'cn': QIANWEN_FILETRANS_GUIDE, 'intl': _QWEN_CLOUD}
 QWEN_SITES = (('cn', '中国站（千问AI平台）'), ('intl', '国际站（Qwen Cloud）'))
+QWEN4_SITES = QWEN_SITES + (('bailian', '阿里云百炼'),)
+# Entries sold on several official sites: the guides of each, and the names in the switch.
+SITE_GUIDES = {'qwen_cloud_filetrans': QWEN_SITE_GUIDES, 'qwen_audio_4': QWEN4_GUIDES}
+SITE_NAMES = {'qwen_cloud_filetrans': QWEN_SITES, 'qwen_audio_4': QWEN4_SITES}
 # 2026-12-04: the MAI-Transcribe channels offered in the setup dialog's switch.
 MAI_CHANNELS = (('openrouter_word', 'OpenRouter'), ('azure_speech_mai', 'Azure Speech'),
                 ('vercel_ai_gateway', 'Vercel AI Gateway'))
@@ -788,13 +947,26 @@ def qwen_site_for(url: str = '', language: str | None = None) -> str:
     return 'cn' if language == 'zh' else 'intl'
 
 
+def site_for(key: str, url: str = '', language: str | None = None) -> str:
+    """The site of an entry in ``SITE_GUIDES`` that ``url`` belongs to."""
+    if key == 'qwen_audio_4' and str(url or '').strip():
+        from .api_endpoints import EndpointInputError, parse_dashscope_address
+        try:
+            address = parse_dashscope_address(url)
+        except EndpointInputError:
+            address = None
+        if address is not None and not address.qwen_site and address.host != 'dashscope-intl.aliyuncs.com':
+            return 'bailian'
+    return qwen_site_for(url, language)
+
+
 def guide_for(key: str, kind: str = 'asr', *, url: str = '') -> ProviderGuide | None:
     """The guide of one entry; ``url`` (a saved address) picks the Qwen site."""
     if kind == 'text' and key in {'grok_account', 'codex_cli', 'antigravity',
                                   'claude_code_cli', 'gemini_cli', 'codebuddy_cli'}:
         key = 'cli_accounts'
-    if kind == 'asr' and key == 'qwen_cloud_filetrans' and url:
-        return QWEN_SITE_GUIDES[qwen_site_for(url, language='')]
+    if kind == 'asr' and key in SITE_GUIDES and url:
+        return SITE_GUIDES[key][site_for(key, url, language='')]
     return next((g for g in ALL_GUIDES if g.key == key and g.kind == kind), None)
 
 

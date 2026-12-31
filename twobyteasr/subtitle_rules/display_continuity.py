@@ -8,6 +8,8 @@ from twobyteasr.projects.document_read import read_fields
 
 from twobyteasr.projects.document_read import read_cues
 
+from ..projects.document_read import read_fields, read_value
+
 VERSION = 'display-continuity-v1'
 MICRO_GAP_MS = 200
 AUTO_GAP_MS = 500  # automatic recognition only; explicit repair keeps its own threshold
@@ -86,14 +88,14 @@ def project_gap_plan(project, selected=(), *, threshold_ms=MAX_GAP_MS, per_speak
     lyric_receipt = project.generation_metadata.get("background_lyrics") or {}
     automatic_lyrics = {row.get("text") for row in lyric_receipt.get("lines", ())
                         if isinstance(row, dict)}
-    hidden_lyrics = {cue.id: cue for cue in project.cues
+    hidden_lyrics = {cue.id: cue for cue in read_cues(project)
                      if cue.id not in visible and cue.speaker_id == SPEAKER_ID
                      and cue.original_text in automatic_lyrics
                      and not cue.transform.get("hidden") and cue.transform.get("visible", True)}
     active = dict(visible)
     for pair in overrides:
         active.update((cue_id, hidden_lyrics[cue_id]) for cue_id in pair if cue_id in hidden_lyrics)
-    instances = (project.studio_state.get("caption_timeline") or {}).get("instances", {})
+    instances = (read_fields(project, 'studio_state').get("caption_timeline") or {}).get("instances", {})
     selected = set(selected)
     locked = set(project.studio_state.get("locked_speakers", ()))
     explicit = set((project.studio_state.get("ai_sentence_refine") or {}).get("protected_after_cue_ids", ()))
@@ -104,7 +106,7 @@ def project_gap_plan(project, selected=(), *, threshold_ms=MAX_GAP_MS, per_speak
                    if left.source_path != right.source_path or left.source_out_ms != right.source_in_ms
                    or left.timeline_out_ms != right.timeline_in_ms})
     mode = settings_from_state(project.studio_state).mode
-    translations = project.generation_metadata.get("translations") or {}
+    translations = read_value(project, 'generation_metadata', 'translations') or {}
     occupied = sorted((cue.start_ms, cue.end_ms) for cue in active.values())
     starts = [start for start, _ in occupied]
     ends = list(accumulate((end for _, end in occupied), max))
@@ -301,7 +303,7 @@ def layout_cues(project,cues):
 def project_handoff_plan(project, selected=(), *, progress=None, audit=None):
     from .segmentation_profiles import profile_for, project_language_tag
     rows, keys, blocked = [], {}, set()
-    receipts = project.studio_state.get('caption_timeline',{}).get('instances',{})
+    receipts = read_fields(project, 'studio_state').get('caption_timeline',{}).get('instances',{})
     source_parts = project.generation_metadata.get('segmentation_source_spans',{}).get('cues',{})
     selected = set(selected)
     locked=set(project.studio_state.get('locked_speakers',[]))

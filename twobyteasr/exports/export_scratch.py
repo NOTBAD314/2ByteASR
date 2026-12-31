@@ -9,6 +9,7 @@ import re
 import socket
 import stat
 import threading
+import time
 import uuid
 
 
@@ -17,7 +18,14 @@ def _notes():
     return studio_data_root() / 'render-queue-work'
 
 
+# Folders a route makes beside the film, by the start of their names.
+FOLDERS = ('.cuda-effects-', '.parallel-video-', '.static-captions-', '.gpu-index-', '.native-effects-',
+           '.2byteasr-audio-', '2byteasr-advanced-', '.export-audio-', '.studio-fast-')
+
+
 def _name(output, token, kind):
+    if kind in FOLDERS:
+        return kind + token
     if kind == 'partial':
         return f'.{output.stem}.{token}.partial{output.suffix}'
     if kind == 'composition':
@@ -26,17 +34,25 @@ def _name(output, token, kind):
 
 
 def _remove_owned(path, kind, identity):
-    """No recursive deletion. Leave any unexpected contents or replaced object alone."""
+    """Leave any replaced object alone, and unexpected contents, except in a folder of ours alone."""
     try:
         info = path.lstat()
     except FileNotFoundError:
         return True
-    if [info.st_dev, info.st_ino] != identity or getattr(info, 'st_file_attributes', 0) & 0x400:
+    # A folder kept by a sync program such as OneDrive has the same mark as a link; rmtree itself refuses real links.
+    marked = getattr(info, 'st_file_attributes', 0) & 0x400 and kind not in FOLDERS
+    if [info.st_dev, info.st_ino] != identity or marked:
         return False
     if kind == 'partial':
         if not stat.S_ISREG(info.st_mode):
             return False
         path.unlink()
+    elif kind in FOLDERS:
+        # Made for one run under a name nobody else has; links inside are removed, never followed.
+        if not stat.S_ISDIR(info.st_mode):
+            return False
+        import shutil
+        shutil.rmtree(path)
     else:
         if not stat.S_ISDIR(info.st_mode):
             return False
@@ -61,7 +77,7 @@ def temporary_artifact(output, kind, *, notes=None):
     inventory = notes or _notes()
     inventory.mkdir(parents=True, exist_ok=True)
     record = inventory / (token + '.json')
-    if kind == 'composition':
+    if kind == 'composition' or kind in FOLDERS:
         path.mkdir()
     else:
         path.touch(exist_ok=False)
@@ -71,26 +87,71 @@ def temporary_artifact(output, kind, *, notes=None):
         from .export_run_log import current_export_log
         logger = current_export_log()
         context = logger.job.export_context if logger else {}
+        import psutil
+        try:
+            created = psutil.Process().create_time()
+        except (OSError, psutil.Error):
+            created = None
         write_text_atomic(record, json.dumps(dict(job_id=context.get('job_id'), queue_job_id=context.get('queue_job_id'),
                                                   output=str(output), path=str(path), kind=kind, identity=identity,
-                                                  host=socket.gethostname(), pid=os.getpid())))
+                                                  host=socket.gethostname(), pid=os.getpid(), owner_started=created)))
         yield path
     finally:
-        try:
-            if _remove_owned(path, kind, identity):
-                record.unlink(missing_ok=True)
-        except OSError:
+        for wait in (0, .05, .2, .5):       # a virus scanner or a decoder that is closing can hold a file for a moment
+            time.sleep(wait)
+            try:
+                if _remove_owned(path, kind, identity):
+                    record.unlink(missing_ok=True)
+                else:
+                    logging.getLogger(__name__).warning('导出临时文件已不是原来的，没有删除 %s', path)
+                break
+            except OSError:
+                continue
+        else:
             logging.getLogger(__name__).warning('导出临时文件仍被占用，保留清理记录 %s', record)
 
 
-def recover(*, notes=None):
+def scratch_folder(prefix, beside):
+    """A folder for one run beside the film. It is on record, so a killed program's folder goes at the next start."""
+    return temporary_artifact(Path(beside) / 'film', prefix)
+
+
+def owner_alive(data):
+    """Legacy notes have no start time. Ambiguous ownership always defers cleanup."""
     import psutil
+    try:
+        owner = psutil.Process(int(data["pid"]))
+        started = data.get("owner_started")
+        return started is None or abs(owner.create_time()-float(started)) < .01
+    except psutil.NoSuchProcess:
+        return False
+    except (psutil.Error, OSError):
+        return True
+
+
+def encoder_uses(path):
+    """An FFmpeg child may still be finishing after the Studio parent died."""
+    import psutil
+    for proc in psutil.process_iter(["name"]):
+        if (proc.info.get("name") or "").lower() not in ("ffmpeg", "ffmpeg.exe"):
+            continue
+        try:
+            if any(Path(arg) == path or Path(arg).parent == path for arg in proc.cmdline()):
+                return True
+        except psutil.NoSuchProcess:
+            continue
+        except (psutil.Error, OSError):
+            return True
+    return False
+
+
+def recover(*, notes=None):
     for record in (notes or _notes()).glob('*.json'):
         if not re.fullmatch(r'[a-f0-9]{32}', record.stem):
             continue
         try:
             data = json.loads(record.read_text(encoding='utf8'))
-            if data['host'] != socket.gethostname() or psutil.pid_exists(int(data['pid'])):
+            if data['host'] != socket.gethostname() or owner_alive(data):
                 continue
             output = Path(data['output'])
             if not output.is_absolute() or output.parent.resolve() != output.parent:
@@ -98,7 +159,7 @@ def recover(*, notes=None):
             path = output.with_name(_name(output, record.stem, data['kind']))
             if path != Path(data['path']) or not data['identity'][1]:
                 continue
-            if _remove_owned(path, data['kind'], data['identity']):
+            if not encoder_uses(path) and _remove_owned(path, data['kind'], data['identity']):
                 record.unlink(missing_ok=True)
         except (OSError, ValueError, KeyError, TypeError, IndexError):
             logging.getLogger(__name__).warning('无法处理导出临时文件记录 %s', record)

@@ -285,6 +285,7 @@ class StudioReviewMixin:
                     dirty=DirtyDomain.QC | DirtyDomain.PROJECT_METADATA | DirtyDomain.AUTOSAVE,
                     studio_state_keys=(), generation_metadata_keys=(KEY,), snapshot_cues=False):
                 project.generation_metadata[KEY] = [*project.generation_metadata.get(KEY, ()), result]
+            self._changed_outside_undo()
             status = 'mapped' if result['status'] == 'completed' else result['status']
             self._refresh_review_summary_strip()
             self.save_state.setText(firered_status_text(status))
@@ -314,6 +315,8 @@ class StudioReviewMixin:
         return False
 
     def _set_cue_filter(self, status: str) -> None:
+        if getattr(self, '_listen_mode', False):
+            self._set_listen_mode(False)
         restart_review = bool(self._review_mode)
         if restart_review:
             self._set_review_mode(False)
@@ -396,8 +399,17 @@ class StudioReviewMixin:
             from ..design.themed_icons import install_themed_icon
             install_themed_icon(button, "fa5s.chevron-down" if collapsed else "fa5s.chevron-up", "secondary")
 
+    def _open_quality_review(self, project, generation):
+        """A delayed menu action may belong to a document which is already closed."""
+        if self.project is not project or self.session.generation != generation:
+            return
+        from .quality_review_ui import open_queue
+        open_queue(self)
+
     def _show_filter_menu(self) -> None:
         menu = create_studio_menu(self)
+        from .quality_review_ui import add_entry
+        add_entry(menu, self)
         for key, caption in (("all", "全部"), ("priority", "建议确认"), ("critical", "仅需要检查"), ("pending", "未审核"), ("issue", "有问题"), ("done", "已处理")):
             action = menu.addAction(caption)
             action.setCheckable(True)
@@ -426,16 +438,44 @@ class StudioReviewMixin:
         self._check_filter_button(status)
         self._set_cue_filter(status)
 
+    def _sync_list_extent(self, *_args) -> None:
+        """Use the published model, including filtered pages. Never walk cues here."""
+        model = self.cue_model
+        project_id = id(model.project)
+        if getattr(self, "_jump_project_id", None) != project_id:
+            self._jump_project_id = project_id
+            self._jump_pending = False
+        count = model.rowCount()
+        with QSignalBlocker(self.jump_spin):
+            self.jump_spin.setRange(1, max(1, count))
+            if not getattr(self, "_jump_pending", False) and model.project is self.project:
+                key = self.selected_cue_id
+                row = model.row_for_cue_id(key) if key else -1
+                self.jump_spin.setValue(max(1, row + 1))
+        self.cue_total_label.setText(f"/ {count}")
+        if model.filter_status == "all":
+            self.cue_filter_buttons["all"].setText(f"{tr('全部')} {count}")
+
     def _jump_to_row(self) -> None:
         # Leaving the box without changing the number is not a jump.
         if not getattr(self, "_jump_pending", False):
             return
         self._jump_pending = False
-        order = getattr(self, "_cue_jump_order", None)
-        if not self.project or not order:
-            return
-        row = min(len(order), max(1, self.jump_spin.value())) - 1
-        self._go_to_listed_cue(order[row])
+        model = getattr(self, "cue_model", None)
+        if model is not None:
+            if self.project is not model.project or self.project is None or not model.rowCount():
+                return
+            row = min(model.rowCount(), max(1, self.jump_spin.value())) - 1
+            cue = model.cue_at(row)
+        else:
+            order = getattr(self, "_cue_jump_order", None)
+            if not self.project or not order:
+                return
+            row = min(len(order), max(1, self.jump_spin.value())) - 1
+            cue = order[row]
+        self._go_to_listed_cue(cue)
+        if self.jump_spin.hasFocus():  # Return, not a click elsewhere: the next Ctrl+V belongs to the timeline
+            self.timeline.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _go_to_listed_cue(self, cue) -> None:
         # The seek re-picks the caption at the playhead; where captions
@@ -446,7 +486,7 @@ class StudioReviewMixin:
         self._seek(cue.start_ms / 1000.0)
 
     def _sync_jump_position(self) -> None:
-        """The 跳转 box shows the selected caption's number (2026-10-18, user:
+        """The 跳转 box shows the current caption's number (2026-10-18, user:
         after 上一条 / 下一条 it kept the old number)."""
         sync_capsule = getattr(self, "_sync_cue_capsule", None)
         if callable(sync_capsule):
@@ -455,8 +495,16 @@ class StudioReviewMixin:
         if spin is None or getattr(self, "_jump_pending", False):
             return  # a number the user is typing stays until they jump
         lookup = getattr(self, "_cue_jump_index", None) or {}
-        cue_id = str(self.selected_cue_id or "")
-        index = lookup.get(cue_id)
+        cue_id = self.cue_controller.current_cue_id()
+        model = getattr(self, "cue_model", None)
+        if model is not None:
+            if model.project is not self.project or not cue_id:
+                return
+            index = model.row_for_cue_id(cue_id)
+            if index < 0:
+                return
+        else:
+            index = lookup.get(cue_id)
         if index is None and cue_id:
             from ..timeline.studio_edit_sequence import source_cue_id_of
             index = lookup.get(source_cue_id_of(cue_id))
@@ -471,7 +519,7 @@ class StudioReviewMixin:
             return self._step_priority(delta)
         if not self.project or not self.cue_model.rowCount():
             return
-        index = self.cue_model.row_for_cue_id(self.selected_cue_id)
+        index = self.cue_model.row_for_cue_id(self.cue_controller.current_cue_id())
         index = 0 if index < 0 else index
         target = min(self.cue_model.rowCount() - 1, max(0, index + int(delta)))
         self._go_to_listed_cue(self.cue_model.cue_at(target))
@@ -825,6 +873,8 @@ class StudioReviewMixin:
         self.cue_table.scrollTo(self.cue_model.index(row, 3), QAbstractItemView.ScrollHint.EnsureVisible)
 
     def _set_review_mode(self, enabled: bool) -> None:
+        if enabled and getattr(self, '_listen_mode', False):
+            self._set_listen_mode(False)  # 听校 and the per-caption review share the strip and the list
         if not enabled:
             self._review_local_context = None
             self._review_pronoun_target = None
@@ -855,6 +905,8 @@ class StudioReviewMixin:
             self.review_mode_button.setChecked(False)
             self.review_mode_button.blockSignals(False)
             bind_text(self.save_state, '正在核对当前问题，完成后开始审核…')
+            if getattr(self, '_rust_qc_failure', False):
+                self._start_chunked_qc_scan()
             return
         entry = getattr(self, '_review_entry_anchor', None)
         if entering:
@@ -900,12 +952,17 @@ class StudioReviewMixin:
         self.review_summary_strip.setVisible(self._review_mode)
         if leaving:
             session = getattr(self, "_review_session", None)
-            self.cue_model.review_anchor_id = ''
-            self.cue_model.set_scope_ids(None)
             if session is not None:
-                self.cue_model.set_filter(session.scope.return_filter)
-                self.cue_model.set_query(session.scope.search_query)
-                self._check_filter_button(session.scope.return_filter)
+                scope = session.scope
+                # A cleared search field cannot emit another clear. Restore
+                # the editor and its model together, with one model reset.
+                with QSignalBlocker(self.cue_search):
+                    self.cue_search.setText(scope.search_query)
+                self.cue_model.restore_review_filter(scope.return_filter, scope.search_query)
+                self._check_filter_button(scope.return_filter)
+            else:
+                self.cue_model.review_anchor_id = ''
+                self.cue_model.set_scope_ids(None)
             self._review_session = None
             self._refresh_cue_list_summary()
             self._show_selected_cue_row()
@@ -960,8 +1017,9 @@ class StudioReviewMixin:
                 from ..subtitle_rules.studio_qc import _EvidenceTimeIndex
                 index=_EvidenceTimeIndex(self.project.asr_evidence)
                 self.project._qc_evidence_index_cache=(self.project.asr_evidence,token,index)
+            from ..projects.document_read import evidence_view
             result = self._qc_engine.analyze_incremental_many(
-                self.project,
+                evidence_view(self.project),
                 present,
                 result,
                 terminology=self._qc_terminology,
@@ -1005,13 +1063,33 @@ class StudioReviewMixin:
                 self._refresh_current_review_context(cue)
         return changed_ids
 
+    def _retire_review_publication(self):
+        """Fence results already posted to Qt before their worker was closed."""
+        self._qc_scan_token = getattr(self, "_qc_scan_token", 0) + 1
+        self._review_publish_project = None
+        self._review_publish_since = None
+        for name in ("_review_publish_timer", "_qc_scan_timer"):
+            timer = getattr(self, name, None)
+            if timer is not None:
+                timer.stop()
+        worker = getattr(self, "_qc_worker", None)
+        if worker is not None:
+            worker.close()
+            worker.deleteLater()
+            self._qc_worker = None
+
     def _queue_review_publication(self):
         """Coalesce edits before asking the existing QC process for a new view."""
+        if getattr(self, "_close_requested", False):
+            return
         timer = getattr(self, '_review_publish_timer', None)
         if timer is None:
             timer = self._review_publish_timer = QTimer(self)
             timer.setSingleShot(True)
             timer.timeout.connect(self._publish_review_when_idle)
+        if (getattr(self, '_review_publish_since', None) is None
+                or self._review_publish_project is not self.project):
+            self._review_publish_since = perf_counter()
         self._review_publish_project = self.project
         timer.start(350)
 
@@ -1021,6 +1099,20 @@ class StudioReviewMixin:
         if not getattr(self.video, '_paused', True):
             self._review_publish_timer.start(350)
             return
+        # The previous edit's timer can mature while a new gesture is
+        # posting its first paint. Leave one pending request, not a stale
+        # snapshot in the IPC worker on every click. Explicit review wins.
+        now = perf_counter()
+        since = getattr(self, '_review_publish_since', None)
+        if (since is not None and (now - since < 1.5 or (
+                getattr(self, 'project', None) is not None and
+                getattr(vars(self.project).get('_formal_owner'),'rust',None) is not None and
+                now-since < 5.0))
+                and now - getattr(self, '_last_editor_input', 0.0) < .2
+                and not getattr(self, '_pending_review_start', None)):
+            self._review_publish_timer.start(200)
+            return
+        self._review_publish_since = None
         self._start_chunked_qc_scan()
 
 
@@ -1040,6 +1132,8 @@ class StudioReviewMixin:
         project = self.project
         if project is None:
             return
+        if getattr(self, "_close_requested", False):
+            return
         self._qc_scan_token = getattr(self, "_qc_scan_token", 0) + 1
         token = self._qc_scan_token
         self._qc_scan_started_at = perf_counter()
@@ -1056,10 +1150,20 @@ class StudioReviewMixin:
                 worker.failed.connect(self._background_qc_failed)
             capture_started = perf_counter()
             from ..subtitle_rules.current_issues import issue_policy_version
-            snapshot = store.qc_snapshot()
+            from ..projects.unified_background import BackgroundRevision, capture_background
+            from ..projects.unified_document import attached
             identity = (id(project), self.session.generation,
                         state_for(project).qc_revision, token, engine.config,
                         issue_policy_version(project))
+            try:
+                snapshot = capture_background(self, project, identity[2], qc=True)
+            except Exception as exc:
+                if attached(project) is None:
+                    raise
+                self._background_qc_failed(identity, str(exc))
+                return
+            if isinstance(snapshot, BackgroundRevision):
+                identity += (snapshot.stamp,)
             self._qc_worker_snapshot_ms = (perf_counter()-capture_started)*1000
             worker.submit(snapshot,engine.config,terminology,identity)
             return
@@ -1076,10 +1180,11 @@ class StudioReviewMixin:
         if timer is None:
             timer = self._qc_scan_timer = QTimer(self)
             timer.setSingleShot(True)
-        try:
-            timer.timeout.disconnect()
-        except (RuntimeError, TypeError):
-            pass
+        else:
+            timer.stop()
+            previous = getattr(self, "_qc_scan_connection", None)
+            if previous is not None:
+                timer.timeout.disconnect(previous)
 
         def step() -> None:
             nonlocal cursor
@@ -1110,7 +1215,7 @@ class StudioReviewMixin:
                 current_issue_view(project)
                 self._refresh_cue_list_summary()
 
-        timer.timeout.connect(step)
+        self._qc_scan_connection = timer.timeout.connect(step)
         if sync:
             # 同步模式（测试/需要立即可用的调用方）：直接跑完全部分片。
             # 末片之前的 step 会 arm 定时器，循环后必须停掉，避免额外一拍
@@ -1124,7 +1229,8 @@ class StudioReviewMixin:
         timer.start(0)
 
     def _background_qc_current(self, identity):
-        return (self.project is not None and identity[0] == id(self.project)
+        return (not getattr(self, "_close_requested", False)
+                and self.project is not None and identity[0] == id(self.project)
                 and identity[1] == self.session.generation
                 and identity[3] == getattr(self, '_qc_scan_token', 0))
 
@@ -1136,7 +1242,8 @@ class StudioReviewMixin:
         # but do not change QC input. Do not discard a full long-project scan
         # merely because the user picked another caption while it ran.
         from ..subtitle_rules.current_issues import issue_policy_version
-        if (identity[2] != state_for(self.project).qc_revision
+        if (timings.get('superseded') or identity[2] != state_for(self.project).qc_revision
+                or len(identity) > 6 and not identity[6].current(self.project)
                 or len(identity) > 4 and (identity[4] != self._qc_engine.config
                     or identity[5] != issue_policy_version(self.project))):
             # Repeated invalidations share an idle window. Do not recapture
@@ -1147,6 +1254,7 @@ class StudioReviewMixin:
                 self._queue_review_publication()
             return
         began = perf_counter()
+        self._rust_qc_failure = False
         issue_cache_adopted = False
         evidence_index_adopted = False
         if prepared is not None:
@@ -1155,11 +1263,14 @@ class StudioReviewMixin:
             store=getattr(self,'_revision_store',None)
             if store is not None and store.project is self.project:
                 from ..subtitle_rules.studio_qc import _EvidenceTimeIndex
-                index=_EvidenceTimeIndex.bind_compact(self.project.asr_evidence,prepared.get('evidence_index'))
-                if index is not None:
-                    token=(store.mapping_revision,len(self.project.asr_evidence))
-                    self.project._qc_evidence_index_cache=(self.project.asr_evidence,token,index)
-                    evidence_index_adopted=True
+                from ..projects.save_ownership import access
+                with access(self.project):
+                    evidence = self.project.asr_evidence
+                    index = _EvidenceTimeIndex.bind_compact(evidence, prepared.get('evidence_index'))
+                    if index is not None:
+                        token = (store.mapping_revision, len(evidence))
+                        self.project._qc_evidence_index_cache = (evidence, token, index)
+                        evidence_index_adopted = True
         if prepared is not None and 'review_risks' in prepared:
             self._finish_chunked_qc_scan(self.project,result,prepared_risks=prepared['review_risks'])
         else:
@@ -1171,6 +1282,17 @@ class StudioReviewMixin:
 
     def _background_qc_failed(self, identity, error):
         if not self._background_qc_current(identity):
+            return
+        from ..projects.unified_document import attached
+        if len(identity) > 6 or attached(self.project) is not None:
+            if len(identity) > 6 and not identity[6].current(self.project):
+                self._queue_review_publication()
+                return
+            self._studio_trace('QC_WORKER_FAILED', error=error, fallback='none')
+            self._rust_qc_failure = True
+            self._pending_review_start = None
+            bind_text(self.save_state, '后台质检失败，请重新开始审核')
+            self.save_state.setToolTip(str(error))
             return
         self._studio_trace('QC_WORKER_FAILED', error=error, fallback='budgeted_gui_scan')
         self._start_chunked_qc_scan(_fallback=True)
@@ -1284,7 +1406,7 @@ class StudioReviewMixin:
     def _audition_selected_cue(self, mode):
         if self.project is None or not self.video.controller:
             return
-        cue = self.timeline._timeline_cue_by_id.get(self.selected_cue_id)
+        cue = self.timeline._timeline_cue_by_id.get(self.cue_controller.current_cue_id())
         if cue is None or cue.start_ms >= cue.end_ms:
             return
         if self._loop_enabled:
@@ -1467,11 +1589,15 @@ class StudioReviewMixin:
     def _mark_review_resolved(self, cue_id: str) -> None:
         if not self.project:
             return
-        statuses = self.project.studio_state.setdefault("cue_statuses", {})
-        confirmations = self.project.studio_state.setdefault("review_confirmations", {})
+        state = self.project.studio_state
+        statuses, confirmations = state.get("cue_statuses") or {}, state.get("review_confirmations") or {}
         if isinstance(statuses, dict) and isinstance(confirmations, dict):
-            statuses[str(cue_id)] = "done"
-            confirmations[str(cue_id)] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            from ..projects.studio_runtime_state import DirtyDomain
+            from .project_defaults import submit_defaults
+            stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            submit_defaults(self, {"cue_statuses": {**statuses, str(cue_id): "done"},
+                                   "review_confirmations": {**confirmations, str(cue_id): stamp}},
+                            '标记为已处理', DirtyDomain.QC)
 
     def _exit_review(self) -> None:
         if self._review_mode:
@@ -1508,6 +1634,8 @@ class StudioReviewMixin:
         value = str(value or '').strip()
         if cue is None or not value:
             return False
+        if value != cue.text and self.cue_controller.keeps_locked(cue):
+            return False
         draft = getattr(self, '_caption_draft', None)
         if draft is not None:
             if draft.target.cue_id != cue.id or draft.target.layer != 'original':
@@ -1522,16 +1650,15 @@ class StudioReviewMixin:
         from .caption_editor import IssueDecisionsCommand
         types={'model_disagreement','suspected_word'}
         before={r.issue_id for r in current_issue_view(self.project).for_cue(cue.id,layer='original') if r.kind in types}
-        self.undo_stack.beginMacro('采用完整原文候选')
-        try:
-            self.undo_stack.push(AdoptReviewCandidateCommand(self.project, cue.id, value, '',
+        from .rehearsal import one_step
+        with one_step(self.undo_stack,self.project,'采用完整原文候选') as step:
+            step.push(AdoptReviewCandidateCommand(step.project, cue.id, value, '',
                 lambda: self._cue_changed(cue.id, columns=(3,4)), resolve_review=False,
                 text_applied=lambda text: self._manual_text_baselines.__setitem__(cue.id, text)))
             changes={r.issue_id:dict(status='resolved',input_version=r.input_version,evidence_version=r.evidence_version)
-                     for r in current_issue_view(self.project).records if r.cue_id==cue.id and r.issue_id in before}
-            if changes:self.undo_stack.push(IssueDecisionsCommand(self.project,changes,
+                     for r in current_issue_view(step.project).records if r.cue_id==cue.id and r.issue_id in before}
+            if changes:step.push(IssueDecisionsCommand(step.project,changes,
                 lambda:self._caption_issue_decisions_changed(cue.id)))
-        finally:self.undo_stack.endMacro()
         return True
 
 

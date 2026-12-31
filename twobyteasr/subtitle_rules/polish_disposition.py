@@ -17,6 +17,8 @@ def unresolved_edit(edit):
 
 
 def disposition(detail, *, processed=True):
+    if detail.get("response_state") == "not_sent":
+        return "not_sent"  # only the doubtful lines went to the AI, and this was not one
     if not processed:
         return "unprocessed"
     rejected = detail.get("rejected_edits", ())

@@ -30,11 +30,11 @@ def _dust(count, span, light, energy):
     )
 
 
-def paint(rows, style, bridge):
+def paint(rows, style, bridge, *, fast=None):
     """Return back and front light planes in the same local frame as the focal SVG."""
     light, metal, deep, energy, accent = (style[k] for k in ('light','metal','deep','energy','accent'))
     span = 1690 if bridge else 880
-    fast = signal(rows)
+    fast = signal(rows) if fast is None else fast
     x, y = _highlight(rows)
     if fast:
         x, y = '0', '-54'

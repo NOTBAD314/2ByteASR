@@ -74,10 +74,11 @@ class GroupTransformCommand(QUndoCommand):
     def __init__(self,project,after,changed=None,*,label='全局联动字幕位置与缩放',transforms=None):
         super().__init__(label)
         self.project=project;self.changed=changed
-        self.before=copy.deepcopy(project.studio_state.get(KEY))
+        from ..projects.document_read import read_fields, read_selected
+        self.before=copy.deepcopy(read_fields(project,'studio_state').get(KEY))
         self.after=copy.deepcopy(after)
         self.after_cues=copy.deepcopy(transforms or {})
-        self.before_cues={c.id:copy.deepcopy(c.transform) for c in project.cues if c.id in self.after_cues}
+        self.before_cues={c.id:copy.deepcopy(c.transform) for c in read_selected(project,self.after_cues)}
 
     def apply(self,shared,transforms):
         from ..timeline.studio_commands import _commit_mutation

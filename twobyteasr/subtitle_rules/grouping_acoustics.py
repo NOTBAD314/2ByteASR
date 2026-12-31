@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
-from difflib import SequenceMatcher
 from math import isfinite
 
+from .repeated_speech import text_blocks
 from .text_similarity import phonetic_text
 
 
@@ -18,7 +18,7 @@ def _mapped_firered(segment, tokens, centers):
 
     text = content_exact(segment.text)
     spoken = boundary_alignment_units(segment.text)
-    if not spoken:
+    if not spoken or getattr(segment, "overlapping_speaker_conflict", False):
         return []
     # Use token centres so a word in a neighbouring speaker's turn cannot be
     # borrowed just because its padded tail touches this source segment.
@@ -29,9 +29,9 @@ def _mapped_firered(segment, tokens, centers):
               for char, _ in boundary_alignment_units(row["text"])]
     if not source:
         return []
-    match = SequenceMatcher(None, [_key(c) for c, _ in spoken],
-                            [_key(c) for c, _ in source], autojunk=False)
-    blocks = [block for block in match.get_matching_blocks() if block.size]
+    blocks = [block for block in text_blocks(
+        [_key(c) for c, _ in spoken], [_key(c) for c, _ in source],
+        [(nearby[i]["start"], nearby[i]["end"]) for _, i in source], segment.start, segment.end) if block.size]
     if (sum(b.size for b in blocks) * 2 < len(spoken)
             or max((b.size for b in blocks), default=0) < min(2, len(spoken))):
         return []
@@ -75,22 +75,34 @@ def _mapped_firered(segment, tokens, centers):
             basis="firered_ctc_measured" if original == text[start:end] else "firered_source_span",
             source_text=original, source_windows=sorted({w.get("source_window_id", 0) or 0 for w in words}),
             first_token=first+token_ids[0], last_token=first+token_ids[-1]))
+        if words[-1].get("end_basis") == "acoustic_refinement":
+            result[-1]["end_basis"] = words[-1]["end_basis"]
         i = j
     return result
 
 
 def _measured_source_words(segment):
+    from ..recognition.word_ownership import inferred_edge
     from .text_rules import content_exact
 
     timing = segment.caption_arbitration.get("word_timing", {})
     basis = timing.get("basis")
     words = timing.get("measured_words") or ()
     provider_words = segment.caption_arbitration.get("provider_source", {}).get("valid_word_times")
-    if provider_words:
+    if provider_words and not (basis == "aligner_words" and words):
+        edit = segment.caption_arbitration.get("recording_edit") or {}
+        if edit.get("words"):
+            gone = {w.get("start") for w in edit["words"]}
+            provider_words = [w for w in provider_words if w.get("start") not in gone]
+        elif edit.get("kind") == "remove_verified_tail" and provider_words[-1].get("start") == edit.get("start"):
+            provider_words = provider_words[:-1]
+        child = segment.caption_arbitration.get("grouping_request_source")
+        if child:
+            provider_words = [w for w in provider_words if segment.start-.001 <= w["start"] < w["end"] <= segment.end+.001]
         basis = "provider_words"
         words = [dict(text=w.get("text", ""), start_ms=w["start"] * 1000, end_ms=w["end"] * 1000)
                  for w in provider_words if isinstance(w.get("start"), (int, float))
-                 and isinstance(w.get("end"), (int, float))]
+                 and isinstance(w.get("end"), (int, float)) and content_exact(w.get("text", ""))]
     if basis not in {"aligner_words", "provider_words"}:
         return []
     text = content_exact(segment.text)
@@ -105,8 +117,11 @@ def _measured_source_words(segment):
                 or not isfinite(start + end) or end <= start
                 or (result and result[-1]["end_ms"] > start + .001)):
             return []
-        result.append(dict(start=pos, end=pos+len(spoken), text=spoken,
-                           start_ms=start, end_ms=end, basis=basis))
+        if not inferred_edge(word, "start") and not inferred_edge(word, "end"):
+            result.append(dict(start=pos, end=pos+len(spoken), text=spoken,
+                               start_ms=start, end_ms=end, basis=basis))
+            if word.get("end_basis") == "acoustic_refinement":
+                result[-1]["end_basis"] = word["end_basis"]
         pos += len(spoken)
     return result
 
@@ -167,7 +182,7 @@ def grouping_acoustic_evidence(segments, firered_tokens=(), speech_regions=()):
                     edges[start] = dict(offset=start, left_end_ms=a, right_start_ms=b, gap_ms=gap,
                         before=whole_text[max(0,start-6):start], after=whole_text[start:start+6],
                         adjacent_chars_per_second=round(1000*(len(left["text"])+len(word["text"]))/speaking_ms, 1),
-                        left_token_ms=left_ms, basis=[left["basis"],word["basis"]],
+                        left_token_ms=left_ms, basis=[left.get("end_basis", left["basis"]),word["basis"]],
                         speaker_change=not same_speaker,
                         speaker_conflict=bool(getattr(left_segment, "overlapping_speaker_conflict", False)
                                               or getattr(segment, "overlapping_speaker_conflict", False)))
@@ -198,5 +213,5 @@ def cue_acoustic_word_spans(text, start, end, words_by_offset):
             continue
         spans.append(dict(text=text[lo:hi], char_start=lo, char_end=hi,
             start_ms=word["start_ms"], end_ms=word["end_ms"],
-            start_basis=word["basis"], end_basis=word["basis"], granularity="word"))
+            start_basis=word["basis"], end_basis=word.get("end_basis", word["basis"]), granularity="word"))
     return spans

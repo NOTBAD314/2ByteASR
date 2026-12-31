@@ -76,19 +76,32 @@ class UpdateDownloadWorker(QThread):
         super().__init__(parent)
         self.check = check
         self.cancel_event = threading.Event()
+        # GUI thread only: a terminal signal may arrive inside the confirmation dialog.
+        self.confirming_cancel = False
+        self.pending_outcome = None
+
+    def _progress(self, _name, done, total):
+        if not self.cancel_event.is_set():
+            self.progress_changed.emit(int(done), int(total))
 
     def run(self):
         try:
-            prepared = prepare_update(
-                self.check,
-                progress=lambda _name, done, total: self.progress_changed.emit(int(done), int(total)),
-                cancel=self.cancel_event,
-            )
-            self.completed.emit(prepared)
+            if self.cancel_event.is_set():
+                raise UpdateCancelled()
+            prepared = prepare_update(self.check, progress=self._progress, cancel=self.cancel_event)
         except UpdateCancelled:
             self.cancelled.emit()
-        except Exception as exc:  # noqa: BLE001 - UI must report mirror/checksum failures
-            self.failed.emit(" ".join(str(exc).split()) or exc.__class__.__name__)
+        except Exception as exc:  # noqa: BLE001 - a cancelled request can still time out
+            if self.cancel_event.is_set():
+                self.cancelled.emit()
+            else:
+                self.failed.emit(" ".join(str(exc).split()) or exc.__class__.__name__)
+        else:
+            # Cancel may have arrived during final verification or staging.
+            if self.cancel_event.is_set():
+                self.cancelled.emit()
+            else:
+                self.completed.emit(prepared)
 
 
 # 2026-11-11 offer layout: the release notes are one plain text per language.

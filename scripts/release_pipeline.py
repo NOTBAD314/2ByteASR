@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Repeatable Windows release: fixed build, Setup, component feed, sums, draft upload.
 
+2.0 and later (the native core): build_studio_daily_native.py, then build_unified_candidate.py --release <version>,
+then ``adopt`` takes that candidate over in place of ``freeze``; everything after it is the same (RELEASING.md).
+
 Typical next release (only the version file changes by hand):
 
     python scripts/sync_product_version.py              # after editing 2byteasr_version.json
@@ -102,6 +105,97 @@ def cmd_freeze(args) -> None:
     _run([sys.executable, "-B", ROOT / "scripts" / "build_release.py", "--output", out,
           "--channel", f"release-{version}"])
     _finish(out, version)
+
+
+# Tracked files a 2.0 build does not copy into its snapshot, but the source attachment and the public commit need:
+# the Rust source of the shipped programs (GPL corresponding source), the installer, and the documents that
+# build_release.py also attaches.
+ADOPTED_PREFIXES = ("rust-document/", "rust-render/", "rust-subtitles/", "native/subtitle_search/", "native/tb_tempo/",
+                    "native/tubai_core/", "native/twobyte_engine/", "installer/", "launcher/", ".github/workflows/",
+                    "tests/", "docs/assets/readme/", "docs/deployment/", "docs/architecture/", "docs/adr/", "docs/legal/",
+                    "docs/product-", "docs/windows-qa-preparation.zh-CN.md", "website/")
+ADOPTED_FILES = {"README.md", "README_EN.md", "README_JA.md", "ARCHITECTURE.md", "setup_environment.bat",
+                 "setup_2byteasr.bat", "setup_moss_firered.bat", "run_tests.bat", "download_models.bat",
+                 "docs/PROJECT_STATE.md", "docs/KNOWN_ISSUES.md", "docs/VERIFICATION.md"}
+PRIVATE_FIXTURES = {"tests/data/p9a_r2_deepseek_raw_responses.json", "tests/fixtures/p14_real_task_report.json"}
+
+
+def adopted_attachments(names, present) -> list[str]:
+    """The tracked files to add to a candidate's snapshot. Real tasks' raw data never goes along."""
+    return sorted(name for name in names if name not in present and name not in PRIVATE_FIXTURES
+                  and (name in ADOPTED_FILES or name.startswith(ADOPTED_PREFIXES))
+                  and Path(name).suffix.lower() not in {".pyc", ".pyo", ".log"})
+
+
+# build_unified_candidate.py writes these into its copy of the source. They stay there for the build truth check and
+# the source attachment, outside the source fingerprint. Any further file fails that fingerprint.
+WRITTEN_BY_BUILD = ("packaging/rust_hook.py", "packaging/unified_candidate.spec", "scripts/candidate_guard/sitecustomize.py")
+
+
+def cmd_adopt(args) -> None:
+    """Take over a 2.0 candidate (build_unified_candidate.py --release) as this version's build.
+
+    The files are linked, not copied: the candidate stays as it was built, and what this pipeline rewrites is
+    unlinked first."""
+    from concurrent.futures import ThreadPoolExecutor
+    from twobyteasr.diagnostics.build_identity import source_snapshot_files, source_snapshot_sha256
+    version = str(parse_version(args.version))
+    _run([sys.executable, "-B", ROOT / "scripts" / "sync_product_version.py", "--check"])
+    candidate, stage = Path(args.candidate).resolve(), Path(args.stage).resolve()
+    out = (ROOT / args.output).resolve() if not Path(args.output).is_absolute() else Path(args.output)
+    if out.exists():
+        raise SystemExit(f"Output exists, never overwritten: {out}")
+    receipt = json.loads((candidate / "candidate.json").read_text("utf-8"))
+    identity = receipt["identity"]
+    git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, check=True, capture_output=True).stdout.decode("utf-8")
+    head = git("rev-parse", "HEAD").strip()
+    if (identity.get("app_version") != version or identity.get("build_channel") != f"release-{version}"
+            or identity.get("git_dirty") is not False or identity.get("git_sha") != head or git("status", "--porcelain")):
+        raise SystemExit("The candidate is not a release build of this clean commit")
+    prefix = "2ByteASR/"
+    expected = {name[len(prefix):]: sha for name, sha in receipt["files"].items() if name.startswith(prefix)}
+    actual = {p.relative_to(candidate / "2ByteASR").as_posix(): p for p in (candidate / "2ByteASR").rglob("*") if p.is_file()}
+    if set(expected) != set(actual):
+        raise SystemExit(f"Candidate files changed: {sorted(set(expected) ^ set(actual))[:5]}")
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        wrong = [name for name, sha in zip(actual, pool.map(file_sha256, actual.values())) if sha != expected[name]]
+    if wrong:
+        raise SystemExit(f"Candidate files changed: {wrong[:5]}")
+    payload, source, evidence = out / "payload" / "2ByteASR", out / "source", out / "evidence"
+    evidence.mkdir(parents=True)
+    shutil.copytree(candidate / "2ByteASR", payload, copy_function=os.link)
+    (payload / COMPONENTS_FILENAME).unlink()
+    shutil.copytree(stage, source, copy_function=os.link, ignore=shutil.ignore_patterns(".git", "__pycache__", "tmp"))
+    inputs = [p.relative_to(ROOT).as_posix() for p in source_snapshot_files(ROOT)]
+    tracked = [name for name in git("ls-files", "-z").split("\0") if name]
+    present = {p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file()}
+    records = []
+    for name in adopted_attachments(tracked, present):
+        target = source / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, target)
+        records.append({"path": name, "bytes": target.stat().st_size, "sha256": file_sha256(target)})
+    _write_json(evidence / "attachment-inputs.json", records)
+    paths = evidence / "source-paths.z"
+    paths.write_bytes(b"\0".join(name.encode("utf-8") for name in inputs) + b"\0")
+    # Only the source inventory is indexed, as in build_release.py: no commit or history is copied.
+    for command in (["init", "-q"], ["-c", "core.autocrlf=false", "add", "-f", f"--pathspec-from-file={paths}", "--pathspec-file-nul"]):
+        subprocess.run(["git", *command], cwd=source, check=True, capture_output=True)
+    exclude = source / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.write_text("".join(f"/{name}\n" for name in WRITTEN_BY_BUILD), "ascii")
+    for root in (ROOT, source):
+        if source_snapshot_sha256(root) != (identity["source_sha256"], identity["source_file_count"]):
+            raise SystemExit(f"The build's source fingerprint does not match {root}")
+    _write_json(evidence / "2byteasr_build.json", identity)
+    shutil.copy2(candidate / "candidate.json", evidence / "candidate.json")
+    kept = sorted(p for p in source.rglob("*") if p.is_file() and ".git" not in p.relative_to(source).parts)
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        files = [{"path": p.relative_to(source).as_posix(), "bytes": p.stat().st_size, "sha256": sha}
+                 for p, sha in zip(kept, pool.map(file_sha256, kept))]
+    _write_json(evidence / "snapshot-manifest.json", {"identity": identity, "files": files})
+    _log(f"adopted {candidate.name}: payload {len(actual)} files, source {len(files)} files, {len(records)} attached")
+    _finish(out, version, skip_setup=args.skip_setup)
 
 
 # Payload scan findings a person has reviewed: (path, category) -> exact file SHA-256.
@@ -734,6 +828,13 @@ def main() -> None:
     p.add_argument("--version", required=True)
     p.add_argument("--output", required=True)
     p.set_defaults(func=cmd_freeze)
+    p = sub.add_parser("adopt", help="make the release from a 2.0 candidate built with build_unified_candidate.py --release")
+    p.add_argument("--version", required=True)
+    p.add_argument("--candidate", required=True, help="folder with candidate.json and 2ByteASR/")
+    p.add_argument("--stage", required=True, help="the snapshot that candidate was frozen from")
+    p.add_argument("--output", required=True)
+    p.add_argument("--skip-setup", action="store_true", help="payload checks without an installer")
+    p.set_defaults(func=cmd_adopt)
     p = sub.add_parser("finish", help="continue a freeze after a reviewed stop (no PyInstaller rerun)")
     p.add_argument("--version", required=True)
     p.add_argument("--output", required=True)

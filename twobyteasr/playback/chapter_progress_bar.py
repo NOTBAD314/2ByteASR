@@ -27,7 +27,6 @@ import json
 import math
 from pathlib import Path
 import threading
-import time
 import uuid
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
@@ -190,6 +189,15 @@ def for_graph(graph):
     return setting if shows(setting) else None
 
 
+def follow_film(state, moved_to):
+    """Chapters go with the film: ``moved_to(ms)`` is where an edit takes a moment. One that is left without a length goes."""
+    setting = state.get(KEY)
+    chapters = clean_chapters(setting.get('chapters')) if isinstance(setting, dict) else []
+    after = [dict(row, start_ms=moved_to(row['start_ms']), end_ms=moved_to(row['end_ms'])) for row in chapters]
+    if after != chapters:
+        state[KEY] = dict(setting, chapters=[row for row in after if row['start_ms'] < row['end_ms']])
+
+
 # ---- chapters from the timeline
 
 def from_markers(markers, duration_ms) -> list[dict]:
@@ -309,36 +317,27 @@ class Layout:
 
 # ---- the playhead picture
 
-_FRAMES: dict[tuple[str, float], tuple[list[tuple[int, QImage]], int]] = {}
+_FRAMES: dict[tuple[str, object], tuple[list[tuple[int, QImage]], int]] = {}
 _FRAMES_LOCK = threading.Lock()
 
 
-_IDENTITIES: dict[str, tuple[float, tuple | None]] = {}
-
-
 def _identity(path):
-    """(resolved path, modified time) of a picture, asked of the disk at most once a second: on every
-    frame it cost 2-5 ms on a network drive (2026-12-09). A replaced file still shows within a second."""
-    text, now = str(path), time.monotonic()
-    found = _IDENTITIES.get(text)
-    if found is not None and now - found[0] < 1.:
-        return found[1]
-    file = Path(text)
+    """A new pass may start immediately after a replacement, even at the same PTS."""
+    from ..system.cache_identity import file_revision
     try:
-        key = (str(file.resolve()), file.stat().st_mtime)
-    except OSError:
-        key = None
-    if len(_IDENTITIES) > 64:
-        _IDENTITIES.clear()
-    _IDENTITIES[text] = (now, key)
-    return key
+        # An open handle already identifies the file. Do not resolve network paths here.
+        return str(path), file_revision(path, allow_scan=False)
+    except (OSError, ValueError):
+        # A missing file still follows the original colour fallback.
+        # Never let two uncertain requests share an identity.
+        return str(path), object()
 
 
 def playhead_frames(path):
     """[(start_ms, picture)] and the loop length of a PNG / WebP / GIF; ([], 0) when unreadable."""
-    key = _identity(path)
-    if key is None:
+    if not path:
         return [], 0
+    key = _identity(path)
     file = Path(path)
     with _FRAMES_LOCK:
         if key in _FRAMES:
@@ -355,6 +354,8 @@ def playhead_frames(path):
         if not reader.supportsAnimation() or not reader.canRead():
             break
     result = (frames, clock if len(frames) > 1 else 0)
+    if not isinstance(key[1], str):
+        return result
     with _FRAMES_LOCK:
         if len(_FRAMES) > 16:
             _FRAMES.clear()

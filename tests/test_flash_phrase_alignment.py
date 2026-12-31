@@ -6,6 +6,7 @@ import pytest
 import subtitle_core as core
 from twobyteasr.providers.asr_provider_snapshot import resolve_provider_snapshot
 from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
+from twobyteasr.acceptance.line_answers import answer as line_answer
 from twobyteasr.subtitle_rules import grouping
 from twobyteasr.subtitle_rules.grouping_quality import BoundaryQuality, correction_seam
 from twobyteasr.subtitle_rules.language_rules import language_scope
@@ -28,7 +29,7 @@ def run(monkeypatch, text, cut, *, first=False, better=None):
         body = json.loads(messages[-1]["content"])
         requests.append(body)
         if "windows" not in body:
-            return json.dumps({"boundaries": [cut, n] if first else [n]})
+            return line_answer(body, [cut, n] if first else [n])
         answer = better if better and body["round"] > 1 else [cut, n]
         return json.dumps({"windows": [{"id": w["id"], "boundaries": answer} for w in body["windows"]]})
 
@@ -43,7 +44,7 @@ def run(monkeypatch, text, cut, *, first=False, better=None):
 
 CASES = [
     ("这神之心现在也镶在 这个蝴蝶身上面了", 9, [4, 17]),
-    ("在你面前的是我的信息交互用人形终端", 12, [6, 17]),
+    ("在你面前的是我的信息交互用人形终端", 12, [5, 17]),       # 2026-12-23: 是 stays with 我的…
     ("因为是一个终端嘛 所以整个这个这一套系统 全部都是它", 12, [8, 19, 24]),
     ("难以被漆黑命运所染指的应许之地", 7, [11, 15]),
     ("人类从一开始就只是 乐园中任你摆布的配饰", 9, [6, 19]),
@@ -63,7 +64,7 @@ def test_bad_proposal_never_wins_for_length_alone(monkeypatch, text, cut, expect
     assert result.origin == "mixed"
     assert all(c.grouping_origin == "local_phrase_alignment" for c in result)
     assert not any(name == "grouping_gate_overruled" for name, _ in events)
-    assert requests[0]["needs_split"] == [[0, expected[-1]]]
+    assert core.content_exact(requests[0]["text"]) == core.content_exact(text)
     assert {"segments", "source_segment_offsets", "source_timing"}.isdisjoint(requests[0])
     assert "reference_answer" not in requests[1]["windows"][0]
     if "应许之地" in text:
@@ -97,8 +98,7 @@ def test_wire_keeps_turns_without_giving_flash_all_source_cuts():
                                                   ("B", "我马上来")])]
     messages = grouping.call_grouping_api(rows, provider_snapshot=model, _messages_only=True)
     body = json.loads(messages[-1]["content"])
-    assert 12 in body["protected_source_offsets"]
-    assert "source_segment_offsets" not in body and "segments" not in body
-    assert "needs_split" in messages[0]["content"]
+    # The turn is a line break the answer must keep; the other source edge is not.
+    assert body["text"] == "大家先等一下我们准备出发\n我马上来"
+    assert set(body) <= {"text", "max_chars", "content_scene", "protected_terms", "read_only_context"}
     assert "source_segment_offsets" not in messages[0]["content"]
-    assert "‹12›" in body["marked_text"]

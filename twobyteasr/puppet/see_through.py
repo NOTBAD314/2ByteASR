@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from ..i18n import tr
+from ..system.gpu_room import wanted
 from . import see_through_runtime
 
 if TYPE_CHECKING:
@@ -302,6 +303,7 @@ def _fetch_code(told, stopped) -> None:
 
 # ---------------------------------------------------------------- the split
 
+@wanted('see-through')
 def split(rgba, progress=lambda share, words: None, stopped=lambda: False, *, python=None) -> 'Layers':
     """The picture as See-through's layers, back first. For a thread; minutes on the card."""
     from PIL import Image

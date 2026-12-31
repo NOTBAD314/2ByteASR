@@ -37,7 +37,7 @@ def _fixture(out: Path, tools: Path) -> Path:
     return save_project(project, path)
 
 
-def main(scenario='caption-transform-keyframes', build=_fixture, about=__doc__) -> int:
+def main(scenario='caption-transform-keyframes', build=_fixture, about=__doc__, *, after_success=None) -> int:
     from verify_smooth_dialogs_bunny_headed import SETTINGS, _project_root
     parser = argparse.ArgumentParser(description=about)
     parser.add_argument('--output', type=Path, required=True)
@@ -93,6 +93,8 @@ def main(scenario='caption-transform-keyframes', build=_fixture, about=__doc__) 
                    metrics=result.get('metrics'), errors=[e[-1500:] for e in result.get('errors', [])])
     (out / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2), 'utf-8')
     print(json.dumps(summary, ensure_ascii=False, indent=1))
+    if summary['passed'] and after_success is not None:
+        return after_success(out, result, command, cwd, env, args.timeout)
     return 0 if summary['passed'] else 1
 
 

@@ -26,16 +26,16 @@ from __future__ import annotations
 
 import math
 import sys
-import threading
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEasingCurve, QObject, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from ..i18n import LANGUAGE_NATIVE_NAMES, bind_text, current_language, save_language, tr
 from ..design.main_ui_dialogs import SpringDialog
 from ..design.typography import emphasis_qss
+from ..studio.background_job import BackgroundJob
 
 # Fixed identity colours: each way of working keeps its colour in every theme.
 PLAN_COLORS = {'local': '#3FBF8F', 'cloud': '#F2B33D', 'light': '#5B9DF0', 'apple': '#A98BF2'}
@@ -670,22 +670,9 @@ def card_qss(theme) -> str:
     return '\n'.join(css)
 
 
-def _probe_cuda(relay: '_CudaRelay') -> None:
-    try:
-        from ..system.hardware import detect_cuda_runtime
-        status = detect_cuda_runtime()
-    except Exception:  # noqa: BLE001 - shown as "could not check"
-        status = None
-    try:
-        relay.finished.emit(status)
-    except RuntimeError:
-        pass  # dialog already closed
-
-
-class _CudaRelay(QObject):
-    """Carries the background CUDA check to the GUI thread (the thread never holds the dialog)."""
-
-    finished = Signal(object)
+def _check_cuda():
+    from ..system.hardware import detect_cuda_runtime
+    return detect_cuda_runtime()
 
 
 class QuickSetupDialog(SpringDialog):
@@ -841,9 +828,14 @@ class QuickSetupDialog(SpringDialog):
             self._show_cloud_timeline(cloud_timeline() if sys.platform == 'darwin' else self._cloud_timeline)
         if 'local' in self.cards or ('cloud' in self.cards and sys.platform != 'darwin'):
             self._show_local_status()   # 正在检查显卡… until the check answers
-            relay = _CudaRelay(self)   # dies with the dialog; a late result is simply dropped
-            relay.finished.connect(self._cuda_checked)
-            threading.Thread(target=_probe_cuda, args=(relay,), name='quick-setup-cuda', daemon=True).start()
+            # The thread holds neither the dialog nor anything that belongs to it: a signal of a child of
+            # the dialog can reach freed memory when the dialog is deleted at that moment (2026-12-29).
+            # The result waits in a queue for a timer of the dialog; a late one is simply dropped, and
+            # a check that failed is shown as "could not check".
+            self._cuda_job = BackgroundJob(
+                self, lambda _cancelled, _report: _check_cuda(),
+                lambda kind, value: self._cuda_checked(value if kind == 'done' else None),
+                name='quick-setup-cuda')
         start = current if self.compare and current in self.cards else RECOMMENDED
         self.select(start if start in self.cards else next(iter(self.cards)))
         self.set_spoken(self.spoken)

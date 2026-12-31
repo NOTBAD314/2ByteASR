@@ -56,12 +56,28 @@ def _review(candidate, min_seconds, max_seconds, by_ai, index):
              and r['end_ms'] > start and r['start_ms'] < end]
     useful = {clean(r['text']) for r in lines if not ROUTINE.search(r['text'])}
     useful = {line for line in useful if len(line) >= 2 and not FILLER.fullmatch(line)}
+    if not by_ai and candidate.origin=="local" and len(useful)<2:
+        from .highlight_links import source_ranges
+        sections = source_ranges(candidate)
+        if len(sections)==2:
+            lo,hi = sections[0]
+            useful.update(clean(r["text"]) for r in candidate.evidence
+                          if r.get("kind")=="subtitle" and r.get("role") in ("前因","铺垫")
+                          and lo<=r["start_ms"]<r["end_ms"]<=hi
+                          and not ROUTINE.search(r["text"]) and not FILLER.fullmatch(clean(r["text"])))
     if len(useful) < 2 or sum(map(len, useful)) < 10:
         return False
     # An unsupported boundary is not permission to shorten or pad a clip.
     span = end - start
+    # Preserve the normal gap guard. Only a complete, source-verified local
+    # event may bridge silence, with no intervening dialogue outside the link.
+    from .highlight_links import event_trace
+    trace = event_trace(candidate)
+    compact = (not by_ai and span <= 60000 and trace.get("setup_ref") in {r.get("id") for r in lines[:2]}
+               and lines[0].get("role") == "前因" and lines[-1].get("role") == "反应"
+               and any(r["id"] == candidate.key_moment_ref and r.get("role") == "反转" for r in lines))
     if (span < 2500 or span > max_seconds * 1000 or not candidate.key_moment_ref
-            or any(b['start_ms'] - a['end_ms'] > 9000 for a, b in zip(lines, lines[1:]))
+            or (not compact and any(b['start_ms'] - a['end_ms'] > 9000 for a, b in zip(lines, lines[1:])))
             or lines[0]['start_ms'] < start or lines[-1]['end_ms'] > end
             or lines[-1]['text'].rstrip().endswith(('，', ',', '因为', '然后', '但是', '所以'))):
         return False

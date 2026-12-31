@@ -14,7 +14,7 @@ from __future__ import annotations
 def _parts(t):
     from .ui_theme import blend_hex
     soft = t.accent_soft
-    card = t.surface_elevated
+    card = t.control_background
     sunk = blend_hex(t.surface, t.app_background, .55)
     hover = blend_hex(card, t.text, .06 if t.is_light else .08)
     line = t.border
@@ -22,6 +22,7 @@ def _parts(t):
 
 
 def build_cover_common_qss(root: str, t) -> str:
+    from .control_tokens import menu_qss
     from .typography import UI_FONT_STACK, emphasis_qss
     from .ui_theme import blend_hex
     soft, card, sunk, hover, line = _parts(t)
@@ -70,11 +71,7 @@ def build_cover_common_qss(root: str, t) -> str:
 {root} QScrollBar::add-line, {root} QScrollBar::sub-line {{ height: 0; width: 0; }}
 {root} QScrollBar:horizontal {{ background: transparent; height: 8px; margin: 2px; }}
 {root} QScrollBar::handle:horizontal {{ background: {t.border_strong}; border-radius: 3px; min-width: 30px; }}
-{root} QMenu {{ background: {card}; border: 1px solid {line}; border-radius: 12px; padding: 6px; }}
-{root} QMenu::item {{ padding: 7px 26px 7px 12px; border-radius: 8px; }}
-{root} QMenu::item:selected {{ background: {hover}; }}
-{root} QMenu::separator {{ height: 1px; background: {line}; margin: 4px 8px; }}
-""")
+{menu_qss(t, root)}""")
 
 
 def build_picker_qss(root: str, t) -> str:

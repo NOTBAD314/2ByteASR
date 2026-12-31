@@ -53,6 +53,24 @@ def clip_gains_command(project, values, label='调整片段音量'):
     before = {key: float(clip.gain_db or 0.) for key, clip in present.items()}
 
     class ClipGainCommand(QUndoCommand):
+        def studio_proposal(self, current):
+            if current is not project:
+                raise ValueError('工程已切换')
+            records=[]
+            for i,track in enumerate(project.audio_tracks):
+                for j,clip in enumerate(track.clips):
+                    key=track.id,clip.id
+                    if key not in after:
+                        continue
+                    if audio_track_locked(project,track.id) or clip.gain_db != before[key]:
+                        raise ValueError('片段音量或锁定状态已改变')
+                    if before[key] != after[key]:
+                        records.append([['audio_tracks',i,'clips',j,'gain_db'],[before[key]],[after[key]]])
+            if len(clips()) != len(after):
+                raise ValueError('片段已经不在时间轴上')
+            return records, (DirtyDomain.AUDIO_GAIN | DirtyDomain.AUDIO_TRACKS |
+                             DirtyDomain.AUTOSAVE | DirtyDomain.TIMELINE_PIXELS)
+
         def apply(self, wanted):
             with state_for(project).transaction(project, action_id='clip_gain', snapshot_cues=False,
                     dirty=DirtyDomain.AUDIO_GAIN | DirtyDomain.AUDIO_TRACKS | DirtyDomain.AUTOSAVE | DirtyDomain.TIMELINE_PIXELS):
@@ -65,4 +83,6 @@ def clip_gains_command(project, values, label='调整片段音量'):
         def undo(self):
             self.apply(before)
 
-    return ClipGainCommand(label)
+    command=ClipGainCommand(label)
+    command.project=project
+    return command

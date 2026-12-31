@@ -16,10 +16,15 @@ def copy_json_value(value, *, field='value'):
     types become plain values, a live Qt object is refused with the field
     name, other legacy runtime values keep the existing deepcopy behavior.
     """
+    from .edit_journal import KEY, set_aside
+    value, history = set_aside(value)
     try:
-        return marshal.loads(marshal.dumps(value,4))
+        result = marshal.loads(marshal.dumps(value,4))
     except (TypeError,ValueError):
-        return _detach(value, field, {})
+        result = _detach(value, field, {})
+    if history is not None:
+        result[KEY] = history
+    return result
 
 
 _ATOMIC = (str, int, float, bool, bytes, type(None))
@@ -92,28 +97,36 @@ def presentation_snapshot(project, *, cue_ids=None):
     Selection geometry consumes one caption. It must not clone recognition
     histories, source archives, runtime subscribers, or an entire document.
     """
+    from .save_ownership import access
     from .studio_project import SubtitleProject
     from ..timeline.studio_caption_timeline import KEY
-    cues=[cue for cue in project.cues if cue_ids is None or cue.id in cue_ids]
+    from .document_read import EDIT_JOURNAL_KEY, read_fields, read_selected, read_cues
+    cues = list(read_cues(project) if cue_ids is None else read_selected(project, cue_ids))
     ids={cue.id for cue in cues}
     refs={ref for cue in cues for ref in cue.evidence_refs}
     refs.update('cue-align:'+key for key in ids)
-    state={key:value for key,value in project.studio_state.items() if key not in
-           {KEY,'term_word_overrides','glossary_proofread_review','manual_caption_text'}}
-    timeline=project.studio_state.get(KEY)
+    fields = read_fields(project, 'studio_state')
+    state={key:fields[key] for key in fields if key not in
+           {KEY, EDIT_JOURNAL_KEY,'term_word_overrides','glossary_proofread_review','manual_caption_text'}}
+    def subset(rows, keys):
+        missing = object()
+        return {key: value for key in keys if (value := rows.get(key, missing)) is not missing}
+    timeline=fields.get(KEY)
     if isinstance(timeline,dict):
         state[KEY]={key:value for key,value in timeline.items() if key not in {'instances','source_archive'}}
-        state[KEY]['instances']={key:value for key,value in timeline.get('instances',{}).items() if key in ids}
-    state['term_word_overrides']={key:value for key,value in project.studio_state.get('term_word_overrides',{}).items() if key in ids}
-    metadata={key:value for key,value in project.generation_metadata.items() if key in
-              {'language','source_language','speaker_names','glossary_binding','applied_glossaries','glossary_snapshot','terminology_snapshot'}}
-    metadata['translations']={key:value for key,value in project.generation_metadata.get('translations',{}).items() if key in ids}
-    clone=SubtitleProject(media=deepcopy(project.media),cues=deepcopy(cues),speakers=deepcopy(project.speakers),
-        styles=deepcopy(project.styles),effects=deepcopy(project.effects),style_recipes=deepcopy(project.style_recipes),
-        render_settings=deepcopy(project.render_settings),studio_state=deepcopy(state),generation_metadata=deepcopy(metadata),
-        asr_evidence=deepcopy({key:value for key,value in project.asr_evidence.items() if key in refs}),
-        glossary_ids=list(project.glossary_ids),project_id=project.project_id)
-    return clone
+        state[KEY]['instances']=subset(timeline.get('instances', {}), ids)
+    state['term_word_overrides']=subset(fields.get('term_word_overrides', {}), ids)
+    meta = read_fields(project, 'generation_metadata')
+    metadata={key:meta[key] for key in
+              ('language','source_language','speaker_names','glossary_binding','applied_glossaries','glossary_snapshot','terminology_snapshot')
+              if key in meta}
+    metadata['translations']=subset(meta.get('translations', {}), ids)
+    with access(project):
+        return SubtitleProject(media=deepcopy(project.media),cues=deepcopy(cues),speakers=deepcopy(project.speakers),
+            styles=deepcopy(project.styles),effects=deepcopy(project.effects),style_recipes=deepcopy(project.style_recipes),
+            render_settings=deepcopy(project.render_settings),studio_state=deepcopy(state),generation_metadata=deepcopy(metadata),
+            asr_evidence=deepcopy(subset(project.asr_evidence, refs)),
+            glossary_ids=list(project.glossary_ids),project_id=project.project_id)
 
 
 def video_frame_snapshot(project):
@@ -125,7 +138,51 @@ def document_snapshot(project, *, cues=None):
     return _snapshot(project, cues=cues, video_only=False)
 
 
-def _snapshot(project, *, cues, video_only):
+def pin_edit(project):
+    """Capture only document data. The worker unpacks the large fields once.
+
+    Decoding history or recognition attachments here can stall the input
+    thread. A published tree is immutable. Legacy mutable rows are packed
+    while the GUI owns them and are never handed across by reference.
+    """
+    from .document_read import EDIT_JOURNAL_KEY, FieldDirectory, root_of
+    from .save_ownership import access
+    from .studio_revisions import thaw_json
+    from .studio_project import StudioCue
+    from ..timeline.caption_revision import editable
+
+    with access(project):
+        state = project.studio_state
+        if isinstance(state, FieldDirectory):
+            frozen_state = state.frozen_map(history=False)
+            unpack_state = lambda: thaw_json(frozen_state)
+        else:
+            packed_state = marshal.dumps({k:state[k] for k in state if k != EDIT_JOURNAL_KEY}, 4)
+            unpack_state = lambda: marshal.loads(packed_state)
+        root = root_of(project)
+        if root is not None:
+            unpack_rows = lambda: [editable(c) for c in root.tree]
+        else:
+            packed_rows = marshal.dumps([vars(c) for c in project.cues], 4)
+            def unpack_rows():
+                rows = []
+                for record in marshal.loads(packed_rows):
+                    cue = object.__new__(StudioCue)
+                    vars(cue).update(record)
+                    rows.append(cue)
+                return rows
+        evidence = marshal.dumps(project.asr_evidence, 4)
+        draft = _snapshot(project, cues=[], video_only=False, editing=True)
+
+    def materialize():
+        draft.studio_state = unpack_state()
+        draft.cues = unpack_rows()
+        draft.asr_evidence = marshal.loads(evidence)
+        return draft
+    return materialize
+
+
+def _snapshot(project, *, cues, video_only, editing=False):
     """Called by the GUI at a committed boundary; workers own the result.
 
     Runtime subscribers may contain bound Qt slots, locks and native objects.
@@ -135,18 +192,37 @@ def _snapshot(project, *, cues, video_only):
     if runtime is not None and runtime._active is not None:
         raise RuntimeError('不能在编辑事务提交前创建导出快照')
     from ..timeline.studio_edit_sequence import persist_sequence
-    persist_sequence(project)
+    if not editing:
+        persist_sequence(project)
     clone = object.__new__(type(project))
     for item in fields(project):
+        if item.name == 'generation_metadata' and not video_only:
+            from .document_read import FieldDirectory
+            from .recognition_evidence_store import EvidenceDirectory
+            source = project.generation_metadata
+            if isinstance(source, EvidenceDirectory):
+                clone.__dict__[item.name] = source.snapshot(copy_json_value)
+                continue
+            if isinstance(source, FieldDirectory) and (editing or source.base.attachments):
+                clone.__dict__[item.name] = source.snapshot_metadata(copy_json_value if editing else deepcopy)
+                continue
         # A film-only still never reads caption indices, transcripts or undo records.
         # Skip before lookup: indexed fields can otherwise thaw an entire manuscript.
-        if video_only and item.name in ('asr_evidence', 'edit_history'):
+        if editing and item.name in ('studio_state', 'edit_history', 'asr_evidence'):
+            value = [] if item.name == 'edit_history' else {}
+        elif editing and item.name == 'edit_sequence':
+            from ..timeline.studio_edit_sequence import sequence_of
+            value = sequence_of(project).to_dict()
+        elif video_only and item.name in ('asr_evidence', 'edit_history'):
             value = [] if item.name == 'edit_history' else {}
         elif video_only and item.name in ('studio_state', 'generation_metadata'):
             from .document_read import EDIT_JOURNAL_KEY, read_fields
             source = read_fields(project, item.name)
             skip = (('caption_timeline', 'term_word_overrides', 'cue_statuses', EDIT_JOURNAL_KEY)
                     if item.name == 'studio_state' else ('translations', 'translation_records'))
+            if item.name == 'generation_metadata':
+                from .recognition_evidence_store import FIELDS
+                skip = FIELDS.union(skip)
             value = {key: source[key] for key in source if key not in skip}
         else:
             value = cues if item.name == 'cues' and cues is not None else getattr(project, item.name)

@@ -5,6 +5,8 @@ import marshal
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, is_dataclass
 
+from ..projects.document_read import EDIT_JOURNAL_KEY
+
 
 def _record(value):
     # Declared document fields only. Never traverse __dict__, runtime owners,
@@ -72,6 +74,8 @@ class SubtitleSnapshot:
 
     @classmethod
     def capture(cls, project):
+        from ..projects.unified_document import verify_export
+        verify_export(project)
         runtime = getattr(project, '_studio_state_runtime', None)
         if runtime is not None and runtime._active is not None:
             raise RuntimeError('不能在编辑事务提交前创建导出快照')
@@ -91,9 +95,11 @@ class SubtitleSnapshot:
         payload['media'] = _record(project.media)
         from ..projects.studio_project import StudioCue
         if revision is not None:
+            from ..projects.document_read import thawed_fields
             from ..projects.studio_revisions import thaw_json
             payload['cues'] = [cue.to_dict() for cue in revision.cues]
-            metadata, state = thaw_json(revision.generation_metadata), thaw_json(revision.studio_state)
+            metadata = thaw_json(revision.generation_metadata)
+            state = thawed_fields(revision.studio_state, skip=(EDIT_JOURNAL_KEY,))
         else:
             cue_fields = tuple(StudioCue.__dataclass_fields__)
             payload['cues'] = [{k:getattr(c,k) for k in cue_fields} if type(c) is StudioCue else _record(c)
@@ -108,7 +114,7 @@ class SubtitleSnapshot:
         payload['generation_metadata'] = {key: value for key, value in metadata.items()
                                           if key != 'range_recognitions'}
         payload['studio_state'] = {key: value for key, value in state.items()
-                                   if key not in {'review_risks', 'review_confirmations',
+                                   if key not in {EDIT_JOURNAL_KEY, 'review_risks', 'review_confirmations',
                                                   'cue_statuses', 'glossary_proofread_review'}}
         refs = set()
         timeline = state.get('caption_timeline')

@@ -409,10 +409,12 @@ class _Studio:
         from .sample_project import ensure_tutorial_project
         self.w.open_studio_project(str(ensure_tutorial_project()))
 
-    def part(self, name):
+    def part(self, name, *instead):
+        """``instead``: where it is when the user moved it off its bar (画面工具栏)."""
         def find():
-            widget = getattr(self.page(), name, None)
-            return widget if widget is not None and widget.isVisible() else None
+            page = self.page()
+            shown = (getattr(page, each, None) for each in (name, *instead))
+            return next((widget for widget in shown if widget is not None and widget.isVisible()), None)
         return find
 
     def tab(self, attribute_or_index):
@@ -610,8 +612,10 @@ def audio_steps(w) -> list:
     return [
         TourStep('这一章学==声音==和==剪辑==：三种音量分清楚，再学几下剪辑', None,
                  note='用示范工程，只看不真的剪', enter=s.open, anim='qw'),
-        TourStep('这是==播放音量==：只影响你自己耳朵听到的，==不改导出==', s.part('volume_slider'),
-                 enter=s.pause, ready=lambda: on() and s.part('volume_slider')() is not None, page=s.open,
+        TourStep('这是==播放音量==：只影响你自己耳朵听到的，==不改导出==',
+                 s.part('volume_slider', 'picture_more_button', 'cue_more_button'),
+                 note='圈住的如果是「画面工具」或「更多」按钮，点开它就有播放音量；点一下喇叭是静音',
+                 enter=s.pause, ready=lambda: on() and s.part('volume_slider', 'cue_more_button')() is not None, page=s.open,
                  patience=45000),
         TourStep(lambda: tr('按 **{value0}** 打开==轨道音量==调音台：每条音轨一个推子', value0=key('track_mixer')),
                  s.part('timeline'), note='例如游戏声小 6 分贝、麦克风不动；范围 -60 到 +24 分贝，一次应用可整体撤销',
@@ -630,8 +634,8 @@ def audio_steps(w) -> list:
         TourStep('「素材」分页：加别的素材，拖到时间轴上', s.part('context_drawer'),
                  note='双击素材在「源素材」里预览，设好入点出点再加进视频或音频', enter=s.tab('media_pool_tab_index'),
                  ready=on, page=s.tab('media_pool_tab_index'), optional=True),
-        TourStep('「剪辑助手」：找值得剪的片段、压缩口播停顿', s.part('context_drawer'),
-                 note='能读字幕和 B 站弹幕 XML 找直播切片候选，挑好后生成剪辑', enter=s.tab('highlight_tab_index'),
+        TourStep('「剪辑助手」：剪掉多余的、找值得剪的片段', s.part('context_drawer'),
+                 note='停顿、说错重来、口头禅会列成一张清单，听过再剪；也能读字幕和 B 站弹幕找直播切片候选', enter=s.tab('highlight_tab_index'),
                  ready=on, page=s.tab('highlight_tab_index'), optional=True),
         TourStep('声音与剪辑学会啦！', next_label='完成', note='想只导出中间一段，用 I / O 设入点出点，导出时选「入点到出点」'),
     ]

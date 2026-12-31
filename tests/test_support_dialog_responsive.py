@@ -26,7 +26,10 @@ def test_slow_collection_is_interactive_deduplicated_and_close_cancels(tmp_path,
         QTest.qWait(40)
         dialog.description.setFocus();QTest.keyClicks(dialog.description,'Still responsive')
         assert dialog.description.text()=='Still responsive'
-        assert not dialog.export.isEnabled()
+        # Timeline collection is optional. Neither the separate ZIP worker
+        # nor a local SRT comparison needs the in-flight viewer result.
+        assert dialog.export.isEnabled()
+        assert dialog.compare_action.isEnabled()
         for _ in range(5):assert open_support_dialog(owner) is dialog
         QTest.qWait(50)
         assert len(calls)==1 and dialog._jobs==1

@@ -9,6 +9,7 @@ from .delivery_checkpoint import dependency as delivery_dependency
 from .run_context import sync_legacy_runtime
 from .task_journal import digest
 from ..subtitle_rules.grouping_contract import capture_grouping_source
+from ..subtitle_rules.number_fidelity import OLDER_RULE_VERSIONS, RULE_VERSION
 
 
 CONTEXT_FIELDS = (
@@ -61,6 +62,18 @@ def load(context, *, cache_context=None):
         return None
     binding = _source_dependency(context)
     payload = context.task_journal.load_artifact(_key(context), binding)
+    # This checkpoint already owns the polished wording. Resume that exact
+    # draft after a display-rule upgrade, never renormalize or re-polish it.
+    for numbers in OLDER_RULE_VERSIONS if not payload and binding["rules"].get("numbers") == RULE_VERSION else ():
+        old = copy.deepcopy(binding)
+        old["rules"]["numbers"] = numbers
+        receipt = context.task_journal.record["task"]["artifacts"].get(_key(context))
+        if receipt and receipt.get("dependency") == digest(old):
+            payload = context.task_journal.load_artifact(_key(context), old)
+            if payload and digest(payload) != receipt.get("sha256"):
+                raise ValueError("旧版校对稿与当前任务记录不相符，已保留原稿。")
+            binding = old
+            break
     if payload:
         source = capture_grouping_source(payload["segments"], job_id=context.job_id)
         if (payload.get("version") == 1 and digest(payload.get("configuration")) == digest(binding)
@@ -163,3 +176,57 @@ def resume(payload, *, context, legacy, cache_context, file_index, file_total, s
         started=started if started is not None else time.perf_counter(), audio_seconds=seconds, timeline_fps=fps,
         txt_path=txt_path, srt_path=srt_path, stage_index=stage + 2, stage_total=stage + 2,
         legacy=legacy, runtime_context=context, **options)
+
+
+class SplitPlan:
+    """Persist the failed parent's partition, never its unusable text or an instruction to pay."""
+
+    def __init__(self, owner, cache, batch, binding):
+        self.key = range_key(owner, f"{batch}:split")
+        self.binding = binding
+        self.journal = owner.task_journal if not owner.shard_id and not owner.recognition_snapshot else None
+        self.path = None
+        if not self.journal and cache and cache.get('cache_dir') and cache.get('identity') and owner.job_id:
+            # Shard workers have no authority to publish into the whole-task journal.
+            # Their batches already use this task's isolated API cache.
+            identity = {
+                'key': self.key, 'job': owner.job_id, 'cache': cache['identity'],
+                'shard': owner.shard_input_version, 'bounds': owner.shard_bounds,
+                'snapshot': (owner.recognition_snapshot or {}).get('fingerprint'),
+                'binding': binding,
+            }
+            self.name = digest(identity)
+            self.path = Path(cache['cache_dir']) / 'api_batches' / 'grouping_splits' / (self.name + '.json')
+
+    def save(self, midpoint, category):
+        plan = dict(midpoint=midpoint, reason=category)
+        if self.journal:
+            self.journal.publish(self.key, plan, self.binding)
+        elif self.path is not None:
+            import json
+            from ..storage.atomic_files import write_text_atomic
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            write_text_atomic(self.path, json.dumps(dict(plan=plan, receipt=digest([self.name, plan]))))
+
+    def load(self):
+        from .task_journal import TaskJournal
+        hold = dict(midpoint=0, reason='submission_uncertain')
+        if isinstance(self.journal, TaskJournal):
+            return self.journal.load_artifact(self.key, self.binding, invalid=hold)
+        if self.journal:
+            return self.journal.load_artifact(self.key, self.binding)
+        if self.path is not None:
+            import json
+            try:
+                if self.path.stat().st_size > 1024:
+                    return hold
+                saved = json.loads(self.path.read_text('utf8'))
+                if (isinstance(saved, dict) and isinstance(saved.get('plan'), dict)
+                        and saved.get('receipt') == digest([self.name, saved['plan']])):
+                    return saved['plan']
+            except FileNotFoundError:
+                return None
+            except (OSError, ValueError, RecursionError):
+                return hold
+            return hold
+        return None

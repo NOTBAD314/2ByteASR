@@ -18,6 +18,7 @@ from tests.text_page import at, between, click, compose, doc, double, drag, key,
 from twobyteasr.studio.picture_editor_keys import picture_editor_owns
 from twobyteasr.studio.text_layout_map import LayoutMap, Track
 from twobyteasr.timeline import content_text as ct
+from tests.studio_layers import planted
 
 CONTROL, SHIFT = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
 
@@ -405,6 +406,7 @@ def test_a_turned_and_scaled_layer_is_edited_where_it_is_seen(studio):
     box = card.map().box()
     drag(page, right, at(card, box[0] + box[2] + 40, box[1] + box[3] / 2))
     assert doc(card)['frame']['w'] == pytest.approx(box[2] + 40, abs=1)
+    planted(page)
 
 
 # ---------------------------------------------------------------- on and off, and a new one

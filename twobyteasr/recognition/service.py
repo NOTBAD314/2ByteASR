@@ -344,6 +344,48 @@ class QueueResult:
         return [(item.media_path, item.error) for item in (*self.failures, *self.cancelled)]
 
 
+def _studio_event(context, kind, payload, state):
+    """Enrich only the queue's private event, never the diagnostics or provider log."""
+    event = _event_from_payload(kind, payload, state)
+    snapshot = context.recognition_snapshot or {}
+    if not snapshot.get('live_edit') or event.job_id != context.job_id:
+        return event
+    graph = context.long_pipeline
+    if graph is None or graph.recording_mode or kind not in {
+            'ready_shard_queued', 'ready_shard_completed', 'ready_shard_cache_hit',
+            'ready_shard_failed', 'long_pipeline_progress'}:
+        return event
+    try:
+        i = int(payload['shard_id'][1:]) - 1
+        version = payload['input_version']
+        with graph.lock:
+            spec = graph.inputs[i]
+            if spec['version'] != version:
+                return event
+            meta = dict(index=i, total=graph.total, revision=spec['revision'],
+                        project=snapshot['project_id'], source=snapshot.get('request_fingerprint') or snapshot['fingerprint'])
+        if kind in ('ready_shard_completed', 'ready_shard_cache_hit'):
+            # _load also checks checksum, VAD, group rules and incomplete roles.
+            path = graph.root / f'r{i+1:03}-{version}.json'
+            result = graph._load(path, version)
+            if (result is None or result.index != i
+                    or len(result.cues) != payload.get('cues', len(result.cues))):
+                meta['error'] = '分片检查点未通过，保留完整结果'
+            else:
+                meta['rows'] = sorted([
+                    [round(c.start*1000), round(c.end*1000), c.text, c.speaker or 'S00', int(c.cue_id)]
+                    for c in result.cues])
+                if hasattr(graph, 'local_windows'):
+                    from .local_live import bounded_rows
+                    meta['rows'] = bounded_rows(meta['rows'], graph.local_windows[i])
+        with graph.lock:
+            if graph.inputs[i]['version'] == version:
+                event.payload['studio_shard'] = meta
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError, OSError) as exc:
+        event.payload['studio_shard_error'] = type(exc).__name__
+    return event
+
+
 def _event_from_payload(kind: str, payload: dict[str, Any], state: dict[str, Any]) -> PipelineEvent:
     output_path = str(payload.get("path") or payload.get("output_path") or "")
     return PipelineEvent(
@@ -398,6 +440,31 @@ def audio_lane_label(lane: dict[str, Any]) -> str:
     return f"{lane.get('lane_id', '')}"
 
 
+# A track with an unrecovered gap still saved a project; dropping it lost its captions (2026-12-23).
+_DELIVERED = frozenset({"success", "degraded_success", "partial_recovery"})
+
+
+def _combined_report(first, reference, finished, problems, *, job_id, status):
+    """``finished``: (label, MediaResult); ``problems``: (label, error). The task's own report paths."""
+    from ..projects.studio_project import load_project
+    from .audio_lane_coverage import KEY, write_combined_report
+    if len(finished)+len(problems) < 2:
+        return {}
+    project = load_project(reference["path"])
+    json_path, text_path = write_combined_report(
+        reference["path"], [(label, row.report_json_path) for label, row in finished], job_id=job_id, status=status,
+        state=project.generation_metadata.get(KEY), cue_count=len(project.cues), notes=problems)
+    if not json_path:
+        return {}
+    return dict(report_json_path=json_path, report_text_path=text_path or first.report_text_path)
+
+
+def _combined_status(problems, statuses):
+    if "partial_recovery" in statuses:
+        return "partial_recovery"
+    return "success" if not problems and all(status == "success" for status in statuses) else "degraded_success"
+
+
 def _deliver_audio_lanes(legacy, runtime_context, snapshot, lane_runs, results, result_root, normalized_paths):
     """Combine the picked tracks' results into one project (2026-10-24).
 
@@ -417,7 +484,7 @@ def _deliver_audio_lanes(legacy, runtime_context, snapshot, lane_runs, results, 
             problems.append((run, "failed", run["prepare_error"]))
         elif outcome is None:
             problems.append((run, "cancelled", "队列已取消。"))
-        elif outcome.status in {"success", "degraded_success"} and outcome.project_path:
+        elif outcome.status in _DELIVERED and outcome.project_path:
             finished.append((run, outcome))
         else:
             problems.append((run, outcome.status if outcome.status != "success" else "failed",
@@ -439,14 +506,17 @@ def _deliver_audio_lanes(legacy, runtime_context, snapshot, lane_runs, results, 
             delivered = [MediaResult(media_path, "failed", error=f"合并各音轨结果失败：{error}")]
         else:
             first = finished[0][1]
-            status = "success" if not problems and all(o.status == "success" for _r, o in finished) else "degraded_success"
+            status = _combined_status(problems, [o.status for _r, o in finished])
             note = "；".join(f"{audio_lane_label(run['audio_source'])}：{error}" for run, _status, error in problems)
             delivered = [replace(first, media_path=media_path, status=status, project_path=reference["path"],
                                  project_id=reference["project_id"], result_revision=reference["result_revision"],
                                  media_fingerprint=reference["media_fingerprint"],
                                  result_ref_json=json.dumps(reference, ensure_ascii=False),
                                  elapsed_seconds=sum(o.elapsed_seconds for _r, o in finished),
-                                 error=note)]
+                                 error=note, **_combined_report(
+                                     first, reference, [(audio_lane_label(run["audio_source"]), o) for run, o in finished],
+                                     [(audio_lane_label(run["audio_source"]), error) for run, _s, error in problems],
+                                     job_id=runtime_context.job_id, status=status))]
             legacy.record_run_event("audio_lanes_combined", project_path=reference["path"],
                                     lanes=[run["audio_source"]["lane_id"] for run, _o in finished],
                                     problems=[run["audio_source"]["lane_id"] for run, _s, _e in problems])
@@ -540,7 +610,7 @@ def _deliver_audio_streams(legacy, runtime_context, run_options, results, entrie
         before = len(delivered)
         rows = [(tagged[position - 1], entry_streams[position - 1]) for position in positions]
         finished = [(row, pick) for row, pick in rows
-                    if row.status in {"success", "degraded_success"} and row.project_path]
+                    if row.status in _DELIVERED and row.project_path]
         problems = [(row, pick) for row, pick in rows if all(row is not done_row for done_row, _p in finished)]
         labelled = [replace(row, status=row.status if row.status in {"failed", "cancelled", "skipped"} else "failed",
                             error=f"{choice_label(pick)}：{row.error or ('没有生成工程' if row.status != 'cancelled' else '队列已取消。')}")
@@ -569,15 +639,17 @@ def _deliver_audio_streams(legacy, runtime_context, run_options, results, entrie
             delivered_cache[key] = delivered[before:]
             continue
         first = finished[0][0]
-        status = ("success" if not problems and all(row.status == "success" for row, _pick in finished)
-                  else "degraded_success")
+        status = _combined_status(problems, [row.status for row, _pick in finished])
         note = "；".join(error.error for error in labelled)
         delivered.append(replace(first, status=status, project_path=reference["path"],
                                  project_id=reference["project_id"], result_revision=reference["result_revision"],
                                  media_fingerprint=reference["media_fingerprint"],
                                  result_ref_json=json.dumps(reference, ensure_ascii=False),
                                  elapsed_seconds=sum(row.elapsed_seconds for row, _pick in finished),
-                                 error=note or first.error, audio_stream=-1))
+                                 error=note or first.error, audio_stream=-1, **_combined_report(
+                                     first, reference, [(choice_label(pick), row) for row, pick in finished],
+                                     [(choice_label(pick), row.error or row.status) for row, pick in problems],
+                                     job_id=runtime_context.job_id, status=status)))
         delivered.extend(labelled)
         delivered_cache[key] = delivered[before:]
         legacy.record_run_event("audio_streams_combined", media_path=media_path, project_path=reference["path"],
@@ -673,7 +745,7 @@ def _run_media_queue(
     def forward_event(kind: str, payload: dict[str, Any]) -> None:
         if event_sink is None:
             return
-        event_sink(_event_from_payload(kind, payload, state))
+        event_sink(_studio_event(runtime_context, kind, payload, state))
 
     results: list[MediaResult] = []
     durations: list[float] = []
@@ -1103,6 +1175,7 @@ def _run_media_queue(
                     legacy.record_run_event(
                         "media_completed",
                         media_path=media_path,
+                        status=media_status,
                         elapsed_seconds=round(float(elapsed), 3),
                         txt_path=txt_path,
                         srt_path=srt_path,
@@ -1181,6 +1254,7 @@ def _run_media_queue(
                 "run_completed",
                 success_count=sum(item.status in {"success", "degraded_success"} for item in results),
                 degraded_count=sum(item.status == "degraded_success" for item in results),
+                partial_count=sum(item.status == "partial_recovery" for item in results),
                 failure_count=sum(item.status == "failed" for item in results),
                 cancelled_count=sum(item.status == "cancelled" for item in results),
                 skipped_count=sum(item.status == "skipped" for item in results),

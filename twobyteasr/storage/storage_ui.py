@@ -97,6 +97,10 @@ def maintain_registered_storage(service, cancel):
             info = leaf.lstat()
             if not stat.S_ISREG(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 0x400:
                 continue
+            # Match the full scan: shared files are protected. Budgeting them as
+            # disposable can evict older private files before clean() refuses the link.
+            if info.st_nlink > 1:
+                continue
             # Only collect metadata here. clean() validates the full path and
             # identity again for every deletion, including all ancestors.
             parent = leaf.parent
@@ -439,7 +443,7 @@ class StoragePanel(QWidget):
         model=format_bytes(result.model_bytes) if result.model_bytes is not None else tr('未完成')
         unknown=sum(i.size for i in result.items if i.category=='unknown')
         tool=sum(i.size for i in result.items if i.category=='uv')
-        protected=sum(i.size for i in result.items if not i.manual_cleanable and i.category not in {'unknown','uv'})
+        protected=result.protected_bytes
         # 2026-10-16 (user: runtimes 17 GB): runtimes are hard-linked to the
         # download cache; Explorer adds every link, this counts each file once.
         usage=result.runtime_usage;runtime=''

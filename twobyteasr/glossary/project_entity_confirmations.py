@@ -7,13 +7,14 @@ def confirmation_receipt(project, alias, canonical, cue_ids):
     alias, canonical = str(alias).strip(), str(canonical).strip()
     if not alias or not canonical or alias == canonical:
         raise ValueError('A confirmation requires distinct, nonempty literal spellings')
+    from ..projects.document_read import read_records_only
     wanted = set(cue_ids)
     return {'kind': 'project_entity_confirmation', 'source': 'user_confirmed',
         'project_id': project.project_id, 'media_fingerprint': project.media.fingerprint,
         'media_path': project.media.path, 'alias': alias, 'canonical': canonical,
         'audio_verified_by_model': False,
         'confirmed_occurrences': [{'cue_id': c.id, 'start_ms': c.start_ms,
-            'end_ms': c.end_ms, 'text': c.text} for c in project.cues if c.id in wanted]}
+            'end_ms': c.end_ms, 'text': c.text} for c in read_records_only(project) if c.id in wanted]}
 
 
 def confirmed_entity_occurrences(project, *, locked_ids=(), diagnostics=None):

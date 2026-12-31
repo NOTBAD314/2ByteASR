@@ -1,6 +1,7 @@
 """Align known lyrics to the Studio in/out range and preview an independent track."""
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -70,6 +71,7 @@ def _render_region(points, mix, ffmpeg, directory, enhance_voice, cancel):
 def _run_job(request, layers, ffmpeg, cancel):
     from ..media.vocal_enhancement import _run
     from ..runtime_paths import get_runtime_paths
+    from ..system.gpu_room import wanted
     from ..system.processes import main_python_executable
     from ..system.runtime_registry import resolve_runtime_python
 
@@ -97,7 +99,8 @@ def _run_job(request, layers, ffmpeg, cancel):
             from ..recognition.lyric_scene import managed_runtime_directory
 
             command.extend(("--scene", "--scene-runtime", str(managed_runtime_directory(paths))))
-        _run(command, "Align local song lyrics", cancel.is_set, cwd=str(paths.install_root), timeout=180)
+        with nullcontext() if request.scene_probe else wanted("lyrics"):       # Sylla-600M or Whisper on the card
+            _run(command, "Align local song lyrics", cancel.is_set, cwd=str(paths.install_root), timeout=180)
         if output_path.stat().st_size > 1024 * 1024:
             raise ValueError("歌词时间记录过大")
         result = json.loads(output_path.read_bytes())
@@ -116,7 +119,8 @@ def _import_plan(project, request, rows):
     track = "lyrics-" + uuid4().hex
     instance = uuid4().hex
     names = {speaker.name for speaker in project.speakers}
-    prefix = tr("对齐歌词")
+    # Persist the rendered track name, not the UI-only TranslatedText subclass.
+    prefix = str(tr("对齐歌词"))
     label, suffix = prefix, 2
     while label in names:
         label, suffix = f"{prefix} {suffix}", suffix + 1
@@ -211,7 +215,7 @@ def show(page, *, draft_text="", enhanced=False, scene_hint=""):
     separate.setChecked(enhanced and not separate.isHidden())
     form.addWidget(separate)
     language = QComboBox(dialog)
-    language.setAccessibleName(tr("歌詞語言"))
+    language.setAccessibleName(tr("歌词语言"))
     for key, label in (("", "自动判断语言"), ("en", "英语"), ("zh", "中文"), ("ja", "日语"),
                        ("es", "西班牙语"), ("fr", "法语"), ("de", "德语")):
         language.addItem(tr(label), key)

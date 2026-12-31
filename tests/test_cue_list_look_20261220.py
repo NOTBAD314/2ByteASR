@@ -255,3 +255,45 @@ def test_the_chosen_filter_segment_is_filled_with_the_accent(tmp_path, monkeypat
         busy.setCheckable(True)
         assert busy.pill_colors(theme, '3')[0] == theme.danger         # a waiting count keeps its warning pill
         assert busy.pill_colors(theme, '0') == ('', c.ink_mute)
+
+
+@pytest.mark.parametrize('language', ('zh', 'en', 'ja'))
+@pytest.mark.parametrize('width', (240, 268, 401))
+def test_the_filter_buttons_show_their_words_in_a_narrow_list(monkeypatch, language, width):
+    """F22: four equal widths cut 「全部 20」 off while 「听校」 beside it had room."""
+    from PySide6.QtWidgets import QApplication, QFrame, QSizePolicy
+    from twobyteasr import i18n
+    from twobyteasr.studio.studio_workspace import ChipRow, CountChip
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(i18n, '_CURRENT_LANGUAGE_CACHE', language)
+    track = QFrame()
+    row = ChipRow(track)
+    row.setContentsMargins(3, 3, 3, 3)
+    row.setSpacing(3)
+    chips = [CountChip(i18n.tr(words)+count, key) for words, count, key in (
+        ('全部', ' 20', 'all'), ('建议确认', ' 0', 'priority'), ('需要检查', ' 0', 'critical'), ('听校', '', 'listen'))]
+    track.setObjectName('cueFilterTrack')
+    for chip in chips:
+        chip.setObjectName('filterChip')
+        chip.setProperty('flexibleWidth', True)         # as in the list: the text pass pins no width
+        chip.setMinimumWidth(0)
+        chip.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        row.addWidget(chip, 1)
+    track.resize(width, 34)
+    track.show()
+    app.processEvents()
+    lefts = [chip.x() for chip in chips]
+    assert lefts == sorted(lefts) and all(a.geometry().right() < b.x() for a, b in zip(chips, chips[1:]))
+    assert chips[-1].geometry().right() <= width - 3
+    room = width - 6 - 9
+    short = [chip.need(3) for chip in chips]
+    if sum(short) <= room:
+        assert all(chip.width() >= need for chip, need in zip(chips, short)), (short, [chip.width() for chip in chips])
+    else:                                       # only the widest are cut, down to the same width
+        most = max(chip.width() for chip in chips)
+        assert all(chip.width() >= min(need, most - 1) for chip, need in zip(chips, short))
+    before = [chip.width() for chip in chips]
+    chips[0].setText(i18n.tr('全部') + ' 12345')
+    app.processEvents()
+    assert chips[0].width() > before[0] or sum(short) > room
+    track.deleteLater()

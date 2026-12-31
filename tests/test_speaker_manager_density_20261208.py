@@ -87,6 +87,8 @@ def test_ignored_chips_fill_the_row_and_an_empty_game_box_stays_one_row():
         dialog._apply_move([key for key in dialog._data if key != "S01"], "ignore")
         _settle()
         box = dialog.boxes["ignore"]
+        box.fold.click()                        # 2026-12-23: voices of a few seconds are one row until opened
+        _settle()
         chips = [tile for tile in box.tiles if not tile.isHidden()]
         assert len(chips) == 34
         rows = {}

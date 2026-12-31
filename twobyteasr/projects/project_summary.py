@@ -15,7 +15,8 @@ _SCALAR=re.compile(rb'[^,}\]\s]+')
 COUNT=object()
 PROJECTION={'schema_version':True,'project_id':True,'created_at':True,'updated_at':True,
     'media':True,'cues':COUNT,
-    'studio_state':{'project_name':True,'project_name_automatic':True,'project_name_origin':True},
+    'studio_state':{'project_name':True,'project_name_automatic':True,'project_name_origin':True,
+                    'portable_archive_v1':{'version':True,'location':True}},
     'generation_metadata':{'timeline_recognition':{'source_project_id':True,'source_project_path':True}}}
 
 class JsonProjection:
@@ -75,6 +76,9 @@ class JsonProjection:
 def naming_payload(path):
     with Path(path).open('rb') as stream:
         with mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_READ) as data:
+            if data[:6] == b'2BYTES':
+                from ..storage.studio_checkpoint import summary
+                return summary(data)
             reader = JsonProjection(data)
             start = reader.space(3 if data[:3] == b'\xef\xbb\xbf' else 0)
             if data[start:start+1] != b'{':
@@ -86,6 +90,11 @@ def naming_payload(path):
 
 def summary_from_payload(path,payload,recent=None):
     path=Path(path);recent=recent or {};state=payload.get('studio_state') or {};media=payload.get('media') or {}
+    portable=state.get('portable_archive_v1')
+    if isinstance(portable,dict) and portable.get('version')==1:
+        from .portable_project import summary_source
+        media=dict(media,path=summary_source(portable,media.get('path'),path))
+        recent={}  # Covers registered under another root cannot identify this copy.
     origin=dict(state.get('project_name_origin') or {})
     timeline=(payload.get('generation_metadata') or {}).get('timeline_recognition') or {}
     legacy=(timeline.get('source_project_id') and timeline.get('source_project_path')

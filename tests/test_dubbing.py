@@ -277,7 +277,7 @@ def test_whole_run_clones_from_the_original_and_adds_tracks_in_one_undo_step(tmp
     reference = tmp_path / 'work' / 'references' / 'S1.wav'
     assert reference.exists() and clones == [('2ByteASR S1', [reference])]
     assert asked[0] == ('Hello', 'new-id', str(reference), '再见') and asked[1][:3] == ('早上好', 'bob-voice', '')
-    assert result.voices['S1'].name == 'new-id' and result.bed.name == 'bed-ducked.wav'
+    assert result.voices['S1'].name == 'new-id' and result.bed.name.startswith('bed-ducked-')
     assert result.duration_ms == 10_000 and result.summary.lines == 3
     assert '正在读取原声…' in messages and any(text.startswith('正在配音 3 / 3') for text in messages)
     rate, data = read_wav(result.bed)
@@ -285,6 +285,10 @@ def test_whole_run_clones_from_the_original_and_adds_tracks_in_one_undo_step(tmp
     again = dubbing.run(project, voices | {'S1': tts.Voice('new-id')}, settings, tmp_path / 'work', bed_mode='none',
                         clone=set(), synth=lambda *a: pytest.fail('clips come from the cache'))
     assert again.bed is None and again.summary.lines == 3
+    first = result.dub.read_bytes()
+    other = dubbing.run(project, {name: tts.Voice('another') for name in voices}, settings, tmp_path / 'work', bed_mode='none', clone=set(),
+                        synth=lambda _settings, _text, _voice, target: tone(target, .3, frequency=880.))
+    assert other.dub != result.dub and result.dub.read_bytes() == first        # undo leads back to the first take
 
     stack = QUndoStack()
     before = [(track.id, track.muted) for track in project.audio_tracks]

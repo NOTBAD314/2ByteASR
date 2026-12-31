@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from twobyteasr.studio.studio_ui import SubtitleStudioPage
 from twobyteasr.studio.studio_shortcuts import _StudioNativeKeyFilter, _WindowsMessage
 
 
@@ -15,7 +16,9 @@ def test_native_key_routes_once_and_leaves_editing_and_repeat_alone(monkeypatch)
     sent = []
     page = SimpleNamespace(isVisible=lambda: True, _editing_has_focus=lambda: False,
         window=lambda: SimpleNamespace(winId=lambda: 123),
+        _shortcut_lookup={'G': 'edit.group'},
         _dispatch_shortcut_sequence=lambda value: sent.append(value) or True)
+    page._dispatch_shortcut_key = SubtitleStudioPage._dispatch_shortcut_key.__get__(page)
     user32 = SimpleNamespace(IsChild=lambda *args: True, GetKeyState=lambda key: 0)
     monkeypatch.setattr(ctypes, 'windll', SimpleNamespace(user32=user32))
     filter_ = _StudioNativeKeyFilter(page)

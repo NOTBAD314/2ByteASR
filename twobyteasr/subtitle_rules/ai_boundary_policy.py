@@ -77,7 +77,8 @@ def commercial_phrase_split(quality, edge):
     if (left.endswith(("的这个", "的那个", "的这些", "的那些"))
             and pos.startswith(("n", "vn"))):
         return "demonstrative_without_head"
-    if left.endswith("的") and re.match(r"一[个项件种段层类份部]", right):
+    if (left.endswith("的") and re.match(r"一[个项件种段层类份部]", right)
+            and edge not in getattr(quality, "recovery_seams", ())):
         return "attributive_without_head"
     if re.search(r"(?:很多|太多|更多|不少|许多|好些|若干)$", left):
         if pos.startswith(("n", "vn", "an")) or re.match(r".{1,4}的[^的]", right):
@@ -285,9 +286,18 @@ def phrase_split(quality, edge):
                      or ends.get(left['start'], {}).get('text') in PRONOUN_GOVERNORS)):
         return 'subject_at_line_end'                 # 这里是梦大家｜讨论的时候
     if ((lw in ('了', '过') or lp.startswith('m')) and rw[:1] in _MEASURE_TAILS
-            and len(rw) > 1 and not rp.startswith('c')):
+            and len(rw) > 1 and not rp.startswith('c') and not _whole_word(rw)):
         return 'measure_opener'                      # 过了｜段时间
     return None
+
+
+def _whole_word(text):
+    """个人, 回头见, 位置 start with a measure character but are words of their own.
+
+    段时间 is a measure and a noun: 段时 is no word.
+    """
+    import jieba
+    return (jieba.dt.FREQ.get(text[:2]) or 0) >= 50
 
 
 def _potential_complement(text):
@@ -464,7 +474,8 @@ def _short_source_damage(quality, boundaries):
     cuts = set(boundaries)
     text = quality.index.content
     for a, b in sorted(quality.source_ranges):
-        if not 4 <= b-a <= 15 or not re.search(r"[\u3400-\u9fff]", text[a:b]) or (b-a > quality.max_chars and not quality.intact_overhang(a, b)):
+        # A longer row is joined again without a request (boundary_refine).
+        if not 4 <= b-a <= quality.max_chars or not re.search(r"[\u3400-\u9fff]", text[a:b]):
             continue
         if quality.units and quality.duration(a, b) > quality.max_seconds:
             continue
@@ -483,6 +494,8 @@ def _short_source_damage(quality, boundaries):
         independent = any(
             text[x-1] in "啊呀呢吧吗啦哦"
             or text[x:].startswith(("别", "快点", "请", "不要", "赶紧"))
+            or (x-a >= 3 and b-x >= 3 and text[a] == "先" and text[x] == "再"
+                and text[a+1] == text[x+1] and text[x+1] in "看听选按拿放点读写走找打")
             or (text[x-1] == "了" or ends.get(x, {}).get("pos") == "v")
                and starts.get(x, {}).get("pos") == "v"
                and text[x-1] not in "是会要能想"
@@ -494,7 +507,7 @@ def _short_source_damage(quality, boundaries):
         if any(text[a:x].endswith(("了", "过", "着"))
                and re.match(r"(?:我|你|他|她|它|咱)们?的", text[x:b]) for x in inner):
             damage = "verb_object_split"
-        if fragments or damage or quality.intact_overhang(a, b):
+        if fragments or damage:
             yield dict(kind="excessive_fragmentation" if fragments else "incomplete_expression",
                        start=a, end=b, short_source=True, reason=damage or "split_short_utterance")
 
@@ -540,7 +553,7 @@ def inspect(quality, boundaries, *, advisory=False):
         if left_raw.endswith(('。', '！', '？', '.', '!', '?', '；', ';')):
             continue
         if (edge not in quality.source_edges and (left, right) in quality.source_ranges
-                and length_cost(quality, left, right) > quality.max_chars
+                and length_cost(quality, left, right) > quality.max_chars and not quality.intact_overhang(left, right)
                 and not phrase_split(quality, edge)):
             from .grouping_quality import correction_seam
             damage, _ = correction_seam(quality, left, edge, right)
@@ -778,6 +791,8 @@ def _hard_between(quality, boundaries, left, right):
 
 _NUMBER_CHARACTERS = frozenset('零〇一二两三四五六七八九十百千万亿0123456789０１２３４５６７８９')
 _COUNT_UNITS = frozenset('抽发次轮局把场回个条位张块枚只本部件项份台名届种套款支首段句集期页步')
+# These are ordinary words as well (一起, 万一点错, 10 起来): a unit only behind a digit, as a word of its own.
+_DIGIT_UNITS = _COUNT_UNITS | frozenset('起点关折寸斤连杀胜级岁元瓶杯米倍颗层星刀卡分秒号年月日度人天季滴帧克桶趟封座楼')
 
 
 def boundary_structure_violations(quality, boundaries):
@@ -790,7 +805,10 @@ def boundary_structure_violations(quality, boundaries):
             continue
         right = content[edge:edge + 2]
         modifier = '多余'
-        counted = right[0] in _COUNT_UNITS or (len(right) == 2 and right[0] in modifier and right[1] in _COUNT_UNITS)
+        unit = starts.get(edge)
+        counted = (right[0] in _COUNT_UNITS or (len(right) == 2 and right[0] in modifier and right[1] in _COUNT_UNITS)
+                   or right[0] in _DIGIT_UNITS and content[edge-1].isascii() and content[edge-1].isdigit()
+                   and (unit is None or len(unit['text']) == 1 or unit['pos'][:1] in ('m', 'q')))
         after_number = content[edge - 1] in _NUMBER_CHARACTERS
         after_modifier = edge >= 2 and content[edge - 2] in _NUMBER_CHARACTERS and content[edge - 1] in modifier
         if (after_number and (right[0] in _NUMBER_CHARACTERS or counted)
@@ -827,6 +845,44 @@ def boundary_structure_violations(quality, boundaries):
     return violations
 
 
+def agreed_seams(quality, boundaries):
+    """The model's cuts at a recognizer sentence end behind a pronoun that may be an object.
+
+    怪 in 这件事不怪你 | 是我的错 is an adjective to the tokenizer, so 你 looks like
+    the next subject and the cut like damage. Where the model, which reads the
+    sentence, and the recognizer, which heard it, end the line at the same
+    place, that guess does not move the cut.
+    """
+    from .sentence_heads import PERSONAL, may_be_object
+    ends = _token_maps(quality)[0]
+    unsafe = quality.hard_lexical_interiors | quality.explicit_word_interiors
+    found = set()
+    for edge in set(boundaries) & set(getattr(quality, 'source_edges', ())) - unsafe:
+        token = ends.get(edge)
+        if not token or token['text'] not in PERSONAL:
+            continue
+        before, start = [], token['start']
+        while start in ends and len(before) < 6:
+            row = ends[start]
+            before.insert(0, (row['text'], row['pos']))
+            start = row['start']
+        if may_be_object(before):
+            found.add(edge)
+    return frozenset(found)
+
+
+def trust_agreed_seams(quality, boundaries):
+    quality.agreed_seams = agreed = agreed_seams(quality, boundaries)
+    if agreed & quality.forbidden:
+        quality.forbidden -= agreed
+        quality.allowed = sorted(set(quality.allowed) | agreed)
+    if agreed:
+        quality.awkward -= agreed
+        quality.pos_dependency_edges = set(quality.pos_dependency_edges)-agreed
+        quality._blocked_evidence_edges = blocked_evidence_edges(quality)-agreed
+    return agreed
+
+
 def snap_offset_errors(quality, boundaries, *, left=0, right=None, record=None, batch_index=None):
     """Move an AI cut that landed one or two characters off a legal edge.
 
@@ -851,6 +907,7 @@ def snap_offset_errors(quality, boundaries, *, left=0, right=None, record=None, 
     allowed = set(quality.allowed) - blocked_by_evidence if getattr(quality, 'allowed', None) else None
     moves = []
     known = getattr(quality, 'known_word_interiors', set())
+    inside = set(known) | quality.hard_lexical_interiors | quality.explicit_word_interiors
     interiors = {x for t in getattr(quality, 'tagged_tokens', ()) or () for x in range(t['start']+1, t['end'])}
     for edge in [x for x in boundaries if left < x < right]:
         mai_seam = (getattr(quality, "mai_pause_aware", False)
@@ -861,8 +918,13 @@ def snap_offset_errors(quality, boundaries, *, left=0, right=None, record=None, 
             continue
         # A guessed personal name alone (王敬 in 末王｜敬未到场) is weaker
         # evidence than the model's own cut; that edge keeps the retry path.
-        if not [x for x in _edge_damage(quality, result, edge)
-                if x.get('reason') != 'known_word_split' or edge in known]:
+        damage = [x for x in _edge_damage(quality, result, edge)
+                  if x.get('reason') != 'known_word_split' or edge in known]
+        if getattr(quality, 'written_lines', False):
+            # 真的能 | 从我的项目, 认识到 | 这个城市: only a cut inside a word or in
+            # front of 的/了 is a slip; the rest is weighed with its neighbours.
+            damage = [x for x in damage if str(x.get('reason', '')).startswith('detached') or edge in inside]
+        if not damage:
             continue
         index = result.index(edge)
         prev = result[index-1] if index else 0
@@ -882,6 +944,10 @@ def snap_offset_errors(quality, boundaries, *, left=0, right=None, record=None, 
             candidate = sorted((set(result)-{edge}) | {target})
             if boundary_structure_violations(quality, (target,)):
                 continue
+            if getattr(quality, 'written_lines', False):
+                from .boundary_refine import DEFECT, dependency
+                if dependency(quality, target) >= DEFECT:       # 打个赌 | 输的人 must not become 打个 | 赌输的人
+                    continue
             if _edge_damage(quality, candidate, target):
                 continue
             if len(_hard_between(quality, candidate, prev, nxt)) >= before:
@@ -1041,7 +1107,7 @@ def is_retained_overlimit(issue, receipts):
         and r['content_end'] == issue['end'] for r in receipts)
 
 
-def annotate(cues, model_boundaries, final_boundaries, receipts):
+def annotate(cues, model_boundaries, final_boundaries, receipts, quality=None):
     cursor=0
     for cue,end in zip(cues,final_boundaries):
         overlaps=[r for r in receipts if r['content_start'] < end and cursor < r['content_end']]
@@ -1051,6 +1117,19 @@ def annotate(cues, model_boundaries, final_boundaries, receipts):
             final_boundaries=[end],repairs=overlaps)
         if any(bool(r.get('requires_review')) for r in overlaps):
             receipt['requires_review'] = True
+        if quality is not None and quality.intact_overhang(cursor, end):
+            receipt['kept_whole'] = True            # over the limit, and every cut would break it
+        # 他是不是想跟我们 (0.66 s) 叠呀: where this line was read across a breath (boundary_refine); the
+        # check of the whole result reads it here, also from a cached answer.
+        inside = [x-cursor for x in range(cursor+1, end)
+                  if quality is not None and quality.boundary_reasons.get(x) == 'breath_inside_phrase']
+        if inside:
+            receipt['breaths_inside'] = inside
+        # Every local move leaves a trace: a cut that is not the model's, or one of its cuts left out.
+        moved = [x for x in (cursor, end) if x and x != final_boundaries[-1] and x not in model_boundaries]
+        dropped = [x for x in model_boundaries if cursor < x < end]
+        if (moved or dropped) and not overlaps:
+            receipt['adjusted_locally'] = dict(cuts=moved, dropped=dropped)
         cue.grouping_boundary_receipt=receipt
         cursor=end
 

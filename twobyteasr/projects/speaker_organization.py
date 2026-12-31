@@ -26,6 +26,70 @@ def utterance_counts(rows):
     return {label:len(values) for label,values in counts.items()}
 
 
+def _split_parent(key):
+    parent, sep, suffix = key.rpartition('-split-')
+    if sep and len(suffix) == 8 and all(ch in '0123456789abcdef' for ch in suffix):
+        return parent
+    return None
+
+
+def split_origin_lookup(project, rows):
+    """Recognize only the right-hand IDs created by _splice_split."""
+    receipts = (project.studio_state.get('caption_timeline') or {}).get('instances', {})
+    by_id = None
+    ends = None
+
+    def lookup(key, known):
+        nonlocal by_id, ends
+        while key not in known:
+            parent = _split_parent(key)
+            if not parent:
+                return None
+            # Current projects mark the right boundary. For old projects
+            # without receipts, require a touching piece in the same family.
+            if not (receipts.get(key) or {}).get('protected_start'):
+                if by_id is None:
+                    by_id = {c.id: c for c in rows}
+                    ends = {(c.id, c.end_ms, c.speaker_id) for c in rows}
+                    ends.update((base, c.end_ms, c.speaker_id) for c in rows
+                                if (base := _split_parent(c.id)))
+                child = by_id.get(key)
+                if child is None or (parent, child.start_ms, child.speaker_id) not in ends:
+                    return None
+            key = parent
+        return key
+    return lookup
+
+
+def _owner_lookup(project, state, rows):
+    """Read the last intentional assignment, preserving nested groups."""
+    origins = state.get('cue_origins', {})
+    if not origins:
+        return lambda cue: cue.speaker_id
+    live = {s.id for s in project.speakers}
+    aliases = state.get('current_speaker_ids', {})
+    decisions = state.get('decisions', {})
+    lookup = split_origin_lookup(project, rows)
+    destinations = {'background': BACKGROUND, 'single': UNIFIED, 'identity_delete': UNIFIED}
+
+    def owner(cue):
+        previous = origins.get(lookup(cue.id, origins))
+        current = cue.speaker_id
+        if not previous or previous == current:
+            return current
+        if current not in {BACKGROUND, UNIFIED}:
+            # A live source or a still-live group proves a different
+            # assignment was made after grouping. A removed intermediate
+            # group can instead be part of a longer merge chain.
+            action = decisions.get(previous)
+            destination = aliases.get(previous) if action == 'merge' else destinations.get(action)
+            if previous in live or (destination in live and destination != current):
+                return current
+        return previous
+
+    return owner
+
+
 def organize(project, selected, action, target=None):
     """Pure complete project result for one undoable explicit operation."""
     from .studio_project import SubtitleProject, StudioSpeaker
@@ -36,7 +100,9 @@ def organize(project, selected, action, target=None):
     identities = state.setdefault('original_speakers',{})
     from .studio_project import speaker_record
     for speaker in result.speakers:identities.setdefault(speaker.id,speaker_record(speaker))
-    for cue in result.cues:origins.setdefault(cue.id,cue.speaker_id)
+    owner = _owner_lookup(result, state, result.cues)
+    # Resolve against the pre-action map even if the parent is also moving.
+    origins.update({cue.id: owner(cue) for cue in result.cues})
     state.setdefault('decisions',{})
     if action == 'merge' and target not in {s.id for s in result.speakers}:
         raise ValueError('请选择仍存在的目标说话人。')
@@ -126,6 +192,11 @@ def organization_command(project, selected, action, target=None, changed=None, t
     desired={k:copy.deepcopy(getattr(after,k)) for k in fields}
     class Command(QUndoCommand):
         def __init__(self):super().__init__('批量整理说话人')
+        def caption_writes(self):
+            from ..timeline.caption_locks import CaptionWrites
+            owner={cue.id:cue.speaker_id for cue in before['cues']}
+            moved=[cue for cue in desired['cues'] if owner.get(cue.id)!=cue.speaker_id]
+            return CaptionWrites([cue.id for cue in moved],destinations={cue.speaker_id for cue in moved})
         def apply(self,data):
             with state_for(project).transaction(project,action_id='speaker_organization',
                     dirty=DirtyDomain.CUE_MODEL|DirtyDomain.CUE_STYLE|DirtyDomain.NATIVE_SUBTITLE
@@ -134,7 +205,10 @@ def organization_command(project, selected, action, target=None, changed=None, t
             if changed:changed()
         def redo(self):self.apply(desired)
         def undo(self):self.apply(before)
-    return Command()
+    command=Command()
+    speakers={cue.id:cue.speaker_id for cue in after.cues}
+    command.moves={cue.id:speakers.get(cue.id) for cue in project.cues if speakers.get(cue.id)!=cue.speaker_id}
+    return command
 
 
 def merged_display_edges(project, original, destination, *, protected_cuts=(), decisions=None):
@@ -160,7 +234,8 @@ def prepare_merge_edges(project, *, decisions=None, protected_cuts=(), original=
     from bisect import bisect_left
     from ..subtitle_rules.display_continuity import project_gap_plan, FINAL_HANDOFF_VERSION, reference_display_end_ms
     original = original or {}
-    rows = {cue.id:cue for cue in project.cues}
+    from .document_read import caption_list
+    rows = {cue.id:cue for cue in caption_list(project)}
     cuts = sorted(protected_cuts)
     edges = {}
     for decision in project_gap_plan(project) if decisions is None else decisions:
@@ -187,7 +262,8 @@ def prepare_merge_edges(project, *, decisions=None, protected_cuts=(), original=
 def speaker_edit_command(project, selected, *, target=None, category=None, rename='', label='', refreshed=None, gap_plan=None):
     """Prepare one reversible edit of speaker ownership or board membership."""
     from PySide6.QtGui import QUndoCommand
-    from .studio_project import speaker_record
+    from .document_read import caption_list
+    from .studio_project import borrowed_record, speaker_record
     from .studio_runtime_state import DirtyDomain, state_for
     from ..diagnostics.event_log import emit
 
@@ -210,11 +286,15 @@ def speaker_edit_command(project, selected, *, target=None, category=None, renam
             return None
         after_speakers = [replace(speaker, name=rename) if speaker.id == target and rename else speaker
                           for speaker in before_speakers if speaker.id not in selected]
-        changes = {cue.id: cue.speaker_id for cue in project.cues if cue.speaker_id in selected}
+        rows = caption_list(project)
+        changes = {cue.id: cue.speaker_id for cue in rows if cue.speaker_id in selected}
         before = before_org or {}
         origins = dict(before.get('cue_origins', {}))
-        for cue_id, speaker_id in changes.items():
-            origins.setdefault(cue_id, speaker_id)
+        owner = _owner_lookup(project, before, rows)
+        for cue in rows:
+            # A pre-existing split-like ID must not become a new child.
+            if cue.id in changes or ('-split-' in cue.id and cue.id not in origins):
+                origins[cue.id] = owner(cue)
         identities = dict(before.get('original_speakers', {}))
         for speaker_id in selected:
             identities.setdefault(speaker_id, speaker_record(speakers[speaker_id]))
@@ -236,7 +316,7 @@ def speaker_edit_command(project, selected, *, target=None, category=None, renam
             else:
                 categories.pop(key, None)
     edges = merged_display_edges(project,changes,dict.fromkeys(selected,target),decisions=gap_plan) if target else {}
-    affected = tuple(changes.keys() | edges.keys()) if target else tuple(cue.id for cue in project.cues if cue.speaker_id in selected)
+    affected = tuple(changes.keys() | edges.keys()) if target else tuple(cue.id for cue in caption_list(project) if cue.speaker_id in selected)
     prepare_ms = (perf_counter() - started) * 1000
 
     def write(container, key, value):
@@ -246,6 +326,10 @@ def speaker_edit_command(project, selected, *, target=None, category=None, renam
             container[key] = value
 
     class Command(QUndoCommand):
+        def caption_writes(self):
+            from ..timeline.caption_locks import CaptionWrites
+            return CaptionWrites(affected, destinations=(target,)) if target else CaptionWrites()
+
         def journal_delta(self, doc, compare):
             # This command owns these paths on formal and compatibility projects.
             # Retain list ranks for history checkout, without walking ASR evidence.
@@ -264,8 +348,8 @@ def speaker_edit_command(project, selected, *, target=None, category=None, renam
                     updated.append([rank,cue.id,cue.speaker_id])
             if prior:
                 out.append([['cues'],prior,updated,'speaker_fields_v1'])
-            compare([speaker_record(x) for x in before_speakers],
-                    [speaker_record(x) for x in after_speakers], ['speakers'],out)
+            compare([borrowed_record(x) for x in before_speakers],
+                    [borrowed_record(x) for x in after_speakers], ['speakers'],out)
             for key, container, old, new in (
                     (CATEGORIES,'studio_state',previous_categories,categories),
                     ('speaker_track_order','studio_state',before_order,after_order),
@@ -312,7 +396,9 @@ def speaker_edit_command(project, selected, *, target=None, category=None, renam
                         affected_cue_ids=affected, snapshot_cues=False,
                         studio_state_keys=(CATEGORIES, 'speaker_track_order'),
                         generation_metadata_keys=('speaker_organization',)):
-                    project.speakers = after_speakers if forward else before_speakers
+                    # Adding a track appends to the live list. Never lend it
+                    # either undo snapshot, in either direction.
+                    project.speakers = list(after_speakers if forward else before_speakers)
                     project.cues = new_cues
                     write(project.studio_state, CATEGORIES, categories if forward else previous_categories)
                     write(project.studio_state, 'speaker_track_order', after_order if forward else before_order)
@@ -338,4 +424,7 @@ def speaker_edit_command(project, selected, *, target=None, category=None, renam
         def undo(self):
             self.apply(False)
 
-    return Command(label)
+    command = Command(label)
+    # Captions that change speaker, and those the merge extends to the next one.
+    command.moves = dict.fromkeys((*changes, *edges), target) if target else {}
+    return command

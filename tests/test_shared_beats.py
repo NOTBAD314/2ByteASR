@@ -1,5 +1,6 @@
 import pytest
-from twobyteasr.caption_design.art_medium import drawing,materials,timing
+from twobyteasr.caption_design.art_medium import drawing, timing
+from tests.old_drafts import materials
 from twobyteasr.caption_design.print_score import compile_print
 
 @pytest.mark.parametrize('mode,kind',[('pop','tube'),('voxel','cube')])
@@ -20,9 +21,8 @@ def test_landing_and_release(mode,kind,span):
         assert impact==next(t['start'] for t in tracks if t['phase']=='resolve' and t['selector']=='.mg-main .wt-w')
 
 
-def test_guidance_and_flash_rejection():
-    from twobyteasr.caption_design.motion_choreography import audit, guidance
-    assert '80–180' in guidance()
+def test_flash_rejection():
+    from twobyteasr.caption_design.motion_choreography import audit
     t=[dict(selector=sel,phase='build',start=start,ease='power1.in',
             **{'from':{'opacity':1},'to':{'opacity':1}})
        for sel,start in [('.ax-wing',0),('.ax-actor',.12),('.mg-title',.18)]]

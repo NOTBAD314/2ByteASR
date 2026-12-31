@@ -13,8 +13,6 @@ after a restart. A card is named by ``card_key``: ``caption/entry/jelly_in``, ``
 """
 from __future__ import annotations
 
-import json
-import os
 from pathlib import Path
 import threading
 
@@ -63,6 +61,15 @@ def _clean_entry(value) -> dict:
     return entry
 
 
+def _rows_or_object(raw: bytes):
+    """The favourites were once a bare list."""
+    import json
+    value = json.loads(raw.decode('utf-8-sig'))
+    if not isinstance(value, (dict, list)):
+        raise ValueError('not a list or an object')
+    return value
+
+
 class CardPrefs(QObject):
     """The favourites and the per-card choices, read once and written on every change."""
 
@@ -85,8 +92,9 @@ class CardPrefs(QObject):
         return self._folder
 
     def _read(self, name):
+        from ..storage import kept_copy
         try:
-            return json.loads((self.folder() / name).read_text('utf-8'))
+            return kept_copy.load(self.folder() / name, _rows_or_object)
         except (OSError, ValueError):
             return None
 
@@ -99,13 +107,9 @@ class CardPrefs(QObject):
         self.cards = {str(key): entry for key, value in cards.items() if (entry := _clean_entry(value))}
 
     def _write(self, name, value):
-        folder = self.folder()
+        from ..storage import kept_copy
         try:
-            folder.mkdir(parents=True, exist_ok=True)
-            target = folder / name
-            partial = target.with_name(target.name + '.partial')
-            partial.write_text(json.dumps(value, ensure_ascii=False, indent=1), 'utf-8')
-            os.replace(partial, target)
+            kept_copy.write_json(self.folder() / name, value, _rows_or_object, indent=1)
         except OSError:
             pass                     # a read-only folder keeps the choice for this session only
 

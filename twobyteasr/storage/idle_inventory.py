@@ -8,7 +8,7 @@ import shutil
 import stat
 import time
 
-from .storage_service import CacheItem, GiB, safe_path
+from .storage_service import CacheItem, FileByteCounter, GiB, safe_path
 
 
 def _sample(path, service):
@@ -103,32 +103,51 @@ def adopt_verified_cache(service, cancel, registered):
     return count
 
 
-def cache_pressure(service, cancel):
-    root = service.paths.cache_root
-    budget = service.policy()['budget_bytes']
+def _over_budget(roots, budget, service, cancel, *, exact):
+    pending = list(roots)
     total = 0
-    studio = service.paths.user_data_root / 'SubtitleStudioPreview'
-    pending = [folder for folder in (root, studio / 'filmstrip-v3', studio / 'waveform-cache')
-               if safe_path(folder / 'pressure-check', service.roots)]
-    while pending and total <= budget:
+    counter = FileByteCounter()
+    while pending:
         try:
             with os.scandir(pending.pop()) as entries:
                 for entry in entries:
                     if service.busy() or cancel.is_set():
-                        return {}
-                    info = entry.stat(follow_symlinks=False)
+                        return None
+                    try:
+                        # Windows DirEntry.stat reports zero for volume, ID and link count.
+                        info = (os.lstat(entry.path) if exact and os.name == 'nt'
+                                else entry.stat(follow_symlinks=False))
+                    except OSError:
+                        continue
                     if getattr(info, 'st_file_attributes', 0) & 0x400 or stat.S_ISLNK(info.st_mode):
                         continue
                     if stat.S_ISDIR(info.st_mode):
                         pending.append(entry.path)
                     elif stat.S_ISREG(info.st_mode):
-                        total += info.st_size
+                        total += counter.charge_stat(info) if exact else info.st_size
                         if total > budget:
-                            break
+                            return True
         except OSError:
             continue
+    return False
+
+
+def cache_pressure(service, cancel):
+    root = service.paths.cache_root
+    budget = service.policy()['budget_bytes']
+    studio = service.paths.user_data_root / 'SubtitleStudioPreview'
+    candidates = {folder for folder in (root, studio / 'filmstrip-v3', studio / 'waveform-cache')
+                  if safe_path(folder / 'pressure-check', service.roots)}
+    roots = [folder for folder in candidates if candidates.isdisjoint(folder.parents)]
+    # The sum by name is an upper bound. Avoid opening every Windows file
+    # for an ID unless that cheap pass would actually report pressure.
+    over = _over_budget(roots, budget, service, cancel, exact=os.name != 'nt')
+    if over and os.name == 'nt':
+        over = _over_budget(roots, budget, service, cancel, exact=True)
+    if over is None:
+        return {}
     try:
         low = shutil.disk_usage(root if root.exists() else root.parent).free < 2 * GiB
     except OSError:
         low = False
-    return dict(over_budget=total > budget, low_space=low)
+    return dict(over_budget=over, low_space=low)

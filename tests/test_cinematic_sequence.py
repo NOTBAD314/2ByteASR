@@ -3,7 +3,7 @@ import pytest
 from twobyteasr.caption_design.theme_motion import validate_motion_spec
 from twobyteasr.caption_design.motion_ownership import phase_windows
 from twobyteasr.caption_design.precision_score import compile_scene
-from twobyteasr.caption_design.atelier_direction import build_score, palette
+from tests.old_drafts import build_score, palette
 
 
 def air():
@@ -13,13 +13,6 @@ def air():
 def spec():
     return dict(version=4,runtime='gsap',atmosphere=air(),buildMs=1350,resolveMs=780,
                 tracks=[dict(selector='.hero',phase='build',**{'from':dict(opacity=0),'to':dict(opacity=1)})])
-
-
-def test_explicit_ambient_veto_wins():
-    from twobyteasr.caption_design.atmosphere import environment
-    selected=environment(dict(subject="冰系但不要雪"),[],dict(light='#111111',accent='#232232',energy='#ffffff'),
-                         dict(atmosphere='snow'),96)
-    assert selected['mode']=='dust'
 
 
 def test_motion_v4_bounds_and_clock():
@@ -70,10 +63,10 @@ def test_four_beats_with_one_clock(electronic):
 
 
 def test_full_mirrored_prism_is_split_within_the_existing_use_budget():
-    from twobyteasr.caption_design.focus_design import _normalize
-    layers = _normalize([dict(kind='path', role='focus', mirror=True,
+    from twobyteasr.caption_design.open_design import read_layers
+    layers = read_layers([dict(kind='path', role='focus', mirror=True, bevel=.94,
                         rays=[[0,0,255,16],[42,23,141,18],[88,52,163,17],[136,66,98,10]])],
-                        'ornamental','回声')
+                        [])
     look = dict(palette({},'ornamental','回声'),lighting='pulse',atmosphere=air())
     doc = compile_scene(dict(name='折面',design='四段'),layers,look,build_score(layers,{}))
     assert doc.cue_html.count('class="geo-cut"')==4

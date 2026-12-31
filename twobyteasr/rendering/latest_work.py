@@ -21,5 +21,11 @@ class LatestWork:
                 self.condition.wait_for(lambda:self.pending is not None or self.closed)
                 if self.closed:return
                 callback,self.pending=self.pending,None
-            try:callback()
-            except Exception:pass
+            try:
+                callback()
+            except Exception:
+                pass
+            finally:
+                # The idle thread outlives a project. Drop the completed job
+                # outside the condition, before waiting for any next request.
+                del callback

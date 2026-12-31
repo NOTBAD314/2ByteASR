@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import time
-from .storage_service import StorageService, safe_path, _alive
+from .storage_service import FileByteCounter, StorageService, safe_path, _alive
 
 FILES=re.compile(r'([0-9a-f]{64})(?:\.preview)?\.(?:json|mkv|ffconcat)$')
 PRODUCERS=('studio_render_cache','studio_render_run')
@@ -42,7 +42,25 @@ def _inventory(root,ignore=()):
 
 
 def usage(root):
-    return sum(stat.st_size for _,stat in _inventory(root))
+    counter = FileByteCounter()
+    return sum(counter.charge_stat(info) for _, info in _inventory(root))
+
+
+def _replacement_credit(files, replacing):
+    """Only the last link being replaced can free the old file's bytes."""
+    credit = 0
+    links = {}
+    for path, info in files:
+        if path not in replacing:
+            continue
+        if info.st_nlink == 1:
+            credit += info.st_size
+        elif info.st_ino:
+            links.setdefault((info.st_dev, info.st_ino), []).append(info)
+    for group in links.values():
+        if all(info.st_nlink == len(group) and info.st_size == group[0].st_size for info in group):
+            credit += group[0].st_size
+    return credit
 
 
 @contextmanager
@@ -53,13 +71,15 @@ def room(root,budget,needed,keep=(),invalid=(),ignore=(),clear=False,replacing=(
     if not safe_path(root,(root.parent,)):raise OSError('预渲染缓存路径不可用')
     with service._db() as db:
         db.execute('BEGIN IMMEDIATE')
+        ignore = set(ignore)
         files=_inventory(root,ignore)
-        space=Space(used=sum(s.st_size for _,s in files))
+        counter = FileByteCounter()
+        space=Space(used=sum(counter.charge_stat(s) for _,s in files))
         # Separate room for the OS/other caches. Finished partial files already occupy
         # disk space and replace their names atomically at publication.
         parent=root
         while not parent.exists():parent=parent.parent
-        staged=sum(p.stat().st_size for p in ignore if p.is_file())
+        staged=sum(counter.charge_stat(p.stat()) for p in ignore if p.is_file())
         budget=min(budget,space.used+shutil.disk_usage(parent).free+staged-128*1024**2)
         replacing=set(replacing)
         if replacing:
@@ -67,7 +87,7 @@ def room(root,budget,needed,keep=(),invalid=(),ignore=(),clear=False,replacing=(
                 if not safe_path(target,(root,)):raise OSError('预渲染缓存路径不可用')
                 if any(_alive(owner) for (owner,) in db.execute('SELECT owner FROM leases WHERE path=?',(str(target),))):
                     raise CacheFull('预渲染空间不足，正在使用的缓存无法清理')
-            needed=max(0,needed-sum(stat.st_size for p,stat in files if p in replacing))
+            needed=max(0,needed-_replacement_credit(files,replacing))
         if clear or space.used+needed>budget:
             leases=list(db.execute('SELECT path,owner FROM leases'))
             living={owner for _,owner in leases}  # check each process identity only once
@@ -75,7 +95,7 @@ def room(root,budget,needed,keep=(),invalid=(),ignore=(),clear=False,replacing=(
             held={Path(p) for p,owner in leases if owner in living}
             abandoned={Path(p) for p,owner in leases if owner not in living}
             for p,stat in files:
-                if (p not in held and re.fullmatch(r'[0-9a-f]{32}(?:\.json)?\.partial',p.name)
+                if (stat.st_nlink == 1 and p not in held and re.fullmatch(r'[0-9a-f]{32}(?:\.json)?\.partial',p.name)
                         and (p in abandoned or time.time()-stat.st_mtime>86400)):
                     try:p.unlink()
                     except OSError:continue
@@ -101,10 +121,11 @@ def room(root,budget,needed,keep=(),invalid=(),ignore=(),clear=False,replacing=(
             def priority(item):
                 key,group=item
                 return key not in invalid,max(records.get(p,('',s.st_mtime))[1] for p,s in group)
+            held_bytes = FileByteCounter()
             for key,group in sorted(groups.items(),key=priority):
                 if not clear and space.used+needed<=budget:break
-                if key in protected or any(p in held or p in replacing for p,_ in group):
-                    space.held+=sum(s.st_size for _,s in group)
+                if key in protected or any(p in held or p in replacing or s.st_nlink > 1 for p,s in group):
+                    space.held+=sum(held_bytes.charge_stat(s) for _,s in group)
                     continue
                 # Cache layouts from before the category split have the same producer records.
                 if not all(p in records for p,_ in group):continue

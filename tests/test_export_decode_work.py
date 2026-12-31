@@ -24,19 +24,25 @@ def long_gop(tmp_path):
     return path
 
 
+def _count_indexes(monkeypatch):
+    """Every index that is built starts at the packet table; a cached one does not."""
+    built = []
+    original = export_media._packet_index
+
+    def counted(ffmpeg, path, *args, **kwargs):
+        built.append(path)
+        return original(ffmpeg, path, *args, **kwargs)
+
+    monkeypatch.setattr(export_media, '_packet_index', counted)
+    return built
+
+
 def test_probe_cache_is_media_identity_not_cancel_callback(monkeypatch, long_gop):
-    opened = []
-    original = av.open
-
-    def counted(*args, **kwargs):
-        opened.append(args[0])
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(av, 'open', counted)
+    built = _count_indexes(monkeypatch)
     first = export_media.probe_media(FFMPEG, long_gop, cancelled=threading.Event().is_set)
     second = export_media.probe_media(FFMPEG, long_gop, cancelled=threading.Event().is_set)
     assert first == second
-    assert len(opened) == 1, 'A new export cancellation token must reuse the successful media index'
+    assert len(built) == 1, 'A new export cancellation token must reuse the successful media index'
 
 
 def test_cancelled_warm_probe_never_returns_cached_success(long_gop):
@@ -49,21 +55,14 @@ def test_cancelled_warm_probe_never_returns_cached_success(long_gop):
 
 
 def test_changed_media_identity_rebuilds_index(monkeypatch, long_gop):
-    opened = []
-    original = av.open
-
-    def counted(*args, **kwargs):
-        opened.append(args[0])
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(av, 'open', counted)
+    built = _count_indexes(monkeypatch)
     callback = threading.Event().is_set
     first = export_media.probe_media(FFMPEG, long_gop, cancelled=callback)
     info = long_gop.stat()
     os.utime(long_gop, ns=(info.st_atime_ns, info.st_mtime_ns + 1_000_000_000))
     second = export_media.probe_media(FFMPEG, long_gop, cancelled=callback)
     assert first.pts == second.pts
-    assert len(opened) == 2, 'Changed media identity must invalidate the successful index'
+    assert len(built) == 2, 'Changed media identity must invalidate the successful index'
 
 
 def _count_decoder(monkeypatch, *, wrong_seek=False, cancel_after=None):
@@ -193,14 +192,7 @@ def test_index_checked_seek_keeps_container_pixels(monkeypatch, tmp_path, long_g
 
 
 def test_cancelled_cold_probe_is_not_cached(monkeypatch, long_gop):
-    opened = []
-    original = av.open
-
-    def counted(*args, **kwargs):
-        opened.append(args[0])
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(av, 'open', counted)
+    built = _count_indexes(monkeypatch)
     polls = []
 
     def cancel_during_decode():
@@ -211,7 +203,7 @@ def test_cancelled_cold_probe_is_not_cached(monkeypatch, long_gop):
         export_media.probe_media(FFMPEG, long_gop, cancelled=cancel_during_decode)
     result = export_media.probe_media(FFMPEG, long_gop, cancelled=lambda: False)
     assert len(result.pts) == 900
-    assert len(opened) == 2, 'A cancelled partial index must not become a cache hit'
+    assert len(built) == 2, 'A cancelled partial index must not become a cache hit'
 
 
 def test_probe_cache_retains_only_24_successful_identities(monkeypatch, tmp_path):
@@ -259,6 +251,7 @@ def test_compose_propagates_cancellation_during_first_prefix(monkeypatch, tmp_pa
 
 
 def test_persistent_pts_restores_without_opening_decoder(monkeypatch,long_gop):
+    monkeypatch.setattr(export_media,'_packet_index',lambda *args:None)     # only a full decode is worth keeping on disk
     first=export_media.probe_media(FFMPEG,long_gop)
     monkeypatch.setattr(export_media,'_PROBE_CACHE',__import__('collections').OrderedDict())
     def no_decode(*args):

@@ -49,6 +49,7 @@ class _Batch:
     rows: tuple | list
     frozen_revision: bool
     painted: object = None
+    root: object = None
 
 
 @dataclass
@@ -81,6 +82,8 @@ class TimingJournal:
         self._process = None
         self._process_failed = False
         self._remote_tree = None
+        self._range_tail = None
+        self._range_path = None
         self._pending = deque()
         self._writer = None
         self._stopping = threading.Event()
@@ -113,14 +116,17 @@ class TimingJournal:
             from .studio_runtime_state import state_for
             runtime = state_for(self.project)
         keys = runtime._canonical_objects if dirty & _STRUCTURE else None
-        rows = None
-        if self._frozen_cues and getattr(delta, "cue_replacement_complete", False):
+        # Keep the published root alive through the asynchronous handoff.
+        # The tree intentionally has only a weak reference to its owner.
+        root = getattr(delta, "caption_revision", None)
+        rows = root.tree if root is not None and hasattr(ids, "after") else None
+        if rows is None and self._frozen_cues and getattr(delta, "cue_replacement_complete", False):
             rows = self._frozen_cues(delta.revision)
         frozen = rows is not None
         if not frozen:
             # Never queue live StudioCue references. Capture columns separately
             # so GUI work doesn't allocate thousands of GC-tracked row tuples.
-            lookup = runtime.cue_by_id
+            lookup = runtime.read_by_id
             cues = [cue for key in ids if (cue := lookup.get(key)) is not None
                     and (keys is None or key in keys)]
             rows = ([c.id for c in cues], [c.start_ms for c in cues],
@@ -128,19 +134,19 @@ class TimingJournal:
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         fence=getattr(self.project,'_caption_paint_fence',None)
         painted=fence[1] if fence and fence[0]==delta.revision and frozen else None
-        self._submit(_Request(self._path(), _Batch(delta.revision, delta.action_id, stamp, ids, keys, rows, frozen,painted)))
+        self._submit(_Request(self._path(), _Batch(delta.revision, delta.action_id, stamp, ids, keys, rows,
+                                                   frozen, painted, root)))
 
     def _record(self, batch, path):
         if batch.painted is not None:
             batch.painted.wait(.065)  # closed/hidden pages cannot strand the writer
         wanted = batch.ids
-        values = (map(_fields, batch.rows) if batch.frozen_revision else zip(*batch.rows))
         complete = batch.frozen_revision and hasattr(wanted, "after")
-        if complete:
-            project_rows = getattr(batch.rows,"timing_rows",None)
-            if project_rows is not None:
-                values = project_rows()
-        elif batch.canonical is not None:
+        if complete and hasattr(batch.rows, "timing_rows"):
+            values = batch.rows.timing_rows()
+        else:
+            values = map(_fields, batch.rows) if batch.frozen_revision else zip(*batch.rows)
+        if not complete and batch.canonical is not None:
             wanted = wanted.union(self._starts.keys() - batch.canonical.keys())
 
         # Scalar columns and encoded fragments contain no GC-tracked graph.
@@ -206,7 +212,31 @@ class TimingJournal:
     def _prepare(self,batch,path):
         tree = batch.rows
         owner_ref = getattr(tree,"_transport_owner",None)
-        root = owner_ref() if owner_ref is not None else None
+        root = batch.root or (owner_ref() if owner_ref is not None else None)
+        if (root is not None and getattr(root,'native_translate',None)
+                and hasattr(batch.ids,'before') and batch.ids.after is tree
+                and getattr(root,'native_previous_tree_id',None)==id(batch.ids.before)
+                and getattr(vars(self.project).get('_formal_owner'),'rust',None) is not None):
+            # One exact checkpoint per uninterrupted run and one interval
+            # record per step. A journal with no destination remains bounded
+            # by the actual edit history, not cues times edits.
+            from .timing_ranges import encode_range
+            if self._process is not None:
+                self._process.close()
+                self._process=None
+            checkpoint=self._range_tail is not batch.ids.before or path!=self._range_path
+            payload=encode_range(batch,root,checkpoint)
+            self._pending.append((path,payload))
+            self._range_tail=self._remote_tree=tree
+            self._range_path=path
+            return
+        if self._range_tail is not None:
+            # Only the compatibility reader needs absolute scalar tables.
+            self._starts,self._ends={},{}
+            for key,start,end,_ in self._range_tail.timing_rows():
+                self._starts[key],self._ends[key]=start,end
+            self._range_tail=self._remote_tree=None
+            self._range_path=None
         if (root is not None and batch.frozen_revision and hasattr(batch.ids,"after")
                 and not self._process_failed and (self._process is not None or len(tree) >= 2048)):
             from .timing_journal_process import JournalProcess
@@ -217,7 +247,7 @@ class TimingJournal:
                     self._process = JournalProcess()
                 seed = None if self._remote_tree is not None else (self._starts,self._ends)
                 rows = self._process.record(root,batch,seed)
-            except (OSError, EOFError, ValueError, RuntimeError, AssertionError):
+            except (OSError, EOFError, ValueError, RuntimeError, AssertionError, AttributeError, KeyError):
                 self._process_failed = True
                 if self._process is not None:
                     self._process.close()

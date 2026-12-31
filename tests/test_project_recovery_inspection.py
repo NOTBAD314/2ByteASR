@@ -37,7 +37,7 @@ def test_prepared_recovery_uses_reader_result_without_main_thread_parse_or_hash(
     def forbidden(*a,**k):raise AssertionError('GUI must reuse the guarded reader result')
     monkeypatch.setattr(persistence,'project_content_fingerprint',forbidden)
     monkeypatch.setattr(controller,'load_project',forbidden)
-    monkeypatch.setattr(controller,'recoverable_autosave',forbidden)
+    monkeypatch.setattr(controller,'recovery_to_offer',forbidden)
     page=SimpleNamespace(_studio_trace=lambda *a,**k:None,_studio_preferences=lambda:{'recovery_policy':'auto'})
     c=StudioProjectController(page,SimpleNamespace())
     value,recovered=StudioProjectController._resolve_project_recovery.__wrapped__(c,path,p,single_shot_fn=lambda *a:None)

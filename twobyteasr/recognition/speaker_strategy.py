@@ -8,6 +8,8 @@ def resolve(settings, override=None):
     """Legacy switches are inert; never change the selected primary recognizer."""
     models = settings.get('models', {})
     primary = str(models.get('primary_asr_backend') or 'moss')
+    if primary == 'api' and models.get('qwen_asr_api_provider') == 'fun_flash':
+        return 'single'
     if primary == 'haas_ja':
         return 'ecapa' if models.get('haas_diarization') else 'single'
     return 'moss' if primary == 'moss' else 'native'
@@ -28,7 +30,7 @@ def speakers_turned_off(settings):
     from twobyteasr.providers.asr_api_process import qwen_diarize_hint
     endpoint = dict(provider=str(models.get('qwen_asr_api_provider') or 'qwen31_filetrans').strip(),
                     model=str(models.get('qwen_asr_api_model') or 'qwen-audio-3.1-asr-flash-filetrans').strip())
-    return qwen_diarize_hint(endpoint, settings).get('filetrans_diarize') is False
+    return endpoint['provider'] == 'fun_flash' or qwen_diarize_hint(endpoint, settings).get('filetrans_diarize') is False
 
 @dataclass(frozen=True)
 class SpeakerPlan:

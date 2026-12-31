@@ -1,5 +1,6 @@
 """Job-local libplacebo hooks. Tables are indexed on the worker's output grid."""
 from math import ceil
+from .cut_frames import HALF
 from .gpu_geometry import affine, raster_edges
 
 import numpy as np
@@ -10,13 +11,15 @@ from .export_filtergraph import _DEFAULTS
 
 
 def clean_runs(spec, source, rate, count, cancelled=None, captions=None):
-    """The first and last values hold outside authored keys. Physics can outlive a key."""
+    """The first and last values hold outside authored keys. Physics can outlive a key.
+
+    Effects are read half a millisecond into each frame, like the painter's (``cut_frames``)."""
     masks = spec['masks']
     output = []
     for n in range(count):
         if n%128==0 and cancelled and cancelled():
             raise InterruptedError('已取消 GPU 时间窗准备')
-        ms = (source+n/rate)*1000
+        ms = (source+HALF+n/rate)*1000
         pose = sampled_transform(spec['transform'],spec['effects'],ms)
         text = captions is not None and captions[n] is not None
         active = (bool(spec.get('static_grade')) or text or any(abs(pose[k]-_DEFAULTS[k])>1e-9 for k in ('position_x','position_y','scale_x','scale_y','rotation','opacity','anchor_x','anchor_y'))
@@ -128,7 +131,7 @@ def shader(spec, source, rate, count, *, captions=None, cancelled=None, output=N
     if count>16384:
         raise NativeRouteUnavailable('GPU sampling table needs a smaller segment')
     w,h=spec['width'],spec['height']
-    stamps=[(source+i/rate)*1000 for i in range(count)]
+    stamps=[(source+HALF+i/rate)*1000 for i in range(count)]
     poses=[sampled_transform(spec['transform'],spec['effects'],ms) for ms in stamps]
     parts=[]
     lookups=[]

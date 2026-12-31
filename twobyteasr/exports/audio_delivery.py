@@ -14,6 +14,7 @@ import threading
 import time
 
 from ..system.processes import popen_hidden_subprocess, run_hidden_subprocess
+from .export_scratch import scratch_folder
 from .export_validation import record_completion, publish_output, notify_after_publication
 
 FORMATS = {
@@ -131,28 +132,32 @@ def _source_audio_metadata(ffmpeg,source,size,mtime_ns):
     return probe_audio(ffmpeg, source, cancelled=_probe_cancel.get())
 
 
+def distinct_sounds(layers):
+    return {(layer['source_path'], int(layer.get('stream_index', 0))): layer for layer in layers}.values()
+
+
+def source_stream(ffmpeg, layer, *, cancelled=None):
+    """What ffprobe says about the sound this layer plays; one probe per file."""
+    if cancelled and cancelled():
+        raise InterruptedError('audio export cancelled')
+    path = Path(layer['source_path']).resolve()
+    stat = path.stat()
+    token = _probe_cancel.set(cancelled)
+    try:
+        streams = _source_audio_metadata(str(Path(ffmpeg).resolve()), str(path), stat.st_size, stat.st_mtime_ns)['streams']
+    finally:
+        _probe_cancel.reset(token)
+    index = int(layer.get('stream_index', 0))
+    if index >= len(streams):
+        raise ValueError('素材没有所选音轨：'+layer['source_path'])
+    return streams[index]
+
+
 def mix_format(ffmpeg, layers, settings, *, cancelled=None):
     """Keep native rate/channels for one source; highest rate for a mixed bus."""
-    metadata = {}
     rates, channels = [], []
-    for layer in layers:
-        source = layer['source_path']
-        if source not in metadata:
-            if cancelled and cancelled():
-                raise InterruptedError('audio export cancelled')
-            path = Path(source).resolve()
-            stat = path.stat()
-            token = _probe_cancel.set(cancelled)
-            try:
-                metadata[source] = _source_audio_metadata(str(Path(ffmpeg).resolve()), str(path),
-                                                           stat.st_size, stat.st_mtime_ns)
-            finally:
-                _probe_cancel.reset(token)
-        streams = metadata[source]['streams']
-        index = int(layer.get('stream_index', 0))
-        if index >= len(streams):
-            raise ValueError('素材没有所选音轨：'+source)
-        stream = streams[index]
+    for layer in distinct_sounds(layers):
+        stream = source_stream(ffmpeg, layer, cancelled=cancelled)
         rates.append(int(stream['sample_rate']))
         channels.append(int(stream['channels']))
     if not rates:
@@ -168,6 +173,11 @@ def mix_format(ffmpeg, layers, settings, *, cancelled=None):
 
 
 def build_audio_command(ffmpeg, job, *, cancelled=None):
+    return _plan_audio_command(ffmpeg, job, cancelled)[:3]
+
+
+def _plan_audio_command(ffmpeg, job, cancelled):
+    """The command, its rate and channels, its layers, and ``build(layers)`` for other layers."""
     from .audio_export import compile_audio_mix
     settings = job.settings
     validate_audio_settings(settings)
@@ -179,16 +189,17 @@ def build_audio_command(ffmpeg, job, *, cancelled=None):
     layers = [dict(layer) for layer in (job.audio_graph or {}).get('segments', ())
               if layer['timeline_out_ms'] > start*1000 and layer['timeline_in_ms'] < end*1000]
     rate, channels = mix_format(ffmpeg, layers, settings, cancelled=cancelled)
-    inputs, filters, label = compile_audio_mix(ffmpeg, job, layers, input_offset=0,
-        sample_rate=rate,channels=channels,audio_only=True,audio_verified=True)
-    if not label:
-        raise ValueError('所选范围没有可听音轨。')
-    command = [str(ffmpeg), '-hide_banner', '-nostdin', '-y', '-loglevel', 'warning',
-        '-stats_period', '0.2', *inputs, '-filter_complex_threads', '1',
-        '-filter_complex', ';'.join(filters), '-map', label, '-vn', '-sn', '-dn',
-        '-ar', str(rate), '-ac', str(channels), *encoding_arguments(settings),
-        '-progress', 'pipe:1', str(job.output_path)]
-    return command, rate, channels
+    def build(layers):
+        inputs, filters, label = compile_audio_mix(ffmpeg, job, layers, input_offset=0,
+            sample_rate=rate,channels=channels,audio_only=True,audio_verified=True)
+        if not label:
+            raise ValueError('所选范围没有可听音轨。')
+        return [str(ffmpeg), '-hide_banner', '-nostdin', '-y', '-loglevel', 'warning',
+            '-stats_period', '0.2', *inputs, '-filter_complex_threads', '1',
+            '-filter_complex', ';'.join(filters), '-map', label, '-vn', '-sn', '-dn',
+            '-ar', str(rate), '-ac', str(channels), *encoding_arguments(settings),
+            '-progress', 'pipe:1', str(job.output_path)]
+    return build(layers), rate, channels, layers, build
 
 
 def run_audio_process(command, *, cancelled=None, progress=None, duration=0, stage='encode'):
@@ -197,6 +208,8 @@ def run_audio_process(command, *, cancelled=None, progress=None, duration=0, sta
         raise InterruptedError('audio export cancelled')
     process = popen_hidden_subprocess(command, purpose='timeline audio export',
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf8', errors='replace')
+    from .stuck_watch import StuckWatch, stuck_failure
+    alive = StuckWatch(getattr(process, 'pid', None))
     errors = deque(maxlen=80)
     latest = {}
     lock = threading.Lock()
@@ -206,6 +219,7 @@ def run_audio_process(command, *, cancelled=None, progress=None, duration=0, sta
     def stdout():
         current = {}
         for line in process.stdout:
+            alive.line(line.strip())
             key, sep, value = line.strip().partition('=')
             if sep:
                 current[key] = value
@@ -219,6 +233,8 @@ def run_audio_process(command, *, cancelled=None, progress=None, duration=0, sta
         while process.poll() is None:
             if cancelled and cancelled():
                 raise InterruptedError('audio export cancelled')
+            if alive.stuck():
+                raise stuck_failure(command, alive, ''.join(errors)[-2500:])
             if progress:
                 with lock:
                     payload = dict(latest); latest.clear()
@@ -234,10 +250,12 @@ def run_audio_process(command, *, cancelled=None, progress=None, duration=0, sta
         if process.returncode:
             raise RuntimeError('音频导出失败：'+''.join(errors)[-2500:])
     finally:
-        if process.poll() is None:
-            process.kill(); process.wait(timeout=5)
-        for reader in readers: reader.join(timeout=2)
-        process.stdout.close(); process.stderr.close()
+        from .export_resources import stop_program
+        stop_program(process)
+        for reader, pipe in zip(readers, (process.stderr, process.stdout)):
+            reader.join(timeout=2)
+            if not reader.is_alive():       # closing a pipe that is still being read would wait for that read
+                pipe.close()
 
 
 def validate_audio_output(ffmpeg, path, job, *, rate, channels, cancelled=None, progress=None):
@@ -270,17 +288,23 @@ def run_audio_job(ffmpeg, job, *, progress=None, cancelled=None, trace=None):
     if output.exists() and not job.overwrite_existing:
         raise FileExistsError('输出文件已存在：'+str(output))
     output.parent.mkdir(parents=True, exist_ok=True)
+    from .export_delivery_status import observe_space
+    progress = observe_space(job, progress)
     timings = {}
     began = time.perf_counter()
-    with tempfile.TemporaryDirectory(prefix='.2byteasr-audio-', dir=output.parent) as folder:
+    with scratch_folder('.2byteasr-audio-', output.parent) as folder:
         staged = Path(folder)/('audio.'+job.settings.container)
         if progress: progress(export_progress('prepare_project', message='正在准备工程音轨…'))
         if cancelled and cancelled(): raise InterruptedError('audio export cancelled')
-        command, rate, channels = build_audio_command(ffmpeg, replace(job, output_path=str(staged)), cancelled=cancelled)
-        timings['prepare_seconds'] = time.perf_counter()-began
-        if trace: trace('audio_command', command)
-        encoded = time.perf_counter()
-        run_audio_process(command, cancelled=cancelled, progress=progress, duration=job.duration_seconds)
+        staged_job = replace(job, output_path=str(staged))
+        _, rate, channels, layers, build = _plan_audio_command(ffmpeg, staged_job, cancelled)
+        from .command_budget import fitted_command
+        with fitted_command(ffmpeg, staged_job, build, layers, cancelled=cancelled, progress=progress, strict=False,
+                            sample_rate=rate, channels=channels, audio_only=True, audio_verified=True) as command:
+            timings['prepare_seconds'] = time.perf_counter()-began
+            if trace: trace('audio_command', command)
+            encoded = time.perf_counter()
+            run_audio_process(command, cancelled=cancelled, progress=progress, duration=job.duration_seconds)
         timings['encode_and_mux_seconds'] = time.perf_counter()-encoded
         validating=time.perf_counter()
         if progress: progress(export_progress('mux', message='正在验证完整音频…'))

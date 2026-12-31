@@ -1,4 +1,5 @@
 import copy
+import json
 import threading
 from types import SimpleNamespace
 
@@ -21,12 +22,15 @@ def project():
               StudioCue('b',1200,2000,'人工保留文字',original_text='原始普通句',speaker_id='S02')])
 
 
-def fake_provider(monkeypatch, edited=True):
+def fake_provider(monkeypatch, edited=True, *, supported=True):
     import subtitle_core
     import twobyteasr.subtitle_rules.polishing as polish
     import twobyteasr.providers.asr_provider_snapshot as provider
+    if supported:
+        monkeypatch.setattr('twobyteasr.recognition.cue_evidence_slice.cue_evidence',
+            lambda project, cue, field: 'BerLIN也没有接住' if cue.id=='a' and field=='firered_text' else '')
     monkeypatch.setattr(provider,'resolve_provider_snapshot', lambda *_a,**_kw:
-        SimpleNamespace(public_identity=lambda:{'provider':'test','model':'test'}))
+        SimpleNamespace(public_identity=lambda:{'provider':'test','model':'test'}, timeout_policy=SimpleNamespace(total=20)))
     seen=[]
     def correction(rows,*args,**kwargs):
         seen.extend((r.text,r.speaker) for r in rows)
@@ -40,10 +44,21 @@ def test_original_transcription_preview_does_not_revert_manual_text(monkeypatch)
     seen=fake_provider(monkeypatch)
     p=project(); before=copy.deepcopy(p)
     result=preview_glossary_correction(p,['a','b'],snapshot(),{})
-    assert seen==[('Borlin也没有接住','S01'),('原始普通句','S02')]
-    assert [(h.cue_id,h.replacement) for h in result.hits]==[('a','BerLIN也没有接住')]
+    assert seen==[('Borlin也没有接住','S01'),('人工保留文字','S02')]
+    assert result.receipt['segments'][1]['original_asr']=='原始普通句'
+    assert [(h.cue_id,h.span,h.original,h.replacement) for h in result.hits]==[('a',(0,6),'Borlin','BerLIN')]
     assert p.cues==before.cues and p.generation_metadata==before.generation_metadata
     assert result.receipt['asr_run'] is False and result.receipt['audio_verified'] is False
+
+
+def test_unverified_name_rewrite_is_excluded(monkeypatch):
+    fake_provider(monkeypatch, supported=False)
+    p=project()
+    result=preview_glossary_correction(p,['a','b'],snapshot(),{})
+    assert not result.hits
+    assert result.receipt['excluded_weak_proposals']==[
+        {'cue_id':'a','span':[0,6],'reason':'unverified_phrase_rewrite'}]
+    assert [cue.text for cue in p.cues]==['Borlin也没有接住','人工保留文字']
 
 
 def test_review_apply_undo_reopen_retains_provenance_and_boundaries(monkeypatch,tmp_path):
@@ -57,7 +72,8 @@ def test_review_apply_undo_reopen_retains_provenance_and_boundaries(monkeypatch,
     assert applied['applied_cue_ids']==['a'] and applied['project_id']==p.project_id
     assert (p.cues[0].start_ms,p.cues[0].end_ms,p.cues[0].speaker_id)==(100,1000,'S01')
     path=tmp_path/'review.2byteproj';save_project(p,path)
-    assert load_project(path).generation_metadata['glossary_review_jobs'][-1]==applied
+    # Tuple spans and lists have the same on-disk JSON array representation.
+    assert load_project(path).generation_metadata['glossary_review_jobs'][-1]==json.loads(json.dumps(applied))
     page.session.undo_stack.undo()
     assert p.cues[0].text=='Borlin也没有接住' and 'glossary_review_jobs' not in p.generation_metadata
     page.session.undo_stack.redo()

@@ -225,6 +225,7 @@ def preview(project, result, client, progress, cancel, reuse, allow_vision):
 
 
 def apply_reviewed(chat, proposal):
+    from ..timeline.ai_review_commands import held
     from ..timeline.huazi_commands import command, remove_command
     permitted()
     if chat.busy or proposal is not chat._huazi or not _valid_context(proposal['context'], bunny_tools.edit_context(chat.window_)):
@@ -244,7 +245,8 @@ def apply_reviewed(chat, proposal):
             raise ValueError('请先完成每一句预览。')
         operation = command(page.project, plan, changed=changed)
         summary = f"套好了，{len(plan['items'])} 句"
-    page.undo_stack.push(operation)
+    with held(page.project, page.undo_stack):       # hers: a note answered with these captions was not left alone
+        page.undo_stack.push(operation)
     chat._last_undo = [bunny_tools._pushed(page, before, summary)]
     receipt = '- huazi：' + summary
     chat.action_log.append(receipt)

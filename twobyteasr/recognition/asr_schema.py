@@ -7,6 +7,7 @@ schema failure cannot dump a transcript into the run report.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -113,9 +114,12 @@ def _validate_segment(row: Any, *, producer: str, consumer: str) -> dict[str, An
         end = float(row["end"])
     except (TypeError, ValueError):
         _raise_contract(producer, consumer, row, "ASRSegment start/end are numeric")
-    if end <= start:
-        _raise_contract(producer, consumer, row, "ASRSegment end > start")
-    text = str(row.get("text") or "").strip()
+    if (isinstance(row["start"], bool) or isinstance(row["end"], bool)
+            or not (math.isfinite(start) and math.isfinite(end) and 0 <= start < end)):
+        _raise_contract(producer, consumer, row, "ASRSegment finite 0 <= start < end")
+    if not isinstance(row["text"], str):
+        _raise_contract(producer, consumer, row, "ASRSegment text is a string")
+    text = row["text"].strip()
     if not text:
         _raise_contract(producer, consumer, row, "ASRSegment text is non-empty")
     normalized = dict(row)
@@ -237,6 +241,118 @@ def firered_text(text):
     return str(text or "").replace("<sil>", "").replace("<blank>", "").strip()
 
 
+def funasr_single_row(value):
+    """One audio input has one explicit transcript. An empty string can mean silence."""
+    if isinstance(value, list) and len(value) == 1:
+        value = value[0]
+    if not isinstance(value, Mapping) or not isinstance(value.get("text"), str):
+        raise ValueError("FunASR expected one transcript with a text field for this window")
+    return value
+
+
+def worker_windows(rows, jobs, producer, *, prefix=False, require_ids=False):
+    """Bind native rows to jobs before attaching text, times, or acoustic evidence.
+
+    A live FireRed prefix uses the full plan for overlap ownership. It may
+    omit a suffix, never an interior row. Older all-positional answers have
+    no IDs. Do not silently switch to positional matching for a mixed batch.
+    """
+    def reject():
+        _raise_contract(producer, "worker_windows", rows, "one result per requested window, with unambiguous IDs and bounds")
+
+    if not isinstance(rows, (list, tuple)) or any(not isinstance(r, Mapping) for r in rows):
+        reject()
+    if len(rows) > len(jobs) or (not prefix and len(rows) != len(jobs)):
+        reject()
+    expected = jobs[:len(rows)]
+    if require_ids or any("segment_id" in r for r in rows):
+        keys = [j.get("segment_id", i) for i, j in enumerate(expected, 1)]
+        if any(type(r.get("segment_id")) is not int for r in rows):
+            reject()
+        by_id = {r["segment_id"]: r for r in rows}
+        if len(by_id) != len(rows) or set(by_id) != set(keys):
+            reject()
+        rows = [by_id[k] for k in keys]
+    for row, job in zip(rows, expected):
+        if "start" in job and ("start" in row or "end" in row):
+            for key in ("start", "end"):
+                if type(row.get(key)) not in (int, float) or row[key] != job[key]:
+                    reject()
+    return rows
+
+
+def _window_words(row, job):
+    """The timed words of one FireRed window as (position, text, start s, end s), before any window owns them."""
+    if (not isinstance(row, Mapping) or row.get('transcription_status') == 'rejected_degenerate'
+            or row.get('decode_stop') == 'degenerate' or not firered_text(row.get("text"))
+            or row.get('timestamp_reliability') in {'estimated', 'unknown'}
+            or row.get('alignment_status') in {'failed_or_unavailable', 'failed', 'unknown'}):
+        return []
+    offset, words = float(job.get("offset", 0.0) or 0.0), []
+    stamps = row.get('timestamp') or ()
+    if not isinstance(stamps, (list, tuple)):
+        return []
+    for position, stamp in enumerate(stamps):
+        try:
+            text, start, end = ((stamp.get("text", ""), stamp.get("start", 0.0), stamp.get("end", 0.0))
+                                if isinstance(stamp, Mapping) else stamp[:3])
+            text, start, end = firered_text(text), float(start), float(end)
+        except (TypeError, ValueError):
+            return []                             # the caller reports a broken row
+        if end <= start or not text:
+            continue
+        if len(text) > 64 and len(text) / max(.01, end - start) > 12:
+            return []
+        words.append((position, text, offset + start, offset + end))
+    return words
+
+
+def _firered_seams(rows, jobs):
+    """({window: first word it owns}, {window: first word it no longer owns}) where neighbours wrote the same words."""
+    from twobyteasr.recognition.window_seams import word_cut
+    from twobyteasr.subtitle_rules.chinese_script import fold
+    first_owned, first_passed_on, before = {}, {}, None
+    for index, (row, job) in enumerate(zip(rows, jobs)):
+        words = _window_words(row, job)
+        start = float(job.get("offset", 0.0) or 0.0)
+        cut = before and before[1] > start and word_cut(
+            [word[1:] for word in before[0]], [word[1:] for word in words], start, before[1], fold=lambda text: fold(text).casefold())
+        if cut:
+            passed_on, owned = before[0][cut[0]:], words[cut[1]:]
+            first_passed_on[index - 1] = passed_on[0][0] if passed_on else float("inf")
+            first_owned[index] = owned[0][0] if owned else float("inf")
+        before = words, start + float(job.get("duration", 0.0) or 0.0)
+    return first_owned, first_passed_on
+
+
+def _word_owner(rows, jobs):
+    """Which window keeps a word: the seam where both wrote the same words, the overlap's middle elsewhere."""
+    first_owned, first_passed_on = _firered_seams(rows, jobs)
+
+    def owns(index, position, centre, owned_start, owned_end):
+        return ((position >= first_owned[index] if index in first_owned else owned_start <= centre)
+                and (position < first_passed_on[index] if index in first_passed_on else centre < owned_end))
+    return owns
+
+
+def owned_window_tokens(windows):
+    """Every timed word of overlapping windows once, in time order.
+
+    ``windows``: (job, result) pairs; a job has ``offset``, ``duration`` and the ``owned_start``
+    and ``owned_end`` that hold where the neighbour wrote none of the same words.
+    """
+    jobs, rows = [job for job, _ in windows], [row for _, row in windows]
+    owns, tokens = _word_owner(rows, jobs), []
+    for index, (job, row) in enumerate(windows):
+        for position, stamp in enumerate(row.get("timestamp") or []):
+            text = firered_text(stamp[0])
+            start, end = float(job["offset"]) + float(stamp[1]), float(job["offset"]) + float(stamp[2])
+            if text and owns(index, position, (start + end) / 2, job["owned_start"], job["owned_end"]):
+                tokens.append({"text": str(text), "start": start, "end": end,
+                               "confidence": float(row.get("confidence", 0.75))})
+    return tokens
+
+
 def normalize_firered_worker_result(
     value: Any,
     jobs: Sequence[Mapping[str, Any]],
@@ -251,8 +367,13 @@ def normalize_firered_worker_result(
     if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes, bytearray)):
         _raise_contract(producer, consumer, value, "FireRed worker results: list[dict]")
     segments: list[dict[str, Any]] = []
+    rows = worker_windows(rows, jobs, producer, prefix=True)
+    # The scores of the whole window, also of one whose words are not used (sound_evidence.py).
+    sound = [dict(row["sound_frames"], offset=float(job.get("offset") or 0.), duration=float(job.get("duration") or 0.))
+             for row, job in zip(rows, jobs) if isinstance(row, Mapping) and isinstance(row.get("sound_frames"), Mapping)]
 
-    excluded = []
+    excluded, overlap_words = [], []
+    owns = _word_owner(rows, jobs)
     def window(position):
         job = jobs[position] if 0 <= position < len(jobs) else None
         if not job:
@@ -273,10 +394,12 @@ def normalize_firered_worker_result(
         owned_end = (own[1] + following[0]) / 2 if own and following and own[1] > following[0] else float("inf")
         dropped = 0
         if row.get('transcription_status') == 'rejected_degenerate' or row.get('decode_stop') == 'degenerate':
-            excluded.append(dict(row, offset=job.get('offset'), duration=job.get('duration'),
-                                 reason='degenerate_decoder'))
+            excluded.append(dict({k: v for k, v in row.items() if k != 'sound_frames'},
+                                 offset=job.get('offset'), duration=job.get('duration'), reason='degenerate_decoder'))
             continue
-        text = firered_text(row.get("text"))
+        if not isinstance(row.get("text"), str):
+            _raise_contract(producer, consumer, row, "FireRed text must be a string")
+        text = firered_text(row["text"])
         if not text:
             excluded.append(dict(segment_id=row.get('segment_id'), reason='empty_transcript',
                                  offset=job.get('offset'), duration=job.get('duration')))
@@ -290,7 +413,11 @@ def normalize_firered_worker_result(
         ends: list[float] = []
         token_rows: list[dict[str, Any]] = []
         invalid_token = False
-        for timestamp in timestamps:
+        pieces, retained, outside = [], [], []
+        observed_ctc = (row.get("timestamp_reliability") == "measured"
+                        and row.get("timestamp_geometry") == "validated"
+                        and row.get("timestamp_source") == "ctc_forced_alignment")
+        for position, timestamp in enumerate(timestamps):
             if isinstance(timestamp, Mapping):
                 token = timestamp.get("text", "")
                 start = timestamp.get("start", 0.0)
@@ -316,25 +443,52 @@ def normalize_firered_worker_result(
             offset = float(job.get("offset", 0.0) or 0.0)
             global_start = offset + local_start
             global_end = offset + local_end
-            if not owned_start <= (global_start + global_end) / 2 < owned_end:
+            pieces.append(token)
+            midpoint = (global_start + global_end) / 2
+            if not owns(index, position, midpoint, owned_start, owned_end):
+                neighbour = index - 1 if midpoint < owned_start else index + 1
+                if (observed_ctc and row.get("segment_id") is not None and 0 <= neighbour < len(rows)
+                        and rows[neighbour].get("segment_id") is not None
+                        and 0 <= global_start < global_end <= own[1] + .001):
+                    outside.append((len(pieces)-1, dict(text=token, start=global_start, end=global_end,
+                        source_window_id=row["segment_id"], timing_basis="firered_ctc_measured",
+                        owner=rows[neighbour]["segment_id"], confidence=float(row.get("confidence") or 0.))))
                 dropped += 1
                 continue
+            retained.append(len(pieces)-1)
             starts.append(global_start)
             ends.append(global_end)
             token_row = {"text": str(token), "start": global_start, "end": global_end}
-            if (row.get("timestamp_reliability") == "measured"
-                    and row.get("timestamp_geometry") == "validated"
-                    and row.get("timestamp_source") == "ctc_forced_alignment"):
+            if observed_ctc:
                 token_row.update(timing_basis="firered_ctc_measured",
                                  source_window_id=row.get("segment_id"))
             token_rows.append(token_row)
         if invalid_token:
             continue
-        if dropped and token_rows:
-            # The window text includes the overlap another window owns.
-            text = "".join(item["text"] for item in token_rows).strip()
-        elif dropped and not token_rows:
-            continue  # Everything this window heard belongs to its neighbours.
+        unmapped = None
+        if dropped:
+            # Preserve literal separators inside a contiguous owned run. If
+            # the timing pieces did not cover the transcript, keep the entire
+            # reading as separate evidence, never silently lose its extra words.
+            from .transcript_fidelity import transcript_spans
+            spans = transcript_spans(text, pieces)
+            if spans:
+                # The nominal owner may actually have returned silence. Keep
+                # these separate from the canonical, non-duplicated time axis.
+                for ordinal, item in outside:
+                    span = spans[ordinal]
+                    if span:
+                        previous_end = spans[ordinal-1][1] if ordinal and spans[ordinal-1] else span[0]
+                        overlap_words.append(dict(item, surface=text[previous_end:span[1]]))
+                if not retained:
+                    continue
+            if (spans and spans[retained[0]] and spans[retained[-1]]
+                    and retained[-1] - retained[0] + 1 == len(retained)):
+                text = text[spans[retained[0]][0]:spans[retained[-1]][1]]
+            else:
+                unmapped = text
+                if token_rows:
+                    text = "".join(item["text"] for item in token_rows).strip()
         if not text:
             _raise_contract(
                 producer,
@@ -356,6 +510,8 @@ def normalize_firered_worker_result(
                       'timestamp_source','timestamp_reliability','timestamp_geometry','raw_ctc'):
             if field in row:
                 segment[field]=row[field]
+        if unmapped:
+            segment["unmapped_window"] = dict(text=unmapped, start=fallback_start, end=fallback_end)
         segment["tokens"] = token_rows
         segments.append(_validate_segment(segment, producer=producer, consumer=consumer))
     if not segments and not rows:
@@ -365,7 +521,9 @@ def normalize_firered_worker_result(
         "result_type": "ASRResult",
         "segments": segments,
         "language": "zh",
-        "metadata": {"backend": "firered", "segment_count": len(segments), "excluded_windows": excluded},
+        "metadata": {"backend": "firered", "segment_count": len(segments), "excluded_windows": excluded,
+                     **({"overlap_words": overlap_words} if overlap_words else {}),
+                     **({"sound_frames": sound} if sound else {})},
         "provenance": {
             "producer": producer,
             "normalization": "results_wrapper_to_flat_segments",
@@ -396,5 +554,7 @@ def flatten_segment_tokens(
             token = _validate_segment(row, producer=producer, consumer=consumer)
             if "confidence" not in token and "confidence" in segment:
                 token["confidence"] = segment["confidence"]
+                token["confidence_source"] = "segment_fallback"
+                token["confidence_available"] = False
             tokens.append(token)
     return tokens

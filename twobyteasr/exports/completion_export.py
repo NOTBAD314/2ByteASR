@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QLineEdit, QPushButt
 
 from ..design.presentation import button_role
 from ..design.studio_theme import _active_theme, apply_secondary_surface_theme, build_secondary_surface_qss
-from ..recognition.background_lyrics import SPEAKER_ID as LYRICS_SPEAKER_ID
+from ..recognition.background_lyrics import is_lyrics_speaker
 from ..timeline.studio_edit_sequence import projected_cues
 from .studio_subtitle_export import SubtitleExportOptions, export_subtitle_artifacts, planned_subtitle_files
 from .subtitle_text_options import SubtitleTextOptions
@@ -67,17 +67,17 @@ class CompletionExportDialog(QDialog):
         counts = Counter(c.speaker_id for c in projected_cues(self.project))
         from ..projects.speaker_names import transcript_speaker_names
         names = transcript_speaker_names(self.project)
-        hidden_lyrics = LYRICS_SPEAKER_ID in self.project.hidden_speaker_ids()
+        hidden_lyrics = {sid for sid in self.project.hidden_speaker_ids() if is_lyrics_speaker(sid)}
         chips_host = QWidget()
         chips = ChipFlowLayout(chips_host)
-        self.all_speakers = chip("全部说话人", checked=not (hidden_lyrics and LYRICS_SPEAKER_ID in counts))
+        self.all_speakers = chip("全部说话人", checked=not hidden_lyrics.intersection(counts))
         self.all_speakers.toggled.connect(self._select_all)
         chips.addWidget(self.all_speakers)
         self.speaker_chips: dict[str, QPushButton] = {}
         for sid, count in counts.items():
             label = names.get(sid, sid) or tr("未判定")
             button = chip("")
-            button.setChecked(sid != LYRICS_SPEAKER_ID or not hidden_lyrics)
+            button.setChecked(sid not in hidden_lyrics)
             button.setText(tr("{name} · {count} 条", name=label, count=count))
             button.setToolTip(sid)
             button.setProperty("speakerId", sid)
@@ -203,7 +203,7 @@ class CompletionExportDialog(QDialog):
         self._subtitle_poll = QTimer(self)
         self._subtitle_poll.setInterval(30)
         self._subtitle_poll.timeout.connect(self._poll_export)
-        self.destroyed.connect(self._subtitle_task.cancel.set)
+        self.destroyed.connect(lambda *_, cancel=self._subtitle_task.cancel: cancel.set())
         self._subtitle_task.start()
         self._subtitle_poll.start()
 
@@ -218,6 +218,11 @@ class CompletionExportDialog(QDialog):
         self.artifacts = task.artifacts
         if task.error is not None:
             self.status.setText(str(task.error))
+            self._refresh_preview()
+            return
+        kept = [artifact.kept.name for artifact in task.artifacts or () if getattr(artifact, "kept", None)]
+        if kept:                        # stay open: these were the user's
+            bind_text(self.status, "导出好了。文件夹里原来有同名的文件，改名留着：{names}", names="、".join(kept[:4]))
             self._refresh_preview()
             return
         self.accept()

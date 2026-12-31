@@ -14,6 +14,16 @@ from PySide6.QtCore import QTimer
 from ..playback.studio_mpv import MpvController
 
 
+def _embedded_reload_landed(canvas):
+    """Is the new picture from this exact binding, rather than the failed one?"""
+    controller = canvas.controller
+    generation = canvas._playback_clock.generation
+    return (controller.source_epoch == generation
+            and controller.applied_seek_state().get('generation') == generation
+            and controller.owns_video_picture(canvas._media_path)
+            and controller.source_alive())
+
+
 class CanvasReconcileMixin:
     @property
     def at_eof(self) -> bool:
@@ -65,6 +75,18 @@ class CanvasReconcileMixin:
             return
         self.position_changed.emit(seconds)
 
+    def _player_speed(self, observation) -> float:
+        """The speed on its way to the player counts, not the one an older sample was taken at."""
+        current = getattr(self.controller, 'current_speed', None)
+        return current() if callable(current) else float(observation.get('playback_rate', self._playback_rate))
+
+    def _hold_unsent_seek(self) -> None:
+        # Nor may a place of the last film end the wait for the next one: paused, every later right place is
+        # refused as a step back, and an edit at the playhead goes somewhere the picture is not.
+        if (self._playback_clock.exact_seek_pending and isinstance(self.controller, MpvController)
+                and (self.controller.transport.waiting('seek') or not self.controller.shows_wanted_file())):
+            self._playback_clock.seek_not_sent_yet()
+
     def _observe_cached_video_clock(self) -> None:
         """Consume the actor's immutable sample, without IPC or a second clock.
 
@@ -84,6 +106,7 @@ class CanvasReconcileMixin:
         if (not self._playback_clock.exact_seek_pending and properties.get('eof-reached')
                 and self._offer_project_eof()):
             return
+        self._hold_unsent_seek()
         previous=self._playback_clock.snapshot()
         sequence=int(observation.get('actor_sequence',0))
         generation=int(observation.get('source_generation',0))
@@ -92,7 +115,7 @@ class CanvasReconcileMixin:
             self._source_position_to_project_ms(float(observation['position'])),
             source_generation=generation,actor_sequence=sequence,
             observed_monotonic_ts=float(observation['observed_monotonic_ts']),
-            playback_rate=float(observation.get('playback_rate',self._playback_rate)),
+            playback_rate=self._player_speed(observation),
             paused=bool(observation.get('paused',self._paused)),seeking=bool(observation.get('seeking',False)),
             seek_completed=bool(observation.get('seek_completed',False)),
             source='cached_video_frame',presentation_media_ms=self.visual_position()*1000.,align_forward=True,
@@ -119,6 +142,8 @@ class CanvasReconcileMixin:
         return True
 
     def _reconcile_position(self, *, preparing=False) -> None:
+        if getattr(self, '_recovery_blocked', False):
+            return
         if getattr(self, '_frame_step_pending', None) is not None:
             self._consume_frame_step()
             return
@@ -133,10 +158,11 @@ class CanvasReconcileMixin:
             refresh()
         if getattr(page, '_audio_tail_waiting', lambda:False)():
             return
-        if self._eof_reached and self._paused:
-            # Keep the terminal project anchor until an explicit seek/play.
-            # A delayed decoder pause sample may still point at its last
-            # frame (e.g. 24.967s) and must not clear the 25.000s project EOF.
+        terminal_hold = (self._eof_reached and self._paused
+                         and (self._startup_state == 'READY' or self._clock_only))
+        if terminal_hold and (self._clock_only or not self._playback_clock.exact_seek_pending):
+            # Preserve the project's closed cursor after its last legal image
+            # arrived. A W/delete can have a final seek still in flight.
             return
         if self._clock_only:
             if self._external_clock_enabled:
@@ -154,6 +180,18 @@ class CanvasReconcileMixin:
                 token['cancel'].set()
                 self._fail_player_recovery('播放器重新初始化超时。请重试或返回工程库。')
             return
+        # Foreground activation can run before the cold-start worker emits
+        # its controller. Only that load's live request owns this empty slot.
+        pending = getattr(self, '_initial_player_request', None)
+        if self.controller is None and pending and self._startup_state == 'MEDIA_OPENING':
+            intent = pending['intent']
+            if (intent['generation'] == self._load_generation
+                    and intent['project'] is getattr(page, 'project', None)
+                    and intent['path'] == self._media_path):
+                if time.monotonic() >= pending['deadline']:
+                    self._initial_player_request = None
+                    self._fail_player_recovery('播放器初始化超时。请重试或返回工程库。')
+                return
         if not self.controller or not self.controller.running:
             if self._media_path and isinstance(self.controller, MpvController):
                 self._request_player_recovery('mpv_process_exited')
@@ -161,29 +199,37 @@ class CanvasReconcileMixin:
             self._enter_playback_source_dead("mpv_process_exited")
             return
         if isinstance(self.controller, MpvController):
+            self.controller.transport.timeline(getattr(page, 'project', None))
+            expired = self.controller.transport.check_deadlines()
             status = self.controller.actor_status()
             if (status.get('recovery_exhausted') or not status.get('thread_alive')
                     or getattr(self.controller, '_needs_media_reload', False)):
                 self._request_player_recovery('mpv_transport_stalled')
                 return
+            if self._watch_waiting(status):
+                return
             if status.get('degraded'):
+                self.controller.transport.recovering()
                 if self._startup_state == 'READY':
                     self._startup_play_requested = self.playback_intended
                     self._set_startup_state('RECOVERING')
                     self._set_interpolation_base(self._base_time, paused=True, reason='transport_hold')
                 return
+            if expired is not None:
+                self._reconcile_expired_command(expired, status)
+                return
             failure = getattr(self.controller, '_last_media_failure', None)
             if failure and failure['media_epoch'] == self.controller._subtitle_binding_epoch:
                 if getattr(getattr(page, '_cut_preview', None), 'recover_original', lambda: False)():
                     return
-                self._fail_player_recovery('媒体读取失败，播放器无法解码当前素材。请重新定位或检查素材文件。')
+                self._fail_player_recovery('媒体读取失败，播放器无法解码当前素材。请重新定位或检查素材文件。', player=False)
                 return
             failure = getattr(self.controller, '_last_async_failure', None)
             if (failure and failure['media_epoch'] == self.controller._subtitle_binding_epoch
                     and failure['command_id'] == 'loadfile' and failure['category'] == 'command_rejected'):
                 if getattr(getattr(page, '_cut_preview', None), 'recover_original', lambda: False)():
                     return
-                self._fail_player_recovery('媒体加载命令失败。请检查素材是否存在并可读取。')
+                self._fail_player_recovery('媒体加载命令失败。请检查素材是否存在并可读取。', player=False)
                 return
         if (
             self._media_attached
@@ -215,7 +261,7 @@ class CanvasReconcileMixin:
             if snapshot:
                 duration = snapshot.get("duration", self._duration)
                 paused = bool(snapshot.get("pause", self._paused))
-                speed = float(snapshot.get("speed", self._playback_rate) or self._playback_rate)
+                speed = self._player_speed({'playback_rate': snapshot.get("speed") or self._playback_rate})
                 eof_reached = bool(snapshot.get("eof-reached", False))
                 idle_active = bool(snapshot.get("idle-active", False))
                 seeking = bool(snapshot.get("seeking", False))
@@ -324,17 +370,29 @@ class CanvasReconcileMixin:
                 not self._media_has_video
                 and value is not None
                 and not idle_active
-                and not eof_reached
+                and (not eof_reached or self._startup_state != 'READY')  # opened at its very end
             )
             startup_ready = audio_ready or frame_ready
+            if isinstance(self.controller, MpvController):
+                self.controller.transport.observed(paused, ready=startup_ready and not seeking and not idle_active)
             if self._startup_state != "READY" and value is not None and not idle_active:
                 if self._startup_state == "MEDIA_OPENING":
                     self._set_startup_state("CLOCK_SYNCING")
                 if startup_ready:
+                    if (getattr(self, '_playback_source_dead', False)
+                            and getattr(self.controller, 'backend', '') in ('qt-video-sink', 'diagnostic-video-memory')):
+                        # Retrying a live embedded controller keeps the same
+                        # project owner. There is no new mpv actor to clear
+                        # the dead flag before the queued Play is consumed.
+                        if seeking or not frame_ready or not _embedded_reload_landed(self):
+                            return
+                        self._playback_source_dead = False
+                        self._recovery_untold = True
                     play_requested = self._startup_play_requested
                     paused = True
                     self._set_startup_state("READY", media_clock_seconds=float(value))
-                    if self._recovery_attempts and page is not None and hasattr(page, 'save_state'):
+                    if self._recovery_untold and page is not None and hasattr(page, 'save_state'):
+                        self._recovery_untold = False
                         page.save_state.setText('播放器已恢复')
                         self.setToolTip('')
                     # A frame proves this decoder route. Keep recent attempts
@@ -381,7 +439,11 @@ class CanvasReconcileMixin:
                 if not self._offer_project_eof():
                     self._set_eof(True)
                 return
-            self._eof_reached = False
+            if terminal_hold:
+                if not paused or seeking:
+                    return
+            else:
+                self._eof_reached = False
             # A target time-pos can arrive before the decoder has a picture.
             # Real mpv witnesses carry the seek epoch; legacy backends expose PTS.
             witnessed = (video_frame_witness(self, settling_seek=True)["ready"] if
@@ -389,6 +451,7 @@ class CanvasReconcileMixin:
                 frame_ready and self._last_video_frame_pts_ms is not None
                 and abs(self._last_video_frame_pts_ms - actual * 1000.) <= 50.)
             frame_boundary = getattr(page, '_frame_step_boundary_target', None) is not None
+            self._hold_unsent_seek()
             clock_snapshot, accepted, _reason = self._playback_clock.observe(
                 project_actual_ms,
                 source_generation=source_generation,
@@ -400,11 +463,18 @@ class CanvasReconcileMixin:
                 seek_completed=bool(observation.get('seek_completed') or witnessed or audio_ready),
                 source=source,
                 discontinuity=frame_boundary,
+                decoder_owned=bool(isinstance(self.controller,MpvController)
+                                   and getattr(self,'_media_has_video',True)),
                 presentation_media_ms=self.visual_position() * 1000.0,
                 observed_perf_counter_ts=observation.get('observed_perf_counter_ts'),
             )
             if accepted:
-                self._adopt_playback_snapshot(clock_snapshot)
+                if terminal_hold:
+                    # Acknowledge the last retained picture, not a request
+                    # to move the editor's end cursor back to its PTS.
+                    self._adopt_playback_snapshot(clock_snapshot, emit=False)
+                else:
+                    self._adopt_playback_snapshot(clock_snapshot)
             release_generation = self._gap_mask_release_generation
             if (release_generation is not None and not seeking
                     and source_generation >= release_generation

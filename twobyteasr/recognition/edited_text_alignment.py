@@ -63,6 +63,16 @@ def aligner_available(backend, context=None):
     return False
 
 
+def _carried_words(segment, changes):
+    """The words an accepted number or name was written into, still at the times they were said."""
+    from ..subtitle_rules.text_rules import content_exact
+    if not segment.words or content_exact("".join(word.text for word in segment.words)) != content_exact(segment.text):
+        return False
+    if len(segment.words) == 1 and len(content_exact(segment.text)) > 4:
+        return False                    # one span over the whole line says nothing about its inside
+    return any(isinstance(row, dict) and row.get("result") == segment.text for row in changes)
+
+
 def realign_edited_segments(segments, audio, legacy, *, enabled, language, evidence_dir, previous_text=None,
                             aligner_loaded=True):
     import time
@@ -73,6 +83,7 @@ def realign_edited_segments(segments, audio, legacy, *, enabled, language, evide
     from ..subtitle_rules.text_rules import content_exact
 
     pending = {}
+    kept = {}
     jobs = []
     mapped = []
     started = time.perf_counter()
@@ -98,11 +109,13 @@ def realign_edited_segments(segments, audio, legacy, *, enabled, language, evide
                     text_sha256=hashlib.sha256(segment.text.encode('utf8')).hexdigest(),
                     measured_range_ms=[measured[0]['start_ms'],measured[-1]['end_ms']])
                 continue
-        if enabled and not aligner_loaded and not suspect_words and segment.words:
-            # No aligner is loaded: the words mapped from the existing word
-            # times when the text was edited stay, marked as mapped.
+        carried = not suspect_words and _carried_words(segment, changes)
+        if not suspect_words and segment.words and (enabled and not aligner_loaded or not enabled and carried):
+            # No aligner is loaded (or none is used at all): the words mapped from the
+            # existing word times when the text was edited stay, marked as mapped.
             arbitration['edited_text_alignment'] = dict(status='mapped',
-                reason='aligner_not_loaded_existing_word_times_kept',
+                reason='aligner_not_loaded_existing_word_times_kept' if enabled
+                    else 'no_aligner_selected_existing_word_times_kept',
                 text_sha256=hashlib.sha256(segment.text.encode('utf8')).hexdigest(),
                 word_range_ms=[round(segment.words[0].start*1000), round(segment.words[-1].end*1000)])
             mapped.append(segment.segment_id)
@@ -120,6 +133,8 @@ def realign_edited_segments(segments, audio, legacy, *, enabled, language, evide
             receipt["suspect_numeric_words"] = [{"text": word.text, "start": word.start, "end": word.end}
                                                 for word in suspect_words]
         arbitration["edited_text_alignment"] = receipt
+        if carried:
+            kept[key] = (segment.words, arbitration.get("word_timing"), arbitration.get("acoustic_words"))
         arbitration["word_timing"] = {"basis": "unavailable", "reason": "edited_text_alignment_pending"}
         arbitration.pop("acoustic_words", None)
         segment.words = []
@@ -189,6 +204,17 @@ def realign_edited_segments(segments, audio, legacy, *, enabled, language, evide
             aligned.append(segment.segment_id)
             continue
 
+        if key in kept:
+            # The aligner gave nothing usable. The line keeps the times it had before,
+            # instead of being spread evenly over its speech and its silences.
+            arbitration = segment.caption_arbitration
+            for name, value in zip(("word_timing", "acoustic_words"), kept[key][1:]):
+                if value is None:
+                    arbitration.pop(name, None)
+                else:
+                    arbitration[name] = value
+            segment.words = kept[key][0]
+            receipt["existing_word_times_kept"] = True
         legacy.add_review_item(segment.start, "词级时间待对齐",
             "保留当前文字和段级时间，词级起止等待本地对齐。", segment.text,
             severity="review", segment_id=segment.segment_id, alignment_receipt=receipt)

@@ -1,4 +1,8 @@
-"""Host-drawn relief typography and dry-brush landscapes for editable titles."""
+"""Host-drawn relief typography and dry-brush landscapes for editable titles.
+
+Only draws captions saved while the fixed ink and print media existed (until 2026-12-31), so that they keep looking as they did.
+New captions never come here: see open_design and open_scene.
+"""
 from random import Random
 
 

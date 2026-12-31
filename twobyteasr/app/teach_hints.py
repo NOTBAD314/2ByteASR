@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,8 +23,9 @@ class TeachHintStore:
         self.path = Path(path) if path is not None else teach_hints_path()
 
     def load(self) -> dict:
+        from ..storage import kept_copy
         try:
-            payload = json.loads(self.path.read_text(encoding="utf-8-sig"))
+            payload = kept_copy.load(self.path) or {}
         except (OSError, ValueError, TypeError):
             payload = {}
         seen = payload.get("seen", {}) if isinstance(payload, dict) else {}
@@ -35,20 +35,8 @@ class TeachHintStore:
         }
 
     def _save(self, payload: dict) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_name(f".{self.path.name}.{os.getpid()}.tmp")
-        try:
-            with temporary.open("w", encoding="utf-8") as stream:
-                json.dump(payload, stream, ensure_ascii=False, indent=2)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, self.path)
-        except Exception:
-            try:
-                temporary.unlink()
-            except OSError:
-                pass
-            raise
+        from ..storage import kept_copy
+        kept_copy.write_json(self.path, payload)
 
     def _state(self) -> dict:
         # Read once per store; this store's own writes keep it current.

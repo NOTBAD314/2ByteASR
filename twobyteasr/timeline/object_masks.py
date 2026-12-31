@@ -165,17 +165,45 @@ def raster(shape, size, *, region=None):
     return np.asarray(plane)
 
 
+def load_tools():
+    """OpenCV's first import, on a thread that nobody watches. The edge of every cut-out needs it, and the
+    window's thread would otherwise pay for it while the cut-out is laid down (2026-12-23)."""
+    try:
+        import cv2  # noqa: F401
+    except ImportError:
+        pass
+
+
+def _edge_distance(solid):
+    """How far each set pixel is from the nearest clear one: the numbers of scipy's exact transform.
+
+    scipy took 60 ms for the two of one 1080p key and more than half a second to be loaded the first time,
+    on the thread that asked (applying a tracked mask stopped the window for 0.8 s, 2026-12-23).
+    """
+    if not solid.all():
+        try:
+            import cv2
+        except ImportError:
+            pass
+        else:
+            found = cv2.distanceTransform(solid.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE).astype(np.float64)
+            # OpenCV answers in single precision; the squared distance between two pixels is a whole number.
+            return np.sqrt(np.rint(found*found))
+    from scipy.ndimage import distance_transform_edt
+    return distance_transform_edt(solid)
+
+
 @lru_cache(maxsize=12)
 def _distance_crop(shape):
     """Signed contour distances in native crop pixels, including subpixel coverage."""
-    from scipy.ndimage import distance_transform_edt
     image = _alpha_crop(shape)
     if max(image.size)>1536:
+        image = image.copy()            # the cached crop is everybody's: it became small for good
         image.thumbnail((1536,1536),Image.Resampling.BOX)
     alpha = np.asarray(image, dtype=np.float32)/255
     solid = np.pad(alpha >= .5, 1)
-    inner = distance_transform_edt(solid)[1:-1,1:-1]
-    outer = distance_transform_edt(~solid)[1:-1,1:-1]
+    inner = _edge_distance(solid)[1:-1,1:-1]
+    outer = _edge_distance(~solid)[1:-1,1:-1]
     d = np.where(solid[1:-1,1:-1], inner-1+alpha-.5, 1-outer+alpha-.5)
     return Image.fromarray(d.astype(np.float32))
 
@@ -423,6 +451,24 @@ def effect_size(size, strength, use):
     return max(2, round(max(8, round(shortest / 35)) * strength / 32))
 
 
+def box_blur(pixels, radius):
+    """Pillow's ``BoxBlur`` with a whole radius, to the bit, several times faster where OpenCV is there.
+
+    Both take the mean of a row, round, then the mean of a column. An odd number of values never has a mean
+    of exactly one half, so the two round alike; Pillow's 24-bit weights leave that rule for very wide boxes.
+    """
+    if 1 <= radius <= 80:
+        try:
+            import cv2
+        except ImportError:
+            pass
+        else:
+            pixels, width = np.ascontiguousarray(pixels), 2*radius+1
+            along = cv2.blur(pixels, (width, 1), borderType=cv2.BORDER_REPLICATE)
+            return cv2.blur(along, (1, width), borderType=cv2.BORDER_REPLICATE)
+    return np.asarray(Image.fromarray(pixels).filter(ImageFilter.BoxBlur(radius)))
+
+
 def spatial_patch(crop, size, bounds, use, strength, source_size=None):
     x, y, r, b = bounds
     w, h = size
@@ -432,7 +478,7 @@ def spatial_patch(crop, size, bounds, use, strength, source_size=None):
         amount = max(1, round(amount*min(w/source_w,h/source_h)))
         left, top = max(0, x-amount), max(0, y-amount)
         padded = crop((left, top, min(w, r+amount), min(h, b+amount)))
-        return padded.filter(ImageFilter.BoxBlur(amount)).crop((x-left, y-top, r-left, b-top))
+        return Image.fromarray(box_blur(np.asarray(padded), amount)[y-top:b-top, x-left:r-left])
 
     sw, sh = min(w,math.ceil(source_w/amount)), min(h,math.ceil(source_h/amount))
     col, row = int((x+.5)*sw/w), int((y+.5)*sh/h)
@@ -449,20 +495,25 @@ def spatial_patch(crop, size, bounds, use, strength, source_size=None):
 
 def decontaminate_edge(rgb, alpha):
     """Borrow colour from nearby opaque pixels, only on a translucent boundary."""
-    soft = (alpha > 0) & (alpha < 255)
-    if not np.any(soft):
+    found = _clean_edge(rgb, alpha)
+    if found is None:
         return rgb
-    core = alpha >= 240
-    def average(plane):
-        return np.asarray(Image.fromarray(plane).filter(ImageFilter.BoxBlur(2)))
-    weight = average(core.astype(np.uint8) * 255)[soft].astype(np.float32)
-    mix = (1 - alpha[soft].astype(np.float32)/255) * np.minimum(1, weight/48)
     output = rgb.copy()
-    for i in range(3):
-        channel = rgb[:, :, i]
-        near = average(np.where(core, channel, 0).astype(np.uint8))[soft] * (255 / np.maximum(1, weight))
-        output[:, :, i][soft] = np.clip(np.rint(channel[soft]*(1-mix) + near*mix), 0, 255)
+    output[found[0]] = found[1]
     return output
+
+
+def _clean_edge(rgb, alpha):
+    """((rows, columns) of the translucent pixels, their three colours without the background), or None."""
+    soft = np.nonzero((alpha > 0) & (alpha < 255))
+    if not len(soft[0]):
+        return None
+    core = (alpha >= 240).astype(np.uint8) * 255
+    weight = box_blur(core, 2)[soft].astype(np.float32)
+    mix = (1 - alpha[soft].astype(np.float32)/255) * np.minimum(1, weight/48)
+    near = box_blur(np.where(core[:, :, None], rgb, 0).astype(np.uint8), 2)[soft] * (255 / np.maximum(1, weight))[:, None]
+    own = rgb[soft]*(1-mix)[:, None]
+    return soft, np.clip(np.rint(own + near*mix[:, None]), 0, 255)
 
 
 def region_patch(image, mask, ms):
@@ -518,7 +569,7 @@ def is_adjustment(clip, asset):
 def mask_command(project, track_id, clip_id, mask_id, after, label):
     """One history entry for an add, edit, delete or an entire propagation job."""
     from PySide6.QtGui import QUndoCommand
-    from ..projects.studio_runtime_state import DirtyDomain, state_for
+    from ..projects.studio_runtime_state import DirtyDomain
 
     def resolve():
         return next((clip for track in project.video_tracks if track.id == track_id
@@ -536,25 +587,64 @@ def mask_command(project, track_id, clip_id, mask_id, after, label):
     following = after.to_dict() if after is not None else None
 
     class ChangeMask(QUndoCommand):
+        def studio_proposal(self, owner):
+            from ..projects.edit_journal import changes
+            if owner is not project:
+                raise ValueError('工程已切换')
+            (ti,ci,target),=((ti,ci,c) for ti,t in enumerate(project.video_tracks) if t.id==track_id
+                             for ci,c in enumerate(t.clips) if c.id==clip_id)
+            if (project.video_tracks[ti].locked or target.effects.get(EFFECT_KEY,())!=records or
+                    (mark_generator and ('fxLayer' in target.effects or target.effects.get('colorAdjustmentV1')))):
+                raise ValueError('轨道已锁定或蒙版内容已改变')
+            keys=(EFFECT_KEY,'fxLayer') if mark_generator else (EFFECT_KEY,)
+            self.before={k:target.effects[k] for k in keys if k in target.effects}
+            self.after=self.updated(self.before,following,True)
+            self.path=['video_tracks',ti,'clips',ci,'effects']
+            dirty=DirtyDomain.VIDEO_COMPOSITION|DirtyDomain.TIMELINE_PIXELS|DirtyDomain.AUTOSAVE
+            return self.journal_delta(owner,changes),dirty
+
+        @staticmethod
+        def updated(original,value,applying):
+            effects=dict(original)
+            if mark_generator:
+                if applying:
+                    effects['fxLayer']='adjustment'
+                else:
+                    effects.pop('fxLayer',None)
+            items=[item for item in effects.get(EFFECT_KEY,()) if item['id']!=mask_id]
+            if value is not None:
+                items.insert(index,value)
+            if items:
+                effects[EFFECT_KEY]=items
+            else:
+                effects.pop(EFFECT_KEY,None)
+            return effects
+
+        def journal_delta(self, project, changes):
+            # Only the target clip's mask records (and possibly its generator flag)
+            # changed. Don't capture the transcript and every media track twice.
+            result = []
+            changes(self.before, self.after, self.path, result)
+            return result
+
         def write(self, value, applying):
             target = resolve()
             if target is None:
                 return
             dirty = DirtyDomain.VIDEO_COMPOSITION | DirtyDomain.TIMELINE_PIXELS | DirtyDomain.AUTOSAVE
-            with state_for(project).transaction(project, action_id='object_mask', dirty=dirty, snapshot_cues=False):
-                effects = dict(target.effects)
-                if mark_generator:
-                    if applying:
-                        effects['fxLayer'] = 'adjustment'
-                    else:
-                        effects.pop('fxLayer', None)
-                items = [item for item in effects.get(EFFECT_KEY, ()) if item['id'] != mask_id]
-                if value is not None:
-                    items.insert(index, value)
-                if items:
-                    effects[EFFECT_KEY] = items
-                else:
-                    effects.pop(EFFECT_KEY, None)
+            from ..projects.studio_runtime_state import media_state_for
+            transaction = media_state_for(project).transaction(project, action_id='object_mask', dirty=dirty,
+                snapshot_cues=False, affected_sequence_ids=(clip_id,))
+            transaction.clip_composition_before = [(target, target.effects, target.transform)]
+            with transaction:
+                effects = self.updated(target.effects,value,applying)
+                if applying:
+                    ti = next(i for i,t in enumerate(project.video_tracks) if t.id == track_id)
+                    ci = next(i for i,c in enumerate(project.video_tracks[ti].clips) if c.id == clip_id)
+                    self.path = ['video_tracks', ti, 'clips', ci, 'effects']
+                    keys = (EFFECT_KEY, 'fxLayer') if mark_generator else (EFFECT_KEY,)
+                    self.before = {k:target.effects[k] for k in keys if k in target.effects}
+                    self.after = {k:effects[k] for k in keys if k in effects}
                 target.effects = effects
 
         def video_tracks_after(self):
@@ -570,10 +660,12 @@ def mask_command(project, track_id, clip_id, mask_id, after, label):
         def undo(self):
             self.write(before, False)
 
-    return ChangeMask(label)
+    command=ChangeMask(label)
+    command.project=project
+    return command
 
 
-def extract_command(project, track_id, clip_id, mask_id, *, frame_range=None):
+def extract_command(project, track_id, clip_id, mask_id, *, frame_range=None, still=None, position_ms=None):
     """Move one matte to a silent, independent clip above its source in one history step."""
     from copy import deepcopy
     from PySide6.QtGui import QUndoCommand
@@ -587,27 +679,87 @@ def extract_command(project, track_id, clip_id, mask_id, *, frame_range=None):
     source = next(clip for clip in source_track.clips if clip.id == clip_id)
     record = next(item for item in source.effects[EFFECT_KEY] if item['id'] == mask_id)
     matte = ObjectMask.from_dict(record)
-    if matte.use == 'cutout':
+    if matte.use == 'cutout' and still is None:
         raise ValueError('此片段已经是透明前景')
     if frame_range is not None:
         matte = replace(matte, start_ms=frame_range[0], end_ms=frame_range[1])
-    clone = deepcopy(source)
-    clone.id, clone.audio_enabled = uuid.uuid4().hex, False
+    picture = None
+    if still is not None:
+        from .clip_time_mapper import project_to_source
+        from .still_length import default_still_ms
+        from .video_keyframes import sampled_transform
+        from ..projects.studio_project import VideoClip
+        source_ms = project_to_source(source, position_ms)
+        if source_ms is None:
+            raise ValueError('播放头已移出片段。')
+        picture, matte = still
+        duration = default_still_ms()            # one picture, held: not the one frame it was taken from (2026-12-23)
+        base = vars(source.transform)
+        sampled = sampled_transform(base, source.effects, source_ms)
+        transform = replace(source.transform, **{key: sampled[key] for key in base})
+        effects = {key: deepcopy(source.effects[key]) for key in ('crop', 'blendMode') if key in source.effects}
+        clone = VideoClip(uuid.uuid4().hex, picture.asset_id, 0, duration, position_ms, position_ms+duration,
+                          audio_enabled=False, transform=transform, effects=effects)
+    else:
+        from .clip_time_mapper import source_to_project
+        low, high = max(source.source_in_ms, matte.start_ms), min(source.source_out_ms, matte.end_ms)
+        # A user-locked search range can be much longer than a stopped run.
+        # Empty automatic keys mark absences, not additional visible footage.
+        if len(matte.keys) > 1 and any(not key.manual for key in matte.keys):
+            visible = [k for k in matte.keys if k.shape.kind != 'bitmap' or k.shape.data or matte.invert]
+            if not visible:
+                raise ValueError('追踪范围内没有可见对象。')
+            low = max(low, visible[0].ms)
+            if matte.range_locked or visible[-1] != matte.keys[-1]:
+                from .media_edit_time import asset_frame_rate
+                asset = next((a for a in project.media_pool if a.asset_id == source.asset_id), None)
+                step = max(1, round(1000 / (asset_frame_rate(asset) or 30)))
+                high = min(high, visible[-1].ms + step)
+        start, end = source_to_project(source, low), source_to_project(source, high)
+        if low >= high or start is None or end is None or end <= start:
+            raise ValueError('蒙版没有落在片段内的有效范围。')
+        clone = replace(source, id=uuid.uuid4().hex, audio_enabled=False, source_in_ms=low, source_out_ms=high,
+                        timeline_in_ms=start, timeline_out_ms=end, transform=deepcopy(source.transform),
+                        effects=deepcopy({k:v for k,v in source.effects.items() if k != EFFECT_KEY}))
     # 2026-12-04: the layer starts under the captions; 「文字在前景后」 is the user's to turn on.
+    if picture is not None and record.get('use') == 'cutout':
+        matte = replace(matte, id=uuid.uuid4().hex)
     clone.effects[EFFECT_KEY] = [replace(matte, use='cutout', above_text=False).to_dict()]
-    from .studio_media_pool import next_video_track_id
+    from .studio_media_pool import next_video_track_id, primary_video_track_id
     new_track = VideoTrack(next_video_track_id(project), source_track.name+' · 透明前景', [clone], soloed=source_track.soloed)
     transfer = mask_command(project, track_id, clip_id, mask_id, None, '转移蒙版')
+    # A snapshot of an already-applied mask must leave the original's appearance intact.
+    preserve_source = picture is not None and record.get('use') == 'cutout'
     order = sorted(project.video_tracks, key=lambda track: track.z_index)
     original = {track.id:track.z_index for track in order}
-    order.insert(order.index(source_track)+1, new_track)
+    # A still goes on the lane right above when there is room there; only else does it get a lane of its own.
+    # Never on the main track (it can stand above): its clips are rebuilt from the edit sequence, which does not know the still.
+    from .source_selection import _lane_free
+    above = next(iter(order[order.index(source_track)+1:]), None) if picture is not None else None
+    shared = above.id if (above is not None and above.id != primary_video_track_id(project) and above.enabled
+                          and above.soloed == source_track.soloed
+                          and not video_track_locked(project, above)
+                          and _lane_free(above, clone.timeline_in_ms, clone.timeline_out_ms)) else ''
+    if not shared:
+        order.insert(order.index(source_track)+1, new_track)
     dirty = (DirtyDomain.SEQUENCE_STRUCTURE | DirtyDomain.VIDEO_TRACKS | DirtyDomain.TIMELINE_INDEX |
              DirtyDomain.VIDEO_COMPOSITION | DirtyDomain.TIMELINE_PIXELS | DirtyDomain.AUTOSAVE)
+
+    if picture is not None:
+        dirty |= DirtyDomain.ASSET_CATALOG | DirtyDomain.MEDIA_TIMING
 
     class Extract(QUndoCommand):
         def redo(self):
             with state_for(project).transaction(project, action_id='extract_mask', dirty=dirty, snapshot_cues=False):
-                transfer.redo()
+                if picture is not None:
+                    project.media_pool = [*project.media_pool, picture]
+                if not preserve_source:
+                    transfer.redo()
+                if shared:
+                    lane = next(track for track in project.video_tracks if track.id == shared)
+                    lane.clips.append(clone)
+                    lane.clips.sort(key=lambda clip: (clip.timeline_in_ms, clip.id))
+                    return
                 project.video_tracks.insert(next(i for i,t in enumerate(project.video_tracks) if t.id == track_id)+1, new_track)
                 ranks = {track.id:rank for rank,track in enumerate(order)}
                 for track in project.video_tracks:
@@ -615,9 +767,16 @@ def extract_command(project, track_id, clip_id, mask_id, *, frame_range=None):
 
         def undo(self):
             with state_for(project).transaction(project, action_id='extract_mask', dirty=dirty, snapshot_cues=False):
-                project.video_tracks[:] = [track for track in project.video_tracks if track.id != new_track.id]
+                if shared:
+                    lane = next(track for track in project.video_tracks if track.id == shared)
+                    lane.clips[:] = [clip for clip in lane.clips if clip.id != clone.id]
+                else:
+                    project.video_tracks[:] = [track for track in project.video_tracks if track.id != new_track.id]
                 for track in project.video_tracks:
                     track.z_index = original.get(track.id, track.z_index)
-                transfer.undo()
+                if picture is not None:
+                    project.media_pool = [item for item in project.media_pool if item.asset_id != picture.asset_id]
+                if not preserve_source:
+                    transfer.undo()
 
-    return Extract('抠出到新视频轨道'), new_track.id, clone.id
+    return Extract('抠为静态图片' if picture is not None else '抠出到新视频轨道'), shared or new_track.id, clone.id

@@ -69,11 +69,13 @@ def is_token_plan_key(key: str) -> bool:
 
 
 def is_qwen_cloud_host(host: str) -> bool:
-    return str(host or '').lower().rstrip('.') in QWEN_CLOUD_HOSTS
+    host = str(host or '').lower().rstrip('.')
+    return host in QWEN_CLOUD_HOSTS or host.endswith('.' + QWEN_CLOUD_HOST)
 
 
 def is_qianwen_host(host: str) -> bool:
-    return str(host or '').lower().rstrip('.') == QIANWEN_HOST
+    host = str(host or '').lower().rstrip('.')
+    return host == QIANWEN_HOST or host.endswith('.' + QIANWEN_HOST)
 
 
 def api_root(url: str) -> str:
@@ -168,6 +170,11 @@ def explain(status: int | None, body=None, *, model: str = '', host: str = '',
     if code in {'ModelNotFound', 'model_not_found'} or 'model not exist' in lowered or 'model can not be found' in lowered \
             or ('does not exist' in lowered and 'model' in lowered):
         where = f'（{region_label}）' if region_label else ''
+        from .qwen31_asr import QWEN4
+        if model == QWEN4:
+            return ServiceProblem('model', f'这个入口{where}找不到 {model_text}。',
+                                  'Qwen-Audio-4-ASR 在北京、新加坡和法兰克福提供。请确认服务地址属于其中一个地域，'
+                                  '并在控制台的模型列表里能看到它。', console, code)
         return ServiceProblem('model', f'这个入口{where}找不到 {model_text}。',
                               '请确认选的是“录音文件识别”模型，且入口/地域提供它（Qwen-Audio-3.1 录音文件识别在北京与新加坡提供）。',
                               console, code)
@@ -361,6 +368,10 @@ class DashScopeTemporaryStorage:
             raise TemporaryUploadError(ServiceProblem('server', '服务商返回的上传凭证不完整，无法上传。',
                                                       '稍后再试；反复出现请复制诊断信息给维护者。'))
         return policy
+
+    def max_upload_bytes(self) -> int:
+        """Largest file the provider's temporary space takes for this model now (free request)."""
+        return int(float(self.get_policy().get('max_file_size_mb') or 0) * 1024 * 1024)
 
     def upload_audio(self, payload: bytes, extension: str, *,
                      progress: Callable[[int, int], None] | None = None) -> TemporaryObject:

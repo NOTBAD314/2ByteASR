@@ -481,3 +481,14 @@ def test_native_coverage_rejects_incomplete_or_foreign_evidence(observed_cover,m
 def test_native_identity_does_not_replace_complete_opaque_paint(observed_cover,field):
     _,inspect=observed_cover
     assert not inspect(**{field:False})['verified']
+
+
+def test_late_cover_notification_after_window_destruction(native_session, monkeypatch):
+    from shiboken6 import delete
+    session = native_session.session
+    stale = QWidget()
+    with monkeypatch.context() as local:
+        local.setattr(session.view, "native_cover_owner", stale)
+        delete(stale)
+        local.setattr(session, "_sync_surface", lambda: pytest.fail("accessed a retired window"))
+        session._native_cover_updated()

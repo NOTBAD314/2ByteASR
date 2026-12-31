@@ -53,6 +53,9 @@ def cut(page, args):
     from .bunny_tools import clock
     project = page.project
     spans = _spans(page, args)
+    from ..studio.cut_safety import in_the_way, refusal
+    if why := refusal(in_the_way(project, spans)):
+        raise ToolError(why)
     removed = sum(b-a for a, b in spans)
     cues = list(projected_cues(project))
     touched = [c for c in cues if any(c.start_ms < b and c.end_ms > a for a, b in spans)]
@@ -73,7 +76,11 @@ def cut(page, args):
         raise ToolError(str(exc).replace('粗剪', '这次剪辑')) from None
     before = page.undo_stack.index()
     restore = capture(page)
-    page.undo_stack.push(command)
+    from ..timeline.cut_ripple import push_listed
+    try:
+        touched = push_listed(project, page.undo_stack, command, spans, '在问问兔白里叫她剪的')
+    except ValueError as exc:
+        raise ToolError(str(exc)) from None
 
     def matches():
         now = Counter((c.start_ms, c.end_ms) for c in projected_cues(project))
@@ -90,6 +97,8 @@ def cut(page, args):
     if split:
         left = [c.text for c in projected_cues(project) if c.id in split]
         said += (f'。切口碰到 {len(split)} 条字幕，请核对剩下的字：' + ' / '.join(text[:24] for text in left[:4]))
+    if touched:
+        said += '。剪之前那里还有：' + '；'.join(touched[:4])
     return said + '（Ctrl+Z 可以撤销）', record
 
 
@@ -172,8 +181,8 @@ def assign(page, cue, value):
         import re
         if re.fullmatch(r'S\d+', value.strip(), re.I):
             raise ToolError('找不到该说话人编号。')
-        occupied = {s.id for s in page.project.speakers} | {c.speaker_id for c in page.project.cues}
-        key = next(f'S{i:02}' for i in range(len(occupied)+1) if f'S{i:02}' not in occupied)
+        from ..projects.speaker_names import next_speaker_id
+        key = next_speaker_id(page.project)
         target = StudioSpeaker(id=key, name=value.strip())
         updated = [replace(c, speaker_id=key) if c.id == cue.id else c for c in page.project.cues]
         operation = SpeakerStateCommand(page.project, [*page.project.speakers,target], updated,
@@ -191,6 +200,7 @@ def capture(page, *, timing=(), speaker=None, generation=None):
     from copy import deepcopy
     from ..projects.studio_revisions import EDIT_JOURNAL_KEY as key
     from ..projects.studio_runtime_state import DirtyDomain, state_for
+    from ..projects.unified_document import attached
     from ..timeline.studio_caption_timeline import KEY as timeline
     project = page.project
     stack = page.undo_stack
@@ -201,7 +211,7 @@ def capture(page, *, timing=(), speaker=None, generation=None):
     version = getattr(project,'_studio_disk_version',None)
     baseline = dict(prior, nodes=dict(prior['nodes'])) if prior else None
     prior_ids = set(baseline['nodes']) if baseline else set()
-    known = set(getattr(stack, 'graph', {}).get('nodes', {})) | prior_ids
+    known = set((getattr(stack, 'graph', None) or {}).get('nodes', {})) | prior_ids
     index = stack.index()
     instances = project.studio_state.get(timeline, {}).get('instances', {}) if timing else {}
     clocks = {n:{k:deepcopy(instances[n][k]) for k in ('word_clock_offset_ms','display_interval')
@@ -211,9 +221,9 @@ def capture(page, *, timing=(), speaker=None, generation=None):
     epoch = (generation.id,generation.appearance_generation) if generation is not None else None
 
     def restore():
-        if page.project is not project or stack.index() != index:
-            return
-        graph = getattr(stack,'graph',{})
+        if page.project is not project or stack.index() != index or attached(project) is not None:
+            return                          # the writer took its own steps back, exactly
+        graph = getattr(stack,'graph',None) or {}
         nodes = graph.get('nodes',{})
         recent = set(nodes) - known
         route = getattr(stack, 'route', ())
@@ -270,7 +280,7 @@ def capture(page, *, timing=(), speaker=None, generation=None):
 # here: in particular the file, its conflict token and Qt clean point stay put.
 _SAVE_VIEW = ('zoom', 'layout', 'playhead_ms', 'bilingual_mode', 'follow_playhead',
               'timeline_snap_enabled', 'timeline_view', 'last_selected_cue', 'scroll_ms',
-              'timeline_tool', 'timeline_track_heights')
+              'timeline_tool', 'timeline_track_heights')      # all of them ``view`` in project_fields.json
 
 
 def save_view(project):

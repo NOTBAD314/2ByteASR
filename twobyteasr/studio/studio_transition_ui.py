@@ -25,17 +25,36 @@ def look_name(look):
 
 
 def _push(page, mutate, label):
-    from ..timeline.studio_clip_edit import _working_copy, _finalize_edit
-    try:
-        working=_working_copy(page.project)
+    from ..timeline.studio_clip_edit import _working_copy, _finalize_edit, captions_stay
+    @captions_stay
+    def prepare(project):
+        working=_working_copy(project)
         mutate(working)
-        command=_finalize_edit(page.project,working,label,page=page)
+        return _finalize_edit(project,working,label,page=page)
+    try:
+        command=prepare(page.project)
     except (ValueError,KeyError) as exc:
         page.save_state.setText(tr(str(exc)))
         return False
     page.undo_stack.push(command)
     page._sync_multitrack_preview_at(page.timeline.playhead_ms)
     page.timeline.update()
+    return True
+
+
+def push_transitions(page, mutate, label):
+    """``_push`` for a ``mutate`` that writes ``clip_transitions`` and nothing else: it gets the clips themselves, not copies."""
+    from ..timeline.transition_command import TransitionsCommand
+    def shown():
+        if refresh:=getattr(page,'_refresh_edit_playback_state',None):refresh()
+        page._sync_multitrack_preview_at(page.timeline.playhead_ms)
+        page.timeline.update()
+    try:
+        command=TransitionsCommand(page.project,mutate,label,shown)
+    except (ValueError,KeyError) as exc:
+        page.save_state.setText(tr(str(exc)))
+        return False
+    page.undo_stack.push(command)
     return True
 
 
@@ -138,7 +157,7 @@ def apply_default(page,media,edge=None,look=None,*,from_clip=False):
             style = chosen if end == "seam" or look is not None else None
             applied.append(set_transition(working, media, tid, left, right, end, default,
                                           look=style, notices=notices))
-    if _push(page,mutate,tr('应用视频转场' if media=='video' else '应用音频转场')):
+    if push_transitions(page,mutate,tr('应用视频转场' if media=='video' else '应用音频转场')):
         page.timeline.selected_transition_id=applied[-1]['id']
         show_properties(page,applied[-1]['id'])
         if notices:
@@ -164,7 +183,7 @@ def _update_selected(page,label,**changes):
         else:
             set_transition(project,item['media'],item['track_id'],item.get('left_clip_id',''),
                            item.get('right_clip_id',''),item['edge'],duration)
-    pushed=_push(page,mutate,tr(label))
+    pushed=push_transitions(page,mutate,tr(label))
     show_properties(page,item['id'])
     return pushed
 
@@ -276,13 +295,13 @@ def change_strength(page):
 
 
 def set_default_look(page,look):
-    """Ctrl+D default for new video seams: a project setting, like the
-    default durations (saved with the project, not an undo step)."""
+    """Ctrl+D default for newly applied video seams."""
+    from .project_defaults import submit_defaults
     if page.project is None:return
     look=normalize_look(look)
-    if look is None:page.project.studio_state.pop(DEFAULT_LOOK_KEY,None)
-    else:page.project.studio_state[DEFAULT_LOOK_KEY]=look
-    page._schedule_autosave()
+    if not submit_defaults(page, {DEFAULT_LOOK_KEY: look}, '设置默认转场效果'):
+        refresh_defaults(page)
+        return
     bind_text(page.save_state,'已设为默认转场：{name}',name=tr(look_name(look)))
     refresh_defaults(page)
     item=_selected(page)
@@ -292,9 +311,12 @@ def set_default_look(page,look):
 def delete_selected(page):
     key=page.timeline.selected_transition_id
     if not key or not page.project:return False
-    if not any(t['id']==key for t in transition_records(page.project)):
+    item=next((t for t in transition_records(page.project) if t['id']==key),None)
+    if item is None:
         page.timeline.selected_transition_id='';return False
-    if _push(page,lambda p:p.studio_state.__setitem__(KEY,[t for t in transition_records(p) if t['id']!=key]),tr('删除转场')):
+    if item['media']=='audio' and any(t.locked for t in page.project.audio_tracks if t.id==item['track_id']):
+        page.save_state.setText(tr('轨道已锁定，请先解锁'));return True
+    if push_transitions(page,lambda p:p.studio_state.__setitem__(KEY,[t for t in transition_records(p) if t['id']!=key]),tr('删除转场')):
         show_properties(page,'')
     return True
 
@@ -499,12 +521,21 @@ def create_inspector(page,parent):
 
 
 def refresh_defaults(page):
-    """Show the project's default look in the defaults section."""
+    """Show accepted defaults, including after a history jump."""
+    from PySide6.QtCore import QSignalBlocker
+    from ..projects.document_read import read_value
     combo=getattr(page,'default_video_transition_look',None)
     if combo is None:return
     current=(default_look(page.project) if page.project else None) or {}
     index=combo.findData(current.get('id','cross_dissolve'))
-    combo.blockSignals(True);combo.setCurrentIndex(max(0,index));combo.blockSignals(False)
+    with QSignalBlocker(combo):
+        combo.setCurrentIndex(max(0,index))
+    for media, fallback in (('video', 500), ('audio', 300)):
+        spin = getattr(page, 'default_'+media+'_transition_duration', None)
+        if spin is not None:
+            value = read_value(page.project, 'studio_state', 'default_'+media+'_transition_ms', fallback)
+            with QSignalBlocker(spin):
+                spin.setValue(int(value))
     summary=getattr(page,'_refresh_transition_defaults_summary',None)
     if summary:summary()
 
@@ -541,9 +572,20 @@ def create_default_durations(page,parent):
         layout.addRow(tr(label),UnitField(spin))
         def save_default(m=media,s=spin):
             if page.project:
-                page.project.studio_state['default_'+m+'_transition_ms']=s.value();page._schedule_autosave()
+                from .project_defaults import submit_defaults
+                if not submit_defaults(page, {'default_'+m+'_transition_ms': s.value()}, '设置默认转场时长'):
+                    refresh_defaults(page)
         spin.editingFinished.connect(save_default)
         spin.valueChanged.connect(lambda _v:refresh_summary())
         setattr(page,'default_'+media+'_transition_duration',spin)
+    signal = getattr(getattr(page, 'undo_stack', None), 'documentIndexChanged', None)
+    if signal is not None:
+        def sync_defaults(_index):
+            # A caption or clip edit must not reset an unfinished duration input.
+            runtime = getattr(page.project, '_studio_state_runtime', None)
+            fields = getattr(getattr(runtime, 'last_delta', None), 'studio_state_fields', None)
+            if fields is None or fields & {DEFAULT_LOOK_KEY, 'default_audio_transition_ms', 'default_video_transition_ms'}:
+                refresh_defaults(page)
+        signal.connect(sync_defaults)
     refresh_summary()
     parent.addWidget(section)

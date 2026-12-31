@@ -13,6 +13,8 @@ from PySide6.QtGui import QUndoCommand
 
 from ..caption_style.bilingual_layout import BilingualSettings, COMPACT_GAP_EM, MODES, compact_defaults, settings_from_state
 from ..i18n import bind_text, tr
+from ..storage.atomic_files import whole_characters
+from ..timeline.caption_locks import CaptionWrites, begin_caption_edit
 
 MODE_LABELS = {"original": "显示原文", "translation": "显示译文", "bilingual": "显示双语（原文 + 译文）"}
 
@@ -201,7 +203,22 @@ def apply_display(page, **changes) -> bool:
         sync_controls(page, current)
         return False
     page.undo_stack.push(SetBilingualDisplayCommand(page.project, settings, None))
-    sync_controls(page, settings)
+    show_display(page)
+    return True
+
+
+def _push_display(step, **changes) -> bool:
+    current = settings_from_state(step.project.studio_state)
+    settings = settings_for_changes(step.project, **changes)
+    if settings.to_dict() == current.to_dict() and not current.legacy:
+        return False
+    step.push(SetBilingualDisplayCommand(step.project, settings, None))
+    return True
+
+
+def show_display(page) -> None:
+    """The controls and the picture follow the project's display settings."""
+    sync_controls(page)
     refresh = getattr(page, "_refresh_ass_preview", None)
     if callable(refresh):
         refresh()
@@ -211,7 +228,6 @@ def apply_display(page, **changes) -> bool:
     present = getattr(page, "_present_caption_scene", None)
     if callable(present):
         present()
-    return True
 
 
 def build_menu(page, menu) -> None:
@@ -281,29 +297,30 @@ def build_menu(page, menu) -> None:
         page._bilingual_history_connected = True
     sync_controls(page)
 
-def apply_compact_layout(page) -> bool:
+def apply_compact_layout(page, **also) -> bool:
     """Explicit command: compact bilingual group layout for this project, one undo step.
 
     Lines that overlap other speakers' lines and were placed automatically are
     re-allocated with the group height; hand-placed lines are never moved.
+    ``also``: display settings that are part of the same step.
     """
     if not page.project:
         return False
     from ..caption_style.subtitle_stacking import _cluster_overlaps, manual_position, rearrange_subtitles_command
-    stack = page.undo_stack
-    stack.beginMacro(tr("套用紧凑双语排版"))
-    try:
-        changed = apply_display(page, layout="ink_v1", gap_ratio=COMPACT_GAP_EM,
-                                mode="bilingual" if current_settings(page).mode == "original" else None)
-        crowded = [cue.id for cluster in _cluster_overlaps(list(page.project.cues)) if len(cluster) > 1
+    from .rehearsal import one_step
+    with one_step(page.undo_stack, page.project, tr("套用紧凑双语排版")) as step:
+        changed = _push_display(step, layout="ink_v1", gap_ratio=COMPACT_GAP_EM,
+                                mode="bilingual" if settings_from_state(step.project.studio_state).mode == "original" else None)
+        crowded = [cue.id for cluster in _cluster_overlaps(list(step.project.cues)) if len(cluster) > 1
                    for cue in cluster if not manual_position(cue)]
         if crowded:
-            command, _layout = rearrange_subtitles_command(page.project, crowded)
+            command, _layout = rearrange_subtitles_command(step.project, crowded)
             if command is not None:
-                stack.push(command)
+                step.push(command)
                 changed = True
-    finally:
-        stack.endMacro()
+        if also:
+            changed = _push_display(step, **also) or changed
+    show_display(page)
     return changed
 
 
@@ -352,7 +369,9 @@ class ApplyTranslationSnapshotCommand(QUndoCommand):
 
     def __init__(self, project, before, after, cue_ids=(), label="翻译字幕", changed=None, *, display_settings=None, refresh_text_ids=()):
         super().__init__(label)
+        from ..projects.document_read import read_selected, read_fields
         self.project = project
+        self._caption_revision = getattr(getattr(project, '_studio_state_runtime', None), 'revision', 0)
         self.before, self.after = copy.deepcopy(before), copy.deepcopy(after)
         self.cue_ids = tuple(str(item) for item in cue_ids)
         self.changed = changed
@@ -361,8 +380,7 @@ class ApplyTranslationSnapshotCommand(QUndoCommand):
         following = (after.get('translation_records') or {}).get('records', {})
         explicit = set(refresh_text_ids)
         self.appearance_before, self.appearance_after = {}, {}
-        for cue in project.cues:
-            if cue.id not in self.cue_ids: continue
+        for cue in read_selected(project, self.cue_ids):
             old = str(previous.get(cue.id, {}).get('text') or '')
             new = str(following.get(cue.id, {}).get('text') or '')
             if old != new or cue.id in explicit:
@@ -372,8 +390,8 @@ class ApplyTranslationSnapshotCommand(QUndoCommand):
                     self.appearance_after[cue.id] = override
         self.display_before = self.display_after = None
         if display_settings is not None:
-            self.display_before = (copy.deepcopy(project.studio_state.get("bilingual")),
-                                   project.studio_state.get("bilingual_mode"))
+            state = read_fields(project, 'studio_state')
+            self.display_before = (copy.deepcopy(state.get("bilingual")), state.get("bilingual_mode"))
             self.display_after = (display_settings.to_dict(), display_settings.mode != "original")
         self.outcome = {"applied": False, "error": None}
 
@@ -400,7 +418,12 @@ class ApplyTranslationSnapshotCommand(QUndoCommand):
                          cue_ids=self.cue_ids, mutate=mutate,
                          changed=self.changed)
 
+    def caption_writes(self):
+        return CaptionWrites(translations=self.cue_ids)
+
     def redo(self):
+        if not begin_caption_edit(self):
+            return
         self.outcome.update(applied=False, error=None)
         try:
             self._apply(self.after)
@@ -422,6 +445,14 @@ class ManualTranslationCommand(QUndoCommand):
         from ..subtitle_rules import subtitle_translation as st
         from ..timeline.managed_caption_fields import managed_root
         self.project, self.cue_id, self.changed = project, cue.id, changed
+        value = whole_characters(str(value or ''))
+        self._caption_revision = getattr(getattr(project, '_studio_state_runtime', None), 'revision', 0)
+        from ..projects.unified_document import attached
+        if attached(project) is not None:
+            # Legacy reconciliation belongs to the same writer decision as the edit.
+            from .caption_proposals import describe_manual
+            describe_manual(self, cue, value, target)
+            return
         root = managed_root(project)
         if root is not None:
             self._prepare_managed(root, cue, value, target)
@@ -533,7 +564,9 @@ class ManualTranslationCommand(QUndoCommand):
             meta = self.project.generation_metadata
             container = meta.get(st.RECORDS_KEY)
             if not st._valid_container(container):
-                container = st._empty_container(); container['target'] = self.target
+                # A macro or a timing handoff can still take the original
+                # transaction after construction deferred legacy migration.
+                container = copy.deepcopy(getattr(self, 'migration', None)) or st._empty_container(self.target)
                 meta[st.RECORDS_KEY] = container
             if st.container_target_value(container) != self.target:
                 raise ValueError('译文语言已变化，不能向另一语言写入旧编辑')
@@ -547,7 +580,9 @@ class ManualTranslationCommand(QUndoCommand):
             if not redo and len(history) == len(container.get('history', ())) and self.history in history:
                 # Captions borrowed or reopened since the edit hold an equal copy of its entry.
                 del history[len(history) - 1 - history[::-1].index(self.history)]
-            if redo:history.append(self.history)
+            if redo:
+                history.extend(entry for entry in getattr(self, 'reconciled', ()) if entry not in history)
+                history.append(self.history)
             container['history'] = history[-st.MAX_HISTORY:]
             view = dict(meta.get(st.RENDER_KEY, {}))
             value = str(record.get('text') or '') if record is not None else self.before_render
@@ -568,7 +603,12 @@ class ManualTranslationCommand(QUndoCommand):
             studio_state_keys=(),
             generation_metadata_keys=(st.RECORDS_KEY, st.RENDER_KEY))
 
-    def redo(self):self._apply(self.after, redo=True)
+    def caption_writes(self):
+        return CaptionWrites(translations=(self.cue_id,))
+
+    def redo(self):
+        if begin_caption_edit(self):
+            self._apply(self.after, redo=True)
     def undo(self):self._apply(self.before, redo=False)
 
 
@@ -580,6 +620,9 @@ def set_manual_translation(page, cue_id, text, changed=None, *, target=None) -> 
     project = page.session.project if hasattr(page, "session") else page.project
     if not project:
         return False
+    from .rehearsal import in_step, one_step
+    stack = page.session.undo_stack
+    project = in_step(stack, project)
     from ..projects.document_read import read_selected, read_value
     cue = next(iter(read_selected(project, (str(cue_id),))), None)
     if cue is None:
@@ -592,14 +635,10 @@ def set_manual_translation(page, cue_id, text, changed=None, *, target=None) -> 
     style_changed = override != cue.appearance_override
     if old == value and not style_changed and (command.before or {}).get('manual_punctuation_epoch',0)==command.after['manual_punctuation_epoch'] and (command.before is None or command.before.get('origin') == 'manual' and command.before.get('status') != 'failed' and command.before.get('source_sha') == source_sha(cue.text) and not command.before.get('legacy')):
         return False
-    stack = page.session.undo_stack
-    if style_changed:
-        stack.beginMacro("编辑译文")
-    try:
+    if not style_changed:
         stack.push(command)
-        if style_changed:
-            stack.push(SetCueFieldsCommand(project, cue.id, {"appearance_override": override}, "保留译文局部格式", changed))
-    finally:
-        if style_changed:
-            stack.endMacro()
+        return True
+    with one_step(stack, project, "编辑译文") as step:
+        step.push(command)
+        step.push(SetCueFieldsCommand(step.project, cue.id, {"appearance_override": override}, "保留译文局部格式", changed))
     return True

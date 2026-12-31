@@ -24,7 +24,6 @@ re-downloaded. Source mode and packaged mode resolve the same runtimes.
 from __future__ import annotations
 
 from contextlib import contextmanager
-import json
 import os
 import sys
 import threading
@@ -200,8 +199,9 @@ def _candidate_pythons(role: str) -> list[tuple[Path, str]]:
 
 
 def load_registry() -> dict:
+    from ..storage import kept_copy
     try:
-        payload = json.loads(registry_path().read_text(encoding="utf-8"))
+        payload = kept_copy.load(registry_path())
     except (OSError, ValueError, TypeError):
         return {}
     entries = payload.get("runtimes") if isinstance(payload, dict) else None
@@ -215,10 +215,8 @@ def _save_registry(entries: dict) -> None:
         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "runtimes": entries,
     }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix('.pending')
-    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    from ..storage import kept_copy
+    kept_copy.write_json(path, payload)
 
 
 def register_runtime(role: str, python_executable: str, *, source: str = "manual") -> RuntimeRegistration:

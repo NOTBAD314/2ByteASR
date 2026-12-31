@@ -124,7 +124,21 @@ def capture_grouping_source(rows, *, job_id="", batch_id=""):
             if valid:
                 words.append((float(a), float(b), word_text))
         arbitration = _field(row, "caption_arbitration", {}) or {}
-        basis = (arbitration.get("word_timing") or {}).get("basis", "")
+        timing = arbitration.get("word_timing") or {}
+        basis = timing.get("basis", "")
+        # The display may spread a whole measured word (or an entire
+        # sentence) across glyphs. These are not source word boundaries.
+        if (basis in {"uniform_display_estimate", "unavailable"}
+                or (arbitration.get("timing_degradation") or {}).get("display_estimates")):
+            words = []
+        elif basis in {"provider_words", "aligner_words"} and timing.get("measured_words"):
+            words = []
+            for unit in timing["measured_words"]:
+                a, b = _time(_field(unit, "start_ms")), _time(_field(unit, "end_ms"))
+                label = _field(unit, "text")
+                if a < 0 or b <= a or not isinstance(label, str) or not label.strip():
+                    raise GroupingContractError("来源词级时间或文字无效。", category="invalid_time")
+                words.append((a / 1000, b / 1000, label))
         audible_basis = ("independent_acoustic_verification" if arbitration.get("acoustic_verified") is True
                          else basis if words and basis in {"provider_words", "aligner_words"} else "")
         captured.append(GroupingSourceRow(source_id, start, end, text, speaker,
@@ -267,7 +281,7 @@ def _unique_pairs(pairs):
     value = {}
     for key, item in pairs:
         if key in value:
-            raise GroupingContractError("断句 JSON 包含重复字段。", category="format_mismatch")
+            raise GroupingContractError("断句 JSON 包含重复字段。", category="ambiguous_response")
         value[key] = item
     return value
 
@@ -321,8 +335,112 @@ def _boundaries_from_bars(segmented, source_text):
     return boundaries
 
 
+def _same_number(source, written):
+    """1~3 and 一到三, 20 and 二十: the value is the source's, only the spelling is the model's."""
+    import re
+    from .number_fidelity import integer_value
+
+    def digits(text):
+        parts = [integer_value(part) for part in re.split('[到至比]', text)]
+        return None if None in parts else ''.join(parts)
+    value = digits(source)
+    return value is not None and value == digits(written)
+
+
+def _whole_lines_missing(changes, source, ends):
+    """``changes`` with every longer gap moved to the line end it belongs to.
+
+    A forgotten 我马上就来 before 我这个… can be read as 马上就来我 as well.
+    """
+    result = [list(change) for change in changes]
+    for before, gap, after in zip(result, result[1:], result[2:]):
+        tag, a, a_end, b, _ = gap
+        if tag != 'delete' or a_end-a < 4 or b in ends or before[0] != 'equal' or after[0] != 'equal':
+            continue
+        left = right = 0
+        while left < before[2]-before[1]-1 and source[a-left-1] == source[a_end-left-1] and b-left not in ends:
+            left += 1
+        while right < after[2]-after[1]-1 and source[a+right] == source[a_end+right] and b+right not in ends:
+            right += 1
+        move = -left if b-left in ends else right if b+right in ends else 0
+        before[2] += move
+        before[4] += move
+        gap[1:] = [a+move, a_end+move, b+move, b+move]
+        after[1] += move
+        after[3] += move
+    return [tuple(change) for change in result]
+
+
+def _boundaries_from_lines(lines, source_text, realigned=None, places=()):
+    """Cuts at the ends of the lines the model wrote; the text itself is never taken from them.
+
+    A copy now and then drops a stuttered character (我我看它 -> 我看它) or puts a
+    misheard one right (森林公圆 -> 森林公园). The cuts are then read off the
+    characters both texts share. A copy that differs more than that is a rewrite
+    and is refused: 3%, and one character in a short text, two from twenty on.
+    A number written another way is no difference, and one forgotten short line
+    does not cost the others: every character comes from the source.
+
+    ``places``: sets of offsets, the likeliest line end first (the recognizer's
+    sentence ends, pauses, word ends). They decide on which side of a cut the
+    characters go that the copy left out beside it.
+    """
+    from .text_rules import content_exact
+    if (not isinstance(lines, list) or not lines or any(not isinstance(line, str) for line in lines)):
+        raise GroupingContractError("断句 lines 必须是非空文字数组。", category="boundary_schema")
+    source = content_exact(source_text)
+    pieces = [piece for line in lines for part in line.split("\n") if (piece := content_exact(part))]
+    written = "".join(pieces)
+    ends, running = [], 0
+    for piece in pieces:
+        running += len(piece)
+        ends.append(running)
+    if written == source:
+        return ends
+    from difflib import SequenceMatcher
+    changes = _whole_lines_missing(SequenceMatcher(None, source, written, autojunk=False).get_opcodes(), source, ends)
+    same = [change for change in changes if change[0] == 'equal'
+            or change[0] == 'replace' and _same_number(source[change[1]:change[2]], written[change[3]:change[4]])]
+    missing = len(source)-sum(a_end-a for _tag, a, a_end, _b, _b_end in same)
+    extra = len(written)-sum(b_end-b for _tag, _a, _a_end, b, b_end in same)
+    natural = {0, len(source)}.union(*places)
+    # A forgotten line stands between two written ones: cut on both sides of it.
+    forgotten = [(a, a_end) for tag, a, a_end, b, _b_end in changes if tag == 'delete' and a_end-a >= 4 and b in (0, *ends)
+                 and (not places or a in natural and a_end in natural or a_end == len(source))]
+    size = max(len(source), len(written))
+    one = max((a_end-a for a, a_end in forgotten if a_end-a <= min(12, .1*size)), default=0)
+    if max(missing-one, extra) > max(.03*size, 2 if size >= 20 else 1 if size >= 6 else 0):
+        raise GroupingContractError("lines 改动、遗漏或混入了来源正文。", category="text_mutation_rejected")
+
+    def beside(a, a_end):
+        """The line end among the characters source[a:a_end] that the copy left out there."""
+        for group in places:
+            found = [x for x in range(a, a_end+1) if x in group]
+            if found:
+                return a_end if a_end in found and source[a_end-1] in '了吗呢吧啊呀嘛啦哦着过的地得' else found[0]
+        return a
+
+    def cut(end):
+        for index, (tag, a, a_end, b, b_end) in enumerate(changes):
+            if b < end <= b_end:
+                gap = changes[index+1] if end == b_end and index+1 < len(changes) else ('',)
+                if tag == 'equal' and gap[0] == 'delete':
+                    return a_end if gap[1:3] in forgotten else beside(*gap[1:3])
+                if tag == 'equal' or tag == 'replace' and a_end-a == b_end-b:
+                    return a+end-b
+                # The line ends inside what differs: its cut stands before the next shared character.
+                return a_end if end == b_end else a
+        return 0
+
+    result = {cut(end) for end in ends[:-1]}.union(*forgotten)
+    if realigned is not None:
+        realigned(missing, extra)
+    return [*sorted(x for x in result if 0 < x < len(source)), len(source)]
+
+
 @validation("grouping.json_and_source_equivalence")
-def parse_grouping_response(content, source_text, *, bars_win=False, closing_added=None):
+def parse_grouping_response(content, source_text, *, bars_win=False, closing_added=None, realigned=None,
+                            lines_only=False, places=()):
     """Accept complete JSON; a whole fenced object/numeric array is legacy.
 
     Never extract arbitrary objects from prose/error pages, or prefer one of
@@ -332,6 +450,10 @@ def parse_grouping_response(content, source_text, *, bars_win=False, closing_add
     the bars of segmented_text decide): the copy is compared by content
     characters and boundaries that disagree with the bars are not used.
     ``closing_added(total)`` is told when a missing closing boundary is added.
+    ``lines`` (2026-12-23, the Chinese prompt): the finished lines; only where
+    they end is used. ``realigned(missing, extra)`` is told when the copy was
+    not exact. ``lines_only``: that request showed no offsets, so an answer in
+    offsets is a guess and is refused. ``places``: see _boundaries_from_lines.
     """
     from .text_rules import display_length, content_exact
     if not isinstance(content, str) or not content.strip():
@@ -342,7 +464,11 @@ def parse_grouping_response(content, source_text, *, bars_win=False, closing_add
                                     category="index_unit_mismatch")
     if len(content.encode("utf-8")) > min(1024 * 1024, max(4096, len(source_text.encode("utf-8")) * 4 + total * 24)):
         raise GroupingContractError("断句响应超过本批合理大小。", category="response_too_large")
-    raw = content.lstrip("\ufeff").strip()
+    from ..providers.response_json import AmbiguousResponse, final_content
+    try:
+        raw = final_content(content)
+    except AmbiguousResponse as exc:
+        raise GroupingContractError(str(exc), category="reasoning_only") from exc
     fence = chr(96) * 3
     if raw.startswith(fence) and raw.endswith(fence):
         lines = raw.splitlines()
@@ -352,13 +478,19 @@ def parse_grouping_response(content, source_text, *, bars_win=False, closing_add
     try:
         returned = json.loads(raw, object_pairs_hook=_unique_pairs,
                               parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
-    except (ValueError, TypeError) as exc:
+    except (ValueError, TypeError, RecursionError) as exc:
         if isinstance(exc, GroupingContractError):
             raise
         raise GroupingContractError("断句 JSON 必须是完整响应，不能混入解释、错误页或尾随内容。",
                                     category="parse_failure") from exc
     if isinstance(returned, list):
         returned = {"boundaries": returned}
+    if isinstance(returned, dict) and set(returned) == {"lines"}:
+        boundaries = _boundaries_from_lines(returned["lines"], source_text, realigned, places)
+        validate_boundary_offsets(boundaries, total)
+        return list(boundaries), returned
+    if lines_only:
+        raise GroupingContractError("断句只接受 lines，请求里没有编号可选。", category="format_mismatch")
     if not isinstance(returned, dict) or not returned or set(returned) - {"boundaries", "segmented_text"}:
         raise GroupingContractError("断句 JSON 字段不符合协议。", category="format_mismatch")
     boundaries = returned.get("boundaries")

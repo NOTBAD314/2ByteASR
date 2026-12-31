@@ -408,7 +408,7 @@ class VideoCompositionScene(QWidget):
         if extra is puppet_layer.UNCACHED:          # a puppet clip whose painter did not draw: keep nothing
             return apply_chroma_key(image, chroma)
         signature = (
-            int(pts_ms),
+            int(pts_ms), int(image.cacheKey()),
             str(chroma.get("color") or ""),
             round(float(chroma.get("similarity", 0.32) or 0.0), 4),
             round(float(chroma.get("smoothness", 0.10) or 0.0), 4),
@@ -589,9 +589,15 @@ class VideoCompositionScene(QWidget):
             old.get('track_id') == layer.get('track_id') and old.get('source_path') == layer.get('source_path')
             and old.get('source_out_ms') == layer.get('source_ms') and 'timeline_in_ms' in layer
             and old.get('timeline_out_ms') == layer['timeline_in_ms'] and old.get('clip_id') in self._players
-            for old in self._layers)][:3]       # both sides of a transition and one more
+            for old in self._layers)]
+        # Both sides of a transition and one more; a picture with all the effect layers that start on it, and one more.
+        together = sum(layer.get('timeline_in_ms') == upcoming[0].get('timeline_in_ms') for layer in upcoming) if upcoming else 0
+        upcoming = upcoming[:max(3, min(together + 1, 6))]
+        # What starts at this very moment is no longer upcoming and not shown yet: ``set_composition`` comes after
+        # this. Its decoder stays for one more visit, else the next clip took it (2026-12-23: effects began .6 s late).
+        starting = self._warm_ids
         self._warm_ids = {str(layer['clip_id']) for layer in upcoming}
-        wanted = {str(layer['clip_id']) for layer in self._layers} | self._warm_ids
+        wanted = {str(layer['clip_id']) for layer in self._layers} | self._warm_ids | starting
         for layer in upcoming:
             clip_id = str(layer['clip_id'])
             runtime = self._player_for(clip_id, str(layer['source_path']), wanted)
@@ -601,8 +607,7 @@ class VideoCompositionScene(QWidget):
             runtime.request_frame(int(layer['source_ms']), paused=True, seek=True,
                                   seek_token=layer.get('seek_token'),
                                   audio_output_enabled=False, video_output_enabled=True)
-        active = {str(layer['clip_id']) for layer in self._layers} | self._warm_ids
-        idle = [key for key in self._players if key not in active]
+        idle = [key for key in self._players if key not in wanted]
         # Keep a few loaded decoders for backward/forward seeks, bounded by
         # clip count rather than retaining a whole project of native players.
         for key in idle[:-2]:
@@ -672,7 +677,9 @@ class VideoCompositionScene(QWidget):
 
     def retain_clip_ids(self, clip_ids) -> None:
         """Edits retire deleted clips immediately; only live clips are seek-cached."""
-        keep = set(clip_ids)
+        if not self._players:
+            return
+        keep = clip_ids if isinstance(clip_ids, (dict, set, frozenset)) else set(clip_ids)
         for key in list(self._players):
             if key not in keep:
                 self._retire(key)
@@ -796,8 +803,12 @@ class VideoCompositionScene(QWidget):
         base_transform = _transform_dict((base_layer or {}).get("transform"))
         default_transform = dict(position_x=.5, position_y=.5, scale_x=1., scale_y=1.,
                                  rotation=0., opacity=1., anchor_x=.5, anchor_y=.5, fit_mode="contain")
+        # If no layer belongs to the player, this raster contains the whole
+        # scene. A late decoder frame must not show through its uncovered
+        # pixels, even when the paused first frame is the last update.
         composes_base = bool(
-            any(layer.get("transition_active") for layer in all_layers)
+            (base_layer is None and all_layers)
+            or any(layer.get("transition_active") for layer in all_layers)
             or any((layer.get("effects") or {}).get("blendMode", "normal") != "normal" for layer in all_layers)
             or (base_effects.get("chromaKey") or {}).get("enabled")
             or clip_matte.any_in(base_effects)      # cut by another layer, or only there to cut one
@@ -1000,12 +1011,15 @@ class VideoCompositionScene(QWidget):
             elif source_path and runtime._pending_path != str(Path(source_path)):
                 runtime.prepare(source_path)
             runtime.request_frame(
-                int(layer.get("source_ms") or 0),
+                int((not layer.get('cut_preview') and layer.get('final_source_edge_ms'))
+                    or layer.get("source_ms") or 0),
                 paused=paused,
                 rate=rate * float(layer.get("playback_rate") or 1.0),
                 volume=0.0,
                 audio_output_enabled=False,
                 video_output_enabled=True,
+                source_out_ms=(None if layer.get('cut_preview') or layer.get('transition_active')
+                               else layer.get('source_out_ms')),
                 seek=bool(seeking),
                 seek_token=seek_generation,
             )
@@ -1093,6 +1107,23 @@ class VideoCompositionScene(QWidget):
         self._drag = None
         self.hide()
 
+    def retire_media(self, paths, clip_ids) -> None:
+        """Drop the actual held pictures, including a paused same-path still.
+
+        A seek or an updated timeline is insufficient. A one-frame follower
+        may keep its last pixels for the entire clip without decoding again.
+        """
+        for key, source in tuple(self._players.items()):
+            if paths is None or key in clip_ids or source.path in paths:
+                self._warm_ids.discard(key)
+                self._chroma_cache.pop(key, None)
+                self._retire(key)
+        self._render_run_binding = self._rendered_binding = None
+        self._native_frames = self._rendered_frames = None
+        # Hide revokes pending video publications. The calling reload rebuilds
+        # the layer list at the same logical time, keeping unrelated readers.
+        self.hide()
+
     def clear(self) -> None:
         self._native_motion([], None)
         self._async_video_active=False
@@ -1153,10 +1184,10 @@ class VideoCompositionScene(QWidget):
             self._render_composition()
         owner = self.parentWidget()
         qt_surface_owns_stack = (
-            getattr(getattr(owner, 'controller', None), 'backend', '') == 'qt-video-sink'
+            getattr(getattr(owner, 'controller', None), 'backend', '') in ('qt-video-sink', 'diagnostic-video-memory')
             and callable(getattr(owner, 'publish_compositor_overlay', None))
         ) or self._async_video_active
-        # The Mac surface already paints video slot 0, captions 1 and handles
+        # The embedded surface already paints video slot 0, captions 1 and handles
         # 2/3 in order. Repainting video in this higher sibling QWidget hides
         # those captions even though every raster/publication receipt succeeds.
         # Keep this widget for hit testing and publication, without a second
@@ -1185,6 +1216,7 @@ class VideoCompositionScene(QWidget):
         self._layer_frames.clear()
         now = perf_counter()
         painted_overlays = 0
+        base_pending = False
         puppet_shown = False
         backdrop = self._backdrop if self._composes_base else None
         # A frame with a 3D layer is handed to the shared composer layer by layer; flat frames are painted here as ever.
@@ -1223,7 +1255,10 @@ class VideoCompositionScene(QWidget):
                 holding_seek = getattr(runtime, "_image_generation", generation) != generation
                 # A generated layer (adjustment layer, colour matte) is one frame for its whole length.
                 within_frame = bool(layer.get("one_frame")) or pts <= requested < int(getattr(runtime, 'frame_end_ms', 0))
-                if within_frame or delta <= max(tolerance, 42) or pts < 0 or frame_fresh or paused_fallback or holding_seek:
+                old_epoch = getattr(runtime, "_published_epoch", None) != getattr(runtime, "_epoch", None)
+                waiting = self._paused and (holding_seek or old_epoch) and not within_frame
+                if not waiting and (within_frame or delta <= max(tolerance, 42) or pts < 0
+                                    or (frame_fresh and not self._paused) or paused_fallback or holding_seek):
                     visible = True
                     painted_overlays += 1
                     original_size = puppet_layer.sheet_size(layer.get('effects'), image.width(), image.height())
@@ -1298,6 +1333,8 @@ class VideoCompositionScene(QWidget):
                         painter.restore()
                     if clip_id == self._selected_clip_id:
                         selected_polygon = polygon
+            if self._paused and self._composes_base and layer is self._layers[0] and not as_matte:
+                base_pending = not visible
             if as_matte:
                 if not visible:
                     mattes.absent(layer)
@@ -1399,10 +1436,19 @@ class VideoCompositionScene(QWidget):
                 gizmo.end()
             self._handle_raster_key, self._handle_raster = handle_key, handles
         handles = self._handle_raster
-        pending = bool(self._layers) and not painted_overlays
-        picture = frame if painted_overlays else QImage()
-        if pending and self._rendered_frames is not None:
+        pending = bool(self._layers) and (not painted_overlays or base_pending)
+        picture = frame if painted_overlays and not pending else QImage()
+        # Never publish a partially loaded stack over an opaque black base.
+        # Splitting a layer can change its ID without changing the picture.
+        # Keep the old base only at the same instant, source, epoch and size.
+        binding = (self._project_ms, getattr(self, "_render_model_epoch", None), self._composes_base,
+                   self.width(), self.height(),
+                   tuple((l.get("asset_id"), l.get("source_path"), l.get("source_ms"),
+                          l.get("clip_id") if not self._composes_base else None) for l in self._layers))
+        if pending and self._rendered_frames is not None and binding == getattr(self, "_rendered_binding", None):
             picture = self._rendered_frames[0]
+        else:
+            self._rendered_binding = binding
         self._native_frames = (picture, handles)
         self._rendered_frames = self._native_frames
         self._composition_render_ms.append((perf_counter() - render_start) * 1000)

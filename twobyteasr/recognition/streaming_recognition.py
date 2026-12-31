@@ -50,10 +50,10 @@ class _ShardCancellationToken(CancellationToken):
 
 def grouping_rule_identity(legacy, context=None):
     from ..subtitle_rules.grouping_editor import PROMPT_VERSION, enabled as editor_enabled
-    from ..subtitle_rules.grouping_quality import QUALITY_VERSION
+    from ..subtitle_rules.grouping_quality import QUALITY_VERSION, CLOCK_RULE
     from ..glossary.source_review_policy import VERSION as review_policy
     rules = {'logic': getattr(legacy, 'GROUP_LOGIC_VERSION', None), 'quality': QUALITY_VERSION,
-             'review_policy': review_policy}
+             'review_policy': review_policy, 'clock_rule': CLOCK_RULE}
     from .polish_input_windows import MAX_SECONDS, MAX_CHARACTERS
     rules['polish_input_limits'] = [MAX_SECONDS, MAX_CHARACTERS]
     from . import mai_boundaries
@@ -174,6 +174,9 @@ def aggregate_polishing(results):
             output[key].extend(identity(value) for value in summary.get(key,[]))
         for key,value in (summary.get('failure_records') or {}).items():output['failure_records'][str(identity(key))]=value
         for key,value in (summary.get('failure_categories') or {}).items():output['failure_categories'][key]=output['failure_categories'].get(key,0)+int(value)
+        if summary.get('scope'):
+            output['scope']=summary['scope']
+            output['not_sent_cues']=output.get('not_sent_cues',0)+int(summary.get('not_sent_cues') or 0)
         output['term_context']['accepted_edits']+=int((summary.get('term_context') or {}).get('accepted_edits') or 0)
     output.update(totals)
     output['status']='partial' if failed or totals['fallback_batches'] or totals['fallback_cues'] else 'completed'
@@ -639,7 +642,8 @@ class LongMediaPipeline:
                             if self.inputs[index]['version']!=version:raise ValueError('分片版本已被替换。')
                             self.results[index]=result
                         coarse_ready.set()
-                        self.legacy.record_run_event('ready_shard_cache_hit',shard_id=local.shard_id,input_version=version)
+                        self.legacy.record_run_event('ready_shard_cache_hit',shard_id=local.shard_id,
+                                                     input_version=version,cues=len(result.cues))
                         if str(getattr(self.legacy,'FIRERED_ASR_BACKEND','off'))!='off':
                             self.legacy.record_run_event('MODEL_RESULT_AVAILABLE',
                                 model_id=str(self.legacy.FIRERED_ASR_BACKEND),role='timeline_alignment',
@@ -770,26 +774,29 @@ class LongMediaPipeline:
         if timeline!='off':
             self.legacy.record_run_event('MODEL_RESULT_AVAILABLE',model_id=timeline,backend=timeline,
                 role='timeline_alignment',segment_count=len(tokens),execution='validated_alignment_receipt')
-        segments=self.pipeline.build_alternate_primary_segments(primary,tokens,self.legacy,'api')
+        source = 'paraformer' if getattr(self.legacy,'PRIMARY_ASR_BACKEND','') == 'paraformer' else 'api'
+        segments=self.pipeline.build_alternate_primary_segments(primary,tokens,self.legacy,source)
         guard = settings_policy(context.asr_settings_snapshot, context.requested_language)
         if context.task_language=='zh':
             before_fusion = [copy.copy(row) for row in segments] if guard['strict'] else segments
             segments=self.pipeline.apply_alternate_dialogue_coverage(segments,primary,tokens,
-                self.speech_regions,self.seconds,self.legacy,'api',runtime_context=context)
-            segments=self.pipeline.reconcile_firered_moss_qwen(segments,self.legacy)
+                self.speech_regions,self.seconds,self.legacy,source,runtime_context=context)
+            segments=self.pipeline.reconcile_firered_moss_qwen(segments,self.legacy,timeline_tokens=tokens)
             segments=protect_fusion(before_fusion, segments, guard, self.legacy.record_run_event)
+            from .time_window_index import TimeWindowIndex
+            from .word_ownership import acoustic_observations
+            observations = TimeWindowIndex(tokens)
             for segment in segments:
-                segment.caption_arbitration=dict(segment.caption_arbitration or {})
-                segment.caption_arbitration['acoustic_words']=[dict(text=str(t.get('text') or ''),
-                    start_ms=round(t['start']*1000),end_ms=round(t['end']*1000),model='firered')
-                    for t in tokens if t.get('text') and t['end']>segment.start and t['start']<segment.end]
+                segment.caption_arbitration = dict(segment.caption_arbitration or {})
+                segment.caption_arbitration['acoustic_words'] = acoustic_observations(
+                    segment, observations.candidates(segment.start, segment.end), 'firered')
         from ..subtitle_rules.cue_cleanup import prepare_effective_sources
         segments=prepare_effective_sources(segments,speech_regions=self.speech_regions)
         if len(segments)>=STRIDE:raise ValueError('分片字幕数量超过稳定ID范围。')
         for segment in segments:
             segment.segment_id=(index+1)*STRIDE+segment.segment_id
             segment.final_text=segment.text;segment.final_start=segment.start;segment.final_end=segment.end
-            segment.final_text_owner='API'
+            segment.final_text_owner='Paraformer' if source=='paraformer' else 'API'
             window=(segment.caption_arbitration or {}).get('forced_alignment_window') or {}
             if segment.final_timing_owner == 'MOSS':
                 segment.final_timing_owner = ('FireRed' if timeline == 'local' and segment.firered_end > segment.firered_start

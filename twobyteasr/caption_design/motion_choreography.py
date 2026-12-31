@@ -1,13 +1,9 @@
-"""MotionSpec v4. Shared clocks for a rigid landing and a diagonal print reveal."""
+"""MotionSpec v4. Shared clocks for a rigid landing and a diagonal print reveal.
+
+Only draws captions saved while the fixed voxel and print media existed (until 2026-12-31), so that they keep looking as they did.
+New captions never come here: see open_design and open_scene.
+"""
 from dataclasses import dataclass
-
-
-def guidance():
-    from ..runtime_paths import detect_install_root
-    from .design_guidance import _document
-    path=detect_install_root()/'assets/design-skills/motion-choreography/SKILL.md'
-    stat=path.stat()
-    return _document(str(path),stat.st_mtime_ns,stat.st_size).decode('utf8').split('---',2)[-1].strip()
 
 
 @dataclass(frozen=True)

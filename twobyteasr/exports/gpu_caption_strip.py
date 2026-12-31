@@ -24,6 +24,8 @@ import os
 import re
 import time
 
+from .export_acceleration import card_route_rests, note_card_failure
+
 # Off: see the three findings above. A job's export_context['caption_strip'] or the environment
 # switch turns it on for a measurement.
 DEFAULT_ENABLED = False
@@ -31,7 +33,6 @@ SWITCH = 'TWOBYTEASR_CAPTION_STRIP'     # 0 / 1 overrides the default without a 
 MAX_SAMPLES = 1500                      # distinct caption pictures measured before the export starts
 MAX_AREA = .5                           # of the frame; a larger rectangle saves too little
 MARGIN = 4
-RETRY_SECONDS = 600
 _failed = {}
 _BOX = re.compile(r'x1:(\d+) x2:(\d+) y1:(\d+) y2:(\d+)')
 
@@ -58,7 +59,7 @@ def _filters_present(binary, mtime_ns):
 
 
 def remember_failure(ffmpeg):
-    _failed[str(Path(ffmpeg).resolve())] = time.monotonic() + RETRY_SECONDS
+    note_card_failure(_failed, ffmpeg)
 
 
 def even_rectangle(box, width, height):
@@ -76,6 +77,15 @@ def even_rectangle(box, width, height):
         y = max(0, min(y, (height & ~1) - 32))
         bottom = min(height & ~1, y + 32)
     return x, y, right - x, bottom - y
+
+
+def any_of(terms):
+    """The sum of these FFmpeg expressions. Its parser goes one level deeper with every ``+`` and gives up after a hundred
+    ("Cannot allocate memory"), so a long list is halved into brackets."""
+    if len(terms) <= 50:
+        return '+'.join(terms)
+    middle = len(terms) // 2
+    return f'({any_of(terms[:middle])})+({any_of(terms[middle:])})'
 
 
 def rectangle(ffmpeg, ass_path, ass_filter, start, rate, count, width, height):
@@ -101,7 +111,7 @@ def rectangle(ffmpeg, ass_path, ass_filter, start, rate, count, width, height):
         run = [i - lo for _, i in group]
         ranges.append(f'between(n,{run[0]},{run[-1]})' if len(run) > 1 else f'eq(n,{run[0]})')
     # The source frames are tiny; only the selected ones are enlarged for libass.
-    graph = (f"{_caption_clock(start + lo / rate, rate)},select='{'+'.join(ranges)}',"
+    graph = (f"{_caption_clock(start + lo / rate, rate)},select='{any_of(ranges)}',"
              f"scale={width}:{height}:flags=neighbor,setsar=1,format=rgba,{ass_filter}:alpha=1,"
              "format=rgba,alphaextract,format=gray,bbox=min_val=1")
     with TemporaryDirectory(prefix='caption-strip-') as folder:
@@ -137,7 +147,7 @@ def planned(job, spec, ass_filter):
     try:
         if not enabled(job):
             return None
-        if time.monotonic() < _failed.get(str(binary), 0):
+        if card_route_rests(_failed, binary):
             reason = 'a recent start of this route failed'
         elif not _filters_present(str(binary), binary.stat().st_mtime_ns):
             reason = 'this FFmpeg build has no CUDA overlay filters'

@@ -120,7 +120,7 @@ def prepare_import(project, bundle, media_result=None, *, position_ms=0, clip_id
     if clip is None and media_result is not None:
         from ..studio.studio_media_drop import MediaDropCommand
         before_ids = set(all_clips)
-        command = MediaDropCommand(working, [media_result], position_ms)
+        command = MediaDropCommand(working, [media_result], position_ms, on_picture_track=True)
         command.redo()
         clip = next(c for t in working.video_tracks for c in t.clips if c.id not in before_ids)
     if clip is None:

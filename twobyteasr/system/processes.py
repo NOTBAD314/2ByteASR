@@ -20,6 +20,32 @@ _action_context = threading.local()
 _child_start_count = 0
 
 
+class CommandLineTooLong(OSError):
+    """The system cannot start a command this long (Windows: WinError 206)."""
+
+    def __init__(self, length: int = 0):
+        from ..i18n import tr
+        super().__init__(tr('命令太长，系统无法启动压制程序。请把素材移到路径更短的文件夹，或分段导出后重试。'))
+        self.length = int(length)
+
+
+def command_line_limit() -> int:
+    """Longest command line, in UTF-16 units, including the closing null."""
+    return 32767 if os.name == 'nt' else 900_000
+
+
+def command_line_length(command: Iterable[object]) -> int:
+    text = subprocess.list2cmdline([str(part) for part in command])
+    return len(text.encode('utf-16-le', 'surrogatepass')) // 2 + 1
+
+
+def _require_command_fits(command: list) -> None:
+    if os.name == 'nt' and sum(len(str(part)) for part in command) > 12000:
+        length = command_line_length(command)
+        if length > command_line_limit():
+            raise CommandLineTooLong(length)
+
+
 def child_process_start_count() -> int:
     """Monotonic count of children launched through the canonical wrappers."""
     with _instrumentation_lock:
@@ -79,6 +105,25 @@ def canonical_subprocess_command(
     if os.name != "nt" or not command_list:
         return command_list
     executable = str(command_list[0] or "")
+    if (getattr(sys, 'frozen', False) and os.environ.get('TWOBYTEASR_RC1_AUDIT_ROOT')
+            and os.environ.get('TWOBYTE_UNIFIED_HOME') and '-I' in command_list
+            and Path(executable).stem.casefold() in ('python', 'pythonw')):
+        # -I ignores PYTHONPATH. Preserve it and enter the fixed, bundled
+        # bootstrap before a managed script can import application modules.
+        app = Path(sys.executable).resolve().parent
+        bootstrap = app / 'scripts/studio_audit_worker.py'
+        for i, token in enumerate(command_list[1:], 1):
+            if str(token) in ('-c', '-m'):
+                break
+            script = Path(str(token))
+            if script.suffix == '.py':
+                if script != bootstrap:
+                    from scripts.studio_audit_worker import NAMES
+                    if (script.parent not in (app, app / 'workers') or script.stem not in NAMES
+                            or not bootstrap.is_file() or bootstrap.resolve() != bootstrap):
+                        raise PermissionError('Unregistered audit worker')
+                    command_list.insert(i, str(bootstrap))
+                break
     if Path(executable).suffix.casefold() not in {".cmd", ".bat"}:
         return command_list
     env = environ if environ is not None else os.environ
@@ -143,6 +188,28 @@ def sanitized_child_environment(env: dict[str, str] | None = None) -> dict[str, 
     child = dict(os.environ if env is None else env)
     for key in ("PYTHONHOME", "PYTHONPATH", "_MEIPASS2"):
         child.pop(key, None)
+    # A source rehearsal uses the source guard even with the same audit
+    # profile. Only a child of the installed daily hook has a bundle root.
+    if child.get('TWOBYTE_STUDIO_AUDIT_APP') and not getattr(sys,'frozen',False):
+        root = Path(__file__).resolve().parents[2]
+        guard = root/'scripts/candidate_guard'
+        if (not child.get('TWOBYTE_UNIFIED_HOME') or not child.get('TWOBYTEASR_RC1_AUDIT_ROOT')
+                or Path(child['TWOBYTE_STUDIO_AUDIT_APP']) != root
+                or not (guard/'sitecustomize.py').is_file()):
+            raise PermissionError('Missing private audit guard')
+        child['PYTHONPATH'] = os.pathsep.join((str(guard), str(root)))
+    elif child.get('TWOBYTE_UNIFIED_HOME') and getattr(sys,'frozen',False):
+        root=Path(sys.executable).resolve().parent
+        guard=root/'scripts/candidate_guard'
+        if (guard/'sitecustomize.py').is_file():
+            child['PYTHONPATH']=os.pathsep.join((str(guard),str(root)))
+        elif child.get('TWOBYTEASR_RC1_AUDIT_ROOT'):
+            raise PermissionError('Missing private audit guard')
+    elif child.get("TWOBYTE_UNIFIED_HOME"):
+        # The decoder runs in the isolated profile directory. Only trust the
+        # guard and sources adjacent to this loaded module, never caller paths.
+        tree=Path(__file__).resolve().parents[2]
+        child["PYTHONPATH"]=os.pathsep.join((str(tree/"scripts/unified_guard"),str(tree)))
     if getattr(sys, "frozen", False):
         bundle = os.path.normcase(
             os.path.dirname(os.path.abspath(sys.executable))
@@ -447,6 +514,7 @@ def run_hidden_subprocess(
                 kwargs["stderr"] = subprocess.PIPE
             if input_value is not None:
                 kwargs["stdin"] = subprocess.PIPE
+            _require_command_fits(command_list)
             process = subprocess.Popen(command_list, **kwargs)
             export_log = _export_process_started(process, command_list, purpose, kwargs)
             child_pid = process.pid
@@ -635,6 +703,9 @@ def popen_hidden_subprocess(
     log_command: Iterable[object] | None = None,
     visible_console: bool = False,
     own_process_tree: bool = False,
+    tree_memory_mb: int | None = None,
+    device_patience: float | None = None,
+    ends_with_program: bool = False,
     **kwargs,
 ):
     """Start a hidden child and instrument it when ``wait``/``poll`` completes.
@@ -643,7 +714,9 @@ def popen_hidden_subprocess(
     login TUIs that cannot render through pipes: the child gets its own
     visible console instead of the hidden-window flags.  The caller owns the
     process and must terminate it via ``stop_process_tree`` when the flow
-    completes.
+    completes.  ``device_patience``: seconds a resident model request may queue
+    for the accelerator (TimeoutError after that); None waits for its turn.
+    ``ends_with_program``: for a child that waits for nobody's pipe; it goes with this program, also when that is killed.
     """
     original_command = list(command)
     if purpose in {"FIRERED ASR worker","QWEN3-ASR ASR worker"} and kwargs.get("stdin") != subprocess.PIPE and any(
@@ -652,7 +725,8 @@ def popen_hidden_subprocess(
         from ..recognition.resident_worker import open_request
         from ..recognition.asr import _raise_if_queue_cancelled
         return open_request(original_command,environment=kwargs.get("env") or sanitized_child_environment(),
-                            cwd=kwargs.get("cwd"),check=_raise_if_queue_cancelled,protect_caller=True)
+                            cwd=kwargs.get("cwd"),check=_raise_if_queue_cancelled,protect_caller=True,
+                            patience=device_patience)
     recorded_command = list(log_command) if log_command is not None else list(original_command)
     command_list = canonical_subprocess_command(
         original_command,
@@ -694,11 +768,12 @@ def popen_hidden_subprocess(
     started = time.perf_counter()
     if own_process_tree and os.name=='nt':
         kwargs['creationflags']=int(kwargs.get('creationflags',0))|0x4  # CREATE_SUSPENDED
+    _require_command_fits(command_list)
     process = (process_factory or subprocess.Popen)(command_list, **kwargs)
     if own_process_tree and os.name=='nt':
         from .process_job import RequestProcessJob
         try:
-            process._request_job=RequestProcessJob(process)
+            process._request_job=RequestProcessJob(process,tree_memory_mb)
         except BaseException:
             process.kill();process.wait(timeout=3)
             raise
@@ -726,6 +801,10 @@ def popen_hidden_subprocess(
         redact_process_details=log_command is not None,
     )
     instrumented._export_log = _export_process_started(process, command_list, purpose, kwargs)
+    if os.name == 'nt' and not own_process_tree and (
+            ends_with_program and hasattr(process, '_handle') or instrumented._export_log and process_factory is None):
+        from .process_job import end_with_this_program
+        end_with_this_program(process)
     if instrumented._export_log:
         from ..exports.export_run_log import LoggedPipe
         for channel in ('stdout', 'stderr'):
@@ -760,7 +839,9 @@ def stop_process_tree(process, *, deadline_monotonic=None) -> None:
                 timeout=remaining(),
                 **hidden_subprocess_kwargs(),
             )
-        except subprocess.TimeoutExpired:
+        except (OSError, subprocess.TimeoutExpired):
+            # Some Windows environments do not provide taskkill. An OS
+            # refusal must not bypass cleanup via the owned process handle.
             pass
         # 受限环境下 taskkill 可能无法结束根进程；直接 kill 作为立即兜底。
         if process.poll() is None:

@@ -26,12 +26,14 @@ def _project(tmp_path):
 
 
 def test_secondary_surface_theme_covers_required_states():
+    from twobyteasr.design.studio_theme import build_secondary_surface_qss
+    # 2026-12-23: the look of menus and tooltips is written once (design/control_tokens, control_qss), no longer
+    # in this older sheet as well; what a window is given has to hold every state as before.
+    built = build_secondary_surface_qss()
+    assert all(selector in built for selector in ("QMenu::item:selected", "QMenu::item:disabled", "QToolTip"))
     required = (
         "QDialog",
         "QMessageBox",
-        "QMenu::item:selected",
-        "QMenu::item:disabled",
-        "QToolTip",
         "QAbstractItemView::item:hover",
         "QAbstractItemView::item:selected",
         "QScrollBar:vertical",

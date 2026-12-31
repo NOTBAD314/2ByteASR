@@ -350,24 +350,15 @@ QComboBox {{
     selection-background-color: #e5eee2;
     selection-color: {INK};
 }}
-/* 非可编辑组合框走 CC_ComboBox：锁死不透明白底，否则上下露出 Fusion
-   默认面板（Win11 上表现为大块黑带） */
-QComboBox:!editable,
-QComboBox:!editable:on,
-QComboBox:!editable:hover,
-QComboBox:!editable:focus {{
-    color: {INK};
-    background-color: #ffffff;
-    background: #ffffff;
-}}
+/* 2026-12-23: the ground of a box in every state is written once, in design/control_qss.py. This sheet
+   used to pin non-editable, hovered and open boxes to white; those rules outrank the theme's
+   plain ``QComboBox`` rule, so dropdowns stayed white in dialogs and in the workbench. */
 QComboBox:hover {{
     border: 1px solid #9a948a;
-    background-color: #ffffff;
 }}
 QComboBox:focus,
 QComboBox:on {{
     border: 1px solid {GREEN};
-    background-color: #ffffff;
 }}
 QComboBox:disabled {{
     color: #99958d;
@@ -397,57 +388,7 @@ QComboBox::down-arrow {{
 QComboBox::down-arrow:on {{
     image: url(assets/ui-chevron-down.png);
 }}
-QComboBox QAbstractItemView {{
-    color: {INK};
-    background-color: #ffffff;
-    background: #ffffff;
-    border: 1px solid {LINE};
-    border-radius: 8px;
-    outline: none;
-    padding: 4px;
-    selection-background-color: #e5eee2;
-    selection-color: {INK};
-}}
-QComboBox QAbstractItemView::item {{
-    min-height: 28px;
-    padding: 4px 8px;
-    border: none;
-    background-color: #ffffff;
-    color: {INK};
-}}
-QComboBox QAbstractItemView::item:hover {{
-    background-color: #f0fdf4;
-    color: {INK};
-}}
-QFrame#comboPopupWindow {{
-    background: transparent;
-    border: 0;
-}}
-QListWidget#comboPopupList {{
-    color: {INK};
-    background: #ffffff;
-    border: 1px solid {LINE};
-    border-radius: 9px;
-    outline: 0;
-    padding: 4px;
-}}
-QListWidget#comboPopupList::item {{
-    min-height: 30px;
-    padding: 4px 9px;
-    margin: 0;
-    border: 0;
-    border-radius: 4px;
-    color: {INK};
-    background: #ffffff;
-}}
-QListWidget#comboPopupList::item:hover {{
-    background: #f0f6ed;
-}}
-QListWidget#comboPopupList::item:selected {{
-    color: {INK};
-    background: #e3ecdf;
-    border: 1px solid #9eaa98;
-}}
+/* Open lists: design/combo_popup.py (``control_tokens.list_qss``). */
 QPushButton {{
     background: {SURFACE};
     border: 1px solid {LINE};

@@ -9,6 +9,7 @@ import time
 from PySide6.QtCore import QObject,Signal
 from ..rendering.latest_work import LatestWork
 from ..subtitle_rules.qc_process import read_packet,write_packet
+from ..timeline.caption_revision_wire import qc_transport
 
 
 def _read_reply(stream, stopped):
@@ -49,16 +50,36 @@ class StudioQCWorker(QObject):
     def _execute(self,snapshot,config,terminology,token,serial,submitted):
         if self._closed or serial!=self._serial:self.discarded+=1;return
         try:
+            from ..projects.unified_background import BackgroundRevision
+            if isinstance(snapshot, BackgroundRevision):
+                stamp = snapshot.stamp
+                def obsolete():
+                    return (self._closed or serial != self._serial
+                            or stamp.session.client.revision != stamp.revision)
+                from ..projects.window_first import Superseded
+                try:
+                    if not snapshot.ticket.ready_for_qc(obsolete):
+                        raise Superseded
+                    snapshot = snapshot.resolve(qc=True, stopped=obsolete)
+                except Superseded:
+                    self.discarded += 1
+                    if not self._closed and serial == self._serial:
+                        # Let the GUI schedule its usual idle refresh. There
+                        # is no result to publish for a superseded revision.
+                        self.ready.emit(token, None, {'superseded': True}, None)
+                    return
+                if self._closed or serial != self._serial:
+                    self.discarded += 1
+                    return
             from ..system.resident_worker import shared_worker
             resident=shared_worker()
             stopped=lambda:self._closed or serial!=self._serial
             if resident is not None:
                 from io import BytesIO
                 at=time.perf_counter()
-                packet=BytesIO()
-                write_packet(packet,(snapshot,config,terminology))
-                raw=resident.call('twobyteasr.subtitle_rules.qc_process:resident_packet',packet.getvalue(),
-                                  discard_if=stopped)
+                with qc_transport():
+                    raw=resident.call('twobyteasr.subtitle_rules.qc_process:resident_packet',
+                                      (snapshot,config,terminology),discard_if=stopped)
                 if stopped():
                     self.discarded+=1
                     return
@@ -97,7 +118,8 @@ class StudioQCWorker(QObject):
                     self._process=process
                     self._job=job
             begin=time.perf_counter()
-            write_packet(process.stdin,(snapshot,config,terminology))
+            with qc_transport():
+                write_packet(process.stdin,(snapshot,config,terminology),cooperative=True)
             reply=_read_reply(process.stdout, stopped)
             if self._closed or serial!=self._serial:self.discarded+=1;return
             if 'error' in reply:raise RuntimeError(reply['error'])

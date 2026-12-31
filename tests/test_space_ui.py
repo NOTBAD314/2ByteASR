@@ -7,7 +7,7 @@ from twobyteasr.studio import space_ui
 from twobyteasr.studio.studio_video_track import clip_label
 from twobyteasr.timeline import camera3d, layer3d, space_commands
 
-from .studio_layers import studio
+from .studio_layers import planted, studio
 
 
 @pytest.fixture
@@ -94,3 +94,4 @@ def test_a_refused_edit_is_said_on_the_status_line(page):
     assert not space_ui.set_layer_3d(page, True, film(page).id)
     assert page.undo_stack.count() == count and '锁定' in page.save_state.text()
     assert not space_ui.push(page, lambda: space_commands.edit_layer(page.project, film(page).id, dict(position_z=1)))
+    planted(page)

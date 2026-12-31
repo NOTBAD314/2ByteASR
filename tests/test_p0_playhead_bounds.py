@@ -168,16 +168,33 @@ def _wait_until(predicate, timeout: float = 10.0) -> bool:
 
 
 def test_bad_proxy_rejected_deleted_and_rebuilt(tmp_path, monkeypatch):
-    """采用门拒删坏产物后必须重排重建；新产物带 v2 标记方可投用。"""
+    """采用门拒删坏产物后必须重排重建；新产物带版本证明方可投用。"""
     cache, src, opt_dir, avsync = _proxy_cache_env(monkeypatch, tmp_path)
+
+    from twobyteasr.system.cache_identity import file_revision
+    from twobyteasr.system.cache_receipt import write_receipt
+    from twobyteasr.media.indexed_media import IndexedMediaCache
+    assert cache.optimized_target(str(src)) is None
+    cache = IndexedMediaCache(root=tmp_path / "validated")
+    opt_dir = cache._cache_folder(str(src))
+    opt_dir.mkdir(parents=True)
+    opt = opt_dir / "optimized.mp4"
+    opt.write_bytes(b"opt")
+    write_receipt(opt_dir / "ready.json", "remux-3",
+                  dict(source=str(src), container="mp4",
+                       revision=file_revision(src), copy=file_revision(opt)))
+    assert cache._resolve_blocking(str(src)) == str(opt)
+    avsync.save_sync_map(opt_dir, avsync.AVSyncMap(
+        [avsync.TimestampGap(766_101, 771_136, 5_035, video=True, audio=True)],
+        source_duration_ms=5_386_570, stream_indices={"video": 0, "audio": 1}))
+    (opt_dir / "continuous.mkv").write_bytes(b"collapsed-336s-artifact")
+    assert avsync.continuous_proxy_ready(opt_dir) is None
 
     state = {"validate": 0, "builds": 0}
 
     def fake_validate(cache_dir, ffprobe, *, expected_duration_ms):
         state["validate"] += 1
-        if state["validate"] == 1:
-            # 首次=采用门：336s 塌缩产物（截图工程实测值）
-            return False, f"duration_mismatch 336362 vs {expected_duration_ms}"
+        assert (cache_dir / "continuous.mkv").read_bytes() == b"rebuilt-good-proxy"
         return True, "ok"
 
     def fake_build(source, sync_map, target, **kwargs):
@@ -188,21 +205,40 @@ def test_bad_proxy_rejected_deleted_and_rebuilt(tmp_path, monkeypatch):
     monkeypatch.setattr(avsync, "validate_continuous_proxy", fake_validate)
     monkeypatch.setattr(avsync, "build_continuous_proxy", fake_build)
 
-    path, kind = cache.playback_source(str(src))
+    path, kind = cache._playback_source_blocking(str(src))
     assert kind == "optimized" and Path(path) == Path(cache._ready[str(src)])
 
     assert _wait_until(lambda: (opt_dir / "continuous.json").is_file()), \
         "rejected proxy was never rebuilt"
-    assert state["builds"] == 1, state
+    assert state == {"builds": 1, "validate": 1}, state
     # 现存的必须是重建产物（坏产物已被采用门删除，重建线程即刻补位）
     assert (opt_dir / "continuous.mkv").read_bytes() == b"rebuilt-good-proxy"
-    path, kind = cache.playback_source(str(src))
+    path, kind = cache._playback_source_blocking(str(src))
     assert kind == "proxy" and Path(path) == opt_dir / "continuous.mkv"
 
 
 def test_failing_proxy_build_memorized_no_retry_loop(tmp_path, monkeypatch):
     """构建反复不过时长门的源：一次会话只试一次，绝不无限重建。"""
     cache, src, opt_dir, avsync = _proxy_cache_env(monkeypatch, tmp_path)
+
+    from twobyteasr.system.cache_identity import file_revision
+    from twobyteasr.system.cache_receipt import write_receipt
+    from twobyteasr.media.indexed_media import IndexedMediaCache
+    assert cache.optimized_target(str(src)) is None
+    cache = IndexedMediaCache(root=tmp_path / "validated")
+    opt_dir = cache._cache_folder(str(src))
+    opt_dir.mkdir(parents=True)
+    opt = opt_dir / "optimized.mp4"
+    opt.write_bytes(b"opt")
+    write_receipt(opt_dir / "ready.json", "remux-3",
+                  dict(source=str(src), container="mp4",
+                       revision=file_revision(src), copy=file_revision(opt)))
+    assert cache._resolve_blocking(str(src)) == str(opt)
+    avsync.save_sync_map(opt_dir, avsync.AVSyncMap(
+        [avsync.TimestampGap(766_101, 771_136, 5_035, video=True, audio=True)],
+        source_duration_ms=5_386_570, stream_indices={"video": 0, "audio": 1}))
+    (opt_dir / "continuous.mkv").write_bytes(b"collapsed-336s-artifact")
+    assert avsync.continuous_proxy_ready(opt_dir) is None
 
     state = {"validate": 0, "builds": 0}
 
@@ -219,21 +255,21 @@ def test_failing_proxy_build_memorized_no_retry_loop(tmp_path, monkeypatch):
     monkeypatch.setattr(avsync, "build_continuous_proxy", fake_build)
 
     for _ in range(3):
-        cache.playback_source(str(src))
+        cache._playback_source_blocking(str(src))
         cache.sync_map(str(src))
     assert _wait_until(lambda: state["builds"] >= 1), state
     assert _wait_until(
-        lambda: str(src) in cache._proxy_failures or state["builds"] >= 1
+        lambda: str(src) in cache._proxy_failures and str(src) not in cache._proxy_builds
     )
     time.sleep(0.3)
     builds_after_first = state["builds"]
     for _ in range(4):
-        cache.playback_source(str(src))
+        cache._playback_source_blocking(str(src))
         cache.sync_map(str(src))
         time.sleep(0.05)
     assert state["builds"] == builds_after_first == 1, state
     assert str(src) in cache._proxy_failures
     # 失败后的稳态：optimized 回退，不复活已删产物
-    path, kind = cache.playback_source(str(src))
+    path, kind = cache._playback_source_blocking(str(src))
     assert kind == "optimized"
     assert not (opt_dir / "continuous.mkv").exists()

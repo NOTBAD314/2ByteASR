@@ -10,7 +10,7 @@ import os
 import sys
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QFont, QFontMetrics, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QMenu,
     QAbstractItemView,
@@ -77,6 +77,7 @@ class CountChip(QPushButton):
     def __init__(self, caption: str, key: str, parent=None):
         super().__init__(caption, parent)
         self.key = key
+        self.level = 0          # how much room its row has for it, see ChipRow
 
     def parts(self) -> tuple[str, str]:
         head, _, tail = self.text().rpartition(" ")
@@ -96,6 +97,32 @@ class CountChip(QPushButton):
             return (theme.warning if self.key == "priority" else theme.danger), theme.text_on_accent
         return "", colours.ink_mute
 
+    def short(self) -> str:
+        """The word for a narrow list; it reads better than 「建…」."""
+        from ..i18n import tr as _tr
+        return _tr({"priority": "建议", "critical": "检查"}[self.key]) if self.key in {"priority", "critical"} else self.parts()[0]
+
+    @staticmethod
+    def _count_font(font):
+        from ..design.typography import MONO_FONT_FAMILIES
+        found = QFont(font)
+        found.setStyleName("")
+        found.setFamilies(list(MONO_FONT_FAMILIES))
+        found.setPixelSize(12)
+        weighted_font(found, 500)
+        return found
+
+    def shown(self, level) -> tuple[str, str, int]:
+        """(words, count, edge): 0 all of it, 1 the short word, 2 also no count that says nothing, 3 also closer to the edge."""
+        head, count = self.parts()
+        return (self.short() if level else head), ('' if level > 1 and count in ('0', '--') else count), (12 if level < 3 else 6)
+
+    def need(self, level=0) -> int:
+        """The width that shows that whole."""
+        head, count, edge = self.shown(level)
+        width = self.fontMetrics().horizontalAdvance(head) + 1 + edge
+        return width + (QFontMetrics(self._count_font(self.font())).horizontalAdvance(count) + 12 + 6 if count else 0)
+
     def sizeHint(self) -> QSize:
         hint = super().sizeHint()
         head, count = self.parts()
@@ -107,44 +134,49 @@ class CountChip(QPushButton):
         return QSize(0, super().minimumSizeHint().height())
 
     def paintEvent(self, event) -> None:
+        from PySide6.QtWidgets import QStylePainter
+        # A profiler/watchdog can retain the Python frame beyond the Qt
+        # callback. Never leave a painter active on a borrowed backing store.
+        painter = QStylePainter(self)
+        if not painter.isActive():
+            return
+        try:
+            self._paint_chip(painter)
+        finally:
+            painter.end()
+
+    def _paint_chip(self, painter):
         from PySide6.QtCore import QRectF
-        from PySide6.QtGui import QColor, QPainter
-        from PySide6.QtWidgets import QStyle, QStyleOptionButton, QStylePainter
+        from PySide6.QtGui import QColor, QFont, QPainter
+        from PySide6.QtWidgets import QStyle, QStyleOptionButton
         from ..design.theme_manager import theme_key
         from ..design.ui_theme import theme_definition
-        painter = QStylePainter(self)
         option = QStyleOptionButton()
         self.initStyleOption(option)
         option.text = ""
         painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
         theme = theme_definition(theme_key())
-        head, count = self.parts()
+        head, count, edge = self.shown(self.level)
         metrics = self.fontMetrics()
         pill_text = count
-        pill_font = self.font()
-        from ..design.typography import MONO_FONT_FAMILIES
-        pill_font.setStyleName("")
-        pill_font.setFamilies(list(MONO_FONT_FAMILIES))
-        pill_font.setPixelSize(12)
-        weighted_font(pill_font, 500)
-        from PySide6.QtGui import QFontMetrics
+        pill_font = self._count_font(self.font())
         pill_metrics = QFontMetrics(pill_font)
         pill_width = pill_metrics.horizontalAdvance(pill_text) + 12 if pill_text else 0
         pill_height = pill_metrics.height() + 2
-        room = self.width() - 12
+        room = self.width() - edge
         available = max(0, room - pill_width - (6 if pill_text else 0))
         if metrics.horizontalAdvance(head) > available:
-            # A narrow list: the short word reads better than 「建…」.
-            from ..i18n import tr as _tr
-            head = _tr({"priority": "建议", "critical": "检查"}.get(self.key, head)) if self.key in {"priority", "critical"} else head
-        head_width = min(metrics.horizontalAdvance(head), available)
+            head = self.short()
+        head_width = min(metrics.horizontalAdvance(head) + 1, available)
+        if metrics.horizontalAdvance(head) > available:         # asked only then: the advance is rounded, and cut at it a word loses its end
+            head = metrics.elidedText(head, Qt.TextElideMode.ElideRight, int(head_width))
         total = head_width + (6 + pill_width if pill_text else 0)
         left = (self.width() - total) / 2
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(self.palette().color(self.foregroundRole()) if not self.isChecked() else QColor(theme.text_on_accent))
         painter.setFont(self.font())
         painter.drawText(QRectF(left, 0, head_width, self.height()), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
-                         metrics.elidedText(head, Qt.TextElideMode.ElideRight, int(head_width)))
+                         head)
         if pill_text:
             fill, ink = self.pill_colors(theme, count)
             pill = QRectF(left + head_width + 6, (self.height() - pill_height) / 2, pill_width, pill_height)
@@ -155,6 +187,34 @@ class CountChip(QPushButton):
             painter.setFont(pill_font)
             painter.setPen(QColor(ink))
             painter.drawText(pill, int(Qt.AlignmentFlag.AlignCenter), pill_text)
+
+
+class ChipRow(QHBoxLayout):
+    """Segments in one track. Each gets what its words need and an equal part of the rest. Equal widths cut 「全部 20」 off
+    in a narrow list while 「听校」 beside it had room (F22)."""
+
+    def setGeometry(self, rect) -> None:
+        super().setGeometry(rect)
+        chips = [chip for chip in (self.itemAt(i).widget() for i in range(self.count())) if isinstance(chip, CountChip) and not chip.isHidden()]
+        if not chips:
+            return
+        margins = self.contentsMargins()
+        room = rect.width() - margins.left() - margins.right() - self.spacing() * (len(chips) - 1)
+        for level in range(4):
+            widths = [chip.need(level) for chip in chips]
+            if sum(widths) <= room:
+                break
+        while sum(widths) > room and max(widths) > 1:           # still too narrow: the widest gives way first
+            widths[widths.index(max(widths))] -= 1
+        rest = max(0, room - sum(widths))
+        left = rect.x() + margins.left()
+        for i, (chip, width) in enumerate(zip(chips, widths)):
+            width += rest // len(chips) + (i < rest % len(chips))
+            if chip.level != level:
+                chip.level = level
+                chip.update()
+            chip.setGeometry(left, chip.y(), width, chip.height())
+            left += width + self.spacing()
 
 
 class ResponsiveCueTableView(QTableView):
@@ -200,7 +260,17 @@ class ResponsiveCueTableView(QTableView):
         self.viewport().update()
 
     def paintEvent(self, event) -> None:
-        super().paintEvent(event)
+        # Share theme and QC lookups only across this synchronous paint.
+        # A later frame may have a new theme or a newer published QC view.
+        model = self.model()
+        if model is not None and hasattr(model, '_paint_cache'):
+            previous, model._paint_cache = model._paint_cache, {}
+            try:
+                super().paintEvent(event)
+            finally:
+                model._paint_cache = previous
+        else:
+            super().paintEvent(event)
         if self._selection_paint_token and self.selectionModel().hasSelection():
             token = self._selection_paint_token
             self._selection_paint_token = 0
@@ -234,6 +304,26 @@ class ResponsiveCueTableView(QTableView):
         self.apply_responsive_layout()
         if event.oldSize().width() != event.size().width():
             self.viewport().update()
+
+
+# PySide can keep a QObject type after the last instance has gone. Keep
+# per-panel callbacks on the instance, never in a local class's method.
+class _ReviewWidth(QObject):
+    def __init__(self, panel, apply):
+        super().__init__(panel)
+        self.apply = apply
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.Resize:
+            self.apply(watched.width())
+        return False
+
+
+class _FollowEnabled(QObject):
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.EnabledChange:
+            self.parent().setVisible(watched.isEnabled())
+        return False
 
 
 class StudioWorkspaceBuilder:
@@ -290,6 +380,15 @@ class StudioWorkspaceBuilder:
         WaveformTimeline = self._waveform_timeline_type
         _SubtitleEditCardEditor = self._subtitle_editor_type
         outer = QVBoxLayout(page)
+        if page.isWindow():
+            # A standalone Studio has no application shell to bound its
+            # minimum. Let the toolbar fold before a label or a tool page
+            # can force a wider window, just as in the main page stack.
+            from PySide6.QtWidgets import QLayout
+            outer.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+            area = page.screen().availableGeometry()
+            page.setMinimumSize(max(1, min(640, area.width() - 16)),
+                                max(1, min(360, area.height() - 16)))
         outer.setContentsMargins(0, 0, 0, 0)
         yield from _gui_slice.checkpoint()
         outer.setSpacing(0)
@@ -306,6 +405,11 @@ class StudioWorkspaceBuilder:
         back = page._tool_button("fa5s.arrow-left", "返回上一层", page._request_back)
         page.studio_back_button = back
         bar.addWidget(back)
+        if os.environ.get("TWOBYTEASR_PORTABLE_RC1") == "1":
+            badge = QLabel("Rust Studio" if os.environ.get("TWOBYTE_UNIFIED_STUDIO")=="1" else "RC1")
+            badge.setObjectName("studioFilename")
+            badge.setToolTip("独立试用版 · 请编辑工程副本")
+            bar.addWidget(badge)
         yield from _gui_slice.checkpoint()
         from ..design.elided_label import ElidedLabel
         page.filename = ElidedLabel("兔白字幕", minimum=120)
@@ -394,6 +498,13 @@ class StudioWorkspaceBuilder:
         )
         yield from _gui_slice.checkpoint()
         nav_track.add(page.studio_hub_settings_button)
+        from ..system.studio_mode import daily
+        if os.environ.get("TWOBYTE_UNIFIED_STUDIO") == "1" and (daily() or os.getenv("TWOBYTE_VERSION_VAULT") == "1"):
+            def open_versions():
+                from ..projects.version_browser import show_center
+                show_center(page)
+            page.studio_versions_button = page._tool_button("fa5s.history", "版本历史：找回以前的内容", open_versions)
+            nav_track.add(page.studio_versions_button)
         page.relink_button = page._tool_button("fa5s.link", "重新定位源媒体", page._relink_media)
         page.relink_button.hide()
         nav_track.add(page.relink_button)
@@ -403,7 +514,14 @@ class StudioWorkspaceBuilder:
         # 2026-10-21 (user): 保存 / 撤销 / 重做 live in the Tool Panel header
         # (one row, built with the panel below), not on the bar. The keys
         # (Ctrl+S / Ctrl+Z / Ctrl+Y) go through the shortcut registry as before.
-        page.save_button = page._tool_button("fa5s.save", "保存项目 ({key})", page.save, shortcut="save")
+        unified = os.environ.get('TWOBYTE_UNIFIED_STUDIO') == '1'
+        tip = "保存项目 ({key})，右键另存兼容副本" if unified else "保存项目 ({key})"
+        page.save_button = page._tool_button("fa5s.save", tip, page.save, shortcut="save")
+        if unified:
+            from ..projects.studio_save import install_compatible_copy
+            install_compatible_copy(page)
+            from ..projects.version_service import install
+            install(page)
         page.studio_save_button = page.save_button
         undo_button = page._tool_button("fa5s.undo", "撤销 ({key})", page._undo_interactive, shortcut="undo")
         yield from _gui_slice.checkpoint()
@@ -453,8 +571,13 @@ class StudioWorkspaceBuilder:
         page.context_expand_button.clicked.connect(page._toggle_context_panel)
         view_track.add(page.context_expand_button)
         # 2026-12-16 (user): panels can be moved, closed and kept as workspaces (panel_layout).
-        page.workspace_menu_button = page._tool_button('fa5s.window-restore', '工作区：显示哪些面板、保存和恢复布局', None)
+        # Use the same labelled menu button as 标点. The track caps icon tools at 32px.
+        page.workspace_menu_button = MenuPushButton()
+        page.workspace_menu_button.setObjectName('studioButton')
+        page.workspace_menu_button.setProperty('hasMenu', True)
+        install_themed_icon(page.workspace_menu_button, 'fa5s.window-restore', 'primary')
         bind_text(page.workspace_menu_button, '工作区')
+        bind_text(page.workspace_menu_button, '切换工作区、放大面板与独立预览', property='toolTip')
         page.workspace_menu_button.setIconSize(QSize(16, 16))
         page.workspace_menu_button.setProperty('hideMenuIndicator', True)
         workspace_menu = create_studio_menu(page.workspace_menu_button, theme_on_show=True)
@@ -462,7 +585,8 @@ class StudioWorkspaceBuilder:
         def fill_workspaces():
             from .panel_layout_ui import fill_workspace_menu
             fill_workspace_menu(page.panel_layout, workspace_menu)
-        set_click_menu(page.workspace_menu_button, workspace_menu, fill_workspaces)
+        workspace_menu.aboutToShow.connect(fill_workspaces)
+        page.workspace_menu_button.setMenu(workspace_menu)
         view_track.add(page.workspace_menu_button)
         page.object_mask_button = QPushButton('对象蒙版与追踪')
         page.object_mask_button.setObjectName('studioButton')
@@ -630,7 +754,26 @@ class StudioWorkspaceBuilder:
         from .color_grading_ui import bind_color_routes
         bind_color_routes(page)
         render.clicked.connect(page._open_render_dialog)
+        from ..exports.output_segments import send_ranges
+        from ..projects.project_range import effective_range
+        from PySide6.QtWidgets import QMenu as OutputMenu
+        output_menu = OutputMenu(render)
+        for title,append in (("以入出点新增成片",False),("入出点追加为分段",True)):
+            action = output_menu.addAction(title)
+            action.triggered.connect(lambda checked=False, flag=append:
+                send_ranges(page,[effective_range(page.project)],flag))
+        render.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        render.customContextMenuRequested.connect(lambda pt: output_menu.popup(render.mapToGlobal(pt)))
+        page.output_range_menu = output_menu
+        render.setToolTip("右键以时间轴入出点新增成片或追加分段")
         yield from _gui_slice.checkpoint()
+        page.output_add_button = QPushButton("I/O＋")
+        page.output_add_button.setToolTip("依时间轴入出点新增成片，右键追加分段")
+        page.output_add_button.clicked.connect(lambda: output_menu.actions()[0].trigger())
+        page.output_add_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        page.output_add_button.customContextMenuRequested.connect(
+            lambda pt: output_menu.popup(page.output_add_button.mapToGlobal(pt)))
+        export_track.add(page.output_add_button)
         export_track.add(render)
         # 2026-10-21 (user, later; ported 2026-10-24): the flag alone was not
         # recognisable, so the button says 回报问题 again, in the warning colour.
@@ -655,7 +798,7 @@ class StudioWorkspaceBuilder:
         # Menu groups, in this order; anything not listed goes under 视图.
         page._studio_overflow_groups = (
             ('工具', (find_replace, script_match, page.speaker_manager_button, clip_assistant,
-                      page.audio_process_button, page.report_problem_button)),
+                      page.audio_process_button, page.object_mask_button, page.report_problem_button)),
             ('设置', (page.punctuation_button, shortcut_entry, page.canvas_background_button, page.chapter_bar_button,
                       page.studio_usage_button)),
         )
@@ -665,8 +808,9 @@ class StudioWorkspaceBuilder:
         page._studio_toolbar_collapse_order = (script_match, shortcut_entry, find_replace,
                                                page.punctuation_button, page.audio_process_button,
                                                page.speaker_manager_button, page.report_problem_button,
-                                               page.workspace_menu_button, page.cue_list_toggle_button,
-                                               page.context_expand_button)
+                                               page.cue_list_toggle_button,
+                                               page.context_expand_button,
+                                               page.object_mask_button, page.workspace_menu_button)
         # Collapsible like the rest, but still shown in the project-free Hub header,
         # and back on the bar whenever the commands that had to go left room for it.
         page._studio_hub_commands = (page.report_problem_button,)
@@ -682,6 +826,12 @@ class StudioWorkspaceBuilder:
             sources = page._studio_toolbar_overflow_widgets
             sources += tuple(getattr(page, '_studio_toolbar_collapsed', ()))
             from ..design.rich_menu import add_header
+            # The workspace menu restores missing panels. Make it the first
+            # item on narrow screens, even if this popup runs to two columns.
+            ordered = []
+            if page.workspace_menu_button in sources:
+                ordered.append(page.workspace_menu_button)
+                sources = tuple(w for w in sources if w is not page.workspace_menu_button)
             grouped = []
             listed = set()
             for title, members in page._studio_overflow_groups:
@@ -689,7 +839,6 @@ class StudioWorkspaceBuilder:
                 listed.update(chosen)
                 grouped.append((title, chosen))
             grouped.append(('视图', [source for source in sources if source not in listed]))
-            ordered = []
             for title, chosen in grouped:
                 if chosen:
                     ordered.append(title)
@@ -714,6 +863,8 @@ class StudioWorkspaceBuilder:
             from .quick_command_palette import add_tools_menu
             add_tools_menu(page, overflow_menu)
             overflow_menu.addAction(page._render_work_area.action)
+            overflow_menu.addAction(page._render_work_area.full_action)
+            overflow_menu.addAction(page._render_work_area.pause_auto)
             # 2026-12-03 (user, design ③): 插件 left the tool-panel header.
             from .plugin_manager_ui import open_plugins
             overflow_menu.addSeparator()
@@ -1025,7 +1176,7 @@ class StudioWorkspaceBuilder:
         page.source_tabs.setMinimumWidth(275)
         page.source_tabs.addTab(page.cue_list_panel, '字幕列表')
         # 2026-12-03 (user approved 合并版 ③): the AI actions get their own left page —
-        # scope first, then 文字 / 时间与识别 / 画面 (studio/ai_actions_page).
+        # scope first, then the grouped actions (studio/ai_actions_page).
         from .ai_actions_page import AiActionsPage
         page.ai_actions_page = AiActionsPage(page, page.source_tabs)
         page.ai_actions_tab_index = page.source_tabs.addTab(page.ai_actions_page, 'AI')
@@ -1041,6 +1192,7 @@ class StudioWorkspaceBuilder:
         # Each transport keeps its own intent. The source's hideEvent pauses
         # that source; opening its tab never pauses or rebinds the sequence.
         page.upper_splitter.insertWidget(0, page.source_tabs)
+        yield from _gui_slice.checkpoint()      # the left column gets its style with that line: a turn of its own
         from . import space_views
         video_layout.addWidget(space_views.install(page, overlay_host, video_host), 1)      # the monitor and its 3D views
         # 2026-12-20 (user, toolbar layout 甲): 画质, 音量, 标尺, 3D 视图 and 截图 stand under the picture; the
@@ -1186,7 +1338,7 @@ class StudioWorkspaceBuilder:
         )
         # The page's application filter receives these events once. Installing
         # it on video too repeats every Move/Resize and renderer publication.
-        page.position_slider = QSlider(Qt.Orientation.Horizontal)
+        page.position_slider = QSlider(Qt.Orientation.Horizontal, page)
         yield from _gui_slice.checkpoint()
         page.position_slider.setRange(0, 1000)
         page.position_slider.sliderMoved.connect(page._slider_seek)
@@ -1194,7 +1346,7 @@ class StudioWorkspaceBuilder:
         page.center_splitter.addWidget(video_host)
         yield from _gui_slice.checkpoint()
 
-        page.cue_editor = QFrame()
+        page.cue_editor = QFrame(page)
         page.cue_editor.setObjectName("cueEditor")
         page.cue_editor.setMinimumHeight(88)
         editor_layout = QVBoxLayout(page.cue_editor)
@@ -1244,10 +1396,11 @@ class StudioWorkspaceBuilder:
         fields.addWidget(page.duration_ms)
         page.editor_field_widgets["duration"] = (page.duration_label, page.duration_ms)
         page.end_ms = _time_spinbox()
+        page.end_ms.setParent(page.cue_editor)
         yield from _gui_slice.checkpoint()
         fields.addStretch(1)
-        page.mono_button = QPushButton("单语")
-        page.bilingual_button = QPushButton("双语")
+        page.mono_button = QPushButton("单语", page.cue_editor)
+        page.bilingual_button = QPushButton("双语", page.cue_editor)
         bind_text(page.mono_button, '单语显示模式', property='toolTip')
         yield from _gui_slice.checkpoint()
         bind_text(page.bilingual_button, '双语显示模式', property='toolTip')
@@ -1419,6 +1572,7 @@ class StudioWorkspaceBuilder:
         page.context_tools = ToolTabSelector(page.context_drawer, page.context_panel, manage=True)
         from .tool_panel_pages import install_tab_management
         install_tab_management(page, page.context_tools)
+        page.context_tools.picked.connect(page._tool_page_picked)
         context_layout.addWidget(page.context_tools)
         page.context_stack.currentChanged.connect(lambda _index:page.context_tools.setVisible(page.context_stack.currentWidget() is page.context_drawer))
         page.context_stack.addWidget(page.context_drawer)
@@ -1431,12 +1585,6 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
         page.upper_splitter.setStretchFactor(2, 0)
         page.upper_splitter.setSizes([320, 680, 440])
-        page.upper_splitter.splitterMoved.connect(
-            lambda *_args: (
-                page._update_editor_compactness(),
-                page._update_cue_table_layout(),
-            )
-        )
         # QSplitter already resizes all children in the same geometry pass.
         # Keep the only lightweight adaptive label update on the horizontal
         # splitter; never force layouts or drain posted events while dragging.
@@ -1457,7 +1605,14 @@ class StudioWorkspaceBuilder:
             spare.hide()
             page.lower_splitter.insertWidget(side, spare)
         page.lower_splitter.setStretchFactor(1, 1)
-        page.lower_splitter.splitterMoved.connect(lambda *_args: page._update_cue_table_layout())
+        def side_moved(splitter):
+            # A preset can move both panels together by exchanging rows.
+            if splitter is page.upper_splitter:
+                page._update_editor_compactness()
+            page._update_cue_table_layout()
+
+        for row in (page.upper_splitter, page.lower_splitter):
+            row.splitterMoved.connect(lambda *_args, source=row: side_moved(source))
         page.workspace_splitter.addWidget(page.lower_splitter)
         yield from _gui_slice.checkpoint()
         # 2026-12-08: views put off what only has to be right once a divider rests.
@@ -1491,11 +1646,23 @@ class StudioWorkspaceBuilder:
         page.auto_stacking_toggle.setChecked(True)
         bind_text(page.auto_stacking_toggle, '每条字幕显示期间保持避让位置，结束后释放空位；新字幕按可见边缘紧凑排列。右键可预览基础位置重排。', property='toolTip')
         yield from _gui_slice.checkpoint()
+        def show_stacking():
+            """The switch says what the project says: after an undo, a refusal, an opened project."""
+            if not page.project:return
+            control=page.auto_stacking_toggle
+            control.blockSignals(True)
+            control.setChecked(bool(page.project.studio_state.get('auto_subtitle_stacking',True)))
+            control.blockSignals(False)
         def toggle_stacking(checked):
-            if page.project:
-                page.project.studio_state['auto_subtitle_stacking']=bool(checked)
-                page._changed()
+            if page.project and bool(page.project.studio_state.get('auto_subtitle_stacking',True)) is not bool(checked):
+                from .project_defaults import submit_defaults
+                from ..projects.studio_runtime_state import DirtyDomain as D
+                if submit_defaults(page,{'auto_subtitle_stacking':bool(checked)},'字幕自动避让',
+                                   D.NATIVE_SUBTITLE|D.ADVANCED_PREVIEW|D.TIMELINE_PIXELS|D.QC):
+                    page._changed()
+                show_stacking()
         page.auto_stacking_toggle.toggled.connect(toggle_stacking)
+        page.undo_stack.indexChanged.connect(lambda _index: show_stacking())
         page.auto_stacking_toggle.setContextMenuPolicy(Qt.CustomContextMenu)
         def fill_stacking_menu(menu):
             from .display_handoff_ui import bridge_short_gaps
@@ -1545,9 +1712,7 @@ class StudioWorkspaceBuilder:
             if not page.project:return
             from ..caption_style.subtitle_stacking import project_stack_layout
             control=page.auto_stacking_toggle
-            control.blockSignals(True)
-            control.setChecked(page.project.studio_state.get('auto_subtitle_stacking',True))
-            control.blockSignals(False)
+            show_stacking()
             warnings=project_stack_layout(page.project).warnings
             bind_text(control, '字幕自动避让 ⚠' if warnings else '字幕自动避让')
             bind_text(control, '\n'.join(warnings[:8]) if warnings else '每条字幕显示期间保持避让位置，结束后释放空位；保留人工基础位置。右键可按范围重新排版，一次撤销。', property='toolTip')
@@ -1675,10 +1840,12 @@ class StudioWorkspaceBuilder:
         timeline_toolbar.addWidget(page.timeline_duration_label)
         yield from _gui_slice.checkpoint()
         page.speed_box = StudioComboBox()
-        # 80 px: room for 0.75x beside the round arrow chip (68 clipped it).
-        page.speed_box.setFixedWidth(80)
-        for value in (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 4.0, 8.0):
-            page.speed_box.addItem(f"{value:g}x", value)
+        # Preview transport is deliberately separate from the clip timing inspector.
+        page.speed_box.setFixedWidth(max(114, page.speed_box.fontMetrics().horizontalAdvance(tr('预览 0.75×')) + 46))
+        bind_text(page.speed_box, '预览倍速', property='accessibleName')
+        bind_text(page.speed_box, '仅影响播放。要改变工程和导出时长，请选中片段，在视频面板打开「片段变速与音高」。', property='toolTip')
+        for value in (0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 4.0, 8.0):
+            page.speed_box.addItem(tr('预览 {rate}×', rate=f'{value:g}'), value)
         page.speed_box.setCurrentIndex(page.speed_box.findData(1.0))
         yield from _gui_slice.checkpoint()
         page.speed_box.currentIndexChanged.connect(
@@ -1712,16 +1879,22 @@ class StudioWorkspaceBuilder:
         page.preview_scale_box.setVisible(preview_surface() != "embedded-qt-video-sink")
         yield from _gui_slice.checkpoint()
         timeline_toolbar.addWidget(page.preview_scale_box)
+        if os.environ.get("TUBAI_PROXY_EXE") and os.environ.get("TUBAI_PROXY_CACHE"):
+            from .proxy_preview import Preview
+            page.proxy_preview = Preview(page)
         from . import space_views
         timeline_toolbar.addWidget(space_views.install_button(page))
         timeline_toolbar.addWidget(_icon_label("fa5s.volume-up"))
         page.volume_slider = QSlider(Qt.Orientation.Horizontal)
         page.volume_slider.setRange(0, 100)
         yield from _gui_slice.checkpoint()
-        page.volume_slider.setValue(70)
+        from .preview_foot_bar import PlayVolume, saved_volume
+        page.volume_slider.setValue(saved_volume())
         page.volume_slider.setFixedWidth(72)
+        page.volume_slider.setProperty('pictureVolume', True)      # its look on the timeline bar (picture_bar_layout)
         bind_text(page.volume_slider, '播放音量', property='toolTip')
         page.volume_slider.valueChanged.connect(page._set_volume)
+        page.play_volume = PlayVolume(page.volume_slider)
         yield from _gui_slice.checkpoint()
         timeline_toolbar.addWidget(page.volume_slider)
         # 2026-11-14 (user, toolbar draft A): an icon and the predicted loudness, not the words.
@@ -1903,6 +2076,7 @@ class StudioWorkspaceBuilder:
         install_frame_button(page, timeline_toolbar)
         from ..cover.cover_studio import install_cover_button
         install_cover_button(page, timeline_toolbar)
+        project_canvas.install_layout(page, page.preview_foot_bar.row)
         if getattr(page, 'ruler_button', None) is not None:
             timeline_toolbar.addWidget(page.ruler_button)  # 2026-12-03: rulers' switches (design B)
         yield from _gui_slice.checkpoint()
@@ -1969,6 +2143,7 @@ class StudioWorkspaceBuilder:
             add_cue_jumps(page, cue_menu)
             cue_menu.addSeparator()
             add_header(cue_menu, tr('排版'))
+            show_stacking()
             control = page.auto_stacking_toggle
             action = cue_menu.addAction(control.text())
             action.setCheckable(True)
@@ -1985,6 +2160,12 @@ class StudioWorkspaceBuilder:
             transitions.setTitle(page.transition_button.toolTip())
             transitions.setIcon(_icon('fa5s.adjust'))
             cue_menu.addMenu(transitions)
+            # 2026-12-23: the picture's tools when no bar shows them, and which bar they stand on.
+            from .picture_bar_layout import add_layout_entry, add_tools_entry
+            cue_menu.addSeparator()
+            add_header(cue_menu, tr('画面'))
+            add_tools_entry(page, cue_menu)
+            add_layout_entry(page, cue_menu)
         yield from _gui_slice.checkpoint()
         set_click_menu(page.cue_more_button, cue_menu, update_cue_menu)
         timeline_toolbar.removeWidget(page.position_label);page.position_label.hide()
@@ -2065,7 +2246,8 @@ class StudioWorkspaceBuilder:
         page.precise_timing_toggle.toggled.connect(toggle_precision)
         yield from _gui_slice.checkpoint()
         page.timeline.subtitle_visibility_changed.connect(page._subtitle_visibility_changed)
-        page.timeline.subtitle_lock_changed.connect(page._schedule_autosave)
+        from .unified_caption_lock import install as install_caption_locks
+        install_caption_locks(page)
         page.timeline.selection_changed.connect(page._timeline_selection_changed)
         page.timeline.group_move_committed.connect(page._move_selected_clip_group)
         yield from _gui_slice.checkpoint()
@@ -2075,9 +2257,17 @@ class StudioWorkspaceBuilder:
             lambda source, target: reorder_subtitle_track(page, source, target))
         def show_clip_count(n):
             # Hidden while empty so it takes no room left of the transport.
-            bind_text(page.clip_selection_count, '已选 {count} 个片段', count=n) if n else page.clip_selection_count.clear()
-            page.clip_selection_count.setVisible(bool(n))
+            label = page.clip_selection_count
+
+            def change():
+                bind_text(label, '已选 {count} 个片段', count=n) if n else label.clear()
+                label.setVisible(bool(n))
+            if n and not label.isHidden():
+                change()                            # only the number: the bar's own layout request is enough
+            elif bool(n) == label.isHidden():
+                page._timeline_bar_fit.settle(change)
         page.timeline.selection_count_changed.connect(show_clip_count)
+        page.timeline.selection_count_changed.connect(page.clip_speed_card.audio_selection_changed)
         from .studio_transition_ui import set_length, show_length, show_properties
         page.timeline.transition_selected.connect(lambda key:show_properties(page,key))
         page.timeline.transition_length_preview.connect(lambda key, ms: show_length(page, key, ms))
@@ -2151,6 +2341,14 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
         highlight.clear_bin_requested.connect(page._clear_candidate_bin)
         highlight.generate_requested.connect(page._generate_highlight_edit)
+        def from_bin(items, append):
+            from pathlib import Path
+            from ..exports.output_segments import send_ranges
+            if any(path and Path(path).resolve()!=Path(page.project.media.path).resolve() for path,_ in items):
+                page._show_studio_hint("候选来源与当前录播不同")
+                return
+            send_ranges(page,[pair for _,pair in items],append)
+        highlight.outputs_requested.connect(from_bin)
         highlight.restore_requested.connect(page._restore_full_sequence)
         highlight.analyze_requested.connect(page._analyze_highlights)
         from .highlight_workflow import recognize_lead
@@ -2176,7 +2374,14 @@ class StudioWorkspaceBuilder:
         rc_bar.apply_cut_requested.connect(page._apply_rough_cut)
         rc_bar.clear_marks_requested.connect(page._clear_rough_cut_marks)
         rc_bar.reason_toggled.connect(page._toggle_rough_cut_reason)
+        rc_bar.selection_requested.connect(page._change_rough_selection)
+        rc_bar.audition_requested.connect(page._audition_rough_row)
         rc_bar.gap_toggled.connect(page._toggle_rough_cut_gap)
+        from .studio_cut_flow import connect as connect_cut_panel
+        connect_cut_panel(page, highlight)
+        rc_bar.reminders.jump_requested.connect(page._show_rough_cut_cue)
+        rc_bar.reminders.keep_requested.connect(page._keep_rough_cut_cues)
+        rc_bar.reminders.use_ai(lambda: getattr(page, "runtime_settings", None) or {})
         yield from _gui_slice.checkpoint()
         page.timeline.text_edit_committed.connect(page._timeline_text_edited)
         # 2026-10-22: Ctrl+Enter in the inline editor splits at the text cursor.
@@ -2357,7 +2562,7 @@ class StudioWorkspaceBuilder:
         # search row and 连续审核 at the left of the footer, as drawn.
         page.cue_filter_track = QFrame()
         page.cue_filter_track.setObjectName("cueFilterTrack")
-        filters = QHBoxLayout(page.cue_filter_track)
+        filters = ChipRow(page.cue_filter_track)
         filters.setContentsMargins(3, 3, 3, 3)
         filters.setSpacing(3)
         page.cue_filter_group = QButtonGroup(page)
@@ -2376,6 +2581,8 @@ class StudioWorkspaceBuilder:
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             filters.addWidget(button, 1)
         page.cue_filter_buttons["all"].setChecked(True)
+        from .listen_check_ui import install_listen_entry
+        install_listen_entry(page, filters)
         layout.addWidget(page.cue_filter_track)
         page.continuous_review_toggle = QCheckBox("连续审核")
         bind_text(page.continuous_review_toggle, '播放当前审核字幕前后语境，并在片段结束后暂停', property='toolTip')
@@ -2394,6 +2601,7 @@ class StudioWorkspaceBuilder:
         page.cue_search.setObjectName("cueSearch")
         bind_text(page.cue_search, '搜索文本、说话人...', property='placeholderText')
         page.cue_search.setClearButtonEnabled(True)
+        page.cue_search.setToolTip(tr("直接输入查当前显示文字。~ 多词繁简匹配并忽略标点，@ 说话人，原: 原文，译: 译文，跨: 跨相邻两句的原文。"))
         from ..design.themed_icons import colored_icon as _colored_icon
         from ..design.theme_manager import theme_key as _theme_key
         from ..design.ui_theme import theme_definition as _theme_definition
@@ -2513,6 +2721,21 @@ class StudioWorkspaceBuilder:
         )
         # 2026-12-03 (user, 合并版 ③): the rows share their line with a slim,
         # hideable loudness strip (live_audio_meter.install_cue_list_meter).
+        # An opt-in run outlives the empty-state card once its first caption arrives.
+        page.live_edit_bar = QFrame()
+        page.live_edit_bar.setObjectName("contextCard")
+        run_row = QHBoxLayout(page.live_edit_bar)
+        run_row.setContentsMargins(8, 4, 8, 4)
+        page.recognition_chip_label = QLabel()
+        page.recognition_chip_label.setObjectName("studioSaveState")
+        page.recognition_chip_label.setWordWrap(True)
+        run_row.addWidget(page.recognition_chip_label, 1)
+        stop = QPushButton("取消识别")
+        stop.setObjectName("studioButton")
+        stop.clicked.connect(page.recognition_cancel_requested.emit)
+        run_row.addWidget(stop)
+        page.live_edit_bar.hide()
+        layout.addWidget(page.live_edit_bar)
         page.cue_table_row = QHBoxLayout()
         page.cue_table_row.setContentsMargins(0, 0, 0, 0)
         page.cue_table_row.setSpacing(4)
@@ -2656,12 +2879,7 @@ class StudioWorkspaceBuilder:
             page.cue_ai_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly if compact
                                                   else Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
-        class _Width(QObject):
-            def eventFilter(self, watched, event):
-                if event.type() == QEvent.Type.Resize:
-                    apply(watched.width())
-                return False
-        panel._compact_review_filter = _Width(panel)
+        panel._compact_review_filter = _ReviewWidth(panel, apply)
         panel.installEventFilter(panel._compact_review_filter)
         apply(panel.width())
 
@@ -2700,11 +2918,6 @@ class StudioWorkspaceBuilder:
             button.clicked.connect(handler)
         row.addWidget(button)
 
-        class _FollowEnabled(QObject):
-            def eventFilter(self, watched, event):
-                if event.type() == QEvent.Type.EnabledChange:
-                    strip.setVisible(watched.isEnabled())
-                return False
         strip._follow_enabled = _FollowEnabled(strip)
         button.installEventFilter(strip._follow_enabled)
         strip.setVisible(False)
@@ -2982,6 +3195,11 @@ class StudioWorkspaceBuilder:
         page.video_fit_mode.hide()
         clip_layout.addWidget(motion_card)
         yield from _gui_slice.checkpoint()
+        # 2026-12-31 (user): 片段变速 lies under 变换, not at the top of the page.
+        from .clip_speed_panel import ClipSpeedCard
+        page.clip_speed_card = ClipSpeedCard(page)
+        clip_layout.addWidget(page.clip_speed_card)
+        yield from _gui_slice.checkpoint()
         # 2026-12-09: 裁剪 for a picture, 调整图层 for an adjustment layer; only one of them shows.
         from .layer_cards import LayerCards
         page.layer_cards = LayerCards(page, clip_layout)
@@ -3007,6 +3225,10 @@ class StudioWorkspaceBuilder:
         # 2026-12-11 (motion workbench M4): 遮罩, another layer cutting this one out.
         from .matte_card import MatteCard
         page.matte_card = MatteCard(page, clip_layout)
+        yield from _gui_slice.checkpoint()
+        # 2026-12-23: 代码片段 first of all, for a clip drawn from code: its words are what the person came for.
+        from .code_clip_ui import CodeClipCard
+        page.code_card = CodeClipCard(page, clip_layout)
         yield from _gui_slice.checkpoint()
         # Both selection types share one parent control, after the active transform.
         from .parenting_ui import ParentCard
@@ -3112,6 +3334,7 @@ class StudioWorkspaceBuilder:
             page.text_card.refresh()
             page.paint_card.refresh()
             page.puppet_card.refresh()
+            page.code_card.refresh()
 
         page._refresh_video_summaries = refresh_video_summaries
         for control in page.video_transform_controls:
@@ -3470,7 +3693,7 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
         page.ai_copy_diagnostics.clicked.connect(page._copy_ai_provider_diagnostics)
         # 2026-09-02: 「本地备选」按钮移除——旧 ASS 动效回退已被内置网页主题
-        # 兜底取代（生成失败时自动套 fallback_web_theme）。保留兼容属性，
+        # 取代。保留兼容属性，
         # flow 侧的 getattr(...) 引用照常工作但永不显示。
         page.ai_use_local_fallback = QPushButton("本地备选", panel)
         page.ai_use_local_fallback.setObjectName("studioButton")

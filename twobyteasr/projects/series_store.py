@@ -54,8 +54,8 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
-    kept_copy.write_json(path, payload)
+def _atomic_write_json(path: Path, payload: dict[str, Any], *, private=False) -> None:
+    kept_copy.write_json(path, payload, private=private)
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -378,8 +378,7 @@ class SeriesStore:
         self._save_index(idx)
         for p in (self._series_path(series_id), self._voiceprint_path(series_id)):
             try:
-                if p.exists():
-                    p.unlink()
+                kept_copy.forget(p)
             except OSError:
                 pass
         return True
@@ -520,9 +519,7 @@ class SeriesStore:
         """Delete one member's voiceprint or all voiceprints for the series."""
         rec = self.get(series_id)
         if cast_id is None:
-            vp_path = self._voiceprint_path(series_id)
-            if vp_path.exists():
-                vp_path.unlink()
+            kept_copy.forget(self._voiceprint_path(series_id))
             if rec is not None:
                 for m in rec.cast:
                     m.has_voiceprint = False
@@ -535,7 +532,7 @@ class SeriesStore:
                 "schema_version": SCHEMA_VERSION,
                 "embedding_version": VOICEPRINT_EMBEDDING_VERSION,
                 "cast_vectors": bank,
-            })
+            }, private=True)
         if rec is not None:
             for m in rec.cast:
                 if m.cast_id == cast_id:

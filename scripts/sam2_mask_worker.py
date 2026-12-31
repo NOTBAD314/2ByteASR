@@ -7,6 +7,7 @@ clip never has to sit in memory.
 
 Messages both ways are one JSON line followed by ``bytes`` raw bytes:
 
+    {"op": "prepare", "width", "height"} + RGB bytes -> {"ok": true, "cached": bool}
     {"op": "segment", "width", "height", "points": [[x, y, positive]], "box": [l, t, r, b] | null}
         + RGB bytes -> {"ok": true, "cached": bool} + soft alpha bytes (0..255)
       with "candidates": true and one positive point alone, also every answer the multimask head had:
@@ -15,19 +16,31 @@ Messages both ways are one JSON line followed by ``bytes`` raw bytes:
     {"op": "next", "width", "height"}    + RGB bytes  -> {"ok": true, "present": bool} + mask bytes
     {"op": "end"} / {"op": "quit"}
 
+The first line out says the selection model is loaded and has run once. The tracking model follows in
+quiet moments (or when tracking asks). ``--gentle`` loads below normal priority; ``--small`` keeps one
+picture's features and leaves the tracking model until it is used.
+
 The model code is ``third_party/sam2`` (Meta's SAM 2, Apache-2.0, as carried by Sammie-Roto 2);
 the weights are a file the user downloads on request, never shipped with the app.
 """
 from __future__ import annotations
 
+import time
+_ENTRY = time.perf_counter()
+
 import argparse
 from collections import OrderedDict
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
+import queue
 import sys
+import threading
 
+QUIET_SECONDS = 1.5       # nothing asked for this long: the tracking model may load a piece
+KEEP_STILLS = 3           # pictures whose encoded features stay for more boxes and points (about 0.1 GB each)
 KEEP_FRAMES = 24          # tracked frames whose memory stays; SAM 2.1 looks back 7 (16 object pointers)
 CONFIG = 'configs/sam2.1/sam2.1_hiera_b+.yaml'
 
@@ -47,14 +60,99 @@ def _exactly(pipe, count):
     return data
 
 
+def _gentle(on):
+    """Below-normal priority while loading behind the user's back; normal once somebody waits for an answer."""
+    if os.name != 'nt':
+        return
+    try:
+        import ctypes
+        kernel = ctypes.windll.kernel32
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.SetPriorityClass.argtypes = ctypes.c_void_p, ctypes.c_uint32
+        kernel.SetPriorityClass(kernel.GetCurrentProcess(), 0x4000 if on else 0x20)
+    except Exception:
+        pass
+
+
+@contextmanager
+def _without_random_weights(torch):
+    """The checkpoint is loaded with every key required, so the random start values are thrown away.
+    Filling 80 million of them on the CPU was the longest single step of the start (2026-12-23)."""
+    names = [name for name in dir(torch.nn.init) if name.endswith('_') and not name.startswith('_')]
+    saved = {name: getattr(torch.nn.init, name) for name in names}
+    skip = lambda tensor, *arguments, **keywords: tensor
+    for name in names:
+        setattr(torch.nn.init, name, skip)
+    # Modules that imported a filler by name hold their own reference to it.
+    borrowed = []
+    for module in [module for key, module in list(sys.modules.items()) if key.startswith('sam2.')]:
+        for name in names:
+            if getattr(module, name, None) is saved[name]:
+                borrowed.append((module, name))
+                setattr(module, name, skip)
+    try:
+        yield
+    finally:
+        for name, function in saved.items():
+            setattr(torch.nn.init, name, function)
+        for module, name in borrowed:
+            setattr(module, name, saved[name])
+
+
+class _ReadAhead:
+    """The weights are read while torch is being imported; on a slow or a network drive that is most of their time."""
+
+    def __init__(self, path):
+        self.path, self.data = str(path), None
+        self.thread = threading.Thread(target=self._read, name='weights', daemon=True)
+        self.thread.start()
+
+    def _read(self):
+        try:
+            with open(self.path, 'rb') as file:
+                self.data = file.read()
+        except OSError:
+            pass                            # read again, and reported, by the ordinary way
+
+    def source(self):
+        """What torch.load takes: the bytes read ahead (handed over once), or the path."""
+        import io
+        self.thread.join()
+        data, self.data = self.data, None
+        return io.BytesIO(data) if data else self.path
+
+
 class Masks:
-    def __init__(self, model_path, config=CONFIG):
+    def __init__(self, model_path, config=CONFIG, timings=None, ahead=None):
+        timings = timings if timings is not None else {}
+        started = time.perf_counter()
         import torch
+        timings['torch'] = (time.perf_counter() - started)*1000
+        started = time.perf_counter()
         if not torch.cuda.is_available():
             raise RuntimeError('no-gpu')
-        from sam2.build_sam import build_sam2_video_predictor
+        torch.cuda.init()
+        timings['cuda'] = (time.perf_counter() - started)*1000
+        started = time.perf_counter()
+        from sam2.build_sam import build_sam2_video_predictor, _load_checkpoint, _lookup
+        timings['sam_import'] = (time.perf_counter() - started)*1000
         self.torch = torch
-        self.predictor = build_sam2_video_predictor(config, str(model_path), device='cuda')
+        # The bundled builder uses a Python registry, not YAML. Split its normal
+        # CPU construction, strict checkpoint load and transfer for diagnostics.
+        started = time.perf_counter()
+        _lookup(config)
+        timings['registry'] = (time.perf_counter() - started)*1000
+        started = time.perf_counter()
+        with _without_random_weights(torch):
+            self.predictor = build_sam2_video_predictor(config, device='cpu', mode='train')
+        timings['instantiate'] = (time.perf_counter() - started)*1000
+        started = time.perf_counter()
+        _load_checkpoint(self.predictor, ahead.source() if ahead is not None else str(model_path))
+        timings['weights'] = (time.perf_counter() - started)*1000
+        started = time.perf_counter()
+        self.predictor.to('cuda').eval()
+        torch.cuda.synchronize()
+        timings['upload'] = (time.perf_counter() - started)*1000
         self.full_side = self.side = int(self.predictor.image_size)
         self.mean = torch.tensor((0.485, 0.456, 0.406), device='cuda').view(3, 1, 1)
         self.std = torch.tensor((0.229, 0.224, 0.225), device='cuda').view(3, 1, 1)
@@ -63,8 +161,11 @@ class Masks:
         # Transport six frames at once but retain the validated BF16 encoder
         # batch geometry: six-wide kernels produced different soft boundaries.
         self.batch_limit = 8 if self.full_side == 512 else 3
-        # (size and hash of the last picture selected on, its encoded features) -- see segment().
+        # (key of the last picture selected on, its encoded features, the picture itself) -- see segment(),
+        # and the few before it. The key is the picture's own pixels and size, so whatever changes what is
+        # seen (source, time, crop, transform) changes the key: features never serve another frame.
         self.still = None
+        self.kept, self.keep_stills = OrderedDict(), KEEP_STILLS
         self.cached = False
         self.crop_output = False
         if self.full_side == 512:
@@ -104,6 +205,25 @@ class Masks:
                 'mask_inputs_per_obj': {}, 'cached_features': {}, 'constants': {},
                 'obj_id_to_idx': OrderedDict(), 'obj_idx_to_id': OrderedDict(), 'obj_ids': [],
                 'output_dict_per_obj': {}, 'temp_output_dict_per_obj': {}, 'frames_tracked_per_obj': {}}
+
+    def _recall(self, key):
+        """Whether this very picture is encoded already; it becomes the current one."""
+        found = self.kept.get(key)
+        if found is None:
+            return False
+        self.still = found
+        self.kept.move_to_end(key)
+        return True
+
+    def _remember(self, key, features, guide):
+        self.still = self.kept[key] = (key, features, guide)
+        self.kept.move_to_end(key)
+        while len(self.kept) > self.keep_stills:
+            self.kept.popitem(last=False)
+
+    def forget(self):
+        self.still = None
+        self.kept.clear()
 
     def _run(self):
         torch = self.torch
@@ -147,7 +267,7 @@ class Masks:
             alphas = [self._bytes(self._guided_alpha(logits[:, index:index+1], guide)) for index in range(logits.shape[1])]
         return alphas, [float(value) for value in caught['ious'][0].float().cpu()]
 
-    def _segment(self, rgb, width, height, points, box):
+    def _segment(self, rgb, width, height, points, box, *, prepare=False):
         import numpy as np
         no_grad, cast = self._run()
         # 2026-12-04: nudging the box or adding a point sends the same picture again. Its image
@@ -155,15 +275,28 @@ class Masks:
         # a clean state: the answer depends on the prompts sent, never on the previous answer.
         self._set_side(self.full_side)
         key = (width, height, hashlib.blake2b(rgb, digest_size=16).digest())
-        self.cached = self.still is not None and self.still[0] == key
+        self.cached = self._recall(key)
         with no_grad, cast:
+            # The host already waits for alpha bytes. CUDA markers split the cost
+            # without synchronizing the stream between encoder and prompt decoder.
+            start, normalized, encoded, decoded, done = [self.torch.cuda.Event(enable_timing=True) for _ in range(5)]
+            start.record()
             if self.cached:
                 features, guide = self.still[1:]
                 state = self._state(features[0][0], width, height)
                 state['cached_features'] = {0: features}
             else:
                 image, guide = self._image(rgb, width, height, guided=True)
+                normalized.record()
                 state = self._state(image, width, height)
+                self.predictor._get_image_feature(state, frame_idx=0, batch_size=1)
+            encoded.record()
+            self._remember(key, state['cached_features'][0], guide)
+            if prepare:
+                encoded.synchronize()
+                self.selection_ms = dict(preprocess=0. if self.cached else start.elapsed_time(normalized),
+                                         encode=0. if self.cached else normalized.elapsed_time(encoded))
+                return
             # A fresh single positive point uses the bundled predictor's multimask head.
             # It returns the candidate with the highest predicted IoU. Refinements replay
             # the complete prompt set without a binary mask conditioning the decoder.
@@ -175,8 +308,14 @@ class Masks:
                 prompt['box'] = np.array(box, np.float32)
             _, _, logits = self.predictor.add_new_points_or_box(state, frame_idx=0, obj_id=1,
                                                                 clear_old_points=True, **prompt)
-            self.still = (key, state['cached_features'][0], guide)
-            return self._bytes(self._guided_alpha(logits, guide))
+            decoded.record()
+            alpha = self._bytes(self._guided_alpha(logits, guide))
+            done.record()
+            done.synchronize()
+            self.selection_ms = dict(preprocess=0. if self.cached else start.elapsed_time(normalized),
+                                     encode=0. if self.cached else normalized.elapsed_time(encoded),
+                                     decode=encoded.elapsed_time(decoded), refine=decoded.elapsed_time(done))
+            return alpha
 
     def seed(self, rgb, mask, width, height, side=None):
         self._set_side(side if side in (512, 768) else self.full_side)
@@ -187,7 +326,7 @@ class Masks:
             key = None if device_image else (width, height, hashlib.blake2b(rgb, digest_size=16).digest())
             if device_image:
                 self.state = self._state(self.normalized(rgb[None])[0], width, height)
-            elif self.side == self.full_side and self.still is not None and self.still[0] == key:
+            elif self.side == self.full_side and self._recall(key):
                 features = self.still[1]
                 self.state = self._state(features[0][0], width, height)
                 self.state['cached_features'] = {0: features}
@@ -327,7 +466,7 @@ class Masks:
         rgb = picture.tobytes()
         if self.full_side != 512:
             self.segment(rgb, side, side, [], [88, 88, 168, 168])
-            self.still = None
+            self.forget()
             return
         shape = np.zeros((side, side), np.uint8)
         shape[96:160, 96:160] = 255
@@ -339,11 +478,78 @@ class Masks:
         self.end()
 
 
+class Tracker:
+    """The tracking model. It used to be loaded before the worker said it was ready, so the first box
+    waited for a model it does not use. It is loaded in pieces while nobody asks for anything, or at once
+    when tracking wants it (2026-12-23)."""
+
+    def __init__(self, path, soon=True):
+        self.path = self.loaded = path or ''
+        self.model = None
+        self.steps = [self._load, self._warm] if path and soon else []
+
+    def _load(self):
+        self.model = Masks(self.path, 'efficienttam_s_512x512.yaml')
+        self.loaded = self.path
+
+    def _warm(self):
+        self.model.warm_up()
+
+    def step(self):
+        """One piece of the loading. A model that cannot be loaded is reported by the first track."""
+        import torch
+        action = self.steps.pop(0)
+        try:
+            action()
+        except Exception as error:
+            print(f'EfficientTAM unavailable at start: {error}', file=sys.stderr, flush=True)
+            self.drop()
+            torch.cuda.empty_cache()
+
+    def wanted(self, path=''):
+        """The model, whatever is still missing of it loaded now; raises when it cannot be."""
+        while self.steps:
+            self.step()
+        path = path or self.path
+        if self.model is None or self.loaded != path:
+            self.path = path
+            self.model = None
+            self._load()
+        return self.model
+
+    def drop(self):
+        self.model, self.steps = None, []
+
+
+def _requests(source, inbox):
+    """Reads requests off the pipe on a thread of its own, so the loop can use the quiet moments."""
+    while True:
+        try:
+            line = source.readline()
+            if not line:
+                break
+            message = json.loads(line)
+            payload = _exactly(source, int(message.get('bytes', 0)))
+        except EOFError:
+            break
+        except Exception as error:
+            inbox.put(({'op': '', 'broken': f'{type(error).__name__}: {error}'}, b''))
+            continue
+        inbox.put((message, payload))
+        if message.get('op') == 'quit':
+            return                         # nothing may hold the pipe while Python shuts down
+    inbox.put(None)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--model', required=True)
     parser.add_argument('--light', default='')
+    parser.add_argument('--gentle', action='store_true')
+    parser.add_argument('--small', action='store_true')
     arguments = parser.parse_args()
+    if arguments.gentle:
+        _gentle(True)
     # Replies own the real stdout; anything a library prints goes to stderr instead.
     pipe = os.fdopen(os.dup(sys.stdout.fileno()), 'wb')
     sys.stdout = sys.stderr
@@ -352,24 +558,20 @@ def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     source = sys.stdin.buffer
     try:
-        masks = Masks(arguments.model)
+        startup_ms = dict(entry=_ENTRY, imports=(time.perf_counter()-_ENTRY)*1000)
+        masks = Masks(arguments.model, timings=startup_ms, ahead=_ReadAhead(arguments.model))
+        started = time.perf_counter()
         masks.warm_up()
+        startup_ms['warm'] = (time.perf_counter()-started)*1000
     except Exception as error:        # no CUDA, unreadable weights, missing runtime parts
         _reply(pipe, {'ok': False, 'error': str(error) or type(error).__name__})
         return 2
     import torch
     base = active = masks
-    light_engine = light_loaded = None
-    if arguments.light:
-        # The tracking model is ready with the selection model: the first track starts at once.
-        try:
-            light_engine = Masks(arguments.light, 'efficienttam_s_512x512.yaml')
-            light_engine.warm_up()
-            light_loaded = arguments.light
-        except Exception as error:
-            print(f'EfficientTAM unavailable at start: {error}', file=sys.stderr, flush=True)
-            light_engine = None
-            torch.cuda.empty_cache()
+    if arguments.small:
+        masks.keep_stills = 1
+    tracker = Tracker(arguments.light, soon=not arguments.small)
+    started = time.perf_counter()
     stream = None
     nvdec = False
     try:
@@ -378,16 +580,27 @@ def main():
         nvdec = True
     except Exception as error:
         print(f'NVDEC stream not available: {error}', file=sys.stderr, flush=True)
-    _reply(pipe, {'ok': True, 'nvdec':nvdec, 'device': torch.cuda.get_device_name(0), 'torch': torch.__version__, 'batch': True, 'batch_size': 6,
-                  'shared_input': True, 'resized_output': True, 'warmed': True, 'light': bool(light_engine)})
+    startup_ms['nvdec'] = (time.perf_counter()-started)*1000
+    _reply(pipe, {'ok': True, 'startup_ms':startup_ms, 'nvdec':nvdec, 'device': torch.cuda.get_device_name(0), 'torch': torch.__version__, 'batch': True, 'batch_size': 6,
+                  'shared_input': True, 'resized_output': True, 'warmed': True, 'light': bool(arguments.light)})
+    _gentle(False)
+    inbox = queue.Queue()
+    threading.Thread(target=_requests, args=(source, inbox), name='requests', daemon=True).start()
     shared_input = None
     while True:
-        line = source.readline()
-        if not line:
+        try:
+            request = inbox.get(timeout=QUIET_SECONDS if tracker.steps else None)
+        except queue.Empty:
+            _gentle(True)
+            tracker.step()
+            _gentle(False)
+            continue
+        if request is None:
             return 0
         try:
-            message = json.loads(line)
-            payload = _exactly(source, int(message.get('bytes', 0)))
+            message, payload = request
+            if message.get('broken'):
+                raise ValueError(message['broken'])
             if name := message.get('shared_input'):
                 from multiprocessing.shared_memory import SharedMemory
                 if shared_input is None or shared_input.name != name:
@@ -406,9 +619,7 @@ def main():
             if operation == 'track_open' and nvdec:
                 if stream is not None:
                     stream.close()
-                model = light_engine if message['light'] else base
-                if model is None:
-                    raise ValueError('light tracker unavailable')
+                model = tracker.wanted() if message['light'] else base
                 stream = Stream(model, message, payload)
                 _reply(pipe, {'ok':True})
             elif operation == 'track_chunk' and stream is not None:
@@ -419,28 +630,29 @@ def main():
                     stream.close()
                     stream = None
                 _reply(pipe, {'ok':True})
+            elif operation == 'prepare':
+                masks._segment(payload[:picture], width, height, (), None, prepare=True)
+                _reply(pipe, {'ok': True, 'cached': masks.cached, 'selection_ms': masks.selection_ms})
             elif operation == 'segment':
                 mask = masks.segment(payload[:picture], width, height,
                                      message.get('points') or [], message.get('box'), bool(message.get('candidates')))
                 if isinstance(mask, tuple):
-                    _reply(pipe, {'ok': True, 'cached': masks.cached, 'candidates': mask[1]}, b''.join(mask[0]))
+                    _reply(pipe, {'ok': True, 'cached': masks.cached, 'selection_ms': masks.selection_ms, 'candidates': mask[1]}, b''.join(mask[0]))
                 else:
-                    _reply(pipe, {'ok': True, 'cached': masks.cached}, mask)
+                    _reply(pipe, {'ok': True, 'cached': masks.cached, 'selection_ms': masks.selection_ms}, mask)
             elif operation == 'seed':
                 active = base
                 light_path = message.get('light')
                 backend = 'SAM 2.1'
                 if light_path:
                     try:
-                        if light_engine is None or light_loaded != light_path:
-                            light_engine = Masks(light_path, 'efficienttam_s_512x512.yaml')
-                            light_loaded = light_path
-                        active = light_engine
+                        active = tracker.wanted(light_path)
                         active.seed(payload[:picture], payload[picture:], width, height, 512)
                         backend = 'EfficientTAM-S 512'
                     except (RuntimeError, OSError, ValueError) as error:
                         print(f'EfficientTAM unavailable: {error}', file=sys.stderr, flush=True)
-                        active, light_engine = base, None
+                        active = base
+                        tracker.drop()
                         import gc
                         gc.collect()
                         torch.cuda.empty_cache()

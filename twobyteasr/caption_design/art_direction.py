@@ -331,61 +331,11 @@ def art_direction_mismatches(
 # ---------------------------------------------------------------------------
 # User ArtDirection → VisualDesignGraph fidelity contract.
 #
-# Natural-language descriptions must not become "fake design". Two gates:
-# 1. Per-graph: every visual idea the USER explicitly typed (齿轮, 多层描边,
-#    金属感, 色散, ...) must materialize in that graph as a real primitive or
-#    typography feature.
-# 2. Triple-level: when the instruction names a style family (蒸汽朋克/
-#    steampunk, 赛博/cyber, ...), all three variants must stay inside that
-#    direction as materially different sub-styles — never unrelated families —
-#    and the triple must carry the direction's signature primitives and
-#    palette evidence.
+# Natural-language descriptions must not become "fake design": every visual
+# idea the USER explicitly typed (齿轮, 多层描边, 金属感, 色散, ...) must
+# materialize in that graph as a real primitive or typography feature. A style
+# or subject name asks for no fixed family, primitive or colour.
 # ---------------------------------------------------------------------------
-
-_INTENT_REQUIREMENTS: dict[str, dict[str, Any]] = {
-    "steampunk": {
-        "tokens": (
-            "蒸汽朋克", "steampunk", "维多利亚", "victorian", "黄铜", "brass",
-            "齿轮", "gear", "cog",
-        ),
-        "families": {"INDUSTRIAL_BRASS_HUD", "VICTORIAN_MECHANICAL", "STEAM_GAUGE_TYPO"},
-        "primitives": {"GEARS", "RIVETS", "GAUGE", "PIPES", "STEAM", "MECHANICAL_PLATE"},
-        "min_graphs_with_primitives": 2,
-        "min_graphs_warm_metallic": 2,
-    },
-    "cyber": {
-        "tokens": ("赛博", "cyber", "霓虹", "neon", "hud"),
-        "families": {"CRT_GLITCH", "SIGNAL_LOSS", "CYBER_HUD", "DATA_SCAN"},
-        "primitives": {
-            "TECH_FRAME", "BRACKET_FRAME", "SCANLINES", "GLITCH", "SCAN_SWEEP",
-            "DATA_BARS", "CROSSHAIR", "PIXEL_TILES",
-        },
-        "min_graphs_with_primitives": 2,
-    },
-    "comic": {
-        "tokens": ("美漫", "漫画", "comic", "manga", "爆裂", "burst"),
-        "families": {"AMERICAN_COMIC_BURST", "MANGA_IMPACT", "HALFTONE_SLAM", "SPEEDLINE_PUNCH"},
-        "primitives": {
-            "COMIC_BURST", "COMIC_BUBBLE", "SPEED_LINES", "HALFTONE", "INK_SPLAT",
-            "TORN_PAPER",
-        },
-        "min_graphs_with_primitives": 2,
-    },
-    "glitch": {
-        "tokens": ("故障", "glitch"),
-        "families": {"CRT_GLITCH", "SIGNAL_LOSS"},
-        "primitives": {"GLITCH", "SCANLINES", "SCAN_SWEEP"},
-        "min_graphs_with_primitives": 2,
-    },
-    "gaming": {
-        "tokens": ("游戏", "直播", "gaming", "主播", "streamer", "achievement"),
-        "families": {
-            "CRITICAL_HIT", "STREAMER_EMPHASIS", "ACHIEVEMENT_POP", "KILL_FEED",
-        },
-        "primitives": {"BADGE", "RIBBON", "IMPACT", "IMPACT_RAYS", "ACCENT_BARS", "PILL"},
-        "min_graphs_with_primitives": 2,
-    },
-}
 
 # User-typed token → primitive the graph must then contain.
 _PROSE_PRIMITIVE_CLAIMS: dict[str, tuple[str, ...]] = {
@@ -502,73 +452,6 @@ def validate_graph_matches_instruction(
         and not any(item.primitive == "RGB_SPLIT" for item in graph.effect_layers)
     ):
         raise ValueError("ART_DIRECTION_MISMATCH: requested RGB split effect is absent")
-
-
-def validate_variants_match_instruction(
-    instruction: str,
-    directions: tuple[ArtDirectionSpec, ...] | list[ArtDirectionSpec],
-    graphs: list[VisualDesignGraph],
-) -> None:
-    """The whole A/B/C triple must stay inside the user's named direction.
-
-    蒸汽朋克 in, Clean Editorial / Manga / Cyber out: all three
-    primary/secondary families must belong to the intent's family set, the
-    triple must carry the direction's signature primitives, and steampunk
-    additionally requires warm metallic palette evidence.
-    """
-    from .material_intent import affirmed
-    instruction_text = affirmed(str(instruction or "").casefold())
-    active = [
-        requirement
-        for requirement in _INTENT_REQUIREMENTS.values()
-        if any(_token_present(instruction_text, token) for token in requirement["tokens"])
-    ]
-    if not active or not graphs:
-        return
-    pairs = [
-        (directions[index] if index < len(directions) else None, graph)
-        for index, graph in enumerate(graphs)
-    ]
-    for requirement in active:
-        allowed_families = frozenset(requirement["families"])
-        for direction, _graph in pairs:
-            if direction is None:
-                continue
-            used_families = {
-                item for item in (direction.primary_family, direction.secondary_family) if item
-            }
-            if used_families and not used_families & allowed_families:
-                raise ValueError(
-                    "ART_DIRECTION_MISMATCH: instruction direction requires "
-                    f"families {sorted(allowed_families)} but variant declares "
-                    f"{direction.primary_family}"
-                )
-        required_primitives = frozenset(requirement["primitives"])
-        graphs_with_primitives = sum(
-            1
-            for _direction, graph in pairs
-            if {
-                graph.panel_layer.primitive,
-                *(item.primitive for item in graph.decoration_layers),
-                *(item.primitive for item in graph.effect_layers),
-            } & required_primitives
-        )
-        minimum = int(requirement.get("min_graphs_with_primitives", 2))
-        if graphs_with_primitives < min(minimum, len(graphs)):
-            raise ValueError(
-                "ART_DIRECTION_MISMATCH: instruction direction requires "
-                f"{sorted(required_primitives)} in at least {minimum} variants; "
-                f"found {graphs_with_primitives}"
-            )
-        warm_minimum = int(requirement.get("min_graphs_warm_metallic", 0))
-        if warm_minimum:
-            warm = sum(1 for _d, graph in pairs if _warm_metallic_evidence(graph))
-            if warm < min(warm_minimum, len(graphs)):
-                raise ValueError(
-                    "ART_DIRECTION_MISMATCH: instruction direction requires warm "
-                    "brass/copper/gold palette evidence in at least "
-                    f"{warm_minimum} variants; found {warm}"
-                )
 
 
 def _glow_enabled(graph: VisualDesignGraph) -> bool:

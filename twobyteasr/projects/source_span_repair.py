@@ -6,8 +6,17 @@ import unicodedata
 RULE='legacy-caption-source-spans-v2-exact'
 
 
+# What the delivery cleanup may take out of a caption (text_rules.FORMAT_INVISIBLE_CHARACTERS,
+# repeated here because opening a project must not load the recognition facade).
+_INVISIBLE=frozenset('\u200b\u200c\u200d\u2060\ufeff')
+
+
+def _written(char):
+    return not char.isspace() and char not in _INVISIBLE
+
+
 def content(text):
-    return ''.join(c for c in str(text or '') if not c.isspace())
+    return ''.join(c for c in str(text or '') if _written(c))
 
 
 def repair(project):
@@ -39,7 +48,7 @@ def repair(project):
         rows.sort(key=lambda r:(r['start'],r['end'],r['source_id']))
         positions=[]
         for row in rows:
-            positions.extend((c,row,i) for i,c in enumerate(row['text']) if not c.isspace())
+            positions.extend((c,row,i) for i,c in enumerate(row['text']) if _written(c))
         corpus=''.join(c for c,row,i in positions)
         if corpus.count(wanted)!=1:continue
         start=corpus.index(wanted);hits=positions[start:start+len(wanted)];new=[]

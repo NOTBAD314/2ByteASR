@@ -43,6 +43,9 @@ class TimelineScrub(QObject):
                 warm._warm_generation += 1
         if self.pending is not None:
             self.replaced += 1
+        hint = getattr(self.page, 'navigation_preview', None)
+        if hint is not None:
+            hint.emit(round(seconds * 1000), 'drag')
         self.pending = float(seconds)
         self.samples.append({'at':perf_counter(), 'event':'pointer', 'target':seconds})
         if not self.timer.isActive():
@@ -60,6 +63,10 @@ class TimelineScrub(QObject):
         if self.inflight and self.page.video.playback_position_snapshot().seeking:
             return
         target, self.pending = self.pending, None
+        preview = getattr(self.page, 'proxy_preview', None)
+        if preview is not None and preview.owns_scrub():
+            self.page.timeline.set_playhead(round(target*1000))
+            return  # release still commits an exact seek on the original transport
         self.inflight = True
         started = perf_counter()
         self.page._seek(target, accurate=False)
@@ -86,6 +93,9 @@ class TimelineScrub(QObject):
 
     def cancel(self):
         """Discard work before hiding/replacing the timeline's project."""
+        hint = getattr(self.page, 'navigation_preview', None)
+        if hint is not None:
+            hint.emit(0, 'cancel')
         self.timer.stop()
         self.pending = None
         self.inflight = False

@@ -84,7 +84,7 @@ class TranslationChange:
         from .caption_revision import editable
         from .caption_translation_splice import TranslationSplice
         from ..projects.studio_revisions import RenderCueDTO
-        merged=self._legacy_merge()
+        merged=None if self.cuts else self._legacy_merge()
         if merged is not None:return merged
         removed=[editable(row) for row in self.removed]
         added=[editable(self.geometry.get_by_id(k)) for k in self.added_ids]
@@ -95,7 +95,7 @@ class TranslationChange:
             meta['translation_records']=dict(header,records={k:v for k in ids
                 if (v:=self.before.translation_at(k,record=True)) is not None})
         mini=SimpleNamespace(generation_metadata=meta,cues=removed)
-        splice=TranslationSplice(mini,removed,added,stamp=self.stamp)
+        splice=TranslationSplice(mini,removed,added,stamp=self.stamp,derive=not self.cuts)
         splice.apply(mini,True)
         return (meta['translations'],meta.get('translation_records',{}).get('records',{}),
                 {row.id:RenderCueDTO.capture(row) for row in added})
@@ -105,7 +105,7 @@ class TranslationChange:
         from .caption_revision import editable
         from .caption_translation_splice import TranslationSplice
         from ..projects.studio_revisions import RenderCueDTO
-        metadata = self.before.field('generation_metadata')
+        metadata = self.before.field('generation_metadata', inline_only=True)
         removed_ids = [row.id for row in self.removed]
         if not self.added_ids and 'translation_records' not in metadata and isinstance(metadata.get('translations'), dict):
             for key in removed_ids:
@@ -115,7 +115,7 @@ class TranslationChange:
             mini = SimpleNamespace(generation_metadata=metadata, cues=self.before.tree)
             removed = [editable(self.before.tree.get_by_id(key)) for key in removed_ids]
             added = [editable(self.geometry.get_by_id(key)) for key in self.added_ids]
-            splice = TranslationSplice(mini, removed, added, stamp=self.stamp)
+            splice = TranslationSplice(mini, removed, added, stamp=self.stamp, derive=not self.cuts)
             splice.apply(mini, True)
         return marshal.dumps(metadata, 2), MappingProxyType({row.id:RenderCueDTO.capture(row) for row in added})
 

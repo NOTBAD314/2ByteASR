@@ -13,7 +13,8 @@ _ALIASES = {
     'qwen': 'qwen3-asr', 'qwen3': 'qwen3-asr', 'qwen3-asr': 'qwen3-asr',
     'qwen3_asr': 'qwen3-asr', 'qwen_asr': 'qwen3-asr', 'qwen_local': 'qwen3-asr',
     'whisper_turbo': 'whisper-turbo', 'whisper-turbo': 'whisper-turbo',
-    'whisper': 'whisper-turbo', 'sensevoice': 'sensevoice',
+    'whisper': 'whisper-turbo', 'whisper-large-v3-turbo': 'whisper-turbo',
+    'sensevoice': 'sensevoice', 'paraformer': 'paraformer', 'funasr_paraformer': 'paraformer',
     'funasr_sensevoice': 'sensevoice', 'funasr_nano': 'funasr-nano', 'haas_ja': 'haas-ja-v1.0',
     'qwen_aligner': 'qwen_aligner', 'qwen3-aligner': 'qwen_aligner', 'qwen3_aligner': 'qwen_aligner',
     'mlx_qwen3_asr': 'mlx_qwen3_asr', 'mlx-qwen3-asr': 'mlx_qwen3_asr', 'mlx-asr': 'mlx_qwen3_asr',
@@ -40,6 +41,19 @@ def primary_model_id(value):
         raw = raw[:-8]
     result = canonical_model_id(raw)
     return result if result in set(_ALIASES.values()) else ''
+
+
+def timeline_model_id(backend, statuses=None):
+    """Use the actual task stage when its language changed the requested clock."""
+    raw = str(backend or '').strip()
+    requested = 'firered' if raw.casefold() == 'local' else canonical_model_id(raw)
+    models = set()
+    for key, row in (statuses or {}).items() if isinstance(statuses, dict) else ():
+        if not isinstance(row, dict) or row.get('skipped') or row.get('selected') is False:
+            continue
+        if row.get('role') in {'timeline_alignment', 'independent_text_and_timing'}:
+            models.add(canonical_model_id(row.get('model_id') or key))
+    return next(iter(models)) if len(models) == 1 else requested
 
 
 def review_model_id(backend):

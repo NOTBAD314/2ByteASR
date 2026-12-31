@@ -21,6 +21,7 @@ from PIL import Image  # noqa: E402
 from tests.layer_parity import FILM_PAINTERS, all_painters, assert_same, clip, graph_of, write_movie  # noqa: E402
 from twobyteasr.playback import content_layer, paint_store as store  # noqa: E402
 from twobyteasr.timeline import content_paint as cp  # noqa: E402
+from .studio_layers import save_page  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -166,7 +167,7 @@ def test_undo_swaps_the_name_and_every_step_travels(page, tmp_path, machine):
     assert now() == long
     push(page, None)
     assert now() is None
-    path = save_project(page.project, tmp_path / 'p' / 'p.2byteproj')
+    path = save_page(page, tmp_path / 'p' / 'p.2byteproj')
     assert {sha_of(short), sha_of(long)} <= saved(path.parent)               # only the history names them
     machine('second-computer')
     load_project(path)

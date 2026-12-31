@@ -15,6 +15,9 @@ import os
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from ..system.cache_identity import checksum, file_revision
+from ..system.cache_receipt import read_receipt, write_receipt
 from typing import Callable, Iterable, Mapping
 
 from ..system.processes import popen_hidden_subprocess, run_hidden_subprocess
@@ -404,7 +407,8 @@ def load_sync_map(cache_dir: str | Path) -> AVSyncMap | None:
     if not path.is_file():
         return None
     try:
-        return AVSyncMap.from_dict(json.loads(path.read_text(encoding="utf-8")))
+        payload = read_receipt(path, "sync-map-2")
+        return AVSyncMap.from_dict(payload) if payload else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -412,13 +416,7 @@ def load_sync_map(cache_dir: str | Path) -> AVSyncMap | None:
 def save_sync_map(cache_dir: str | Path, sync_map: AVSyncMap) -> Path:
     path = Path(cache_dir) / "sync-map.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(".sync-map.tmp.json")
-    temporary.write_text(
-        json.dumps(sync_map.to_dict(), ensure_ascii=False, indent=1) + "\n",
-        encoding="utf-8",
-    )
-    temporary.replace(path)
-    return path
+    return write_receipt(path, "sync-map-2", sync_map.to_dict())
 
 
 __all__ = [
@@ -637,22 +635,18 @@ def write_continuous_proxy_marker(
     cache_dir: str | Path, *, expected_duration_ms: int, folded_gaps: int, folded_ms: int
 ) -> Path:
     marker = continuous_proxy_marker(cache_dir)
-    marker.write_text(
-        json.dumps(
-            {
-                "generator_version": PROXY_GENERATOR_VERSION,
-                "expected_duration_ms": int(expected_duration_ms),
-                "folded_gaps": int(folded_gaps),
-                "folded_ms": int(folded_ms),
-                "file": "continuous.mkv",
-            },
-            ensure_ascii=False,
-            indent=1,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    return marker
+    sync_map = load_sync_map(cache_dir)
+    if sync_map is None:
+        raise OSError("缺少可靠的时间映射")
+    return write_receipt(marker, "continuous-3", {
+        "generator_version": PROXY_GENERATOR_VERSION,
+        "expected_duration_ms": int(expected_duration_ms),
+        "folded_gaps": int(folded_gaps),
+        "folded_ms": int(folded_ms),
+        "file": "continuous.mkv",
+        "copy": file_revision(marker.parent / "continuous.mkv"),
+        "map": checksum(sync_map.to_dict()),
+    })
 
 
 def validate_continuous_proxy(
@@ -694,7 +688,16 @@ def validate_continuous_proxy(
 
 def continuous_proxy_ready(cache_dir: str | Path) -> Path | None:
     path = Path(cache_dir) / "continuous.mkv"
-    return path if path.is_file() else None
+    payload = read_receipt(continuous_proxy_marker(cache_dir), "continuous-3")
+    try:
+        if (payload.get("generator_version") == PROXY_GENERATOR_VERSION
+                and payload.get("copy") == file_revision(path)):
+            sync_map = load_sync_map(cache_dir)
+            if sync_map is not None and payload.get("map") == checksum(sync_map.to_dict()):
+                return path
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 __all__.extend([

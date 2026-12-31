@@ -2,6 +2,8 @@ from types import SimpleNamespace
 from PySide6.QtGui import QUndoStack
 from twobyteasr.projects.studio_project import SubtitleProject, StudioCue, StudioMedia
 from twobyteasr.projects.studio_runtime_state import state_for
+from twobyteasr.projects.studio_session import StudioSession
+from twobyteasr.timeline.selection_scope import SelectionScope
 from twobyteasr.timeline.studio_commands import add_cue_command, merge_cues_command, SpliceCuesCommand
 
 
@@ -38,31 +40,35 @@ def test_merge_three_uses_every_selected_cue_and_selects_result():
 
 def test_clock_does_not_replace_active_inline_edit():
     from twobyteasr.studio.studio_cue_controller import StudioCueController
-    page = SimpleNamespace(_canvas_editor=object(), _text_input_in_progress=False)
-    controller = SimpleNamespace(page=page, session=SimpleNamespace(
-        observed_playhead_target_id='', playhead_target_id='new', selected_cue_id='new'))
-    controller._video_edit_mode = lambda: False
-    controller.resolve_playhead_target = lambda _: SimpleNamespace(id='old')
-    controller._mirror_clock_selection = lambda cue_id: setattr(controller.session, 'selected_cue_id', cue_id)
+    page = SimpleNamespace(_canvas_editor=object(), _text_input_in_progress=False,
+                           selection_model=SimpleNamespace(scope=SelectionScope.explicit(['new'], 'new')))
+    # 'new' was chosen by an edit: it lasts until the editor is closed and the playhead is elsewhere.
+    controller = SimpleNamespace(page=page, session=StudioSession(selected_cue_id='new', borrowed_selection_id='new'))
+    controller._video_edit_mode = controller._style_edit_open = lambda: False
+    controller.resolve_playhead_target = lambda _: SimpleNamespace(id='old', start_ms=0, end_ms=5000)
+    controller._select_lightly = lambda cue_id: setattr(controller.session, 'selected_cue_id', cue_id)
+    controller._let_go = lambda: StudioCueController._let_go(controller)
     StudioCueController.sync_playhead_target(controller, 1000)
-    assert controller.session.selected_cue_id == 'new'
+    assert controller.session.selected_cue_id == 'new' and controller.session.playhead_target_id == 'old'
     page._canvas_editor = None
     StudioCueController.sync_playhead_target(controller, 2000, force=True)
-    assert controller.session.selected_cue_id == 'old'
+    assert controller.session.selected_cue_id == '' and controller.session.playhead_target_id == 'old'
 
 
 def test_delayed_clock_keeps_inserted_target_after_commit_until_explicit_seek():
     from twobyteasr.studio.studio_cue_controller import StudioCueController
     p=project()
     page=SimpleNamespace(_canvas_editor=None,_text_input_in_progress=False,
+                         selection_model=SimpleNamespace(scope=SelectionScope.explicit(['new'],'new')),
                          _inserted_selection_target=(id(p),'new'))
-    controller=SimpleNamespace(page=page,session=SimpleNamespace(project=p,
-        observed_playhead_target_id='',playhead_target_id='new',selected_cue_id='new'))
-    controller._video_edit_mode=lambda:False
-    controller.resolve_playhead_target=lambda _:SimpleNamespace(id='old')
-    controller._mirror_clock_selection=lambda key:setattr(controller.session,'selected_cue_id',key)
+    controller=SimpleNamespace(page=page,session=StudioSession(project=p,selected_cue_id='new'))
+    controller._video_edit_mode=controller._style_edit_open=lambda:False
+    controller.resolve_playhead_target=lambda _:SimpleNamespace(id='old',start_ms=0,end_ms=5000)
+    controller._select_lightly=lambda key:setattr(controller.session,'selected_cue_id',key)
+    controller._let_go = lambda: StudioCueController._let_go(controller)
+    controller._borrow=lambda key:StudioCueController._borrow(controller,key)
     StudioCueController.sync_playhead_target(controller,2000)
     assert controller.session.selected_cue_id=='new'
     StudioCueController.sync_playhead_target(controller,2000,force=True)
-    assert controller.session.selected_cue_id=='old'
+    assert controller.session.selected_cue_id==''
     assert page._inserted_selection_target is None

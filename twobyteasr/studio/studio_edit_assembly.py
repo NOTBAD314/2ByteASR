@@ -172,14 +172,26 @@ class StudioEditAssemblyMixin:
         if status=='accepted' and not target.clip_range:
             self._edit_highlight_range(candidate_id)
             return
+        shown = target
+        if status in ("accepted", "ignored") and hasattr(self.highlight_panel, "displayed_candidate"):
+            shown = self.highlight_panel.displayed_candidate(project, target)
+            if shown is None:
+                return
         candidates = []
         for item in sequence.clip_candidates:
             clone = copy.deepcopy(item)
             if item.id == candidate_id:
+                if status == "accepted" and shown.clip_range != target.clip_range:
+                    clone = copy.deepcopy(shown)
+                    clone.user_adjusted = True
                 clone.status = status
             candidates.append(clone)
         self.undo_stack.push(replace_candidates_command(project, candidates, "更新剪辑候选", self._sequence_changed))
         self.highlight_panel.set_project_status(project, sequence.danmaku_path)
+        if hasattr(self.highlight_panel, "offer_taste"):
+            self.highlight_panel.offer_taste(project, candidate_id,
+                                             {"accepted": "accept", "ignored": "dislike"}.get(status),
+                                             self.undo_stack, target)
         if status=='accepted':
             self.highlight_panel.show_edit_result(tr('已加入待生成清单；点击「生成清单中的剪辑」后会出现在时间轴。'))
         self.timeline.update()
@@ -236,6 +248,9 @@ class StudioEditAssemblyMixin:
         )
 
     def _generate_highlight_edit(self) -> None:
+        self._apply_highlight_plan(None)
+
+    def _apply_highlight_plan(self, candidates):
         project = self.project
         if project is None:
             return
@@ -244,7 +259,12 @@ class StudioEditAssemblyMixin:
         from ..media.danmaku_binding import analysis_media
         full_ms = int(analysis_media(project).duration_ms or 0)
         try:
-            command = generate_edit_command(project, changed=self._sequence_changed, page=self,
+            if candidates is None:
+                from .highlight_links import event_trace
+                if any(c.status=="accepted" and event_trace(c) for c in sequence_of(project).clip_candidates):
+                    from .highlight_story import arrange
+                    candidates = arrange(project).candidates()
+            command = generate_edit_command(project, candidates=candidates, changed=self._sequence_changed, page=self,
                                             locked_speakers=self.timeline.locked_speakers)
         except ValueError as exc:
             panel.show_edit_result(tr(str(exc)), ok=False)
@@ -263,13 +283,19 @@ class StudioEditAssemblyMixin:
             if command is not None else '时间轴已是候选箱的剪辑结果：{count} 段，共 {duration}（完整录播 {full}）。',
             count=len(sequence.segments), duration=_clock(duration), full=_clock(full_ms))
             + (tr('{count} 条字幕不在保留区间，返回完整录播可恢复。', count=left_out) if left_out else ''), ok=True)
-        bind_text(self.save_state, '已生成剪辑 · {count} 段 · {duration}', count=len(sequence.segments),
-                  duration=_clock(duration))
         from .studio_highlight_ui import _duration_label
-        details=panel.edit_result.text()
+        # Independent tracks can extend past the last generated picture.
+        # Never imply those tracks were trimmed with the primary source.
+        span = _duration_label(sequence.timeline_duration_ms)
+        if duration > sequence.timeline_duration_ms:
+            span = tr('主画面 {picture} · 工程 {total}', picture=span, total=_duration_label(duration))
+        bind_text(self.save_state, '已生成剪辑 · {count} 段 · {duration}', count=len(sequence.segments),
+                  duration=span)
+        details = panel.edit_result.text()
         panel.show_edit_result(tr('已生成 {count} 段 · {duration}。Ctrl+Z 可撤销。',
-                                  count=len(sequence.segments),duration=_duration_label(duration)))
+                                  count=len(sequence.segments), duration=span))
         panel.edit_result.setToolTip(details)
+        return True
 
     def _restore_full_sequence(self) -> None:
         project = self.project
@@ -309,6 +335,12 @@ class StudioEditAssemblyMixin:
         if panel is not None:
             from ..media.danmaku_binding import effective_path, primary_source, normalized_source
             panel.set_project_status(self.project, effective_path(self.project) if self.project else "")
+            if hasattr(panel, 'story_requested') and not getattr(panel, '_story_bound', False):
+                from .highlight_story import open_planner
+                panel.story_requested.connect(lambda: open_planner(self))
+                if hasattr(panel, 'storyline_requested'):
+                    panel.storyline_requested.connect(lambda: open_planner(self, story=True))
+                panel._story_bound = True
             source = normalized_source(primary_source(self.project))
             if source != getattr(self, '_highlight_bound_source', ''):
                 self._highlight_bound_source = source
@@ -369,6 +401,10 @@ class StudioEditAssemblyMixin:
         from ..projects.studio_runtime_state import DirtyDomain, state_for
         if discovery.source_path != normalized_source(primary_source(project)):
             return  # the source changed while searching
+        from .danmaku_transaction import submit
+        if submit(self,discovery):
+            self._refresh_danmaku_status()
+            return
         manual = discovery.status in {"manual", "legacy_manual"}
         # A user choice is an edit (saved); an automatic match is re-found on
         # open and saved with the next edit, without forcing an autosave.
@@ -393,6 +429,10 @@ class StudioEditAssemblyMixin:
         if project is None:
             return
         from ..media.danmaku_binding import unbind
+        from .danmaku_transaction import submit
+        if submit(self,None):
+            self._refresh_danmaku_status()
+            return
         from ..projects.studio_runtime_state import DirtyDomain, state_for
 
         with state_for(project).transaction(
@@ -427,7 +467,15 @@ class StudioEditAssemblyMixin:
         request = begin_request(self, "highlight")
         request.analysis_input = {"danmaku_path": payload["danmaku_path"], "mode": payload["mode"]}
         from .highlight_evidence import worker_snapshot
-        self._highlight_worker = HighlightAnalyzeWorker(worker_snapshot(project), copy.deepcopy(payload))
+        snapshot = worker_snapshot(project)
+        options = copy.deepcopy(payload)
+        lookup = getattr(self.timeline, 'waveform_cache_for_source', None)
+        if lookup and options['mode'] != 'xml':
+            cache = lookup(snapshot.media.path, 0)
+            if cache is not None:
+                from .highlight_signals import waveform_snapshot
+                options['waveform'] = waveform_snapshot(cache)
+        self._highlight_worker = HighlightAnalyzeWorker(snapshot, options)
         self._highlight_worker.finished_ok.connect(lambda result: self._highlights_ready(result, request))
         self._highlight_worker.failed.connect(lambda message: self._highlights_failed(message, request))
         self._highlight_worker.progress.connect(lambda label,percent:
@@ -459,7 +507,7 @@ class StudioEditAssemblyMixin:
         # really went into the analysis.
         provenance = {key: result.get(key) for key in (
             "danmaku_count", "danmaku_duration_ms", "local_count", "llm_status", "llm_error", "ai_service", "model",
-            "source_path", "source_duration_ms", "danmaku_offset_ms")}
+            "source_path", "source_duration_ms", "danmaku_offset_ms", "signals", "signal_summary")}
         provenance.update(getattr(request, "analysis_input", {}) or {}, candidates=len(candidates))
         with state_for(project).transaction(project, action_id="highlight_provenance",
                                             dirty=DirtyDomain.PROJECT_METADATA):

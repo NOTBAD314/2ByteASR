@@ -9,6 +9,9 @@ EXIT=('collapse','cut','scatter','lift')
 
 
 def compile_scene(idea, layers, style, score):
+    if style.get('open'):
+        from .open_scene import compile_open
+        return compile_open(idea,layers,style,score)
     if style.get('medium'):
         from .print_score import compile_print
         return compile_print(idea,layers[0],style,score)

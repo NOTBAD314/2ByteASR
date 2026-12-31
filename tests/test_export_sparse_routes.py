@@ -170,6 +170,7 @@ def test_empty_browser_still_needs_a_proof_of_intentional_transparency(tmp_path,
     from twobyteasr.exports.mixed_caption_export import prepare_mixed_stills
     cache = tmp_path/'cache'; cache.mkdir()
     monkeypatch.setattr(renderer, 'compile_composition_data', lambda *a, **k: dict(
+        width=k['width'], height=k['height'], fps=k['fps'],
         durationInFrames=30, cues=[dict(id='s', text='Hidden paint', startMs=0, endMs=1000, visual={})]))
     monkeypatch.setattr(renderer, '_renderer_cache_fingerprint', lambda: 'fixture')
     monkeypatch.setattr(renderer, '_overlay_cache_dir', lambda: cache)

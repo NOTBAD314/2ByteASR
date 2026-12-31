@@ -333,13 +333,18 @@ class StudioLoadingView(QFrame):
 
     def set_mode(self, *, library: bool, path: str = '', entries=()):
         """Choose the face for a new request and fill it from the library records."""
+        # A branch switch can skip the second entrance. Retire the previous
+        # owner before changing faces, including callbacks caused by layout.
+        previous, self.motion = self.motion, None
+        if previous is not None:
+            previous.finish()
+            if isinstance(previous, QObject) and previous.parent() is self:
+                previous.setParent(None)
         self.library_mode = bool(library)
         self._direct_cover_wanted = None
         self.faces.setCurrentWidget(self.library_face if library else self.project_face)
         self._seat_shared(library=library)
         self._show_perch()
-        if self.motion is not None:
-            self.motion.finish()     # another request: what still moves belongs to the last one
         if self.arrival is not None:
             self.arrival.finish()
         self.bar.reset_progress()
@@ -360,18 +365,31 @@ class StudioLoadingView(QFrame):
         self.steps_view.failed_detail = ''
         entries = [entry for entry in (entries or ()) if isinstance(entry, dict)]
         if library:
-            self.fan.set_entries(entries)
-            has = bool(entries)
-            self.fan.setVisible(has)
-            self.recent_empty.setVisible(not has)
-            self.recent_hint.setVisible(has)
-            self.pick_toggle.setVisible(has)
-            self._sync_pick()
+            self.refresh_fan(entries, reset=True)
             self.library_steps.set_state((), LIBRARY_TASKS[0])
         else:
             self._fill_poster(path, entries)
         self.fit_card()
         self.update()
+
+    def refresh_fan(self, entries, *, reset=False):
+        from os.path import normcase, normpath
+        fan = self.fan
+        old = None if reset or not getattr(fan, 'chosen', False) else fan.selected_entry()
+        armed = fan.armed
+        fan.set_entries(row for row in entries if not row.get("recovered_only"))
+        if old and old.get("path"):
+            key = normcase(normpath(old["path"]))
+            for index, entry in enumerate(fan.entries):
+                if entry.get("path") and normcase(normpath(entry["path"])) == key:
+                    fan.set_armed(armed, index)
+                    break
+        has = bool(fan.entries)
+        fan.setVisible(has)
+        self.recent_empty.setVisible(not has)
+        self.recent_hint.setVisible(has)
+        self.pick_toggle.setVisible(has)
+        self._sync_pick()
 
     def _fill_poster(self, path, entries):
         import os
@@ -602,6 +620,7 @@ class StudioLoadingView(QFrame):
             return False
         motion = LibraryEntrance(self) if self.library_mode else OpeningMotion(self)
         if not motion.enter(before, origin):
+            motion.deleteLater()
             return False
         self.motion = motion
         return True
@@ -983,6 +1002,12 @@ class StudioLoadingSession(QObject):
         self.view.repaint()
 
     def _native_cover_updated(self):
+        # Native cover repaint signals can arrive during QObject teardown,
+        # when the parent has gone but its Python wrapper is still referenced.
+        from shiboken6 import isValid
+        if not isValid(self) or not isValid(self.view) or (
+                self.uses_native_cover and not isValid(self.view.native_cover_owner)):
+            return
         generation = self.generation
         if (self.uses_native_cover and not self._native_cover_fault and self.view.isVisible()
                 and self.state in {'preparing', 'failed'}):
@@ -1000,7 +1025,10 @@ class StudioLoadingSession(QObject):
         except Exception as error:
             if generation == self.generation:
                 self._recover_native_cover(error)
-        self._sync_surface()
+        # The on_present callback can close the window synchronously.
+        if isValid(self) and isValid(self.view) and (
+                not self.uses_native_cover or isValid(self.view.native_cover_owner)):
+            self._sync_surface()
 
     def _present_behind_native_cover(self, generation):
         if self._native_cover_fault or generation != self.generation:

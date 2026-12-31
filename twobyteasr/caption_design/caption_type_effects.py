@@ -96,8 +96,3 @@ def examples():
     return [dict(version=4,structure='seal',surface='paper',lettering='enamel',keyword='sticker',motion='deal',typeEffect='crt',paper='#223B3D',ink='#E4F2DA',accent='#9864BA'),
             dict(version=4,structure='table',surface='felt',lettering='enamel',keyword='mult',motion='press',typeEffect='score',paper='#244E48',ink='#FFF3CF',accent='#F15349'),
             dict(version=4,structure='legend',surface='foil',lettering='silver',keyword='chip',motion='sleeve',typeEffect='foil',paper='#33334F',ink='#F1EADB',accent='#9962BE')]
-
-
-def capability_text():
-    from .caption_card_ui import capability_text as previous
-    return previous()+'''\n升级能力caption-components-4：使用version:4并新增typeEffect:crt字内扫描/磷光细纹/屏幕激活收束|score立体双色字/倍率翻出/短促触发结算|foil银墨虹彩字/一次字内反光/封签抽离。其余五轴与v3相同；保留既有框体构图，typeEffect主导新动作语气。优先v4强化字本身；可自创完整安全源码。三稿建议Legendary CRT、Mult/Chips Trigger、Foil/Seal，但不要仅更名或换色。'''

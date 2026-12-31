@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import threading
 import time
@@ -582,7 +583,11 @@ class TermLibraryDialog(GlossaryPageFlow, NodFlow, QWidget):
             self._construction = None
 
     def _construct(self, game_identity):
-        getattr(self.legacy, "migrate_user_verified_profile_terms", lambda: 0)()
+        try:
+            getattr(self.legacy, "migrate_user_verified_profile_terms", lambda: 0)()
+        except (OSError, ValueError):
+            # Damaged, or held by another program: the page still opens, the next one tries again.
+            logging.getLogger(__name__).warning('词库文件暂时不能写入，这次没有搬入旧版确认过的词', exc_info=True)
         yield
         # P0 perf: build skeleton fast; do NOT load per-game mappings/builtins or select synchronously.
         # Heavy work (learned_mappings_for_game + builtin_for_game for 650-term sets) is deferred after show().
@@ -1593,6 +1598,7 @@ class TermLibraryDialog(GlossaryPageFlow, NodFlow, QWidget):
         elif rows:
             self._show_toast("所选参考已在已确认词条中。")
 
+    @glossary_write_errors
     def hide_selected_references(self):
         """隐藏/恢复所选参考词：隐藏词不再进入识别弱候选，也不会被更新复活。"""
         game_name = self.state.get("game", "")
@@ -2149,8 +2155,8 @@ class TermLibraryDialog(GlossaryPageFlow, NodFlow, QWidget):
         try:
             t = bind_text(QLabel(self), text)
             t.setObjectName("termToast")
-            toast_theme = _sheet_theme()
-            t.setStyleSheet(f"background:{toast_theme.surface_elevated}; color:{toast_theme.text}; border:1px solid {toast_theme.border}; border-radius:10px; padding:8px 12px;")
+            from ..design.control_tokens import notice_qss
+            t.setStyleSheet(notice_qss(_sheet_theme()))
             pr = self.rect()
             # One line while it fits: a wrapping label asks for a narrow, tall shape by itself.
             tw, th = t.sizeHint().width(), t.sizeHint().height()

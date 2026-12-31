@@ -223,8 +223,11 @@ def cut_alpha(alpha, crop):
     return alpha
 
 
-def picture(image, layer):
+def picture(image, layer, source_ms=None):
     """``image`` with the layer's crop in its alpha. The decoder's own pixels are never written."""
+    if (layer.get('effects') or {}).get('dual_view') and not image.isNull():
+        from ..caption_style.dual_view import render
+        return render(image,layer,source_ms)
     crop = None if layer.get('crop_applied') else of(layer.get('effects'))
     if crop is None or not crop.cuts or image.isNull():
         return image

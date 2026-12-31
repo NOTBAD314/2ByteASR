@@ -19,11 +19,11 @@ class _Output(QObject):
                 from PySide6.QtMultimedia import QAudioSink
                 device,fmt=args;self.sink=QAudioSink(device,fmt,self);self.sink.setBufferSize(7680)
             elif action=="start":
-                self.sink.reset();self._close_buffer()
+                self._reset();self._close_buffer()
                 self.buffer=QBuffer(self);self.buffer.setData(QByteArray(args));self.buffer.open(QIODevice.ReadOnly)
                 self.sink.start(self.buffer)
             elif action=="reset":
-                self.sink.reset();self._close_buffer()
+                self._reset();self._close_buffer()
             elif action=="volume":self.sink.setVolume(float(args))
             elif action=="suspend":self.sink.suspend()
             elif action=="resume":self.sink.resume()
@@ -33,8 +33,16 @@ class _Output(QObject):
                              self.buffer.pos() if self.buffer is not None else 0,
                              self.buffer.size() if self.buffer is not None else 0)
             elif action=="dispose":
-                self.sink.reset();self._close_buffer();self.sink.deleteLater();self.sink=None
+                self._reset();self._close_buffer();self.sink.deleteLater();self.sink=None
         except Exception as exc:self.failure=str(exc)
+
+    def _reset(self):
+        """A paused output goes on, silently, before it is reset: on Windows ``reset()`` of a suspended QAudioSink
+        never returned (Qt 6.9.2, measured 2026-12-22), and the window waits for this thread."""
+        from PySide6.QtMultimedia import QAudio
+        if self.sink.state()==QAudio.State.SuspendedState:
+            loud=self.sink.volume();self.sink.setVolume(0.0);self.sink.resume();self.sink.reset();self.sink.setVolume(loud)
+        else:self.sink.reset()
 
     def _close_buffer(self):
         if self.buffer is not None:

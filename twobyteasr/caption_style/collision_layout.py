@@ -306,6 +306,12 @@ class ProjectCollisionLayout:
         from copy import copy
         from types import SimpleNamespace
         cues=tuple(cues)
+        if cues and project.studio_state.get('portrait_canvas'):
+            key = ('canvas',id(project),id(revision),getattr(revision,'visual_revision',None))
+            if getattr(self,'_canvas_key',None) != key or self._canvas_revision is not revision:
+                self._canvas_result = canvas_layout(project)
+                self._canvas_key,self._canvas_revision = key,revision
+            return self._canvas_result
         if not cues or not project.studio_state.get('auto_subtitle_stacking',True):
             return CollisionLayout({})
         tree=getattr(revision,'timeline_cues',None)
@@ -413,6 +419,11 @@ def project_layout_schedule(project, cues=None):
         cues = project.cues if getattr(project, '_caption_display_materialized', False) else project_display_cues(project)
     from ..subtitle_rules.display_continuity import layout_cues
     visible = visible_subtitle_cues(project, cues)
+    if project.studio_state.get('portrait_canvas'):
+        layout = canvas_layout(project,visible)
+        if layout.warnings:
+            raise ValueError('；'.join(layout.warnings[:3]))
+        return {c.id:[(c.start_ms,c.end_ms,layout.offsets.get(c.id,0.))] for c in visible}
     if getattr(project, '_subtitle_layout_schedule', None) is None:
         # Separated owner intervals always keep the baseline, regardless of
         # font, decorations or the two rows of one language pair.
@@ -447,3 +458,17 @@ def visible_subtitle_cues(project, cues=None):
     """The subtitle eye is visibility; audio mute never hides caption ink."""
     from ..subtitle_rules.display_continuity import visible_display_cues
     return visible_display_cues(project,cues)
+
+def canvas_layout(project, cues=None):
+    """Resolve display-only rows through the same glyph and translation path as export."""
+    from .bilingual_layout import project_display_cues
+    from .visual_snapshot import build_visual_cue_snapshot
+    from .continuity_layout import canvas_leases
+    from ..subtitle_rules.display_continuity import layout_cues
+    if cues is None:
+        from ..timeline.studio_edit_sequence import projected_cues
+        cues = (project.cues if getattr(project,'_caption_display_materialized',False)
+                else project_display_cues(project,projected_cues(project,domain='timeline')))
+    rows = layout_cues(project,visible_subtitle_cues(project,cues))
+    snapshots = [build_visual_cue_snapshot(project,c.id,resolved_cue=c) for c in rows]
+    return canvas_leases(project,snapshots)

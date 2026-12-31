@@ -451,7 +451,9 @@ def lexical_boundary_terms():
         for library in runtime_snapshot().libraries:
             for entry in library.terms:
                 terms.update(content_exact(x) for x in (entry.canonical, *entry.aliases) if content_exact(x))
-    return sorted((term for term in terms if len(term) >= 2), key=len, reverse=True)
+    # Terms of one length by their text: a set has another order at each start, and these terms are
+    # part of the request, so a batch that was sent again was another question.
+    return sorted((term for term in terms if len(term) >= 2), key=lambda term: (-len(term), term))
 
 
 def lexical_forbidden_boundary_offsets(text):
@@ -862,7 +864,8 @@ def repair_lexical_boundary_offsets(
     terms = lexical_boundary_terms()
     # Reduplicated spoken tokens remain intact even when their entity spelling
     # is absent from the selected glossary; this never guesses a canonical.
-    terms = sorted(set(terms) | {m.group() for m in re.finditer(r'([\u4e00-\u9fff])\1+', source)}, key=len, reverse=True)
+    terms = sorted(set(terms) | {m.group() for m in re.finditer(r'([\u4e00-\u9fff])\1+', source)},
+                   key=lambda term: (-len(term), term))
     repaired = list(offsets)
     extra_boundaries = set()
     for index in range(len(repaired) - 1):
@@ -1992,7 +1995,10 @@ def locally_repair_resegmented_cue(
                     cost -= 8.0
                 cost += cut_costs.get(end_index, 0.0)
                 if semantically_awkward_boundary(text, end_index):
-                    cost += 48.0
+                    # At a 14-character cap, adding a balanced third line costs
+                    # 35 + 3 * .22 * (14 - 9)**2. Prefer that to a hanging
+                    # subject or qualifier when there is no audible pause.
+                    cost += 60.0 if profile.code == "zh" and gap < .18 else 48.0
                 # A run of one repeated call (影袭影袭|影袭) is one unit.
                 if inside_repeat_run(text, end_index):
                     cost += 48.0

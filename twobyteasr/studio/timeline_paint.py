@@ -31,6 +31,12 @@ from .timeline_geometry import adaptive_timeline_ticks
 from .timeline_geometry import format_timeline_ruler_label
 
 
+def _blank_line_edge(metrics) -> float:
+    """Empty pixels above and below the glyphs of a line (the smaller of the two)."""
+    line, ink = metrics.boundingRect('国字gy'), metrics.tightBoundingRect('国字gy')
+    return max(0, min(ink.top() - line.top(), line.bottom() - ink.bottom()))
+
+
 class TimelinePaintMixin:
     def _paint_track_resize_grips(self, painter: QPainter, palette: TimelinePalette) -> None:
         """The ↕ handles at the right end of the lanes (2026-12-17): barely there while working,
@@ -361,7 +367,7 @@ class TimelinePaintMixin:
         # A static patch (timeline_static_damage) skips what it cannot reach.
         patch = self._static_patch_rect
         hit = self._patch_intersects
-        in_header = patch is None or patch.left() < self.TRACK_HEADER_WIDTH
+        in_header = not timing_only and self._patch_needs_headers()
         if in_header:
             self._paint_header_cards(painter, palette)
         painter.fillRect(
@@ -370,33 +376,22 @@ class TimelinePaintMixin:
         )
         speaker_rects, translation_rect, waveform_rect, row_rects = self._row_layout()
         track_viewport = self._track_viewport()
-        sequence = sequence_of(self.project) if self.project else None
-        sequence_runtime = runtime_of(self.project) if self.project else None
+        sequence = sequence_of(self.project) if self.project and not timing_only else None
+        sequence_runtime = runtime_of(self.project) if self.project and not timing_only else None
         overscan = max(1_000, int(self.visible_duration_ms * 0.02))
         visible_start = max(0, int(self.visible_start_ms) - overscan)
         visible_end = int(self.visible_start_ms + self.visible_duration_ms) + overscan
-        visible_segments = (
-            sequence_runtime.visible_segments(visible_start, visible_end)
-            if sequence_runtime is not None else None
-        )
-        visible_candidates = (
-            sequence_runtime.visible_candidates(visible_start, visible_end)
-            if sequence_runtime is not None else None
-        )
-        visible_markers = (
-            sequence_runtime.visible_markers(visible_start, visible_end)
-            if sequence_runtime is not None else None
-        )
         video_rect = self._video_tracks_rect()
         # Under the clips: a grid line over a picture would read as a cut in it.
-        self._paint_lane_grid(painter, palette)
+        if not timing_only and hit(video_rect):
+            self._paint_lane_grid(painter, palette)
         if sequence is not None and not timing_only and media_partition != "audio":
             if hit(video_rect):
                 self._paint_video_lanes(
                     painter,
                     palette,
                     sequence=sequence,
-                    visible_segments=visible_segments,
+                    visible_segments=sequence_runtime.visible_segments(visible_start, visible_end),
                 )
             candidate_rect = self._candidate_lane_rect()
             if candidate_rect is not None and hit(candidate_rect):
@@ -415,7 +410,7 @@ class TimelinePaintMixin:
                     self._content_right(),
                     self._time_to_x,
                     map_candidate_source,
-                    visible_candidates,
+                    sequence_runtime.visible_candidates(visible_start, visible_end),
                 )
             if hit(QRectF(0, 0, self.width(), self.RULER_HEIGHT)):
                 paint_markers(
@@ -426,7 +421,7 @@ class TimelinePaintMixin:
                     self._time_to_x,
                     self.TRACK_HEADER_WIDTH,
                     self._content_right(),
-                    visible_markers,
+                    sequence_runtime.visible_markers(visible_start, visible_end),
                 )
             if self.sound_events_visible:
                 from .studio_sound_events import paint
@@ -458,7 +453,6 @@ class TimelinePaintMixin:
                                        video_rect.height()))
             painter.setPen(QPen(QColor(palette.playhead), 1.5))
             painter.drawLine(round(x), round(video_rect.top()), round(x), round(video_rect.bottom()))
-            painter.end()
             return
 
         if (
@@ -481,7 +475,6 @@ class TimelinePaintMixin:
                 if not rect.intersects(QRectF(dirty_rect)):
                     continue
                 self._paint_subtitle_header_buttons(painter, palette, kind, key, rect)
-            painter.end()
             return
 
         for index, (kind, _key, rect) in enumerate(row_rects):
@@ -531,16 +524,32 @@ class TimelinePaintMixin:
         font.setPointSize(9)
         painter.setFont(font)
         label_metrics = painter.fontMetrics()
+        draw_ruler = not timing_only and (patch is None or patch.top() < ruler + 1)
+        device = painter.device()
+        dpi = device.logicalDpiX(), device.logicalDpiY(), device.devicePixelRatioF()
+        label_key = font.key(), dpi
+        if getattr(self, '_tick_label_key', None) != label_key:
+            self._tick_label_key = label_key
+            self._tick_label_widths = {}
+        widths = self._tick_label_widths
         while tick <= last_tick:
             x = self.TRACK_HEADER_WIDTH + (tick - self.visible_start_ms) * content_width / max(1, self.visible_duration_ms)
             is_major = tick % major_ms == 0
             if is_major:
-                painter.setPen(major_pen)
-                painter.drawLine(round(x), ruler - 10, round(x), ruler)
+                if draw_ruler:
+                    painter.setPen(major_pen)
+                    painter.drawLine(round(x), ruler - 10, round(x), ruler)
                 for top, bottom in spans:
                     painter.fillRect(QRectF(round(x) - 0.5, top, 1, bottom - top), major_pen.color())
+                if not draw_ruler:
+                    tick += minor_ms
+                    continue
                 label = format_timeline_ruler_label(tick, major_ms)
-                label_width = label_metrics.horizontalAdvance(label) + 10
+                label_width = widths.get(label)
+                if label_width is None:
+                    if len(widths) >= 512:
+                        widths.clear()
+                    label_width = widths[label] = label_metrics.horizontalAdvance(label) + 10
                 label_left = round(x - label_width / 2)
                 label_left = max(self.TRACK_HEADER_WIDTH + 2, min(tick_right - label_width - 2, label_left))
                 if label_left >= last_label_right + 8:
@@ -555,7 +564,7 @@ class TimelinePaintMixin:
                         label,
                     )
                     last_label_right = label_left + label_width
-            else:
+            elif draw_ruler:
                 painter.setPen(minor_pen)
                 painter.drawLine(round(x), ruler - 5, round(x), ruler)
             tick += minor_ms
@@ -566,11 +575,17 @@ class TimelinePaintMixin:
             if 0 <= rect.bottom() <= self._canvas_bottom():
                 painter.drawLine(0, round(rect.bottom()), self._content_right(), round(rect.bottom()))
         painter.drawLine(self.TRACK_HEADER_WIDTH, 0, self.TRACK_HEADER_WIDTH, self._canvas_bottom())
+        if patch is not None and patch.bottom() <= ruler and not in_header:
+            return  # keep the divider and any row edge sharing the ruler's first pixel
         if self._puppets_open and not timing_only and media_partition != "audio":
             self.puppet_rows.paint(painter, palette)        # over the grid: a line must not cut a key in two
 
         if media_partition == "pinned":
             self._paint_track_overlays(painter, palette, timing_only=False)
+            return
+
+        if patch is not None and not hit(track_viewport):
+            self._paint_track_overlays(painter, palette, timing_only=timing_only)
             return
 
         painter.save()
@@ -579,7 +594,7 @@ class TimelinePaintMixin:
             painter.restore()
             self._paint_linked_audio_tracks(painter, palette)
             self._paint_media_boundaries(painter, palette)
-            self._paint_selection_feedback(painter,palette)
+            self._paint_selection_feedback(painter, palette, media=False)
             self._paint_transitions(painter,palette)
             return
         paint_rects = list(event.region())
@@ -588,26 +603,35 @@ class TimelinePaintMixin:
             if rect.right() >= self.TRACK_HEADER_WIDTH
             and rect.intersects(track_viewport.toAlignedRect())
         ]
+        # The painter consumes immutable render rows directly. Only a live
+        # timing draft needs the editable interval overlay used by hit testing.
+        tree = None if self._timing_preview else getattr(self, '_caption_tree', None)
         if content_rects and all(rect.width() < self.width() * 0.6 for rect in content_rects):
             visible_cues = []
             seen_cues: set[str] = set()
+            query = tree.query_range if tree is not None else self._cues_intersecting
             for rect in content_rects:
                 start_ms = self._x_to_time(max(self.TRACK_HEADER_WIDTH, rect.left() - 4))
                 end_ms = self._x_to_time(min(self._content_right(), rect.right() + 4)) + 1
-                for cue in self._cues_intersecting(start_ms, end_ms):
+                for cue in query(start_ms, end_ms):
                     if cue.id not in seen_cues:
                         seen_cues.add(cue.id)
                         visible_cues.append(cue)
-        else:
-            tree = getattr(self, '_caption_tree', None)
-            if tree is not None and not self._timing_preview and len(tree) > max(1200, content_width*2):
+        elif tree is not None:
+            # Preserve the dense overview's overscan and the normal viewport's
+            # half-open edges, including a fractional origin after a pan.
+            start = int(self.visible_start_ms)
+            end = int(self.visible_start_ms + self.visible_duration_ms)
+            limit = max(1_200, content_width * 2)
+            if len(tree) > limit:
                 rows = list(tree.query_range(visible_start, visible_end))
-                if len(rows) > max(1200, content_width*2):
-                    visible_cues = rows
-                else:
-                    visible_cues = self.visible_cues()
+                visible_cues = rows if len(rows) > limit else [
+                    row for row in rows if row.start_ms < end and row.end_ms > start
+                ]
             else:
-                visible_cues = self.visible_cues()
+                visible_cues = list(tree.query_range(start, end))
+        else:
+            visible_cues = self.visible_cues()
         # One coordinate transform per paint. Dense ranges and translations
         # must not cross the Python/Qt geometry boundary for every cue edge.
         header_width = self.TRACK_HEADER_WIDTH
@@ -829,8 +853,9 @@ class TimelinePaintMixin:
                 font_key = (round(row_height), float(block.width()) >= 260)
                 if font_key not in text_fonts:
                     font = self._timeline_text_font(round(row_height), block.width())
-                    text_fonts[font_key] = (font, QFontMetrics(font), font.key())
-                font, metrics, font_name = text_fonts[font_key]
+                    metrics = QFontMetrics(font, device)
+                    text_fonts[font_key] = (font, metrics, font.key(), _blank_line_edge(metrics))
+                font, metrics, font_name, blank = text_fonts[font_key]
                 painter.setFont(font)
                 if available < 36:
                     max_lines = 1
@@ -842,7 +867,10 @@ class TimelinePaintMixin:
                     max_lines = 3
                 # Centred, so a cue reads the same wherever it sits on screen
                 # (2026-10-10 user feedback: left-aligned text drifted away).
-                flags = int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignHCenter | Qt.TextFlag.TextWordWrap)
+                # Not clipped: ``fits`` below keeps every glyph inside the block. The clip cut
+                # through the second line when only its blank edge did not fit (2026-12-31).
+                flags = int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignHCenter
+                            | Qt.TextFlag.TextWordWrap | Qt.TextFlag.TextDontClip)
                 if available < 28:
                     label = ""
                 else:
@@ -850,21 +878,30 @@ class TimelinePaintMixin:
                     # same label; only edge cues change width while following.
                     inner_box = inner.toRect()
                     label_key = (cue.id, text, font_name, inner_box.width(), inner_box.height(),
-                                 inner.height(), max_lines, available)
+                                 inner.height(), max_lines, available, dpi)
                     entry = labels.get(cue.id)
                     label = entry[1] if entry and entry[0] == label_key else None
                     if label is None:
-                        bounds = metrics.boundingRect(inner_box, flags, text)
+                        self._text_layout_misses += 1
+                        def fits(words):
+                            box = metrics.boundingRect(inner_box, flags, words)
+                            return box.height() - 2 * blank <= block.height() - 4 and box.width() <= inner.width()
                         label = text
-                        if bounds.height() > inner.height() or max_lines == 1:
-                            label = metrics.elidedText(
-                                text.replace("\n", " "),
-                                Qt.TextElideMode.ElideRight,
-                                available * max_lines,
-                            )
+                        if max_lines == 1 or not fits(text):
+                            # Wrapping wastes the end of a line: what fills two lines by width may need three.
+                            for lines in range(max_lines, 0, -1):
+                                label = metrics.elidedText(
+                                    text.replace("\n", " "),
+                                    Qt.TextElideMode.ElideRight,
+                                    available * lines,
+                                )
+                                if lines == 1 or fits(label):
+                                    break
                         if entry is None and len(labels) >= 4096:
                             labels.pop(next(iter(labels)))
                         labels[cue.id] = (label_key, label)
+                    else:
+                        self._text_layout_hits += 1
                 painter.drawText(inner, flags, label)
                 self._paint_acoustic_span(painter, cue, block, color, to_x)
                 if (self.word_times_visible or self.uncertain_edges_visible) and cue.id == self.selected_id:
@@ -932,7 +969,7 @@ class TimelinePaintMixin:
                             self._count_paint_item('dense_translation_spans', bounds=block)
                             painter.drawRect(block)
                     translation_cues = ()
-                translation_metrics = QFontMetrics(translation_font)
+                translation_metrics = QFontMetrics(translation_font, device)
                 elided, font_name = self.__dict__.setdefault('_translation_labels', {}), translation_font.key()
                 narrow_translations = []
                 translation_pen = QPen(QColor(palette.translation_clip_border), 1)
@@ -980,7 +1017,7 @@ class TimelinePaintMixin:
                     painter.drawRoundedRect(block, 5, 5)
                     painter.setPen(translation_text)
                     if block.width() >= 32:
-                        label_key = text, int(block.width()) - 16, font_name
+                        label_key = text, int(block.width()) - 16, font_name, dpi
                         label = elided.get(label_key)
                         if label is None:
                             if len(elided) >= 4096:
@@ -1006,17 +1043,21 @@ class TimelinePaintMixin:
                                     for rect in self._audio_track_rects().values()):
                 self._paint_linked_audio_tracks(painter, palette)
             self._paint_media_boundaries(painter, palette)
-        self._paint_selection_feedback(painter,palette)
+        self._paint_selection_feedback(painter, palette, media=False)
         if self._speaker_reorder_drag and self._speaker_reorder_drag.get("moved"):
             self._paint_speaker_reorder(painter, palette)
-        if media is None or self._patch_intersects(media):
+        if not timing_only and (media is None or self._patch_intersects(media)):
             self._paint_transitions(painter,palette)
-        if self._marquee_rect is not None:
-            color=mix(QColor(palette.clip_selected_border),QColor("white"),.42)
-            painter.setPen(QPen(color, 2.2, Qt.PenStyle.SolidLine))
-            color.setAlpha(48)
-            painter.setBrush(color)
-            painter.drawRect(self._marquee_rect)
+
+    def _paint_marquee(self, painter, palette):
+        painter.save()
+        color = mix(QColor(palette.clip_selected_border), QColor("white"), .42)
+        painter.setPen(QPen(color, 2.2, Qt.PenStyle.SolidLine))
+        color.setAlpha(48)
+        painter.setBrush(color)
+        painter.drawRect(self._marquee_rect)
+        painter.restore()
+
     def _paint_timing_guides(self,painter,palette):
         if self._drag and self._drag_preview:
             start, end = self._drag_preview

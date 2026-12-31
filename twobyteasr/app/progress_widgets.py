@@ -140,7 +140,7 @@ class ProgressPhaseCard(QFrame):
         text_layout.setSpacing(2)
         self.title_label = QLabel(title)
         self.title_label.setObjectName("phaseTitle")
-        self.subtitle_label = QLabel(subtitle)
+        self.subtitle_label = QLabel(subtitle, self)
         self.subtitle_label.setObjectName("phaseSubtitle")
         self.subtitle_label.hide()
         self.state_label = QLabel("等待")

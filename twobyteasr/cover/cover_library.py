@@ -106,13 +106,33 @@ class CoverLibrary:
         name=f'draft-{generation}.{kind}'
         atomic_bytes(self.root/name,data)
         metadata=dict(active=True,file=name,kind=kind,document=document,filename=filename,template=template,slots=slots or {},time=time.time())
-        atomic_bytes(self.root/'draft.json',json.dumps(metadata,ensure_ascii=False).encode('utf8'))
-        # Keep the current and previous generation; cleanup only this owned namespace.
-        old=sorted(self.root.glob('draft-*.*'),key=lambda p:p.stat().st_mtime,reverse=True)
-        for path in old[2:]:
-            try: path.unlink()
-            except OSError: pass
+        line=json.dumps(metadata,ensure_ascii=False).encode('utf8')
+        atomic_bytes(self.root/f'about-{name}.json',line)
+        atomic_bytes(self.root/'draft.json',line)
+        # The current and previous generation, and the last one of the covers worked on before; cleanup only this owned namespace.
+        keep={name,*(entry['file'] for entry in self.drafts()[:self.DRAFTS])}
+        files=list(self.root.glob('draft-*.*'))
+        keep.update(p.name for p in sorted(files,key=lambda p:p.stat().st_mtime,reverse=True)[:2])
+        for path in files:
+            if path.name in keep: continue
+            for part in (path,path.with_name(f'about-{path.name}.json')):
+                try: part.unlink()
+                except OSError: pass
         return metadata
+
+    DRAFTS=8
+
+    def drafts(self):
+        """The newest draft of every cover, newest first. There was one for all: opening another cover lost it in seconds."""
+        found={}
+        for side in self.root.glob('about-draft-*.json'):
+            try:
+                entry=json.loads(side.read_text(encoding='utf8'))
+                key,at=str(entry['document']) or entry['file'],float(entry['time'])
+                if side.name==f"about-{entry['file']}.json" and (self.root/entry['file']).is_file() and at>=found.get(key,(0,))[0]:
+                    found[key]=(at,entry)
+            except (OSError,ValueError,KeyError,TypeError): continue
+        return [entry for _at,entry in sorted(found.values(),key=lambda row:row[0],reverse=True)]
 
     def dismiss_draft(self):
         atomic_bytes(self.root/'draft.json',b'{"active":false}')

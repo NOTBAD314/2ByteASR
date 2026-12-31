@@ -83,13 +83,25 @@ def test_ai_network_slots_are_independent_of_cpu_limit_and_interactive_gate_is_o
     assert not governor.should_yield(ResourceKind.AI)
 
 
+class _SyntheticJSON:
+    """The real transport consumes a JSON fallback as bytes and closes it."""
+
+    def iter_content(self, chunk_size=1):
+        data = json.dumps(self.body).encode("utf-8") if self.body is not None else self.text.encode("utf-8")
+        for start in range(0, len(data), chunk_size):
+            yield data[start:start + chunk_size]
+
+    def close(self):
+        self.closed = True
+
+
 def test_parallel_http_usage_belongs_to_the_matching_batch(monkeypatch):
     from twobyteasr.providers.ai_providers import OpenAICompatibleProvider
     from twobyteasr.providers.provider_service import ProviderService
     from tests.test_subtitle_translation import JA
     barrier=threading.Barrier(4)
-    class Response:
-        status_code=200;headers={};text=''
+    class Response(_SyntheticJSON):
+        status_code=200;headers={'Content-Type':'application/json'};text=''
         def __init__(self,body):self.body=body
         def raise_for_status(self):pass
         def json(self):return self.body
@@ -119,8 +131,8 @@ def test_rate_limit_retry_recovers_without_poisoning_sibling_batches(monkeypatch
     from twobyteasr.providers.provider_service import ProviderService
     from tests.test_subtitle_translation import JA
     calls=[]
-    class Response:
-        headers={'Retry-After':'0'};text='rate limited'
+    class Response(_SyntheticJSON):
+        headers={'Retry-After':'0','Content-Type':'application/json'};text='rate limited'
         def __init__(self,status,body=None):self.status_code=status;self.body=body
         def raise_for_status(self):
             if self.status_code==429:

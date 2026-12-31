@@ -31,8 +31,9 @@ from ..media import link_choices as choices
 from .link_download_controller import link_preferences, save_link_preferences, default_directory
 from .link_download_widgets import (STAGES, FILTERS, CoverView, TaskCard, apply_link_sheet, button, divider,
     icon_button, icon_label, named_label, pill, task_filter, ACTIVE, progress_parts)
-from .link_ticket_widgets import (ClampLabel, EarsButton, HelperLine, KindTicket, MiniTicket, PassChip, Perforation,
-                                  RowLabel, ticket_qss)
+from .link_ticket_widgets import (EarsButton, HelperLine, KindTicket, MiniTicket, PassChip, Perforation, RowLabel,
+                                  ticket_qss)
+from ..design.elided_label import ClampLabel
 from ..runtime_paths import get_runtime_paths
 
 __all__ = ["LinkDownloadDialog", "STAGES"]

@@ -460,6 +460,7 @@ def configure_runtime_llms(
     use_ai_grouping=None,
     enable_ai_polish=None,
     prefer_arabic_numbers=None,
+    ai_polish_doubtful_only=None,
 ):
     """Apply UI-selected model settings and persist only explicitly entered keys."""
     global RUNTIME_SETTINGS, RUNTIME_SETTINGS_WARNINGS, LLM_MODEL, POLISH_LLM_BASE_URL_DEFAULT
@@ -480,7 +481,7 @@ def configure_runtime_llms(
         "ai_service",
     ):
         value = str(models.get(key, "") or "").strip()
-        if value:
+        if value or key.endswith("_model") and str(models.get(key[:-5] + "transport") or "").endswith("_cli"):
             updated["models"][key] = value
     for key in ("ai_design_vision_mode", "ai_design_vision_service", "ai_design_vision_model"):
         if key in models:
@@ -508,6 +509,8 @@ def configure_runtime_llms(
         updated["switches"]["enable_ai_polish"] = bool(enable_ai_polish)
     if prefer_arabic_numbers is not None:
         updated['switches']['prefer_arabic_numbers'] = bool(prefer_arabic_numbers)
+    if ai_polish_doubtful_only is not None:
+        updated['switches']['ai_polish_doubtful_only'] = bool(ai_polish_doubtful_only)
     # 显式 project_root 只用于源码树；打包模式下让 settings 层自己解析稳定
     # 配置根（%LOCALAPPDATA%\2ByteASR），避免每次构建重置用户 Provider 配置。
     if polish_key or group_key:
@@ -555,6 +558,10 @@ def configure_runtime_asr(
         value = str(models.get(key, "") or "").strip()
         if value:
             updated["models"][key] = value
+    for option in ("scribe_secondary", "scribe_numbers", "seed_standard_context", "seed_standard_app_id",
+                   "fun_flash_context", "qwen_audio_4_context", "qwen_audio_4_scene"):
+        if option in models:
+            updated["models"][option] = str(models[option] or "").strip()
     if "oss_signed_url_ttl" in models:
         try:
             updated["models"]["oss_signed_url_ttl"] = min(
@@ -904,18 +911,30 @@ def _glossary_write_locked(callback):
 
 
 def load_learned_term_payload(*, strict=False):
+    """The user's own glossary. Every writer passes ``strict=True``: it raises when the file cannot
+    be read, so that nothing is saved over words nobody has seen. A reader gets the spare copy of a
+    damaged file, which also repairs it (``storage/kept_copy``), or an empty glossary without one.
+    """
+    empty = {"schema": 1, "games": {}}
+    if not strict:
+        from twobyteasr.storage import kept_copy
+        try:
+            payload = kept_copy.load(LEARNED_TERMS_PATH)
+        except (OSError, ValueError, TypeError):
+            return empty
+        return empty if payload is None else payload
     try:
         with open(LEARNED_TERMS_PATH, "r", encoding="utf-8-sig") as file:
             payload = json.load(file)
-        if strict and not isinstance(payload, dict):
-            raise ValueError("词库文件格式无效，未写入")
-        return payload if isinstance(payload, dict) else {"schema": 1, "games": {}}
     except FileNotFoundError:
-        return {"schema": 1, "games": {}}
-    except (OSError, ValueError, TypeError):
-        if strict:
-            raise
-        return {"schema": 1, "games": {}}
+        from twobyteasr.storage import kept_copy
+        payload = kept_copy.load(LEARNED_TERMS_PATH)        # gone, but not its spare copy: put back first
+        if payload is None:
+            return empty
+        raise OSError("词库文件刚才不见了，已从备份放回；请再保存一次")
+    if not isinstance(payload, dict):
+        raise ValueError("词库文件格式无效，未写入")
+    return payload
 
 
 _LEARNED_PAYLOAD_VIEW = {"key": None, "payload": None}
@@ -1129,7 +1148,7 @@ def set_reference_terms_hidden(game_name, names, hidden: bool) -> int:
     targets = {clean_subtitle_text(item) for item in names if clean_subtitle_text(item)}
     if not targets:
         return 0
-    payload = load_learned_term_payload()
+    payload = load_learned_term_payload(strict=True)
     entry = payload.setdefault("games", {}).setdefault(
         identity, {"game": canonicalize_runtime_game_name(game_name), "mappings": []}
     )
@@ -1166,7 +1185,7 @@ def is_runtime_game_profile_hidden(game_name):
 def unhide_runtime_game_profile(game_name):
     """Show a deleted built-in library again (2026-10-25); its built-in content was never touched."""
     identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
-    payload = load_learned_term_payload()
+    payload = load_learned_term_payload(strict=True)
     hidden = [str(item) for item in payload.get("hidden_profile_ids", []) if str(item).strip()]
     if not identity or identity not in hidden:
         return False
@@ -1191,7 +1210,7 @@ def hide_runtime_game_profile(game_name):
     identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
     if not identity:
         return False
-    payload = load_learned_term_payload()
+    payload = load_learned_term_payload(strict=True)
     hidden = [str(item) for item in payload.get("hidden_profile_ids", []) if str(item).strip()]
     if identity not in hidden:
         hidden.append(identity)
@@ -1208,7 +1227,7 @@ def hide_runtime_game_profile(game_name):
 def migrate_user_verified_profile_terms():
     """Migrate only profile rows whose source explicitly proves user ownership."""
     from twobyteasr.glossary.catalog_metadata import unmoved_user_rows, user_confirmed_term
-    payload = load_learned_term_payload()
+    payload = load_learned_term_payload(strict=True)
     payload["schema"] = max(2, int(payload.get("schema", 1) or 1))
     games = payload.setdefault("games", {})
     added = 0
@@ -2125,7 +2144,8 @@ CACHE_STAGE_VERSIONS = {
     # backend and its speech regions are already included in extra_signature.
     "primary_backend": 1,
     # 11: 主稿入口新增同说话人部分覆盖去重（2026-09-03 重复段/0.35s 阶梯串修复）。
-    "firered_primary": 11,
+    # 12: 部分词没有时间的一行，保留其余词的实测时间，不再整行平均分配（2026-12-31 字幕压在静音上）。
+    "firered_primary": 12,
     "firered_llm": 2,
     "final_timing": 11,
 }
@@ -2136,7 +2156,7 @@ CACHE_STAGE_VERSIONS = {
 POLISH_LOGIC_VERSION = "polish-v33-second-opinion-term-edits"
 GROUP_LOGIC_VERSION = "group-v68-japanese-ai-provenance-retention"
 # v11: Japanese short lines join (10-18); v12: lines of one Japanese sentence join within two lines (10-21).
-TIMING_LOGIC_VERSION = "timing-v25-corroborated-onset"
+TIMING_LOGIC_VERSION = "timing-v27-owned-word-clocks-mixed-reading"
 
 
 # 复核清单只打印在运行窗口，不增加第三个输出文件。

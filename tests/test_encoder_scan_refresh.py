@@ -47,3 +47,46 @@ def test_export_page_requests_scan_and_refreshes_choices(tmp_path, monkeypatch):
         assert not page.grab().isNull()
     finally:
         page.close()
+
+
+def test_shutdown_interrupts_live_driver_and_encoder_probes(monkeypatch):
+    import sys
+    import threading
+
+    import pytest
+    original = render.popen_hidden_subprocess
+    launched = []
+    cancel = threading.Event()
+
+    def slow_probe(command, **options):
+        child = original([sys.executable, "-c", "import time; time.sleep(8)"], **options)
+        launched.append(child)
+        timer.start()
+        return child
+
+    monkeypatch.setattr(render, "popen_hidden_subprocess", slow_probe)
+    for probe in (lambda: render._nvidia_driver_info(cancel.is_set),
+                  lambda: render.probe_encoder_detail("ffmpeg", "h264_nvenc",
+                                                       cancelled=cancel.is_set, include_driver=False)):
+        cancel.clear()
+        timer = threading.Timer(.3, cancel.set)
+        started = time.monotonic()
+        try:
+            with pytest.raises(InterruptedError):
+                probe()
+        finally:
+            if timer.ident is not None:
+                timer.join(1)
+        assert time.monotonic() - started < 4
+        child = launched[-1]
+        assert child.poll() is not None and child.stdout.closed and child.stderr.closed
+    assert len(launched) == 2
+
+
+def test_live_ffmpeg_listing_with_cancellation_enabled():
+    import shutil
+    import pytest
+    binary = shutil.which("ffmpeg")
+    if not binary:
+        pytest.skip("ffmpeg required")
+    assert render._list_encoders(binary, lambda: False) == render.available_encoders(binary)

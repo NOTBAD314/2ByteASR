@@ -208,6 +208,8 @@ class KaraokeEditorDialog(QDialog):
         self.duration = max(1, cue.end_ms - cue.start_ms)
         self.saved = kt.timing_of(cue)
         self.state = kt.status(cue)
+        self.rebuilt = self.state != "ok"
+        self.edited_marks = set()
         self.timing = None
         self.result = None
         self.cleared = False
@@ -315,6 +317,8 @@ class KaraokeEditorDialog(QDialog):
         self.ass_preview.setText(kt.karaoke_ass_text(self.timing, "kf") or "")
 
     def _set_timing(self, timing):
+        # Realignment / rescaling produces new marks even at identical ticks.
+        self.rebuilt = True
         self.timing = timing
         self._refresh()
 
@@ -322,6 +326,9 @@ class KaraokeEditorDialog(QDialog):
         self._set_timing(kt.realign(self.project, self.cue, mode))
 
     def _lane_changed(self):
+        # Remember an excursion and return within one dialog, before Save.
+        self.edited_marks.update(i for i, (a, b) in enumerate(zip(self.timing["marks"], self.lane.marks))
+                                 if a != b)
         self.timing = {**self.timing, "marks": list(self.lane.marks), "source": "manual"}
         self.source_label.setText(tr(SOURCE_LABELS["manual"]))
         self.ass_preview.setText(kt.karaoke_ass_text(self.timing, "kf") or "")
@@ -422,11 +429,58 @@ class KaraokeEditorDialog(QDialog):
         super().done(code)
 
 
-def apply_timing(page, cue_id: str, timing: dict | None) -> bool:
+def _bind_mark_history(command, cue, timing, edited_marks, rebuilt):
+    """Retire superseded ticks in the same undo step as the K axis."""
+    from ..timeline.retime_clock import REMAINDERS
+    from ..timeline.studio_caption_timeline import KEY
+
+    receipt = command.project.studio_state.get(KEY, {}).get("instances", {}).get(cue.id)
+    bank = (receipt or {}).get(REMAINDERS)
+    if not isinstance(bank, dict) or not bank:
+        return
+    # Clearing or replacing an unreadable axis must not require parsing it.
+    try:
+        old = kt.timing_of(cue) if timing and not rebuilt and kt.status(cue) == "ok" else None
+    except (ValueError, TypeError, IndexError, KeyError, OverflowError):
+        old = None
+    same_axis = (old and len(old["marks"]) == len(timing["marks"])
+                 and all(old.get(k) == timing.get(k) for k in ("version", "text", "duration_ms", "split", "spans")))
+    if same_axis:
+        remove = {f"karaoke.{i}" for i, (a, b) in enumerate(zip(old["marks"], timing["marks"]))
+                  if a != b or i in edited_marks}
+    else:
+        remove = {key for key in bank if key.startswith("karaoke.")}
+    if remove.isdisjoint(bank):
+        return
+    before = copy.deepcopy(receipt)
+    after = copy.deepcopy(receipt)
+    for key in remove:
+        after[REMAINDERS].pop(key, None)
+    if not after[REMAINDERS]:
+        del after[REMAINDERS]
+    # A receipt-only edit still writes this cue and must pass its lock check.
+    from ..projects.studio_runtime_state import DirtyDomain
+    command.additional_dirty = DirtyDomain.PROJECT_METADATA
+    command._delta.adopt(cue)
+    command._merge_caption_states = ({cue.id: before}, {cue.id: after})
+
+
+def _locked_reason(page, cue) -> str:
+    from .studio_text_tools import caption_locked, locked_reason
+    timeline = getattr(page, "timeline", None)
+    return locked_reason(page.project, [cue], timeline) if caption_locked(page.project, cue, timeline) else ""
+
+
+def apply_timing(page, cue_id: str, timing: dict | None, *, edited_marks=(), rebuilt=False) -> bool:
     """Write (or remove, with None) a caption's K axis as one undoable step."""
     project = page.project
     cue = next((item for item in project.cues if item.id == cue_id), None)
     if cue is None:
+        return False
+    if reason := _locked_reason(page, cue):
+        hint = getattr(page, '_show_studio_hint', None)
+        if callable(hint):
+            hint(reason)
         return False
     transform = dict(cue.transform or {})
     if timing is None:
@@ -441,8 +495,10 @@ def apply_timing(page, cue_id: str, timing: dict | None) -> bool:
     updated.transform = transform
     cues = [updated if item.id == cue_id else item for item in project.cues]
     from ..timeline.studio_commands import ReplaceCuesCommand, MutationOrigin
-    page.undo_stack.push(ReplaceCuesCommand(project, cues, title, getattr(page, "_changed", None),
-                                            origin=MutationOrigin.USER_EDIT, selection_after=cue_id))
+    command = ReplaceCuesCommand(project, cues, title, getattr(page, "_changed", None),
+                                 origin=MutationOrigin.USER_EDIT, selection_after=cue_id)
+    _bind_mark_history(command, cue, timing, edited_marks, rebuilt)
+    page.undo_stack.push(command)
     return True
 
 
@@ -458,9 +514,14 @@ def open_karaoke_editor(page, cue_id: str = "", *, exec_dialog: bool = True):
         from ..design.studio_theme import studio_message_box
         studio_message_box(page, QMessageBox.Icon.Information, tr("K 轴编辑"), tr("请先选中一条有文字的字幕。"))
         return None
+    if reason := _locked_reason(page, cue):
+        from ..design.studio_theme import studio_message_box
+        studio_message_box(page, QMessageBox.Icon.Information, tr("K 轴编辑"), reason)
+        return None
     dialog = KaraokeEditorDialog(page, cue)
     if not exec_dialog:
         return dialog
     if dialog.exec() == QDialog.DialogCode.Accepted and page.project is project:
-        apply_timing(page, cue.id, None if dialog.cleared else dialog.result)
+        apply_timing(page, cue.id, None if dialog.cleared else dialog.result,
+                     edited_marks=dialog.edited_marks, rebuilt=dialog.rebuilt)
     return dialog

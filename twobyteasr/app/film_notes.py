@@ -4,10 +4,7 @@ A small file of its own beside the other workbench preferences. The project file
 """
 from __future__ import annotations
 
-import json
-import os
 from pathlib import Path
-import tempfile
 
 from .film_recipes import BY_KEY
 
@@ -20,24 +17,20 @@ def _path() -> Path:
 
 
 def load(path=None) -> dict:
+    from ..storage import kept_copy
     try:
-        raw = json.loads(Path(path or _path()).read_text('utf-8-sig'))
+        raw = kept_copy.load(path or _path()) or {}
     except (OSError, ValueError, TypeError):
         raw = {}
-    raw = raw if isinstance(raw, dict) else {}
     films = raw.get('films') if isinstance(raw.get('films'), dict) else {}
     return dict(last=str(raw.get('last') or ''),
                 films={str(key): value for key, value in films.items() if isinstance(value, dict)})
 
 
 def _save(data: dict, path=None) -> None:
-    target = Path(path or _path())
+    from ..storage import kept_copy
     try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        handle, name = tempfile.mkstemp(prefix=f'.{target.name}.', suffix='.tmp', dir=target.parent)
-        with os.fdopen(handle, 'w', encoding='utf-8') as stream:
-            json.dump(data, stream, ensure_ascii=False, indent=1)
-        os.replace(name, target)
+        kept_copy.write_json(path or _path(), data, indent=1)
     except OSError:
         pass                      # a note that is not kept never stops the work
 

@@ -68,8 +68,8 @@ def test_model_state_uses_card_provider_key(monkeypatch):
         },
     )
     by_key = {m.key: m for m in mw.MODELS}
-    assert page._model_state(by_key["mai_transcribe_2_word"], "primary") == "selected"
-    assert page._model_state(by_key["qwen_api"], "primary") == "configure"
+    assert page._model_state(by_key["mai_latest"], "primary") == "selected"
+    assert page._model_state(by_key["qwen31_filetrans"], "primary") == "configure"
     # 未存 key 的服务商卡不再误显"已配置"（此前读 legacy 桶全体误报）
     assert page._model_state(by_key["groq_api"], "primary") == "configure"
     page.deleteLater()
@@ -90,11 +90,11 @@ def test_mai_card_branding():
     from twobyteasr.local_models.model_workshop import MODELS
     from twobyteasr.app.ui import ASR_API_PRESETS
 
-    mai = next(m for m in MODELS if m.key == "mai_transcribe_2_word")
-    assert mai.logo_asset is None, "MAI 是微软模型，不得复用 OpenAI logo"
+    mai = next(m for m in MODELS if m.key == "mai_latest")
+    assert mai.logo_asset == "microsoft.png", "MAI 是微软模型，不得复用 OpenAI logo"
     assert mai.icon_name == "fa5b.microsoft"
-    assert ASR_API_PRESETS["openrouter_word"]["model"] == "microsoft/mai-transcribe-2"
-    assert ASR_API_PRESETS["azure"]["model"] == "microsoft/mai-transcribe-2"
+    assert ASR_API_PRESETS["openrouter_word"]["model"] == "microsoft/mai-transcribe-2.5"
+    assert ASR_API_PRESETS["azure_speech_mai"]["model"] == "MAI-Transcribe-2.5"
 
 
 def test_api_combo_label_shows_provider_and_model(monkeypatch):

@@ -317,8 +317,13 @@ def _icon(name):
 
 def fill_panel_menu(layout: PanelLayout, name: str, menu: QMenu) -> None:
     from ..design.rich_menu import add_header
-    menu.clear()
+    _prepare(menu)
     other = layout.other(name)
+    text = tr('还原面板') if layout.view.only == name else tr('临时放大此面板')
+    menu.addAction(_icon('fa5s.expand-arrows-alt'), _key(layout, text, 'maximize'), lambda: layout.maximize(name))
+    floating = name in layout.layout.floating
+    text = tr('重新停靠') if floating else tr('移到独立窗口')
+    menu.addAction(_icon('fa5s.external-link-alt'), text, lambda: layout.float_panel(name, not floating))
     add_header(menu, tr('「{value0}」放在', value0=layout.title(name)))
     for place in PLACES:
         action = menu.addAction(tr(PLACE_NAMES[place]), lambda place=place: layout.move(name, place))
@@ -326,7 +331,12 @@ def fill_panel_menu(layout: PanelLayout, name: str, menu: QMenu) -> None:
         action.setChecked(layout.arranged[name] == place)
     beside = menu.addAction(_icon('fa5s.clone'), tr('和「{value0}」放在一起', value0=layout.title(other)),
                             lambda: layout.move(name, layout.arranged[other]))
-    beside.setEnabled(other in layout.open and not layout.together())
+    beside.setEnabled(other in layout.open and not layout.together() and other not in layout.layout.floating)
+    if not beside.isEnabled():
+        if other in layout.layout.floating:
+            beside.setToolTip(tr('请先把另一个面板放回工作台'))
+        else:
+            beside.setToolTip(tr('两个面板已合并成页签') if layout.together() else tr('请先打开另一个面板'))
     menu.addSeparator()
     menu.addAction(_icon('fa5s.times'), tr('关闭「{value0}」', value0=layout.title(name)), lambda: layout.close(name))
     menu.addSeparator()
@@ -343,38 +353,105 @@ def open_panel_menu(layout: PanelLayout, name: str, point: QPoint) -> QMenu:
     return menu
 
 
-def fill_workspace_menu(layout: PanelLayout, menu: QMenu) -> None:
-    """The panels with check marks, then the workspaces, then what can be done with them."""
-    from ..design.rich_menu import add_header
+def _prepare(menu):
+    menu.setProperty('workspaceControl', True)
+    menu.setToolTipsVisible(True)
+    for item in menu.actions():
+        child = item.menu()
+        if child is not None and child.parent() is menu:
+            child.deleteLater()
     menu.clear()
-    add_header(menu, tr('显示哪些面板'))
+
+
+def _key(layout, label, name):
+    """Show the live binding without installing a second QAction shortcut."""
+    from .shortcut_registry import display
+    binding = layout.page._shortcut_values.get('workspace_' + name, '')
+    return f'{label}\t{display(binding)}' if binding else label
+
+
+def fill_workspace_menu(layout: PanelLayout, menu: QMenu) -> None:
+    """One click from the top bar to each task. Less common management stays together."""
+    from ..design.rich_menu import add_header
+    _prepare(menu)
+    store, view = layout.store, layout.view
+    if store.write_error:
+        add_header(menu, tr('布局未保存，请检查磁盘空间和写入权限'))
+    elif store.problem:
+        add_header(menu, tr('配置无法读取，已使用默认布局'))
+    if view.only:
+        menu.addAction(_icon('fa5s.compress'), _key(layout, tr('还原面板'), 'maximize'), view.restore)
+    add_header(menu, tr('工作区'))
+    names = dict(layout.workspaces())
+    other_screens = view.preview.other_screens()
+
+    def profile(parent, key):
+        title = names[key].replace('&', '&&')
+        if key == 'dual' and not other_screens:
+            title = tr('双屏工作（需连接另一台显示器）')
+        action = parent.addAction(_key(layout, title, key) if key != 'default' else title)
+        action.setData(key)
+        action.setCheckable(True)
+        action.setChecked(key == store.active)
+        action.setEnabled(key != 'dual' or bool(other_screens))
+        action.triggered.connect(lambda _checked=False, key=key: layout.use(key))
+
+    for key in ('default', 'captions', 'edit', 'highlights', 'style', 'audio', 'dual', 'picture'):
+        profile(menu, key)
+    if store.saved:
+        saved = menu.addMenu(_icon('fa5s.bookmark'), tr('自定义布局'))
+        saved.setProperty('workspaceControl', True)
+        for name in store.saved:
+            profile(saved, f'user:{name}')
+    if store.previous:
+        prior = names[store.previous[0]].replace('&', '&&')
+        title = tr('上一个工作区 · {value0}', value0=prior)
+        menu.addAction(_icon('fa5s.history'), _key(layout, title, 'previous'), layout.restore_previous)
+    menu.addSeparator()
     for name in PANELS:
         action = menu.addAction(layout.title(name))
         action.setCheckable(True)
         action.setChecked(name in layout.open)
         action.triggered.connect(lambda checked, name=name: layout.set_open(name, checked))
-    menu.addSeparator()
-    add_header(menu, tr('工作区'))
-    active = layout.store.active
-    for key, title in layout.workspaces():
-        action = menu.addAction(title.replace('&', '&&'))
-        action.setCheckable(True)
-        action.setChecked(key == active)
-        action.triggered.connect(lambda _checked=False, key=key: layout.use(key))
+    for pane, title in (('preview', tr('放大预览')), ('timeline', tr('放大时间轴'))):
+        if view.only != pane:
+            menu.addAction(_key(layout, title, 'max_' + pane), lambda pane=pane: layout.maximize(pane))
+    label = tr('放回预览窗口') if view.preview.outside else tr('独立预览窗口')
+    menu.addAction(_icon('fa5s.external-link-alt'), _key(layout, label, 'preview_window'), layout.toggle_preview)
+    focus = menu.addMenu(_icon('fa5s.crosshairs'), tr('聚焦面板'))
+    focus.setProperty('workspaceControl', True)
+    for name, title in (('list', layout.title('list')), ('tools', layout.title('tools')),
+                        ('preview', tr('预览画面')), ('timeline', tr('时间轴'))):
+        action = focus.addAction(_key(layout, title, 'focus_' + name))
+        action.triggered.connect(lambda _checked=False, name=name: layout.focus_panel(name))
+    if len(other_screens) > 1:
+        screens = menu.addMenu(tr('预览显示器'))
+        screens.setProperty('workspaceControl', True)
+        for screen in other_screens:
+            name = screen.name()
+            size = screen.availableGeometry().size()
+            label = f'{name}  ·  {size.width()} × {size.height()}'
+            action = screens.addAction(label, lambda name=name: layout.set_preview('second', name))
+            action.setCheckable(True)
+            action.setChecked(layout.layout.preview == 'second' and name == layout.layout.display)
     menu.addSeparator()
     menu.addAction(_icon('fa5s.plus'), tr('把现在的布局存成工作区…'), lambda: ask_and_save(layout))
-    own = active[5:] if active.startswith('user:') else ''
+    manage = menu.addMenu(_icon('fa5s.sliders-h'), tr('管理当前布局'))
+    manage.setProperty('workspaceControl', True)
+    manage.addAction(_icon('fa5s.clone'), tr('复制为新工作区…'), lambda: ask_and_copy(layout))
+    manage.addAction(_icon('fa5s.undo'), tr('重置当前布局'), layout.reset)
+    own = store.active[5:] if store.active.startswith('user:') else ''
     if own:
         shown = own.replace('&', '&&')
-        menu.addAction(_icon('fa5s.save'), tr('用现在的布局更新「{value0}」', value0=shown), lambda: layout.save_as(own))
-        menu.addAction(_icon('fa5s.pen'), tr('重命名「{value0}」…', value0=shown), lambda: ask_and_rename(layout, own))
-        menu.addAction(_icon('fa5s.trash'), tr('删除「{value0}」…', value0=shown), lambda: ask_and_forget(layout, own))
-    menu.addSeparator()
+        manage.addAction(_icon('fa5s.save'), tr('用现在的布局更新「{value0}」', value0=shown), lambda: layout.save_as(own))
+        manage.addAction(_icon('fa5s.pen'), tr('重命名「{value0}」…', value0=shown), lambda: ask_and_rename(layout, own))
+        manage.addAction(_icon('fa5s.trash'), tr('删除「{value0}」…', value0=shown), lambda: ask_and_forget(layout, own))
     menu.addAction(_icon('fa5s.undo'), tr('恢复默认布局'), lambda: layout.use('default'))
 
 
 def _ask_name(layout: PanelLayout, title: str, text: str) -> str:
-    value, accepted = QInputDialog.getText(layout.page, title, tr('工作区的名字'), QLineEdit.EchoMode.Normal, text)
+    with layout.view.transition():
+        value, accepted = QInputDialog.getText(layout.page, title, tr('工作区的名字'), QLineEdit.EchoMode.Normal, text)
     return clean_name(value) if accepted else ''
 
 
@@ -392,13 +469,24 @@ def ask_and_save(layout: PanelLayout) -> str:
     known = layout.store.same_name(name)
     if known is not None:
         from ..design.studio_theme import studio_message_box
-        answer = studio_message_box(layout.page, QMessageBox.Icon.Question, tr('保存工作区'),
-                                    tr('已经有一个「{value0}」，用现在的布局换掉它吗？', value0=known),
-                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                                    QMessageBox.StandardButton.No)
+        with layout.view.transition():
+            answer = studio_message_box(layout.page, QMessageBox.Icon.Question, tr('保存工作区'),
+                                        tr('已经有一个「{value0}」，用现在的布局换掉它吗？', value0=known),
+                                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                        QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes:
             return ''
     return layout.save_as(name)
+
+
+def ask_and_copy(layout: PanelLayout) -> str:
+    name = _ask_name(layout, tr('复制工作区'), _free_name(layout))
+    if not name:
+        return ''
+    result = layout.duplicate(name)
+    if not result:
+        layout.page._show_studio_hint(tr('已经有这个名字的工作区，请换一个名字'))
+    return result
 
 
 def ask_and_rename(layout: PanelLayout, old: str) -> bool:
@@ -408,16 +496,18 @@ def ask_and_rename(layout: PanelLayout, old: str) -> bool:
     if layout.rename(old, name):
         return True
     from ..design.studio_theme import studio_message_box
-    studio_message_box(layout.page, QMessageBox.Icon.Information, tr('重命名工作区'),
-                       tr('已经有一个「{value0}」，换个名字吧。', value0=name))
+    with layout.view.transition():
+        studio_message_box(layout.page, QMessageBox.Icon.Information, tr('重命名工作区'),
+                           tr('已经有一个「{value0}」，换个名字吧。', value0=name))
     return False
 
 
 def ask_and_forget(layout: PanelLayout, name: str) -> bool:
     from ..design.studio_theme import studio_message_box
-    answer = studio_message_box(layout.page, QMessageBox.Icon.Question, tr('删除工作区'),
-                                tr('删除工作区「{value0}」？现在的布局不会变。', value0=name),
-                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+    with layout.view.transition():
+        answer = studio_message_box(layout.page, QMessageBox.Icon.Question, tr('删除工作区'),
+                                    tr('删除工作区「{value0}」？现在的布局不会变。', value0=name),
+                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
     if answer != QMessageBox.StandardButton.Yes:
         return False
     layout.forget(name)
@@ -432,6 +522,8 @@ def _menu_button(layout: PanelLayout, name: str, parent=None) -> QToolButton:
     button = QToolButton(parent)
     button.setObjectName('studioTool')
     button.setProperty('hideMenuIndicator', True)
+    button.setProperty('workspaceControl', True)
+    button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
     install_themed_icon(button, 'fa5s.ellipsis-v', 'secondary')
     button.setIconSize(QSize(14, 14))
     button.setFixedSize(24, 28)
@@ -446,6 +538,19 @@ def _menu_button(layout: PanelLayout, name: str, parent=None) -> QToolButton:
 def install(page) -> PanelLayout:
     """Built once at the end of the workbench: headers to drag, their menus, and the layout of last time."""
     layout = page.panel_layout = PanelLayout(page)
+    button = page.workspace_menu_button
+    for control in (button, page.workspace_more_button, page.cue_list_toggle_button,
+                    page.context_expand_button, page.context_fold_button):
+        control.setProperty('workspaceControl', True)
+        control.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+
+    def describe():
+        label = dict(layout.workspaces()).get(layout.store.active, tr('默认'))
+        hint = tr('当前工作区 · {value0}', value0=label)
+        button.setAccessibleName(hint)
+        button.setToolTip(hint + '\n' + _key(layout, tr('放大鼠标所在面板 / 还原'), 'maximize'))
+    layout.changed.connect(describe)
+    describe()
     tabs, tools = page.source_tabs, page.context_panel
 
     def list_header(_point):

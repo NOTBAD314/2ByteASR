@@ -413,13 +413,9 @@ class PuppetOperations:
 
     def op_puppet_observe_snapshot(self, puppet_id='', clip_id='', job_id='', ticket='', **view):
         if ticket:                                      # the stdio process asks whether a picture is ready
+            from .puppet_observer import told
             self.require_access()
-            state = self._puppet_observer.state(ticket) if self._puppet_observer is not None else None
-            if state is None:
-                raise BridgeError('not_found', '没有这张图片，请重新请求')
-            if state['status'] == 'failed':
-                raise BridgeError(*state['error'])
-            return state
+            return told(self._puppet_observer, ticket)
         subject = self._puppet_seen(puppet_id, clip_id, job_id)
         return dict(puppet_id=subject.record['id'], puppet_revision=subject.revision, **self._observe(subject, view))
 
@@ -611,6 +607,7 @@ class PuppetOperations:
         """The change as one undo step; what is on the clip now."""
         from ..puppet import store
         from ..studio.puppet_commands import set_puppet_command
+        from ..timeline.ai_review_commands import held
         if document is not subject.document:
             try:
                 record = {**record, 'doc': store.put_document(document)}
@@ -618,7 +615,8 @@ class PuppetOperations:
                 raise BridgeError('execution_failed', f'木偶没能存到硬盘上：{error.strerror or error}') from None
         if record == subject.record:
             raise BridgeError('refused', '没有需要修改的地方')
-        page.undo_stack.push(set_puppet_command(project, subject.track.id, subject.clip.id, record, label))
+        with held(project, page.undo_stack):
+            page.undo_stack.push(set_puppet_command(project, subject.track.id, subject.clip.id, record, label))
         if hasattr(page, '_sync_video_compositor'):
             page._sync_video_compositor(int(getattr(getattr(page, 'timeline', None), 'playhead_ms', 0) or 0))
         return replace(subject, document=document, record=record)
@@ -708,9 +706,11 @@ class PuppetOperations:
             after = self._written(page, project, subject, result.document, result.record, label)
             return dict(applied=True, undoable=True, puppet_id=after.record['id'], clip_id=after.clip.id, puppet_revision=after.revision)
         from ..studio.puppet_import import placed_command
+        from ..timeline.ai_review_commands import held
         command = placed_command(project, result.made, result.name, result.track_id, result.at_ms, result.length_ms)
         command.setText(label)
-        page.undo_stack.push(command)
+        with held(project, page.undo_stack):
+            page.undo_stack.push(command)
         if command.made_track and hasattr(page, '_ensure_timeline_lane_space'):
             page._ensure_timeline_lane_space()
         for refresh in ('_sync_video_empty_state', '_refresh_edit_playback_state'):

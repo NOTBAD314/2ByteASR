@@ -121,8 +121,10 @@ def apply_effects(page, updates, target='clip', expected=None, label='应用调�
 def bind_color_routes(page):
     if getattr(page, '_color_bound', False): return
     color.install_preview_painter()
+    from ..projects.caption_canvas import picture_size
     previous_layers = page._multitrack_preview_layers
-    page._multitrack_preview_layers = lambda stamp: color.decorate_layers(previous_layers(stamp), stamp)
+    page._multitrack_preview_layers = lambda stamp: color.decorate_layers(
+        previous_layers(stamp), stamp, (picture_size(page.project) or (0, 0))[1])
     page._color_bound = True
 
 
@@ -496,11 +498,11 @@ class GradingPanel(QWidget):
         self.track_badge=QLabel();self.track_badge.setObjectName('colorTrackBadge');self.track_badge.hide();head.addWidget(self.track_badge)
         self.target=QLabel();self.target.setObjectName('colorTarget');self.target.setMaximumWidth(380);head.addWidget(self.target);head.addStretch(1)
         self.scope_box=self._build_scopes();outer.addWidget(self.scope_box)
-        # The groups lie as cards on a tray one step darker than the page (the same as the asset pages).
+        # 2026-12-31 (user: a frame inside a frame): the groups lie on the page itself, with no tray round them.
         self.scroll=QScrollArea();self.scroll.setObjectName('colorTray');self.scroll.setWidgetResizable(True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff);outer.addWidget(self.scroll,1)
         content=QWidget();content.setObjectName('colorContent');self.scroll.setWidget(content)
-        self.content_layout=QVBoxLayout(content);self.content_layout.setContentsMargins(2,2,2,2);self.content_layout.setSpacing(6)
+        self.content_layout=QVBoxLayout(content);self.content_layout.setContentsMargins(0,2,0,2);self.content_layout.setSpacing(8)
         self.sections={}
         # 2026-12-05 (user): 基础校正 first, then 色轮, both open; Looks right after them.
         for key,title,body,expanded in (('basic','基础校正',self._build_basic(),True),('wheels','色轮',self._build_wheels(),True),
@@ -674,10 +676,10 @@ class GradingPanel(QWidget):
         # 2026-12-20 (user: the rows were thin and hard to make out). Every colour is the theme's own
         # (design.tray_colours); only the scope's picture keeps its dark ground.
         self.setStyleSheet(f'''
-{page} {{background:{theme.surface};color:{theme.text};font-size:12px}}
+{page} {{background:{c.window};color:{theme.text};font-size:12px}}
 {page} QLabel {{color:{theme.text_secondary};background:transparent}}
 {page} QWidget#colorContent, {page} QFrame#colorScopeBox {{background:transparent}}
-{page} QScrollArea#colorTray {{background:{c.ground};border:1px solid {c.tray_line};border-radius:12px;padding:3px}}
+{page} QScrollArea#colorTray {{background:transparent;border:none}}
 {page} QScrollArea#colorTray > QWidget#qt_scrollarea_viewport {{background:transparent}}
 {page} QLabel#colorTrackBadge {{background:{badge};color:{badge_ink};border-radius:5px;padding:3px 6px;font-size:13px;font-weight:700}}
 {page} QLabel#colorTarget {{color:{theme.text_secondary};font-size:13px}}

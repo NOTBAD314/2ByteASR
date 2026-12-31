@@ -35,6 +35,11 @@ _RETIRED_DELIVERY_FILES = frozenset({
     # 15db45cc folded Studio alignment into Qwen Ultra and retired the CTC chain.
     'twobyteasr/studio/studio_ctc_refine.py',
     'twobyteasr/playback/rolling_preview_worker.py',
+    # 2026-12-31: every subject is offered the same techniques, so nothing sorts requests by a work's name.
+    'twobyteasr/caption_design/caption_style_reference.py',
+    'twobyteasr/caption_design/caption_reference_catalog.py',
+    'twobyteasr/caption_design/visual_vocabulary.py',
+    'twobyteasr/caption_design/atmosphere.py',
 })
 _RETIRED_DELIVERY_ROOTS = ('third_party/DiariZen/', 'third_party/VibeVoice/')
 
@@ -64,6 +69,7 @@ _SOURCE_FILES = {
     "packaging/version_info.txt",
     "LICENSE", "PROJECT_LICENSE.md", "SOURCE_DELIVERY.md", "BUILD_FROM_SOURCE.md",
     "CONTRIBUTING.md", "THIRD_PARTY_NOTICES.md", "installer/2ByteASR-frozen.iss",
+    "twobyteasr/app/pairing_sample.wav",
     "assets/diagnostics/speech_en.wav",
     "assets/diagnostics/speech_ja.wav",
     "glm_asr_worker.py",
@@ -80,19 +86,15 @@ _SOURCE_FILES = {
     "third_party/cover-psd-base64-LICENSE.txt",
     "assets/design-skills/2byteskill/SKILL.md",
     "assets/design-skills/motion-art-direction/SKILL.md",
-    "assets/design-skills/motion-choreography/SKILL.md",
     "assets/design-skills/subtitle-theme-aesthetics/SKILL.md",
-    "assets/design-skills/references/miku.md",
-    "assets/design-skills/references/minecraft.md",
     "assets/design-skills/abstract-caption.md",
-    "assets/design-skills/balatro-caption.md",
     "assets/design-skills/effect-lettering.md",
-    "assets/design-skills/material-caption.md",
-    "assets/design-skills/noita-caption.md",
-    "assets/design-skills/pixel-sandbox-caption.md",
-    "assets/design-skills/zelda-caption.md",
-    "assets/design-references/balatro/manifest.json",
-    "assets/design-references/balatro/reference-atlas.jpg",
+    "assets/design-skills/techniques/block-volume.md",
+    "assets/design-skills/techniques/layered-card.md",
+    "assets/design-skills/techniques/material-surface.md",
+    "assets/design-skills/techniques/painted-ornament.md",
+    "assets/design-skills/techniques/pixel-grid.md",
+    "assets/design-skills/techniques/stage-rhythm.md",
     "assets/fonts/SourceHanSansSC-Heavy.otf",
     "assets/fonts/SourceHanSansSC-Medium.otf",
     "renderer/public/fonts/SourceHanSansSC-Heavy.otf",
@@ -226,6 +228,15 @@ def _is_source_file(relative: str) -> bool:
     normalized = relative.replace("\\", "/")
     if not is_current_delivery_file(normalized):
         return False
+    if normalized.startswith("native/subtitle_search/"):
+        return (normalized.endswith(("/Cargo.toml", "/Cargo.lock", "/.cargo/config.toml"))
+                or ("/crates/" in normalized and normalized.endswith((".rs", ".txt"))))
+    if normalized == "native/tb_tempo/src/lib.rs":
+        return True
+    if normalized.startswith("native/tubai_core/src/") and normalized.endswith(".rs"):
+        return True
+    if normalized in {"native/tubai_core/Cargo.toml", "native/tubai_core/Cargo.lock"}:
+        return True
     if normalized.startswith('licenses/optional-models/'):
         return True
     if normalized.startswith('assets/cover-templates/'):

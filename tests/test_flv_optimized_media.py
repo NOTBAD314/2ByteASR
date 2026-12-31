@@ -164,11 +164,13 @@ def test_legacy_v1_cache_is_reused_without_new_remux(tmp_path, flv_file):
 
     cache = IndexedMediaCache(root=tmp_path)
 
-    def boom(self, *args, **kwargs):
-        raise AssertionError("legacy cache must satisfy without remuxing")
-
-    cache._remux = boom.__get__(cache, type(cache))
-    assert cache.wait_optimized(str(flv_file), timeout=10) == str(legacy_target)
+    assert cache._resolve_blocking(str(flv_file)) == str(flv_file)
+    assert cache.optimized_target(str(flv_file)) is None
+    rebuilt = Path(cache.wait_optimized(str(flv_file), timeout=30))
+    assert rebuilt not in (legacy_target, flv_file) and rebuilt.stat().st_size > 6
+    assert legacy_target.read_bytes() == b"legacy"
+    warm = IndexedMediaCache(root=tmp_path)
+    assert warm._resolve_blocking(str(flv_file)) == str(rebuilt)
 
 
 def test_wait_optimized_is_cancelled_promptly(tmp_path, flv_file):

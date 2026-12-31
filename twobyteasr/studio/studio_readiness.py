@@ -41,6 +41,18 @@ def mcp_handoff_done(page, path, *, committed=False):
         handoff[2](committed)
 
 
+def _same_saved_content(project, path):
+    """Only needed on a would-be warm hit. A sync can preserve both size and mtime."""
+    expected = getattr(project, '_studio_disk_version', None)
+    if not expected:
+        return True
+    from ..projects.project_read_cache import identity
+    try:
+        return identity(path) == expected
+    except OSError:
+        return False
+
+
 def project_file_identity(path):
     """Atomic saves at the same path invalidate a previously loaded project."""
     try:
@@ -57,6 +69,11 @@ STALL_TIMEOUT_S = 30.0
 # Reading has no progress of its own; a live reader may take longer than the
 # stall limit on a slow computer, but an offline network path must end.
 READ_TIMEOUT_S = 120.0
+# The project and its timeline are there: the picture, the sound and the
+# captions on the picture may come later. On a crowded machine or with a
+# player that fails the project used not to open at all.
+PICTURE_GRACE_S = 10.0
+PICTURE_STAGES = frozenset({'准备播放器', '准备字幕', '准备音频'})
 
 
 def caption_rows_prepared(state):
@@ -98,6 +115,27 @@ def owns_hidden_preparation(page):
 
 def player_surface_ready(page):
     """Readiness is a current source/frame observation, never an IPC ACK."""
+    return _current_player_frame(page, require_paint=True)
+
+
+def _covered_picture_prepared(gate):
+    """The opaque loading view can suppress a child's paint event until reveal."""
+    page = gate.page
+    actor = getattr(page.video, 'controller', None)
+    if (getattr(actor, 'backend', '') != 'diagnostic-video-memory'
+            or not getattr(gate, 'hydrated', False) or not gate._owns_request()
+            or not gate.overlay.isVisible()):
+        return False
+    surface = actor.surface
+    if (not surface.isVisible() or not surface.visibleRegion().isEmpty()
+            or not surface.updatesEnabled() or surface.size().isEmpty()):
+        return False
+    # A prepared frame behind the loading card does not count as painted.
+    # Keep all media, epoch, serial, seek and PTS checks.
+    return _current_player_frame(page, require_paint=False)
+
+
+def _current_player_frame(page, *, require_paint):
     video = page.video
     if getattr(video, '_clock_only', False) or getattr(page, '_empty_playback_state', False):
         return True  # The existing canvas owns the explicit gap/empty placeholder.
@@ -109,7 +147,7 @@ def player_surface_ready(page):
         # Subtitle-only / audio-only placeholders have no video frame to await.
         # An empty legacy primary path never skips an enabled video clip.
         return True
-    if getattr(video, '_startup_state', '') != 'READY':
+    if getattr(video, '_startup_state', '') != 'READY' or getattr(video, '_playback_source_dead', False):
         return False
     clock = getattr(video, '_playback_clock', None)
     if clock is not None and clock.exact_seek_pending:
@@ -126,7 +164,10 @@ def player_surface_ready(page):
     # QVideoSink owns an explicit decoded-frame timestamp. The mpv backend
     # instead needs the generation-scoped playback-restart witness above;
     # its picture-type/timecode properties alone do not prove a fresh frame.
-    if getattr(controller, 'backend', '') != 'qt-video-sink':
+    diagnostic = getattr(controller, 'backend', '') == 'diagnostic-video-memory'
+    if diagnostic and clock is None:
+        return False
+    if not diagnostic and getattr(controller, 'backend', '') != 'qt-video-sink':
         return False
     if clock is not None:
         if getattr(controller, 'source_epoch', None) != clock.generation:
@@ -150,6 +191,23 @@ def player_surface_ready(page):
     if not any(frame.get(key) is not None for key in ('pts', 'estimated-frame-number', 'picture-type')):
         return False
     pts, position = frame.get('pts'), state.get('time-pos')
+    if diagnostic:
+        # A queued update may still leave the previous picture on screen.
+        # Hidden preparation has no paint event until the page is revealed.
+        if (require_paint and hasattr(surface, 'painted_frame_key') and surface.isVisible()
+                and surface.painted_frame_key != surface.frame.cacheKey()):
+            return False
+        # Real interval membership, including long VFR holds. A seek receipt alone
+        # cannot satisfy this gate. Reopening a file also changes its load serial.
+        from math import isfinite
+        end = frame.get('end')
+        if (frame.get('generation') != clock.generation or frame.get('load_serial') is None
+                or frame['load_serial'] != applied.get('load_serial')
+                or not all(isinstance(x, (int, float)) and isfinite(x) for x in (pts, end, position))
+                or not 0 <= pts < end):
+            return False
+        return (pts <= position < end or
+                bool(state.get('eof-reached') and position == end == state.get('duration')))
     if pts is not None and position is not None:
         fps = float(state.get('container-fps') or state.get('estimated-vf-fps') or 24.0)
         if abs(float(pts)-float(position)) > max(.050, 1.5/max(1., fps)):
@@ -226,6 +284,9 @@ class StudioReadiness(QObject):
         page.timeline.installEventFilter(self)
         self.loaded.connect(self._loaded)
         self.player_loaded.connect(self._player_loaded)
+        published = getattr(getattr(page, 'undo_stack', None), 'editPublished', None)
+        if published is not None:
+            published.connect(self._edit_published)
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.setInterval(10)
@@ -328,6 +389,7 @@ class StudioReadiness(QObject):
 
     def begin(self, path, *, skip_dirty_guard=False,expected_result_ref=None, disk_reload=None):
         page = self.page
+        requested_at = time.perf_counter()
         intent_generation = self.loading.generation
         self.expected_result_ref = expected_result_ref
         path = str(Path(path).resolve())
@@ -345,13 +407,15 @@ class StudioReadiness(QObject):
                 and not self.loading.active and page.project_path is not None
                 and (getattr(self, '_ready_project', None) is None or self._ready_project() is page.project)
                 and str(Path(page.project_path).resolve()) == path
-                and file_identity is not None and self.loaded_file_identity == file_identity):
+                and file_identity is not None and self.loaded_file_identity == file_identity
+                and _same_saved_content(page.project, path)):
             if not StudioReadiness._owns_request(self, allow_ready=True):
                 resumed_generation = self.loading.resume_ready(path)
                 if self.loading.generation != resumed_generation:
                     return  # Retirement may have rebound this same gate to a newer request.
                 self.generation = self.loading_generation = resumed_generation
                 self.completed = self.loading.completed
+            self.started = requested_at
             self.profile = {'kind': 'hot', 'total_ms': 0., 'stages_ms': {}, 'gui_gaps_ms': []}
             self._finish()
             return
@@ -470,6 +534,10 @@ class StudioReadiness(QObject):
             else:
                 self._start_mpv_player(epoch)
         expected_result_ref = self.expected_result_ref
+        def retired():
+            # The reader thread only inspects Python state, never Qt widgets.
+            return epoch != self.generation or not self.active or getattr(page, '_close_requested', False)
+
         def read():
             try:
                 from ..projects.studio_project import load_project
@@ -477,8 +545,13 @@ class StudioReadiness(QObject):
                 from ..projects.project_disk import read_for_studio
                 value = None if disk_reload is not None else read_for_studio(path, take)
                 reused = value is not None
-                if value is None:value = read_for_studio(path, load_project)
+                if value is None:
+                    from functools import partial
+                    value = read_for_studio(path, partial(load_project, defer_caption_index=True,
+                                                         cancel_check=retired))
                 release_open_bytes(path)
+                if retired():
+                    return
                 if expected_result_ref:
                     from ..recognition.recognition_result import verify_result_reference
                     verify_result_reference(expected_result_ref, project=value, project_path=path)
@@ -487,14 +560,11 @@ class StudioReadiness(QObject):
                 from ..media.media_availability import stat_sources_in_reader
                 # The reader still owns the graph. The probe receives only
                 # path strings; its results are included in the first snapshot.
+                assets = vars(value)['media_pool']
                 results = stat_sources_in_reader(
-                    [a.canonical_source for a in vars(value)['media_pool']],
-                    # Existing source metadata is enough to bind captions.
-                    # Decode/codec probing continues through the page's media
-                    # availability service; it must not delay subtitle data.
-                    cancel_check=lambda: epoch != self.generation or not self.active,
+                    [a.canonical_source for a in assets], bindings=assets, cancel_check=retired,
                 )
-                if epoch == self.generation and self.active:
+                if not retired():
                     from ..projects.project_open_preparation import prepare
                     prepare(value, media_results=results, recovery_path=None if expected_result_ref or disk_reload else path,
                             retained=reused)
@@ -502,9 +572,13 @@ class StudioReadiness(QObject):
                     if inspection is not None and inspection.recovered is not None:
                         prepare(inspection.recovered)
             except Exception as exc:
+                if retired():
+                    return
                 value, error = exc, str(exc)
                 # The GUI thread reports the failure; keep where it was raised.
                 exc._studio_traceback = traceback.format_exc()
+            if retired():
+                return
             try:
                 self.loaded.emit(epoch, value, error)
             except RuntimeError:
@@ -542,7 +616,9 @@ class StudioReadiness(QObject):
                 threading.Thread(target=controller.close,daemon=True).start()
             return
         if error:
-            self.fail('准备播放器',error)
+            self.player_ready = True            # nothing more comes; the project opens without a picture
+            self.page.video._last_load_error = error
+            self.page.video._preview_edit_only = True
             return
         self.page.video.controller=controller
         self.page.video._preview_edit_only=False
@@ -582,11 +658,14 @@ class StudioReadiness(QObject):
         contents = self.page.project_controller._open_project_steps(
             self.path, single_shot_fn=QTimer.singleShot, skip_dirty_guard=True, loaded_project=project,
             expected_result_ref=self.expected_result_ref, async_recovery=True,
-            disk_reload=getattr(self, '_disk_reload', None))
+            disk_reload=getattr(self, '_disk_reload', None),
+            library_view=getattr(self.on_ready, "library_view", None))
         def hydrate_and_settle():
             yield from contents
             from ..design.ui_motion import settle_layout_steps
             yield from settle_layout_steps(self.page)
+            from ..design.themed_icons import prepare_icons
+            yield from prepare_icons(self.page)
         self.steps = hydrate_and_settle()
         self.timer.setInterval(1)
 
@@ -640,9 +719,9 @@ class StudioReadiness(QObject):
         if '准备播放器' not in self.completed:
             # 2026-10-17：没有 vulkan-1.dll 的电脑上 mpv 约 0.5 秒就被 Windows 拒绝启动，
             # 以前要等满 30 秒才说“准备超时”。退出码已能说明原因时立刻说清楚。
+            # 2026-12-25：工程照样打开，原因写在画面的位置上。
             message = self._player_start_failure()
-            if message:
-                self.fail('准备播放器', message)
+            if message and StudioReadiness._open_without_picture(self, message):
                 return
         reader = getattr(self, '_reader', None)
         reading = reader is not None and reader.is_alive() and '读取工程' not in self.completed
@@ -682,6 +761,7 @@ class StudioReadiness(QObject):
                     self.steps = None
                     self.timer.setInterval(10)
                     self.hydrated = True
+                    self._hydrated_at = time.perf_counter()
                     self.page.timeline.setUpdatesEnabled(True)
                     self.page.timeline.update()
                     if (self.page.project is None or self.page.project_path is None
@@ -703,19 +783,21 @@ class StudioReadiness(QObject):
                 if prepared_geometry is False or not self._owns_request(tick_epoch):
                     return
             if getattr(page.video, '_preview_edit_only', False):
-                self.profile['video_unavailable'] = getattr(page.video, '_last_load_error', '') or '显卡预览不可用'
-                skipped_audio = {'准备播放器', '准备字幕', '准备音频'}
-                for stage in sorted(skipped_audio - self.loading.completed):
-                    self.loading.skip(stage, '显卡预览不可用，可继续编辑字幕')
-                StudioReadiness._finish_hydrated(self, skipped_audio)
+                StudioReadiness._open_without_picture(self, getattr(page.video, '_last_load_error', '') or '显卡预览不可用')
                 return
             prepare_frame = getattr(page.video, 'prepare_loading_frame', None)
-            if os.environ.get("TWOBYTEASR_DIAGNOSTIC_NO_PLAYER") != "1" and callable(prepare_frame):
+            no_player = os.environ.get("TWOBYTEASR_DIAGNOSTIC_NO_PLAYER") == "1"
+            fixture = getattr(getattr(page.video, 'controller', None), 'backend', '') == 'diagnostic-video-memory'
+            if (not no_player or fixture) and callable(prepare_frame):
                 prepare_frame()
-            if os.environ.get("TWOBYTEASR_DIAGNOSTIC_NO_PLAYER") == "1":
-                for skipped in ("准备播放器", "准备音频", "准备字幕"):
-                    self.mark(skipped)
+            if no_player:
+                if not fixture:
+                    self.mark("准备播放器")
+                self.mark("准备音频")
+                self.mark("准备字幕")
                 self.profile["diagnostic_player_disabled"] = True
+                if fixture:
+                    self.profile["diagnostic_memory_video"] = True
             audio_state = page.audio_engine.telemetry_snapshot()
             if page.audio_engine.playback_readiness().failed:
                 now = time.monotonic()
@@ -733,6 +815,9 @@ class StudioReadiness(QObject):
             else:
                 self._audio_failed_since = None
             surface_ready = player_surface_ready(page)
+            if not surface_ready and _covered_picture_prepared(self):
+                self.profile['picture_prepared_under_cover'] = True
+                surface_ready = True
             tail = getattr(page, '_opening_preview_tail', None)
             if tail and tail['project'] is page.project:
                 surface_ready = self._validate_tail_restore(tail, surface_ready)
@@ -795,6 +880,10 @@ class StudioReadiness(QObject):
                     self.mark('准备字幕')
             skipped_audio = {'准备音频'} if (self.profile.get('audio_unavailable')
                 or self.profile.get('audio_preparing_in_background')) else set()
+            waits = PICTURE_STAGES - self.completed - skipped_audio
+            if waits and now - max(getattr(self, '_hydrated_at', now), self.last_progress) > PICTURE_GRACE_S:
+                StudioReadiness._open_without_picture(self)
+                return
             StudioReadiness._finish_hydrated(self, skipped_audio)
         except Exception as exc:
             # 2026-12-08：这里以前只留下 str(exc)（例如 “Internal C++ object
@@ -809,6 +898,40 @@ class StudioReadiness(QObject):
                 pass
             if owned:
                 self.fail(self._failed_stage(), str(exc), detail=detail)
+
+    def _open_without_picture(self, reason=''):
+        """Hand the project over without waiting for the player. True when it is there to be handed over.
+
+        ``reason``: the player cannot come. Without one it is slow, and its picture appears when it is there.
+        """
+        if not self.hydrated:
+            return False
+        video = self.page.video
+        if '准备播放器' not in self.completed:
+            self.profile['video_unavailable'] = reason or 'slow'
+            StudioReadiness._record_player_wait(self, failed=True)
+            video.tell_no_picture(reason or '画面还在准备，可以先剪辑。')
+        for stage in sorted(PICTURE_STAGES - self.loading.completed):
+            self.loading.skip(stage, '画面还没准备好，可以先剪辑')
+        StudioReadiness._finish_hydrated(self, PICTURE_STAGES)
+        if self.ready and not reason:
+            StudioReadiness._picture_follows(self, self.generation)
+        return True
+
+    def _picture_follows(self, epoch):
+        """A paused project has no playback tick that would put the captions on a picture that came late."""
+        page = self.page
+        if epoch != self.generation or not self.ready or getattr(page, '_close_requested', False):
+            return
+        if player_surface_ready(page):
+            video = page.video
+            if (getattr(getattr(video, 'controller', None), 'backend', '') == 'diagnostic-video-memory'
+                    and not getattr(video, '_clock_only', False) and not getattr(page, '_empty_playback_state', False)
+                    and getattr(video, '_media_has_video', False) and getattr(video, '_media_attached', False)):
+                video._graphics_picture_ready()
+            page._present_caption_scene()
+        else:
+            QTimer.singleShot(250, page, lambda: StudioReadiness._picture_follows(self, epoch))
 
     def _finish_hydrated(self, skipped):
         page = self.page
@@ -831,13 +954,13 @@ class StudioReadiness(QObject):
         heap = getattr(page, '_project_heap', None)
         if heap is not None:
             heap.load_finished()
+        epoch = self.generation
         self._finish()
         # Bind delayed work to this opening. Dictionary construction can
         # contend for the GIL even on its worker; English source captions
         # do not need Chinese proofreading dictionaries (translations do
         # not change the language of the source being proofread).
-        epoch = self.generation
-        QTimer.singleShot(1500, lambda: self._warm_text_analysis(epoch))
+        QTimer.singleShot(1500, page, lambda: self._warm_text_analysis(epoch))
 
     def _validate_tail_restore(self, tail, surface_ready):
         """For the open operation, require a picture in the resolved clip."""
@@ -851,7 +974,7 @@ class StudioReadiness(QObject):
         if bound and surface_ready and frame_in_clip(witness, tail['source_range']):
             return True
         elif (surface_ready and bound and witness.get('status') == 'unsupported'
-              and getattr(page.video.controller, 'backend', '') == 'qt-video-sink'):
+              and getattr(page.video.controller, 'backend', '') in ('qt-video-sink', 'diagnostic-video-memory')):
             position = page.video.playback_position_snapshot().observed_media_ms
             if source_in <= position < source_out:
                 return True
@@ -1066,8 +1189,34 @@ class StudioReadiness(QObject):
         elif navigate:
             self.page.show_project_hub(skip_dirty_guard=True)
 
-    def _finish(self):
-        if not self._owns_request(allow_ready=True):
+    def _edit_published(self, project):
+        """First committed change since reveal, including any user think time."""
+        profile = self.profile
+        if 'reveal_ms' not in profile or 'editable_ms' in profile:
+            return
+        if (not self.ready or self.loading.state != 'ready' or self.loading.active
+                or not self._owns_request(allow_ready=True) or self.page.project is not project
+                or self._ready_project() is not project):
+            return
+        profile['editable_ms'] = (time.perf_counter() - self.started) * 1000
+        self.page._studio_trace('STUDIO_FIRST_EDIT', generation=self.generation,
+                                reveal_ms=profile['reveal_ms'], editable_ms=profile['editable_ms'])
+
+    def _finish(self, epoch=None):
+        # A callback can cancel and rebind this same gate. Checking only
+        # the gate's current generation would grant the old callback the
+        # replacement's permission to resume playback and take focus.
+        if epoch is None:
+            epoch = self.generation
+        project, profile = self.page.project, self.profile
+        bound = getattr(self, '_ready_project', None)
+
+        def current():
+            return (self.ready and self._owns_request(epoch, allow_ready=True)
+                    and self.profile is profile and project is not None and self.page.project is project
+                    and (bound is None or bound() is project))
+
+        if not current():
             return
         if self.expected_result_ref:
             from ..recognition.recognition_result import verify_result_reference
@@ -1076,9 +1225,27 @@ class StudioReadiness(QObject):
             except Exception as exc:
                 self.fail('核对识别结果', str(exc), detail=traceback.format_exc())
                 return
-        if self.loading.active:
-            self.loading.complete(self.loading_generation, self._finish)
+        if not current():
             return
+        if self.loading.active:
+            self.loading.complete(epoch, lambda: self._finish(epoch))
+            return
+        if self.loading.state != 'ready':
+            return
+        if profile.get('picture_prepared_under_cover'):
+            actor = getattr(self.page.video, 'controller', None)
+            if (getattr(actor, 'backend', '') == 'diagnostic-video-memory'
+                    and actor.surface.isVisible() and not actor.surface.visibleRegion().isEmpty()
+                    and _current_player_frame(self.page, require_paint=False)):
+                actor.surface.repaint()
+                if not current():
+                    return
+                profile['picture_painted_at_reveal'] = player_surface_ready(self.page)
+        # total_ms stops at hydration. Include the actual reveal, even
+        # for offline projects that have no frame to present.
+        started = getattr(self, 'started', None)
+        if started is not None:
+            profile['reveal_ms'] = round((time.perf_counter() - started) * 1000, 3)
         callback, self.on_ready = self.on_ready, None
         app=QApplication.instance()
         if app is not None and not getattr(self.page,'_event_filter_installed',False):
@@ -1088,21 +1255,35 @@ class StudioReadiness(QObject):
         if self.loading.state == 'ready':
             self.profile['loading_session'] = self.loading.snapshot()
             self.page._studio_trace('STUDIO_READY_GATE', **self.profile)
+            record = getattr(getattr(self.page, 'project_controller', None), 'record_successful_open', None)
+            if record and current():
+                record()
+            if not current():
+                return
         if callback is not None:
             callback()
         # A ready callback is allowed to navigate again. The retired request
         # then has no right to resume playback or reclaim window focus.
-        if not self._owns_request(allow_ready=True):
+        if not current():
             return
         if getattr(self.page, '_mcp_project_handoff', None):
             mcp_handoff_done(self.page, self.path, committed=True)
+            if not current():
+                return
         self.finished.emit()
-        if not self._owns_request(allow_ready=True):
+        if not current():
             return
         if self.profile.get('audio_unavailable'):
             self.page.video.set_paused(True)
         else:
             self.page.video.resume_requested_playback()
+            if not current():
+                return
+            prepare_cut = getattr(getattr(self.page, '_cut_preview', None), 'prepare_paused', None)
+            if callable(prepare_cut):
+                prepare_cut()
+        if not current():
+            return
         # 2026-09-19：open 过程中创建/销毁的原生子窗口（mpv、overlay、内嵌
         # 预览）会把 Win32 焦点打到 NULL——Qt activeWindow=None 后快捷键全
         # 部静默失效（打开工程直接按空格无反应的根因）。ready 即收回焦点。

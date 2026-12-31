@@ -11,7 +11,9 @@ gap fill never saw them.
 A FireRed run becomes a candidate line when all of these hold:
 
 - it is not matched (3+ character blocks) by the primary text;
-- it lies under primary text of exactly one speaker. Where the primary
+- it lies under primary text of exactly one speaker, for at least half of its
+  length. A run mostly beside the line is speech the primary missed (只高跟鞋,
+  1.12 s, touched by 那 for 0.49 s): the gap fill owns it. Where the primary
   already has two speakers at that moment it did separate the overlap, and
   FireRed's extra words were, in the zero-change job, garbles of the mix;
 - the primary nearby does not contain most of it (reordered overlapping
@@ -28,7 +30,7 @@ from __future__ import annotations
 import re
 from difflib import SequenceMatcher
 
-from twobyteasr.recognition.speech_coverage import FILL_ROW_SOURCE, _usable_tokens
+from twobyteasr.recognition.speech_coverage import FILL_ROW_SOURCE, _overlaps, _usable_tokens, subtract, text_ranges, under_primary
 
 # A recovery label: kept by the host-only filters and left out of voice
 # clustering, like the gap fill's RECOVERY_<sample>_FIRERED rows. One label
@@ -119,7 +121,7 @@ def _runs(rows, tokens):
     return result
 
 
-def _candidate(rows, tokens, first, last):
+def _candidate(rows, tokens, first, last, gaps=None):
     part = tokens[first:last+1]
     start, end = part[0]['start'], max(t['end'] for t in part)
     if any(b['start'] < a['start'] for a, b in zip(part, part[1:])) or end <= start:
@@ -132,8 +134,11 @@ def _candidate(rows, tokens, first, last):
     run = _content_text([dict(text=text)])
     # Gap-fill rows are FireRed's own words, not a primary speaker.
     covering = [r for r in _rows_between(rows, start, end) if r.get('source') != FILL_ROW_SOURCE]
-    if not covering:
-        return None, 'not_under_primary'   # the gap fill owns uncovered speech
+    # The gap fill owns uncovered speech. A run it has no gap for (no voice was
+    # detected there) keeps its note here.
+    if not covering or not under_primary((start, end), text_ranges(covering)) and (gaps is None or any(
+            _overlaps(piece, gap) for piece in subtract([(start, end)], text_ranges(covering)) for gap in gaps)):
+        return None, 'not_under_primary'
     if len({str(r.get('speaker') or '') for r in covering}) != 1:
         return None, 'primary_has_both_voices'
     nearby = _content_text(_rows_between(rows, start-CONTEXT_SECONDS, end+CONTEXT_SECONDS))
@@ -150,8 +155,8 @@ def _candidate(rows, tokens, first, last):
                                       sounds_like_primary=round(score, 3))), ''
 
 
-def find_overlap_rows(rows, tokens):
-    """Candidate rows plus counts of the runs that were rejected and why."""
+def find_overlap_rows(rows, tokens, *, gaps=None):
+    """Candidate rows plus counts of the runs that were rejected and why. ``gaps``: what the coverage state lists."""
     tokens = _usable_tokens(tokens)
     rows = sorted((r for r in rows if str(r.get('text') or '').strip()),
                   key=lambda r: (float(r['start']), float(r['end'])))
@@ -166,7 +171,7 @@ def find_overlap_rows(rows, tokens):
         for first, last in _runs(primary, window):
             if not low <= window[first]['start'] < high:
                 continue
-            row, reason = _candidate(primary, window, first, last)
+            row, reason = _candidate(primary, window, first, last, gaps)
             if row is None:
                 rejected[reason] = rejected.get(reason, 0) + 1
             elif (row['start'], row['text']) not in seen:
@@ -183,7 +188,16 @@ def add_overlap_rows(state, payload, tokens, legacy=None, *, insert=True):
     second voice over its own line, so the rows stay out of the subtitles and
     their text goes to the review list only.
     """
-    rows, rejected = find_overlap_rows(payload.get('segments', []), tokens)
+    from .speech_coverage import _confirmed_exclusions, _without_exclusions
+    blocked = _confirmed_exclusions(state) if state else ()
+    if state and state.get("excluded_ranges"):
+        # The first audit has released its ephemeral source marks by now.
+        # Only consume this run's final exclusions, never copy old ranges.
+        from .speech_coverage import union
+        blocked = union([*blocked, *state["excluded_ranges"]])
+    rows, rejected = find_overlap_rows(payload.get('segments', []), _without_exclusions(tokens, blocked),
+                                       gaps=[(g['start'], g['end']) for g in state.get('gaps', ())] if state else None)
+    rows = _without_exclusions(rows, blocked)
     if state is not None:
         state['overlap_fill'] = dict(rows=[dict(start=r['start'], end=r['end'], characters=len(_content_text([r])),
                                                 primary_speaker=r['overlap_evidence']['primary_speaker'],

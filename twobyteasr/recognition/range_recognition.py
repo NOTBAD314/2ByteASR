@@ -27,6 +27,8 @@ from __future__ import annotations
 import copy
 from dataclasses import asdict, dataclass, field
 
+from ..projects.project_snapshot import copy_json_value
+
 MIN_RANGE_MS = 1000
 CUE_ALIGNMENT_PREFIX = "cue-align:"
 HISTORY_KEY = "range_recognitions"
@@ -88,12 +90,13 @@ def recognition_window(project, start_ms: int, end_ms: int):
     overlaps; the result stays inside the timeline.
     """
     from ..timeline.studio_edit_sequence import timeline_duration_ms
+    from ..projects.document_read import read_cues
     total = int(timeline_duration_ms(project) or 0)
     start, end = max(0, int(start_ms)), int(end_ms)
     if total:
         end = min(total, end)
     while True:
-        hit = [cue for cue in project.cues if _overlaps(cue, start, end)]
+        hit = [cue for cue in read_cues(project) if _overlaps(cue, start, end)]
         wider_start = max(0, min([start] + [cue.start_ms for cue in hit]))
         wider_end = max([end] + [cue.end_ms for cue in hit])
         if total:
@@ -141,7 +144,8 @@ def range_problem(project, *, running: bool = False, locked=(), points=None) -> 
     if running:
         return "正在识别，等这次识别完成"
     from ..timeline.studio_caption_timeline import independent_captions
-    if project.cues and not independent_captions(project):
+    from ..projects.document_read import read_cues
+    if read_cues(project) and not independent_captions(project):
         return "这个工程还没有转换成时间轴字幕"
     from ..timeline.audio_stream_lanes import has_multitrack_source, recognizable_lanes
     if has_multitrack_source(project) and len(recognizable_lanes(project)) >= 2:
@@ -149,7 +153,7 @@ def range_problem(project, *, running: bool = False, locked=(), points=None) -> 
     if locked:
         _a, _b, ids = recognition_window(project, start, end)
         wanted = set(ids)
-        if any(cue.speaker_id in set(locked) for cue in project.cues if cue.id in wanted):
+        if any(cue.speaker_id in set(locked) for cue in read_cues(project) if cue.id in wanted):
             return "这一段有锁定的字幕轨，先解锁"
     return ""
 
@@ -238,6 +242,7 @@ def _speaker_targets(project, payload, foreign: bool):
     the selected/collapsed lane, same spelling or nearby old captions.
     """
     from .audio_lane_results import _unique
+    from .background_lyrics import is_lyrics_speaker
     from ..projects.studio_project import StudioSpeaker
     known = {speaker.id for speaker in project.speakers}
     used = set(known)
@@ -260,8 +265,10 @@ def _speaker_targets(project, payload, foreign: bool):
         speaker = copy.deepcopy(incoming.get(sid) or StudioSpeaker(sid))
         speaker.id = target
         if foreign:
-            speaker.name = f'局部识别 · {speaker.name or sid}（待确认）'
-            speaker.is_host = speaker.hidden = False
+            speaker.is_host = False
+            if not is_lyrics_speaker(sid):
+                speaker.name = f'局部识别 · {speaker.name or sid}（待确认）'
+                speaker.hidden = False
         if speaker.style_id not in styles:
             speaker.style_id = 'default'
         extras.append(speaker)
@@ -270,11 +277,13 @@ def _speaker_targets(project, payload, foreign: bool):
     return mapping, extras
 
 
-def splice_range(project, window, payload: RangePayload, *, foreign_speakers: bool) -> SplicePlan:
+def splice_range(project, window, payload: RangePayload, *, foreign_speakers: bool,
+                 borrow_unchanged: bool = False) -> SplicePlan:
     """The cue list with ``window`` replaced by ``payload`` (``project`` is not changed).
 
     ``foreign_speakers`` namespaces the result task's anonymous identities.
     Otherwise the worker already scoped them; copy missing roster entries.
+    Only the immediate delta command may borrow unchanged project rows.
     """
     from .audio_lane_results import _rename, _unique
     from ..timeline.studio_caption_timeline import KEY
@@ -287,7 +296,8 @@ def splice_range(project, window, payload: RangePayload, *, foreign_speakers: bo
         if clone.end_ms > clone.start_ms and str(clone.text or '').strip():
             accepted.append(clone)
     if not accepted:
-        return SplicePlan((start, end), copy.deepcopy(project.cues), [], [], {}, {}, [], {}, {}, [],
+        unchanged = list(project.cues) if borrow_unchanged else copy.deepcopy(project.cues)
+        return SplicePlan((start, end), unchanged, [], [], {}, {}, [], {}, {}, [],
                           {}, {}, [], {})
     import hashlib, json
     identity = sorted((cue.id, cue.start_ms, cue.end_ms, cue.text, cue.speaker_id) for cue in accepted)
@@ -296,6 +306,7 @@ def splice_range(project, window, payload: RangePayload, *, foreign_speakers: bo
     payload.cues = accepted
     replaced = [cue for cue in project.cues if _overlaps(cue, start, end)]
     removed_ids = [cue.id for cue in replaced]
+    removed = set(removed_ids)
     archive_ids = {str(row.get("id")) for row in (project.studio_state.get(KEY) or {}).get("source_archive") or ()
                    if isinstance(row, dict)}
     used_cues = {cue.id for cue in project.cues} | archive_ids
@@ -308,68 +319,68 @@ def splice_range(project, window, payload: RangePayload, *, foreign_speakers: bo
         else:
             evidence_map[key] = _unique(key, used_evidence)
     speaker_map, extras = _speaker_targets(project, payload, foreign_speakers)
-    inserted = []
-    for cue in payload.cues:
-        clone = copy.deepcopy(cue)
-        clone.id = cue_map[cue.id]
-        clone.speaker_id = speaker_map.get(cue.speaker_id, cue.speaker_id)
-        clone.evidence_refs = [evidence_map.get(ref, ref) for ref in cue.evidence_refs]
-        clone.start_ms = max(start, clone.start_ms)
-        clone.end_ms = min(end, clone.end_ms)
-        if clone.end_ms <= clone.start_ms:
-            continue
-        inserted.append(clone)
+    inserted = accepted
+    for cue in inserted:
+        cue.id = cue_map[cue.id]
+        cue.speaker_id = speaker_map.get(cue.speaker_id, cue.speaker_id)
+        cue.evidence_refs = [evidence_map.get(ref, ref) for ref in cue.evidence_refs]
     kept_ids = {cue.id for cue in inserted}
     receipts = {}
     for old_id, receipt in payload.receipts.items():
         new_id = cue_map.get(old_id)
         if new_id in kept_ids:
-            receipts[new_id] = _rename(copy.deepcopy(receipt), cue_map, evidence_map, speaker_map)
+            receipts[new_id] = _rename(receipt, cue_map, evidence_map, speaker_map)
     archive = []
     for row in payload.archive:
-        renamed = _rename(copy.deepcopy(row), cue_map, evidence_map, speaker_map)
+        renamed = _rename(row, cue_map, evidence_map, speaker_map)
         renamed["id"] = cue_map.get(row.get("id"), row.get("id"))
         if renamed["id"] in kept_ids:
             archive.append(renamed)
-    evidence = {evidence_map[key]: copy.deepcopy(value) for key, value in payload.evidence.items()}
-    kept = [cue for cue in project.cues if cue.id not in set(removed_ids)]
-    cues = sorted([*copy.deepcopy(kept), *inserted], key=lambda c: (c.start_ms, c.end_ms, c.id))
+    evidence = copy_json_value({evidence_map[key]: value for key, value in payload.evidence.items()})
+    kept = [cue for cue in project.cues if cue.id not in removed]
+    if not borrow_unchanged:
+        kept = copy.deepcopy(kept)
+    cues = sorted([*kept, *inserted], key=lambda c: (c.start_ms, c.end_ms, c.id))
     translated = {cue_map[cid]: copy.deepcopy(record) for cid, record in payload.translation_records.items()
                   if cid in cue_map and cue_map[cid] in kept_ids}
     return SplicePlan((start, end), cues, removed_ids, [cue.id for cue in inserted], evidence,
                       receipts, archive, speaker_map, translated, [asdict(c) for c in replaced],
-                      copy.deepcopy(payload.acceptance),
+                      copy_json_value(payload.acceptance),
                       {cid:copy.deepcopy(row) for cid,row in (project.generation_metadata.get('translation_records') or {}).get('records',{}).items()
-                       if cid in set(removed_ids)}, extras, copy.deepcopy(payload.coverage), result_key=result_key)
+                       if cid in removed}, extras, copy_json_value(payload.coverage), result_key=result_key)
 
 
-def payload_from_result(result, info: dict) -> RangePayload:
+def payload_from_result(result, info: dict, *, include_coverage: bool = True) -> RangePayload:
     """The new captions of a written range result (``timeline_recognition["range"]``)."""
     from ..timeline.studio_caption_timeline import KEY
     start, end = (int(value) for value in info["window_ms"])
-    wanted = list(info.get("cue_ids") or ())
-    chosen = set(wanted)
+    chosen = set(info.get("cue_ids") or ())
     cues = [copy.deepcopy(cue) for cue in result.cues if cue.id in chosen]
     state = result.studio_state.get(KEY) or {}
     instances = state.get("instances") or {}
-    receipts = {cue.id: copy.deepcopy(instances[cue.id]) for cue in cues if cue.id in instances}
+    receipts = copy_json_value({cue.id: instances[cue.id] for cue in cues if cue.id in instances})
     refs = {ref for cue in cues for ref in cue.evidence_refs}
     refs.update(word.get("evidence_ref") for receipt in receipts.values()
                 for word in receipt.get("words") or () if isinstance(word, dict) and word.get("evidence_ref"))
-    evidence = {ref: copy.deepcopy(result.asr_evidence[ref]) for ref in sorted(refs) if ref in result.asr_evidence}
-    archive = [copy.deepcopy(row) for row in state.get("source_archive") or ()
-               if isinstance(row, dict) and row.get("id") in chosen]
+    evidence = copy_json_value({ref: result.asr_evidence[ref] for ref in sorted(refs) if ref in result.asr_evidence})
+    archive = copy_json_value([row for row in state.get("source_archive") or ()
+                               if isinstance(row, dict) and row.get("id") in chosen])
     records = (result.generation_metadata.get('translation_records') or {}).get('records', {})
     return RangePayload(start, end, cues, evidence, receipts, archive,
                         {cid: copy.deepcopy(records[cid]) for cid in chosen if cid in records},
-                        copy.deepcopy(result.generation_metadata.get('transcript_acceptance') or {}),
+                        copy_json_value(result.generation_metadata.get('transcript_acceptance') or {}),
                         copy.deepcopy(result.speakers),
-                        coverage=copy.deepcopy(result.generation_metadata.get('speech_coverage') or {}))
+                        coverage=copy_json_value(result.generation_metadata.get('speech_coverage') or {})
+                        if include_coverage else {})
 
 
 def history_entry(plan: SplicePlan, requested=None, **extra) -> dict:
     """One line of ``generation_metadata["range_recognitions"]``."""
-    return {"result_key": plan.result_key, "window_ms": list(plan.window), "requested_ms": list(requested or plan.window),
+    from .background_lyrics import is_lyrics_speaker
+    inserted = set(plan.inserted_ids)
+    lyrics = [dict(id=c.id, speaker_id=c.speaker_id, start_ms=c.start_ms, end_ms=c.end_ms, text=c.text)
+              for c in plan.cues if c.id in inserted and is_lyrics_speaker(c.speaker_id)]
+    return {**({"background_lyrics": lyrics} if lyrics else {}), "result_key": plan.result_key, "window_ms": list(plan.window), "requested_ms": list(requested or plan.window),
             "speaker_map": dict(plan.speaker_map),
             "replaced_cue_ids": list(plan.removed_ids), "cue_ids": list(plan.inserted_ids),
             "replaced_snapshot": copy.deepcopy(plan.replaced_snapshot),

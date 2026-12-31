@@ -332,6 +332,9 @@ def restore_source_text(segments, cues) -> bool:
     """
     from ..subtitle_rules.text_rules import content_only
     if validate_grouped_text(segments, cues):
+        # Nothing to slice anew, but a cue may still carry the boundary itself.
+        for cue in cues:
+            cue.text = strip_boundary_space(cue.text)
         return True
     source = "".join(item.text for item in segments)
     if content_only(source) != content_only("".join(cue.text for cue in cues)):

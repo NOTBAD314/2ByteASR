@@ -15,13 +15,21 @@ from .studio_video_track import CANDIDATE_LANE_HEIGHT, VIDEO_TRACK_HEIGHT
 
 
 def _paint_geometry(method):
-    """Reuse lane geometry within one paint, never across input/layout changes."""
+    """Reuse lane geometry within one paint or pointer sample.
+
+    One paint can draw two widths: the layout is read for the widget first, then
+    the picture is drawn wider (``_render_extra_px``). A subtitle viewport kept
+    from the first clipped every caption at the widget's edge in the wider one,
+    and that blank part scrolled into view (2026-12-31: half a caption).
+    """
     @wraps(method)
     def cached(self):
         cache = getattr(self, '_paint_geometry_cache', None)
         if cache is None:
+            cache = getattr(self, '_pointer_geometry_cache', None)
+        if cache is None:
             return method(self)
-        key = method.__name__
+        key = method.__name__, self._render_extra_px
         if key not in cache:
             cache[key] = method(self)
         return cache[key]
@@ -517,6 +525,8 @@ class TimelineGeometryMixin:
                      if self.stream_lanes_collapsed(t.id))
         return max(0, len(self.project.audio_tracks) - hidden)
 
+    AUDIO_TWO_LINES = 34        # a sound row of this height has room for a second line under its name
+
     def _stream_toggle_rect(self, audio_id: str, row: QRectF) -> QRectF:
         """Fold button of an A lane whose video track has further streams."""
         if not self.project:
@@ -525,8 +535,10 @@ class TimelineGeometryMixin:
                          if g.audio_track_id == audio_id and g.video_track_id), '')
         if not video_id or not self._stream_lanes(video_id):
             return QRectF()
-        from .studio_track_header import CONTROL_LEFT
-        return QRectF(CONTROL_LEFT - 46, row.center().y() - 11, 42, 22)
+        left = button_rect('audio', 'muted', row).left() - 61
+        if row.height() >= self.AUDIO_TWO_LINES:
+            return QRectF(left, row.center().y(), 42, min(20., row.height() / 2 - 2))
+        return QRectF(left, row.center().y() - 11, 42, 22)
 
     def _video_track_rect(self, track_id: str = "") -> QRectF:
         rects = self._video_track_rects()

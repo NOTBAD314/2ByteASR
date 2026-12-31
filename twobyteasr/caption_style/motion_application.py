@@ -13,8 +13,67 @@ from ..timeline.studio_commands import SetCuesPresentationCommand
 MOTION_PREFIX = 'cue-motion-'
 
 
+def composed_effect(source, motion, words):
+    """Resolve one draft identically for the stage and a committed command."""
+    effect = validate_effect(source)
+    if motion is not None:
+        previous_words = word_part(effect)
+        effect = validate_effect(motion)
+        effect['motion_override'] = True
+        if previous_words and not word_part(effect):
+            effect['word_highlight'] = previous_words
+    if words is not None:
+        if effect['entry']['type'] in WORD_MODES:
+            effect['entry'] = {'type': 'none'}
+        if words.get('type', 'none') == 'none':
+            effect.pop('word_highlight', None)
+        else:
+            effect['word_highlight'] = words
+    return validate_effect(effect)
+
+
+def motion_effect_id(effect):
+    return MOTION_PREFIX + hashlib.sha256(json.dumps(effect, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def compose_cue_motion(cue, effects, *, motion, words, language):
+    """Add this row's effects to the caller's draft table, leaving the source cue untouched."""
+    from .caption_layer_transform import MOTION_KEY
+
+    def store_effect(effect):
+        effect = validate_effect(effect)
+        key = motion_effect_id(effect)
+        effects[key] = effect
+        return key
+
+    transform = dict(cue.transform or {})
+    prior = transform.get(MOTION_KEY) or {}
+    previous_translation = prior.get('translation_effect_id', 'none')
+    source_id = previous_translation if language == 'translation' else cue.effect_id
+    effect = composed_effect(effects.get(source_id, {}), motion, words)
+    key = store_effect(effect)
+    if language in {'linked', 'translation'}:
+        # Translation has no acoustic word indices. Keep entry, exit and
+        # loop intent, replacing a word-only entrance with a sentence fade.
+        companion = copy.deepcopy(effect)
+        companion.pop('word_highlight', None)
+        for stage in ('entry', 'exit'):
+            if companion[stage]['type'] in WORD_MODES:
+                companion[stage] = {'type': 'fade', 'duration': 250}
+        if word_part(effect) and companion['entry']['type'] == 'none':
+            companion['entry'] = {'type': 'fade', 'duration': 250}
+        previous_translation = store_effect(companion)
+    if language is not None:
+        transform[MOTION_KEY] = {
+            'linked': language == 'linked',
+            'translation_effect_id': previous_translation,
+            'word_fallback': 'whole_sentence' if word_part(effect) else 'none',
+        }
+    return (cue.effect_id if language == 'translation' else key), transform
+
+
 def motion_command(project, cue_ids, *, motion=None, words=None, changed=None, language=None, merge_token=None):
-    from .caption_layer_transform import MOTION_KEY, presentation_command,target_ids
+    from .caption_layer_transform import presentation_command,target_ids
     if language not in {None,'linked','original','translation'}:
         raise ValueError('unknown motion language layer')
     selected = target_ids(project,cue_ids)
@@ -24,47 +83,36 @@ def motion_command(project, cue_ids, *, motion=None, words=None, changed=None, l
     effects = dict(project.effects)
     ids = {}
     transforms = {}
-    def store_effect(effect):
-        effect=validate_effect(effect)
-        digest=hashlib.sha256(json.dumps(effect,sort_keys=True).encode()).hexdigest()[:16]
-        key=MOTION_PREFIX+digest
-        effects[key]=effect
-        return key
     for cue in targets:
-        transform=copy.deepcopy(cue.transform or {})
-        prior=dict(transform.get(MOTION_KEY) or {})
-        source_id=prior.get('translation_effect_id','none') if language=='translation' else cue.effect_id
-        effect = validate_effect(effects.get(source_id, {}))
-        if motion is not None:
-            previous_words = word_part(effect)
-            effect = validate_effect(motion)
-            effect['motion_override'] = True
-            if previous_words and not word_part(effect):
-                effect['word_highlight'] = previous_words
-        if words is not None:
-            if effect['entry']['type'] in WORD_MODES:
-                effect['entry'] = {'type': 'none'}
-            if words.get('type','none')=='none':effect.pop('word_highlight',None)
-            else:effect['word_highlight'] = words
-        effect = validate_effect(effect)
-        key = store_effect(effect)
-        ids[cue.id] = cue.effect_id if language=='translation' else key
+        ids[cue.id], transform = compose_cue_motion(
+            cue, effects, motion=motion, words=words, language=language)
         if language is not None:
-            companion=copy.deepcopy(effect)
-            # Translation text has no original acoustic word indices. A word
-            # request becomes one whole-line fade; keep entry/exit/loop intent.
-            companion.pop('word_highlight',None)
-            for stage in ('entry','exit'):
-                if companion[stage]['type'] in WORD_MODES:
-                    companion[stage]={'type':'fade','duration':250}
-            if word_part(effect) and companion['entry']['type']=='none':
-                companion['entry']={'type':'fade','duration':250}
-            translated = store_effect(companion) if language in {'linked','translation'} else prior.get('translation_effect_id','none')
-            transform[MOTION_KEY]={'linked':language=='linked','translation_effect_id':translated,
-                                  'word_fallback':'whole_sentence' if word_part(effect) else 'none'}
-            transforms[cue.id]=transform
+            transforms[cue.id] = transform
     return presentation_command(project,targets,transforms,effects=effects,effect_ids=ids,
         text='应用字幕动效',changed=changed,merge_token=merge_token)
+
+
+def authored_motion_tracks(visual_graph):
+    """The motion tracks a style's visual graph authors itself (AI / custom motion)."""
+    motion = visual_graph.get('motionGraph') if isinstance(visual_graph, dict) else None
+    return list(motion.get('tracks') or []) if isinstance(motion, dict) else []
+
+
+def overrides_style_motion(effect, authored_tracks=()):
+    """Whether a cue effect replaces the motion its style already carries.
+
+    A choice made on the motion page is marked ``motion_override`` and always wins. An
+    unmarked effect never displaces authored graph motion: applying an AI graph recipe also
+    stores a compat entrance (``pop``) for interchange, which is not a choice.
+    """
+    effect = validate_effect(effect)
+    if effect.get('motion_override'):
+        return True
+    if authored_tracks:
+        return False
+    return (effect['entry']['type'] not in WORD_MODES | {'none', 'emphasis'}
+            or effect['exit']['type'] != 'none'
+            or effect.get('loop', {}).get('type', 'none') != 'none')
 
 
 def native_motion_graph(effect, duration_ms):

@@ -27,9 +27,16 @@ class ModelLease:
             self.guard.close()
             self.guard = self.handoff = None
 
-    def enter(self, key, accelerator, check):
-        while not self.gate.acquire(timeout=.025):
+    def enter(self, key, accelerator, check, patience=None):
+        """``patience``: seconds an optional check may queue for the device; TimeoutError after that."""
+        until = None if patience is None else time.monotonic()+patience
+
+        def waiting():
             check()
+            if until is not None and time.monotonic() > until:
+                raise TimeoutError("the accelerator is in use")
+        while not self.gate.acquire(timeout=.025):
+            waiting()
         try:
             check()
             if self.key != key:
@@ -47,7 +54,7 @@ class ModelLease:
                     lease = FileLease(folder / "accelerator.lock")
                     notice = folder / "handoff"
                     while True:
-                        check()
+                        waiting()
                         try:
                             lease.acquire()
                             break

@@ -73,6 +73,8 @@ def restore_automatic_low_share(project):
             continue
         state = copy.deepcopy(state)
         state['allow_raw_recovery'] = False
+        from ..timeline.set_aside_captions import before_system_ignore
+        before_system_ignore(result, state, label)
         replacement = apply_candidate_role(result, state, label, 'unconfirmed', decision_source='low_share_restore')
         if replacement is not None:
             restored_state=replacement.generation_metadata['speaker_recovery']

@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..i18n import tr
+from ..projects.document_read import read_fields
 from ..projects.project_range import clock_text, range_points
 from ..projects.studio_project import studio_settings_path
 from ..timeline.caption_frame_time import project_frame_rate
@@ -175,7 +176,7 @@ def protected_cue_ids(project, cues, locked_speakers):
 
     locked = set(locked_speakers)
     confirmations = project.studio_state.get("review_confirmations") or {}
-    receipts = (project.studio_state.get(KEY) or {}).get("instances") or {}
+    receipts = (read_fields(project, 'studio_state').get(KEY) or {}).get("instances") or {}
     return {cue.id for cue in cues if (
         cue.speaker_id in locked or confirmations.get(cue.id)
         or confirmations.get(source_cue_id_of(cue.id))
@@ -401,7 +402,10 @@ def show(page):
         if not result or not apply.isEnabled():
             return
         current = timeline._timeline_cue_by_id
-        if page.project is not project or any(current.get(cue.id) is not cue for cue in cues):
+        def moved(cue):                         # the Rust version hands out a new object at every look
+            now = current.get(cue.id)
+            return now is None or (now.start_ms, now.end_ms, now.speaker_id) != (cue.start_ms, cue.end_ms, cue.speaker_id)
+        if page.project is not project or any(map(moved, cues)):
             apply.setEnabled(False)
             counts.setText(tr("字幕已改变，请重新打开批量工具"))
             return

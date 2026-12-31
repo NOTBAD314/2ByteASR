@@ -142,3 +142,18 @@ def test_media_and_subtitles_drop_reaches_ingest_completion(page, tmp_path):
     assert len(page.project.cues) == page.cue_model.rowCount() == 1
     assert page.project.media_pool
     assert (page.project.cues[0].start_ms, page.project.cues[0].end_ms) == (100, 2000)
+
+
+def test_late_dialog_cannot_write_a_different_project(page, tmp_path, monkeypatch):
+    from twobyteasr.studio import studio_media_flow
+    before = page.project
+    path = fixture(tmp_path, 'dialog')
+
+    def switch(*args):
+        page.project = SubtitleProject(StudioMedia(''))
+        return [str(path)], ''
+
+    monkeypatch.setattr(studio_media_flow.QFileDialog, 'getOpenFileNames', switch)
+    page._open_subtitle_import_dialog()
+    assert not page.project.cues and not before.cues
+    assert page.undo_stack.count() == 0

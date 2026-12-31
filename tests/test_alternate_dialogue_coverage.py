@@ -4,7 +4,7 @@ from types import SimpleNamespace
 BASE=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(BASE))
 text=(BASE/'moss_firered_pipeline.py').read_text('utf8')
-names={'_alternate_bounds','apply_alternate_dialogue_coverage','_note_unchecked_other_speakers','select_host_speakers','_dialogue_coverage_mode','_trustworthy_dialogue_text','_time_overlap','alternate_dialogue_coverage_signature'}
+names={'_alternate_bounds','apply_alternate_dialogue_coverage','_note_unchecked_other_speakers','select_host_speakers','_dialogue_coverage_mode','_speech_label_only','_time_overlap','alternate_dialogue_coverage_signature'}
 nodes=[n for n in ast.parse(text).body if isinstance(n,ast.FunctionDef) and n.name in names]
 constants={'_NON_SPEECH_ONLY_RE','MOSS_SPEAKER_PAD_SECONDS','MOSS_AUTO_MAX_HOST_SPEAKERS','MOSS_HOST_MIN_SPAN_RATIO','MOSS_HOST_MIN_ACTIVE_BIN_RATIO'}
 constant_nodes=[n for n in ast.parse(text).body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id in constants for t in n.targets)]
@@ -47,8 +47,9 @@ class Guards(unittest.TestCase):
             speaker_recovery={'candidates':['D01','D02']},asr_settings_snapshot={})
         rows=[dict(start=0.,end=2.,text='持续对白甲',speaker='D01',confidence=None),dict(start=3.,end=5.,text='持续对白乙',speaker='D01',confidence=None),dict(start=6.,end=7.,text='短句角色',speaker='D02',confidence=None)]
         segments=[SimpleNamespace(segment_id=i+1,start=r['start'],end=r['end'],text=r['text'],speaker=r['speaker'],words=[{'text':r['text'],'start':r['start'],'end':r['end']}],caption_arbitration={'native_model_probability':None,'speaker_evidence':{'assignment':'DiariZen'}},primary_source='vibevoice_1_5b-primary',final_timing_owner='FireRed acoustic word alignment',timing_locked=False,confidence=0.) for i,r in enumerate(rows)]
-        # One independent FireRed word: a second recognizer ran (2026-10-15).
-        return segments,rows,[{'start':0,'end':2,'text':'持续对白甲'}],[{'start':0,'end':7}],l,context
+        # A second recognizer ran (2026-10-15) and wrote other words where D02 speaks:
+        # that speaks against the line. Writing nothing there would not (2026-12-26).
+        return segments,rows,[{'start':0,'end':2,'text':'持续对白甲'},{'start':6,'end':7,'text':'别的台词'}],[{'start':0,'end':7}],l,context
     def run_filter(self,fixture,backend='vibevoice_1_5b'):
         s,r,t,v,l,c=fixture;return apply(s,r,t,v,10.,l,backend,c)
     def test_all_dialogue_objects_and_all_fields_unchanged(self):
@@ -73,17 +74,34 @@ class Guards(unittest.TestCase):
             self.assertEqual(receipt['decisions'][-1]['reason'],'kept_without_second_recognizer')
             self.assertIn('其他说话人未核对',[item[0][1] for item in f[4].review])
         f=self.fixture('host_only');f[2][:]=[];self.assertEqual(len(self.run_filter(f)),2)
+    def test_silence_of_the_second_recognizer_is_no_proof_against_another_speaker(self):
+        f=self.fixture();f[2].pop();out=self.run_filter(f)
+        self.assertEqual([s.text for s in out],['持续对白甲','持续对白乙','短句角色'])
+        self.assertEqual(f[4].events[-1]['decisions'][-1]['reason'],'kept_without_second_recognizer')
+        self.assertIn('其他说话人未核对',[item[0][1] for item in f[4].review])
     def test_host_only_does_not_keep_supported_nonhost(self):
         f=self.fixture('host_only');f[2].append({'start':6,'end':7,'text':'短句角色'});self.assertEqual(len(self.run_filter(f)),2)
-    def test_same_trustworthy_rule_drops_vad_empty_or_known_low_confidence(self):
-        f=self.fixture();f[3][:]=[{'start':3,'end':7}];out=self.run_filter(f);self.assertEqual([s.text for s in out],['持续对白乙'])
-        f=self.fixture();f[1][0]['confidence']=.1;out=self.run_filter(f,'moss');self.assertEqual([s.text for s in out],['持续对白乙'])
+    def test_the_voice_detector_alone_drops_nothing_a_doubted_line_needs_support(self):
+        # 2026-12-26: the detector misses real speech; the text stays and is listed.
+        f=self.fixture();f[2].pop(0);f[3][:]=[{'start':3,'end':7}];out=self.run_filter(f)
+        self.assertEqual([s.text for s in out],['持续对白甲','持续对白乙'])
+        self.assertTrue(any('没有在这里听到人声' in item[0][2] for item in f[4].review))
+        f=self.fixture();f[1][0]['confidence']=.1;self.assertEqual(len(self.run_filter(f,'moss')),2)
+        f=self.fixture();f[2][0]['text']='别的';f[1][0]['confidence']=.1;out=self.run_filter(f,'moss')
+        self.assertNotIn('持续对白甲',[s.text for s in out])
+        self.assertIn('dialogue_lines_dropped',[e['event'] for e in f[4].events])
+    def test_a_confidence_of_zero_is_not_given(self):
+        # Local Qwen writes 0.0; host modes used to stop with 「覆盖筛选未保留可靠对白」.
+        f=self.fixture('host_only')
+        for row in f[1]:row['confidence']=0.0
+        self.assertEqual(len(self.run_filter(f,'qwen_local')),2)
     def test_single_label_truthful_noop_receipt(self):
         f=self.fixture();f[1][:]=f[1][:1];f[0][:]=f[0][:1];self.assertEqual(len(self.run_filter(f)),1)
         e=f[4].events[-1];self.assertTrue(e['executed']);self.assertEqual(e['before_segments'],e['after_segments']);self.assertFalse(e['identity_confirmed'])
     def test_empty_or_mismatch_never_silent_all_dialogue_success(self):
-        f=self.fixture();f[3][:]=[]
-        with self.assertRaisesRegex(RuntimeError,'全部对白'):self.run_filter(f)
+        f=self.fixture();f[2][:]=[{'start':90,'end':91,'text':'别的'}]
+        for row in f[1]:row['confidence']=.1
+        with self.assertRaisesRegex(RuntimeError,'全部对白'):self.run_filter(f,'moss')
         self.assertEqual(f[4].events[-1]['after_segments'],0)
         f=self.fixture();f[1].pop()
         with self.assertRaisesRegex(RuntimeError,'证据数量'):self.run_filter(f)

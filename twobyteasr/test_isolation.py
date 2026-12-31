@@ -1,4 +1,10 @@
-"""Opt-in, inherited configuration boundary for source, spawn and frozen audits."""
+"""Inherited configuration boundary for source, spawn and frozen audits.
+
+``TWOBYTEASR_TEST_ROOT`` chooses the folder. Without it, only the program itself
+(the exe, its entry files and workers, everything they start) and the build and
+install tools below open the operator's settings, projects and 兔白's memory:
+pytest, scripts, ``python -c`` and a script on stdin get a folder of their own.
+"""
 from __future__ import annotations
 import hashlib
 import os
@@ -6,6 +12,102 @@ from pathlib import Path
 import re
 import tempfile
 import sys
+import time
+
+REAL_DATA = 'TWOBYTEASR_REAL_DATA'  # set for the program's children, or by hand for one deliberate run
+# A new file next to quick_start is not automatically a trusted entry.
+ENTRY_FILES = frozenset('''
+    quick_start auto_asr subtitle_core moss_firered_pipeline extract_target_speaker register_host_voiceprint
+    asr_api_worker canary_asr_worker cohere_asr_worker firered_aed_worker firered_llm_worker firered_vad_worker
+    glm_asr_worker mfa_aligner_worker mlx_worker moss_worker qwen_aligner_worker qwen_asr_worker
+    sensevoice_worker speaker_embed_worker
+'''.split())
+
+
+def _test_entry(parts):
+    return any(part in ('acceptance', 'tests', 'conftest') or part.startswith('test_')
+               or part.endswith('_test') for part in parts)
+
+
+# Build, install and download tools: they need the real caches and git/uv/npm
+# settings, and none of them opens a project, the settings or the memory.
+TOOLS = frozenset('''
+    baidu_netdisk_release build_browser_helper build_bunny_sound_bank build_mascot_atlases build_release
+    build_tubai_core check_release_payload download_file_fast glossary_hub install_managed_backend
+    install_mfa_runtime install_ocr_runtime install_see_through_runtime macos_binary_audit macos_build
+    macos_build_wheels macos_doctor macos_install_media macos_package_dmg macos_prepare_model
+    macos_prepare_runtime macos_verify_candidate maintain_development_storage mirror_models_to_modelscope
+    prepare_lama_model prepare_puppet_pose_model prepare_sam2_model prepare_studio_audio_models
+    rebuild_source_attachment release_pipeline release_signing resolve_download_sources run_deployment_step
+    run_repository_download storage_inventory validate_managed_runtime validate_prepared_model
+'''.split())
+
+
+def program_process(argv=None, main_file=None, main_module=None, root=None) -> bool:
+    """Whether this process is the program (or a build tool), not a test or a one-off script."""
+    root = Path(root or Path(__file__).parents[1])
+    if argv is None:
+        argv = getattr(sys, 'argv', None) or ['']
+        main = sys.modules.get('__main__')
+        main_file = getattr(main, '__file__', None)
+        main_module = getattr(getattr(main, '__spec__', None), 'name', None)
+        if argv[0] == '-m':  # the module is still being located; Python 3.10 keeps the command line
+            line = list(getattr(sys, 'orig_argv', ()))
+            main_module = line[line.index('-m') + 1] if '-m' in line[:-1] else 'twobyteasr'
+    if main_module:
+        module = main_module.split('.')
+        return module[0] == 'twobyteasr' and not _test_entry(module[1:])
+    if argv[0] in ('', '-', '-c'):
+        return False
+    path = Path(main_file or argv[0]).resolve()
+    root = root.resolve()
+    if path.parent == root:
+        return path.suffix in ('.py', '.pyw') and path.stem in ENTRY_FILES
+    if path.parent == root / 'scripts':
+        return path.stem in TOOLS
+    package = root / 'twobyteasr'
+    return path.is_relative_to(package) and not _test_entry(path.relative_to(package).with_suffix('').parts)
+
+
+def _own_folder():
+    """A fresh folder for a script that named none; the ones of earlier days are cleared."""
+    import shutil
+    base = Path(tempfile.gettempdir()) / '2ByteASR-scripts' / 'tmp'
+    base.mkdir(parents=True, exist_ok=True)
+    for old in base.iterdir():
+        try:
+            if time.time() - old.stat().st_mtime > 2 * 86400:
+                shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            pass
+    return Path(tempfile.mkdtemp(prefix=time.strftime('%m%d-%H%M%S-'), dir=base))
+
+
+def _keep_scripts_out():
+    """Give a test or a script that named no folder its own, before any module reads a path."""
+    if os.environ.get('TWOBYTEASR_TEST_ROOT'):
+        os.environ.pop(REAL_DATA, None)
+        return
+    if getattr(sys, 'frozen', False) or os.environ.get(REAL_DATA) == '1' or program_process():
+        if isolation_root() is None:
+            os.environ[REAL_DATA] = '1'
+        return
+    real = real_local_app_data()
+    named = os.environ.get('2BYTEASR_USER_DATA_ROOT', '').strip()
+    chosen = named or os.environ.get('LOCALAPPDATA', '').strip()
+    if chosen and (Path(chosen).resolve() != real if real is not None else named):
+        # It redirected its data itself; its Qt settings would still be the registry's.
+        global _settings_only
+        _settings_only = Path(chosen).resolve()
+        return
+    root = _own_folder()
+    os.environ['TWOBYTEASR_TEST_ROOT'] = str(root)
+    if sys.stderr is not None:
+        print(f'2ByteASR: a script, not the program: its settings, projects and memory are in {root} '
+              f'({REAL_DATA}=1 opens the real ones)', file=sys.stderr)
+
+
+_settings_only = None
 
 
 def _keep_icon_fonts_in_process():
@@ -158,6 +260,7 @@ def resolved_data_paths() -> dict[str, Path]:
         ('process_log', 'twobyteasr.diagnostics.process_diagnostics', 'process_log_path'),
         ('startup_trace', 'twobyteasr.diagnostics.startup_trace', '_trace_path'),
         ('runtime_root', 'twobyteasr.runtime_paths', 'managed_runtime_root'),
+        ('listen_samples', 'twobyteasr.glossary.listen_samples', 'path_for_samples'),
     )
     import importlib
     for name, module_name, attr in probes:
@@ -219,14 +322,22 @@ def isolation_root():
     if not value:
         return None
     root = Path(value).resolve()
+    if os.environ.get('TWOBYTEASR_PORTABLE_RC1') == '1':
+        install = (Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False)
+                   else Path(__file__).resolve().parents[1])
+        if Path(value).is_absolute() and root == install / 'RC1-Data':
+            return root
     if not Path(value).is_absolute() or 'tmp' not in (part.lower() for part in root.parts):
         raise ValueError('TWOBYTEASR_TEST_ROOT must be an absolute path within a tmp directory')
     return root
 
 
 def install():
+    _keep_scripts_out()
     root = isolation_root()
     if root is None:
+        if _settings_only is not None:
+            _isolate_settings(_settings_only)
         return
     _keep_icon_fonts_in_process()
     for folder in ('local', 'roaming', 'temp', 'config', 'qsettings'):
@@ -262,6 +373,10 @@ def install():
     for key in tuple(os.environ):
         if key.upper() in {'HF_TOKEN', 'HUGGING_FACE_HUB_TOKEN', 'MODELSCOPE_API_TOKEN'} or key.endswith(('_API_KEY', '_ACCESS_TOKEN', '_AUTH_TOKEN')):
             os.environ.pop(key, None)
+    _isolate_settings(root)
+
+
+def _isolate_settings(root):
     # A headless role can see the frozen app's incomplete PySide6 namespace
     # through its resource path even though its own venv has no Qt. Importing
     # that namespace aborts inside Shiboken, before an ImportError is possible.
@@ -291,7 +406,7 @@ def _defer_qsettings_isolation():
 
         def exec_module(self, module):
             self.loader.exec_module(module)
-            root = isolation_root()
+            root = isolation_root() or _settings_only
             if root is not None:
                 _isolate_qsettings(module, root)
 

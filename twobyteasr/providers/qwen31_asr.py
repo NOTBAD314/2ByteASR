@@ -6,18 +6,20 @@ once. channel_id is never a speaker identity. No compatibility model fallback.
 from __future__ import annotations
 
 import base64
-import json
 import math
 
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
+from . import response_json
 from ..recognition.asr_capabilities import AUDIO_LANGUAGE_CODES as LANGUAGE_HINT_CODES
 from ..recognition.asr_capabilities import QWEN3_FILE_LANGUAGE_CODES
 
 FLASH = 'qwen-audio-3.1-asr-flash'
 FLASH30 = 'qwen-audio-3.0-asr-flash'
-FLASH_MODELS = frozenset({FLASH30, FLASH})
+QWEN4 = 'qwen-audio-4-asr'
+# One request of at most five minutes to the same path; twobyteasr.providers.qwen4_asr holds what 4.0 does differently.
+FLASH_MODELS = frozenset({FLASH30, FLASH, QWEN4})
 FILETRANS = 'qwen-audio-3.1-asr-flash-filetrans'
 FILETRANS30 = 'qwen-audio-3.0-asr-flash-filetrans'
 QWEN3_FILETRANS = 'qwen3-asr-flash-filetrans'
@@ -73,10 +75,10 @@ def filetrans_language_parameters(model, code) -> dict:
         return {}
     if spec.language_field == 'language_hints':
         if code not in LANGUAGE_HINT_CODES:
-            raise ASRProtocolError(f'此 Filetrans 模型不支援語言：{code}', 'configuration_error')
+            raise ASRProtocolError(f'此 Filetrans 模型不支持语言：{code}', 'configuration_error')
         return {'language_hints': [code]}
     if code not in FILETRANS_LANGUAGE_CODES:
-        raise ASRProtocolError(f'此 Filetrans 模型不支援語言：{code}', 'configuration_error')
+        raise ASRProtocolError(f'此 Filetrans 模型不支持语言：{code}', 'configuration_error')
     return {'language': code}
 
 
@@ -114,6 +116,7 @@ def filetrans_hints_for_model(model, canonical_terms, *, vocabulary_id='', vocab
 MAX_FILETRANS_TERMS = 2000
 MAX_FILETRANS_NON_ASCII_CHARS = 15
 MAX_FILETRANS_ASCII_WORDS = 7
+TERMS_HEADING = '本场规范词（仅实际提到时采用，保持大小写和数字）：'
 
 
 def filetrans_term_limit(term):
@@ -146,7 +149,7 @@ def filetrans_hints(canonical_terms, *, vocabulary_id='', vocabulary_model=''):
             dropped.append({'term': term, 'reason': reason})
         else:
             terms.append(term)
-    text = '本场规范词（仅实际提到时采用，保持大小写和数字）：'
+    text = TERMS_HEADING
     packed = []
     for term in terms:
         candidate = text + '、'.join(packed + [term])
@@ -190,6 +193,8 @@ class SentenceRevisions:
         self.row_events = {}
 
     def consume(self, payload):
+        if not isinstance(payload, dict):
+            raise ASRProtocolError('Flash 响应不是对象')
         if payload.get('code') not in (None, '', '200', 200):
             raise ASRProtocolError(str(payload.get('message') or payload['code']), str(payload['code']))
         output = payload.get('output')
@@ -199,21 +204,39 @@ class SentenceRevisions:
         # Official guide and API reference currently document both envelopes.
         if isinstance(output.get('output'), dict):
             output = output['output']
-        self.events += 1
-        self.received_output = True
         if isinstance(output.get('text'), str):
             full_text = output['text']
         rows = output.get('sentences')
         if rows is None:
             row = output.get('sentence')
-            rows = [row] if isinstance(row, dict) else []
+            if row is not None and not isinstance(row, dict):
+                raise ASRProtocolError('Flash sentence 不是对象')
+            rows = [row] if row is not None else []
         if not isinstance(rows, list):
             raise ASRProtocolError('Flash sentences不是数组')
-        accepted = []
+        # Validate the entire frame before accepting any revisions. JSON true
+        # must not alias 1 in a Python tuple key. A later frame may revise a
+        # sentence, but two versions in the same frame have no ordering.
+        frame = {}
         for row in rows:
-            if not isinstance(row, dict) or not isinstance(row.get('sentence_id'), int):
+            if (not isinstance(row, dict) or type(row.get('sentence_id')) is not int
+                    or row['sentence_id'] < 0 or type(row.get('channel_id', 0)) is not int
+                    or row.get('channel_id', 0) < 0):
                 raise ASRProtocolError('Flash句子缺少稳定sentence_id，不能安全合并修订')
             key = row.get('channel_id', 0), row['sentence_id']
+            if key in frame or type(row.get('sentence_end', False)) is not bool:
+                raise ASRProtocolError('Flash 同一回复含重复句号或错误的完成标记')
+            if row.get('sentence_end'):
+                seconds(row.get('begin_time'))
+                seconds(row.get('end_time'))
+            units = row.get('words', [])
+            if not isinstance(units, list) or any(not isinstance(w, dict) for w in units):
+                raise ASRProtocolError('Flash 逐字记录无效')
+            frame[key] = dict(row, words=[dict(word) for word in units])
+        self.events += 1
+        self.received_output = True
+        accepted = []
+        for key, row in frame.items():
             earlier = self.sentences.get(key)
             if earlier and earlier.get('sentence_end') and not row.get('sentence_end'):
                 continue
@@ -252,6 +275,7 @@ class SentenceRevisions:
             if (last.get('sentence_end') and final_text and final_text == compact(self.full_text)
                     and all(row.get('begin_time') == last.get('begin_time')
                             and row.get('channel_id', 0) == last.get('channel_id', 0)
+                            and row.get('speaker_id') == last.get('speaker_id')
                             and (row.get('end_time') or 0) <= last['end_time']
                             and compatible_prefix(row)
                             and not any(word.get('fixed') is True for word in row.get('words', []))
@@ -261,8 +285,10 @@ class SentenceRevisions:
         for row in ordered:
             if not row.get('sentence_end'):
                 raise ASRProtocolError('Flash连接已结束，但仍有未完成句子', 'incomplete_result')
+            if not isinstance(row.get('text'), str) or not row['text'].strip():
+                raise ASRProtocolError('Flash 最终句缺少文字')
             start, end = seconds(row.get('begin_time')), seconds(row.get('end_time'))
-            if not start <= end <= duration + .1:
+            if not start < end <= duration + .1:
                 raise ASRProtocolError('Flash句时间越出本请求范围')
             segment = dict(start=start, end=min(end, duration), text=str(row.get('text', '')),
                            sentence_id=row['sentence_id'], channel_id=row.get('channel_id',0), timestamp_source='qwen31_native_sentence',
@@ -289,14 +315,20 @@ class SentenceRevisions:
         # Mixed stable/unstable words must never silently delete unstabilized
         # text in the downstream word-first converter. Use sentence granularity.
         text = ''.join(s['text'] for s in segments)
-        if self.full_text is not None and compact(text)==compact(self.full_text):
+        summary, timed = compact(self.full_text), compact(text)
+        if summary and timed == summary:
             text = self.full_text
-        elif self.full_text is not None:
-            # Some short responses expose only the final sentence plus full
-            # transcript. Preserve all text; never assign the last sentence's
-            # word timing to missing earlier sentences.
-            text=self.full_text;words=[]
-            segments=[dict(start=0,end=duration,text=text,timestamp_source='request_bounds_coarse',response_event=self.text_rank[-1])]
+        elif summary and (not timed or timed in summary):
+            # A genuinely longer cumulative transcript can contain a short
+            # final-only response. Its extra words do not own the last clock.
+            text = self.full_text
+            words = []
+            segments = [dict(start=0, end=duration, text=text, timestamp_source='request_bounds_coarse',
+                             response_event=self.text_rank[-1])]
+        elif summary and summary not in timed:
+            raise ASRProtocolError('Flash 全文与已完成语句不符，保留原回复待核对', 'incomplete_result')
+        # Some servers send only this event's sentence in output.text. A
+        # substring (or empty summary) cannot erase earlier completed turns.
         if compact(''.join(w['word'] for w in words)) != compact(text):
             words = []
         return dict(text=text, segments=segments, words=words, protocol='qwen31_flash',
@@ -305,11 +337,10 @@ class SentenceRevisions:
                     native_diarization=self.native)
 
 
-def _flash_http_error(response):
+def _flash_http_error(response, endpoint=None):
     from .provider_stream import retry_after_seconds
     status = response.status_code
     category = "authentication" if status in {401,403} else f"http_{status}"
-    error = ASRProtocolError(f"Qwen Flash HTTP {status}", category)
     # Read a bounded refusal envelope so a healthy keep-alive connection
     # can be returned to its pool. A generic 5xx does not prove rejection.
     body = bytearray()
@@ -318,9 +349,28 @@ def _flash_http_error(response):
             body.extend(part)
             if len(body) > 16384:
                 break
-        detail = json.loads(body) if 0 < len(body) <= 16384 else {}
+        detail = response_json.loads(body) if 0 < len(body) <= 16384 else {}
     except (AttributeError, ValueError, OSError):
         detail = {}
+    # 2026-12-31: a refusal showed nothing but its number; the service says why.
+    from .dashscope_service import explain
+    from .recorded_job import refusal
+    from .api_endpoints import EndpointInputError, parse_dashscope_address
+    endpoint = endpoint or {}
+    code, message, _trace = refusal(getattr(response, "headers", None) or {}, bytes(body[:16384]) or b"{}",
+                                    str(endpoint.get("api_key") or ""))
+    said = "：".join(part for part in (code, message) if part)
+    error = ASRProtocolError(f"Qwen Flash HTTP {status}" + (f"（{said}）" if said else ""), category)
+    error.code = code
+    try:
+        place = parse_dashscope_address(str(endpoint.get("url") or ""))
+        host, region = place.host, place.region_label
+    except EndpointInputError:
+        host = region = ""
+    problem = explain(status, dict(code=code, message=message), model=str(endpoint.get("model") or ""), host=host,
+                      region_label=region)
+    if problem.category != "unknown" and status < 500:
+        error.problem = problem
     rejected = isinstance(detail,dict) and detail.get("request_accepted") is False
     error.retryable = status == 429 or (status in {500,502,503,504} and rejected)
     error.definite_rejection = 400 <= status < 500 or rejected
@@ -344,17 +394,24 @@ def flash(audio, endpoint, *, check=lambda: None, requests_module=None):
         raise ASRProtocolError('Flash 适配器要求精确模型 ID', 'configuration_error')
     from .asr_language_control import flash_parameters, record_request
     parameters, conflict = flash_parameters(endpoint)
-    native = bool(parameters.get('speaker_diarization_enabled'))
-    body = dict(model=model, input={'messages':[{'role':'user','content':[{
-        'type':'input_audio','input_audio':{'data':'data:audio/wav;base64,'+
-            base64.b64encode(_pcm16_wav_bytes(audio)).decode('ascii')}}]}]}, parameters=parameters)
+    native = bool(parameters.get('speaker_diarization_enabled') or parameters.get('diarization_enabled'))
+    if model == QWEN4:
+        from . import qwen4_asr
+        from .upload_sound import prepare
+        body = qwen4_asr.body(endpoint, parameters, *prepare(audio, check=check))
+        revisions = qwen4_asr.Transcript()
+    else:
+        body = dict(model=model, input={'messages':[{'role':'user','content':[{
+            'type':'input_audio','input_audio':{'data':'data:audio/wav;base64,'+
+                base64.b64encode(_pcm16_wav_bytes(audio)).decode('ascii')}}]}]}, parameters=parameters)
+        revisions = SentenceRevisions(native, model=model)
     check()
     record_request(endpoint, parameters, conflict=conflict)
     # No automatic retry after uncertain dispatch. Successful chunks are cached
     # by the owning request process; user retry resumes only unfinished chunks.
-    streaming = model == FLASH or duration >= 60
+    # A stream names every sentence it finishes; a whole 4.0 reply is only documented to hold one.
+    streaming = model in {FLASH, QWEN4} or duration >= 60
     packets = []
-    revisions = SentenceRevisions(native, model=model)
     try:
         before_send = endpoint.get('_before_chunk_post')
         if before_send:
@@ -365,33 +422,45 @@ def flash(audio, endpoint, *, check=lambda: None, requests_module=None):
                                   'X-DashScope-SSE':'enable' if streaming else 'disable'},
                          timeout=(10, 180), stream=True, allow_redirects=False) as response:
             if response.status_code != 200:
-                raise _flash_http_error(response)
+                raise _flash_http_error(response, endpoint)
             if 'text/event-stream' in response.headers.get('Content-Type', response.headers.get('content-type', '')):
                 for data in sse_data(response.iter_content(65536), {}, lambda: (check(), False)[1]):
                     if data == '[DONE]':
                         break
-                    packet = json.loads(data)
+                    packet = response_json.loads(data)
                     packets.append(packet)
                     revisions.consume(packet)
             else:
                 check()
-                packet = response.json()
+                packet = response_json.http_json(response)
                 packets.append(packet)
                 revisions.consume(packet)
+            # Closing a fully read response may itself signal cancellation.
+            # Include evidence and the durable chunk write in this boundary.
+            if before_send:
+                from .adaptive_chunks import mark_reply_drained
+                mark_reply_drained()
     finally:
         root = endpoint.get('audit_root', '')
-        name = endpoint.get('audit_request', 'request') + '-qwen31-original'
+        name = endpoint.get('audit_request', 'request') + ('-qwen4-original' if model == QWEN4 else '-qwen31-original')
         if root and packets:
             from pathlib import Path
             import time
             if (Path(root) / (name + '.json')).is_file():
                 name += f'-{time.time_ns()}'
             save_speaker_evidence(root, name, packets)
-    check()
+    # The owner commits finished chunks before testing cancellation again.
+    # Do not lose the last paid frame if stop raced the response close.
+    if not before_send:
+        check()
     # Each SSE packet repeats the running usage; the last one is the request's.
     from .api_usage import record_api_call
     usage = next((packet['usage'] for packet in reversed(packets)
                   if isinstance(packet, dict) and isinstance(packet.get('usage'), dict)), None)
+    price = {}
+    if model == QWEN4:
+        heard = (usage or {}).get('duration')
+        price['estimated_cost'] = qwen4_asr.cost(endpoint['url'], heard if type(heard) in (int, float) else duration)
     record_api_call(stage='asr', provider=endpoint.get('provider', ''), model=model, usage=usage,
-                    request_mode='dashscope_sse')
-    return revisions.result(duration)
+                    request_mode='dashscope_sse', **price)
+    return revisions.result(duration, native=native) if model == QWEN4 else revisions.result(duration)

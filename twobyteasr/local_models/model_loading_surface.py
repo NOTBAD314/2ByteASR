@@ -6,6 +6,9 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 
+PICKER_SLICE = .008     # the picker's rows below the visible part: several small cards a turn
+
+
 class _SkeletonVeil(QWidget):
     def __init__(self, viewport, cards):
         super().__init__(viewport)
@@ -123,6 +126,19 @@ class ModelListReveal(QObject):
                 parent = parent.parentWidget()
         return False
 
+    def show_built(self) -> bool:
+        """Every card in view is built and laid out: no veil, the first picture is the real one
+        (``ModelPickerPanel.settle_first_view``). The rows below are built after it."""
+        if any(card._card is None and not card.isHidden() and self._in_view(card) for card in self.cards.values()):
+            return False
+        self.generation += 1
+        self.timer.stop()
+        self.fade.stop()
+        if not self.warming:
+            self._revealed()
+        self.veil.hide()
+        return True
+
     def _in_view(self, card):
         top = card.mapTo(self.scroll.viewport(), QPoint()).y()
         return top + card.height() > 0 and top < self.scroll.viewport().height()
@@ -149,16 +165,22 @@ class ModelListReveal(QObject):
         if self._picker_in_motion():
             self.background.start(16)
             return
+        started, built = perf_counter(), False
         for card in self.cards.values():
             if card._card is None:
                 card.materialize()
-                # 2026-12-21: the list grows by this row below the visible part. Until its scroll
-                # area heard of it, the rows in view were squeezed by 8 px for a frame.
-                from ..design.ui_motion import flush_layout_requests
-                flush_layout_requests()
-                self.background.start(16)
-                return
-        self.warming = False
+                built = True
+                if not self.picker or perf_counter() - started >= PICKER_SLICE:
+                    break
+        else:
+            self.warming = False
+        if built:
+            # 2026-12-21: the list grows by this row below the visible part. Until its scroll
+            # area heard of it, the rows in view were squeezed by 8 px for a frame.
+            from ..design.ui_motion import flush_layout_requests
+            flush_layout_requests()
+        if self.warming:
+            self.background.start(8 if self.picker else 16)
 
     def schedule(self, *_):
         if not self.scroll.isVisible() or self.timer.isActive() or self.warming:

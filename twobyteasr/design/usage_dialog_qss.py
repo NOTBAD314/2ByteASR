@@ -23,7 +23,7 @@ def step_tones(t) -> dict[str, tuple[str, str, str]]:
     tones = {}
     for step, solid in solids.items():
         for amount in ((.15, .24) if t.is_light else (.24, .16, .08)):
-            soft = _blend(t.surface_elevated, solid, amount)
+            soft = _blend(t.control_background, solid, amount)
             ink = _readable(solid, soft, t.text)
             if contrast_ratio(ink, soft) >= 4.5:
                 break
@@ -35,7 +35,7 @@ def step_tones(t) -> dict[str, tuple[str, str, str]]:
 def build_usage_dialog_qss(t) -> str:
     root = 'QDialog#apiUsageDialog'
     steps, status = step_tones(t), status_tones(t)
-    hover = _blend(t.surface_elevated, t.text, .05 if t.is_light else .08)
+    hover = _blend(t.control_background, t.text, .05 if t.is_light else .08)
     rules = []
     for step, (solid, soft, ink) in steps.items():
         key = STEP_KEYS[step]
@@ -52,7 +52,7 @@ def build_usage_dialog_qss(t) -> str:
     return f"""
 {build_candy_chrome_qss(root, t)}
 {root} QFrame#usageHead, {root} QFrame#usageRail, {root} QFrame#usageTableCard {{
-    background: {t.surface_elevated}; border: 1px solid {t.border}; border-radius: 18px; }}
+    background: {t.control_background}; border: 1px solid {t.border}; border-radius: 18px; }}
 {root} QFrame#usageHead QLabel, {root} QFrame#usageRail QLabel {{ background: transparent; }}
 {root} QLabel#usageScopeTitle {{ font-size: 18px; font-weight: 800; color: {t.accent_text}; }}
 {root} QLabel#usageRangeTitle {{ font-size: 14px; color: {t.text_muted}; }}
@@ -72,7 +72,7 @@ def build_usage_dialog_qss(t) -> str:
 {root} QPushButton#usageChip:checked {{ font-weight: 700; }}
 {root} QPushButton#usageTodo {{ min-height: 30px; max-height: 30px; padding: 0 14px; border-radius: 15px;
     border: 2px solid {danger[0]}; background: {danger[1]}; color: {danger[2]}; font-size: 13.5px; font-weight: 700; }}
-{root} QPushButton#usageTodo:checked {{ background: {danger[0]}; color: {t.surface_elevated}; }}
+{root} QPushButton#usageTodo:checked {{ background: {danger[0]}; color: {t.control_background}; }}
 {root} QListWidget#usageTasks {{ background: transparent; border: 0; outline: 0; }}
 {root} QListWidget#usageTasks::item {{ border: 0; background: transparent; }}
 {root} QFrame#usageTableCard QHeaderView {{ background: transparent; border: 0; }}
@@ -89,7 +89,7 @@ def build_usage_dialog_qss(t) -> str:
 {root} QPushButton#usageLink:hover {{ color: {t.accent_text}; }}
 {root} QPushButton#usageAction, {root} QPushButton#usagePrimary {{
     min-height: 36px; max-height: 36px; padding: 0 16px; border-radius: 14px; font-size: 14px;
-    background: {t.surface_elevated}; color: {t.text}; border: 2px solid {t.border}; }}
+    background: {t.control_background}; color: {t.text}; border: 2px solid {t.border}; }}
 {root} QPushButton#usageAction:hover {{ border-color: {t.border_strong}; background: {hover}; }}
 {root} QPushButton#usageAction:disabled {{ color: {t.disabled}; background: {t.surface}; border-color: {t.border}; }}
 {root} QPushButton#usagePrimary {{ background: {t.accent}; color: {t.text_on_accent}; border-color: {t.accent}; font-weight: 700; }}

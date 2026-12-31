@@ -23,6 +23,8 @@ import threading
 import time
 from pathlib import Path
 
+from ..i18n import tr
+
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; "
        "font-src https://tubai.invalid; form-action 'none'; base-uri 'none'; frame-src 'none'; webrtc 'block'")
 FLAGS = ('--no-first-run', '--hide-scrollbars', '--disable-gpu', '--mute-audio', '--disable-extensions',
@@ -104,7 +106,7 @@ def find_browser() -> Path:
         from .renderer_environment import renderer_root
         path = bundled_browser(dependency_root(renderer_root()))
     if not path.is_file():
-        raise BrowserMissing('这个安装里没有画图用的浏览器')
+        raise BrowserMissing(tr('这个安装里没有画图用的浏览器'))
     if _on_network(path) or not launchable(path):
         path = _local_copy(path, cache_folder())
     return path
@@ -150,7 +152,7 @@ class Page:
     # -- setting up (each step answers on the reader thread)
     def _open(self):
         self.browser.send('Target.createTarget', dict(url='about:blank', width=self.width, height=self.height),
-                          done=self._made, lost=lambda e: self._end('浏览器没有打开这一页'))
+                          done=self._made, lost=lambda e: self._end(tr('浏览器没有打开这一页')))
 
     def _made(self, result):
         self.target = result['targetId']
@@ -158,7 +160,7 @@ class Page:
             self.browser.send('Target.closeTarget', dict(targetId=self.target))
             return
         self.browser.send('Target.attachToTarget', dict(targetId=self.target, flatten=True),
-                          done=self._attached, lost=lambda e: self._end('浏览器没有打开这一页'))
+                          done=self._attached, lost=lambda e: self._end(tr('浏览器没有打开这一页')))
 
     def _attached(self, result):
         self.session = result['sessionId']
@@ -297,7 +299,7 @@ class Page:
         elif name == 'Page.javascriptDialogOpening':
             self.call('Page.handleJavaScriptDialog', dict(accept=False))
         elif name in ('Inspector.targetCrashed', 'Target.detachedFromTarget'):
-            self._end('这张图的程序停了')
+            self._end(tr('这张图的程序停了'))
 
     def _bound(self, payload):
         try:
@@ -331,22 +333,24 @@ class Page:
         late = min(self._asked.values(), default=now)
         if not self.shown and now - self._born > FIRST_PICTURE_SECONDS:
             self.call('Runtime.terminateExecution')
-            self._end('这张图一直没有画出来')
+            self._end(tr('这张图一直没有画出来'))
         elif self.shown and now - late > STUCK_SECONDS:
             if not self._stopped:
                 self._stopped = now
                 self.call('Runtime.terminateExecution')
             elif now - self._stopped > STUCK_SECONDS:
-                self._end('这张图的程序卡住了')
+                self._end(tr('这张图的程序卡住了'))
         elif self._stopped and now - late < STUCK_SECONDS:
             self._stopped = 0.0
             self.errors.append('有一段程式跑了太久，已经停掉')
 
 
 class PageBrowser:
-    """The process and its two pipes. ``resources`` maps the only addresses a page may load to (mime, bytes)."""
+    """The process and its two pipes. ``resources`` maps the only addresses a page may load to (mime, bytes).
+    ``memory_mb`` limits the browser with all its pages (Windows only)."""
 
-    def __init__(self, executable: Path | None = None, resources=None):
+    def __init__(self, executable: Path | None = None, resources=None, memory_mb: int | None = None):
+        self.memory_mb = memory_mb
         self.executable = Path(executable) if executable else None
         self.resources = {url: (mime, base64.b64encode(data).decode()) for url, (mime, data) in (resources or {}).items()}
         self.sessions: dict[str, Page] = {}
@@ -376,7 +380,7 @@ class PageBrowser:
         except OSError as error:
             for handle in (write, read):
                 os.close(handle)
-            raise BrowserMissing(f'画图用的浏览器没有启动：{error}') from error
+            raise BrowserMissing(tr('画图用的浏览器没有启动：{reason}', reason=str(error))) from error
         finally:
             os.close(to_child)
             os.close(from_child)
@@ -397,7 +401,8 @@ class PageBrowser:
             options = hidden_subprocess_kwargs()
             options['startupinfo'].lpAttributeList = {'handle_list': handles}
             command = [str(executable), f'--remote-debugging-io-pipes={handles[0]},{handles[1]}', *arguments]
-            return popen_hidden_subprocess(command, purpose='bunny drawings', own_process_tree=True, close_fds=True, **options)
+            return popen_hidden_subprocess(command, purpose='bunny drawings', own_process_tree=True, close_fds=True,
+                                           tree_memory_mb=self.memory_mb, **options)
         # elsewhere the browser reads descriptor 3 and writes descriptor 4
         shell = ['/bin/sh', '-c', f'exec "$0" "$@" 3<&{to_child} 4>&{from_child}', str(executable), *arguments]
         return popen_hidden_subprocess(shell, purpose='bunny drawings', pass_fds=(to_child, from_child))
@@ -438,7 +443,9 @@ class PageBrowser:
 
     # -- pages
     def open(self, html: str, width: int, scale: float, heard) -> Page:
-        page = Page(self, html, width, scale, heard)
+        return self.show(Page(self, html, width, scale, heard))
+
+    def show(self, page: Page) -> Page:
         with self._lock:
             self.pages.append(page)
         page._open()
@@ -498,7 +505,7 @@ class PageBrowser:
             pages, self.pages = list(self.pages), []
             self.sessions.clear()
         for page in pages:
-            page._end('画图的浏览器停了')
+            page._end(tr('画图的浏览器停了'))
 
     def _take(self, data):
         try:
@@ -562,7 +569,7 @@ def shared(resources=None) -> PageBrowser:
             _shared.close(0.2)
             _shared = None
         if len(_failures) >= 3:
-            raise BrowserMissing('画图用的浏览器一直停掉，先不画了')
+            raise BrowserMissing(tr('画图用的浏览器一直停掉，先不画了'))
         browser = PageBrowser(resources=resources).start()
         browser.on_idle = _leave
         _shared = browser

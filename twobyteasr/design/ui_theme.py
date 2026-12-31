@@ -20,7 +20,7 @@ BACKGROUND = "#faf7f1"
 BACKGROUND_ALT = "#f5f0e7"
 SURFACE = "#fffefa"
 SURFACE_MUTED = "#f7f3eb"
-SURFACE_RAISED = "#ffffff"
+SURFACE_RAISED = "#fbf4e7"  # was white until 2026-12-23
 
 # Borders -------------------------------------------------------------------
 BORDER = "#e1d7c8"
@@ -78,6 +78,8 @@ class ThemeDefinition:
     labels: dict[str, str]
     app_background: str
     surface: str
+    # What stands or floats on a surface. In light themes a soft ground of the theme's own family, not white
+    # (2026-12-23, user: white boxes); the value is ``control_tokens.raised_colour`` of the theme.
     surface_elevated: str
     panel: str
     input_surface: str
@@ -192,7 +194,9 @@ class ThemeDefinition:
 
     @property
     def control_background(self) -> str:
-        return self.surface_elevated
+        """The ground of a control that stands on a panel: never pure white (``control_tokens``)."""
+        from .control_tokens import raised_colour
+        return raised_colour(self)
 
     @property
     def control_hover(self) -> str:
@@ -212,7 +216,7 @@ class ThemeDefinition:
 
     @property
     def drop_surface(self) -> str:
-        return self.surface_elevated
+        return self.control_background
 
     # 2026-10-07 semantic roles (properties only; TOKEN_FIELDS stays frozen).
     @property
@@ -336,7 +340,8 @@ class ThemeDefinition:
 
     @property
     def bg_popup(self) -> str:
-        return self.surface_elevated
+        from .control_tokens import popup_tokens
+        return popup_tokens(self).sheet
 
     @property
     def bg_modal(self) -> str:
@@ -448,7 +453,7 @@ THEMES = {
         key="frost", label="Silver / Blue",
         labels={"zh": "银白 / 蓝", "zh-Hant": "銀白 / 藍", "en": "Silver / Blue", "ja": "シルバー / ブルー", "ko": "실버 / 파랑",
                 "es": "Plata / Azul", "de": "Silber / Blau", "fr": "Argent / Bleu", "pt": "Prata / Azul", "it": "Argento / Blu", "ru": "Серебристый / Синий"},
-        app_background="#e7ebf0", surface="#f8fafc", surface_elevated="#ffffff",
+        app_background="#e7ebf0", surface="#f8fafc", surface_elevated="#f4f7f9",
         panel="#eef1f5", input_surface="#f1f4f8", selected="#dde6f2",
         timeline="#edf0f4", media="#161b22", border="#cfd7e1", border_strong="#95a3b4",
         text="#111821", text_secondary="#344050", text_muted="#556172",
@@ -539,7 +544,7 @@ THEMES = {
         key="sand", label="Sand / Terracotta",
         labels={"zh": "砂色 / 陶土红", "zh-Hant": "砂色 / 陶土紅", "en": "Sand / Terracotta", "ja": "サンド / テラコッタ", "ko": "모래색 / 테라코타",
                 "es": "Arena / Terracota", "de": "Sand / Terrakotta", "fr": "Sable / Terre cuite", "pt": "Areia / Terracota", "it": "Sabbia / Terracotta", "ru": "Песочный / Терракотовый"},
-        app_background="#ebe4d9", surface="#f7f2ea", surface_elevated="#fcf9f4",
+        app_background="#ebe4d9", surface="#f7f2ea", surface_elevated="#f4efe6",
         panel="#f0eae0", input_surface="#f2ebe1", selected="#e8dccb",
         timeline="#eee7dc", media="#28221d", border="#dacebd", border_strong="#a99984",
         text="#271f18", text_secondary="#4a3f35", text_muted="#695d50",
@@ -552,8 +557,8 @@ THEMES = {
         key="paper", label="White / Black",
         labels={"zh": "白 / 黑", "zh-Hant": "白 / 黑", "en": "White / Black", "ja": "ホワイト / ブラック", "ko": "흰색 / 검정",
                 "es": "Blanco / Negro", "de": "Weiß / Schwarz", "fr": "Blanc / Noir", "pt": "Branco / Preto", "it": "Bianco / Nero", "ru": "Белый / Черный"},
-        app_background="#f1f1ee", surface="#fafaf8", surface_elevated="#ffffff",
-        panel="#f6f6f3", input_surface="#ffffff", selected="#e5e5e1",
+        app_background="#f1f1ee", surface="#fafaf8", surface_elevated="#f7f7f4",
+        panel="#f6f6f3", input_surface="#ecece8", selected="#e5e5e1",   # fields are a soft grey, not white boxes (2026-12-23)
         timeline="#f3f3f0", media="#161616", border="#bdbdb8", border_strong="#6f6f6a",
         text="#0a0a0a", text_secondary="#262626", text_muted="#474744",
         accent="#161616", accent_hover="#333333", accent_pressed="#000000", accent_soft="#e8e8e4",

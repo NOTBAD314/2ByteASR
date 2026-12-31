@@ -175,7 +175,7 @@ class CompletionTitle(QLabel):
     def head_font(self):
         font = QFont(self.font())
         font.setFamilies(list(TITLE_FONT_FAMILIES))
-        font.setPixelSize(_zpx(26))
+        font.setPixelSize(_zpx(24))
         weighted_font(font, QFont.Weight.ExtraBold)
         return font
 
@@ -275,7 +275,7 @@ class CompletionContent(QWidget):
     def refresh_theme_palette(self):
         t = theme_definition(theme_key())
         self.setStyleSheet(emphasis_qss(f"""
-QFrame#resultSummaryCard {{ background:{t.surface}; border:1px solid {t.border}; border-radius:{COMPLETION_RADIUS_MAIN}px; }}
+QFrame#resultSummaryCard {{ background:{t.surface}; border:1px solid {t.border}; border-radius:{COMPLETION_RADIUS_CARD}px; }}
 QFrame#resultSummaryCard[outcome="success"] {{ background:{blend_hex(t.surface, t.success, 0.17)}; border-color:{blend_hex(t.surface, t.success, 0.55)}; }}
 QFrame#resultSummaryCard[outcome="warning"] {{ background:{blend_hex(t.surface, t.warning, 0.08)}; border-color:{blend_hex(t.surface, t.warning, 0.42)}; }}
 QFrame#resultSummaryCard[outcome="danger"] {{ background:{blend_hex(t.surface, t.danger, 0.08)}; border-color:{blend_hex(t.surface, t.danger, 0.42)}; }}
@@ -299,9 +299,9 @@ QLabel#completionPreviewText {{ color:{t.text}; font-size:15px; font-weight:500;
 QLabel#resultSummaryStats {{ color:{t.text_secondary}; font-size:14px; font-weight:500; background:transparent; }}
 QLabel#resultSummaryMeta {{ color:{t.text_secondary}; font-size:14px; font-weight:500; background:transparent; }}
 QFrame#resultStatTile {{ background:{t.surface_elevated}; border:0; border-radius:14px; }}
-QLabel#resultStatValue {{ color:{t.text}; font-size:26px; font-weight:800; background:transparent; }}
+QLabel#resultStatValue {{ color:{t.text}; font-size:30px; font-weight:800; background:transparent; }}
 QLabel#resultStatCaption {{ color:{t.text_muted}; font-size:13px; font-weight:500; background:transparent; }}
-QLabel#resultSummaryFile {{ color:{t.text_secondary}; font-size:14px; font-weight:500; background:transparent; }}
+QLabel#resultFilmFacts {{ color:{t.text_secondary}; font-size:14px; font-weight:500; background:transparent; }}
 QLabel#resultSummaryNote {{ color:{t.text_secondary}; font-size:13px; font-weight:500; background:transparent; }}
 QTextEdit#resultFiles, QTextEdit#resultConsole {{ background:transparent; color:{t.text}; border:0; border-radius:0; padding:16px 18px; }}
 QTextEdit#resultConsole {{ background:{t.log_background}; color:{t.log_text}; font-family:{MONO_FONT_STACK}; font-size:12px; }}
@@ -327,13 +327,11 @@ QMenu[completionRole="secondary"]::item {{ border-radius:6px; }}
 """))
 
     def bind_actions(self, layout, cards, *, viewport=None,
-                     summary_layout=None, summary_copy=None, page_layout=None, panels=(), action_grid=None,
+                     page_layout=None, panels=(), action_grid=None,
                      extra_sections=(), preview=None, fold_row=None):
         self._action_layout = layout
         self._action_cards = tuple(cards)
         self._viewport = viewport
-        self._summary_layout = summary_layout
-        self._summary_copy = summary_copy
         self._page_layout = page_layout
         self._panels = tuple(panels)
         self._action_grid = action_grid

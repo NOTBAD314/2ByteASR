@@ -159,9 +159,12 @@ def test_roll_follows_the_encoder(make):
     app, create = make
     window = create()
     roll, page = window.subtitle_roll, window.exporting_page
-    assert roll.count() == 40 and roll.started_count() == 0 and page.roll_count.text() == "0 / 40"
+    # Before the first encoded picture nothing is being burned in: only how many there are (2026-12-23).
+    assert roll.count() == 40 and roll.started_count() == 0 and page.roll_count.text() == "共 40 条"
+    assert page.roll_title.text() == "要压入的字幕"
     _encode_update(app, window, 21.5)            # inside cue 10 (21.0 s to 22.5 s)
     assert roll.current_index() == 10 and page.roll_count.text() == "11 / 40"
+    assert page.roll_title.text() == "正在压入字幕"
     assert roll.scroll_offset() == (10 - roll.LEAD_ROWS) * roll.ROW
     _encode_update(app, window, 22.8)            # between cue 10 and cue 11
     assert roll.current_index() == -1 and roll.started_count() == 11

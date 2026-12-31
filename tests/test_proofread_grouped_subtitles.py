@@ -36,6 +36,59 @@ def review(monkeypatch, tmp_path):
     delete_tree_before_collection(w)
 
 
+def test_identical_proposals_share_one_button_and_keep_sources(review):
+    page, _ = review
+    page._edit_committed('missing', '飘太郎')
+    row = page._by_id['missing']
+    row['issues'] = [_issue(kind, (0, 3), '飘太郎', '漂太郎', checked=False)
+                     for kind in ('ai_review', 'confirmed')]
+    page._apply_filter()
+    group, = page._groups(row)
+    assert set(group['kinds']) == {'ai_review', 'confirmed'}
+    assert group['options'] is False and len(group['parts']) == 1
+    page.resize(1500, 1000)
+    page.show()
+    page.list.current = 'missing'
+    APP.processEvents()
+    page.list.repaint()
+    APP.processEvents()
+    assert [hit[1] for hit in page.list._hit_boxes
+            if hit[2] == 'missing' and hit[1] in {'check', 'option'}] == ['check']
+
+
+def test_self_replacement_is_removed():
+    from twobyteasr.glossary.glossary_proofread import rebase_issues
+    issues = [_issue('ai_review', (0, 2), '鳴式', '鳴式', checked=False)]
+    rebase_issues(issues, '鳴式', '鳴式')
+    assert not issues
+
+
+@pytest.mark.parametrize('multiple', [True, False])
+def test_explicit_batch_selection_respects_real_alternatives(review, multiple):
+    from twobyteasr.glossary.proofread_caption_list import TermIndex
+    page, project = review
+    page._terms = page.list.terms = TermIndex([('飘太郎', '角色')])
+    page._edit_committed('missing', '飘太郎')
+    row = page._by_id['missing']
+    choices = ['漂太郎', '瓢太郎'] if multiple else ['漂太郎']
+    row['issues'] = [_issue('ai_review', (0, 3), '飘太郎', choice, checked=False)
+                     for choice in choices]
+    page._apply_filter()
+    group, = page._groups(row)
+    assert group['options'] is multiple
+    assert group['pending']
+    page._batch_toggle_row('missing')
+    page.batch_adopt.click()
+    if multiple:
+        assert project.cues[-1].text == '飘太郎'
+        assert '需行内选择' in page.batch_count.text()
+        assert page.batch_count.font().bold()
+    else:
+        assert project.cues[-1].text == '漂太郎'
+        page._undo()
+        assert project.cues[-1].text == '飘太郎'
+
+
 def test_same_timestamp_different_speakers_pair_only_by_id_and_count_once(review):
     w,p=review
     assert len(w._group_indices)==3 and len(w._rows)==5
@@ -64,7 +117,7 @@ def test_search_displays_both_fields_and_visits_every_hit(review):
 def test_clear_cancels_pending_literal_search_without_rebuilding_review(review, monkeypatch):
     w, project = review
     w._search_aliases = {'规范词': {'ギリギリ'}}
-    w.speaker_filter.setCurrentIndex(w.speaker_filter.findData('A'))
+    w._solo_speaker('A')
     w._apply_filter()
     expected = [w._rows[i]['cue_id'] for i in w.list.visible]
     monkeypatch.setattr(w, '_groups', lambda *_: pytest.fail('search must not rebuild suggestions'))
@@ -104,22 +157,17 @@ def test_edit_replace_undo_and_bulk_translation_use_their_own_address(review):
     assert w._unresolved(translated)
 
 
-def test_painted_group_has_one_play_and_checkbox_and_separate_editors(review):
+def test_a_sentence_and_its_translation_stand_in_one_block_with_separate_editors(review):
     w,p=review
     w.resize(1500,1000);w.show();APP.processEvents();w.list.repaint();APP.processEvents()
-    play=[hit for hit in w.list._hit_boxes if hit[1]=='play']
-    boxes=[hit for hit in w.list._hit_boxes if hit[1]=='rowcheck']
-    assert len(play)==len(boxes)==3
-    ids={hit[2] for hit in w.list._hit_boxes if hit[1]=='edit'}
+    assert len(w.list.slots)==3
+    ids={hit[2] for hit in w.list._hit_boxes if hit[1]=='text'}
     assert ids==set(w._by_id)
     translated=next(r for r in w._rows if r['group_id']=='stable-source' and r['target'].storage=='translation')
     w._edit(translated['cue_id']);APP.processEvents()
     assert w.list.editor.text()==translated['base']
     source=w.list._painted_text['stable-source']
-    if w.list.paired:  # 2026-11-13 bilingual design A: the translation edits beside its caption
-        assert w.list.editor.x()>source.right()-1 and abs(w.list.editor.y()-source.y())<2
-    else:
-        assert w.list.editor.y()>source.y()
+    assert w.list.editor.y()>=source.bottom()-2 and abs(w.list.editor.x()-source.x())<14     # right under its caption
 
 
 def test_reordering_rebuilds_group_indices_without_pairing_by_position(review):

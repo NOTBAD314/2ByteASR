@@ -16,6 +16,7 @@ from ..caption_style.effect_dsl import (
 
 
 ASS_FORMAT_VERSION = "v4.00+"
+VIDEO_COLOURS = "YCbCr Matrix: TV.709"
 _ASS_COLOR = re.compile(r"^&H([0-9A-Fa-f]{8})&?$")
 _HEX_COLOR = re.compile(r"^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
 
@@ -222,30 +223,27 @@ def _dialogue_line(
 def onscreen_plate_text(cue, play_res_x: int, play_res_y: int) -> str:
     """The plate under an on-screen-text (花字) cue: a rectangle over the original words' box.
 
-    2026-12-09 (user): 「背景中位色底板遮盖」. The plate has the size of the words that were in the
-    picture (``transform['onscreen_text']['box']``, fractions of the frame, plus a margin), not
-    of the cue's own text, so a shorter translation still covers the original. Empty without a
-    plate colour. An ASS drawing (``\\p1``) event; the cue's own event follows it and is drawn on top.
+    Empty without a plate colour. An ASS drawing (``\\p1``) event; the cue's own events follow it
+    and are drawn on top. Its place and size: ``caption_style.onscreen_plate``. A drawing takes the
+    scale of its style, so the scale of the caption is reset.
     """
-    info = cue.transform.get('onscreen_text') if isinstance(getattr(cue, 'transform', None), dict) else None
-    if not isinstance(info, dict) or not info.get('plate_color'):
+    from ..caption_style.onscreen_plate import plate_of
+    plate = plate_of(cue, play_res_x, play_res_y)
+    if plate is None:
         return ''
-    try:
-        x, y, w, h = (float(value) for value in info['box'])
-    except (KeyError, TypeError, ValueError):
-        return ''
-    margin = max(4.0, h * play_res_y * .18)
-    left, top = max(0.0, x * play_res_x - margin), max(0.0, y * play_res_y - margin)
-    width = min(play_res_x - left, w * play_res_x + 2 * margin)
-    height = min(play_res_y - top, h * play_res_y + 2 * margin)
-    if width <= 0 or height <= 0:
-        return ''
-    colour = _ass_color(str(info['plate_color']), '#000000')[-6:]
-    return (rf'{{\an7\pos({_ass_number(left)},{_ass_number(top)})\bord0\shad0\blur0.8\1c&H{colour}&\1a&H00&\p1}}'
+    left, top, width, height, colour = plate
+    colour = _ass_color(colour, '#000000')[-6:]
+    return (rf'{{\an7\pos({_ass_number(left)},{_ass_number(top)})\fscx100\fscy100\bord0\shad0\blur0.8\1c&H{colour}&\1a&H00&\p1}}'
             f'm 0 0 l {_ass_number(width)} 0 {_ass_number(width)} {_ass_number(height)} 0 {_ass_number(height)}{{\\p0}}')
 
 
-def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any] | None = None, validated: bool = False, display_cues=None, stream=False):
+def for_rgb_picture(ass: str) -> str:
+    """Retain full-range RGB colors when using libass over still images."""
+    return ass.replace(VIDEO_COLOURS, "YCbCr Matrix: None", 1)
+
+
+def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any] | None = None, validated: bool = False,
+                display_cues=None, stream=False, checked_layout=None):
     if not validated:
         project.validate()
     play_res_x = max(1, int(project.render_settings.get("play_res_x", 1920)))
@@ -274,6 +272,7 @@ def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any
         schedule = project_layout_schedule(project, obstacles)
     from ..caption_style.caption_parents import Carriers
     return _compile_ass_records(stream=stream, caption_metrics=getattr(project, '_export_caption_metrics', None),
+        checked_layout=checked_layout,
         carriers=Carriers(project).among(display),
         # Original / translation / bilingual: the same layout the live preview draws.
         cues=display,
@@ -292,12 +291,14 @@ def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any
     )
 
 
-def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
+def compile_ass_revision(revision: "SubtitleRenderRevision", *, preview_events=None) -> str:
     """Compile one immutable worker DTO without touching a live project."""
 
     from ..projects.studio_revisions import thaw_json
 
     if not revision.cues:
+        if preview_events is not None:
+            preview_events.clear()
         # Independent captions use the project-time overlay. There are no
         # source-clock events or collisions; the exact normal ASS header remains.
         return _compile_ass_records(cues=(),styles=revision.styles,speakers=revision.speakers,
@@ -308,7 +309,7 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
     state = thaw_json(revision.studio_state) if getattr(revision, "studio_state", "") else {}
     metadata = thaw_json(revision.generation_metadata) if getattr(revision, "generation_metadata", "") else {}
     from ..caption_style.bilingual_layout import display_cues, settings_from_state, translations_of
-    from ..subtitle_rules.punctuation_style import style_cues_for_state, style_translations, styling_active, protected_terms_of
+    from ..subtitle_rules.punctuation_style import StyledTranslations, style_cues_for_state, styling_active, protected_terms_of
     settings = settings_from_state(state)
     from dataclasses import replace
     # Visibility reads the transform as a mapping. Keep the revision immutable.
@@ -333,7 +334,7 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
         from ..projects.studio_project import StudioCue
         from types import SimpleNamespace
         cues = display_cues([StudioCue(**cue.to_dict()) if hasattr(cue, "to_dict") else cue for cue in cues],
-                            translations=style_translations(state, translations_of(metadata), metadata=metadata,
+                            translations=StyledTranslations(state, translations_of(metadata), metadata=metadata,
                                 protected_terms=protected_terms_of(SimpleNamespace(generation_metadata=metadata))),
                             settings=settings, styles=revision.styles, speakers=revision.speakers,
                             show_speaker_names=enabled(state),
@@ -345,6 +346,7 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
     schedule = project_layout_schedule(visibility_project)
     cues = visible_subtitle_cues(visibility_project, cues)
     return _compile_ass_records(
+        preview_events=preview_events,
         cues=cues,
         frame_rate=getattr(revision,'frame_rate',None),
         styles=revision.styles,
@@ -360,9 +362,9 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
     )
 
 
-def _compile_ass_records(*, stream=False, stack_offsets=None, **options):
+def _compile_ass_records(*, stream=False, stack_offsets=None, preview_events=None, **options):
     from .ass_collision_layout import apply_layout_events
-    lines = _ass_lines(**options)
+    lines = _ass_lines(**options) if preview_events is None else preview_events.lines(**options)
     carriers = options.get('carriers') or {}
     keyed = {cue.id: (cue, transform, carriers.get(cue.id)) for cue in options['cues']
              if (transform := thaw_json(cue.transform) or {}) and
@@ -390,16 +392,24 @@ def _ass_lines(
     stacking_enabled=True,
     word_animations=None,
     caption_metrics=None,
+    checked_layout=None,
     carriers=None,
     karaoke_tag="",
 ):
     styles = sorted(styles, key=lambda item: (item.id != "default", item.id))
+    # The resolver looks up presets, derived styles and speaker defaults by
+    # ID. Sorting the ASS header cannot change a unique ID's resolution.
+    if checked_layout and (caption_metrics or word_animations or len({s.id for s in styles}) != len(styles)):
+        checked_layout = None
     from ..caption_style.caption_font_faces import effective_text_marks
-    from .marked_glyphs import marked_ass_text
-    from ..caption_style.word_animation import compile_word_ass, word_part, needs_word_plan, build_word_animation
+    from .marked_glyphs import karaoke_looks, marked_ass_text
+    from ..caption_style.word_animation import (build_word_animation, compile_word_ass, leaves_no_karaoke,
+                                                needs_word_plan, word_part)
     from ..caption_style.glyph_sheet import caption_sheet
     from ..caption_style.bilingual_layout import is_companion
     from types import SimpleNamespace
+    from ..caption_style.onscreen_plate import PLATE_ONLY, has_plate, under_original
+    plated = {cue.id for cue in cues if has_plate(cue)}
     plan_effects = {key for key, effect in effects.items() if needs_word_plan(effect)}
     lines = [
         "[Script Info]",
@@ -407,7 +417,7 @@ def _ass_lines(
         f"ScriptType: {ASS_FORMAT_VERSION}",
         "WrapStyle: 2",
         "ScaledBorderAndShadow: yes",
-        "YCbCr Matrix: TV.709",
+        VIDEO_COLOURS,
         f"PlayResX: {play_res_x}",
         f"PlayResY: {play_res_y}",
         "",
@@ -434,6 +444,9 @@ def _ass_lines(
         return
     resolved_captions = {}
     for cue in cues:
+        if checked_layout and id(cue) in checked_layout:
+            resolved_captions[cue.id] = checked_layout[id(cue)]
+            continue
         resolve = caption_metrics.resolve if caption_metrics and not (word_animations or {}).get(cue.id) else resolve_caption_style
         resolved_captions[cue.id] = resolve(styles, speakers, cue, style_recipes, play_res_x, play_res_y)
     # Positions are persisted during generation or an explicit layout edit.
@@ -489,15 +502,16 @@ def _ass_lines(
         marks = effective_text_marks(cue, caption)
         effect = effects.get(cue.effect_id, effects.get("none", {}))
         karaoke_text = None
-        if karaoke_tag and not marks and not word_part(effect) and cue.effect_id not in plan_effects:
+        if karaoke_tag and not leaves_no_karaoke(effects, cue):
             from ..subtitle_rules.karaoke_timing import karaoke_ass_text, status, timing_of
             if status(cue) == 'ok':
-                karaoke_text = karaoke_ass_text(timing_of(cue), karaoke_tag, caption.text,
-                                                getattr(cue, '_speaker_name_prefix', ''))
-                if karaoke_text is not None:
-                    # Sung part: highlight colour; not yet sung: the caption's own colour.
-                    karaoke_text = ('{' + r'\1c' + _ass_color(KARAOKE_SUNG_COLOR, '#FFD166') + r'\2c'
-                                    + _ass_color(cue_styles[cue.id].primary_color, '#FFFFFF') + '}' + karaoke_text)
+                name = getattr(cue, '_speaker_name_prefix', '')
+                # Sung part: highlight colour; not yet sung: the caption's own colour, or the marked word's.
+                karaoke_text = karaoke_ass_text(
+                    timing_of(cue), karaoke_tag, caption.text, name,
+                    opening=('{' + r'\1c' + _ass_color(KARAOKE_SUNG_COLOR, '#FFD166') + r'\2c'
+                             + _ass_color(cue_styles[cue.id].primary_color, '#FFFFFF') + '}'),
+                    looks=karaoke_looks(caption.text, marks, cue_styles[cue.id], len(name)) if marks else None)
         def escaped_text():
             if karaoke_text is not None:
                 return karaoke_text
@@ -513,6 +527,16 @@ def _ass_lines(
         if plan and getattr(cue, '_speaker_name_prefix', ''):
             from ..caption_style.word_animation import remap_word_animation
             plan = remap_word_animation(dict(plan, static_prefix=cue._speaker_name_prefix), caption.text)
+        # First of the cue's rows, for every kind of motion: rows on one layer are
+        # painted in file order, and the letter events below use layer 0 and up.
+        plate = '' if under_original(cue.id, plated) else onscreen_plate_text(cue, play_res_x, play_res_y)
+        if plate:
+            if lines[-1].startswith('; CaptionPivot='):
+                lines.append('; CaptionPlate')      # for apply_caption_keys, as the pivot is
+            lines.append(_dialogue_line(start_ms=cue.start_ms, end_ms=cue.end_ms, style_id=style_id, speaker=speaker,
+                                        text=plate, frame_rate=frame_rate))
+        if cue.id in plated and cue.transform['onscreen_text'].get(PLATE_ONLY):
+            continue        # another renderer draws the words
         if plan.get('units'):
             from .letter_motion_ass import compile_letter_events
             lines.extend(compile_letter_events(cue,caption,cue_styles[cue.id],plan,play_res_x,play_res_y,speaker,frame_rate,effect))
@@ -524,20 +548,17 @@ def _ass_lines(
             return _base_motion_tags(compile_effect_text(escaped_text(), effect, cue_duration_ms=cue_duration),cue,cue_styles[cue.id])
         text = animated_text()
         resolved_style = cue_styles[cue.id]
-        plate = onscreen_plate_text(cue, play_res_x, play_res_y)
-        if plate:
-            lines.append(_dialogue_line(start_ms=cue.start_ms, end_ms=cue.end_ms, style_id=style_id, speaker=speaker,
-                                        text=plate, frame_rate=frame_rate))
         lines.append(f"; CaptionStyle cue={cue.id} hash={caption.style_hash} lines={caption.line_count} width={caption.measured_width:g}")
         # Static appearance belongs to the resolved style; legacy recipe tags
         # may animate placement/opacity but cannot repaint fill/stroke/shadow.
         ass_override = rf"\q2\b{resolved_style.font_weight}\fs{_ass_number(resolved_style.font_size)}"
         target_position = _style_anchor_position(resolved_style, play_res_x, play_res_y)
+        # Every event starts its karaoke tags again, so a line that has them moves in one event (below).
         motion_segments = compile_position_motion_segments(
             effect,
             cue_duration_ms=cue_duration,
             target_position=target_position,
-        )
+        ) if karaoke_text is None else []
         # ASS's scalar Shadow field cannot express the authored color or
         # independent horizontal/vertical offsets. Event tags can.
         from ..caption_style.style_resolution import recipe_for_cue

@@ -7,9 +7,9 @@ stays the object the rest of Studio (and its tests) reads and connects to.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QRect, QSize, Qt, Signal
 from PySide6.QtWidgets import (QAbstractSpinBox, QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel,
-                               QLayout, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
+                               QLayout, QPushButton, QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from ..i18n import bind_text
 from .themed_icons import install_themed_icon
@@ -504,6 +504,40 @@ def step_badge(number: int) -> QLabel:
     badge.setObjectName("softStep")
     badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
     return badge
+
+
+def show_card(card: QWidget, shown: bool) -> None:
+    """Show or hide one card of a scrolled column and give the column its new height in the same turn.
+
+    Showing a widget lays its parent out at once, in the height from before: every other card was squeezed, drawn
+    so, and laid out and drawn again when the scroll area had grown one turn later."""
+    if card.isHidden() != shown:
+        return
+    column = card.parentWidget()
+    if column is None or column.layout() is None or not column.isVisible():
+        card.setVisible(shown)
+        return
+    column.layout().setEnabled(False)
+    try:
+        card.setVisible(shown)
+    finally:
+        column.layout().setEnabled(True)
+    chain, holder = [], column
+    while holder is not None and not holder.isWindow():
+        area = holder.parentWidget().parentWidget() if holder.parentWidget() is not None else None
+        if holder.layout() is not None:
+            holder.layout().invalidate()
+        holder.updateGeometry()                 # the layout around it keeps the last size hint until told
+        chain.append(holder)
+        if isinstance(area, QScrollArea) and area.widget() is holder:
+            QCoreApplication.sendEvent(area, QEvent(QEvent.Type.LayoutRequest))
+            break
+        holder = holder.parentWidget()
+    else:
+        return                                  # no scroll area: the posted requests do it
+    for holder in reversed(chain):
+        if holder.layout() is not None:
+            holder.layout().activate()
 
 
 class FoldCard(QFrame):

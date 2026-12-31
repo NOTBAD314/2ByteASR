@@ -54,21 +54,52 @@ def test_search_is_before_planning_and_reuses_saved_evidence_without_network(tmp
     calls=[]
     def fetch(url,timeout):
         calls.append(url)
-        return (b'<rss><channel><item><title>Balatro CRT typography</title><link>https://example.com/design</link><description>Pixel type</description></item></channel></rss>'
-                if 'bing.com' in url else b'Balatro Jokers Hand Levels phosphor scanline')
+        return (b'<rss><channel><item><title>Kinetic typography</title><link>https://example.com/design</link><description>Pixel type</description></item>'
+                b'<item><title>Kinetic typography at home</title><link>https://192.168.1.4/design</link></item></channel></rss>')
     ledger=ThemeLedger(tmp_path,'Balatro 私有项目名不发送')
     value=search_references(ledger,fetch=fetch)
-    assert value['new_web_search_this_request'] and value['pixels_seen'] is False
-    assert len(calls)==4 and not any('私有' in url for url in calls)
-    assert prompt_evidence(ledger)['translation']
+    assert value['new_web_search_this_request'] and value['pixels_seen'] is False and value['status']=='searched'
+    assert len(calls)==1 and not any('私有' in url or 'Balatro' in url for url in calls)
+    assert [row['url'] for row in prompt_evidence(ledger)['sources']]==['https://example.com/design'] and 'notes' not in value
     search_references(ledger,fetch=lambda *a:pytest.fail('Must reuse saved evidence'))
 
 
-def test_search_failure_is_honest_cached_fallback(tmp_path):
-    from twobyteasr.caption_design.caption_reference_search import search_references
-    def fail(*args):raise TimeoutError('offline')
-    value=search_references(ThemeLedger(tmp_path,'CRT字幕'),fetch=fail)
-    assert value['status']=='cached_reference_only' and not value['new_web_search_this_request']
+def test_every_request_is_searched_the_same_way_and_nothing_is_filled_in(tmp_path):
+    from twobyteasr.caption_design.caption_reference_search import search_references, prompt_evidence
+    from twobyteasr.caption_design.subject_facts import nothing_found
+    asked=set()
+    for n,prompt in enumerate(('CRT字幕','冰霜字幕','Balatro','塞尔达主题','Noita','海洋科普','好看一点')):
+        said=[]
+        def fail(url,timeout):
+            asked.add(url)
+            raise TimeoutError('offline')
+        ledger=ThemeLedger(tmp_path/str(n),prompt)
+        value=search_references(ledger,fetch=fail,progress=said.append)
+        assert value['status']=='unavailable' and not value['new_web_search_this_request'] and not value['sources']
+        assert value['errors']==['TimeoutError'] and '没有查到外部参考' in said[-1]
+        assert prompt_evidence(ledger)==dict(status='unavailable',provider='Bing public RSS',new_web_search_this_request=False,pixels_seen=False,
+                                             notes=nothing_found(),sources=[])
+    assert len(asked)==1
+
+
+def test_the_receipt_of_an_older_search_is_still_read_without_its_art_advice(tmp_path):
+    from twobyteasr.caption_design.caption_reference_search import search_references, prompt_evidence
+    from twobyteasr.caption_design.subject_references import prompt_notes
+    old=dict(version='caption-reference-search-7',provider='Bing public RSS + official page',queries=['Noita official screenshots'],status='cached_reference_only',
+             sources=[dict(title='Noita official',url='https://noitagame.com/',kind='page_verified',sha256='0'*64,excerpt='官方说明'*80)],errors=['noita_official:Timeout'],
+             new_web_search_this_request=False,pixels_seen=False,translation=['法印点亮召唤'],translation_basis='随包已审阅图像',
+             curated_motion_references=[dict(title='Holy Mountain',observation='暗石层次')])
+    ledger=ThemeLedger(tmp_path,'Noita')
+    ledger.value['reference_search']=old
+    assert search_references(ledger,fetch=lambda *a:pytest.fail('Must reuse saved evidence')) is old
+    seen=prompt_evidence(ledger)
+    assert seen['status']=='cached_reference_only' and seen['sources'][0]['title']=='Noita official' and len(seen['sources'][0]['excerpt'])==160
+    assert not {'translation','translation_basis','project_adaptations','curated_motion_references'}&set(seen)
+    # The catalogue's rows (one page with its evidence) and a finished look-up of before 2026-12-31.
+    official=dict(subject='Noita',sources=[dict(title='Noita',url='https://noitagame.com/',kind='official_page',verified=True,evidence=[dict(quote='every pixel')],suggestions=['炭黑'])],
+                  notes='逐像素物理模拟\n美术推导：炭黑',confidence='high',scope='subject',missing=[],pixels_seen=False,model_calls=0)
+    ledger.value['reference_search']=official
+    assert prompt_evidence(ledger)['notes']==official['notes'] and '逐像素物理模拟' in prompt_notes(official)
 
 
 def test_one_template_draft_finishes_in_one_model_call_without_source_regeneration(tmp_path):

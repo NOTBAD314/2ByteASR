@@ -19,6 +19,7 @@ class ToolTabSelector(QWidget):
     LABEL_PX = 12
     ICON_PX = 17
     manageRequested = Signal()
+    picked = Signal(int)            # a page the user opened here, not one a command brought up
 
     def __init__(self, drawer, parent=None, *, order=None, hidden=(), manage=False):
         super().__init__(parent)
@@ -118,6 +119,7 @@ class ToolTabSelector(QWidget):
         if self.isVisible():
             self.repaint()
         self.drawer.setCurrentIndex(index)
+        self.picked.emit(index)
 
     def _selection_changed(self, index):
         previous = getattr(self, '_selected', -1)
@@ -224,5 +226,20 @@ class ToolTabSelector(QWidget):
 
     def changeEvent(self,event):
         super().changeEvent(event)
-        if event.type() in (QEvent.StyleChange,QEvent.FontChange,QEvent.PaletteChange):
-            QTimer.singleShot(0,self.sync)
+        if event.type() in (QEvent.StyleChange, QEvent.FontChange, QEvent.PaletteChange,
+                            QEvent.LanguageChange):
+            self._queue_sync()
+
+    def retranslate_ui(self):
+        # Translation can change the labels without resizing the drawer.
+        self._queue_sync()
+
+    def _queue_sync(self):
+        if getattr(self, '_sync_waiting', False):
+            return
+        self._sync_waiting = True
+        QTimer.singleShot(0, self, self._sync_after_change)
+
+    def _sync_after_change(self):
+        self._sync_waiting = False
+        self.sync()

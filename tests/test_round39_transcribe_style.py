@@ -121,16 +121,27 @@ def test_dashscope_body_has_no_undocumented_enable_lid():
         "url": "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
         "api_key": "sk",
     }
-    text = call_qwen_asr_api(
-        np.zeros(1600, dtype=np.float32), "", endpoint=endpoint,
-        requests_module=module,
-    )
+    from twobyteasr.providers.asr_language_control import flash_parameters
+    from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
+    with pytest.raises(RuntimeError, match="Flash HTTP"):
+        call_qwen_asr_api(np.zeros(1600, dtype=np.float32), "", endpoint=endpoint, requests_module=module)
+    assert not calls
+    flash, _ = flash_parameters(dict(endpoint, protocol="dashscope_asr_flash", asr_request_language="zh"))
+    assert flash["language_hints"] == ["zh"] and "enable_lid" not in flash
+    # Only saved custom deployments still use this adapter. Its language
+    # controls are unknown, so do not invent a supported language hint.
+    with activate_runtime_context(RuntimeContext(requested_language="zh")):
+        text = call_qwen_asr_api(
+            np.zeros(1600, dtype=np.float32), "",
+            endpoint=dict(endpoint, provider="custom", model="fixture-unconfirmed-deployment"),
+            requests_module=module,
+        )
     assert text == "文本"
     body = calls[0][1]["json"]
     options = body["parameters"]["asr_options"]
     assert "enable_lid" not in options, "enable_lid 是文档外参数（三十九轮清理）"
     assert options["enable_itn"] is True
-    assert options["language"] == "zh"
+    assert "language" not in options
 
 
 def test_endpoint_from_settings_carries_style():

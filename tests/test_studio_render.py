@@ -172,7 +172,7 @@ def test_preview_is_centered_and_uses_same_command_builder(tmp_path):
     assert job.duration_seconds == 10
     assert "-vf" in command and any("ass=filename=" in item for item in command)
     filter_chain = command[command.index("-vf") + 1]
-    assert "setpts=PTS+25.000/TB" in filter_chain
+    assert "settb=AVTB,setpts=PTS+25000001,ass=" in filter_chain
     assert filter_chain.endswith("setpts=PTS-STARTPTS")
     assert "libx264" in command
 

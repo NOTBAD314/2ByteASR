@@ -36,10 +36,38 @@ def test_output_and_buffer_share_worker_thread_and_controls_are_synchronous(monk
     output.shutdown()
 
 
+@pytest.mark.parametrize("ending",["reset","start","shutdown"])
+def test_a_paused_output_goes_on_silently_before_it_is_reset(monkeypatch,ending):
+    """reset() of a suspended sink never returned on Windows, and the window waited for it (2026-12-22)."""
+    State=multimedia.QAudio.State;calls=[]
+    class Sink(QObject):
+        loud,now=1.0,State.StoppedState
+        def __init__(self,_d,_f,parent):super().__init__(parent)
+        def setBufferSize(self,_v):pass
+        def state(self):return self.now
+        def volume(self):return self.loud
+        def setVolume(self,value):self.loud=value
+        def start(self,_buffer):self.now=State.ActiveState
+        def suspend(self):self.now=State.SuspendedState
+        def resume(self):calls.append(("resume",self.loud));self.now=State.ActiveState
+        def reset(self):
+            assert self.now!=State.SuspendedState,"would wait for ever"
+            calls.append(("reset",self.loud));self.now=State.StoppedState
+    monkeypatch.setattr(multimedia,"QAudioSink",Sink)
+    output=AudioOutputSink(None,None,parent:=QObject())
+    buffer=QBuffer();buffer.setData(QByteArray(b"pcm"));buffer.open(QIODevice.ReadOnly)
+    output.setVolume(.5);output.start(buffer);output.suspend();calls.clear()
+    sink=output.worker.sink
+    getattr(output,ending)(*([buffer] if ending=="start" else []))
+    assert calls==[("resume",0.0),("reset",0.0)] and sink.loud==.5
+    output.shutdown();assert parent is not None
+
+
 def test_destroying_owner_stops_output_thread(monkeypatch):
     class Sink(QObject):
         def __init__(self,_d,_f,parent):super().__init__(parent)
         def setBufferSize(self,_v):pass
+        def state(self):return multimedia.QAudio.State.StoppedState
         def reset(self):pass
     monkeypatch.setattr(multimedia,"QAudioSink",Sink)
     parent=QObject();output=AudioOutputSink(None,None,parent)

@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | 没有显卡，**只想填一把 Key** 就开始 | MOSS-Transcribe-Diarize Pro 云端（MOSI）：直接上传本地音频，有说话人；只有句段时间（要逐字时间再装本地对齐模型） | [教程](mosi-moss-pro.zh-CN.md) |
 | 需要字/词级时间 | 阿里云百炼 · 录音文件识别，或 Qwen 官方 API（中国站千问AI平台 / 国际站 Qwen Cloud）；默认不用建 OSS | [百炼](bailian-filetrans.zh-CN.md)、[千问AI平台](qianwen-filetrans.zh-CN.md)、[Qwen Cloud](qwen-cloud-filetrans.zh-CN.md) |
+| 想要字级时间又不想传到临时空间 | Qwen-Audio-4-ASR（千问AI平台 / Qwen Cloud / 阿里云百炼，¥0.72/小时起）：分段直接发送，已填过同一家的 Key 可以直接用 | [教程](qwen-audio-4.zh-CN.md) |
 | 已有讯飞 / Groq / OpenAI 账号 | 讯飞 Spark-ASR 2.0（每约 55 秒一段文字）、Groq Whisper（句段时间）、OpenAI（默认模型不回时间戳） | [讯飞](iflytek-spark.zh-CN.md)、[Groq](groq.zh-CN.md)、[OpenAI](openai-transcribe.zh-CN.md) |
 | 进阶：OpenRouter、Azure OpenAI 部署、自定义兼容接口 | 需要自己判断模型与部署；兔白未用真实密钥实测 | [OpenRouter](openrouter.zh-CN.md)、[Azure](azure.zh-CN.md)、[自定义](custom-asr.zh-CN.md) |
 

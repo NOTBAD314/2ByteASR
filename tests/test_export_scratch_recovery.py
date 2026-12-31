@@ -40,3 +40,22 @@ def test_extra_files_inside_temporary_folder_are_preserved(tmp_path):
         authored = folder / 'my-file.wav'
         authored.write_bytes(b'private')
     assert authored.read_bytes() == b'private' and list(notes.glob('*.json'))
+
+
+def test_owner_identity_and_surviving_encoder(tmp_path, monkeypatch):
+    import json
+    import psutil
+    from twobyteasr.exports.export_scratch import owner_alive, recover, temporary_artifact
+    notes = tmp_path / "notes"
+    with temporary_artifact(tmp_path/"final.mp4", "partial", notes=notes) as partial:
+        note, = notes.glob("*.json")
+        data = json.loads(note.read_text(encoding="utf8"))
+        assert owner_alive(data)
+        data["owner_started"] -= 60
+        assert not owner_alive(data)
+        note.write_text(json.dumps(data), encoding="utf8")
+        from types import SimpleNamespace
+        child = SimpleNamespace(info={"name":"ffmpeg.exe"}, cmdline=lambda:["ffmpeg", str(partial)])
+        monkeypatch.setattr(psutil,"process_iter",lambda attrs: [child])
+        recover(notes=notes)
+        assert partial.exists() and note.exists()

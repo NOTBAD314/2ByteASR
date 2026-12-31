@@ -40,6 +40,27 @@ def edited_clips(project, ids, text, mutate, *, picture_only=False):
         return None
 
     class Edit(QUndoCommand):
+        def studio_proposal(self, owner):
+            from ..projects.edit_journal import changes
+            if owner is not project:
+                raise ValueError('工程已切换')
+            self.locations={}
+            for ti,track in enumerate(owner.video_tracks):
+                for ci,clip in enumerate(track.clips):
+                    if clip.id not in edits:
+                        continue
+                    if track.locked or clip.id in self.locations:
+                        raise ValueError('轨道已锁定或目标片段不唯一')
+                    effects,pose=edits[clip.id]
+                    if (any((k in clip.effects,clip.effects.get(k))!=pair[0] for k,pair in effects.items())
+                            or any(getattr(clip.transform,k)!=pair[0] for k,pair in pose.items())):
+                        raise ValueError('片段已变化')
+                    self.locations[clip.id]=ti,ci
+            if self.locations.keys()!=edits.keys():
+                raise ValueError('目标片段已不存在')
+            dirty=DirtyDomain.VIDEO_KEYFRAMES if picture_only else DirtyDomain.VIDEO_COMPOSITION
+            return self.journal_delta(owner,changes),dirty|DirtyDomain.AUTOSAVE
+
         def apply(self, side):
             targets=[(ti,ci,c) for ti,t in enumerate(project.video_tracks) for ci,c in enumerate(t.clips) if c.id in edits]
             if len(targets)!=len(edits):
@@ -81,4 +102,6 @@ def edited_clips(project, ids, text, mutate, *, picture_only=False):
                 changes(*views,path+['effects'],result)
                 changes(*[{k:pair[s] for k,pair in pose.items()} for s in (0,1)],path+['transform'],result)
             return result
-    return Edit(text)
+    command=Edit(text)
+    command.project=project
+    return command

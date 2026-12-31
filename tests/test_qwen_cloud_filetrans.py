@@ -15,6 +15,19 @@ import pytest
 from twobyteasr.providers.qwen31_asr import ASRProtocolError, FILETRANS
 
 
+@pytest.fixture(autouse=True)
+def fake_object_storage_dns(monkeypatch):
+    # The HTTP fixture uses a signed host. Keep URL validation real while
+    # avoiding actual DNS for this one fake result, including offline CI.
+    import socket
+    resolve = socket.getaddrinfo
+    def lookup(host, port, *args, **kwargs):
+        if host == "dashscope-result-sg.oss-ap-southeast-1.aliyuncs.com":
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", port))]
+        return resolve(host, port, *args, **kwargs)
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+
+
 class Response:
     def __init__(self, data, code=200):
         self.data = data

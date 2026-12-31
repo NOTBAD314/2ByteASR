@@ -17,6 +17,11 @@ become icons, the words of 「新增」 become icons (the user asked for those w
 文字 / 形状 / 画笔 / 木偶 fold behind 「图层」, whose menu makes all of them. In the real window that is: everything
 from 1755 px, all the words down to 1585, the 「新增」 words down to 1426, every button down to 1261. Narrower than
 1117 the row wraps by whole groups as it always did; nothing overlaps or is cut.
+
+2026-12-23: the user may put 预览画质 and 播放音量 into the playback capsule (``picture_bar_layout``). They then give way
+too, in ``PICTURE_STEPS``: the volume slider gets shorter after the zoom slider, 画质 goes behind the capsule's 「画面工具」 before
+the words of 「新增」 become icons, and 音量, which is used all the time, after them. Playing, the time, the speed and the
+tools never go.
 """
 from __future__ import annotations
 
@@ -27,7 +32,9 @@ from ..i18n import bind_text
 
 ROLES = ('editing', 'layers', 'more', 'transport', 'navigation', 'view', 'display')
 STEPS = ('captions', 'slider', 'side-words', 'new-words', 'new-quick')
+PICTURE_STEPS = ('captions', 'slider', 'volume', 'side-words', 'quality-away', 'new-words', 'volume-away', 'new-quick')
 SLIDER_WIDE, SLIDER_NARROW = 84, 48
+VOLUME_WIDE, VOLUME_NARROW = 72, 48
 SLACK = 2                                # px the row keeps free, so a rounding never wraps it
 CAPSULE = 42                             # a group: 32 px of controls, 3 px of air, the edge and the lip
 SQUARE = 34                              # an icon button: 1 px edge, 8 px of air, a 16 px icon, on both sides
@@ -54,6 +61,7 @@ def bar_qss(theme=None) -> str:
     hover, pressed = blend_hex(c.capsule, c.ink, 0.08), blend_hex(c.capsule, c.ink, 0.15)
     knob = '#ffffff' if c.light else blend_hex(c.ink, c.window, 0.08)
     caret = _caret(c.ink_mute)
+    from .preview_foot_bar import foot_colours, slider_rules
     bar = 'QWidget#studioTimelineCommandBar'
     inside = f'{bar} > QWidget'
     tool, combo, zoom = f'{inside} > QToolButton#studioTool', f'{inside} > QComboBox', f'{inside} > QSlider#timelineZoomSlider'
@@ -100,6 +108,7 @@ def bar_qss(theme=None) -> str:
     margin-right: 5px; border: 0; border-radius: 0; background: transparent; }}
 {combo}::drop-down:hover {{ background: transparent; }}
 {combo}::down-arrow, {combo}::down-arrow:on {{ image: url({caret}); width: 9px; height: 9px; }}
+{zoom} {{ min-height: 20px; }}
 {zoom}::groove:horizontal {{ height: 6px; border: 0; border-radius: 3px; background: {c.track}; }}
 {zoom}::sub-page:horizontal {{ height: 6px; border-radius: 3px; background: {c.track}; }}
 {zoom}::add-page:horizontal {{ height: 6px; border-radius: 3px; background: {c.track}; }}
@@ -107,6 +116,8 @@ def bar_qss(theme=None) -> str:
     border-radius: 9px; background: {knob}; border: 3px solid {c.accent}; }}
 {zoom}::handle:horizontal:hover {{ border-color: {theme.accent_hover}; }}
 {zoom}:disabled::handle:horizontal {{ border-color: {theme.disabled}; }}
+{inside} > QLabel#pictureVolumeGlyph {{ background: transparent; border: 0; }}
+{slider_rules(f'{inside} > QSlider[pictureVolume="true"]', foot_colours(theme)).strip()}
 """
 
 
@@ -138,26 +149,45 @@ class BarFit(QObject):
                       ('icon', tuple(side_words)), ('icon', tuple(new_words)), ('hide', tuple(quick)))
         self.worded = {*new_words, *side_words, *worded}      # the bar sets these buttons' widths
         self.hides = {*captions, *quick}
+        self.sliders = {slider: (SLIDER_WIDE, SLIDER_NARROW)} if slider is not None else {}
+        self._own = self.steps, set(self.hides), dict(self.sliders)
         self.level = None
         self._sizes = {}
+        self._states_of = None
         bar.installEventFilter(self)
+
+    def take_picture(self, quality=None, volume=None, glyph=None) -> None:
+        """The picture's controls joined the playback capsule (``PICTURE_STEPS``), or left it again (no arguments)."""
+        steps, hides, sliders = self._own
+        self.steps, self.hides, self.sliders = steps, set(hides), dict(sliders)
+        if volume is not None:
+            captions, zoom, side, new, quick = steps
+            sound = tuple(widget for widget in (glyph, volume) if widget is not None)
+            self.steps = (captions, zoom, ('narrow', (volume,)), side, ('hide', (quality,) if quality is not None else ()),
+                          new, ('hide', sound), quick)
+            self.hides.update(sound if quality is None else (quality, *sound))
+            self.sliders[volume] = (VOLUME_WIDE, VOLUME_NARROW)
 
     # ------------------------------------------------------------------ measuring
     def _state(self, widget, level) -> str:
-        found = ''
-        for kind, widgets in self.steps[:level]:
-            if widget in widgets:
-                if kind == 'hide':
-                    return 'hide'
-                found = kind
-        return found
+        if self._states_of is not self.steps:           # every control's answer at every level, once per set of steps
+            self._states_of, self._states = self.steps, {}
+            for each in {widget for _, widgets in self.steps for widget in widgets}:
+                row, found = [''], ''
+                for kind, widgets in self.steps:
+                    if each in widgets and found != 'hide':
+                        found = kind
+                    row.append(found)
+                self._states[each] = row
+        row = self._states.get(widget)
+        return row[level] if row else ''
 
     def _width(self, widget, level):
         state = self._state(widget, level)
         if state == 'hide':
             return None
-        if widget is self.slider:
-            return SLIDER_NARROW if state == 'narrow' else SLIDER_WIDE
+        if widget in self.sliders:
+            return self.sliders[widget][state == 'narrow']
         if widget in self.worded:
             key = (id(widget), state != 'icon', widget.text(), widget.iconSize().width(), widget.font().key())
             width = self._sizes.get(key)
@@ -190,8 +220,40 @@ class BarFit(QObject):
         return left + right + sum(widths) + self.flow.spacing() * max(0, len(widths) - 1)
 
     def level_for(self, width) -> int:
+        # Measure each live control once per distinct state, not once per
+        # folding level. LayoutRequest is also emitted during clip selection.
+        # Keep this local so translated text, visibility and font changes
+        # between requests cannot inherit obsolete widths.
+        groups = []
+        for group in self.groups:
+            if group.isHidden():
+                continue
+            inner = group.layout()
+            margins = inner.contentsMargins()
+            items = []
+            for i in range(inner.count()):
+                item = inner.itemAt(i)
+                widget = item.widget()
+                items.append((widget, {'': item.sizeHint().width()} if widget is None else {}))
+            groups.append((margins.left()+margins.right(), inner.spacing(), items))
+        left, _, right, _ = self.flow.getContentsMargins()
+        gap = self.flow.spacing()
         for level in range(len(self.steps) + 1):
-            if self.row_width(level) + SLACK <= width:
+            total = left + right
+            shown = 0
+            for padding, spacing, items in groups:
+                count = size = 0
+                for widget, widths in items:
+                    state = self._state(widget, level) if widget is not None else ''
+                    if state not in widths:
+                        widths[state] = self._width(widget, level)
+                    if widths[state] is not None:
+                        size += widths[state]
+                        count += 1
+                if count:
+                    total += padding + size + spacing * (count-1) + (gap if shown else 0)
+                    shown += 1
+            if total + SLACK <= width:
                 return level
         return len(self.steps)
 
@@ -200,7 +262,7 @@ class BarFit(QObject):
         """Put every control the way this width needs. Each change is made only where it differs, so calling it
         again (it is called on every layout request) changes nothing and ends there."""
         level = self.level = self.level_for(self.bar.width())
-        for widget in {*self.worded, *self.hides, self.slider} - {None}:
+        for widget in {*self.worded, *self.hides, *self.sliders}:
             state = self._state(widget, level)
             if widget in self.hides and widget.isHidden() != (state == 'hide'):
                 widget.setVisible(state != 'hide')
@@ -211,10 +273,34 @@ class BarFit(QObject):
                 wanted = self._width(widget, level)
                 if wanted is not None and widget.maximumWidth() != wanted:
                     widget.setFixedWidth(wanted)
-            if widget is self.slider:
-                wanted = SLIDER_NARROW if state == 'narrow' else SLIDER_WIDE
+            if widget in self.sliders and state != 'hide':
+                wanted = self.sliders[widget][state == 'narrow']
                 if widget.maximumWidth() != wanted:
                     widget.setFixedWidth(wanted)
+
+    def settle(self, change) -> None:
+        """Make ``change`` to a control and give the row its final place in the same turn.
+
+        Showing a control lays the bar out at once, with the widths from before ``refit``. The row wrapped for one
+        paint, the timeline under it lost a row's height, and both were laid out and drawn again one turn later."""
+        layouts = [group.layout() for group in self.groups] + [self.flow]
+        for layout in layouts:
+            layout.setEnabled(False)
+        try:
+            change()
+            self.refit()
+        finally:
+            for layout in layouts:
+                layout.setEnabled(True)
+        for layout in layouts:
+            layout.invalidate()
+        for group in self.groups:
+            group.updateGeometry()              # the row keeps each group's last size hint until it is told
+        for layout in reversed(layouts):        # the row first, or a group squeezes its new controls into its old width
+            layout.activate()
+        host = self.bar.parentWidget()
+        if host is not None and host.layout() is not None:
+            host.layout().activate()
 
     def eventFilter(self, watched, event):  # noqa: N802 - Qt override
         kind = event.type()
@@ -264,6 +350,9 @@ def restyle(page) -> None:
     if getattr(bar, '_bar_sheet', None) != sheet:
         bar._bar_sheet = sheet
         bar.setStyleSheet(sheet)
+    placed = getattr(page, 'picture_bar_layout', None)
+    if placed is not None:
+        placed.refresh_look()
 
 
 def arrange_steps(page, timeline_layout, flat, transport_start, view_start, new_layers, pace=None):
@@ -373,3 +462,6 @@ def arrange_steps(page, timeline_layout, flat, transport_start, view_start, new_
         slider=slider, quick=quick, worded=[new_layers[-1]])
     bar._refit = fit.refit
     page._timeline_bar_captions = captions
+    yield from pause()
+    from .picture_bar_layout import install
+    install(page)

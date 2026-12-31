@@ -197,28 +197,12 @@ def _rough_cut_audio(command, project, cuts):
     command._after = (videos, after_audio, groups, sequence)
 
 
-def rough_cut_apply_command(
-    project,
-    timeline_ranges: Iterable[tuple[int, int]],
-    *,
-    cue_ids: Iterable[str] | None = None,
-    label: str | None = None,
-    changed=None,
-    page=None,
-):
-    """One standard multitrack ripple, including pending marks in its transaction.
-
-    Old sequence-only projects without materialized lanes use EditSequenceCommand.
-    """
-    import copy
-    from types import SimpleNamespace
-    from ..projects.studio_runtime_state import encode_snapshot
+def check_rough_cut(project, timeline_ranges, page=None):
+    """Use the same lock and whole-document rules in the list and at commit."""
     from ..timeline.studio_caption_timeline import DISABLED_KEY, locked_caption_speakers
-    from ..timeline.studio_clip_edit import merge_ranges, ripple_ranges_command, video_track_locked
-    from ..timeline.studio_edit_commands import EditSequenceCommand
-    from ..timeline.studio_edit_sequence import delete_timeline_range, sequence_of, timeline_duration_ms, projected_cues
-    from .ai_rough_cut import ROUGH_CUT_MARKS_KEY, ROUGH_CUT_REASONS_OFF_KEY, clear_rough_cut_marks
-    from .rough_cut_timeline import INTERVALS, locked_until
+    from ..timeline.studio_clip_edit import merge_ranges, video_track_locked
+    from ..timeline.studio_edit_sequence import timeline_duration_ms, projected_cues
+    from .rough_cut_timeline import locked_until
 
     duration = timeline_duration_ms(project)
     ordered = merge_ranges((int(a), min(duration, int(b))) for a,b in timeline_ranges)
@@ -241,9 +225,42 @@ def rough_cut_apply_command(
     for lane in project.video_tracks:
         if video_track_locked(project, lane) and any(c.timeline_out_ms > first for c in lane.clips):
             raise ValueError("受影响的视频轨已锁定，无法同步粗剪")
+    return ordered
+
+
+def rough_cut_apply_command(
+    project,
+    timeline_ranges: Iterable[tuple[int, int]],
+    *,
+    cue_ids: Iterable[str] | None = None,
+    label: str | None = None,
+    changed=None,
+    page=None,
+    detached_check=None,
+    pinned_captions=None,
+):
+    """One standard multitrack ripple, including pending marks in its transaction.
+
+    Old sequence-only projects without materialized lanes use EditSequenceCommand.
+    """
+    import copy
+    from types import SimpleNamespace
+    from ..projects.studio_runtime_state import encode_snapshot
+    from ..timeline.studio_clip_edit import ripple_ranges_command
+    from ..timeline.studio_edit_commands import EditSequenceCommand
+    from ..timeline.studio_edit_sequence import delete_timeline_range, sequence_of, timeline_duration_ms, projected_cues
+    from .ai_rough_cut import ROUGH_CUT_MARKS_KEY, ROUGH_CUT_REASONS_OFF_KEY, clear_rough_cut_marks
+    from .rough_cut_timeline import INTERVALS
+
+    ordered = check_rough_cut(project, timeline_ranges, page)
     keys = (ROUGH_CUT_MARKS_KEY, ROUGH_CUT_REASONS_OFF_KEY, INTERVALS)
     before = {k: copy.deepcopy(project.studio_state[k]) for k in keys if k in project.studio_state}
-    after = copy.deepcopy(before)
+    after = {key:copy.deepcopy(value) for key,value in before.items() if key != INTERVALS}
+    if cue_ids is not None and before.get(INTERVALS):
+        # A tick that did not count goes with its list. Left behind it would be a plain mark, and the next cut takes those.
+        from .ai_rough_cut import _lookup_mark, get_rough_cut_marks
+        from .cut_safety import unsettled
+        cue_ids = {*cue_ids, *unsettled(before[INTERVALS], get_rough_cut_marks(project), _lookup_mark)[1]}
     clear_rough_cut_marks(SimpleNamespace(studio_state=after), cue_ids=cue_ids)
     after.pop(INTERVALS, None)
     removed = sum(b-a for a,b in ordered)
@@ -254,10 +271,13 @@ def rough_cut_apply_command(
             marker.time_ms -= sum(max(0, min(marker.time_ms,b)-a) for a,b in ordered)
 
     if project.video_tracks:
-        command = ripple_ranges_command(project, ordered, page=page, label=command_label)
+        # _rough_cut_audio below owns all unlinked sounds, including the
+        # sounds left by nests. Apply their cuts once on the original clock.
+        command = ripple_ranges_command(project, ordered, page=page, label=command_label, separate_audio_pass=True,
+                                        detached_check=detached_check, pinned_captions=pinned_captions)
         command.changed = changed
         _rough_cut_audio(command, project, ordered)
-        remap_markers(command._after[3])
+        # The primary-track ripple already moved markers, including ones inside a cut.
         for key in keys:
             if key not in before:
                 continue

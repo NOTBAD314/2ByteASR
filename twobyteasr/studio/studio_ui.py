@@ -14,6 +14,7 @@ import queue
 import threading
 import time
 import uuid
+import weakref
 from collections import deque
 from collections.abc import Mapping
 from datetime import datetime
@@ -62,7 +63,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
-    QPlainTextEdit,
+    QPlainTextEdit, QTextEdit,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -157,7 +158,9 @@ from .studio_hub import StudioHubMixin
 from .studio_sentence_refine_ui import StudioSentenceRefineMixin
 from .studio_cue_controller import StudioCueController
 from ..projects.studio_project_controller import StudioProjectController
+from .review_player import bring_home, close_desk
 from .studio_review_ui import StudioReviewMixin
+from .listen_check_ui import StudioListenCheckMixin
 from ..projects.studio_session import StudioSession
 from ..caption_style.studio_style_controller import StudioStyleController
 
@@ -205,6 +208,9 @@ from .studio_widgets import ScrubDoubleSpinBox, ScrubSpinBox, _icon, _icon_label
 
 
 _ORIGINAL_SAVE_AUTOSAVE = save_autosave
+HISTORY_SHORTENING_DELAY_MS = 3000        # after the project's own first frames
+SAVE_WARM_UP_DELAY_MS = 800               # the same, for the process that writes out a save
+FRESH_HISTORY_DELAY_MS = 700              # after an edit
 # Geometry events the page filter acts on only for the video, the tool drawer
 # and the window (2026-10-22: a divider step moves/resizes ~200 widgets).
 _MOVE_OR_RESIZE = frozenset({QEvent.Type.Move, QEvent.Type.Resize})
@@ -230,6 +236,7 @@ class SubtitleStudioPage(
     StudioHubMixin,
     StudioSentenceRefineMixin,
     StudioReviewMixin,
+    StudioListenCheckMixin,
     StudioProjectFlowMixin,
     StudioMediaFlowMixin,
     StudioStylePanelMixin,
@@ -267,7 +274,23 @@ class SubtitleStudioPage(
     _caption_waiting_observation = None
     _caption_draft = None
     _selection_geometry = None
+    # Asked for on every edit, set only when used. Without a value here each question costs 50 us:
+    # for a name it does not know, Qt looks through every signal and slot of the page.
+    _readiness = _canvas_editor = _list_inline_editor = _shortcut_settings_panel = object_masks = None
+    _gain_preview_values = _clip_gain_preview = _mix_audio_engines = _published_seek = None
+    _caption_layer_geometry = _inserted_selection_target = _pending_review_start = _picked_tool_page = None
+    _cut_locks = _cut_done = _rough_cut_request = _caption_split_session = _after_caption_paint = None
+    chinese_script_button = None
+    _studio_ime_composing = _caption_following = _jump_pending = _highlight_seeking = False
+    _pushing_rough_cut = _style_application_busy = _syncing_layer_from_table = _review_fast_select = False
+    _text_input_in_progress = _recognition_running = _defer_clip_edit_seek = _shortcut_is_repeat = False
+    _selected_video_offset = _caption_transform_preview_serial = 0
+    _shuttle_speed = 1.0
+    _active_key_group = 'position'
+    _caption_transform_preview = {}             # replaced, never written to
 
+    # Optional presentation observers never own the timeline or its clock.
+    navigation_preview = Signal(int, str)
     workspace_built = Signal()
     workspace_build_progress = Signal(str)
     workspace_build_failed = Signal(str)
@@ -346,30 +369,108 @@ class SubtitleStudioPage(
 
     close_ready_signal = Signal(object)
 
+    def _retire_project_panels(self):
+        watcher = getattr(self, '_lyrics_watcher', None)
+        if watcher is not None:
+            self._lyrics_watcher = None
+            paths = watcher.directories()
+            if paths:
+                watcher.removePaths(paths)
+            watcher.deleteLater()
+        # Scope keys contain the document and its caption membership.
+        # Hidden layers may never be queried again after a project switch.
+        scopes = getattr(self, '_presentation_scopes', None)
+        if scopes is not None:
+            scopes.clear()
+        # Timers belong to this document, even when the next one reuses a cue ID.
+        self._published_style_overlay = self._pending_selection_overlay = None
+        timer = getattr(self, '_overlay_selection_timer', None)
+        if timer is not None:
+            timer.stop()
+        for name in ('_style_selection_refresh', '_motion_selection_refresh', '_appearance_selection_refresh'):
+            refresh = getattr(self, name, None)
+            if refresh is not None:
+                refresh.timer.stop()
+                refresh.pending = False
+        # A hidden editor may not see a new selection for the entire next
+        # session. Drop only the retired document's completed bindings. Do
+        # not commit, cancel or clear a pending translation or style edit.
+        editor = getattr(self, 'translation_text', None)
+        binding = getattr(editor, 'binding', None)
+        if (binding and binding[0] is self.project and not editor.dirty
+                and not editor.composing and not editor.loading):
+            editor.binding = None
+        style = getattr(self, 'style_controller', None)
+        baseline = getattr(style, '_control_baseline', None)
+        if (baseline and baseline.get('project') is self.project
+                and not baseline.get('edited_fields') and style._edit_draft is None):
+            style._control_baseline = None
+        # Hidden panels may never receive another selection or undo signal.
+        for name in ("code_card", "caption_check"):
+            card = getattr(self, name, None)
+            if card is not None:
+                card.retire_project()
+        timer = getattr(self, "_finish_edit_timer", None)
+        if timer is not None:
+            timer.stop()
+        self._finish_edit_owner = self._finish_panel_owner = None
+        # These are refresh markers, not owners of the last inspected film.
+        self._canvas_background_project = self._chapter_bar_project = None
+        self._transition_defaults_project = None
+        pool = getattr(self, "media_pool_panel", None)
+        if pool is not None:
+            pool.retire_project()
+        pictures = getattr(self, "_nested_pictures", None)
+        if pictures is not None:
+            pictures.retire_project()
+        # Do not access the lazy highlight_panel property on the way out.
+        panel = getattr(self, "_highlight_surface", None)
+        if panel is not None:
+            panel.retire_project()
+
+    def _detach_project_observers(self):
+        """Disconnect only this page's bindings. The caller drains the journal."""
+        previous = self.session.runtime
+        if previous is None:
+            return None
+        previous.unsubscribe(self._consume_state_delta)
+        previous.unsubscribe(self._history_grew)
+        timer = getattr(self, '_history_timer', None)
+        if timer is not None:
+            timer.stop()
+        journal = getattr(self, '_timing_journal', None)
+        if journal is not None:
+            previous.unsubscribe(journal.consume)
+            self._timing_journal = None
+        ownership = getattr(self, '_caption_ownership', None)
+        if ownership is not None:
+            previous.unsubscribe(ownership.edited)
+            ownership.bind(None)
+        return journal
+
     @property
     def project(self) -> SubtitleProject | None:
         return self.session.project
 
     @project.setter
     def project(self, value: SubtitleProject | None) -> None:
+        search = getattr(self, "_recording_search", None)
+        if search is not None and value is not self.session.project:
+            search.close()
         pending=getattr(self,'_after_caption_paint',None)
         if pending is not None and value is not self.session.project:pending.cancel()
         if getattr(self, '_caption_split_session', None) is not None and value is not self.session.project:
             self._cancel_bound_caption_editor(trigger='project_changed')
         clear=getattr(getattr(self,'video',None),'clear_caption_boundaries',None)
         if callable(clear):clear()
-        previous = self.session.runtime
-        if previous is not None:
-            previous.unsubscribe(self._consume_state_delta)
-            journal = getattr(self, '_timing_journal', None)
-            if journal is not None:
-                previous.unsubscribe(journal.consume)
-            ownership = getattr(self, '_caption_ownership', None)
-            if ownership is not None:
-                previous.unsubscribe(ownership.edited)
-                ownership.bind(None)
-                journal.close()
-            self._timing_journal = None
+        if value is not self.session.project and self.session.project is not None:
+            self._retire_project_panels()
+        journal = self._detach_project_observers()
+        if journal is not None:
+            journal.close()
+        meter = getattr(self, 'live_audio_meter', None)
+        if meter is not None and value is not self.session.project and meter.project is self.session.project:
+            meter.shutdown()
         heap = getattr(self, '_project_heap', None)
         if heap is not None and value is not self.session.project:
             heap.release()  # no deferred collection for a project that is gone
@@ -438,6 +539,13 @@ class SubtitleStudioPage(
             video = getattr(self, "video", None)
             if video is not None:
                 video.set_native_subtitle_visible(False)
+            # A hidden term badge otherwise learns of the detached project
+            # only on another Show/LayoutRequest. Retire its pending read
+            # timer and use its existing empty-project synchronization.
+            badge = getattr(self, '_term_harvest', None)
+            if badge is not None and badge.owner is not None:
+                badge.debounce.stop()
+                badge.sync()
             return
         from ..projects.studio_runtime_state import state_for
 
@@ -461,9 +569,60 @@ class SubtitleStudioPage(
         recovery = getattr(self, "_draft_recovery", None)
         if recovery is not None:
             recovery.project_changed()
+        if getattr(self, '_history_timer', None) is None:
+            self._history_timer = QTimer(self)
+            self._history_timer.setSingleShot(True)
+            self._history_timer.timeout.connect(self._shorten_history)
+        self._history_timer.start(HISTORY_SHORTENING_DELAY_MS)
+        from ..system.resident_worker import warm_persistence_worker
+        # Queued warmups must not pin every document during rapid switches.
+        owner = weakref.ref(value)
+        QTimer.singleShot(SAVE_WARM_UP_DELAY_MS, self,
+                          lambda: self.project is not None and self.project is owner() and warm_persistence_worker())
+        runtime.subscribe(self._history_grew)
+
+    def _history_grew(self, _delta=None) -> None:
+        if not self._history_timer.isActive():
+            self._history_timer.start(FRESH_HISTORY_DELAY_MS)
+
+    def _shorten_history(self) -> None:
+        """Put the long steps of the edit history in their short form behind the scenes: those of a project
+        saved before that form existed, and the cuts of this session before the next save asks for them."""
+        from ..projects import history_compaction
+        from ..projects.document_read import read_value
+        from ..projects.studio_revisions import EDIT_JOURNAL_KEY
+        project = self.project
+        if project is None or getattr(self, '_close_requested', False):
+            return
+        running = getattr(self, '_history_shortening', None)      # never on the project: a thread cannot be copied
+        if running is not None and running.is_alive():
+            self._history_timer.start(FRESH_HISTORY_DELAY_MS)
+            return
+        page = weakref.ref(self)
+
+        def alive():
+            live = page()
+            return live is not None and live.session.project is project and not getattr(live, '_close_requested', False)
+
+        def finished(steps, before, after):
+            from ..diagnostics.event_log import emit
+            emit('project.history.shortened', result='completed', project_id=project.project_id,
+                 steps=steps, bytes_before=before, bytes_after=after)
+        self._history_shortening = history_compaction.start(
+            read_value(project, 'studio_state', EDIT_JOURNAL_KEY), alive, finished)
 
     @observed('view.refresh', view=True)
     def _consume_state_delta(self, delta, *, _from_hidden=False) -> None:
+        if delta.action_id == 'select_cue':
+            from ..projects.studio_runtime_state import DirtyDomain
+            selection = DirtyDomain.CUE_SELECTION | DirtyDomain.TIMELINE_PIXELS | DirtyDomain.TRANSFORM
+            if delta.dirty == selection and delta.selection_after == self.selected_cue_id:
+                pending = getattr(self, '_after_caption_paint', None)
+                if pending is not None:
+                    pending.advance(self.project, delta.revision)
+                # StudioCueController already updated the selection and damaged the
+                # affected rows. This event is for other session subscribers only.
+                return
         cache = getattr(self, '_render_work_area', None)
         if cache is not None:
             from ..projects.studio_runtime_state import MEDIA_DOMAINS, SEQUENCE_DOMAINS, DirtyDomain
@@ -471,7 +630,8 @@ class SubtitleStudioPage(
                               | DirtyDomain.PROJECT_METADATA | DirtyDomain.ASSET_CATALOG):
                 cache.edit(delta)
         self._dispatch_state_delta(delta, _from_hidden=_from_hidden)
-        if delta.action_id == "media_relink":
+        from ..projects.studio_runtime_state import is_media_relink
+        if is_media_relink(delta):
             from .studio_media_availability import StudioMediaAvailability
             StudioMediaAvailability.reload_project_sources(self)
 
@@ -481,6 +641,16 @@ class SubtitleStudioPage(
         if geometry is not None:
             geometry.note(delta)      # remembered caption layouts follow every committed change
         from ..projects.studio_runtime_state import CUE_DOMAINS, MEDIA_DOMAINS, DirtyDomain, state_for
+        if (delta.action_id == 'object_mask' and getattr(getattr(self.video, 'object_masks', None), 'writing_guide', False)
+                and not delta.dirty & ~(DirtyDomain.VIDEO_COMPOSITION | DirtyDomain.TIMELINE_PIXELS | DirtyDomain.AUTOSAVE)):
+            # A selection with no effect edits only the mask overlay. Do not
+            # rebind mpv, rebuild the media pool or reset transform controls.
+            if self._revision_store is not None:
+                self._revision_store.consume(delta)
+            self.timeline.update()
+            bind_text(self.save_state, '未保存')
+            self._schedule_autosave()
+            return
         if delta.touches(DirtyDomain.VIDEO_KEYFRAMES) and not delta.dirty & ~(DirtyDomain.VIDEO_KEYFRAMES | DirtyDomain.AUTOSAVE):
             if self._revision_store is not None:
                 self._revision_store.consume(delta)
@@ -576,13 +746,25 @@ class SubtitleStudioPage(
                 self.timeline.refresh_media_graph(unchanged_caption_token=caption_token,runtime=runtime)
                 self._media_graph_refreshed = (id(self.project), delta.revision)
             if hasattr(self, "media_pool_panel"):
-                self.media_pool_panel.refresh(self.project)
-            # Primary ingest resets the waveform caches and schedules the
-            # first job after binding the new source to the timeline.
-            if delta.touches(DirtyDomain.MEDIA_POOL) and delta.action_id != "media_ingest_ready":
+                panel = self.media_pool_panel
+                if delta.touches(DirtyDomain.MEDIA_POOL | DirtyDomain.ASSET_CATALOG):
+                    panel.refresh(self.project)
+                else:
+                    getattr(panel, 'refresh_edit', panel.refresh)(self.project)
+            # A relink has its own rebind after this dispatch, at the current
+            # timeline cursor. Do not load or seek the replacement twice.
+            from ..projects.studio_runtime_state import is_media_relink
+            relinking = is_media_relink(delta)
+            if delta.touches(DirtyDomain.MEDIA_POOL) and not relinking and delta.action_id != "media_ingest_ready":
                 self._generate_project_waveforms()
-            if hasattr(self, "video") and hasattr(self, "timeline"):
-                self._refresh_edit_playback_state()
+            if not relinking and hasattr(self, "video") and hasattr(self, "timeline"):
+                # _sequence_changed has already bound the same committed graph.
+                if not (delta.touches(DirtyDomain.SEQUENCE_STRUCTURE)
+                        and delta.sequence_before is not None and delta.sequence_after is not None
+                        and getattr(self, '_sequence_playback_revision', None) == (id(self.project), delta.revision)):
+                    self._refresh_edit_playback_state()
+                    if delta.touches(DirtyDomain.MEDIA_TIMING | DirtyDomain.AUDIO_TRACKS):
+                        self._sync_timeline_duration_label(timeline_duration_ms(self.project))
                 # Clip commands publish their resulting playhead after the
                 # transaction. Resolving a preview here would bind the new
                 # graph at the old position before that final update.
@@ -657,7 +839,7 @@ class SubtitleStudioPage(
 
     def _watch_recognition_lyrics(self,path):
         project = self.project
-        if not project or self.project_path != path:
+        if not project or self.project_path != path or getattr(self, '_close_requested', False):
             return
         from ..projects.document_read import read_value
         mark = read_value(project,'generation_metadata','background_lyrics') or {}
@@ -668,21 +850,35 @@ class SubtitleStudioPage(
         if old is not None:
             old.deleteLater()
         watcher = self._lyrics_watcher = QFileSystemWatcher([str(Path(path).parent)],self)
+        owner = weakref.ref(project)
         def refresh(*_):
-            if self.project is not project or self.project_path != path:
+            project = owner()
+            if (project is None or self._lyrics_watcher is not watcher
+                    or self.project is not project or self.project_path != path):
                 return
-            from ..recognition.background_lyrics import published,adopt
+            from ..recognition.background_lyrics import published,adopt,adopt_as_step
+            from ..projects.unified_document import attached
             receipt = published(project,path)
             if not receipt:
                 return
-            from ..projects.studio_runtime_state import state_for,DirtyDomain
-            dirty = DirtyDomain.CUE_MODEL|DirtyDomain.PROJECT_METADATA|DirtyDomain.AUTOSAVE|DirtyDomain.NATIVE_SUBTITLE
-            with state_for(project).transaction(project,action_id='background_lyrics',dirty=dirty,
-                    generation_metadata_keys=('background_lyrics',)):
-                moved = adopt(project,receipt)
-            if moved:
-                self._speaker_structure_changed()
+            if attached(project) is not None:
+                stack = self.undo_stack
+                if stack.recording or stack.macro_depth or stack.step is not None:
+                    QTimer.singleShot(500, watcher, retry())  # not in the middle of a drag
+                    return
+                adopt_as_step(self,project,receipt)
+            else:
+                from ..projects.studio_runtime_state import state_for,DirtyDomain
+                dirty = DirtyDomain.CUE_MODEL|DirtyDomain.PROJECT_METADATA|DirtyDomain.AUTOSAVE|DirtyDomain.NATIVE_SUBTITLE
+                with state_for(project).transaction(project,action_id='background_lyrics',dirty=dirty,
+                        generation_metadata_keys=('background_lyrics',)):
+                    moved = adopt(project,receipt)
+                if moved:
+                    self._speaker_structure_changed()
             watcher.removePaths(watcher.directories()) if watcher.directories() else None
+        # A self-referencing callback would retain the page even after Qt
+        # disconnects the retired watcher. The signal owns the live callback.
+        retry = weakref.ref(refresh)
         watcher.directoryChanged.connect(refresh)
         refresh()
 
@@ -700,7 +896,7 @@ class SubtitleStudioPage(
 
     @selected_cue_id.setter
     def selected_cue_id(self, value: str) -> None:
-        self.session.selected_cue_id = value
+        self.session.choose(value)
         if not value:
             self._manual_selection_hold = False
 
@@ -727,7 +923,7 @@ class SubtitleStudioPage(
             generation = self._hub_scan_active_generation
             seed = self._library_records_from_index()
             if seed:
-                self.library_records_ready_signal.emit({'partial': seed}, generation)
+                self._offer_library_names(seed, generation)
         return super()._project_library_records()
 
     @navigation_timed('studio.construct')
@@ -747,6 +943,8 @@ class SubtitleStudioPage(
             self._hub_library_records = []
         from ..design.native_surfaces import isolate_native_children
         isolate_native_children()
+        from ..system import resident_memory
+        resident_memory.keep()
         from .gui_thread_handoff import GuiThreadHandoff
         self._gui_thread_handoff=GuiThreadHandoff()
         self.destroyed.connect(self._gui_thread_handoff.release)
@@ -756,9 +954,19 @@ class SubtitleStudioPage(
         if _watchdog is not None:
             from .studio_performance import stall_context
             from ..diagnostics.gui_stall_watchdog import probe_embedded_windows
-            _watchdog.add_context('studio', lambda: stall_context(self))
-            _watchdog.add_native_probe('embedded_video', lambda: probe_embedded_windows(
-                int(getattr(getattr(self, 'video', None), '_embed_hwnd', 0) or 0)))
+            page_ref = weakref.ref(self)
+
+            def context():
+                page = page_ref()
+                return stall_context(page) if page is not None and not page._close_requested else {}
+
+            def embedded_video():
+                # Do not keep a page alive across a blocking native window probe.
+                hwnd = int(getattr(getattr(page_ref(), 'video', None), '_embed_hwnd', 0) or 0)
+                return probe_embedded_windows(hwnd)
+
+            _watchdog.add_context('studio', context, owner=self)
+            _watchdog.add_native_probe('embedded_video', embedded_video, owner=self)
         from ..playback.playback_gc_budget import PlaybackGcBudget, ProjectHeapPolicy
         self._playback_gc_budget = PlaybackGcBudget(self, busy=lambda: (
             bool(getattr(getattr(self,'_render_work_area',None),'running',False))
@@ -1237,6 +1445,12 @@ class SubtitleStudioPage(
                 return
             try:
                 from ..timeline import razor_splice, studio_clip_edit  # noqa: F401
+                if os.getenv("TWOBYTE_UNIFIED_STUDIO") == "1":
+                    # These imports otherwise block dispatch of the first cut.
+                    from ..timeline import native_projection, cut_clock, studio_ripple_target  # noqa: F401
+                    from . import native_intent, field_projection  # noqa: F401
+                    from ..playback import native_playback  # noqa: F401
+                    from ..app import newbie_tasks, onboarding  # noqa: F401
                 from ..playback import studio_mpv  # noqa: F401
                 from ..media import media_availability  # noqa: F401
                 from ..projects.studio_project import load_project  # noqa: F401
@@ -1249,6 +1463,11 @@ class SubtitleStudioPage(
         # 且媒体 READY 后再延迟 15s 预热；无特效字幕的工程永不预热。
         QTimer.singleShot(8000, self._maybe_schedule_web_renderer_warm)
 
+        # Row notifications publish the visible order before deferred QC.
+        model = self.cue_model
+        for signal in (model.rowsInserted, model.rowsRemoved, model.modelReset, model.layoutChanged):
+            signal.connect(self._sync_list_extent)
+        self.jump_spin.lineEdit().textEdited.connect(lambda _: setattr(self, "_jump_pending", True))
         self._workspace_ready = True
         self._workspace_steps = None
         QTimer.singleShot(0, self, self._prewarm_find_dialog)
@@ -1260,7 +1479,7 @@ class SubtitleStudioPage(
         if self.project is None or getattr(self.video, "_startup_state", "") != "READY":
             # 工程还没打开/媒体未就绪——10s 后再看，最多 6 次（约 1 分钟）。
             if attempts > 1:
-                QTimer.singleShot(10_000, lambda: self._maybe_schedule_web_renderer_warm(attempts - 1))
+                QTimer.singleShot(10_000, self, lambda: self._maybe_schedule_web_renderer_warm(attempts - 1))
             return
         try:
             has_web_cue = any(
@@ -1440,6 +1659,13 @@ class SubtitleStudioPage(
         _STUDIO_PREFERENCES_CACHE['value'] = (key, value)
         return dict(value)
 
+    def _changed_outside_undo(self) -> None:
+        """The film was changed by something that is no undo step. Closing asked nothing and no recovery point was
+        written for these; the next opening had the old value back."""
+        if self.project is not None:
+            self._recovered_autosave_pending = True
+            self._schedule_autosave()
+
     def _schedule_autosave(self) -> None:
         self._autosave_generation += 1
         preferences = self._studio_preferences()
@@ -1539,8 +1765,8 @@ class SubtitleStudioPage(
         # 2026-10-17: jump, zoom, nudge, export, panels... (one module, same registry).
         from .studio_shortcut_actions import extra_command_callbacks
         self._command_callbacks.update(extra_command_callbacks(self))
-        from .quick_command_palette import editor_callbacks
-        self._command_callbacks.update(editor_callbacks(self))
+        from .listen_check_ui import listen_callbacks
+        self._command_callbacks.update(listen_callbacks(self))
         card = getattr(self, 'subtitle_edit_card', None)
         if card is not None:
             card.setProperty('navigationKey', self._shortcut_key_text('jump_cue_boundary'))
@@ -1555,6 +1781,8 @@ class SubtitleStudioPage(
             if not sequence:
                 continue
             action = shortcut_registry.BY_ID.get(command_id)
+            if action is not None and action.scope == "studio.listen":
+                continue  # the listen-check list takes its own keys, and only while it has the focus
             target = (self._review_shortcut_lookup if action is not None and action.scope == "studio.review"
                       else self._shortcut_lookup)
             target.setdefault(sequence, command_id)
@@ -1571,6 +1799,8 @@ class SubtitleStudioPage(
         self.timeline.delete_key = self._shortcut_values.get("delete", "")
         self.timeline.update()
         self._refresh_shortcut_tooltips()
+        if getattr(self, 'panel_layout', None) is not None:
+            self.panel_layout.changed.emit()
         if getattr(self, "project", None) is not None and getattr(self, "video_empty_note", None) is not None:
             self._sync_video_empty_state()  # the empty-timeline note names the undo key
         # 2026-09-19：焦点看门狗——mpv/预览子窗口的异步操作可能在编辑自愈
@@ -1599,7 +1829,10 @@ class SubtitleStudioPage(
             # 「HEX 输入被纠正成黑色」根因）。
             if QApplication.activeModalWindow() is not None:
                 return
-            focus_missing = QApplication.activeWindow() is None
+            active = QApplication.activeWindow()
+            if self.panel_layout.view.owns_window(active):
+                return
+            focus_missing = active is None
             if os.name == "nt" and not focus_missing:
                 import ctypes
 
@@ -1733,7 +1966,8 @@ class SubtitleStudioPage(
             return True
         if (state.get('_caption_following', False)
                 and event_type in {QEvent.Type.FocusIn, QEvent.Type.FocusOut, QEvent.Type.InputMethod}):
-            self._caption_float_event(watched, event)
+            if event_type != QEvent.Type.FocusOut or not self.panel_layout.view.changing:
+                self._caption_float_event(watched, event)
         if event_type == QEvent.Type.FocusIn and watched is state.get('cue_text', None):
             self.timeline.set_subtitle_layer("original")
         if event_type == QEvent.Type.InputMethod:
@@ -1742,6 +1976,10 @@ class SubtitleStudioPage(
         if event_type not in self._FILTERED_EVENT_TYPES:
             return False
         if event_type in (QEvent.Type.MouseButtonDblClick, QEvent.Type.MouseButtonPress):
+            if (isinstance(watched, QWidget) and (watched.property('workspaceControl')
+                    or state.get('panel_layout') and self.panel_layout.view.changing)):
+                # A layout action does not submit the caption float or the timeline editor.
+                return False
             if watched in {
                 state.get('studio_toolbar', None),
                 state.get('filename', None),
@@ -1806,6 +2044,7 @@ class SubtitleStudioPage(
                 and (watched is self or self.isAncestorOf(watched))
                 and QApplication.activeModalWidget() is None
                 and not state.get('_caption_following', False)
+                and not self.panel_layout.view.only
                 and event_type in {QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress}
                 and isinstance(event, QKeyEvent)
                 and event.key() == Qt.Key_Escape and event.modifiers() == Qt.NoModifier
@@ -1931,7 +2170,10 @@ class SubtitleStudioPage(
                 key = QKeySequence(event.keyCombination()).toString(QKeySequence.SequenceFormat.PortableText)
                 target_in_page = (not getattr(self, '_review_mode', False)
                                   and self._shortcut_lookup.get(normalize(key)) in {'trim_start', 'trim_end'})
-            active_for_page = active is self.window() or (
+            workspace_window = state.get('panel_layout') and self.panel_layout.view.owns_window(active)
+            if workspace_window and isinstance(watched, QWidget):
+                target_in_page = watched.window() is active
+            active_for_page = active is self.window() or workspace_window or (
                 active is None
                 and app is not None
                 and app.applicationState() == Qt.ApplicationState.ApplicationActive
@@ -1943,6 +2185,9 @@ class SubtitleStudioPage(
             ) or isinstance(watched, QAbstractSpinBox) or (
                 isinstance(watched, QComboBox) and watched.isEditable()
             )
+            if target_in_page and active_for_page and self._save_from_field(event):
+                event.accept()
+                return True
             if (
                 self.isVisible()
                 and target_in_page
@@ -1961,6 +2206,12 @@ class SubtitleStudioPage(
                     event.accept()
                     return True
                 if event.key() == Qt.Key.Key_Escape and self.timeline.cancel_selection_gesture():
+                    event.accept()
+                    return True
+                if (event.key() == Qt.Key.Key_Escape and not event.modifiers() and self.panel_layout.view.only
+                        and not self.timeline._clip_drag and not self._studio_ime_composing
+                        and not self._native_keys_blocked() and QApplication.activePopupWidget() is None):
+                    self.panel_layout.view.restore()
                     event.accept()
                     return True
                 if self._review_mode and event.key() == Qt.Key.Key_Escape:
@@ -1989,6 +2240,36 @@ class SubtitleStudioPage(
                     event.accept()
                     return True
         return super().eventFilter(watched, event)
+
+    def _save_from_field(self, event) -> bool:
+        """Ctrl+S with the caret in a box: what the box holds is taken, as when it is left, then saved.
+
+        The box kept the key for itself, so nothing was saved and nothing said so."""
+        from .shortcut_registry import normalize
+        field = QApplication.focusWidget()
+        key = QKeySequence(event.keyCombination()).toString(QKeySequence.SequenceFormat.PortableText)
+        blocked = getattr(self, '_native_keys_blocked', None)
+        if (event.isAutoRepeat() or self._shortcut_lookup.get(normalize(key)) != 'save'
+                or not isinstance(field, (QAbstractSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QTextEdit))
+                or not self.isAncestorOf(field)
+                or getattr(self, '_studio_ime_composing', False) or callable(blocked) and blocked()):
+            return False
+        if self._list_inline_editor is not None and self._list_inline_editor.isAncestorOf(field):
+            self.save()                          # it takes the text itself, and says why when it cannot
+            if not self._list_inline_editor.is_open:
+                self._list_inline_editor.table.setFocus(Qt.FocusReason.OtherFocusReason)
+            return True
+        field.clearFocus()
+        self.save()
+        field.setFocus(Qt.FocusReason.OtherFocusReason)
+        return True
+
+    def _settle_panels(self) -> None:
+        """The colour page writes a change a moment after the hand lets go. Whatever is asked for next must meet it written."""
+        from shiboken6 import isValid
+        panel = getattr(self, '_color_panel', None)
+        if panel is not None and isValid(panel):
+            panel.flush()
 
     def _show_performance_panel(self) -> None:
         from .studio_performance import StudioPerformanceDialog
@@ -2020,6 +2301,9 @@ class SubtitleStudioPage(
             self._frame_step_boundary_target = None
         if auto_repeat and command not in REPEATABLE_COMMANDS:
             return False
+        if (command is not None and not command.startswith('workspace_')
+                and getattr(self, '_color_panel', None) is not None):
+            self._settle_panels()
         identity = (sequence, int(timestamp))
         if timestamp and getattr(self, '_native_shortcut_claim', None) == identity:
             return True  # The same native MSG must not run again through Qt.
@@ -2054,16 +2338,27 @@ class SubtitleStudioPage(
                 getattr(self, '_caption_split_session', None) is not None
                 and sequence.casefold() in {'ctrl+z', 'ctrl+y', 'ctrl+shift+z'}):
             return False  # Native dispatch leaves these keys to the bound window.
+        if (getattr(self, '_studio_ime_composing', False) and QApplication.focusWidget() is not None
+                and not self._editing_has_focus()):
+            # The box being composed in is gone without a last input-method event: keys are commands again.
+            self._studio_ime_composing = False
         if (getattr(self,"_studio_ime_composing",False)
                 or self._editing_has_focus() and not getattr(self, '_subtitle_navigation_text_shortcut', lambda _s: False)(sequence)):
             # Do not record literal typing. Only modified application shortcuts
             # have a meaningful blocked-command diagnostic here. The record
             # must never stop the key from reaching the editor.
             lookup = getattr(self, "_shortcut_lookup", {})
-            if "+" in sequence and sequence in lookup:
+            focus = QApplication.focusWidget()
+            # Q / W: once per box, so a report can tell "typed into a box" from "did nothing".
+            first_trim = (lookup.get(sequence) in {'trim_start', 'trim_end'}
+                          and getattr(self, '_trim_key_typed_into', None) != id(focus))
+            if first_trim:
+                self._trim_key_typed_into = id(focus)
+            if first_trim or "+" in sequence and sequence in lookup:
                 from ..diagnostics.event_log import emit
                 emit("command.result", result="not_executed", action=lookup[sequence],
                      reason="text_editor_or_ime_owns_command", source="shortcut",
+                     focus_widget=type(focus).__name__ if focus is not None else None,
                      project_id=getattr(getattr(self, "project", None), "project_id", None))
             return False
         from .picture_editor_keys import picture_editor_owns
@@ -2170,13 +2465,13 @@ class SubtitleStudioPage(
         return False
 
     def _shortcut_copy_style(self):
-        if not (self.project and self.selected_cue_id):
+        if not (self.project and self.cue_controller.take_current_cue()):
             return False
         self._copy_subtitle_style()
         return True
 
     def _shortcut_paste_style(self):
-        if not (self.project and self.selected_cue_id):
+        if not (self.project and self.cue_controller.take_current_cue()):
             return False
         self._paste_subtitle_style()
         return True
@@ -2298,6 +2593,8 @@ class SubtitleStudioPage(
         focus_window = focus.window()
         if focus_window is None:
             return False
+        if focus_window.property('ownKeys'):        # 「AI 剪辑」 plays and steps with its own keys
+            return True
         if focus_window is not self and not self.isAncestorOf(focus_window):
             if not focus_window.isVisible():
                 return False
@@ -2363,6 +2660,7 @@ class SubtitleStudioPage(
                 before = self._shortcut_values
                 try:
                     self._shortcut_values = panel.values()
+                    panel.profiles.before_save()
                     self._save_shortcut_values()
                     self._install_shortcuts()
                 except Exception as exc:
@@ -2634,7 +2932,7 @@ class SubtitleStudioPage(
         if self.project is None:
             return
         messages = {
-            "studio": "Space：播放 / 暂停    Q / W：设置字幕入点 / 出点；选中视频片段时为波纹剪切    双击时间轴字幕：定位句首",
+            "studio": "Space：播放 / 暂停    Q / W：把播放头前 / 后的片段波纹剪掉    双击时间轴字幕：定位句首",
             "razor": "C：剃刀（移动鼠标看切分预览，点击切开，Esc 取消）    V：返回选择",
             "priority_review": "Enter：确认并继续    Space：重听    Ctrl+Shift+R：重新识别    E：编辑",
         }
@@ -2697,7 +2995,7 @@ class SubtitleStudioPage(
         if self._loop_enabled:
             self._stop_current_cue_loop('toggle')
             return
-        cue_id = self.selected_cue_id
+        cue_id = self.cue_controller.current_cue_id()
         cue = (self.timeline._timeline_cue_by_id.get(cue_id) or self._cue_lookup.get(cue_id)
                if self.project and cue_id else None)
         if cue is None:
@@ -2763,6 +3061,10 @@ class SubtitleStudioPage(
         if self._close_requested:
             self._preparing_find_dialog = None
             dialog.deleteLater()
+        elif perf_counter() - getattr(self, '_last_editor_input', 0.0) < .15:
+            # Building the hidden search form can polish a whole Qt subtree.
+            # Explicit Ctrl+F can still finish it synchronously at any time.
+            QTimer.singleShot(150, self, self._advance_find_preparation)
         elif dialog.advance_preparation():
             self._preparing_find_dialog = None
             self._install_find_dialog(dialog)
@@ -2798,8 +3100,7 @@ class SubtitleStudioPage(
 
     def select_cue(self, cue_id: str, *, hydrate: bool = True) -> None:
         if self._review_mode and self.cue_model.review_anchor_id != str(cue_id or ''):
-            self.cue_model.review_anchor_id = str(cue_id or '')
-            self.cue_model.refresh()
+            self.cue_model.move_review_anchor(str(cue_id or ''))
         return self.cue_controller.select_cue(cue_id, hydrate=hydrate)
 
     def _changed(self) -> None:
@@ -2845,19 +3146,48 @@ class SubtitleStudioPage(
         component_started = perf_counter()
         self.timeline.thumbnail_requests_enabled = False
         self._refresh_edit_playback_state()
+        if _from_delta:
+            self._sequence_playback_revision = (id(self.project), self.project._studio_state_runtime.revision)
+        # The timeline subscriber rebuilds its index *after* this callback.
+        # An expanding edit may already need a point beyond the old bound.
+        # Publish the committed extent first, keeping normal seek clamping.
+        if self.timeline.project is self.project and mapped_ms > self.timeline._duration_ms():
+            self.timeline._refresh_project_extent()
         self.timeline.set_visible_window(visible_start, visible_duration)
         self.timeline.set_playhead(mapped_ms)
-        if mapped_segment_id:
-            self.timeline.selected_segment_id = mapped_segment_id
-            self.timeline.selected_segment_ids = {mapped_segment_id}
-        else:
-            self.timeline.selected_segment_id = ""
-            self.timeline.selected_segment_ids.clear()
+        # A speed change remaps the clock, not the user's edit targets.
+        # The subscriber already dropped deleted clips. If the ordered
+        # sources survived unchanged, keep the live selection (even empty)
+        # rather than replaying a selection captured before an undo/redo.
+        keep_selection = (
+            _from_delta and before is not None and after is not None
+            and getattr(self.timeline, 'project', None) is self.project
+            and before.source_path == after.source_path
+            and len(before.segments) == len(after.segments)
+            and all(a.id == b.id and a.source_path == b.source_path
+                    and a.source_in_ms == b.source_in_ms and a.source_out_ms == b.source_out_ms
+                    for a, b in zip(before.segments, after.segments))
+        )
+        if not keep_selection:
+            if mapped_segment_id:
+                self.timeline.selected_segment_id = mapped_segment_id
+                self.timeline.selected_segment_ids = {mapped_segment_id}
+            else:
+                self.timeline.selected_segment_id = ""
+                self.timeline.selected_segment_ids.clear()
         # Structural V1 edits only alter the video lane and the playhead. Keep
         # subtitle tracks/waveform out of the dirty region.
         self.timeline.update(self.timeline._video_track_rect().toAlignedRect())
-        self.position_label.setText(format_timeline_timecode(mapped_ms))
+        # A speed change can retain exactly the same source sample. A paused
+        # decoder then owes us no tick, so publish the new project readout now.
+        text = format_timeline_timecode(mapped_ms)
+        self.position_label.setText(text)
+        if not self.timecode_input.hasFocus() and self.timecode_input.text() != text:
+            self.timecode_input.setText(text)
         duration = timeline_duration_ms(self.project) if self.project else 0
+        self._sync_timeline_duration_label(duration)
+        if source_before is not None and source_after is not None and source_before.source_ms == source_after.source_ms:
+            self._shown_playhead_ms = mapped_ms
         if duration:
             self.position_slider.setValue(round(mapped_ms * 1000 / duration))
         self._interaction_runtime_audit.add_component(
@@ -2892,6 +3222,7 @@ class SubtitleStudioPage(
             window = self.window()
             if (
                 _QApp.activeWindow() is window
+                or self.panel_layout.view.owns_window(_QApp.activeWindow())
                 or not window.isVisible()
                 or self._editing_has_focus()
             ):
@@ -2909,10 +3240,24 @@ class SubtitleStudioPage(
             pass
 
     def _undo_interactive(self) -> None:
+        from .timeline_file_drop import withdraw as withdraw_drop
+        self._settle_panels()
         with self._interaction_runtime_audit.measure("Undo"):
+            # A drag still held down is the last thing that was asked for: drop it, like Esc, not the step before it.
+            if self.timeline.cancel_selection_gesture(interrupted=True):
+                return
+            # An edit still being prepared is the last thing that was asked for. Taking back the step before it
+            # and then writing the late one on top would lose that step for good.
+            if withdraw_drop(self) or any(owner is not None and owner.withdraw() for owner in (
+                    getattr(self, "layer_cards", None), getattr(self, "canvas_background", None),
+                    getattr(self, "caption_transform_panel", None),
+                    getattr(getattr(self, "style_controller", None), "_bulk_application", None))):
+                bind_text(self.save_state, '已取消还没完成的这一步')
+                return
             self.undo_stack.undo()
 
     def _redo_interactive(self) -> None:
+        self._settle_panels()
         with self._interaction_runtime_audit.measure("Redo"):
             self.undo_stack.redo()
 
@@ -3064,11 +3409,19 @@ class SubtitleStudioPage(
                               or self._qc_full_scan_pending or self._pending_qc_cue_ids)
         splice_summary = self.__dict__.pop('_review_splice_summary_pending', False)
         store = getattr(self,'_revision_store',None)
+        # A local splice must publish its new IDs to the risk cache before
+        # the summary reads it. Keep unbounded context builds off the UI.
+        from ..projects.document_read import read_records_only
+        local_qc = (not self._qc_full_scan_pending and 0 < len(self._pending_qc_cue_ids) <= 64
+                    and hasattr(self.project, '_qc_result')
+                    and len(read_records_only(self.project)) <= self._QC_SCAN_CHUNK)
         if ((self._qc_full_scan_pending or self._pending_qc_cue_ids)
-                and store is not None and store.project is self.project):
+                and not local_qc and store is not None and store.project is self.project):
             self._qc_full_scan_pending=False
             self._pending_qc_cue_ids.clear()
             self._cue_summary_pending=False
+            if bool(read_cues(self.project)) == self.cue_zero_state.isVisibleTo(self):
+                self._refresh_cue_list_summary()    # the first caption came or the last one went: no wait for the check
             self._queue_review_publication()
             return
         if self._qc_full_scan_pending:
@@ -3153,7 +3506,14 @@ class SubtitleStudioPage(
         milliseconds = min(max(0, milliseconds), max(0, int(duration or milliseconds)))
         if hasattr(self, "timecode_input"):
             self.timecode_input.setText(format_timeline_timecode(milliseconds))
+            if self.timecode_input.hasFocus():
+                self.timeline.setFocus(Qt.FocusReason.OtherFocusReason)
+        # A typed time is a wish to go there, also when the playhead already stands on it and the view was moved away.
+        self._shown_playhead_ms = None
         self._seek(milliseconds / 1000.0)
+        view = self.timeline
+        if not view.visible_start_ms <= milliseconds <= view.visible_start_ms + view.visible_duration_ms:
+            view.reveal_playhead(milliseconds, force=True)
 
     def _merge_pair_clicked(self, prior_cue_id: str, clicked_cue_id: str) -> None:
         """Merge tool two-click semantics: first click selects the anchor,
@@ -3206,7 +3566,15 @@ class SubtitleStudioPage(
             if not payload['rows']:
                 return
             start = min(row['cue']['start_ms'] for row in payload['rows'])
-            command = PasteCaptionsCommand(self.project, payload, start + delta, changed=self._changed)
+            try:
+                command = PasteCaptionsCommand(self.project, payload, start + delta, changed=self._changed,
+                                               speakers=getattr(selection, 'copy_speakers', None))
+            except (ValueError, KeyError) as exc:
+                self.save_state.setText(tr(str(exc)))
+                return
+            from .caption_clipboard import refused_by_a_lock
+            if refused_by_a_lock(self, command):
+                return
             self.timeline.set_subtitle_layer('original')
             outcome = command.outcome
             self.undo_stack.push(command)
@@ -3240,7 +3608,11 @@ class SubtitleStudioPage(
         if delete_selected(self):return
         if self.timeline._unified_selection and self.timeline.clip_selection().count:
             from ..timeline.studio_selection import delete_selection_command
-            try:command=delete_selection_command(self.project,self.timeline.clip_selection(),page=self,locked_speakers=self.timeline.locked_speakers)
+            try:
+                from .native_intent import delete
+                if delete(self,self.timeline.clip_selection()):
+                    return
+                command=delete_selection_command(self.project,self.timeline.clip_selection(),page=self,locked_speakers=self.timeline.locked_speakers)
             except (ValueError,KeyError) as exc:
                 self.save_state.setText(tr(str(exc)));return
             self.undo_stack.push(command)
@@ -3272,10 +3644,10 @@ class SubtitleStudioPage(
             self._selection_latency.begin()
         token = self._selection_latency.token
         self._selection_latency.mark("T1_shortcut_handler", token=token)
-        active_id = self.selected_cue_id or (
-            self.project.cues[0].id if self.project.cues else ""
-        )
-        scope = SelectionScope.all(len(self.project.cues), active_id)
+        from ..projects.document_read import read_records_only
+        rows = read_records_only(self.project)
+        active_id = self.selected_cue_id or (rows[0].id if rows else "")
+        scope = SelectionScope.all(len(rows), active_id)
         self.cue_table.expect_selected_rows_paint(token)
         self.timeline.selected_segment_id = ""
         self.timeline.selected_segment_ids.clear()
@@ -3346,12 +3718,23 @@ class SubtitleStudioPage(
             self.undo_stack.isClean() and not self._recovered_autosave_pending
         ):
             return
-        delay = self._autosave_deadline.delay_seconds(time.monotonic())
+        now = time.monotonic()
+        deadline = self._autosave_deadline
+        delay = deadline.delay_seconds(now)
+        # A selection or tool switch is input but isn't a document edit.
+        # Let its first paint precede an idle save, never move the dirty
+        # deadline or change the synchronous close / explicit save paths.
+        if delay <= 0 and deadline.dirty_since is not None:
+            quiet = perf_counter() - getattr(self, '_last_editor_input', 0.0)
+            if quiet < .2:
+                delay = min(.2 - quiet, deadline.dirty_since + deadline.interval_seconds - now)
         if delay > 0:
             self._autosave_timer.start(max(1, round(delay * 1000)))
             return
-        self._capture_studio_state()
-        self._last_autosave_view = (id(self.project), self._live_view_fields())
+        # Use the exact view passed to capture, even if publication changes
+        # a control synchronously. Do not re-read the entire Qt layout.
+        captured = self._capture_studio_state()
+        self._last_autosave_view = (id(self.project), copy.deepcopy(captured))
         if not self._autosave_worker_running:
             self._autosave_deadline.mark_started()
             bind_text(self.save_state, translate('正在自动保存…', current_language()))
@@ -3363,7 +3746,7 @@ class SubtitleStudioPage(
             self._autosave_timer.start(1000)
             return
         from ..projects.persistence_queue import SaveRequest, queue_for
-        from ..projects.studio_save import capture_manual_save
+        from ..projects.unified_background import BackgroundRevision, capture_recovery
         from ..projects.editor_recovery import detach_snapshot
         from ..diagnostics.save_trace import SaveTrace
         from ..playback.playback_gc_budget import gui_collection_window
@@ -3378,9 +3761,10 @@ class SubtitleStudioPage(
             return
         trace = SaveTrace()
         trace.start_gc()
+        captured_at = time.monotonic()
         try:
             with trace.activate(), trace.span('gui.snapshot'), gui_collection_window('recovery_capture', max_seconds=1):
-                revision = capture_manual_save(self, project, generation)
+                revision = capture_recovery(self, project, generation)
             draft = detach_snapshot(self._draft_recovery.snapshot())
             writer = save_autosave if save_autosave is not _ORIGINAL_SAVE_AUTOSAVE else None
             request = SaveRequest('recovery', revision, self.project_path, trace,
@@ -3406,7 +3790,13 @@ class SubtitleStudioPage(
                 bind_text(self.save_state, '已保存')
                 self.save_state.setToolTip("")
                 return
-            self._draft_autosave_base = (revision, outcome.path)
+            if isinstance(revision, BackgroundRevision) and (
+                    generation != self._autosave_generation or not revision.stamp.current(project)):
+                # The queue schedules the remaining edits on idle. Keeping the
+                # expired deadline would freeze another revision every few edits.
+                self._autosave_deadline.mark_older_checkpoint(captured_at)
+                return
+            self._draft_autosave_base = (outcome.request.revision, outcome.path)
             lease = self._draft_recovery.lease
             if draft is not None and lease is not None and lease['valid'] is draft['valid'] and draft['valid'].is_set():
                 self._draft_recovery.saved_revision = draft['revision']
@@ -3427,6 +3817,12 @@ class SubtitleStudioPage(
         self._autosave_deadline.mark_succeeded()
         self._last_autosave_at = datetime.now().strftime("%H:%M:%S")
         if getattr(getattr(self, '_persistence_queue', None), 'saving_formal', False):
+            return
+        conflict = getattr(self, '_save_conflict', None)
+        if conflict is not None and conflict == (id(self.project), self.session.generation):
+            # A recovery point does not resolve the conflict on the formal path.
+            from ..projects.studio_save import show_save_conflict
+            show_save_conflict(self)
             return
         failure = getattr(self, '_formal_save_error', None)
         if failure is not None and failure[:2] == (id(self.project), self.session.generation):
@@ -3456,22 +3852,32 @@ class SubtitleStudioPage(
         from ..projects.project_dirty_guard import ProjectDirtyGuard
         if self.project is None or self.project_path is None or ProjectDirtyGuard(self).is_dirty():
             return False
-        from ..projects.studio_project import discard_autosave, session_autosave_path
+        from ..projects.studio_project import discard_own_autosave, session_autosave_places
         try:
-            target = Path(path) if path is not None else session_autosave_path(
-                self.project.project_id, self.project_path, self._autosave_session_id)
-            if target.is_file():
-                discard_autosave(target)
-                self._studio_trace("AUTOSAVE_DISCARDED_AT_SAVED_VERSION", autosave_path=str(target))
+            if path is not None:
+                targets = [Path(path)]
+            else:
+                # Asked at every undo that ends at the saved version. The names are fixed for a session, and
+                # working them out follows links on a drive that can be a slow share. Deleting checks them again.
+                named = self.project.project_id, str(self.project_path), self._autosave_session_id
+                beside = (Path(named[1]).parent / 'autosave').is_dir()      # a project's own folder comes first
+                kept = getattr(self, '_own_autosave', None)
+                if kept is None or kept[0] != (named, beside):
+                    kept = self._own_autosave = (named, beside), session_autosave_places(*named)
+                targets = kept[1]
+            for target in targets:
+                if target.is_file() and discard_own_autosave(target):
+                    self._studio_trace("AUTOSAVE_DISCARDED_AT_SAVED_VERSION", autosave_path=str(target))
         except Exception as exc:  # noqa: BLE001 - an undo must never fail over a recovery point
             self._studio_trace("AUTOSAVE_DISCARD_FAILED", error=f"{type(exc).__name__}: {exc}"[:200])
         return True
 
     def _autosave_failed(self, generation: int, message: str) -> None:
         self._autosave_worker_running = False
-        if generation != self._autosave_generation:
-            self._autosave_timer.start(1)
-        elif self.project:
+        if self.project and (generation == self._autosave_generation
+                             or self._autosave_deadline.dirty_since is not None):
+            # A newer edit can arrive while a write fails. Keep it dirty,
+            # but do not let it restart the same failed writer immediately.
             retry = self._autosave_deadline.mark_failed(time.monotonic())
             bind_text(self.save_state, translate('自动保存失败', current_language()))
             bind_text(self.save_state, '自动保存失败: {message}', property='toolTip', message=message)
@@ -3487,25 +3893,44 @@ class SubtitleStudioPage(
         self._capture_studio_state()
         if self._revision_store is None:
             self._revision_store = StudioRevisionStore(self.project)
+        if save_autosave is _ORIGINAL_SAVE_AUTOSAVE:
+            from ..projects.unified_document import attached
+            if attached(self.project) is not None:
+                from ..projects.unified_background import BackgroundRevision, capture_recovery
+                from ..projects.unified_storage import save_shutdown_recovery
+                from ..projects.unified_document import check_destination
+                from ..system import studio_mode
+                if not studio_mode.daily():            # there a recovery point is written beside the project
+                    check_destination(self.project_path)
+                snapshot = capture_recovery(self, self.project, self._autosave_generation + 1)
+                write = save_shutdown_recovery
+                if not isinstance(snapshot, BackgroundRevision):
+                    write = lambda state, path, session_id: save_autosave_revision(state, path, session_id=session_id)
+                with self._autosave_write_lock:
+                    return write(snapshot, self.project_path, self._autosave_session_id)[0]
         revision = self._revision_store.refresh_persistence(self._autosave_generation + 1)
+        from ..projects.unified_document import pin,check_destination
+        check_destination(self.project_path)
+        revision=pin(self.project,revision)
         with self._autosave_write_lock:
             if save_autosave is not _ORIGINAL_SAVE_AUTOSAVE:
                 return save_autosave(revision, self.project_path)
             target, _phases = save_autosave_revision(revision, self.project_path, session_id=self._autosave_session_id)
             return target
 
-    def _capture_studio_state(self) -> None:
+    def _capture_studio_state(self) -> dict | None:
         if self.project is not None:
             from ..projects.save_ownership import access
             with access(self.project):
-                self._capture_studio_view_fields()
+                return self._capture_studio_view_fields()
 
-    def _capture_studio_view_fields(self) -> None:
+    def _capture_studio_view_fields(self) -> dict:
         from ..projects.save_ownership import capture_view_fields
-        capture_view_fields(self.project, self._live_view_fields())
+        values = self._live_view_fields()
+        capture_view_fields(self.project, values)
+        return values
 
     def _live_view_fields(self) -> dict:
-        from .studio_context_tabs import context_tab_state
         duration = timeline_duration_ms(self.project) or max(
             (cue.end_ms for cue in self.project.cues), default=1
         )
@@ -3522,30 +3947,53 @@ class SubtitleStudioPage(
             "timeline_tool": self.timeline.tool_mode,
             # 2026-09-18 VIII：三类轨高独立持久化（右侧 rail / 分界线拖动共享）。
             "timeline_track_heights": self.timeline.track_heights(),
-            "layout": {
-                "upper_sizes": self.panel_layout.project_sizes(),
-                "workspace_sizes": (self.timeline.puppet_rows.divided() if self.timeline.puppet_rows is not None
-                                    else self.workspace_splitter.sizes()),
-                "center_sizes": self.center_splitter.sizes(),
-                "context_collapsed": not self.context_panel.isVisible(),
-                # Keep the legacy numeric meaning for older readers; new
-                # readers restore by stable identity after tab removal.
-                **context_tab_state(self._last_context_tab),
-                "cue_list_visible": self.source_tabs.isVisible(),
-                "editor_visible": self.cue_editor.isVisible(),
-                "context_visible": self.context_panel.isVisible(),
-                "editor_fields": dict(self._editor_field_visibility),
-            },
+            "layout": self._project_layout_fields(),
+        }
+
+    def _project_layout_fields(self):
+        from .studio_context_tabs import context_tab_state
+        view = self.panel_layout.view
+        normal = view.normal
+        if normal is not None:
+            return dict(normal['fields'], **context_tab_state(self._last_context_tab),
+                        editor_fields=dict(self._editor_field_visibility))
+        rows = (self.timeline.puppet_rows.divided() if self.timeline.puppet_rows is not None
+                else self.workspace_splitter.sizes())
+        if view.preview.outside and self.upper_splitter.isHidden():
+            below = round(sum(rows) * self.panel_layout.layout.timeline)
+            rows = [sum(rows) - below, below]
+        return {
+            "upper_sizes": self.panel_layout.project_sizes(),
+            "workspace_sizes": rows,
+            "center_sizes": (list(view.preview.docked_sizes) if view.preview.outside else self.center_splitter.sizes()),
+            "context_collapsed": not self.context_panel.isVisible(),
+            # Older versions read the number. Current versions read the stable tab id.
+            **context_tab_state(self._last_context_tab),
+            "cue_list_visible": self.source_tabs.isVisible(),
+            "editor_visible": self.cue_editor.isVisible(),
+            "context_visible": self.context_panel.isVisible(),
+            "editor_fields": dict(self._editor_field_visibility),
         }
 
     def _toggle_drawer(self, index: int) -> None:
+        # Keyboard and queued tab changes also need the existing input
+        # grace period before the deferred project-load heap sweep.
+        from ..playback.playback_gc_budget import note_gui_interaction
+        note_gui_interaction()
         self._last_context_tab = max(0, min(self.context_drawer.count() - 1, int(index)))
+        self._tool_page_picked(self._last_context_tab)
         self.context_drawer.setCurrentIndex(self._last_context_tab)
         self._show_context_panel()
+
+    def _tool_page_picked(self, index: int) -> None:
+        """The tool page the user asked for: choosing a clip no longer replaces it (2026-12-23)."""
+        self._picked_tool_page = int(index)
 
     def _remember_context_tab(self, index: int) -> None:
         if index >= 0:
             self._last_context_tab = int(index)
+            # Shortcuts and queued switches don't pass the mouse input filter.
+            self._last_editor_input = perf_counter()
 
     def _show_context_panel(self) -> None:
         """Open the tool panel now for callers that use it immediately."""
@@ -3570,6 +4018,7 @@ class SubtitleStudioPage(
             self.upper_splitter.setSizes([left, max(420, total - left - context), context])
 
     def _collapse_context_panel(self, animate: bool = True) -> None:
+        self.panel_layout.before_fold()
         self._last_context_tab = self.context_drawer.currentIndex()
         self.context_panel.hide()
         self.context_expand_button.setChecked(False)
@@ -3670,6 +4119,10 @@ class SubtitleStudioPage(
         visible = bool(visible)
         if panel == "cue_list":
             from ..design.transitions import stop_panel_motion, transfer_panel_visibility
+            if visible:
+                self.panel_layout.view.restore()
+            else:
+                self.panel_layout.before_fold()
             side = self.panel_layout.slide_side('list')        # None beside the tracks or as a tab: it just appears
             if animate and side:
                 transfer_panel_visibility(self.source_tabs, side, visible,
@@ -3799,6 +4252,10 @@ class SubtitleStudioPage(
         self._refresh_cue_list_summary()
         from ..caption_style.studio_style_controller import _refresh_appearance_summaries
         _refresh_appearance_summaries(self)
+        summary = getattr(self, 'style_scope_summary', None)
+        if self.project is not None and summary is not None:
+            from .presentation_scope import capture_scope, describe_scope
+            summary.setText(describe_scope(self, capture_scope(self)))
         self.cue_model.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, 4)
         self.cue_table.viewport().update()
         self.timeline.update()
@@ -3839,10 +4296,13 @@ class SubtitleStudioPage(
                 self._cue_jump_index.setdefault(str(cue.id), index)
                 self._cue_jump_index.setdefault(_source_key(cue), index)
             self._cue_jump_cache_key=jump_key
+        # Translation tools above retain their project-wide lookup. The
+        # footer follows the same visible rows as the previous/next buttons.
+        visible_total = self.cue_model.rowCount()
         self.jump_spin.blockSignals(True)  # a clamped value is not the user's number
-        self.jump_spin.setRange(1, max(1, total))
+        self.jump_spin.setRange(1, max(1, visible_total))
         self.jump_spin.blockSignals(False)
-        self.cue_total_label.setText(f"/ {total}")
+        self.cue_total_label.setText(f"/ {visible_total}")
         self._sync_jump_position()
         if not self.project:
             for key, label in {'all': '全部', 'priority': '建议确认', 'critical': '需要检查'}.items():
@@ -3851,11 +4311,20 @@ class SubtitleStudioPage(
             return
         scope = set(self.cue_model.scope_ids) if self.cue_model.scope_ids is not None else None
         counted_cues = view_cues
-        if scope is not None or self.cue_model.query.strip():
+        filtered = getattr(self.cue_model, '_filtered_root', None)
+        if (root is not None and filtered is not None and filtered.root is root
+                and self.cue_model.filter_status == "all" and not self.cue_model.review_anchor_id
+                and hasattr(filtered.tree, "page_records")):
+            # Reuse the query bitmap. Only sparse issue/risk IDs need membership checks.
+            counted_cues = filtered.tree
+        elif scope is not None or self.cue_model.query.strip():
             counted_cues = [cue for cue in view_cues if (scope is None or cue.id in scope)
                             and self.cue_model.matches_query(cue)]
-        counted_ids = ({key for key,_ in names} if names is not None and counted_cues is view_cues else
-                       {cue.id for cue in counted_cues})
+        if hasattr(counted_cues, "page_records") and counted_cues is not view_cues:
+            counted_ids = self.cue_model._cue_row_lookup
+        else:
+            counted_ids = ({key for key,_ in names} if names is not None and counted_cues is view_cues else
+                           {cue.id for cue in counted_cues})
         counts = {"all": len(counted_cues), "priority": 0, "critical": 0, "pending": 0, "issue": 0, "done": 0}
         # One risk table and QC result for the whole pass (per-cue lookups
         # rebuilt the table each time: O(n^2), ~0.5 s per edit at 3000 cues).
@@ -3882,16 +4351,16 @@ class SubtitleStudioPage(
         from ..subtitle_rules.current_issues import published_issue_view
         issue_view=published_issue_view(self.project)
         current_rows=[r for r in issue_view.records if r.disposition=='actionable'
-                      and counted_ids.intersection(r.cue_ids or (r.cue_id,))]
-        review_ids = {key for row in current_rows for key in row.cue_ids or (row.cue_id,)} & counted_ids
-        issue_summary=f'{len(review_ids)} 条字幕，包含 {len(current_rows)} 个问题点'
+                      and any(k in counted_ids for k in r.cue_ids or (r.cue_id,))]
+        review_ids = {key for row in current_rows for key in row.cue_ids or (row.cue_id,) if key in counted_ids}
+        issue_summary=tr('{count} 条字幕，包含 {issues} 个问题点',count=len(review_ids),issues=len(current_rows))
         unmapped = issue_view.statistics().get('segmentation_fallback', {}).get('unmapped', 0)
         if unmapped:
-            issue_summary += f'，另有 {unmapped} 个历史断句范围待定位'
+            issue_summary += tr('，另有 {count} 个历史断句范围待定位',count=unmapped)
         self._current_issue_summary=issue_summary
         for key, button in self.cue_filter_buttons.items():
             if key in {'priority', 'critical'}:
-                button.setToolTip(issue_summary+'。建议确认与需要检查按字幕互斥统计；无字幕的待试听区间、工程说话人问题另计。')
+                button.setToolTip(issue_summary+tr('。建议确认与需要检查按字幕互斥统计；无字幕的待试听区间、工程说话人问题另计。'))
             if key in {"priority", "critical"} and not hasattr(self.project, "_qc_result"):
                 button.setText(f"{tr(captions[key])} --")
             else:
@@ -3984,6 +4453,10 @@ class SubtitleStudioPage(
             menu.addAction(_icon("fa5s.comment-dots"), tr("问兔白这条"), lambda: ask_about_cue(self.window(), cue_id))
             from .studio_translation_edit import edit_translation
             menu.addAction(tr("添加／编辑译文"), lambda: edit_translation(self, cue_id))
+            from .adaptive_menu import add_memory_menu
+            add_memory_menu(self, menu, cue_id)
+            from .listen_check_ui import add_recognition_fix_menu
+            add_recognition_fix_menu(self, menu, cue_id)
             menu.addSeparator()
             from .clip_attributes_ui import add_caption_menu
             add_caption_menu(self, menu)                  # 复制 / 粘贴属性 (2026-12-16)
@@ -3997,7 +4470,8 @@ class SubtitleStudioPage(
         menu.addAction(_icon("fa5s.trash-alt"), "删除当前字幕", self._delete_current)
         if cue_id and getattr(self, "parent_card", None) is not None:
             self.parent_card.add_menu(menu)
-        current = cue_by_id(self.project, self.selected_cue_id) if self.project and self.selected_cue_id else None
+        from ..projects.document_read import read_lookup
+        current = read_lookup(self.project).get(self.selected_cue_id) if self.project and self.selected_cue_id else None
         if current is not None:
             # Role of this line's speaker (the only entry point while the
             # speaker sits in the collapsed secondary row).
@@ -4102,6 +4576,7 @@ class SubtitleStudioPage(
 
 
     def _ignore_ai_preview(self) -> None:
+        self._retire_ai_variant_previews()
         drafts = getattr(self,'_theme_draft_coordinator',None)
         if drafts is not None: drafts.invalidate()
         self._pending_suggestion = None
@@ -4144,9 +4619,11 @@ class SubtitleStudioPage(
         return self.cue_controller.table_activated(index)
 
     def _open_render_dialog(self, *, skip_preflight=False) -> None:
+        entry_started = perf_counter()
+        from ..projects.document_read import read_records_only
         self._studio_trace("EXPORT_ENTRY", entry="studio_video", export_type="video",
             schema_version=getattr(self.project, "schema_version", None),
-            cue_count=len(self.project.cues) if self.project else 0,
+            cue_count=len(read_records_only(self.project)),     # counting must not borrow the captions
             preview_ready=bool(self._preview_path),
             workspace_open=self.export_workspace is not None,
             loading=getattr(self, "_project_view_state", ""))
@@ -4170,11 +4647,14 @@ class SubtitleStudioPage(
         from ..exports.export_issues import export_issues, ExportPreflightError
         from ..exports.export_issues_ui import show_export_issues
         from ..projects.project_range import range_points
+        from ..projects.unified_document import attached
         scope = {}
         try:
             start, end = range_points(self.project)
             scope = dict(start_ms=start, end_ms=end)
-            issues = export_issues(self.project, **scope)
+            # The Rust workspace checks the ticket before enabling any output.
+            # Keep the synchronous entry check for legacy projects.
+            issues = () if attached(self.project) is not None else export_issues(self.project, **scope)
         except Exception as exc:
             show_export_issues(self, error=exc, scope=scope,
                 continue_callback=lambda: self._open_render_dialog(skip_preflight=True))
@@ -4186,6 +4666,7 @@ class SubtitleStudioPage(
         self._cancel_scrub()
         if self.export_workspace is not None:
             self._close_export_workspace()
+        bring_home(self)
         self._export_return_ui = dict(project=self.project, scope=self.selection_model.scope,
             style_scope=self.style_scope.currentData() if hasattr(self, 'style_scope') else None,
             viewport=(self.timeline.visible_start_ms, self.timeline.visible_duration_ms),
@@ -4196,6 +4677,7 @@ class SubtitleStudioPage(
                 if hasattr(self.timeline,name)})
         self.video.set_paused(True)
         self._export_interaction_before = self.video_compositor._interaction_enabled
+        create_started = perf_counter()
         try:
             self.export_workspace = StudioExportWorkspace(
                 self.project,
@@ -4217,6 +4699,7 @@ class SubtitleStudioPage(
             show_export_issues(self, error=exc, scope=scope,
                 continue_callback=lambda: self._open_render_dialog(skip_preflight=True))
             return
+        attach_started = perf_counter()
         self.export_workspace.back_requested.connect(self._close_export_workspace)
         self.export_workspace.render_succeeded.connect(lambda path: self._render_succeeded(path, False))
         self.project_controller.bind_export_saves(self.export_workspace)
@@ -4233,6 +4716,7 @@ class SubtitleStudioPage(
             self.workspace_splitter.hide()
             self.video.setSizePolicy(hidden_policy)
             self.export_workspace.attach_preview()
+            show_started = perf_counter()
             self.layout().addWidget(self.export_workspace, 1)
             self.export_workspace.show()
             self.studio_render_button.setEnabled(False)
@@ -4243,9 +4727,15 @@ class SubtitleStudioPage(
         finally:
             self.video.setSizePolicy(policy)
             self.setUpdatesEnabled(updates_enabled)
-        self._studio_trace("EXPORT_ENTRY_OPENED", entry="studio_video")
+        self._studio_trace("EXPORT_ENTRY_OPENED", entry="studio_video",
+                           commit_ms=round((create_started-entry_started)*1000, 2),
+                           workspace_ms=round((attach_started-create_started)*1000, 2),
+                           preview_ms=round((show_started-attach_started)*1000, 2),
+                           show_ms=round((perf_counter()-show_started)*1000, 2),
+                           setup_ms=getattr(self.export_workspace, '_setup_ms', None))
 
     def _close_export_workspace(self) -> None:
+        bring_home(self)                # also on the way home, to the library and to another project
         return_ui = getattr(self, '_export_return_ui', None)
         self._export_return_ui = None
         if self.export_workspace is not None:
@@ -4442,16 +4932,38 @@ class SubtitleStudioPage(
 
     def begin_close_page(self) -> float:
         """Make close visible immediately, then finish process cleanup off the GUI thread."""
+        from .live_edit import detach
+        detach(self)
         if self._close_requested:
             return float(self.last_close_profile.get("visible_response_ms", 0.0))
         if getattr(self, '_caption_split_session', None) is not None:
             self._cancel_bound_caption_editor(trigger='page_close')
+        from .library_resume import remember
+        remember(self)
+        close_desk(self)
+        self._listen_shutdown()
         self._close_requested = True
+        self._retire_ai_variant_previews(project_closed=True)
+        self._retire_project_panels()
+        panels = getattr(self, 'panel_layout', None)
+        workspace_store = panels.store if panels is not None else None
+        link = getattr(getattr(self.timeline, '_thumbnails', None), 'index_link', None)
+        if link:
+            self.timeline._thumbnails.close()
+        # No first-edit handoff remains. Stop this page's deferred load
+        # sweep before pumping events during teardown; a later load_started()
+        # acquires a fresh hold. The normal GUI collector remains active.
+        self._project_heap.close()
+        self._retire_review_publication()
         if getattr(self, '_shot_review', None) is not None:
             from .shot_review_ui import dispose
             dispose(self)
-        from ..projects.persistence_queue import retire_autosave_session
-        retire_autosave_session(self)
+        # Keep the previous recovery checkpoint until the final writer has
+        # finished. Clearing it on the GUI forces a cold full serialization.
+        from ..projects.close_recovery import confirm_retry, finish_recovery, retry_from_cleanup
+        managed_exit = getattr(self.window(), '_studio_close_pending', False) is True
+        session_id = self._autosave_session_id
+        closing = getattr(self.project, 'project_id', ''), self.project_path or None
         # 2026-12-04 (user): the SAM 2.1 object mask worker is NOT stopped here any more. This runs
         # when a project is switched or the user goes home, and stopping it meant another ten-second
         # model load on the next selection. It goes when the application quits
@@ -4495,9 +5007,13 @@ class SubtitleStudioPage(
         # Python 线程无法 bootstrap）。线程先起来等交接事件，GUI 拆解完再放行。
         handover = threading.Event()
         handover_state: dict[str, object] = {}
+        from .page_lifetime import PageRetirement
+        retirement = PageRetirement(self) if isinstance(self, SubtitleStudioPage) else None
 
         def cleanup() -> None:
             handover.wait()
+            if workspace_store is not None:
+                workspace_store.flush()
             # Decode/provider cancellation is cooperative. Join only on this
             # cleanup thread; parentless retained workers cannot die with UI.
             analysis_workers_alive = 0
@@ -4540,28 +5056,27 @@ class SubtitleStudioPage(
 
             phase_started = perf_counter()
             cleanup_step("autosave_begin")
-            existing_autosave = self._autosave_thread
-            if existing_autosave is not None and existing_autosave.is_alive():
-                existing_autosave.join(timeout=2.0)
-            if autosave_revision is not None:
-                acquired = self._autosave_write_lock.acquire(timeout=2.0)
-                if acquired:
-                    try:
-                        if save_autosave is not _ORIGINAL_SAVE_AUTOSAVE:
-                            save_autosave(autosave_revision, autosave_path)
-                        else:
-                            save_autosave_revision(autosave_revision, autosave_path, session_id=self._autosave_session_id)
-                        phases["autosave_status"] = "saved"
-                    except Exception as exc:
-                        phases["autosave_status"] = f"failed:{type(exc).__name__}"
-                    finally:
-                        self._autosave_write_lock.release()
-                else:
-                    phases["autosave_status"] = "lock_timeout"
-            else:
-                phases["autosave_status"] = "clean"
-            from ..projects.studio_project import release_autosave_session
-            release_autosave_session(self._autosave_session_id)
+            def write_final():
+                from ..projects.unified_background import BackgroundRevision
+                if isinstance(autosave_revision, BackgroundRevision) and save_autosave is _ORIGINAL_SAVE_AUTOSAVE:
+                    from ..projects.unified_storage import save_shutdown_recovery
+                    return save_shutdown_recovery(autosave_revision, autosave_path, session_id)[1]
+                revision = (autosave_revision.resolve() if isinstance(autosave_revision, BackgroundRevision)
+                            else autosave_revision)
+                if save_autosave is not _ORIGINAL_SAVE_AUTOSAVE:
+                    save_autosave(revision, autosave_path)
+                    return {}
+                _, timings = save_autosave_revision(revision, autosave_path, session_id=session_id)
+                return timings
+
+            if handover_state.get('capture_failure'):
+                phases['autosave_status'] = handover_state['capture_failure']
+                phases['autosave_discard_confirmed'] = managed_exit
+            finish_recovery(self._autosave_thread, self._autosave_write_lock,
+                            write_final if autosave_revision is not None else None, session_id, phases,
+                            retry=(lambda message: retry_from_cleanup(self, message)) if managed_exit else None)
+            from ..projects.recognition_evidence_store import let_go
+            let_go(*closing)
             phase("autosave_shutdown_ms", phase_started)
 
             phase_started = perf_counter()
@@ -4623,6 +5138,9 @@ class SubtitleStudioPage(
                 except Exception as exc:
                     phases["mpv_status"] = f"failed:{type(exc).__name__}"
             phase("mpv_shutdown_ms", phase_started)
+            journal = handover_state.get("timing_journal")
+            if journal is not None:
+                journal.close()
             cleanup_step("complete")
             phases["cleanup_total_ms"] = round(
                 (perf_counter() - cleanup_started) * 1000.0, 3
@@ -4634,6 +5152,8 @@ class SubtitleStudioPage(
                 self.close_ready_signal.emit(dict(self.last_close_profile))
             except RuntimeError:
                 pass
+            if retirement is not None:
+                retirement.cleanup_finished()
         # Hatch BEFORE any WMF teardown below; it idles on the handover event.
         self._close_thread = threading.Thread(
             target=cleanup, daemon=True, name="studio-close-cleanup"
@@ -4662,6 +5182,9 @@ class SubtitleStudioPage(
                     )
 
         close_checkpoint("begin")
+        search = getattr(self, "_recording_search", None)
+        if search is not None:
+            search.close()
         self._resource_governor.set_dragging(False)
         self._resource_governor.set_playback(False)
         self._cancel_media_ingest()
@@ -4724,19 +5247,27 @@ class SubtitleStudioPage(
         close_checkpoint("player_detached")
         autosave_revision = None
         autosave_path = self.project_path
-        try:
-            stamp = (id(self.project), self._autosave_generation)
-            if (self.project and self.__dict__.get("_discarded_recovery_stamp") != stamp
-                    and (not self.undo_stack.isClean() or self._recovered_autosave_pending)):
-                self._capture_studio_state()
-                if self._revision_store is None:
-                    self._revision_store = StudioRevisionStore(self.project)
-                autosave_revision = self._revision_store.refresh_persistence(
-                    self._autosave_generation + 1
-                )
-        except Exception as exc:
-            bind_text(self.save_state, '关闭前自动保存失败: {exc}', property='toolTip', exc=exc)
+        capture_started = perf_counter()
+        stamp = (id(self.project), self._autosave_generation)
+        if (self.project and self.__dict__.get("_discarded_recovery_stamp") != stamp
+                and (not self.undo_stack.isClean() or self._recovered_autosave_pending)):
+            while True:
+                try:
+                    from ..projects.unified_background import capture_recovery
+                    self._capture_studio_state()
+                    autosave_revision = capture_recovery(self, self.project, self._autosave_generation + 1)
+                    break
+                except Exception as exc:
+                    bind_text(self.save_state, '关闭前自动保存失败: {exc}', property='toolTip', exc=exc)
+                    if managed_exit and confirm_retry(str(exc)):
+                        continue
+                    handover_state['capture_failure'] = f'failed:{type(exc).__name__}'
+                    break
+        capture_ms = (perf_counter() - capture_started) * 1000
         close_checkpoint("persistence_captured")
+        if panels is not None:
+            # Recovery needs the live dock sizes and panel visibility.
+            panels.prepare_close()
         app = QApplication.instance()
         if app is not None and self._event_filter_installed:
             unlisten_app_events(self)
@@ -4752,6 +5283,7 @@ class SubtitleStudioPage(
             self._native_key_filter = None
         visible_response_ms = (perf_counter() - started) * 1000.0
         self.last_close_profile = {
+            "autosave_snapshot_ms": round(capture_ms, 3),
             "visible_response_ms": round(visible_response_ms, 3),
             "provider_cancelled": float(provider_cancelled),
             "proxy_cancelled": float(proxy_cancelled),
@@ -4763,7 +5295,10 @@ class SubtitleStudioPage(
             proxy_cancelled=proxy_cancelled,
         )
 
+        # Capture any pending edit first. Keep the project and save revision
+        # alive while the existing cleanup thread drains the last journal writes.
         handover_state.update(
+            timing_journal=self._detach_project_observers(),
             autosave_revision=autosave_revision,
             autosave_path=autosave_path,
             detached_player=detached_player,

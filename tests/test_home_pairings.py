@@ -97,6 +97,18 @@ def test_models_that_belong_to_no_set_are_ones_own(window):
     assert desk.base() == ("", "") and desk.changed() == ()
 
 
+@pytest.mark.parametrize("cloud", ["qwen_audio_4", "qwen_audio", "mai", "moss_pro"])
+def test_every_cloud_model_can_be_chosen_also_one_in_no_recommended_set(window, monkeypatch, cloud):
+    # 2027-01-01: Qwen-Audio 3.1 left the recommended sets; choosing it looked for a set and raised StopIteration.
+    asked = []
+    monkeypatch.setattr(window, "_remind_plan_api_key", asked.append, raising=False)
+    desk = window.pairing
+    desk.use("plan", "quality")
+    desk.set_role("primary", f"cloud:{cloud}")
+    assert desk.models().value("primary") == f"cloud:{cloud}"
+    assert [plan.cloud for plan in asked] == [cloud] and asked[0].api_provider
+
+
 def test_a_computer_without_nvidia_gets_the_cloud_set_first(window):
     window._home_host_profile = NO_GPU
     assert [plan.key for plan in window.pairing.main_plans()] == ["cloud_long", "english"]

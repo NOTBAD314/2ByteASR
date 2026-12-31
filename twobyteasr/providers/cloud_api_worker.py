@@ -52,6 +52,11 @@ def cloud_worker_command(install_root=None) -> list[str]:
     if getattr(sys, "frozen", False):
         return [sys.executable, "--asr-api-worker"]
     from ..runtime_paths import detect_install_root
+    # Source worktrees can share model/tools directories with an older
+    # installation. The worker must speak this checkout's pipe protocol.
+    source = Path(__file__).resolve().parents[2]
+    if install_root is None and (source / 'asr_api_worker.py').is_file():
+        return [sys.executable, "-u", str(source / "asr_api_worker.py")]
     root = Path(install_root) if install_root is not None else detect_install_root()
     worker = root / "asr_api_worker.py"
     if (root / "workers" / worker.name).is_file():
@@ -102,6 +107,8 @@ def run(request: dict) -> list:
             if request.get('stream_ready_rows'):
                 context.primary_ready_callback=lambda payload:event('asr_shard_ready',payload)
             endpoint = request['endpoint']
+            if request.get('restart_terminal') is True:
+                endpoint = dict(endpoint, _restart_terminal=True)
             if request.get('cache_root'):
                 # A connection test brings a throwaway place: its sound must be sent every time.
                 endpoint = dict(endpoint, audit_root=request['cache_root'])
@@ -145,19 +152,26 @@ def run(request: dict) -> list:
 
         partial = {}
 
-        def on_rows(index, total, rows):
+        def show_rows(index, total, rows):
             # Each finished request's text, as provisional cues (or review evidence).
             from ..recognition.asr_progress import PrimaryProgress
             if 'tracker' not in partial:
                 partial['tracker'] = PrimaryProgress(request['source_path'], total, backend=endpoint['provider'],
                                                      publish_primary=bool(request.get('publish_primary')))
             partial['tracker'].complete(index, rows, force=True)
+
+        def on_rows(index, total, rows):
+            show_rows(index, total, rows)
             if request.get('publish_primary'):
                 event('asr_shard_ready', dict(request_index=index, request_total=total, rows=rows))
 
+        from .recording_catalog import SERVICES
+        if endpoint.get('protocol') in SERVICES:
+            from .recording_pipeline import recognize
+            return recognize(audio, endpoint, cache, request, progress, check, on_rows, event)
         if is_filetrans_model(endpoint['model']):
             storage = filetrans_storage(request, endpoint)
-            return filetrans(audio, endpoint, cache, storage, progress=progress, check=check,
+            return filetrans(audio, endpoint, cache, storage, progress=progress, check=check, on_rows=show_rows,
                              auto_delete=bool(request['settings'].get('models', {}).get('oss_auto_delete', True)),
                              restart_terminal=bool(request.get('restart_terminal')))
         if endpoint['model'] == MOSI_MODEL:
@@ -300,13 +314,17 @@ RESUBMIT_CATEGORIES = {
     'remote_unknown': '服务商查不到上次的识别任务（不存在或已超过官方保留的 24 小时）。',
     'submission_uncertain': '上次提交时连线中断，无法确认服务商是否已经受理；为避免重复收费没有自动重新提交。',
     'content_blocked': '在线识别服务的内容安全审查拦下了一段音频，这一段没有字幕。',
+    # 2026-12-31: HTTP 200 and a full answer were called a lost connection.
+    'response_unusable': '服务商已经返回识别结果（通常已计费），不是断线；是这份结果里有内容本程序读不懂。为避免重复收费没有自动重新提交。',
 }
 RESUBMIT_ACTION = '要再试，可在完成页按“重试失败项”并确认重新提交；重新提交会再次上传并可能再次计费。'
 # The provider's content review stopped the audio itself (2026-10-24): the
 # same audio sent again is very likely stopped again, so no retry is advised.
 CONTENT_BLOCKED_ACTION = ('同一段音频原样重新提交多半还会被拦下，也可能再次计费，不建议直接重试。'
                           '可以改用本地识别，或换别的在线识别服务，再重新识别这个视频。')
-RESUBMIT_ACTIONS = {'content_blocked': CONTENT_BLOCKED_ACTION}
+RESPONSE_UNUSABLE_ACTION = ('返回的原文已保存在本机缓存：更新程序后重新识别，会先读取这份结果，不会再次计费。'
+                            '要现在重新提交，可在完成页按“重试失败项”并确认；重新提交会再次上传并可能再次计费。')
+RESUBMIT_ACTIONS = {'content_blocked': CONTENT_BLOCKED_ACTION, 'response_unusable': RESPONSE_UNUSABLE_ACTION}
 
 
 def failure_from_text(text: str) -> dict | None:

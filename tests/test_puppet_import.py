@@ -23,7 +23,7 @@ from PySide6.QtWidgets import QFileDialog, QMenu
 from tests import puppet_skeleton_files as files
 from tests.layer_parity import FPS, SIZE, exported_film, write_movie
 from tests.puppet_fakes import quiet_hooks  # noqa: F401
-from tests.studio_layers import opened
+from tests.studio_layers import opened, save_page
 from tests.test_puppet_engine_parity import pack  # noqa: F401
 from tests.test_puppet_entry import _clip_menu, _notices, _wait
 from tests.test_puppet_timeline_edit import graph_at, machine
@@ -338,7 +338,7 @@ def test_a_psd_becomes_a_moving_clip_that_survives_saving(page, monkeypatch, cha
     assert np.abs(shown-plain).mean() > 2, 'the character is on the canvas'
     clip.effects[KEY]['keys']['param:head_tilt'] = [[0, 1, 'linear']]
     assert np.abs(canvas(page.project)-shown).mean() > .3, 'and the engine moves it'
-    reopened = load_project(save_project(page.project, tmp_path/'saved.2byteproj'))
+    reopened = load_project(save_page(page, tmp_path/'saved.2byteproj'))
     assert content(reopened) == content(page.project) and np.abs(canvas(reopened)-canvas(page.project)).max() <= 1
     clip.effects[KEY].pop('keys')
 

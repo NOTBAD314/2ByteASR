@@ -30,15 +30,12 @@ class TimelineKeyboardMixin:
         return bool(key) and normalize(pressed).casefold() == key.casefold()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        from .timeline_track_gain import finish
-        if event.key() == Qt.Key_Escape and self.waveform_timing.cancel():
-            event.accept()
-            return
-        if event.key() == Qt.Key_Escape and finish(self, cancel=True):
-            event.accept(); return
-        if event.key() == Qt.Key_Escape and self._range_release(cancel=True):
-            event.accept()
-            return
+        if event.key() == Qt.Key_Escape:
+            self.selected_gap = None
+            if self.cancel_selection_gesture():
+                event.accept()
+                return
+            self.update()
         if event.key() == Qt.Key_Alt and getattr(self, '_feedback_pointer', None) is not None:
             self._update_media_razor(self._feedback_pointer.toPoint(), Qt.AltModifier)
         if event.key() == Qt.Key_Control and self._drag and self._drag[1] != 'roll' and getattr(self, '_seam_candidate', None):
@@ -55,30 +52,11 @@ class TimelineKeyboardMixin:
             self.select_all_clips()
             event.accept()
             return
-        if event.key() == Qt.Key.Key_Escape and self._razor_drag is not None:
-            self.cancel_selection_gesture()  # cancel the pending cut
-            event.accept()
-            return
-        if event.key() == Qt.Key.Key_Escape:
-            self.selected_gap = None
-            self.cancel_selection_gesture()
-            if self._clip_drag:
-                self._clip_drag = None
-                self._clip_scroll_timer.stop()
-                self.setToolTip("")
-                self.unsetCursor()
-                self._snap_target = None
-                self.interaction_changed.emit(False)
-                self.set_visible_window(self.visible_start_ms, self.visible_duration_ms)
-            self.update()
         if event.key() == Qt.Key.Key_Alt and self._drag:
             self._snap_alt_held = True
             self._snap_bypass = True
             self._snap_target = None
             QWidget.update(self)
-            event.accept()
-            return
-        if event.key() == Qt.Key.Key_Escape and self.cancel_timing_edit():
             event.accept()
             return
         super().keyPressEvent(event)
@@ -96,7 +74,6 @@ class TimelineKeyboardMixin:
     def hideEvent(self, event) -> None:
         # Navigation/export must not resume or seek into the next project.
         self.finish_scrub(commit=False)
-        self._range_release(cancel=True)
+        self.cancel_selection_gesture(interrupted=True)
         self._clear_media_razor()
-        self.cancel_timing_edit()
         super().hideEvent(event)

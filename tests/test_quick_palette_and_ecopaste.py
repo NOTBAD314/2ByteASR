@@ -89,7 +89,7 @@ def test_history_native_undo_fork_checkout_star_save_reopen(app, tmp_path):
     assert journal(page.project)['nodes'][second]['star'] and stack.checkout(alternate)
     assert page.project.studio_state['test_color'] == 'blue'
     drawer = HistoryDrawer(page); drawer.query.setText('★'); assert drawer.rows.count() == 1
-    assert 'yellow' in drawer.info.text()
+    assert 'yellow' in drawer.info.toPlainText()
     page.project.studio_state['test_color'] = 'external'
     with pytest.raises(ValueError):
         stack.checkout(second)

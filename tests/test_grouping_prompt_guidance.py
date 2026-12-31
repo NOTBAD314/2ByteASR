@@ -44,7 +44,7 @@ def test_builtin_prompts_use_the_effective_language_policy(task):
     from twobyteasr.subtitle_rules.english_segmentation import ENGLISH_GROUPING_SYSTEM_PROMPT, build_ai_messages
     with task("zh"):
         prompt=gr.grouping_system_prompt(core.MAX_SUBTITLE_CHARS,core.MAX_SUBTITLE_SECONDS)
-        assert 'cue maximum 14' in prompt and 'duration maximum 5s' in prompt and '"boundaries"' in prompt
+        assert '每行最多14个字' in prompt and '5.0秒' in prompt and '"lines"' in prompt
         assert gr.grouping_prompt_key('zh').startswith('subtitle-language-policy-v1:zh:')
     with task("en"):
         prompt=build_ai_messages([('1',['hi'])])[0]['content']
@@ -145,8 +145,9 @@ def test_japanese_answer_cuts_at_the_copied_bars(task, monkeypatch):
 
 
 def test_bars_win_only_for_the_japanese_prompt(task, monkeypatch):
-    """The 0.8.2 contract still rejects disagreeing forms for Chinese; the Japanese
-    prompt itself says the bars decide (port 2026-10-21)."""
+    """The 0.8.2 contract still rejects disagreeing forms elsewhere; the Japanese
+    prompt itself says the bars decide (port 2026-10-21). Chinese asks for lines
+    and takes neither form (2026-12-23)."""
     body = json.dumps({"segmented_text": "本当だよ|本当に坂本が入れろって言ったから", "boundaries": [3, 20]},
                       ensure_ascii=False)
     grouping, records = answer_with(monkeypatch, body)
@@ -154,7 +155,10 @@ def test_bars_win_only_for_the_japanese_prompt(task, monkeypatch):
         result = call(grouping, [japanese_segment("本当だよ本当に坂本が入れろって言ったから")])
     assert result.origin == "fallback" and not result.validated
     assert next(kw for event, kw in records if event == "asr_provider_request")["fallback_reason"] == \
-        "conflicting_representations"
+        "format_mismatch"
+    from twobyteasr.subtitle_rules.grouping_contract import GroupingContractError, parse_grouping_response
+    with pytest.raises(GroupingContractError, match='不一致|矛盾|冲突'):
+        parse_grouping_response(body, "本当だよ本当に坂本が入れろって言ったから")
     records.clear()
     with task("ja"):
         result = call(grouping, [japanese_segment("本当だよ本当に坂本が入れろって言ったから")])
@@ -173,11 +177,12 @@ def test_japanese_copy_that_changes_content_is_rejected(task, monkeypatch):
 
 def test_missing_closing_boundary_is_added(task, monkeypatch):
     """With fewer cuts the model sometimes stops at its last cut (…,116,122 for total 125)."""
+    text = "本当だよ本当に坂本が入れろって言ったから"
     grouping, records = answer_with(monkeypatch, json.dumps({"boundaries": [4]}))
-    with task("zh"):
-        result = call(grouping, [core.SpeechSegment(1, 0, 2, "这里已经校对完成", .9, [], speaker="S01")])
-    assert result.validated and "".join(cue.text for cue in result) == "这里已经校对完成"
-    assert [kw["total_length"] for event, kw in records if event == "grouping_closing_boundary_added"] == [8]
+    with task("ja"):
+        result = call(grouping, [japanese_segment(text)])
+    assert result.validated and "".join(cue.text for cue in result) == text
+    assert [kw["total_length"] for event, kw in records if event == "grouping_closing_boundary_added"] == [20]
 
 
 def test_editor_saves_only_changed_guidance(monkeypatch):

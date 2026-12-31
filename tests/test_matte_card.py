@@ -7,7 +7,7 @@ said (and not shown) when a thing cannot apply.
 import pytest
 from PySide6.QtWidgets import QApplication, QMenu
 
-from tests.studio_layers import add_adjustment, select
+from tests.studio_layers import planted, add_adjustment, select
 from tests.test_shape_pen_editor import shape_page
 from twobyteasr.timeline import clip_matte
 
@@ -101,6 +101,7 @@ def test_a_deleted_matte_says_so_and_can_be_taken_off(page):
     assert labels(page)[0] == '无'
     card.release()
     assert not clip_matte.any_in(film(page).effects) and not shown(card.card)
+    planted(page)
 
 
 def test_locked_tracks(page):
@@ -112,6 +113,7 @@ def test_locked_tracks(page):
     lane(page, star(page).id).locked = True                     # its mark stays behind and means nothing
     assert card.release() and clip_matte.use_of(film(page).effects) is None
     assert clip_matte.links(page.project.video_tracks) is None
+    planted(page)
 
 
 def test_the_menu_offers_only_what_can_be_done(page):
@@ -137,6 +139,7 @@ def test_the_note_is_about_time_only_when_the_matte_is_shorter(page):
     assert shown(card.note) and '不显示' in card.note.text()
     card.change(invert=True)
     assert '整个显示' in card.note.text()
+    planted(page)
 
 
 def test_the_timeline_marks_both_layers(page):

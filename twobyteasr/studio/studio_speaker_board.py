@@ -90,6 +90,9 @@ def build_speaker_board_qss(t) -> str:
         QFrame#speakerTile[folded="true"] {{ background: {t.panel}; border: 1px dashed {t.border_strong}; }}
         QFrame#speakerTile[folded="true"][selected="true"] {{ background: {t.accent_soft}; border: 2px solid {t.accent}; }}
         QFrame#speakerTile QLabel {{ background: transparent; }}
+        QPushButton#speakerFold {{ background: {t.surface_elevated}; color: {t.text_secondary}; border: 0; border-radius: 17px;
+            min-height: 34px; padding: 0 16px; text-align: left; font-weight: 600; }}
+        QPushButton#speakerFold:hover {{ background: {hover}; color: {t.text}; }}
         QLabel#speakerTileName {{ color: {t.text}; font-size: 13px; font-weight: 700; }}
         QLabel#speakerTileName[dim="true"] {{ color: {t.text_muted}; }}
         QLabel#speakerTileCount {{ color: {t.text_muted}; font-size: 11px; }}
@@ -237,9 +240,16 @@ class FlowLayout(QLayout):
         self._spacing = spacing
         self._column_min = column_min
         self._uniform = uniform
+        self.held = False               # many tiles change at once: placed when the last one is in
+        self._known = {}                # sizes until Qt says a tile changed
         self.setContentsMargins(0, 0, 0, 0)
 
+    def invalidate(self):  # noqa: N802 - Qt override
+        self._known.clear()
+        super().invalidate()
+
     def addItem(self, item):  # noqa: N802 - Qt override
+        self._known.clear()
         self._items.append(item)
 
     def count(self):
@@ -249,6 +259,7 @@ class FlowLayout(QLayout):
         return self._items[index] if 0 <= index < len(self._items) else None
 
     def takeAt(self, index):  # noqa: N802 - Qt override
+        self._known.clear()
         return self._items.pop(index) if 0 <= index < len(self._items) else None
 
     def expandingDirections(self):  # noqa: N802 - Qt override
@@ -258,17 +269,23 @@ class FlowLayout(QLayout):
         return True
 
     def heightForWidth(self, width):  # noqa: N802 - Qt override
-        return self._place(QRect(0, 0, width, 0), apply=False)
+        if width not in self._known or self.held:
+            self._known[width] = self._place(QRect(0, 0, width, 0), apply=False)
+        return self._known.pop(width) if self.held else self._known[width]
 
     def sizeHint(self):  # noqa: N802 - Qt override
         return self.minimumSize()
 
     def minimumSize(self):  # noqa: N802 - Qt override
         size = QSize(0, 0)
-        for item in self._visible():
-            hint = item.minimumSize()
-            size = size.expandedTo(QSize(min(hint.width(), self._column_min or hint.width()), hint.height()))
-        return size
+        if self.held:
+            return size
+        if 'minimum' not in self._known:
+            for item in self._visible():
+                hint = item.minimumSize()
+                size = size.expandedTo(QSize(min(hint.width(), self._column_min or hint.width()), hint.height()))
+            self._known['minimum'] = size
+        return QSize(self._known['minimum'])
 
     def setGeometry(self, rect):  # noqa: N802 - Qt override
         super().setGeometry(rect)
@@ -278,6 +295,9 @@ class FlowLayout(QLayout):
         return [item for item in self._items if item.widget() is None or not item.widget().isHidden()]
 
     def _place(self, rect: QRect, *, apply: bool) -> int:
+        if self.held:                   # Qt asks after each tile shown: 135 of them placed 135 times
+            parent = self.parentWidget()
+            return parent.height() if parent is not None else 0
         items = self._visible()
         if not items:
             return 0
@@ -667,6 +687,14 @@ class SpeakerBox(QFrame):
         if not compact:
             self.hint.setParent(self.body)
         outer.addWidget(self.body)
+        # 2026-12-23 (user: 133 labels with two lines each): the scattered voices are one row until opened.
+        self.folded: list[str] = []
+        self.fold = QPushButton(self)
+        self.fold.setObjectName("speakerFold")
+        self.fold.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.fold.clicked.connect(lambda: owner._toggle_fold(kind))
+        self.fold.hide()
+        outer.addWidget(self.fold)
 
     def add_action(self, widget: QWidget) -> QWidget:
         self.actions.addWidget(widget)
@@ -674,12 +702,17 @@ class SpeakerBox(QFrame):
 
     def set_tiles(self, tiles: list[SpeakerTile], hint: str) -> None:
         if tiles != self.tiles:
-            while self.flow.count():
-                self.flow.takeAt(0)
-            for tile in tiles:
-                tile.setParent(self.body)
-                self.flow.addWidget(tile)
-                tile.show()
+            self.flow.held = True
+            try:
+                while self.flow.count():
+                    self.flow.takeAt(0)
+                for tile in tiles:
+                    if tile.parentWidget() is not self.body:
+                        tile.setParent(self.body)
+                    self.flow.addWidget(tile)
+                    tile.show()
+            finally:
+                self.flow.held = False
             self.tiles = list(tiles)
         if hint:
             bind_text(self.hint, hint)
@@ -689,11 +722,13 @@ class SpeakerBox(QFrame):
 
     def refresh_hint(self) -> None:
         empty = not any(not tile.isHidden() for tile in self.tiles)
-        self.hint.setVisible(empty)
-        if self.compact:
+        self.hint.setVisible(empty and not self.folded)
+        if self.folded and empty or self.compact:
             self.body.setVisible(not empty)
-        elif empty:
-            self.hint.setMinimumWidth(max(120, self.body.width() - 2))
+        else:
+            self.body.show()
+            if empty:
+                self.hint.setMinimumWidth(max(120, self.body.width() - 2))
         self.flow.invalidate()
         self.body.fit()
 

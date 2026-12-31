@@ -136,6 +136,13 @@ def free_checks(endpoint: dict, *, client=None, values: dict | None = None) -> R
         return _dashscope_checks(endpoint, key, client, report)
     if protocol in {'openai_transcription', 'openrouter_verbose_json'}:
         return _openai_models_check(endpoint, key, client, report)
+    if protocol == 'seed_standard':
+        from .seed_standard import check_key
+        try:
+            accepted, words = check_key(endpoint, client=client)
+        except ValueError as exc:
+            return report.add('format', FAIL, str(exc))
+        return report.add('key', {True: PASS, False: FAIL, None: UNKNOWN}[accepted], words)
     if protocol == 'spark_wss':
         missing = [label for name, label in (('app_id', 'AppID'), ('api_key', 'APIKey'), ('api_secret', 'APISecret'))
                    if not str(endpoint.get(name) or '').strip()]
@@ -300,6 +307,12 @@ def estimate_test_cost(endpoint: dict, price: dict | None = None, seconds: float
     """Plain-language cost note for one short test; never claims "free"."""
     from .mosi_asr import MODEL as MOSI_MODEL, PRICE_CHECKED, PRICE_CNY_PER_HOUR, estimate_cost_cny
     model = str(endpoint.get('model') or '')
+    from .recording_catalog import SERVICES
+    if endpoint.get('protocol') in SERVICES:
+        return SERVICES[endpoint['protocol']].rate + ' · ' + SERVICES[endpoint['protocol']].summary
+    from . import qwen4_asr
+    if model == qwen4_asr.MODEL and (cost := qwen4_asr.cost(endpoint.get('url'), seconds))['known']:
+        return f"约 ¥{cost['high']:.4f}（按官方价格页，{qwen4_asr.PRICE_CHECKED} 核对；以账单为准）"
     if model == MOSI_MODEL:
         return (f'约 ¥{estimate_cost_cny(seconds):.4f}（按 MOSI 价格页 ¥{PRICE_CNY_PER_HOUR:.2f}/小时音频，'
                 f'{PRICE_CHECKED} 核对；以账单为准）')
@@ -328,7 +341,10 @@ def short_recognition(endpoint: dict, settings: dict, *, audio_path: str | None 
     if len(audio) > 60 * 16000:
         return report.add('recognition', FAIL, '测试音频请不要超过 60 秒。')
     snapshot = dict(settings or {})
+    from .recording_catalog import SERVICES
+    language = (snapshot.get('subtitle_language') or {}).get('recognition_language', 'auto')
     context = RuntimeContext(job_id='api-setup-test', asr_endpoint_snapshot=dict(endpoint),
+                             requested_language=language if endpoint.get('protocol') in SERVICES else 'auto',
                              asr_settings_snapshot=snapshot, speaker_source='native')
     try:
         with tempfile.TemporaryDirectory(prefix='2byte-api-test-') as cache, activate_runtime_context(context):

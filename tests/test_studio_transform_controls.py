@@ -74,6 +74,7 @@ def test_caption_numeric_hydration_and_language_switch_never_commit(tmp_path):
     try:
         page.project.generation_metadata['translations']={'a':'翻译甲','b':'翻译乙'}
         page.project.studio_state['bilingual']={'mode':'bilingual'}
+        page.style_scope.setCurrentIndex(page.style_scope.findData('current'))
         panel=page.caption_transform_panel;panel.refresh()
         before_translation=resolved_values(page.project,page.project.cues[0],'translation')
         panel.controls['position_x'].setValue(35)
@@ -149,6 +150,9 @@ def test_multi_selection_shows_mixed_values_and_only_updates_edited_axis(tmp_pat
         transform_command(page.project,['c'],'original',{'position_x':700.,'rotation':-7.}).redo()
         model=page.cue_table.selectionModel();model.clearSelection()
         for row in (0,2):model.select(page.cue_model.index(row,0),QItemSelectionModel.Select|QItemSelectionModel.Rows)
+        from twobyteasr.timeline.selection_scope import SelectionScope
+        page.cue_controller.apply_selection_scope(SelectionScope.explicit(['a','c'], 'a'))
+        page.style_scope.setCurrentIndex(page.style_scope.findData('selected'))
         panel=page.caption_transform_panel;panel.refresh()
         assert len(panel.targets())==2
         assert 'position_x' in panel.mixed and panel.controls['position_x'].lineEdit().text()=='—'

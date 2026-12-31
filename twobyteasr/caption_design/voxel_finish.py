@@ -1,4 +1,8 @@
-"""Indexed hard-edge reliefs. Each local sprite owns a five-ink palette."""
+"""Indexed hard-edge reliefs. Each local sprite owns a five-ink palette.
+
+Only draws captions saved while the fixed voxel medium existed (until 2026-12-31), so that they keep looking as they did.
+New captions never come here: see open_design and open_scene.
+"""
 
 
 def _path(fill, contour):
@@ -63,6 +67,11 @@ def _tool(variant):
         for code,color in palette.items())
 
 
+def _small(variant):
+    body,seams,top=_tile((variant+1)%4)
+    return f'<g transform="scale(.7)">{body}{seams}{top}</g>'
+
+
 def svg(row,style):
     variant=int(row.get('variant',0))
     side=-1 if row.get('side')==-1 else 1
@@ -72,6 +81,7 @@ def svg(row,style):
         side=-side
     wide=row.get('composition')=='quarry'
     dx=(463 if wide else 452)*side
+    plain=row.get('composition')=='stack'  # A work without a pickaxe gets a second block instead.
     z=round(.96*min(1.18,max(.82,float(row.get('width',1)))),3)
     span=round(208*min(1.25,max(.8,float(row.get('spread',1)))))
     body,seams,top=_tile(variant)
@@ -90,5 +100,5 @@ def svg(row,style):
             f'<g class="ax-main">{body}</g><g class="ax-accent">{seams}</g>'
             f'<g class="ax-detail">{top}</g></g></g>'
             f'<g transform="translate({dx} {-55 if wide else -12}) scale({-side} 1)">'
-            f'<g class="ax-companion">{_tool(variant)}</g></g>'
+            f'<g class="ax-companion">{_small(variant) if plain else _tool(variant)}</g></g>'
             f'<g class="ax-glow">{motes}</g></svg>')

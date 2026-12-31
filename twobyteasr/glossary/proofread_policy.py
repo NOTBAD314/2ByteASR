@@ -52,9 +52,20 @@ def repetition_cleanup(issue, text=''):
     return bool(deletions)
 
 
+def proposal_changes(issue, text):
+    if issue.get('checked') or issue.get('kind') in {'suspect', 'merge'}:
+        return True
+    original, replacement = issue['original'], issue['replacement']
+    start, end = issue['span']
+    return (original != replacement and 0 <= start <= end <= len(text)
+            and text[start:end] == original)
+
+
 def issue_enabled(issue, cleanup=True, text=''):
     """Already-applied edits stay visible; the switch never reverts text."""
     from .proofread_constraints import punctuation_change_only
+    if text and not proposal_changes(issue, text):
+        return False
     if not issue.get('_allow_punctuation') and punctuation_change_only(issue.get('original',''),issue.get('replacement','')):
         return False
     if text and not issue.get('checked'):

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QS
 from ..caption_style import caption_parents
 from ..design.app_events import listen, unlisten
 from ..design.rich_menu import RichMenuAction, _RichRow, add_header
+from ..design.soft_widgets import show_card
 from ..i18n import bind_text, tr
 from ..playback import adjustment_transform, puppet_layer
 from ..timeline import parenting
@@ -1076,6 +1077,8 @@ class ParentCard(QObject):
         if clip is not None:
             several = set(page.timeline.selected_segment_ids)
             chosen = several if clip.id in several else {clip.id}
+            if len(chosen) == 1:
+                return 'clip', [clip.id]  # _selected_video_clip already found it in the current track
             return 'clip', [item.id for track in page.project.video_tracks for item in track.clips if item.id in chosen]
         panel = getattr(page, 'caption_transform_panel', None)
         if panel is None or not page.selected_cue_id:
@@ -1106,7 +1109,9 @@ class ParentCard(QObject):
     def _locked(self, kind, ids):
         project = self.page.project
         if kind == 'clip':
-            return any(video_track_locked(project, track) for track in project.video_tracks if any(item.id in ids for item in track.clips))
+            wanted = set(ids)
+            return any(video_track_locked(project, track) and any(item.id in wanted for item in track.clips)
+                       for track in project.video_tracks)
         from ..timeline.studio_caption_timeline import locked_caption_speakers
         locked = locked_caption_speakers(project, self.page)
         if not locked:
@@ -1126,6 +1131,21 @@ class ParentCard(QObject):
         return Shown('clip', track.name or track.id, layer_title(family, clip_id), layer_name(family, clip_id), picture,
                      control=adjustment_transform.is_control(family.effects(clip_id)), waiting=waiting)
 
+    def _summary(self, kind, ids):
+        # A single unbound clip cannot have a rig. Building both maps of all
+        # layers here would undo the benefit of a local splice on every cut.
+        # Check live values too, exactly as Family.effects does during a drag.
+        if kind == 'clip' and len(ids) == 1:
+            _, clip = self.page._selected_video_clip()
+            overrides = getattr(self.page, '_video_effects_preview_overrides', None) or {}
+            live = overrides.get(ids[0], {})
+            if (clip is not None and clip.id == ids[0]
+                    and not live.get(parenting.KEY, (clip.effects or {}).get(parenting.KEY))):
+                return None, None, False, sum(len(track.clips) for track in self.page.project.video_tracks)
+        family = self.page._layer_family()
+        ref, mixed = self._ref(family, kind, ids)
+        return family, ref, mixed, len(family.clips)
+
     def refresh(self, *_args):
         kind, ids = self.target()
         if ids:
@@ -1135,12 +1155,11 @@ class ParentCard(QObject):
                 layout = anchor.parentWidget().layout()
                 if layout is not None and layout.indexOf(anchor) >= 0:
                     layout.insertWidget(layout.indexOf(anchor) + 1, self.card)
-        self.card.setVisible(bool(ids))
+        show_card(self.card, bool(ids))
         if not ids:
             return
         self._watch()
-        family = self.page._layer_family()
-        ref, mixed = self._ref(family, kind, ids)
+        family, ref, mixed, layer_count = self._summary(kind, ids)
         usable = not self._locked(kind, ids)
         self._ref_now = None if mixed else ref
         if mixed:
@@ -1161,7 +1180,7 @@ class ParentCard(QObject):
                         self.track_line, self.summary):
             control.setEnabled(usable)
         self.tracked.setEnabled(usable)
-        self.tracked.setVisible(len(family.clips) > (len(ids) if kind == 'clip' else 0))
+        self.tracked.setVisible(layer_count > (len(ids) if kind == 'clip' else 0))
         self.chip.clear.setEnabled(usable)
         bound = shown.state in ('clip', 'mask')
         self.follows.setVisible(bound)
@@ -1498,19 +1517,26 @@ class ParentCard(QObject):
             spans = [(cue.start_ms, cue.end_ms) for cue in project.cues if cue.id in ids]
         first, last = min(start for start, _end in spans), max(end for _start, end in spans)
         known = {clip.id for track in project.video_tracks for clip in track.clips}
-        stack = page.undo_stack
-        stack.beginMacro(tr('新建控制层'))
-        try:
-            stack.push(CreateGeneratorCommand(project, GeneratorSpec(
+        from .rehearsal import one_step
+        stamp = int(page.timeline.playhead_ms)
+        with one_step(page.undo_stack, project, tr('新建控制层')) as step:
+            step.push(CreateGeneratorCommand(step.project, GeneratorSpec(
                 'adjustment', width=project.media.width or 1920, height=project.media.height or 1080, duration_ms=last-first), first, ''))
-            track_id, clip_id = next((track.id, clip.id) for track in project.video_tracks for clip in track.clips if clip.id not in known)
-            stack.push(media_graph_command(project, tr('新建控制层'), lambda working: set_clip_effect_keys(
+            track_id, clip_id = next((track.id, clip.id) for track in step.project.video_tracks for clip in track.clips
+                                     if clip.id not in known)
+            step.push(media_graph_command(step.project, tr('新建控制层'), lambda working: set_clip_effect_keys(
                 working, track_id, clip_id, {adjustment_transform.BELOW: False})))
-            self._change('绑定父级', lambda working, key, stamp: parenting.bind(working, key, clip_id, stamp),
-                         lambda project, ids, stamp, text, changed: caption_parents.bind_command(
-                             project, ids, clip_id, stamp, changed=changed, text=text), (kind, ids))
-        finally:
-            stack.endMacro()
+            if kind == 'clip':
+                from ..timeline.clip_composition_edit import edited_clips
+                command = edited_clips(step.project, ids, tr('绑定父级'), lambda working: [
+                    parenting.bind(working, key, clip_id, stamp) for key in ids])
+            else:
+                command = caption_parents.bind_command(step.project, ids, clip_id, stamp, changed=page._changed,
+                                                       text=tr('绑定父级'))
+            if command is not None:
+                step.push(command)
+        page._refresh_video_transform_panel()
+        page._sync_video_compositor(stamp)
         if hasattr(page, '_ensure_timeline_lane_space'):
             page._ensure_timeline_lane_space()
         self.refresh()

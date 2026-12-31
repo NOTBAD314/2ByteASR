@@ -230,14 +230,16 @@ def _closes_loop(found, source, clip_id):
     return use is not None and found._reaches(use['source'], clip_id)
 
 
-def above(project, clip_id, at_ms=None):
+def above(project, clip_id, at_ms=None, *, choices=None):
     """The layer directly above ``clip_id``: on the nearest higher track that has one it overlaps. At
     ``at_ms`` if one is there then, else the one it shares most time with. None when there is none."""
     clips = _clips(project)
     if clip_id not in clips:
         return None
     track, target = clips[clip_id]
-    higher = [(other, clip) for other, clip in candidates(project, clip_id) if other.z_index > track.z_index]
+    if choices is None:
+        choices = candidates(project, clip_id)
+    higher = [(other, clip) for other, clip in choices if other.z_index > track.z_index]
     if not higher:
         return None
     nearest = min(other.z_index for other, _clip in higher)
@@ -389,11 +391,14 @@ def _trimmed(clip, start, end):
     first, last = max(start, clip.timeline_in_ms), min(end, clip.timeline_out_ms)
     if first >= last:
         return None
+    from .grade_cut import carried
     rate = (clip.source_out_ms - clip.source_in_ms) / max(1, clip.timeline_out_ms - clip.timeline_in_ms)
     copied = copy.deepcopy(clip)
     copied.source_in_ms = clip.source_in_ms + round((first - clip.timeline_in_ms) * rate)
     copied.source_out_ms = clip.source_out_ms - round((clip.timeline_out_ms - last) * rate)
     copied.timeline_in_ms, copied.timeline_out_ms = first, last
+    if first > clip.timeline_in_ms:
+        copied.effects = carried(copied.effects, first - clip.timeline_in_ms)
     return copied
 
 

@@ -91,6 +91,7 @@ PREVIEW_TAGS = {
 # in words. Upload percentages come from the bytes actually sent.
 CLOUD_JOB_STATES = {
     "connecting": "正在连接",
+    "compressing": "正在压缩音频",
     "uploading": "正在上传音频",
     "request": "识别第 {index} / {total} 段",
     "cached": "复用第 {index} / {total} 段",

@@ -23,6 +23,7 @@ from ..design.ui_theme import theme_definition
 class SubtitlePositionOverlay(QWidget):
     """Drag a subtitle proxy in video space without touching mpv rendering."""
 
+    lent = False            # the picture is in another window to be watched (``review_player``): no handles on it
     HANDLE_VISUAL_SIZE = 11.0
     HANDLE_HOVER_SIZE = 13.0
     HANDLE_HIT_SIZE = 16.0
@@ -103,6 +104,9 @@ class SubtitlePositionOverlay(QWidget):
         self._compositor_publish_pending = False
         self._compositor_last_attempt: tuple[object, ...] | None = None
         self.hide()
+
+    def setVisible(self, visible: bool) -> None:
+        super().setVisible(visible and not self.lent)
 
     def sync_to_video(self, video: QWidget) -> None:
         """Keep the interaction surface aligned with the Qt video surface.
@@ -276,12 +280,12 @@ class SubtitlePositionOverlay(QWidget):
         painter = QPainter(self)
         owner = self.parentWidget()
         controller = getattr(owner, 'controller', None)
-        if getattr(controller, 'backend', '') != 'qt-video-sink':
+        if getattr(controller, 'backend', '') not in ('qt-video-sink', 'diagnostic-video-memory'):
             # Windows mpv draws outside Qt's backing store. Its overlay
             # keeps the existing transparent replacement contract.
             painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
             painter.fillRect(self.rect(), QColor(0, 0, 0, 0))
-        # Mac video is a lower Qt child in the SAME backing store. Source
+        # Embedded video is a lower Qt child in the SAME backing store. Source
         # transparency here erases its real pixels; draw only the handles.
         painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
         self._draw_transform_visual(painter)

@@ -123,13 +123,17 @@ class QtAudioOutput:
             def isSequential(inner):
                 return True
             def bytesAvailable(inner):
+                # Prebuffered frames belong to the next resume. Qt must not
+                # be promised samples which a paused pull cannot supply.
+                if not queue.playing or self.closed:
+                    return 0
                 return queue.available()*self.frame_bytes+super().bytesAvailable()
+        self.closed = False
         self.device = Device(parent)
         self.device.open(QIODevice.OpenModeFlag.ReadOnly|QIODevice.OpenModeFlag.Unbuffered)
         self.sink = QAudioSink(output, fmt, parent)
         self.sink.setBufferSize(self.frame_bytes*960)
         self.started = False
-        self.closed = False
         self.suspended = True
 
     def pause(self, value):
@@ -150,8 +154,8 @@ class QtAudioOutput:
             self.device.readyRead.emit()
 
     def tick(self):
-        if self.queue.available() and self.queue.playing:
-            if not self.started:
+        if not self.closed and self.queue.playing and self.queue.available():
+            if not self.started or self.suspended:
                 self.pause(False)
             else:
                 self.device.readyRead.emit()

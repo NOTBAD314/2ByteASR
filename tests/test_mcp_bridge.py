@@ -278,7 +278,7 @@ def test_official_sdk_client_full_flow(bridge):
         time.sleep(0.01)
     thread.join(5)
     assert log.get("done"), (log.get("error"), sorted(log))
-    assert "preview_text_edits" in log["tools"] and "run_shell" not in log["tools"] and len(log["tools"]) == 62
+    assert "preview_text_edits" in log["tools"] and "run_shell" not in log["tools"] and len(log["tools"]) == 99
     assert {"preview_replace", "preview_punctuation_style"} <= set(log["tools"])
     assert {"list_glossaries", "search_glossary", "preview_glossary_changes"} <= set(log["tools"])
     # A real handshake plus tool calls: the app now knows the client actually connected.
@@ -398,6 +398,8 @@ def test_hello_is_not_counted_as_a_tool_call(bridge):
     assert "还没有调用工具" in lines[1]
     call("get_speakers")
     assert active.stats["last_tool_at"]
+    call("hello")                                 # 测试连接 starts the server again: no tool is called hello
+    assert active.stats["last_method"] == "get_speakers"
     assert "实际已连线" in mcp_clients.connection_lines(active.stats, True, "written")[1]
 
 
@@ -504,7 +506,7 @@ def test_glossary_conflicts_stale_and_plain_text(glossary):
         call("preview_glossary_changes", library="测试游戏", changes=[{"action": "add", "to": "洛克"}])
     with pytest.raises(RuntimeError, match="bad_params"):
         call("preview_glossary_changes", library="测试游戏", changes=[{"action": "rename", "to": "x"}])
-    # A new term is planned as the writer will store it (its cleaning drops curly quotes).
+    # A new term is planned as the writer will store it; quotes around the whole of it are not part of it.
     cleaned = call("preview_glossary_changes", library="测试游戏", changes=[{"action": "add", "to": "“新词”"},
                                                                        {"action": "add", "to": "“洛克”"}])
     assert cleaned["changes"][0]["to"] == "新词" and [u["to"] for u in cleaned["unchanged"]] == ["洛克"]
@@ -521,6 +523,50 @@ def test_glossary_conflicts_stale_and_plain_text(glossary):
     with pytest.raises(RuntimeError, match="not_permitted"):
         call("preview_glossary_changes", library="测试游戏", changes=[{"action": "add", "to": "x"}])
     assert call("search_glossary", query="IGNORE")["total"] == 1             # reading still allowed
+
+
+def test_an_ai_keeps_the_symbols_of_a_term_while_a_chinese_recognition_runs(glossary):
+    """2026-12-23: the plan was cleaned like a subtitle, by the rules of the language being recognized just then:
+    漂泊者·男 was shown and saved as 漂泊者男. The user's own terms have kept their symbols since 2026-10-25."""
+    from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
+    _active, terms, legacy = glossary
+    names = ["漂泊者·男", "Re:Zero", "“苍蓝”与“绯红”"]
+    with activate_runtime_context(RuntimeContext(task_language="zh"), legacy=legacy):
+        assert legacy.clean_subtitle_text(names[0]) == "漂泊者男"               # the rules in force
+        plan = call("preview_glossary_changes", library="测试游戏", changes=[
+            *({"action": "add", "to": name} for name in names),
+            {"action": "edit", "from": "落克", "to": "洛克", "new_from": "落·克"},
+            {"action": "add", "to": " 洛\u200b克 "}])                            # nothing visible differs: it is there already
+        assert [change["to"] for change in plan["changes"][:3]] == names and plan["changes"][3]["new_from"] == "落·克"
+        assert [row["to"] for row in plan["unchanged"]] == ["洛克"]
+        applied, shown = answer_in_thread("apply_plan", True, plan_id=plan["plan_id"], wait_seconds=10)
+    assert applied["status"] == "applied" and all(name in shown for name in names)
+    rows = {(row["from"], row["to"]) for row in library_rows(terms)}
+    assert {(name, name) for name in names} <= rows and ("落·克", "洛克") in rows
+    for source in ("“洛克”", "洛\u200b克"):                                     # the same name in other clothes: still a conflict
+        with pytest.raises(RuntimeError, match="alias_conflict"):
+            call("preview_glossary_changes", library="测试游戏", changes=[{"action": "add", "from": source, "to": "别的"}])
+
+
+def test_a_name_stored_in_quotes_keeps_them_and_its_aliases(glossary):
+    """2026-12-23: with the quotes taken off it was another name, and what pointed to the old one pointed to nothing."""
+    _active, terms, _legacy = glossary
+    stored = json.loads(terms.read_text(encoding="utf-8"))
+    kept = dict(confirmed=True, provenance="user_confirmed", origin="手动", category="角色")
+    stored["games"]["library:abc"]["mappings"] += [{"from": "“苍蓝”", "to": "“苍蓝”", **kept}, {"from": "蓝", "to": "“苍蓝”", **kept},
+                                                              {"from": "“Red”", "to": "“Red”", **kept}, {"from": "“洛克”", "to": "洛克", **kept}]
+    terms.write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
+    plan = call("preview_glossary_changes", library="测试游戏", changes=[
+        {"action": "edit", "from": "“苍蓝”", "to": "“苍蓝”", "new_from": "“苍蓝”", "new_to": "“苍蓝”", "category": "地点"},
+        {"action": "add", "from": "兰", "to": "“苍蓝”"}, {"action": "add", "to": "“苍蓝”"}, {"action": "add", "to": "“绯红”"},
+        {"action": "add", "from": "rd", "to": "“red”"},             # the spelling the library has
+        {"action": "add", "from": "洛洛", "to": "“洛克”"},           # with quotes only a way it is written, not the name
+        {"action": "add", "to": "Star\nRail"}])
+    assert [(row["index"], row["to"]) for row in plan["unchanged"]] == [(3, "“苍蓝”")]
+    answer_in_thread("apply_plan", True, plan_id=plan["plan_id"], wait_seconds=10)
+    rows = {(row["from"], row["to"]) for row in library_rows(terms)}
+    assert {("“苍蓝”", "“苍蓝”"), ("蓝", "“苍蓝”"), ("兰", "“苍蓝”"), ("绯红", "绯红"),
+            ("rd", "“Red”"), ("洛洛", "洛克"), ("Star Rail", "Star Rail")} <= rows
 
 
 def test_official_sdk_client_glossary_flow(glossary):

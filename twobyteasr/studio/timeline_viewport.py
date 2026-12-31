@@ -132,6 +132,9 @@ class TimelineViewportMixin:
         # never change geometry under a live pointer/editor transaction.
         if self._pointer_owns_view():
             return False
+        if (self._view_mode == 'fit' and self.visible_start_ms <= 0
+                and self.visible_start_ms + self.visible_duration_ms >= self._project_duration_ms):
+            return False    # the whole film was asked for and is shown; centring would hide half of it
         if not force and (self._manual_view_hold if hasattr(self, '_manual_view_hold') else False):
             return False
         if not force and perf_counter() < getattr(self, '_follow_suspended_until', 0):
@@ -232,10 +235,13 @@ class TimelineViewportMixin:
             return
         if cue.speaker_id in self._group_members and not self._group_expanded:
             return  # selection, E and review navigation never expand the group
-        rect = self._track_layout()[0].get(cue.speaker_id)
-        if rect is None:
-            return
-        viewport = self._track_viewport()
+        # The row layout already resolves the viewport and all pinned lane
+        # heights. Reuse those values only until the scrollbar can change.
+        with self._in_picture(None):
+            rect = self._track_layout()[0].get(cue.speaker_id)
+            if rect is None:
+                return
+            viewport = self._track_viewport()
         delta = (rect.top()-viewport.top() if rect.top() < viewport.top() else
                  rect.bottom()-viewport.bottom() if rect.bottom() > viewport.bottom() else 0)
         if delta:

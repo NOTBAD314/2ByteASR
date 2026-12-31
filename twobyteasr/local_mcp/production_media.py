@@ -299,6 +299,7 @@ class MediaOperations:
                 self.require_access('allow_edits')
                 if page.project is None or Path(page.session.project_path).resolve() != path.resolve():
                     raise BridgeError('wrong_project', '原生打开结果与请求工程不同')
+                self.bridge._page()   # counts the project just opened, so the revision told here is the current one
                 self.finish_job(job, self.snapshot(page, page.project))
             except Exception as exc:
                 self.fail_job(job, exc)
@@ -455,7 +456,9 @@ class MediaOperations:
         return self.run_job('detect_speech_pauses', snap, work, apply)
 
     def op_apply_pause_cuts(self, project_id, revision, job_id, candidate_ids, socket=None):
-        from ..timeline.studio_clip_edit import ripple_ranges_command
+        from ..timeline.ai_review import Locked
+        from ..timeline.cut_ripple import push_listed
+        from ..timeline.studio_clip_edit import merge_ranges, ripple_ranges_command
         from ..timeline.studio_edit_sequence import timeline_duration_ms
         page, project = self.require_project(project_id, revision)
         job = self.get_owned_job(job_id, kind='detect_speech_pauses')
@@ -469,14 +472,26 @@ class MediaOperations:
         if len(set(candidate_ids)) != len(candidate_ids) or not set(candidate_ids) <= lookup.keys():
             raise BridgeError('bad_params', '候选ID重复或不属于指定检测任务')
         _check_pause_input(project, data['analysis'])
+        from ..studio.cut_safety import pauses_for_a_person
+        unsure = pauses_for_a_person(data['analysis'], candidate_ids)
+        if unsure:
+            raise BridgeError('bad_params', f'候选 {"、".join(unsure)} 听不准有没有人，要由用户在「剪掉多余的」里一处一处确认。这次都没剪，去掉它们可以再提交')
         ranges = [(lookup[i]['start_ms'], lookup[i]['end_ms']) for i in candidate_ids]
         before = timeline_duration_ms(project)
         command = ripple_ranges_command(project, ranges, page=page)
-        page.undo_stack.push(command)
+        try:
+            touched = push_listed(project, page.undo_stack, command, merge_ranges(ranges), "剪掉没人说话的地方")
+        except Locked:                                      # nothing changed: the other pauses it found can still be cut
+            now = self.snapshot(page, project)
+            if all(now[key] == data['snapshot'].get(key) for key in ('project_path', 'project_fingerprint')):
+                data['snapshot'] = {**data['snapshot'], **now}
+            raise
+        except ValueError as error:
+            raise BridgeError("newer_project", str(error)) from None
         after = timeline_duration_ms(project)
         data['applied'] = True
         return {**self.snapshot(page, project), 'candidate_ids': candidate_ids,
-                'removed_ms': before - after, 'undoable': True}
+                'removed_ms': before - after, 'undoable': True, **({'note': '；'.join(touched)} if touched else {})}
 
     def op_export_video(self, project_id, revision, name='', destination='', socket=None):
         page, project = self.require_project(project_id, revision, permission='allow_export')

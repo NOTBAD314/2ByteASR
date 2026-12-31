@@ -16,7 +16,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import CallToolResult, ImageContent, TextContent
 
 WAIT_S, EVERY_S = 20., .1
-_FILE = re.compile(r'[0-9a-f]{32}\.png')
+_FILE = re.compile(r'[0-9a-f]{32}(-\d{1,2})?\.(png|jpg)')
+_MIME = {'.png': 'image/png', '.jpg': 'image/jpeg'}
 Overlay = Literal['wireframe', 'bones', 'weights', 'pins', 'names', 'grid']
 Action = Literal['preview', 'apply']
 
@@ -25,30 +26,33 @@ def _given(**values):
     return {name: value for name, value in values.items() if value is not None}
 
 
+def drawn(call, ctx, method, ticket, folder, *, wait_s=WAIT_S, late='请缩小 max_side 或少画几格再试') -> tuple[dict, list]:
+    """What ``ticket`` stands for once it is ready: what the app says about it, and its pictures, read from ``folder``
+    of the MCP settings. ``method`` is the tool that is asked for it; ``late`` tells what to do when it takes too long."""
+    from . import mcp_common as common
+    until = time.monotonic()+wait_s
+    while (state := dict(call(method, ctx, ticket=ticket))).pop('status', None) == 'pending':
+        if time.monotonic() > until:
+            raise ToolError(f'[timeout] 图片 {wait_s:g} 秒还没画好，{late}')
+        time.sleep(EVERY_S)
+    names = [str(name) for name in state.pop('files', None) or [state.pop('file', '')]]
+    if not all(_FILE.fullmatch(name) for name in names):
+        raise ToolError('[execution_failed] 图片没有画出来')
+    try:
+        return state, [ImageContent(data=base64.b64encode((common.settings_root()/'mcp'/folder/name).read_bytes()).decode('ascii'),
+                                    mime_type=_MIME[name[-4:]]) for name in names]
+    except OSError as error:
+        raise ToolError(f'[execution_failed] 图片读不出来：{error}') from error
+
+
 def _shown(call, ctx, answer) -> CallToolResult:
     """The app's answer, with the picture its ``ticket`` stands for."""
-    from . import mcp_common as common
     answer, image = dict(answer), []
     ticket = answer.pop('ticket', None)
     if ticket:
         own = 'steps' not in answer                 # nothing but the picture was asked for: without it the call failed
         try:
-            until = time.monotonic()+WAIT_S
-            while (state := call('puppet_observe_snapshot', ctx, ticket=ticket)).get('status') == 'pending':
-                if time.monotonic() > until:
-                    raise ToolError('[timeout] 图片 20 秒还没画好，请缩小 max_side 或少画几格再试')
-                time.sleep(EVERY_S)
-            name = str(state.pop('file', ''))
-            if not _FILE.fullmatch(name):
-                raise ToolError('[execution_failed] 图片没有画出来')
-            data = (common.settings_root()/'mcp'/'puppet-observe'/name).read_bytes()
-            state.pop('status', None)
-            answer['picture'] = state
-            image = [ImageContent(data=base64.b64encode(data).decode('ascii'), mime_type='image/png')]
-        except OSError as error:
-            if own:
-                raise ToolError(f'[execution_failed] 图片读不出来：{error}') from error
-            answer['picture_error'] = str(error)
+            answer['picture'], image = drawn(call, ctx, 'puppet_observe_snapshot', ticket, 'puppet-observe')
         except ToolError as error:
             if own:
                 raise

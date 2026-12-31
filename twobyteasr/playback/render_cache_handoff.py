@@ -30,15 +30,14 @@ class FrameHandoff:
         density = getattr(scene, 'devicePixelRatioF', lambda: 1.)() * scene._preview_scale
         runtime.set_preview_size(round(scene.width()*density), round(scene.height()*density))
         runtime.prepare(layer['source_path'])
-        # Decode a short lookahead only while staging. Never present a future frame.
+        # A two-frame lead can keep every candidate in the future indefinitely.
         # The old paused still can be timestamp-correct but hundreds of ms old.
         if paused:self.warming=None
         elif self.warming!=identity:
             self.warming=identity
             self.paused_frame=runtime.last_frame
-        staging=not paused and self.active!=identity
         target=layer['source_ms']
-        if staging:target=min(layer.get('source_out_ms',target+100)-1,target+round(2000/fps*rate))
+        # Aim at the current frame. The decoder already buffers ahead.
         runtime.request_frame(target,paused=paused,rate=rate,seek_token=token,
                               video_output_enabled=True,audio_output_enabled=False)
         frame=runtime.last_frame
@@ -46,7 +45,9 @@ class FrameHandoff:
             self.active=None
             return None
         if self.active==identity and runtime.frame_age_ms<66 and frame is not None and (
-                frame.epoch==runtime._epoch and frame.generation==runtime.generation):
+                frame.epoch==runtime._epoch and frame.generation==runtime.generation and
+                runtime._seek_token==token and frame.path==str(Path(layer['source_path'])) and
+                0<=target-frame.pts_ms<max(66,1500/fps)*rate):
             return layer
         if frame is not getattr(self,'paused_frame',None) and aligned(frame,runtime,layer,token,fps):
             self.active=identity

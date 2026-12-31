@@ -18,25 +18,41 @@ class AddSubtitleTrackCommand(QUndoCommand):
         self.page, self.project = page, page.project
         self.speaker = StudioSpeaker('S'+uuid.uuid4().hex[:10], name=f'字幕轨 {len(page.project.speakers)+1}')
         self.before_order = list(page.project.studio_state.get('speaker_track_order', []))
+        from ..projects.document_read import read_value
+        self.before_names = copy.deepcopy(read_value(page.project, 'generation_metadata', 'speaker_names'))
         self.before_header = page.timeline.selected_track_header
 
     def _apply(self, forward):
-        page, project = self.page, self.project
+        project = self.project
+        from ..projects.speaker_names import ensure_speaker_names
         dirty = D.CUE_MODEL | D.CUE_TIMING | D.TIMELINE_INDEX | D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW | D.AUTOSAVE | D.TIMELINE_PIXELS
         with state_for(project).transaction(project, action_id=self.text(), dirty=dirty):
             if forward:
                 project.speakers.append(copy.deepcopy(self.speaker))
                 project.studio_state['speaker_track_order'] = self.before_order+[self.speaker.id]
+                ensure_speaker_names(project)
             else:
+                if self.before_names is None:
+                    project.generation_metadata.pop('speaker_names', None)
+                else:
+                    project.generation_metadata['speaker_names'] = copy.deepcopy(self.before_names)
                 project.speakers = [s for s in project.speakers if s.id != self.speaker.id]
                 project.studio_state['speaker_track_order'] = list(self.before_order)
-        if page.project is project:
-            page._populate_speakers()
-            page.timeline.reindex_project()
-            page.timeline.selected_track_header = ('subtitle',self.speaker.id) if forward else self.before_header
-            page.timeline.setFocus()
-            page.timeline.update()
-            page.ensure_active_subtitle_renderer(reason='add_subtitle_track')
+        if (show := self.on_screen()) is not None:
+            show(not forward)
+
+    def on_screen(self):
+        page, project, key, header = self.page, self.project, self.speaker.id, self.before_header
+
+        def show(undone):
+            if page.project is project:
+                page._populate_speakers()
+                page.timeline.reindex_project()
+                page.timeline.selected_track_header = header if undone else ('subtitle', key)
+                page.timeline.setFocus()
+                page.timeline.update()
+                page.ensure_active_subtitle_renderer(reason='add_subtitle_track')
+        return show
 
     def redo(self):self._apply(True)
     def undo(self):self._apply(False)
@@ -266,6 +282,7 @@ def uncovered_display_edges(project, removed, speakers):
         return {}
     from bisect import bisect_left
     from itertools import accumulate
+    from ..projects.document_read import caption_list
     from ..projects.speaker_organization import prepare_merge_edges
     spans = sorted((cue.start_ms, cue.end_ms) for cue in removed)
     starts = [start for start, _ in spans]
@@ -277,7 +294,7 @@ def uncovered_display_edges(project, removed, speakers):
 
     gone = {cue.id for cue in removed}
     remaining = copy.copy(project)
-    remaining.cues = [cue for cue in project.cues if cue.id not in gone]
+    remaining.cues = [cue for cue in caption_list(project) if cue.id not in gone]
     remaining.speakers = speakers
     return {key: edge for key, (_, _, edge) in prepare_merge_edges(remaining, uncovered=uncovered).items()}
 
@@ -285,9 +302,9 @@ def uncovered_display_edges(project, removed, speakers):
 class DeleteSubtitleTracksCommand(SpliceCuesCommand):
     """Remove subtitle tracks with their speakers and captions: one step, one undo (2026-12-07).
 
-    The command keeps its own copy of the removed captions and nothing else. The speaker list, the
-    track order and the display edges it closes are exchanged by reference, and the history records
-    exactly those (``journal_scope``). Before, a click copied the whole project eight times
+    Keep the removed captions and display edges. Publish a fresh list of speaker
+    references and a fresh track order on each replay so a later append cannot
+    change the stored history. Before, a click copied the whole project eight times
     (0.45 s on 340 captions) and replaced every project setting on undo.
     """
     also_dirty = D.PROJECT_METADATA | D.ADVANCED_PREVIEW | D.CUE_SELECTION
@@ -300,7 +317,8 @@ class DeleteSubtitleTracksCommand(SpliceCuesCommand):
             raise KeyError(next(iter(missing), ''))
         if page is not None and ids & set(page.timeline.locked_speakers):
             raise ValueError('轨道已锁定，请先解锁')
-        cues = project.cues
+        from ..projects.document_read import caption_list
+        cues = caption_list(project)
         positions = [rank for rank, cue in enumerate(cues) if cue.speaker_id in ids]
         selected = state_for(project).selected_cue_id
         if any(cues[rank].id == selected for rank in positions) or not selected:
@@ -338,7 +356,7 @@ class DeleteSubtitleTracksCommand(SpliceCuesCommand):
                     row = cue.with_interval(cue.start_ms, edge[2] if forward else edge[0])
                     row.transform = edge[3] if forward else edge[1]
                     cues[rank] = row
-        project.speakers = self._speakers[forward]
+        project.speakers = list(self._speakers[forward])
         order = self._orders[forward]
         if order is None:
             project.studio_state.pop('speaker_track_order', None)
@@ -355,33 +373,41 @@ class DeleteSubtitleTracksCommand(SpliceCuesCommand):
             state_for(project).reindex_cues(project)
             raise
 
-    def _shown(self, undo):
-        page = self.page
-        if page is not None and page.project is self.project:
-            timeline = page.timeline
-            if not undo:
-                timeline.selected_track_header = None
-                timeline.selected_video_clip_id = ''
-                timeline.selected_segment_id = '';timeline.selected_segment_ids.clear()
-                timeline.hidden_speakers.difference_update(self.track_ids)
-                timeline.locked_speakers.difference_update(self.track_ids)
-            timeline.reindex_project()
-            selected = self._selection_before if undo else self._selection_after
-            if selected:page.select_cue(selected)
-            if undo:
-                for key, value in self._focus.items():setattr(timeline, key, copy.deepcopy(value))
-                timeline.update()
-            page.ensure_active_subtitle_renderer(reason='delete_track_undo' if undo else 'delete_track')
-        if self.refreshed is not None:
-            self.refreshed()
+    def on_screen(self):
+        page, project, refreshed, tracks = self.page, self.project, self.refreshed, frozenset(self.track_ids)
+        chosen, focus = (self._selection_after, self._selection_before), self._focus
+
+        def show(undone):
+            if page is not None and page.project is project:
+                timeline = page.timeline
+                if not undone:
+                    timeline.selected_track_header = None
+                    timeline.selected_video_clip_id = ''
+                    timeline.selected_segment_id = ''
+                    timeline.selected_segment_ids.clear()
+                    timeline.hidden_speakers.difference_update(tracks)
+                    timeline.locked_speakers.difference_update(tracks)
+                timeline.reindex_project()
+                if chosen[undone]:
+                    page.select_cue(chosen[undone])
+                if undone:
+                    for key, value in focus.items():
+                        setattr(timeline, key, copy.deepcopy(value))
+                    timeline.update()
+                page.ensure_active_subtitle_renderer(reason='delete_track_undo' if undone else 'delete_track')
+            if refreshed is not None:
+                refreshed()
+        return show
 
     def redo(self):
         super().redo()
-        self._shown(False)
+        if (show := self.on_screen()) is not None:
+            show(False)
 
     def undo(self):
         super().undo()
-        self._shown(True)
+        if (show := self.on_screen()) is not None:
+            show(True)
 
 
 def delete_track(page, kind, track_id):
@@ -407,7 +433,11 @@ def delete_clips(page, track_id, clip_ids):
     if page.project is None:return
     from .studio_selection import ClipSelection, delete_selection_command
     try:
-        command = delete_selection_command(page.project, ClipSelection(video_ids=set(clip_ids)), page=page)
+        selection=ClipSelection(video_ids=set(clip_ids))
+        native=getattr(page.undo_stack,'native_delete',None)
+        if native and native(selection):
+            return
+        command = delete_selection_command(page.project, selection, page=page)
     except (ValueError, KeyError) as exc:
         page.save_state.setText(str(exc));return
     page.undo_stack.push(command)
@@ -478,12 +508,29 @@ def track_menu(page, kind, track_id, pos):
         if chosen(page):
             menu.addAction(tr('片段音量…    {key}', key=page._shortcut_key_text('track_gain')), page._show_gain)
         sounds = {c.id for c in track.clips} & set(page.timeline.selected_audio_clip_ids)
+        off = {c.id for c in track.clips if c.id in sounds and not c.enabled}
+        if off:
+            from .studio_media_commands import media_graph_command
+            from .studio_media_pool import switch_sounds_on
+            from .studio_track_gain import audio_track_locked
+            menu.addAction('启用片段', lambda: page.undo_stack.push(media_graph_command(
+                page.project, '启用片段', lambda working: switch_sounds_on(working, off)))).setEnabled(
+                    not audio_track_locked(page.project, track_id))
         if sounds:
             menu.addAction(tr('查看源素材    {key}', key=page._shortcut_key_text('match_frame')), lambda: page._match_frame())
         menu.addAction(tr('轨道音量…    {key}', key=page._shortcut_key_text('track_mixer')),
                        lambda:page._show_track_gain(track_id))
         menu.addAction('恢复声音' if track.muted else '静音轨道',lambda:page._audio_track_action(track_id,'muted'))
-        menu.addAction('取消 Solo' if track.soloed else 'Solo / 独听此轨',lambda:page._audio_track_action(track_id,'solo'))
+        from ..playback.audio_playback_graph import tracks_with_solo
+        menu.addAction('取消 Solo' if track_id in tracks_with_solo(page.project) else 'Solo / 独听此轨',lambda:page._audio_track_action(track_id,'solo'))
+        # The same entry as in a video track's menu.
+        from ..studio.studio_widgets import _icon
+        from .studio_track_gain import audio_track_locked
+        locked = audio_track_locked(page.project, track_id)
+        action = menu.addAction('解锁轨道' if locked else '锁定轨道',
+                                lambda: page._audio_track_action(track_id, 'locked'))
+        if hasattr(action, 'setIcon'):
+            action.setIcon(_icon('fa5s.unlock' if locked else 'fa5s.lock'))
         if track.clips:
             # 2026-12-17 (user: the panel was hard to find): both tools open on the track that was clicked.
             from ..studio.vocal_separation_ui import open_panel
@@ -495,5 +542,5 @@ def track_menu(page, kind, track_id, pos):
         clip = next((c for c in track.clips if c.asset_id in missing and c.timeline_in_ms <= page.timeline.playhead_ms < c.timeline_out_ms),None)
         if clip:menu.addAction('重新链接素材…',lambda:page.media_availability.choose_relink(clip.asset_id))
     menu.addAction(tr(delete_label(page.project,kind,track_id))+'    '+page._shortcut_key_text('delete'),
-                   lambda:delete_track(page,kind,track_id))
+                   lambda:delete_track(page,kind,track_id)).setEnabled(kind != 'audio' or not locked)
     menu.exec(pos)

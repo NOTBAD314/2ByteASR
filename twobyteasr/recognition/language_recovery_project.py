@@ -52,8 +52,9 @@ def legacy_observations(project):
     if requested not in TASK_LANGUAGES:
         return []
     from .language_diagnostics import primary_language_regions
+    from ..projects.document_read import read_cues
     rows = [dict(start=c.start_ms/1000, end=c.end_ms/1000, text=c.text, speaker=c.speaker_id)
-            for c in project.cues]
+            for c in read_cues(project)]
     # Old reports retain the real request durations even when old primary
     # rows have no request receipt. Use them only for this exact project job.
     timings = _project_request_timings(project)

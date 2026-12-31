@@ -38,6 +38,34 @@ def completion_statistics(path, metadata):
     }
 
 
+def observer_of(kwargs):
+    return kwargs.get('progress') or (lambda payload: None)
+
+
+def _once_more_if_the_table_was_wrong(function, job, tell, args, kwargs):
+    """Start over with a fully decoded index when a source's packet table did not hold (``export_media``).
+
+    Once for every file it happens to: a film can use more than one damaged recording."""
+    from copy import deepcopy
+    from .export_media import distrusted_table
+    from .export_run_log import note_export
+    context = deepcopy(getattr(job, 'export_context', {}))
+    again = set()
+    while True:
+        try:
+            return function(*args, **kwargs)
+        except Exception as exc:
+            cancelled, wrong = kwargs.get('cancelled'), distrusted_table(exc)
+            if (not wrong or wrong in again or (cancelled and cancelled())
+                    or published_output_path(job) is not None):
+                raise
+            again.add(wrong)
+            note_export('packet_table_distrusted', dict(path=wrong, reason=str(exc)[:2000]))
+        tell({'notice': '源视频里有坏掉的画面，正在完整检查一遍，然后重新开始编码。'})
+        job.export_context.clear()
+        job.export_context.update(deepcopy(context))
+
+
 def record_completion(function):
     """Own one transient receipt across prepared jobs, route delegation and retry."""
     parameters = signature(function)
@@ -54,6 +82,16 @@ def record_completion(function):
                            _receipt_active=True)
             observer = kwargs.get('progress')
             def track_progress(payload):
+                if payload.get('stage') == 'encode' and 'first_progress_seconds' not in receipt:
+                    # Ignore probes, image pre-render, audio mix and zero-frame
+                    # heartbeats. A progress sample is an upper bound on latency.
+                    frame = str(payload.get('frame', '')).strip()
+                    stamp = str(payload.get('out_time_ms', '')).strip()
+                    if (frame.isdecimal() and int(frame) > 0) or (stamp.isdecimal() and int(stamp) > 0):
+                        receipt['first_progress_seconds'] = time.monotonic() - receipt['started_monotonic']
+                        if 'first_frame_seconds' not in receipt:
+                            receipt['first_frame_seconds'] = receipt['first_progress_seconds']
+                            receipt['first_frame_basis'] = 'first_positive_video_progress'
                 if payload.get('stage'):
                     job.export_context['active_stage'] = payload['stage']
                 job.export_context['last_progress'] = dict(payload)
@@ -78,6 +116,7 @@ def record_completion(function):
             graph = getattr(job, "direct_video_graph", None) or getattr(job, "video_graph", None)
             if graph and graph.get('audio_mix') is not None:
                 job.export_context['expected_output_audio'] = bool(graph['audio_mix'])
+            log_started = time.perf_counter()
             if not nested and 'ffmpeg_path' in parameters.parameters:
                 ffmpeg = parameters.bind(*args, **kwargs).arguments['ffmpeg_path']
                 log, token = begin_export_log(ffmpeg, job)
@@ -86,9 +125,10 @@ def record_completion(function):
                 log, token = begin_export_log(ffmpeg, job)
             if log is not None:
                 receipt['diagnostics_path'] = str(log.path)
+                receipt['log_start_seconds'] = time.perf_counter()-log_started
             if not nested and ('ffmpeg' in arguments or 'ffmpeg_path' in arguments):
                 from .hdr_notice import hdr_sources, warning_text
-                sources = hdr_sources(arguments.get('ffmpeg') or arguments.get('ffmpeg_path'), job)
+                sources = hdr_sources(arguments.get('ffmpeg') or arguments.get('ffmpeg_path'), job, arguments.get('cancelled'))
                 if sources:
                     receipt['hdr_sources'] = sources
                     note_export('hdr_to_eight_bit', {'sources': sources})
@@ -100,37 +140,60 @@ def record_completion(function):
             event('video.export.started',result='started')
             context=nullcontext() if nested else operation('video.export',task_id=(getattr(job,'export_context',None) or {}).get('job_id'),
                     project_id=getattr(arguments.get('project'),'project_id',None))
-            with context:result=function(*args,**kwargs)
+            with context:
+                if nested:
+                    result = function(*args, **kwargs)
+                else:
+                    result = _once_more_if_the_table_was_wrong(function, job, observer_of(kwargs), args, kwargs)
             event('video.export.completed',result='completed',stage='published')
             return result
         except BaseException as exc:
-            error = exc
+            from .finished_film import kept_failure
+            exc = error = kept_failure(receipt, exc)
             # Once validated bytes have been committed, a late observer or
             # temporary-directory cleanup failure cannot undo that fact.
             published = published_output_path(job)
             from ..diagnostics.event_log import exception_info
-            event('video.export.warning' if published is not None else 'video.export.failed',
-                  level='WARN' if published is not None else 'ERROR',result='completed' if published is not None else 'failed',
+            if published is not None:
+                outcome, level, result = 'warning', 'WARN', 'completed'
+            elif isinstance(exc, InterruptedError) and arguments.get('cancelled') and arguments['cancelled']():
+                outcome, level, result = 'cancelled', 'INFO', 'cancelled'
+            else:
+                outcome, level, result = 'failed', 'ERROR', 'failed'
+            event('video.export.' + outcome, level=level, result=result,
                   stage='after_publication' if published is not None else function.__name__,
                   exception=exception_info(exc))
+            from .export_resources import let_go
+            let_go(exc)         # before the caller tries another route: this one's encoders and decoders close now
             if published is not None:
                 if isinstance(exc, Exception):
                     _completion_warning(job, 'after_publication', exc)
                     return published
             elif not nested:
                 receipt.clear()
-            raise
+            raise exc
         finally:
+            if not nested:
+                from .finished_film import drop
+                drop()
+                from .render_lifecycle import RenderRun
+                owner = arguments.get('cancelled')
+                if isinstance(owner, RenderRun):
+                    owner.reclaim()
             try:
                 if log is not None:
                     try:
+                        closing = time.perf_counter()
                         end_export_log(log, token, error)
+                        if receipt.get('output_path'):
+                            receipt['log_close_seconds'] = time.perf_counter()-closing
                     except Exception as exc:
                         if published_output_path(job) is not None:
                             _completion_warning(job, 'export_diagnostics', exc)
                         elif error is None:
                             raise
             finally:
+                error = None        # the error holds this function, which must not hold the error
                 if not nested:
                     receipt.pop('_receipt_active', None)
     return run
@@ -163,6 +226,37 @@ def notify_after_publication(job, callback, *args):
         _completion_warning(job, getattr(callback, '__name__', type(callback).__name__), exc)
 
 
+def capture_source_versions(paths, check, *, allow_scan=True):
+    """Pin the files used by the requested range, independently of the editable project."""
+    from ..system.cache_identity import file_revision, checksum
+    versions = {}
+    for path in sorted(set(map(str, paths))):
+        check()
+        try:
+            versions[path] = file_revision(path, allow_scan=allow_scan)
+        except OSError:
+            # A missing source can still be diagnosed by preflight, never adopted later.
+            versions[path] = None
+    return dict(files=versions, checksum=checksum(versions))
+
+
+def verify_source_versions(job):
+    from ..system.cache_identity import file_revision, checksum
+    from .parallel_video_export import SourceChanged
+    ctx = getattr(job, 'export_context', None) or {}
+    if 'source_versions' not in ctx:
+        return
+    record = ctx['source_versions']
+    try:
+        files = record['files']
+        if (isinstance(files, dict) and checksum(files) == record['checksum']
+                and all(version and file_revision(path) == version for path, version in files.items())):
+            return
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        pass
+    raise SourceChanged('素材与送出时的快照不一致，已保留原成片。请核对素材后重新导出。')
+
+
 def publish_output(staged, output, job, metadata, *, cancelled=None):
     """Publish the validated bytes and freeze elapsed time before any UI callback."""
     from .export_run_log import note_export
@@ -177,25 +271,39 @@ def publish_output(staged, output, job, metadata, *, cancelled=None):
     from .export_bitrate import target_comparison
     frozen.update(target_comparison(job, metadata))
     frozen.update(output_path=str(output), format=dict(metadata.get('format', {}), filename=str(output)))
+    if (getattr(job, 'export_context', None) or {}).get('raw_video_input'):
+        from .video_export import wait_for_pcm
+        wait_for_pcm(job)
     if cancelled and cancelled():
         raise InterruptedError('render cancelled before publication')
+    if (getattr(job, 'export_context', None) or {}).get('output_collection_id'):
+        # Bind the private bytes before the name becomes visible. Source
+        # validation stays last even when a large file takes time to hash.
+        from hashlib import sha256
+        digest = sha256()
+        with Path(staged).open('rb') as stream:
+            while chunk := stream.read(1024 * 1024):
+                if cancelled and cancelled():
+                    raise InterruptedError('render cancelled before publication')
+                digest.update(chunk)
+        frozen['film_sha256'] = digest.hexdigest()
+    verify_source_versions(job)
     overwrite = bool(job.overwrite_existing)
-    if overwrite:
-        os.replace(staged, output)
-    elif os.name == 'nt':
-        # On Windows rename fails atomically if another export created output.
-        os.rename(staged, output)
-    else:
-        # POSIX rename replaces existing files. Same-filesystem hard-link
-        # creation provides the required atomic create-if-absent commit instead.
-        # All three render routes stage beside/under the output directory.
-        os.link(staged, output)
+    from .finished_film import put_in_place
+    put_in_place(staged, output, overwrite=overwrite, receipt=job.completion_metadata, cancelled=cancelled)
     published = time.monotonic()
     receipt = job.completion_metadata
     receipt.update(frozen)
     receipt.update(published_monotonic=published,
                    elapsed_seconds=max(0.0, published - receipt.get('started_monotonic', published)))
     receipt['publication_seconds'] = time.perf_counter() - publication_started
+    # Only the job that actually published knows whether the selected GPU
+    # or copy plan ran. The outer job can have an entirely different graph.
+    try:
+        from .render_coverage import published_coverage
+        receipt['render_coverage'] = published_coverage(job, receipt)
+    except Exception as exc:
+        receipt['render_coverage'] = dict(coverage_error=type(exc).__name__)
     try:
         from .export_acceleration import record_outcome
         record_outcome(job)
@@ -264,8 +372,8 @@ def _checked_decode(command, path, *, cancelled, timeout, purpose, require_frame
             raise RuntimeError('导出验证失败：视频检查区间没有可解码帧（可能已截断）')
         return max(frames, default=0)
     finally:
-        log.unlink(missing_ok=True)
-        progress.unlink(missing_ok=True)
+        from .finished_film import drop
+        drop(log, progress)
 
 
 def validation_windows(duration, fps=30, cut_points=()):
@@ -289,6 +397,25 @@ def validation_windows(duration, fps=30, cut_points=()):
     return windows
 
 
+def smart_windows(frames, rate, cuts):
+    """Bound work per join, not the number of joins. Margins avoid float ties."""
+    if frames < 1:
+        raise RuntimeError('智能渲染缺少视频帧')
+    positions = {0, frames, *(frames*i//4 for i in (1, 2, 3))}
+    positions.update(math.ceil(float(c)*rate - 1e-7) for c in cuts if 0 < c < frames/rate)
+    intervals = []
+    for i in sorted(positions):
+        # Offset each start and stop by a quarter frame to include exactly
+        # [i-3, i+3), even if 1001/60000 cannot be represented as a decimal.
+        first, stop = max(0, i-3), min(frames, i+3)
+        start, end = max(0., (first-.25)/rate), (stop-.25)/rate
+        if intervals and start <= intervals[-1][1]:
+            intervals[-1] = intervals[-1][0], end
+        else:
+            intervals.append((start, end))
+    return intervals
+
+
 def validate_output(ffmpeg, path, *, duration=None, fps=None, cancelled=None, preview_path='',
                     mode='quick', expected_audio=None, cut_points=(), reuse_decoders=False):
     from contextlib import ExitStack
@@ -300,14 +427,14 @@ def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expect
     """Inspect staged bytes before publication; quick sampling is never full proof."""
     from .export_run_log import note_export
     from fractions import Fraction
-    if mode not in {'quick', 'full'}:
-        raise ValueError('validation mode must be quick or full')
+    if mode not in {'quick', 'full', 'smart'}:
+        raise ValueError('validation mode must be quick, smart or full')
     started = time.perf_counter()
     note_export('validation_started', {'stage': 'validate', 'mode': mode})
     ffmpeg, path = Path(ffmpeg), Path(path)
     _check_cancelled(cancelled)
     from .av_validation import read_metadata, decode_sample, decode_indexed_anchors
-    data = read_metadata(path,sample_index=True,resources=resources,cancelled=cancelled) if mode == 'quick' else None
+    data = read_metadata(path,sample_index=True,resources=resources,cancelled=cancelled) if mode != 'full' else None
     sample_keys = data.pop('_sample_keys',[]) if data else []
     sample_mux = data.pop('_sample_mux',None) if data else None
     in_process = data is not None
@@ -351,8 +478,20 @@ def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expect
     decode_started = time.perf_counter()
     windows = [(0., video_duration)] if mode == 'full' else validation_windows(video_duration, rate, cut_points)
 
+    strict_rate = None
+    if mode == 'smart':
+        strict_rate = Fraction(video['avg_frame_rate'])
+        frames = int(video.get('nb_frames') or 0)
+        if (strict_rate <= 0 or abs(float(strict_rate)-rate)>1e-6 or
+                abs(video_duration*float(strict_rate)-frames) > .001 or
+                any(abs(float(s['start_time'])) > .001 for s in [video, *audio])):
+            raise RuntimeError('智能渲染成片时钟与计划不符')
+        windows = smart_windows(frames, float(strict_rate), cut_points)
+        # Anchor decoding cannot check a displaced final B-frame. Require
+        # actual presentation samples even when ffprobe supplied metadata.
+        in_process, sample_keys, reuse_decoders = True, [], True
     requested_windows = windows
-    if in_process and cut_points and fps:
+    if mode == 'quick' and in_process and cut_points and fps:
         cuts = sorted({float(c) for c in cut_points if 0<float(c)<video_duration})
         if len(cuts)>9:
             cuts = [cuts[round(i*(len(cuts)-1)/8)] for i in range(9)]
@@ -371,6 +510,8 @@ def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expect
 
     def decode_window(window):
         if in_process:
+            if strict_rate:
+                return decode_sample(path,window,cancelled,max_threads=threads_per_decoder,strict_rate=strict_rate)
             return decode_sample(path,window,cancelled,max_threads=threads_per_decoder)
         start, end = window
         command = [str(ffmpeg), '-v', 'error', '-xerror', '-nostdin']
@@ -410,6 +551,8 @@ def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expect
             from .av_validation import decode_sample_batch
             batches = [windows[i::workers] for i in range(workers)]
             def check_batch(batch):
+                if strict_rate:
+                    return decode_sample_batch(path,batch,cancelled,threads_per_decoder,strict_rate=strict_rate)
                 return decode_sample_batch(path,batch,cancelled,threads_per_decoder)
             decoded = sorted((row for rows in pool.map(check_batch,batches) for row in rows),
                              key=lambda row:row['start_seconds'])
@@ -429,7 +572,8 @@ def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expect
     preview_seconds = preview_timing.get('seconds', 0.)
     data['validation'] = dict(mode=mode, backend='pyav' if in_process else 'ffmpeg', full_decode=mode == 'full',
         coverage='complete_video_and_audio_decode' if mode == 'full' else 'metadata_and_bounded_samples',
-        sample_method='covering_keyframe_and_successor' if anchored else 'interval_decode',
+        sample_method=('all_join_frames' if strict_rate else
+                       'covering_keyframe_and_successor' if anchored else 'interval_decode'),
         windows=decoded, sample_intervals=interval_count, decode_seconds=decode_seconds, preview_seconds=preview_seconds,
         bitrate_seconds=data.get('bitrate_measurement_seconds', 0.), seconds=time.perf_counter()-started)
     note_export('validation_finished', data['validation'])

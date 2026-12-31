@@ -12,7 +12,7 @@ from twobyteasr.timeline import nested_sequences as nests
 from twobyteasr.timeline.clip_composition_edit import edited_clips
 
 from .layer_parity import SIZE, paused
-from .studio_layers import opened, studio
+from .studio_layers import opened, save_page, studio
 from .test_nested_sequences import add_matte, clips, nest, rgb_of
 
 
@@ -178,7 +178,7 @@ def test_save_and_open_again(page, tmp_path, monkeypatch):
     cut(page, page.red, page.box, use='luma', invert=True)
     whole = painted(page.project, 300)
     version = page.project.to_dict().get('schema_version')
-    path = save_project(page.project, tmp_path/'again.2byteproj')
+    path = save_page(page, tmp_path/'again.2byteproj')
     with opened(path, monkeypatch) as again:
         assert again.project.to_dict().get('schema_version') == version
         assert clips(again)[page.red][1].effects['trackMatte'] == clips(page)[page.red][1].effects['trackMatte']
@@ -225,6 +225,7 @@ def test_only_the_cpu_effect_route_takes_a_matte(tmp_path, monkeypatch):
     from twobyteasr.exports.studio_render import RenderJob, RenderSettings
     source = tmp_path / 'clip.mp4'
     source.write_bytes(b'not decoded: _stream_shape is replaced')
+    monkeypatch.setattr('twobyteasr.exports.chroma_siting.left_of_film', lambda *_: 1)
     monkeypatch.setattr(native_frame_windows, '_stream_shape',
                         lambda *arguments: (1920, 1080, Fraction(30), 1, Fraction(60), True, (1, 1, 1, 1)))
     monkeypatch.setattr(cuda_effect_route, '_failed', {})

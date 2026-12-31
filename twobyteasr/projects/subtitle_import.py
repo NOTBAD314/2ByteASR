@@ -307,8 +307,8 @@ def prepare_import(project, paths, *, replace_track_id: str = "") -> SubtitleImp
                     raise ValueError(f"第 {row.number} 条字幕时间无效")
             instance = uuid.uuid4().hex
             groups = {}
-            for row in parsed.rows:
-                groups.setdefault((row.source_track, row.speaker, row.language, row.role), []).append(row)
+            for ordinal, row in enumerate(parsed.rows):
+                groups.setdefault((row.source_track, row.speaker, row.language, row.role), []).append((ordinal, row))
             if replace_track_id and (len(paths) != 1 or len(groups) != 1):
                 raise ValueError("替换指定轨道需要一个文件且只包含一个说话人/语言轨道")
             for (_source_track, sid, lang, role), rows in groups.items():
@@ -325,8 +325,10 @@ def prepare_import(project, paths, *, replace_track_id: str = "") -> SubtitleImp
                     plan.replacement_name = name
                 plan.tracks[track_id] = dict(instance_id=instance, speaker=sid, language=lang,
                                              source_track=_source_track, role=role)
-                for row in rows:
-                    cue_id = "subtitle-cue-" + uuid.uuid4().hex
+                # Studio orders exact timestamp ties by ID. Preserve the wire
+                # order even across sidecar tracks and repeated SRT numbers.
+                for ordinal, row in rows:
+                    cue_id = f"subtitle-cue-{instance}-{ordinal:012d}"
                     cue = StudioCue(cue_id, row.start_ms, row.end_ms, row.text, speaker_id=track_id, original_text=row.text)
                     cue.validate()
                     plan.cues.append(cue)

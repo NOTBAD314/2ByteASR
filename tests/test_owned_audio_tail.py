@@ -34,6 +34,55 @@ def test_current_audio_with_buffered_eof_is_owned_and_not_drained():
     assert not audio_pcm_drained(sample())
 
 
+def test_suspended_video_wait_hands_off_only_after_pcm_ack():
+    from twobyteasr.playback.audio_engine import StudioAudioEngine
+    events=[]
+    payload=dict(sample(),state='VIDEO_WAIT',sink_state='SuspendedState')
+    assert not owned(payload)
+    engine=SimpleNamespace(_shutdown_requested=False,_last_payload=dict(request(),decoder_clock=True),
+        _session_generation=7,clock_observation=lambda:payload,_flush_sync=lambda:events.append('sync'))
+    def resume(generation):
+        return StudioAudioEngine.release_video_wait(engine,generation=generation,source='current.mp4',rate=1.)
+    assert not resume(4)
+    assert resume(3) and resume(3) and events==['sync']
+    assert not engine._pending_sync['decoder_clock']
+    payload.update(state='SYNCED',sink_state='ActiveState')
+    assert not resume(3) and owned(payload)
+
+
+def test_coalescing_does_not_lose_eof_audio_release():
+    from twobyteasr.playback.audio_engine import StudioAudioEngine
+    engine=SimpleNamespace(_shutdown_requested=False,_last_payload=dict(request(),decoder_clock=True),
+        _session_generation=7,clock_observation=lambda:dict(sample(),state='VIDEO_WAIT',sink_state='SuspendedState'),
+        _flush_sync=lambda:None,_av_sync_map_payload=None,_draining=False,_request_generation=2,
+        _last_source_request=None,_sync_inflight=True)
+    clock=SimpleNamespace(generation=3,_video_ceiling=500,waiting_for_video=True)
+    engine.parent=lambda:SimpleNamespace(video=SimpleNamespace(_playback_clock=clock))
+    assert StudioAudioEngine.release_video_wait(engine,generation=3,source='current.mp4',rate=1.)
+    def tick():
+        StudioAudioEngine.synchronize(engine,dict(source_path='current.mp4',source_ms=500),
+                                      audible=True,paused=False,transport_rate=1.,volume=1.)
+    tick()
+    assert not engine._pending_sync['decoder_clock'] and not engine._pending_sync['video_limited']
+    clock.generation+=1
+    tick()
+    assert engine._pending_sync['decoder_clock'] and engine._released_video_wait is None
+
+
+@pytest.mark.parametrize('available',[0,4096])
+def test_drain_releases_video_wait_even_with_only_native_pcm(available):
+    from twobyteasr.playback.audio_engine import _AudioEngineWorker
+    actions=[]
+    worker=SimpleNamespace(_waiting_video=True,_sink_started=True,_active=True,_paused=False,
+        device=SimpleNamespace(publish_enabled=False,bytesAvailable=lambda:available),
+        sink=object(),_run_sink=lambda:actions.append('resume'),
+        _drain_timer=SimpleNamespace(isActive=lambda:True),_emit=actions.append,
+        _audio_data_available=lambda:actions.append('data'))
+    _AudioEngineWorker._begin_drain(worker)
+    assert worker.device.publish_enabled and not worker._waiting_video
+    assert actions==['resume','data','DRAINING']
+
+
 @pytest.mark.parametrize('field,value', [
     ('session_generation', 6), ('transport_generation', [2, 2]),
     ('transport_generation', [3, 1]), ('source_path', 'other.mp4'),
@@ -122,7 +171,9 @@ def test_stale_eof_pause_new_project_and_clip_cannot_continue_audio():
     assert not page._refresh_audio_tail_clock() and page._owned_audio_tail is None
 
 
-def test_video_eof_without_owned_audio_advances_normally():
+def test_video_eof_without_owned_audio_advances_normally(monkeypatch):
+    monkeypatch.setattr('twobyteasr.playback.playback_plan.playback_plan',
+                        lambda project:SimpleNamespace(window_clips={}))
     payload=sample();payload['state']='SILENT'
     page=eof_page(payload)
     assert page._handle_source_eof() and page.advanced==[60000]

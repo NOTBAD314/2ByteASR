@@ -86,7 +86,12 @@ class CaptionOwnership(QObject):
         page, project = self.page, self.page.project
         if project is None or getattr(page, '_close_requested', False) or not self._legacy():
             return
-        if self.working is not None or self._busy() or page._revision_store is None or not caption_reclaim.wanted(project):
+        if self._busy():
+            # Typing or a drag ends when the user ends it. Waiting twice as long each time
+            # left the slow path on for up to a minute after the last key (2026-12-23).
+            self.timer.start(REST_MS)
+            return
+        if self.working is not None or page._revision_store is None or not caption_reclaim.wanted(project):
             self._later()
             return
         revision = page.session.runtime.revision

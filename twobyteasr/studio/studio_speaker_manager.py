@@ -11,11 +11,13 @@ from __future__ import annotations
 
 from ..design.tool_menu import set_click_menu
 
+import collections
 import copy
 import hashlib
 from collections.abc import Mapping
 import os
 import queue
+import re
 import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -49,11 +51,14 @@ from ..design.studio_theme import (
     studio_message_box,
 )
 from ..i18n import bind_text, join_text, tr
+from ..projects.document_read import read_value
+from ..projects.recovered_voices import place_ms, place_name
 from ..projects.speaker_names import display_speaker_name
 from ..projects.studio_project import StudioSpeaker
 from ..timeline.studio_commands import (
     AssignSpeakerCommand,
     RecoverSpeakersCommand,
+    SetCandidateRoleCommand,
     SetHostSpeakerCommand,
     SetSpeakerCommand,
     SetSpeakersVisibilityCommand,
@@ -95,7 +100,17 @@ def _clock(milliseconds: float) -> str:
     return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes:02d}:{seconds:02d}"
 
 
-def _source_name(processing: dict) -> str:
+# A voice heard for less than this is too short to compare by voiceprint (scoped_voiceprint.AUTOMATIC).
+SCATTERED_MS = 6000
+FOLD_FROM = 12                 # fewer scattered voices than this stay as they are
+
+
+def _source_name(processing: dict, models=None) -> str:
+    # The service, not the way its audio was sent: MOSS Pro's labels were called 「Filetrans」 (2026-12-23).
+    model = str((models or {}).get("qwen_asr_api_model") or "").casefold()
+    for part, name in (("moss-transcribe-diarize-pro", "MOSS Pro"), ("mai-", "MAI"), ("qwen", "Qwen")):
+        if part in model and processing.get("backend") not in {"nemotron", "ecapa"} and not processing.get("moss_called"):
+            return name
     if processing.get("backend") == "nemotron":
         return tr("Nemotron 3 本地说话人区分")
     if processing.get("backend") == "ecapa":
@@ -200,8 +215,13 @@ class SpeakerManagerDialog(QDialog):
         self.page = page
         self.cards = _LazyCards(self)
         self.tiles: dict[str, SpeakerTile] = {}
+        self._spare_tiles: dict[str, SpeakerTile] = {}     # merged away; Ctrl+Z brings them back at once
         self._data: dict[str, dict] = {}
         self._box_index: dict[str, str] = {}
+        self._box_order: dict[str, list[str]] = {}
+        self._folded: dict[str, list[str]] = {}         # scattered voices of a box, shown as one row
+        self._unfolded: set[str] = set()
+        self._asked_for = ""                            # opened by name: never folded away
         self._group: set[str] = set()
         self._selection: set[str] = set()
         self._anchor = ""
@@ -232,6 +252,8 @@ class SpeakerManagerDialog(QDialog):
         self._voiceprint_mailbox = queue.Queue()
         self._voiceprint_cancel = threading.Event()
         self._voiceprint_report = None
+        self._voiceprint_compared = None      # this window's own comparison, as it came
+        self._voiceprint_dialog = None
         self._voiceprint_timer = QTimer(self)
         self._voiceprint_timer.setInterval(150)
         self._voiceprint_timer.timeout.connect(self._voiceprint_poll)
@@ -319,16 +341,7 @@ class SpeakerManagerDialog(QDialog):
             self._push(command)
         self._load_snapshot()
         if self._snapshot:
-            report = self._snapshot.get('processing', {}).get('voiceprint_review')
-            if isinstance(report, dict) and report.get('groups'):
-                from ..recognition.scoped_voiceprint import READABLE_REVIEWS, cue_signature
-                # An earlier version's candidates cannot be applied; compare again.
-                if (report.get('version') in READABLE_REVIEWS
-                        and report.get('cue_signature') == cue_signature(self.page.project.cues)):
-                    report = self._undecided_groups(report)
-                    if report['groups']:
-                        self._voiceprint_report = report
-                        bind_text(self.voiceprint_button, '查看声纹候选')
+            self._voiceprint_restore()
         self.refresh()
         # 2026-11-13 (user): open on the first speaker's details, not an empty column.
         order = self._visible_order()
@@ -526,12 +539,12 @@ class SpeakerManagerDialog(QDialog):
             "合并成一位", "speakerPrimarySmall", self._group_merge, icon="fa5s.compress-arrows-alt", role="on_accent",
             tip="选中这一组，在右侧确认后合成一位；原文和时间都保留"))
         self.group_game_button = secondary_box.add_action(self._button(
-            "全部归入游戏声", "speakerPillButton", lambda: self._apply_move(self._box_keys("secondary"), "game"),
+            "全部归入游戏声", "speakerPillButton", lambda: self._move_group("game"),
             icon="fa5s.gamepad"))
         # 2026-12-08 (user): one click, not 「⋯」 then 「全部忽略」. Same action as the menu entry,
         # so the whole group comes back with one Ctrl+Z.
         self.group_ignore_button = secondary_box.add_action(self._button(
-            "全部忽略", "speakerPillButton", lambda: self._apply_move(self._box_keys("secondary"), "ignore"),
+            "全部忽略", "speakerPillButton", lambda: self._move_group("ignore"),
             icon="fa5s.ban", tip="次要角色全部移到「已忽略」：不输出，字幕保留，可 Ctrl+Z 一次恢复"))
         self.group_select_button = secondary_box.add_action(self._button(
             "全选", "speakerGhostButton", lambda: self._select_box("secondary")))
@@ -724,7 +737,7 @@ class SpeakerManagerDialog(QDialog):
         signature = (len(state["raw_segments"]), state.get("source_sha256", ""))
         if getattr(self, "_raw_signature", None) != signature:
             self._representatives = {}
-            self._raw_by_label = None
+            self._raw_by_label = self._turns = None
             self._raw_signature = signature
         self._snapshot = state
         stored = project.generation_metadata.get("speaker_recovery")
@@ -758,10 +771,12 @@ class SpeakerManagerDialog(QDialog):
         return self._anonymous_value
 
     def _representative(self, label: str) -> tuple[int, int, str] | None:
-        from ..recognition.speaker_recovery import representative_row
+        from ..recognition.speaker_recovery import representative_row, speech_turns
         if label not in self._representatives:
             try:
-                row = representative_row(self._snapshot, label)
+                if getattr(self, '_turns', None) is None:
+                    self._turns = speech_turns(self._snapshot)
+                row = representative_row(self._snapshot, label, self._turns)
             except (ValueError, KeyError, TypeError):
                 return None
             start = max(0, round(row["start"] * 1000) - 150)
@@ -819,7 +834,7 @@ class SpeakerManagerDialog(QDialog):
             return
         from ..caption_style.bilingual_layout import settings_from_state, translation_for_cue
         settings = settings_from_state(project.studio_state)
-        translated = translation_for_cue(project.generation_metadata.get('translations', {}), cue.id)
+        translated = translation_for_cue(read_value(project, 'generation_metadata', 'translations', {}), cue.id)
         use_translation = bool(translated and (settings.mode == 'translation' or
             settings.mode == 'bilingual' and settings.order == 'translation_first'))
         body = translated if use_translation else cue.text
@@ -877,16 +892,13 @@ class SpeakerManagerDialog(QDialog):
             self._name_style_dialog = None
         if not changes and not turn_on:
             return
-        stack = self.page.undo_stack
-        stack.beginMacro(tr('修改说话人名字样式'))
-        try:
+        from .rehearsal import one_step
+        with one_step(self.page.undo_stack, project, tr('修改说话人名字样式')) as step:
             if changes:
-                self._push(SetSpeakerCommand(project, key, changes, text=tr('修改说话人名字样式'),
+                self._push(SetSpeakerCommand(step.project, key, changes, text=tr('修改说话人名字样式'),
                                              changed=self.page._speaker_structure_changed))
             if turn_on:
-                stack.push(SetSpeakerNamesCommand(project, True))
-        finally:
-            stack.endMacro()
+                step.push(SetSpeakerNamesCommand(step.project, True))
         self._sync_name_preview()
 
     # ----------------------------------------------------------------- refresh
@@ -929,6 +941,8 @@ class SpeakerManagerDialog(QDialog):
                           and aliases[key] in self._refresh_speakers and key not in self.cards.made
                           else self._card_data(key, cue_groups.get(key, ()))) for key in keys}
             self._box_index = {key: box for key in keys if (box := self._box_of(key))}
+            self._asked_for = selected_id or self._asked_for
+            self._fold_scattered()
             if len(project.speakers)>32:
                 from ..projects.studio_runtime_state import state_for
                 from ..projects.speaker_organization import prepare_merge_edges
@@ -980,14 +994,17 @@ class SpeakerManagerDialog(QDialog):
         if key not in self._stats:
             return None
         role = str(self._roles().get(key,""))
-        if role.startswith("merge:") and self._speaker(role[6:]) is not None:
-            return None
+        if role.startswith("merge:") and (self._speaker(role[6:]) is not None
+                                          or self._roles().get(role[6:]) == "ignore" and role[6:] in self._stats):
+            return None                     # ignored with the one it was merged into, whose card brings all of it back
         destination = candidate_destination(self._roles(), key, self._anonymous())
         if destination is None:
             return "ignore"
         if destination == BACKGROUND:
             return "game"
-        return "main" if destination == key else None
+        if destination != key or self._snapshot_in_project:
+            return None                     # deleted, or its captions belong to others now: no card stays behind
+        return "main"
 
     def _toggle_game_visibility(self):
         project = self.page.project
@@ -1012,6 +1029,38 @@ class SpeakerManagerDialog(QDialog):
     def _views(self, key: str) -> list:
         return [view for view in (self.tiles.get(key), self.cards.made.get(key)) if view is not None]
 
+    def _fold_scattered(self) -> None:
+        """A recognizer that splits every shout into its own label leaves a hundred voices of a few
+        seconds. They are one row per box until opened; no captions, labels or roles change."""
+        self._folded = {}
+        if self.speaker_filter.text().strip() or self.pending_button.isChecked():
+            return                              # a search looks at every speaker
+        names = self.page.project.generation_metadata.get("speaker_names", {}).get("entries", {})
+        found: dict[str, list[str]] = {}
+        for key, kind in self._box_index.items():
+            data = self._data[key]
+            if (data["ms"] < SCATTERED_MS and key not in _GROUPS and key != self._asked_for and not data.get("host") and data.get("role") != "main"
+                    and names.get(key, {}).get("automatic", True)):
+                found.setdefault(kind, []).append(key)
+        self._scattered = {kind: len(keys) for kind, keys in found.items() if len(keys) >= FOLD_FROM}
+        self._folded = {kind: keys for kind, keys in found.items() if kind in self._scattered and kind not in self._unfolded}
+
+    def _toggle_fold(self, kind: str) -> None:
+        self._unfolded ^= {kind}
+        self.refresh()
+
+    def _refresh_fold(self, kind: str) -> None:
+        box, count = self.boxes[kind], getattr(self, "_scattered", {}).get(kind, 0)
+        box.folded = self._folded.get(kind, [])
+        box.fold.setVisible(bool(count) and (bool(box.folded) or kind in self._unfolded))
+        if box.folded:
+            bind_text(box.fold, "零散声音 {count} 位 · 共 {cues} 条，每位说话不到 {seconds} 秒　▾ 展开", count=count,
+                      cues=sum(int(self._data[key].get("count") or 0) for key in box.folded), seconds=SCATTERED_MS // 1000)
+            bind_text(box.fold, "可能是游戏角色、歌声或短促的喊声；太短，声纹比不准，所以没有自动并入别人。字幕都在，可以整组忽略或归入游戏声。",
+                      property="toolTip")
+        elif count:
+            bind_text(box.fold, "▴ 收起 {count} 位零散声音", count=count)
+
     def _sync_views(self, keys: list[str]) -> None:
         known = set(keys)
         removed = [key for key in self.cards.order if key not in known]
@@ -1025,8 +1074,18 @@ class SpeakerManagerDialog(QDialog):
                 card.deleteLater()
         for card in self.cards.created():
             card.update_data(self._data[card.key])
+        for box in self.boxes.values():
+            box.flow.held = True
+        try:
+            self._sync_tiles(keys, known)
+        finally:
+            for box in self.boxes.values():
+                box.flow.held = False
+
+    def _sync_tiles(self, keys: list[str], known: set[str]) -> None:
+        folded = {key for kept in self._folded.values() for key in kept}
         for key in list(self.tiles):
-            box = self._box_index.get(key)
+            box = self._box_index.get(key) if key not in folded else None
             tile = self.tiles[key]
             if key not in known or box is None or tile.main != (box == "main"):
                 if self._preview_card is tile:
@@ -1035,16 +1094,25 @@ class SpeakerManagerDialog(QDialog):
                 # set_tiles replaces each changed flow once after this pass.
                 # Removing each child by index scans every Qt layout item.
                 tile.hide()
-                tile.deleteLater()
+                spare = self._spare_tiles.pop(key, None)
+                if spare is not None:
+                    spare.deleteLater()
+                self._spare_tiles[key] = tile
         for key in keys:
             box = self._box_index.get(key)
-            if box is None:
+            if box is None or key in folded:
                 continue
             tile = self.tiles.get(key)
             if tile is None:
-                tile = SpeakerTile(key, self, main=box == "main", parent=self.boxes[box].body)
+                tile = self._spare_tiles.pop(key, None)
+                if tile is not None and tile.main != (box == "main"):
+                    tile.deleteLater()
+                    tile = None
+                if tile is None:
+                    tile = SpeakerTile(key, self, main=box == "main", parent=self.boxes[box].body)
                 self.tiles[key] = tile
-            tile.update_data(self._data[key])
+            if tile.data != self._data[key]:
+                tile.update_data(self._data[key])
             if self._preview_key == key and self._preview_timer.isActive():
                 tile.set_playing(True, max(0, self._preview_index))
 
@@ -1073,7 +1141,9 @@ class SpeakerManagerDialog(QDialog):
                 hint = "还没分组：点「按说话量整理」，或把说话少的人拖到这里"
             if kind == "ignore" and not self._stats:
                 hint = "只有识别出的说话人标签可以忽略"
-            box.set_tiles([self.tiles[key] for key in keys], hint)
+            self._box_order[kind] = keys
+            self._refresh_fold(kind)
+            box.set_tiles([self.tiles[key] for key in keys if key in self.tiles], hint)
             cues = sum(int(self._data[key].get("count") or 0) for key in keys)
             desc = {"main": tr("{cues} 条字幕，各自一条字幕轨", cues=cues),
                     "secondary": tr("{cues} 条字幕，时间轴上合成一条轨", cues=cues),
@@ -1109,7 +1179,10 @@ class SpeakerManagerDialog(QDialog):
         bind_text(self.sort_button, labels[self._sort])
 
     def _box_keys(self, kind: str) -> list[str]:
-        return [tile.key for tile in self.boxes[kind].tiles if not tile.isHidden()]
+        """The speakers an action on this box covers: those shown and the folded ones."""
+        folded = set(self._folded.get(kind, ()))
+        return [key for key in self._box_order.get(kind, ())
+                if key in folded or key in self.tiles and not self.tiles[key].isHidden()]
 
     def _set_sort(self, value: str) -> None:
         self._sort = value
@@ -1131,7 +1204,7 @@ class SpeakerManagerDialog(QDialog):
     def _fill_group_menu(self) -> None:
         menu = self.group_more_menu
         menu.clear()
-        menu.addAction(tr("全部忽略（可恢复）"), lambda: self._apply_move(self._box_keys("secondary"), "ignore"))
+        menu.addAction(tr("全部忽略（可恢复）"), lambda: self._move_group("ignore"))
         menu.addAction(tr("全部移到主要角色"), lambda: self._apply_move(self._box_keys("secondary"), "main"))
         menu.addSeparator()
         menu.addAction(tr("重新判断主要和次要（可撤销）"), lambda: self._organize(None))
@@ -1149,18 +1222,55 @@ class SpeakerManagerDialog(QDialog):
         changes=[(cue,r['old']) for r in records if (cue:=cues.get(str(r['cue_id']))) is not None
                  and cue.speaker_id==r['new'] and cue.text==r['text'] and r['old'] in available]
         if not changes: return
-        stack=self.page.undo_stack
-        stack.beginMacro(tr("还原逐段声纹纠偏"))
-        try:
+        from .studio_text_tools import locked_tracks, split_locked
+        timeline=getattr(self.page,'timeline',None)
+        free,tracks=set(split_locked(project,[cue.id for cue,_ in changes],timeline)[0]),locked_tracks(project,timeline)
+        allowed=[(cue,label) for cue,label in changes if cue.id in free and label not in tracks]
+        skipped=len(changes)-len(allowed)
+        if not allowed:
+            self._refuses({cue.id:label for cue,label in changes})
+            return
+        changes=allowed
+        from .rehearsal import one_step
+        with one_step(self.page.undo_stack,project,tr("还原逐段声纹纠偏")) as step:
             for cue,label in changes:
-                stack.push(SetCueFieldsCommand(project,cue.id,{'speaker_id':label},'还原逐段声纹纠偏'))
-        finally:
-            stack.endMacro()
+                step.push(SetCueFieldsCommand(step.project,cue.id,{'speaker_id':label},'还原逐段声纹纠偏'))
         self.refresh()
+        if skipped:
+            self._set_status(tr("跳过锁定的字幕 {count} 条", count=skipped))
+
+    # -------------------------------------------------------------- locked captions
+    def _refuses(self, moves) -> bool:
+        """Whether a change of speakers is refused because locked captions or tracks are in it; the footer says which."""
+        from .studio_text_tools import moves_refused
+        reason = moves_refused(self.page.project, moves, getattr(self.page, "timeline", None))
+        if reason:
+            self._set_status(reason)
+        return bool(reason)
+
+    def _moves(self, roles, batch) -> dict:
+        """Where the captions go when these labels change role and these speakers are merged; read only while something is locked."""
+        from ..recognition.speaker_recovery import apply_candidate_roles
+        from .studio_text_tools import locked_caption_ids, locked_tracks
+        project, timeline = self.page.project, getattr(self.page, "timeline", None)
+        if not locked_tracks(project, timeline) and not locked_caption_ids(project, timeline):
+            return {}
+        moves = {}
+        if roles and self._snapshot_in_project:
+            try:
+                result = apply_candidate_roles(project, self._snapshot, roles)
+            except (ValueError, KeyError, TypeError):
+                result = None  # the edit itself says what is wrong
+            if result is not None:
+                moves = SetCandidateRoleCommand(project, result).moves
+        if batch:
+            _action, ids, target = batch
+            moves.update((cue.id, target) for cue in project.cues if cue.speaker_id in ids)
+        return moves
 
     # -------------------------------------------------------------- selection
     def _visible_order(self) -> list[str]:
-        return [key for kind in ("main", "secondary", "game", "ignore") for key in self._box_keys(kind)]
+        return [key for kind in ("main", "secondary", "game", "ignore") for key in self._box_keys(kind) if key in self.tiles]
 
     def _ordered_selection(self) -> list[str]:
         order = self._visible_order()
@@ -1209,7 +1319,7 @@ class SpeakerManagerDialog(QDialog):
         self._apply_selection()
 
     def _select_visible(self, mode: str) -> None:
-        visible = set(self._visible_order())
+        visible = {key for kind in self.boxes for key in self._box_keys(kind)}
         if mode == "all":
             self._selection = visible
         elif mode == "none":
@@ -1281,7 +1391,12 @@ class SpeakerManagerDialog(QDialog):
     def _card_fill_split_menu(self, card, menu) -> None:
         menu.clear()
         restore = 'unconfirmed' if self._anonymous() else 'main'
-        for label, name in card.data.get("merged") or ():
+        merged = list(card.data.get("merged") or ())
+        if len(merged) > 1:
+            menu.addAction(tr("全部拆开（{count} 个标签）", count=len(merged)), lambda: self._execute(
+                tr("拆开 {count} 个标签", count=len(merged)), roles=[(label, restore) for label, _name in merged]))
+            menu.addSeparator()
+        for label, name in merged:
             menu.addAction(tr("拆开 {name}", name=name), lambda value=label: self._set_role(value, restore))
 
     def _card_toggle_group(self, card) -> None:
@@ -1371,6 +1486,28 @@ class SpeakerManagerDialog(QDialog):
 
         QTimer.singleShot(0, self, commit)
 
+    def _move_group(self, kind: str) -> None:
+        """All secondary speakers at once. The click is answered before a large group is worked on."""
+        keys = self._box_keys("secondary")
+        if len(keys) < 24:
+            self._apply_move(keys, kind)
+            return
+        from .studio_speaker_board import BOX_TITLES
+        if self._applying or not self.group_ignore_button.isEnabled():
+            return
+        buttons = self.group_merge_button, self.group_game_button, self.group_ignore_button
+        for button in buttons:
+            button.setEnabled(False)
+        self._set_status(tr("正在把 {count} 位移到「{box}」…", count=len(keys), box=tr(BOX_TITLES[kind])))
+        self.status.repaint()
+
+        def work():
+            for button in buttons:
+                button.setEnabled(True)
+            if not getattr(self, '_closing_board', False) and self.isVisible():
+                self._apply_move(keys, kind)
+        QTimer.singleShot(0, self, work)
+
     def _apply_move(self, keys, kind: str) -> None:
         from .studio_speaker_board import BOX_TITLES
         from ..projects.speaker_organization import CATEGORIES
@@ -1407,6 +1544,8 @@ class SpeakerManagerDialog(QDialog):
         names = [self._display_name(key) for key in keys if self._move_effect(key, kind)]
         who = names[0] if len(names) == 1 else tr("{count} 位", count=len(names))
         label = tr("{who}移到「{box}」", who=who, box=tr(BOX_TITLES[kind]))
+        if self._refuses(self._moves(roles, ("background", background, BACKGROUND))):
+            return
         self._execute(label, roles=roles, batch=("background", background, None) if background else None,
                       timeline=timeline)
 
@@ -1452,6 +1591,8 @@ class SpeakerManagerDialog(QDialog):
         rename = name.strip() if speaker is not None and name.strip() and name.strip() != (speaker.name or speaker.id) else ""
         label = (tr("把 {name} 并入 {target}", name=self._display_name(keys[0]), target=rename or self._display_name(target))
                  if count == 1 else tr("把 {count} 位合成「{target}」", count=count + 1, target=rename or self._display_name(target)))
+        if self._refuses(self._moves(roles, ("merge", batch, target))):
+            return
         self._selection = set()
         self._focus = target
         self._execute(label, roles=roles, batch=("merge", batch, target) if batch else None,
@@ -1465,7 +1606,7 @@ class SpeakerManagerDialog(QDialog):
         self._gap_revision=None  # detached templates may now be owned by an undo command
         command = speaker_edit_command(project, keys, target=target, category=category,gap_plan=plan,
                                        rename=rename, label=label, refreshed=self.page._populate_speakers)
-        if command is None:
+        if command is None or self._refuses(command.moves):
             return
         self._stop_preview()
         self._applying = True
@@ -1493,7 +1634,8 @@ class SpeakerManagerDialog(QDialog):
     def _roles_state(self, changes: dict) -> dict:
         from ..projects.studio_project import speaker_track_preference
         from ..recognition.speaker_roles import decide, state_of
-        project = self.page.project
+        from .rehearsal import in_step
+        project = in_step(self.page.undo_stack, self.page.project)
         state = copy.deepcopy(state_of(project)) or decide(project, manual={}, default_cap=speaker_track_preference())
         manual = dict(state.get("manual") or {})
         manual.update(changes)
@@ -1501,9 +1643,11 @@ class SpeakerManagerDialog(QDialog):
         return state
 
     def _push_roles(self, state, label: str) -> None:
+        from .rehearsal import in_step
         from .studio_speaker_roles import SetSpeakerRolesCommand
-        self.page.undo_stack.push(SetSpeakerRolesCommand(self.page.project, state, label,
-                                                         getattr(self.page, "_speaker_structure_changed", None)))
+        stack = self.page.undo_stack
+        stack.push(SetSpeakerRolesCommand(in_step(stack, self.page.project), state, label,
+                                          getattr(self.page, "_speaker_structure_changed", None)))
         timeline = getattr(self.page, "timeline", None)
         if timeline is not None and hasattr(timeline, "reindex_project"):
             timeline.reindex_project()
@@ -1540,7 +1684,9 @@ class SpeakerManagerDialog(QDialog):
         then timeline grouping, then the new name."""
         from ..projects.speaker_organization import organization_command
         from ..recognition.speaker_recovery import apply_candidate_roles
+        from contextlib import nullcontext
         from ..timeline.studio_commands import SetCandidateRoleCommand
+        from .rehearsal import in_step, one_step
         project, stack = self.page.project, self.page.undo_stack
         roles = list(roles)
         self._stop_preview()
@@ -1555,41 +1701,39 @@ class SpeakerManagerDialog(QDialog):
         steps = []
         if roles:
             def apply_roles():
-                result = apply_candidate_roles(project, self._snapshot, roles)
+                result = apply_candidate_roles(in_step(stack, project), self._snapshot, roles)
                 if result is not None:
-                    command = SetCandidateRoleCommand(project, result, self.page._speaker_structure_changed)
+                    command = SetCandidateRoleCommand(in_step(stack, project), result, self.page._speaker_structure_changed)
                     command.setText(label)
                     self._push(command)
                     if command.error:
                         raise RuntimeError(command.error)
-                    self._load_snapshot()
             steps.append(apply_roles)
         if batch and batch[1]:
             action, ids, target = batch
-            steps.append(lambda: self._push(organization_command(project, set(ids), action, target,
+            steps.append(lambda: self._push(organization_command(in_step(stack, project), set(ids), action, target,
                                                                  self.page._speaker_structure_changed)))
         if timeline:
-            steps.append(lambda: self._push_roles(self._roles_state(
-                {key: value for key, value in timeline.items() if self._speaker(key) is not None}), label))
+            def group():
+                known = {speaker.id for speaker in in_step(stack, project).speakers}
+                self._push_roles(self._roles_state({key: value for key, value in timeline.items() if key in known}), label)
+            steps.append(group)
         if rename:
             target, name = rename
-            steps.append(lambda: self._push(SetSpeakerCommand(project, target, {"name": name}, text=tr("修改说话人名称"),
+            steps.append(lambda: self._push(SetSpeakerCommand(in_step(stack, project), target, {"name": name},
+                                                              text=tr("修改说话人名称"),
                                                               changed=self.page._speaker_structure_changed)))
-        macro = len(steps) > 1
         self._applying = True
         try:
-            if macro:
-                stack.beginMacro(label)
-            for step in steps:
-                step()
+            with one_step(stack, project, label) if len(steps) > 1 else nullcontext():
+                for step in steps:
+                    step()
         except (ValueError, KeyError, TypeError, RuntimeError) as exc:
             self._set_status(tr("操作失败，当前工程已保留原状态：{error}", error=str(exc)))
         else:
             if steps or not self._snapshot_in_project:
                 self._set_status(tr("{label}。可按 Ctrl+Z 撤销。", label=label))
         finally:
-            if macro:
-                stack.endMacro()
             self._applying = False
         if self._snapshot_in_project:
             self._load_snapshot()
@@ -1598,6 +1742,11 @@ class SpeakerManagerDialog(QDialog):
     def _speaker(self, key: str) -> StudioSpeaker | None:
         cache = getattr(self,"_refresh_speakers",None)
         return cache.get(key) if cache is not None else next((item for item in self.page.project.speakers if item.id == key), None)
+
+    def _merged_name(self, label: str) -> str:
+        """One merged label for a reader: its name, or for a filled gap where in the recording it was."""
+        name = self._display_name(label)
+        return place_name(label) or name if name == label else name
 
     def _display_name(self, key: str) -> str:
         project = self.page.project
@@ -1656,14 +1805,17 @@ class SpeakerManagerDialog(QDialog):
             length = min(4000, max(2000, longest.end_ms - longest.start_ms))
             excerpt = (longest.start_ms, longest.start_ms + length, longest.text)
         if excerpt is not None:
-            from ..subtitle_rules.punctuation_style import style_text, project_mode, math_enabled, protected_terms_of
+            from ..subtitle_rules.punctuation_style import (cue_end_mark, cue_verbatim, style_text, project_mode, math_enabled,
+                                                            protected_terms_of)
             from ..subtitle_rules.language_rules import project_language
             options = dict(language=project_language(project) or "", math=math_enabled(project),
                            protected_terms=protected_terms_of(project))
             mode = project_mode(project)
 
+            shown = {cue.text: dict(end_mark=cue_end_mark(cue), verbatim=cue_verbatim(project.studio_state, cue)) for cue in cues}
+
             def styled(text):
-                return " ".join(style_text(str(text), mode, **options).text.split())
+                return " ".join(style_text(str(text), mode, **options, **shown.get(text, {})).text.split())
             said = excerpt[0] + 150 if stats else excerpt[0]     # where the representative line begins
             data.update(excerpt_range=(excerpt[0], excerpt[1]), excerpt_time=_clock(said), excerpt=styled(excerpt[2]))
             # 2026-12-08 (user): a few more lines spread over the recording, each playable.
@@ -1705,8 +1857,9 @@ class SpeakerManagerDialog(QDialog):
         data["count"] = len(cues) if present else int((stats or {}).get("segments") or 0)
         data["ms"] = (sum(max(0, cue.end_ms - cue.start_ms) for cue in cues) if present
                       else int(float((stats or {}).get("seconds") or 0) * 1000))
-        data["merged"] = [(label, self._display_name(label)) for label, value in roles.items()
-                          if value == "merge:" + key and label != key]
+        data["merged"] = [(label, self._merged_name(label)) for label in sorted(
+            (label for label, value in roles.items() if value == "merge:" + key and label != key),
+            key=lambda label: place_ms(label) or 0)]
         group = getattr(self, "_group", set())
         data["timeline_group"] = ("secondary" if key in group else "main") if present and key not in _GROUPS else None
         return data
@@ -1728,7 +1881,8 @@ class SpeakerManagerDialog(QDialog):
                           error=str(processing.get("error") or ""))
             elif pending and self._anonymous():
                 text = tr("{origin} 找到 {count} 个说话人标签，{pending} 个待确认。按 ▶ 试听，再在卡片上选「主要 / 游戏声 / 忽略」；每次选择立即生效，可按 Ctrl+Z 撤销。",
-                          origin=_source_name(processing), count=len(self._stats), pending=len(pending))
+                          origin=_source_name(processing, self.page.project.generation_metadata.get("models")),
+                          count=len(self._stats), pending=len(pending))
                 tip = tr("标签不等于真人身份，请按原音确认归属。预计说话人数：{expected}。匿名标签均待确认，不按编号或发言量认定主播。",
                          expected=snapshot.get("expected_speakers") or tr("自动"))
             # Say so when recognition already merged labels by voiceprint.
@@ -1738,6 +1892,13 @@ class SpeakerManagerDialog(QDialog):
             if merged:
                 text = join_text([text, tr("其中 {count} 个标签与另一位声纹一致，识别时已自动并入；在它的卡片上点「主要」即可拆开。",
                                            count=len(merged))], " ")
+            review = processing.get('voiceprint_review') or {}
+            if self._voiceprint_report:
+                text = join_text([text, tr('有 {count} 组声音相近，可能是同一个人：{names}。点「查看声纹候选」试听后合并。',
+                                           count=len(self._voiceprint_report['groups']),
+                                           names=' · '.join(self._display_name(label) for label in self._voiceprint_report['groups'][0]))], ' ')
+            elif review.get('status') == 'unavailable' and self._voiceprint_compared is None:
+                text = join_text([text, tr('识别时没能比对声纹，同一个人可能分成了几位；点「声纹比对」现在补做。')], ' ')
         self.banner_text.setText(text)
         self.banner_text.setToolTip(tip)
         self.rebuild_button.setVisible(snapshot is not None and not self._snapshot_in_project)
@@ -1749,7 +1910,31 @@ class SpeakerManagerDialog(QDialog):
         project = self.page.project
         pending = self._anonymous() and any(role == 'unconfirmed' for role in self._roles().values())
         text = "{speakers} 个说话人标签 · {cues} 条字幕" if pending else "{speakers} 位说话人 · {cues} 条字幕"
-        bind_text(self.summary_label, text, speakers=len(project.speakers), cues=len(project.cues))
+        raw = len(self._stats) if self._snapshot_in_project else 0
+        if raw > len(project.speakers):
+            text = "识别给出 {raw} 个声音标签 → 现在 {speakers} 位 · {cues} 条字幕"
+        bind_text(self.summary_label, text, raw=raw, speakers=len(project.speakers), cues=len(project.cues))
+        self.summary_label.setToolTip("\n".join(self._counted()) if raw else "")
+
+    def _counted(self) -> list[str]:
+        """Where every label went; the lines add up to the number the recognizer gave."""
+        roles, present = self._roles(), {speaker.id for speaker in self.page.project.speakers}
+        gone = [str(roles.get(label, "")) for label in self._stats if label not in present]
+        merged, ignored, game = (sum(role.startswith(kind) for role in gone) for kind in ("merge:", "ignore", "game"))
+        requests = {label.split("_", 1)[0] for label in self._stats if re.fullmatch(r"R\d{3}_.+", label)}
+        lines = [tr("识别给出的声音标签：{count} 个", count=len(self._stats))]
+        filled = sum(label.startswith("RECOVERY_") for label in self._stats)
+        if filled:
+            lines.append(tr("其中 {count} 个来自补识别：每补一处漏听的话先各记一个标签，不代表多了一个人", count=filled))
+        if len(requests) > 1:
+            lines.append(tr("长录音分 {count} 段识别，每段各自从头编号，所以同一个人会有几个标签", count=len(requests)))
+        for text, count in (("还在使用：{count} 个", len(self._stats) - len(gone)), ("并入另一位：{count} 个", merged),
+                            ("已忽略：{count} 个（字幕保留，可恢复）", ignored), ("归入游戏声：{count} 个", game),
+                            ("字幕已删除或改给别人：{count} 个", len(gone) - merged - ignored - game)):
+            if count:
+                lines.append(tr(text, count=count))
+        lines.append(tr("每条字幕只算在一位说话人名下，各框条数相加就是 {count} 条", count=len(self.page.project.cues)))
+        return lines
 
     # --------------------------------------------------------------- names
     def eventFilter(self, watched, event):
@@ -1841,16 +2026,19 @@ class SpeakerManagerDialog(QDialog):
             super().done(result)
 
     def _voiceprint_clicked(self):
-        from ..recognition.scoped_voiceprint import acoustic_rows, cue_signature, sample_windows
         project = self.page.project
         if self._voiceprint_report:
-            if self._voiceprint_report.get('cue_signature') != cue_signature(project.cues):
-                self._voiceprint_report = None
-                bind_text(self.voiceprint_button, '声纹比对')
-                self._set_status(tr('字幕或说话人已变化，请重新比对。'))
+            self._voiceprint_restore()
+            if self._voiceprint_report:
+                self._voiceprint_apply()
                 return
-            self._voiceprint_apply()
+            self._set_status(tr('字幕或说话人已变化，请重新比对。'))
             return
+        self._voiceprint_compare()
+
+    def _voiceprint_compare(self):
+        from ..recognition.scoped_voiceprint import acoustic_rows, cue_signature, sample_windows
+        project = self.page.project
         # Labels a person has decided are refused per label when applying, so
         # one confirmed speaker does not block comparing the undecided ones.
         if not self._snapshot_in_project:
@@ -1882,10 +2070,11 @@ class SpeakerManagerDialog(QDialog):
                  'display_handoff':copy.deepcopy(c.transform.get('display_handoff'))} for c in project.cues]
         samples = sample_windows(acoustic_rows(rows))
         if len({item['label'] for item in samples}) < 2:
-            self._set_status(tr('分片中可用的独立语音样本不足，请试听后手动处理。'))
+            self._voiceprint_explain(tr('清楚的说话声太少，还比不了'),
+                                     tr('每位至少要有几句单独说话的字幕。可以先按 ▶ 试听，再用卡片上的「合并」手动处理。'))
             return
         signature = cue_signature(rows)
-        from ..runtime_paths import get_runtime_paths
+        from ..runtime_paths import get_runtime_paths, resolve_model_dir
         from ..system.runtime_registry import resolve_runtime_python
         from ..system.processes import main_python_executable
         from ..system.platform_media import ffmpeg_tool
@@ -1894,9 +2083,12 @@ class SpeakerManagerDialog(QDialog):
         worker = paths.install_root/'workers'/'speaker_embed_worker.py'
         if not worker.is_file():
             worker = paths.install_root/'speaker_embed_worker.py'
-        model = paths.model_root/'spkrec-ecapa-voxceleb'
+        model = resolve_model_dir('spkrec-ecapa-voxceleb')
         ffmpeg = ffmpeg_tool(root=paths.install_root)
-        if not runtime or not Path(runtime).is_file() or not worker.is_file() or not ffmpeg.is_file():
+        if not runtime or not Path(runtime).is_file() or not (model/'embedding_model.ckpt').is_file():
+            self._voiceprint_not_ready()
+            return
+        if not worker.is_file() or not ffmpeg.is_file():
             self._set_status(tr('本地声纹运行环境或音频工具不可用，原有说话人保持不变。'))
             return
         mailbox, cancel = self._voiceprint_mailbox, self._voiceprint_cancel
@@ -1943,39 +2135,103 @@ class SpeakerManagerDialog(QDialog):
         from ..recognition.scoped_voiceprint import cue_signature
         if error:
             self._set_status(tr('声纹比对未完成：{error}。原有说话人保持不变。', error=error))
+            if 'speechbrain' in error or 'ECAPA' in error:
+                self._voiceprint_not_ready()
         elif self.page.project is None or signature != cue_signature(self.page.project.cues):
             self._set_status(tr('分析期间字幕已变化，已丢弃旧结果；请重新比对。'))
-        elif report and self._undecided_groups(report)['groups']:
-            self._voiceprint_report = report = self._undecided_groups(report)
-            bind_text(self.voiceprint_button, '查看声纹候选')
+        elif report:
+            self._voiceprint_compared = report
+            self._voiceprint_restore()
             self.refresh()
-            self._set_status(tr('发现 {count} 组相似声纹候选；卡片的 ▶ 可试听比对样本，尚未修改工程。', count=len(report['groups'])))
+            count = len(self._voiceprint_report['groups']) if self._voiceprint_report else 0
+            self._set_status(tr('发现 {count} 组相似声纹候选，尚未修改工程。', count=count) if count else
+                             tr('没有足够一致的候选；原有说话人保持不变。'))
+            self._voiceprint_apply()
         else:
             self._set_status(tr('没有足够一致的候选；原有说话人保持不变。'))
 
-    def _undecided_groups(self, report):
-        """Candidate groups without speakers a person already set up; a chosen
-        主要 speaker stays as the group's target."""
-        from ..recognition.scoped_voiceprint import reviewable_groups
-        return dict(report, groups=reviewable_groups(self.page.project, report.get('groups')))
+    def _voiceprint_restore(self):
+        """The candidates that still fit today's captions: this window's comparison, else the recognition's own."""
+        from ..recognition.scoped_voiceprint import offers, reviewable_groups, saved_review
+        project = self.page.project
+        recovery = project.generation_metadata.get('speaker_recovery') or {}
+        members = (recovery.get('voiceprint_review') or {}).get('members')      # what a person has joined since
+        self._voiceprint_report = None
+        report = self._voiceprint_compared or (recovery.get('processing') or {}).get('voiceprint_review')
+        report = saved_review(project, dict(report, members=members) if members and isinstance(report, dict) else report)
+        groups = reviewable_groups(project, offers(report)) if report else []
+        if groups:
+            said = collections.Counter()
+            for cue in project.cues:
+                said[cue.speaker_id] += max(0, cue.end_ms - cue.start_ms)
+            groups.sort(key=lambda group: -sorted(said[label] for label in group)[-2])
+            self._voiceprint_report = dict(report, groups=groups)
+        bind_text(self.voiceprint_button, '查看声纹候选' if self._voiceprint_report else '声纹比对')
+
+    def _voiceprint_offer(self):
+        """What the confirmation window shows: rows a person can join, and big voices that are not among them."""
+        from ..recognition.scoped_voiceprint import left_out, similarity
+        report = self._voiceprint_report or self._voiceprint_compared or {}
+        groups = self._voiceprint_report['groups'] if self._voiceprint_report else []
+        project, said = self.page.project, collections.defaultdict(list)
+        for cue in project.cues:
+            said[cue.speaker_id].append(max(0, cue.end_ms - cue.start_ms))
+
+        def person(label):
+            return dict(label=label, name=self._display_name(label), color=_speaker_color(project, label).name(),
+                        meta=tr('{count} 条字幕 · {duration}', count=len(said[label]), duration=_duration_text(sum(said[label]))))
+        rows = [dict(group=group, people=[person(label) for label in group], similarity=similarity(report, group))
+                for group in groups]
+        rest = [(' · '.join(self._display_name(label) for label in pair), why) for pair, why in left_out(report, groups)
+                if all(label in said for label in pair)]
+        return rows, rest
 
     def _voiceprint_apply(self):
-        from ..recognition.scoped_voiceprint import apply_reviewed
-        report = self._voiceprint_report or {}
-        groups = report.get('groups') or []
-        lines = ['、'.join(self._display_name(label) for label in group) for group in groups]
-        message = tr('以下标签的多段语音较相似。请先试听；确认后会按组并入第一位，保留原文和时间，可一次撤销。')
-        message += '\n\n' + '\n'.join(lines)
-        box = QMessageBox(QMessageBox.Icon.Question, tr('确认声纹候选'), message,
-                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
-        apply_secondary_surface_theme(box)
-        box.button(QMessageBox.StandardButton.Yes).setText(tr('合并这些候选'))
-        box.button(QMessageBox.StandardButton.No).setText(tr('暂不合并'))
-        box.setDefaultButton(QMessageBox.StandardButton.No)
-        if box.exec() != QMessageBox.StandardButton.Yes:
+        """Ask which candidates are one person; ``_voiceprint_merge`` joins the ticked ones."""
+        from .voice_match_dialog import VoiceMatchDialog
+        rows, rest = self._voiceprint_offer()
+        dialog = VoiceMatchDialog(self, rows, rest, self._voiceprint_listen)
+        dialog.merge_chosen.connect(self._voiceprint_merge)
+        dialog.compare_again.connect(self._voiceprint_compare)
+        dialog.finished.connect(lambda _result: self._stop_preview())
+        dialog.finished.connect(dialog.deleteLater)
+        self._voiceprint_dialog = dialog
+        dialog.open()
+
+    def _voiceprint_listen(self, label):
+        """Play the stretch of this voice that was compared."""
+        span = self._card_data(label).get('excerpt_range')
+        if span:
+            self._start_preview(int(span[0]), int(span[1]))
+
+    def _voiceprint_explain(self, heading, detail, workshop=False):
+        from ..app.candy_message import CandyChoice, open_candy
+        opener = getattr(self.page.window(), '_open_model_workshop', None) if workshop else None
+        self._set_status(heading)
+        choices = [CandyChoice('ok', tr('知道了'), tone='back' if opener else 'save', icon='fa5s.check')]
+        if opener:
+            choices.insert(0, CandyChoice('workshop', tr('去模型工坊'), tone='save', icon='fa5s.download'))
+
+        def chosen(value):
+            if value == 'workshop':
+                self.close()
+                opener()
+        open_candy(self, chosen, title=tr('声纹比对'), heading=heading, detail=detail, choices=choices,
+                   default=choices[0].value, cancel_value='ok', icon='fa5s.fingerprint')
+
+    def _voiceprint_not_ready(self):
+        self._voiceprint_explain(tr('这台电脑还没有准备好声纹模型'),
+                                 tr('声纹比对在本机进行，不花识别额度。请在「模型工坊」准备「MOSS」那一项，声纹模型会一起装好；装好后回来再点「声纹比对」。'),
+                                 workshop=True)
+
+    def _voiceprint_merge(self, chosen):
+        from ..recognition.scoped_voiceprint import apply_reviewed, joined_offers, reviewable_groups
+        groups = reviewable_groups(self.page.project, joined_offers(chosen))
+        joined = {label: group[0] for group in groups for label in group[1:]}
+        if self._refuses({cue.id: joined[cue.speaker_id] for cue in self.page.project.cues if cue.speaker_id in joined}):
             return
         try:
-            result = apply_reviewed(self.page.project,report)
+            result = apply_reviewed(self.page.project, dict(self._voiceprint_report or {}, groups=groups))
             command = RecoverSpeakersCommand(self.page.project,result,self.page._speaker_structure_changed)
             command.setText(tr('校正说话人声纹'))
             self._applying = True
@@ -1986,8 +2242,7 @@ class SpeakerManagerDialog(QDialog):
             finally:
                 self._applying = False
             self._load_snapshot()
-            self._voiceprint_report = None
-            bind_text(self.voiceprint_button, '声纹比对')
+            self._voiceprint_restore()
             self.refresh()
             self._set_status(tr('已按确认结果合并；可按 Ctrl+Z 一次撤销。'))
         except (ValueError, KeyError, TypeError, RuntimeError) as exc:
@@ -2187,8 +2442,10 @@ class SpeakerManagerDialog(QDialog):
         if result is None:
             self.refresh(label)
             return
-        from ..timeline.studio_commands import SetCandidateRoleCommand
         command = SetCandidateRoleCommand(project, result, self.page._speaker_structure_changed)
+        if self._refuses(command.moves):
+            self.refresh(label)
+            return
         command.setText(tr("设置说话人用途"))
         self._applying = True
         try:
@@ -2214,6 +2471,8 @@ class SpeakerManagerDialog(QDialog):
         try:
             recovered = rebuild_selected_speakers(self.page.project, self._snapshot, dict(self._staged_roles))
             command = RecoverSpeakersCommand(self.page.project, recovered, self.page._speaker_structure_changed)
+            if self._refuses(command.moves):
+                return
             self.page.undo_stack.push(command)
             if command.error:
                 raise RuntimeError(command.error)
@@ -2347,6 +2606,10 @@ class SpeakerManagerDialog(QDialog):
     def _filter_rows(self, text=None) -> None:
         needle = str(self.speaker_filter.text() if text is None else text or "").casefold()
         pending_only = self.pending_button.isChecked()
+        if not self._refreshing and bool(self._folded) == bool(needle or pending_only) and (
+                self._folded or getattr(self, "_scattered", {})):
+            self.refresh()                      # searching opens the folded voices, clearing it folds them again
+            return
         for key, tile in self.tiles.items():
             data = self._data.get(key) or {}
             matches = not needle or needle in key.casefold() or needle in str(data.get("name", "")).casefold()
@@ -2358,6 +2621,8 @@ class SpeakerManagerDialog(QDialog):
         from ..projects.single_speaker import confirm_single_speaker_command
         try:
             command = confirm_single_speaker_command(self.page.project, changed=self.page._speaker_structure_changed)
+            if self._refuses(command.moves):
+                return
             self._push(command)
             self.refresh()
         except ValueError as error:
@@ -2408,7 +2673,10 @@ class SpeakerManagerDialog(QDialog):
             self._delete_speakers(ids, confirm=True)
             return
         try:
-            self._push(organization_command(project, ids, action, target, self.page._speaker_structure_changed))
+            command = organization_command(project, ids, action, target, self.page._speaker_structure_changed)
+            if self._refuses(command.moves):
+                return
+            self._push(command)
         except ValueError as exc:
             self._set_status(str(exc))
             return
@@ -2425,8 +2693,11 @@ class SpeakerManagerDialog(QDialog):
         decisions = project.generation_metadata.get("speaker_organization", {}).get("decisions", {})
         ids = {speaker.id for speaker in project.speakers if not speaker.is_host and decisions.get(speaker.id) != "main"
                and counts.get(speaker.id, 0) <= threshold}
-        self._push(organization_command(project, ids, "background", changed=self.page._speaker_structure_changed,
-                                        threshold=threshold))
+        command = organization_command(project, ids, "background", changed=self.page._speaker_structure_changed,
+                                       threshold=threshold)
+        if self._refuses(command.moves):
+            return
+        self._push(command)
         self.refresh()
 
     def _assign_selected_cues(self, key: str) -> None:
@@ -2434,11 +2705,20 @@ class SpeakerManagerDialog(QDialog):
         cue_ids = self.page.selected_cue_ids()
         if not cue_ids or self._speaker(key) is None:
             return
+        cue_ids, locked = self.page.cue_controller.split_locked(cue_ids)
+        if not cue_ids:
+            self.page.cue_controller.say_locked(locked)
+            self._set_status(self.page.save_state.text())
+            return
+        if self._refuses({cue_id: key for cue_id in cue_ids}):
+            return
         try:
             self._push(AssignSpeakerCommand(project, cue_ids, key, self.page._speaker_structure_changed))
         except ValueError as exc:
             self._set_status(str(exc))
         self.refresh(key)
+        if locked:
+            self._set_status(tr("跳过锁定的字幕 {count} 条", count=len(locked)))
 
     def _keep_only(self, key: str) -> None:
         project = self.page.project

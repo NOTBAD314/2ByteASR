@@ -5,6 +5,7 @@ A move or a scale of many captions is planned from remembered geometry
 layout has not been measured yet is the plan prepared off the GUI thread
 (``queue_command``); the editor stays usable and nothing is shown meanwhile.
 """
+from contextlib import contextmanager
 from dataclasses import replace
 import threading
 from time import perf_counter
@@ -26,7 +27,20 @@ def _geometry_revision(revision):
     if isinstance(state, FrozenMap):
         state = FrozenMap(tuple(item for item in state.items
                          if item[0] in {'bilingual', 'bilingual_mode', 'caption_group_transform'}))
-    return replace(revision, generation_metadata=metadata, studio_state=state, word_animations=None)
+    return replace(revision, generation_metadata=metadata, studio_state=state, word_animations=None, word_sources=())
+
+
+def _geometry_packet(revision):
+    """Detach in the worker thread before IPC. A tree pickles its entire edit ancestry."""
+    from ..projects.studio_revisions import CaptionField
+    revision = _geometry_revision(revision)
+    metadata = revision.generation_metadata
+    if isinstance(metadata, CaptionField):
+        metadata = freeze_json({"translations": thaw_json(metadata).get("translations", {})})
+    elif isinstance(metadata, FrozenMap):
+        metadata = FrozenMap(tuple((k, freeze_json(thaw_json(v)) if isinstance(v, CaptionField) else v)
+                                   for k, v in metadata.items))
+    return replace(revision, cues=tuple(revision.cues), timeline_cues=None, generation_metadata=metadata)
 
 
 def _geometry_project(revision):
@@ -101,14 +115,17 @@ def _queue_measurement(panel, job, payload, completed, name):
         try:
             from ..system.resident_worker import shared_worker
 
+            if is_cancelled():
+                return
+            packet = (_geometry_packet(payload[0]), *payload[1:])
             worker = shared_worker()
             if worker is not None and not is_cancelled():
                 answer = worker.call(
                     "twobyteasr.caption_style.bulk_transform_preparation:" + job.__name__,
-                    payload, cancel_check=is_cancelled,
+                    packet, discard_if=is_cancelled,
                 )
             if answer is None and not is_cancelled():
-                answer = job(payload)
+                answer = job(packet)
         except Exception:
             answer = None
         finally:
@@ -175,6 +192,13 @@ def prepare_plan_job(payload):
     return result
 
 
+def _page_of(owner, project):
+    """The window behind a weak reference while it still shows ``project``."""
+    from shiboken6 import isValid
+    page = owner() if owner is not None else None
+    return page if page is not None and isValid(page) and page.project is project else None
+
+
 class BulkTransformCommand(QUndoCommand):
     """Apply the detached geometry delta without rebuilding shared presets."""
 
@@ -197,28 +221,18 @@ class BulkTransformCommand(QUndoCommand):
 
         geometry = {key: thaw_json(pair[side]) or {} for key, pair in self.entries.items()}
 
-        page = self._page() if self._page is not None else None
-        if page is not None:
-            from shiboken6 import isValid
-
-            if not isValid(page) or page.project is not self.project:
-                page = None
+        page = _page_of(self._page, self.project)
         if page is not None:
             from .layer_geometry import geometry_of
 
             geometry_of(page).relink(self.project, geometry, self.known[side] if self.known else {})
-            prior = getattr(page, '_style_publication_owned', False)
-            page._style_publication_owned = True
         state_before = set(self.project.studio_state) if self._initial_publication else None
-        try:
+        with self.showing():
             _commit_mutation(self.project, action_id="bulk_caption_transform", cue_ids=self.entries,
                              dirty=(DirtyDomain.CUE_STYLE | DirtyDomain.TIMELINE_PIXELS |
                                     DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.ADVANCED_PREVIEW |
                                     DirtyDomain.TRANSFORM | DirtyDomain.AUTOSAVE),
                              prepared_geometry=geometry, changed=self.changed, snapshot_cues=False, sync_caption_words=False)
-        finally:
-            if page is not None:
-                page._style_publication_owned = prior
         if state_before is not None:
             from copy import deepcopy
 
@@ -229,6 +243,36 @@ class BulkTransformCommand(QUndoCommand):
         if page is not None and not self._initial_publication:
             page.caption_transform_panel.refresh()
         self._initial_publication = False
+
+    @contextmanager
+    def showing(self):
+        """The caller of the command refreshes the panels itself, from the summary it prepared."""
+        page = _page_of(self._page, self.project)
+        prior = getattr(page, '_style_publication_owned', False)
+        if page is not None:
+            page._style_publication_owned = True
+        try:
+            yield
+        finally:
+            if page is not None:
+                page._style_publication_owned = prior
+
+    def on_screen(self):
+        owner, project, known = self._page, self.project, self.known
+        rows = {key: tuple(thaw_json(side) or {} for side in pair) for key, pair in self.entries.items()}
+        initial = [True]
+
+        def show(undone):
+            page = _page_of(owner, project)
+            if page is None:
+                return
+            from .layer_geometry import geometry_of
+            geometry_of(page).relink(project, {key: pair[not undone] for key, pair in rows.items()},
+                                     known[not undone] if known else {})
+            if not initial:
+                page.caption_transform_panel.refresh()
+            initial.clear()
+        return show if owner is not None else None
 
     def redo(self):
         self._apply(1)
@@ -342,11 +386,12 @@ def queue_command(page, cue_ids, language, changes, *, completed, discarded=None
             resident = shared_worker() if len(ids) >= BULK_THRESHOLD else None
             if cancelled.is_set():
                 return
+            packet = (_geometry_packet(revision), *payload[1:])
             answer = resident.call('twobyteasr.caption_style.bulk_transform_preparation:prepare_plan_job',
-                                   payload, cancel_check=cancelled.is_set) if resident else None
+                                   packet, cancel_check=cancelled.is_set) if resident else None
             if not cancelled.is_set():
                 if not isinstance(answer, dict) or "entries" not in answer:
-                    answer = prepare_plan_job(payload)
+                    answer = prepare_plan_job(packet)
                 result.update(answer)
         except Exception as error:
             result['error'] = error

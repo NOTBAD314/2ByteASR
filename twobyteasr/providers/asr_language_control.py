@@ -26,7 +26,7 @@ def hints(endpoint,requested):
 
 
 def flash_parameters(endpoint):
-    from .qwen31_asr import ASRProtocolError, FLASH
+    from .qwen31_asr import ASRProtocolError, FLASH, QWEN4
     from ..recognition.asr_capabilities import CLOUD
     parameters = {'format': 'wav', 'sample_rate': '16000'}
     code = endpoint.get('asr_request_language')
@@ -42,13 +42,22 @@ def flash_parameters(endpoint):
         parameters['speaker_diarization_enabled'] = native
         if endpoint.get('keep_dialect') and not (code and endpoint.get('strict_language', True)):
             parameters['keep_dialect'] = True
+    elif endpoint.get('model') == QWEN4:
+        # Its reference names no conflict between a chosen language and speakers. The scene always goes out: untold,
+        # the service listens as in a meeting room.
+        parameters['diarization_enabled'] = bool(endpoint.get('speaker_source') in {'native', 'filetrans'}
+                                                 and endpoint.get('filetrans_diarize'))
+        parameters['acoustic_scene'] = endpoint.get('acoustic_scene') or 'near_field'
+        if endpoint.get('keep_dialect') and not (code and endpoint.get('strict_language', True)):
+            parameters['keep_dialect'] = True
     return parameters, conflict
 
 
 def record_request(endpoint, parameters, *, conflict=None):
     """Only the explicit recognition controls may enter the public receipt."""
     from ..recognition.cache import record_run_event
-    allowed = ('language', 'language_hints', 'speaker_diarization_enabled', 'diarization_enabled', 'keep_dialect')
+    allowed = ('language', 'language_hints', 'speaker_diarization_enabled', 'diarization_enabled', 'keep_dialect',
+               'acoustic_scene')
     fields = {key: parameters[key] for key in allowed if key in parameters}
     record_run_event('asr_language_request', model=endpoint.get('model'), protocol=endpoint.get('protocol'),
                      requested_language=endpoint.get('requested_language') or endpoint.get('asr_request_language')

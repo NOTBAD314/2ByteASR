@@ -46,7 +46,7 @@ def load() -> list[dict]:
 
 def _write(rows: list[dict]) -> None:
     from ..storage import kept_copy
-    kept_copy.write_json(store_path(), {'version': 1, 'entries': rows}, indent=1)
+    kept_copy.write_json(store_path(), {'version': 1, 'entries': rows}, indent=1, private=True)
 
 
 def add(text: str, kind: str = 'memory', source: str = 'bunny', data: dict | None = None) -> dict:
@@ -167,9 +167,11 @@ def save_chat(key: str, items, *, verified_ids=()) -> None:
         if who in ('card', 'draw') and masked != text:
             continue                                  # a picture with something hidden in it would not draw
         rows.append([who, masked])
-    temp = path.with_suffix('.tmp')
-    temp.write_text(json.dumps({'version': 1, 'items': rows}, ensure_ascii=False), 'utf-8')
-    temp.replace(path)
+    from ..storage import kept_copy
+    from ..storage.atomic_files import write_text_atomic
+    if path.is_file():
+        kept_copy.make_room(path)                       # a damaged one stays beside it
+    write_text_atomic(path, json.dumps({'version': 1, 'items': rows}, ensure_ascii=False))
 
 
 def put_chat_away(key: str) -> bool:
@@ -217,19 +219,16 @@ def open_past_chat(key: str, name: str) -> None:
 
 def clear_chat(key: str) -> None:
     """One project's saved chat; memory, knowledge and recipes stay."""
-    if not key:
-        return
-    try:
-        _chat_path(key).unlink()
-    except FileNotFoundError:
-        pass
+    if key:
+        from ..storage import kept_copy
+        kept_copy.forget(_chat_path(key))
 
 
 def clear_chats() -> None:
     global CHAT_EPOCH
     CHAT_EPOCH += 1
     folder = store_path().parent / 'chats'
-    for path in folder.glob('*.json') if folder.is_dir() else ():
+    for path in [*folder.glob('*.json'), *folder.glob('*.json.*')] if folder.is_dir() else ():      # and damaged ones
         try:
             path.unlink()
         except OSError:

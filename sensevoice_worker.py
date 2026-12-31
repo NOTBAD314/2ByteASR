@@ -31,7 +31,8 @@ def _emit(event: str, **payload: object) -> None:
 def _atomic_write(path: Path, payload: object) -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    os.replace(temporary, path)
+    from twobyteasr.storage.atomic_files import replace_atomic
+    replace_atomic(temporary, path)      # waits while a virus scanner holds the last answer
 
 
 def _enable_unicode_sentencepiece_paths() -> None:
@@ -120,10 +121,25 @@ def main() -> None:
     model = AutoModel(model=str(model_dir), device=device, disable_update=True)
     load_ms = (time.perf_counter() - load_started) * 1000.0
     _emit("loaded", elapsed_ms=round(load_ms, 3))
+    # The second listener (tail_evidence.py): SenseVoice's CTC scores per 60 ms, kept the way FireRed's are.
+    heard = []
+    if manifest.get("sound_frames") and args.model_key == "sensevoice":
+        from twobyteasr.recognition.sound_evidence import pack
+        scorer, tokenizer = model.model.ctc, model.kwargs["tokenizer"]
+        log_softmax = scorer.log_softmax
+
+        def scored(encoded):
+            output = log_softmax(encoded)
+            if not heard:
+                heard.append(output.detach().float().cpu())
+            return output
+
+        scorer.log_softmax = scored
     try:
         results = []
         inference_started = time.perf_counter()
         for job in jobs:
+            heard.clear()
             options = {"input": str(job["path"]), "cache": {}, "batch_size_s": 60}
             from twobyteasr.recognition.language_guard import funasr_language_options
             options.update(funasr_language_options(args.model_key, manifest.get('language')))
@@ -135,8 +151,9 @@ def main() -> None:
                 if options.get('language') not in {None, 'auto'}:
                     raise
                 rows = model.generate(input=str(job["path"]))
-            row = rows[0] if isinstance(rows, list) and rows else rows
-            text = str(row.get("text", "") if isinstance(row, dict) else "")
+            from twobyteasr.recognition.asr_schema import funasr_single_row
+            row = funasr_single_row(rows)
+            text = row["text"]
             results.append(
                 {
                     "segment_id": int(job["segment_id"]),
@@ -147,6 +164,12 @@ def main() -> None:
                        if args.model_key == "paraformer" and isinstance(row, dict) else {}),
                 }
             )
+            if heard:
+                # The first four frames answer language, emotion, event and number style, not sound.
+                best = heard[0][0, 4:].topk(10, dim=1)
+                results[-1]["sound_frames"] = pack(
+                    best.values.numpy(), best.indices.numpy(),
+                    lambda token: "" if not token else tokenizer.decode([int(token)]), shift=0.06)
         # No text at all is reported back, not raised: the host treats it as a
         # silent chunk during incremental recognition and as a failure for a
         # whole file (asr.NoRecognizedTextError, 2026-10-23).

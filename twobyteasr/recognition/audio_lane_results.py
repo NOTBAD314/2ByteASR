@@ -272,7 +272,16 @@ def combine_lane_results(snapshot: dict, outputs: list, target, *, job_id: str, 
     if isinstance(timeline, dict):
         timeline["cue_ids"] = new_cue_ids
         timeline["fingerprint"] = snapshot["fingerprint"]
+        timeline["request_fingerprint"] = snapshot.get("request_fingerprint") or snapshot["fingerprint"]
         timeline["audio_lanes"] = [public_source(run["audio_source"]) for run, _p in lanes]
+    from .audio_lane_coverage import KEY as COVERAGE_KEY, combined_state
+    known = {caption_source_key(original, cue, primary) for cue in original.cues} - selected
+    coverage = combined_state(
+        [(run["audio_source"], lane_tag(run["audio_source"]), project.generation_metadata.get(COVERAGE_KEY))
+         for run, project in lanes],
+        kept=original.generation_metadata.get(COVERAGE_KEY), kept_sources=known, primary=primary)
+    if coverage:
+        meta[COVERAGE_KEY] = coverage
     meta[SUMMARY_KEY] = {
         "version": 1,
         "lanes": lane_summary,

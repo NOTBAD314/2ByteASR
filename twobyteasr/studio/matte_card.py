@@ -169,12 +169,24 @@ class MatteCard(QObject):
         clip = self.clip()
         use = clip_matte.use_of(clip.effects) if clip is not None and clip_matte.can_be_cut(clip.effects) else None
         sources = self._sources(use)
-        above = clip_matte.above(self.page.project, clip.id, self.page.timeline.playhead_ms) if clip is not None else None
-        possible = clip is not None and clip_matte.can_be_cut(clip.effects) and (
-            use is not None or bool(clip_matte.candidates(self.page.project, clip.id)))
+        eligible = clip is not None and clip_matte.can_be_cut(clip.effects)
+        # A single disjoint lane has no possible matte. Avoid constructing
+        # dependency maps or sorting every clip twice for each selection.
+        choices = []
+        if eligible and not sources:
+            tracks = self.page.project.video_tracks
+            from ..playback.playback_plan import playback_plan
+            disjoint=(len(tracks)==1 and len(tracks[0].clips)>=64 and
+                      getattr(playback_plan(self.page.project),'linked_preview',None) is not None)
+            if not disjoint and (len(tracks) != 1 or any(c.id != clip.id and c.timeline_in_ms < clip.timeline_out_ms
+                                       and c.timeline_out_ms > clip.timeline_in_ms for c in tracks[0].clips)):
+                choices = clip_matte.candidates(self.page.project, clip.id)
+        possible = eligible and (use is not None or bool(choices))
         self.card.setVisible(possible)
         if not possible:
             return
+        above = (clip_matte.above(self.page.project, clip.id, self.page.timeline.playhead_ms,
+                                  choices=choices) if choices else None)
         self._watch()
         usable = not self._locked(clip.id)
         self._missing = use is not None and not sources

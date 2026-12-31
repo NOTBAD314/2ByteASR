@@ -173,14 +173,16 @@ def library_drag(mime):
 
 def library_shape(path, identity, marks, pip):
     """(length ms, mode) of a library file: probed, or guessed from its name while probing."""
+    from ..timeline.still_length import default_still_ms, placed_file_ms
     if identity is not None:
         from .asset_vault_ui import vault_metadata
         duration, video, audio = vault_metadata(path, identity)
+        duration = placed_file_ms(path, duration, video.get('fps'))
         visual, sound = bool(video.get('has_video')), bool(audio.get('has_audio'))
     else:
-        from .asset_vault_ui import STILL_MS, is_library_still
+        from .asset_vault_ui import is_library_still
         sounds = Path(path).suffix.lower() in file_drop.SOUND_SUFFIXES
-        duration, visual, sound = (STILL_MS if is_library_still(path) else 5000), not sounds, sounds
+        duration, visual, sound = (default_still_ms() if is_library_still(path) else 5000), not sounds, sounds
     marks = marks or {}
     start = int(marks.get('in_ms') or 0)
     end = int(marks.get('out_ms') or duration or start + 1)
@@ -264,6 +266,11 @@ class SourceTimelineDrop(QObject):
         start = drop_start(timeline, project, point, length, modifiers)
         target, preview = lane_preview(timeline, project, point, start, start + length, Path(path).name, mode,
                                        timeline._audio_track_at(point))
+        if marks and 'personal_sound' in marks:
+            lane = timeline._audio_track_at(point)
+            if not lane or target != ('audio', lane):
+                target = None
+                preview = dict(message=tr('请拖到空闲、未锁定的指定音轨，不会改放其他轨道'))
         self.held = (point, drag, modifiers)
         self.overlay.placement, self.overlay.message = None, preview.get('message', '')
         plan = dict(path=path, marks=marks, pip=pip, start=start, target=target, future=future,
@@ -298,6 +305,9 @@ class SourceTimelineDrop(QObject):
                 return
             kind = plan['target'][0]
             try:
+                if 'personal_sound' in (plan['marks'] or {}):
+                    from .sound_shelf_ui import validate_pick, note_use
+                    panel = validate_pick(page, plan['path'], plan['marks'])
                 command = LibraryDropCommand(
                     project, plan['path'], identity, plan['start'], pip=plan['pip'], selection=plan['marks'],
                     video_target=plan['target'][1] if kind == 'video' else 'new',
@@ -307,6 +317,9 @@ class SourceTimelineDrop(QObject):
                 self._say(str(exc))
                 return
             page.undo_stack.push(command)
+            if 'personal_sound' in (plan['marks'] or {}):
+                panel.say(tr('已加入指定音轨；Ctrl+Z 撤销'))
+                note_use(panel, plan['marks']['personal_sound'])
             if command.made_track and hasattr(page, '_ensure_timeline_lane_space'):
                 page._ensure_timeline_lane_space()
             self._say(tr('已加入 {value0}；Ctrl+Z 撤销', value0=placement_label(command.insert.placement)))
@@ -330,6 +343,18 @@ class SourceTimelineDrop(QObject):
         mime = event.mimeData()
         drag = library_drag(mime) if not mime.hasFormat(SOURCE_MIME) else None
         if drag is not None:
+            if 'personal_sound' in (drag[1] or {}):
+                from .sound_shelf_ui import validate_pick
+                try:
+                    if not self.page.project or not self.page.project.video_tracks or drag[2]:
+                        raise ValueError(tr('请先打开有时间线的工程'))
+                    if kind != QEvent.Type.DragMove or not self.held or self.held[1] != drag:
+                        validate_pick(self.page, drag[0], drag[1])
+                except (KeyError, ValueError, OSError) as exc:
+                    self._say(str(exc))
+                    self._clear()
+                    event.ignore()
+                    return True
             if self.page.project is None or not self.page.project.video_tracks or not Path(drag[0]).is_file():
                 return False                # left to VaultDrop, which says why
             plan = self._library(event.position().toPoint(), drag, event.modifiers())

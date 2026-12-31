@@ -7,7 +7,7 @@ clause edges to cut at (估计这把不能靠｜阿布了…).
 
 Before grouping, the grouping model punctuates each corrected source sentence
 without changing a character; every mark it puts inside becomes a plain
-space. A stretch still longer than a line (14) is sent once more, asking for
+space. A stretch no single line can hold is sent once more, asking for
 the comma a subtitle can break at. Paid reruns of the reported stream
 (DeepSeek v4 flash, 2026-11-22): picking numbered marks put a pause at almost
 every word gap; punctuating gave natural ones (估计这把不能靠阿布了，得靠那个
@@ -27,9 +27,9 @@ import json
 import re
 import time
 from ..recognition.run_context import ContextExecutor as ThreadPoolExecutor
+from ..providers import ai_journal
 
 PROMPT_VERSION = 'zh-pause-spaces-v5-clause-attachment'
-MAX_STRETCH = 14     # the line limit: a longer unpunctuated stretch gets a second request
 MIN_CHARS = 6          # shorter sentences are read in one breath
 MIN_SIDE = 1
 BATCH_ROWS = 40
@@ -117,19 +117,43 @@ def _request(provider, snapshot, rows, cancel_check, system=SYSTEM):
     body = dict(prompt_version=PROMPT_VERSION, lines=rows)
     messages = [dict(role='system', content=system),
                 dict(role='user', content=json.dumps(body, ensure_ascii=False, separators=(',', ':')))]
-    response = provider.complete(messages, stage='grouped', operation_kind='group', batch_index='pauses',
-                                 max_tokens=min(8192, 128+3*sum(len(r['text']) for r in rows)), temperature=0.,
-                                 timeout=snapshot.timeout_policy.total, _timeout_policy=snapshot.timeout_policy,
-                                 cancel_check=cancel_check, enable_thinking=False,
-                                 thinking_protocol=snapshot.thinking_protocol,
-                                 response_format={'type': 'json_object'}, json_schema=SCHEMA,
-                                 structured_retry_system_prompt=None, structured_retry_max_tokens=())
-    raw = str(response or '').strip()
-    if raw.startswith('```'):
-        raw = '\n'.join(raw.splitlines()[1:-1])
-    data = json.loads(raw)
-    return {row['id']: str(row.get('text') or '') for row in data.get('lines', ())
-            if isinstance(row, dict) and type(row.get('id')) is int}
+    with ai_journal.keeping('pause_marks', stage='grouped') as kept:
+        response = provider.complete(messages, stage='grouped', operation_kind='group', batch_index='pauses',
+                                     max_tokens=min(8192, 128+3*sum(len(r['text']) for r in rows)), temperature=0.,
+                                     timeout=snapshot.timeout_policy.total, _timeout_policy=snapshot.timeout_policy,
+                                     cancel_check=cancel_check, enable_thinking=False,
+                                     thinking_protocol=snapshot.thinking_protocol,
+                                     response_format={'type': 'json_object'}, json_schema=SCHEMA,
+                                     structured_retry_system_prompt=None, structured_retry_max_tokens=())
+        from ..providers import response_json
+        raw = response_json.final_content(str(response or ''))
+        if raw.startswith('```') and raw.endswith('```'):
+            raw = '\n'.join(raw.splitlines()[1:-1])
+        data = response_json.loads(raw)
+        lines = data.get('lines') if isinstance(data, dict) else None
+        if not isinstance(lines, list):
+            raise ValueError('Missing pause lines')
+        expected = {row['id']: row['text'] for row in rows}
+        valid = {}
+        seen = set()
+        # Responses from different parallel batches share one final map.
+        # A foreign ID must never overwrite another batch, even for identical text.
+        for line in lines:
+            index = line.get('id') if isinstance(line, dict) else None
+            if type(index) is not int or index not in expected:
+                continue
+            if index in seen:
+                valid.pop(index, None)
+                continue
+            seen.add(index)
+            text = line.get('text')
+            if isinstance(text, str) and pauses_from_punctuated(expected[index], text) is not None:
+                valid[index] = text
+        if len(lines) != len(expected) or len(valid) != len(expected):
+            error = ValueError('Incomplete or ambiguous pause lines')
+            kept.refuse(error)
+            return valid, str(error)
+        return valid, None
 
 
 def pauses_from_punctuated(original, punctuated):
@@ -152,8 +176,11 @@ def pauses_from_punctuated(original, punctuated):
     return offsets
 
 
-def mark_pause_spaces(segments, snapshot, *, record=None, cancel_check=lambda: False, provider=None):
-    """New segment list with AI pause spaces; segments that fail stay unchanged."""
+def mark_pause_spaces(segments, snapshot, *, record=None, cancel_check=lambda: False, provider=None, failed=None):
+    """New segment list with AI pause spaces; segments that fail stay unchanged.
+
+    ``failed`` (a list) gets the number of failed requests, if any: such a result is not worth keeping.
+    """
     import copy
     from ..providers.ai_providers import provider_for_stage
     from ..providers.llm_adapter import post_chat_completion
@@ -183,7 +210,7 @@ def mark_pause_spaces(segments, snapshot, *, record=None, cancel_check=lambda: F
     def run(batch):
         check_cancelled()
         try:
-            return _request(provider, snapshot, batch, cancel_check), None
+            return _request(provider, snapshot, batch, cancel_check)
         except CancelledError:
             raise
         except Exception as exc:  # the sentences of this batch stay as they were
@@ -200,22 +227,28 @@ def mark_pause_spaces(segments, snapshot, *, record=None, cancel_check=lambda: F
             chosen_of[index] = sorted(set(offsets) & set(marks_of[index]))
     # Second round: stretches still longer than a line, asked one by one for
     # the comma a subtitle can break at (我觉得可能是第一把赢的太顺利了啊).
-    from .grouping_quality import SourceIndex
+    from .grouping_quality import BoundaryQuality, SourceIndex
+    from .segmentation_profiles import effective_profile
+    profile = effective_profile('zh')                       # this pass is for Chinese only
     long_jobs, owners = [], {}
     for index, chosen in chosen_of.items():
         index_text = SourceIndex.build(segments[index].text)
         edges = [0, *chosen, len(index_text.content)]
         for left, right in zip(edges, edges[1:]):
-            if right - left > MAX_STRETCH and any(left < m < right for m in marks_of[index]):
+            if right - left <= profile.hard_max or not any(left < m < right for m in marks_of[index]):
+                continue
+            stretch = index_text.slice(left, right).strip()
+            if not BoundaryQuality(stretch).intact_overhang(0, right-left):     # else it stays one line anyway
                 job_id = len(long_jobs)
                 owners[job_id] = (index, left, right)
-                long_jobs.append(dict(id=job_id, text=index_text.slice(left, right).strip()))
+                long_jobs.append(dict(id=job_id, text=stretch))
     split_batches = [long_jobs[i:i+BATCH_ROWS] for i in range(0, len(long_jobs), BATCH_ROWS)]
 
     def run_split(batch):
         check_cancelled()
         try:
-            return _request(provider, snapshot, batch, cancel_check, SPLIT_SYSTEM), None
+            system = SPLIT_SYSTEM.replace('14', f'{profile.hard_max:g}')
+            return _request(provider, snapshot, batch, cancel_check, system)
         except CancelledError:
             raise
         except Exception as exc:
@@ -228,6 +261,8 @@ def mark_pause_spaces(segments, snapshot, *, record=None, cancel_check=lambda: F
                 split_answers.update(found)
                 failures += bool(error)
     check_cancelled()
+    if failures and failed is not None:
+        failed.append(failures)
     split_added = 0
     for job_id, answer in split_answers.items():
         if job_id not in owners:
@@ -251,6 +286,8 @@ def mark_pause_spaces(segments, snapshot, *, record=None, cancel_check=lambda: F
                 inserted += len(chosen)
                 lines += 1
         result.append(segment)
+    from .sentence_heads import spaced_restarts
+    result = spaced_restarts(result)
     record('pause_marks_applied', prompt_version=PROMPT_VERSION, sentences=len(segments),
            offered=len(jobs), requests=len(batches), failed_requests=failures, sentences_changed=lines,
            pauses=inserted, long_stretches=len(long_jobs), split_pauses=split_added, elapsed_ms=round((time.perf_counter()-started)*1000, 1))

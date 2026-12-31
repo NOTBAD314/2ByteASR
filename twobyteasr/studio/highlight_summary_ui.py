@@ -23,12 +23,15 @@ class _SummaryJob(DialogWorker):
         super().__init__(parent)
         self.project, self.provider = project, provider
         self.chunk_ms, self.overlap_ms, self.danmaku_windows = chunk_ms, overlap_ms, danmaku_windows
+        self.again = False                      # a whole table was there: pressed again, another one is wanted
 
     def run(self):
+        from ..providers import ai_journal
         try:
-            rows, problems = hs.summarize(self.project, self.provider, chunk_ms=self.chunk_ms,
-                                          overlap_ms=self.overlap_ms, danmaku_windows=self.danmaku_windows,
-                                          progress=self.progress.emit, cancel_check=self.isInterruptionRequested)
+            with ai_journal.of_a_window(self.again):
+                rows, problems = hs.summarize(self.project, self.provider, chunk_ms=self.chunk_ms,
+                                              overlap_ms=self.overlap_ms, danmaku_windows=self.danmaku_windows,
+                                              progress=self.progress.emit, cancel_check=self.isInterruptionRequested)
             self.done.emit(rows, problems, '')
         except Exception as exc:  # noqa: BLE001 - shown to the user
             self.done.emit([], [], str(exc))
@@ -38,6 +41,7 @@ class HighlightSummaryDialog(QDialog):
     def __init__(self, page=None, *, project=None, provider_factory=None, seek=None, danmaku_windows=()):
         super().__init__(page)
         self.setObjectName('highlightSummaryDialog')
+        self._whole = False
         self.setWindowTitle(tr('选片汇总表'))
         self.resize(1180, 700)
         self.project = project
@@ -114,6 +118,7 @@ class HighlightSummaryDialog(QDialog):
         self.run_button.setText(tr('取消'))
         self._job = _SummaryJob(self.project, provider, self.chunk.value() * 60_000, self.overlap.value() * 60_000,
                                 self.danmaku_windows, self)
+        self._job.again = self._whole
         self._job.connect_ui(self._job.progress, self._progress)
         self._job.connect_ui(self._job.done, self._finished)
         self._job.start()
@@ -124,7 +129,7 @@ class HighlightSummaryDialog(QDialog):
                                    label=label) if done < total else tr('正在合并…'))
 
     def _finished(self, rows, problems, error):
-        self._job = None
+        self._job, self._whole = None, not problems and not error
         self.run_button.setText(tr('重新生成'))
         if error:
             self.status.setText(tr('没有生成：') + error)

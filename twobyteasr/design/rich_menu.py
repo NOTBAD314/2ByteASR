@@ -17,6 +17,13 @@ ROW_HEIGHT = 48
 HEADER_HEIGHT = 26
 ICON = 18
 PAD = 10
+ICON_LEFT = 7         # the middle of the icon column of a plain row (``control_tokens.METRICS``)
+TEXT_LEFT = 34        # where a plain row's text starts beside an icon
+
+
+def _tokens():
+    from .control_tokens import popup_tokens
+    return popup_tokens(_theme())
 
 
 def _theme():
@@ -44,6 +51,21 @@ class _RichRow(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setEnabled(action.isEnabled())
         action.changed.connect(self._sync)
+        # The arrow keys move the menu's own current action: the row it is on must show it
+        # (2026-12-23, only the pointer lit a row up).
+        self._menu = parent if isinstance(parent, QMenu) else None
+        if self._menu is not None:
+            self._menu.hovered.connect(self._current_moved)
+
+    def _current_moved(self, _action=None):
+        self.update()
+
+    def _lit(self) -> bool:
+        if self._menu is not None:
+            current = self._menu.activeAction()
+            if current is not None:
+                return current is self._action or current == self._action
+        return self._hover
 
     def _sync(self):
         self.setEnabled(self._action.isEnabled())
@@ -62,10 +84,12 @@ class _RichRow(QWidget):
         title, caption = self._fonts()
         width = max(QFontMetrics(title).horizontalAdvance(self._action.text()),
                     QFontMetrics(caption).horizontalAdvance(self._action.caption))
-        return QSize(max(250, width + PAD * 3 + ICON + 18), ROW_HEIGHT)
+        return QSize(max(250, width + TEXT_LEFT + PAD * 2 + 8), ROW_HEIGHT)
 
     def enterEvent(self, event):
         self._hover = True
+        if self._menu is not None and self.isEnabled() and self._menu.isVisible():
+            self._menu.setActiveAction(self._action)
         self.update()
         super().enterEvent(event)
 
@@ -98,24 +122,26 @@ class _RichRow(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         enabled = self.isEnabled()
-        if self._hover and enabled:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(theme.selected))
-            painter.drawRoundedRect(QRectF(self.rect()).adjusted(4, 1, -4, -1), 8, 8)
+        tokens = _tokens()
+        if enabled and self._lit():
+            painter.setPen(QColor(tokens.ring))
+            painter.setBrush(QColor(tokens.hover))
+            painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, 1.5, -.5, -1.5), 8, 8)
         icon: QIcon = self._action.icon()
-        x = PAD + 4
+        x = ICON_LEFT
         if not icon.isNull():
             mode = QIcon.Mode.Normal if enabled else QIcon.Mode.Disabled
             icon.paint(painter, x, (self.height() - ICON) // 2, ICON, ICON, Qt.AlignmentFlag.AlignCenter, mode)
-        x += ICON + PAD
+        x = TEXT_LEFT
         title, caption = self._fonts()
         width = self.width() - x - PAD
         painter.setFont(title)
-        painter.setPen(QColor(theme.text if enabled else theme.disabled))
+        painter.setPen(QColor(theme.text if enabled else tokens.disabled))
         painter.drawText(QRectF(x, 6, width, 20), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                          QFontMetrics(title).elidedText(self._action.text(), Qt.TextElideMode.ElideRight, int(width)))
         painter.setFont(caption)
-        painter.setPen(QColor(theme.text_muted if enabled else theme.disabled))
+        lit = enabled and self._lit()               # the quiet colour is made for the sheet, not for the lit row
+        painter.setPen(QColor(theme.text if lit else tokens.heading if enabled else tokens.disabled))
         painter.drawText(QRectF(x, 25, width, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                          QFontMetrics(caption).elidedText(self._action.caption, Qt.TextElideMode.ElideRight, int(width)))
 
@@ -153,7 +179,7 @@ class _Header(QWidget):
         weighted_font(font, QFont.Weight.Bold)
         painter.setFont(font)
         painter.setPen(QColor(theme.accent_text))
-        painter.drawText(QRectF(PAD + 4, 6, self.width() - PAD * 2, HEADER_HEIGHT - 6),
+        painter.drawText(QRectF(ICON_LEFT + 1, 6, self.width() - PAD * 2, HEADER_HEIGHT - 6),
                          Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._text)
 
 

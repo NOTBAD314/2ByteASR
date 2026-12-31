@@ -61,7 +61,7 @@ def register_handoff_tools(server, call):
         Transparency: FFV1 in .mkv (pix_fmt bgra or yuva444p) and ProRes 4444 in .mov keep it; WebM VP8/VP9
         alpha is lost (the reply warns). position: the centre as fractions of the picture ([0.5, 0.5] is the
         middle); scale 1 fits the picture by fit. Without duration_s a video plays from in_s to its end and a
-        picture lasts 5 s. Uses the track named track, or a new one ("叠加 2", …) when that one is busy."""
+        picture lasts the app's still length (3 s unless the user changed it). Uses the track named track, or a new one ("叠加 2", …) when that one is busy."""
         return call("add_overlay_clip", ctx, project_id=project_id, revision=revision, media_path=media_path,
                     start_s=start_s, duration_s=duration_s, in_s=in_s, position=position or [0.5, 0.5],
                     scale=scale, opacity=opacity, fit=fit, audio=audio, track=track)

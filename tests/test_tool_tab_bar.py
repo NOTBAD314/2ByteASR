@@ -75,3 +75,35 @@ def test_order_hidden_pages_and_manage_button(monkeypatch):
         selector.deleteLater()
         drawer.deleteLater()
         app.processEvents()
+
+
+def test_language_burst_remeasures_tabs_once_at_fixed_width(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    drawer = QTabWidget()
+    for n in range(8):
+        drawer.addTab(QWidget(), str(n))
+    bar = ToolTabSelector(drawer)
+    bar.resize(360,bar.height())
+    bar.show()
+    app.processEvents()
+    app.processEvents()
+    try:
+        row = []
+        old = bar.sync
+        def sync():
+            row.append(True)
+            old()
+        monkeypatch.setattr(bar,'sync',sync)
+        for n in range(8):
+            drawer.setTabText(n,'Motion tools '+str(n))
+            bar.retranslate_ui()
+        app.processEvents()
+        app.processEvents()
+        assert len(row)==1
+        assert len({b.y() for b in bar.buttons})>1
+        for button, width in zip(bar.buttons,bar._cell_widths(bar._shown())):
+            assert button.width()>=width
+            assert bar.rect().contains(button.geometry())
+    finally:
+        bar.close()
+        drawer.close()

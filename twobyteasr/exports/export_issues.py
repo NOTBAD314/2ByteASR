@@ -2,6 +2,7 @@
 from __future__ import annotations
 from dataclasses import asdict, dataclass
 from ..glossary.translation_terms import digest
+from ..projects.document_read import read_cues
 
 EMPTY_CONFIRMATIONS = 'intentional_empty_sources'
 
@@ -51,7 +52,7 @@ def clock(ms):
 
 def owner_for(project, view_id):
     from ..timeline.studio_edit_sequence import source_cue_id_of
-    canonical = {cue.id: cue for cue in project.cues}
+    canonical = {cue.id: cue for cue in read_cues(project)}
     return canonical.get(view_id) or canonical.get(source_cue_id_of(view_id))
 
 
@@ -65,6 +66,8 @@ def empty_version(project, cue):
 
 
 def export_issues(project, cues=None, *, start_ms=None, end_ms=None, validate_structure=True):
+    from ..projects.document_read import evidence_view
+    project = evidence_view(project)
     from ..timeline.studio_edit_sequence import projected_cues, source_cue_id_of
     from ..caption_style.bilingual_layout import settings_from_state
     from ..subtitle_rules.subtitle_translation import records_of
@@ -81,7 +84,7 @@ def export_issues(project, cues=None, *, start_ms=None, end_ms=None, validate_st
     from ..subtitle_rules.language_rules import project_language
     source_language = project_language(project).split('-')[0]
     output, seen = [], set()
-    canonical = {cue.id: cue for cue in project.cues}
+    canonical = {cue.id: cue for cue in read_cues(project)}
     for view in views:
         # First check exact ownership: range-* is a real range-recognition ID,
         # while #segment denotes an export/editor projection of that owner.
@@ -138,7 +141,7 @@ def issues_from_error(project, error):
         return error.issues
     result = getattr(error, 'result', None)
     if result is not None:
-        canonical = {cue.id: cue for cue in project.cues}
+        canonical = {cue.id: cue for cue in read_cues(project)}
         return tuple(ExportIssue(row.code, '字幕数据需要检查', row.reason,
             cue_id=row.cue_id, view_id=row.cue_id, start_ms=getattr(canonical.get(row.cue_id), 'start_ms', 0),
             text=getattr(canonical.get(row.cue_id), 'text', ''), stage=row.stage) for row in result.errors)

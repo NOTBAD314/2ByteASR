@@ -8,6 +8,42 @@ import threading
 import time
 
 
+def _windows_census():
+    if os.name == 'nt':
+        from ..system.process_snapshot import process_snapshot
+        try:
+            return process_snapshot()
+        except OSError:
+            # Keep the original psutil path if Toolhelp is unavailable.
+            pass
+    return None
+
+
+def _resource_sample(proc, census):
+    """Read-only diagnostics. Never use an interval activity sample for process control."""
+    with proc.oneshot():
+        io = proc.io_counters()
+        mem = proc.memory_info()
+        cpu = proc.cpu_percent(None)
+        row = census.get(proc.pid) if census is not None else None
+        if row is None:
+            threads, status, source = proc.num_threads(), proc.status(), 'psutil'
+        else:
+            # On Windows both num_threads and status can walk the entire
+            # process table under the GIL. One GIL-free census covers both
+            # processes. An inactive encoder still needs a suspension check.
+            threads = row[1]
+            if proc.pid == os.getpid():
+                status, source = 'running', 'observer_thread'
+            elif cpu > 0:
+                # Active during this interval, possibly suspended at its end.
+                status, source = 'running', 'cpu_interval'
+            else:
+                status, source = proc.status(), 'psutil'
+        return dict(pid=proc.pid, cpu_percent=cpu, rss=mem.rss, read_bytes=io.read_bytes,
+                    write_bytes=io.write_bytes, threads=threads, status=status, status_source=source)
+
+
 class EncodingObserver:
     def __init__(self, path, pid, *, fps=0., duration=0., context=None, interval=.5, encoder=''):
         self.path = Path(path)
@@ -81,14 +117,13 @@ class EncodingObserver:
                     if idle >= 5 and open_stall is None and progress.get('progress') != 'end':
                         open_stall = dict(start_elapsed=last_change-self.started, start_frame=frames, **location)
                     resources = {}
+                    started = time.perf_counter()
+                    census = _windows_census()
                     for name, proc in [('encoder', process), ('worker', parent)]:
                         try:
-                            with proc.oneshot():
-                                io = proc.io_counters(); mem = proc.memory_info()
-                                resources[name] = dict(pid=proc.pid, cpu_percent=proc.cpu_percent(None),
-                                    rss=mem.rss, read_bytes=io.read_bytes, write_bytes=io.write_bytes,
-                                    threads=proc.num_threads(), status=proc.status())
+                            resources[name] = _resource_sample(proc, census)
                         except psutil.Error: resources[name] = dict(pid=proc.pid, status='exited')
+                    resource_ms = round((time.perf_counter() - started) * 1000, 2)
                     stage = 'encode'
                     if progress.get('progress') == 'end' or (video_seconds is not None and self.duration and video_seconds >= self.duration):
                         stage = 'ffmpeg_finishing'  # End/time alone is not a successful exit.
@@ -101,7 +136,7 @@ class EncodingObserver:
                         no_video_progress_seconds=idle, suspect_stall=bool(open_stall),
                         progress_age_seconds=now-progress.get('received_monotonic', self.started),
                         supply=self.context.get('supply', 'ffmpeg owns decode/filter/encode; no application frame queue'),
-                        resources=resources, gpu=gpu(), **location)
+                        resources=resources, resource_ms=resource_ms, gpu=gpu(), **location)
                     stream.write(json.dumps(row, ensure_ascii=False)+'\n');stream.flush()
                     self.samples += 1;previous_frames, previous_time = frames, now
                     if done:

@@ -8,6 +8,7 @@ import time
 import os
 import tempfile
 
+from .cut_frames import GUARD, HALF, frame_count, source_offset
 from .export_preview import PREVIEW_SCALE
 from .ffmpeg_paths import filter_path
 from .export_filtergraph import _DEFAULTS, _transform
@@ -56,18 +57,22 @@ def remember_device_failure(spec, error):
         _unavailable[spec['device_key']] = time.monotonic()+60
 
 
-@lru_cache(maxsize=32)
 def _chroma_location(ffmpeg,path,identity):
-    from ..system.processes import run_hidden_subprocess
     import subprocess
-    probe = Path(ffmpeg).with_name('ffprobe.exe' if os.name=='nt' else 'ffprobe')
     try:
-        result = run_hidden_subprocess([str(probe),'-v','error','-select_streams','v:0',
-            '-show_entries','stream=chroma_location','-of','default=nw=1:nk=1',path],
-            purpose='native source chroma siting',capture_output=True,check=True,timeout=3)
-        return result.stdout.decode().strip()
+        return _read_chroma_location(ffmpeg,path,identity)
     except (OSError,subprocess.SubprocessError,UnicodeError):
-        return None
+        return None         # not remembered: a probe that was too slow once may answer for the next film
+
+
+@lru_cache(maxsize=32)
+def _read_chroma_location(ffmpeg,path,identity):
+    from ..system.processes import run_hidden_subprocess
+    probe = Path(ffmpeg).with_name('ffprobe.exe' if os.name=='nt' else 'ffprobe')
+    result = run_hidden_subprocess([str(probe),'-v','error','-select_streams','v:0',
+        '-show_entries','stream=chroma_location','-of','default=nw=1:nk=1',path],
+        purpose='native source chroma siting',capture_output=True,check=True,timeout=3)
+    return result.stdout.decode().strip()
 
 
 def legacy_device_spec(spec):
@@ -187,18 +192,28 @@ def candidate(job, graph, ffmpeg, *, static_clock=None):
                               **({'recording': True, 'infer_matrix': False} if static_clock else {}))
     except (ImportError, OSError, ValueError, StopIteration, IndexError):
         return None
-    offset = Fraction(clip['source_in_ms']-clip['timeline_in_ms'],1000)
+    rate = Fraction(str(fps)).limit_denominator(100100)
+    offset, ahead = source_offset(clip, asset, start, 0, rate)
     if static_clock is not None:
         static_clock(shape, start + offset, end - start)
-    elif (not shape or shape[:2] != (width,height) or end+offset > shape[2]+(index['delay'] if index else 0) or start+offset < 0
-            or shape[4] != Fraction(str(fps)).limit_denominator(100100)):
+    elif not shape or shape[:2] != (width,height) or start+offset < 0 or shape[4] != rate:
         return None
+    else:
+        delay = index['delay'] if index else 0
+        if not shape[5]:
+            beyond = end+offset > shape[2]+delay
+        else:
+            # A rounded last cut may ask for one picture more than the file has. A rough cut shows the last one again.
+            wanted = math.floor((start+offset+ahead-delay)*rate) + frame_count(end-start, rate)
+            beyond = wanted > shape[2]*rate + bool(job.export_context.get('_roughcut_probe'))
+        if beyond:
+            return None
     if shader_gpu and (shape[6][1] not in (1,2,5,6) or shape[6][3] not in (1,2,5,6,13)):
         return None
     location = _chroma_location(str(binary),str(decode_path),(indexed_stat.st_size,indexed_stat.st_mtime_ns)) if shader_gpu or job.export_context.get('_roughcut_probe') else 'left'
     if location not in {'left','center'}:
         return None
-    spec = dict(vulkan_index=vulkan or 0, static_grade=grade, chroma_location=location, color_signature=shape[6], path=str(path), fps=fps, left_chroma=location=='left', regular=shape[5], device_key=device_key, offset=offset, width=width, height=height, mask=masks[0] if masks else None,
+    spec = dict(vulkan_index=vulkan or 0, static_grade=grade, chroma_location=location, color_signature=shape[6], path=str(path), fps=fps, left_chroma=location=='left', regular=shape[5], device_key=device_key, offset=offset, ahead=ahead, pictures=int(shape[2]*shape[4]), width=width, height=height, mask=masks[0] if masks else None,
                 curves=curves, transform=transform, geometry=geometry, shader_gpu=shader_gpu, masks=masks,
                 effects={key: effects[key] for key in ('video_keyframes','video_keyframe_modifiers') if key in effects},
                 decode_path=str(decode_path), video_delay=index['delay'] if index else 0, source_range=shape[3], identity=(stat.st_size,stat.st_mtime_ns))
@@ -238,12 +253,20 @@ def verified_source(spec, path):
 
 
 def prepare(job, graph, spec, folder, cancelled):
+    if 'windows' not in spec:
+        from .cut_sessions import single_windows
+        spec = single_windows(job, graph, spec, cancelled) or spec
     if 'windows' in spec:
         from .roughcut_windows import prepare_timeline
         if job.ass_path:
             from .gpu_caption_layers import note_cpu_route
             note_cpu_route(job, 'cut')
-        return prepare_timeline(job, graph, spec, folder)
+        prepared = prepare_timeline(job, graph, spec, folder)
+        from .cut_sessions import prepare_layers
+        timeline = prepared.export_context.get('native_windows')
+        if timeline and timeline.get('windows'):
+            prepare_layers(prepared, timeline, folder, cancelled)
+        return prepared
     spec = dict(spec, folder=folder, cancel_check=cancelled)
     if (spec.get('shader_gpu') and not spec['geometry'] and len(spec['masks'])==1
             and job.ass_path and not spec.get('video_delay') and spec.get('decode_path')==spec['path']):
@@ -258,7 +281,7 @@ def prepare(job, graph, spec, folder, cancelled):
         from .gpu_effect_shader import clean_runs
         fps = Fraction(str(spec['fps'])).limit_denominator(100100)
         start = Fraction(str(job.export_context.get('_native_start',job.start_seconds or 0)))
-        count = job.export_context.get('_native_count') or math.ceil(Fraction(str(job.duration_seconds))*fps)
+        count = job.export_context.get('_native_count') or frame_count(job.duration_seconds, fps)
         spec['masks'] = [m for m in spec['masks'] if m['use'] != 'foreground' or job.ass_path]
         captions=None
         if job.ass_path:
@@ -325,14 +348,25 @@ def prepare(job, graph, spec, folder, cancelled):
                    effects_prepared=True,native_windows=spec))
 
 
-def _caption_clock(project, fps):
-    # Keep ASS boundary centiseconds exact across segment seeks. A float offset
-    # truncated to a native tick can leave the first excluded frame shielded.
+def _frame_clock(project, fps, finer=1, ahead=0):
+    """Frame numbers on an exact project clock, ``ahead`` ticks of a ``finer`` time base later."""
     ticks = math.lcm(project.denominator,fps.numerator)
     if ticks<=2**31-1:
-        step = int(ticks/fps)
-        return f'settb=1/{ticks},setpts=N*{step}+{int(project*ticks)}'
-    return f'settb=AVTB,setpts=round((N/({fps})+{float(project):.12f})*1000000)'
+        finer = max(1, min(finer, (2**31-1)//ticks))
+        return (f'settb=1/{ticks*finer},setpts=N*{int(ticks/fps)*finer}'
+                f'+{int(project*ticks)*finer + (ahead if finer > 1 else 0)}')
+    return f'settb=AVTB,setpts=round((N/({fps})+{float(project):.12f})*1000000)+{ahead}'
+
+
+def _caption_clock(project, fps):
+    """The clock in front of libass: a frame that lies on a caption edge is never seen a millisecond early.
+
+    The ``ass`` filter multiplies pts by the time base in floating point and cuts the product to whole
+    milliseconds: at 60 fps frame 24 (exactly 0.4 s) became 399 ms, one frame late for one edge in thirteen.
+    One tick of about a microsecond keeps the product above the edge and is far below the distance to the next.
+    """
+    ticks = math.lcm(project.denominator,fps.numerator)
+    return _frame_clock(project, fps, 1_000_000//ticks+1, 1)
 
 
 def painter_yuv(job):
@@ -345,6 +379,16 @@ def painter_yuv(job):
                         if value not in (0, 2))
         return f'scale=out_color_matrix={matrix}:out_range=tv,' + (f'setparams={tags},' if tags else '')
     return ''
+
+
+def encoder_colour(job):
+    """What the encoder options say about the matrix, as a filter for the frames that go into it.
+
+    ffmpeg puts a scaler between frames and an encoder that disagree. For a source without colour tags that failed
+    while the frames stayed on the card, and turned BT.601 into BT.709 when captions had brought them down.
+    """
+    color = job.export_context.get('_roughcut_color')
+    return f'setparams=colorspace={int(color[1])}' if color and color[1] != 2 else ''
 
 
 def compile_windows(ffmpeg, job, graph, ass_filter):
@@ -369,7 +413,7 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
     fps = Fraction(str(job.settings.fps)).limit_denominator(100100)
     # Parallel parts carry their exact lattice coordinates; never ceil a float approximation.
     start = Fraction(str(job.export_context.get('_native_start',job.start_seconds or 0)))
-    count = job.export_context.get('_native_count') or math.ceil(Fraction(str(job.duration_seconds))*fps)
+    count = job.export_context.get('_native_count') or frame_count(job.duration_seconds, fps)
     source = start + spec['offset']
     video_path = spec.get('decode_path',video_path)
     if spec.get('shader_gpu'):
@@ -379,7 +423,7 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
     a = b = 0
     if mask:
         def edge(ms):
-            return min(count,max(0,math.ceil((Fraction(ms,1000)-source)*fps)))
+            return min(count,max(0,math.ceil((Fraction(ms,1000)-HALF-source)*fps)))
         a,b = edge(mask['start_ms']),edge(mask['end_ms'])
     bounds = sorted({0,a,b,count}) if a<b else [0,count]
     cuda = not spec['geometry'] and ass_filter == 'null' and a==b and not (mask and mask['use']=='cutout')
@@ -387,6 +431,7 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
     layers = spec.get('caption_layers') if ass_filter != 'null' and not mask and not spec['geometry'] else None
     if layers:
         strip = None
+    colour = encoder_colour(job)
     inputs = []
     filters = []
     pieces = []
@@ -412,7 +457,7 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
         elif (spec['geometry'] or spec.get('caption_hwdecode')) and not spec.get('software_input'):
             inputs.extend(['-hwaccel','cuda','-threads','1'])
         # Accurate input seeking and fps round-up retain the original range clock.
-        seek = math.floor(clock*fps)/fps if spec.get("sample_floor") else clock
+        seek = math.floor((clock+spec.get('ahead', GUARD))*fps)/fps if spec.get("sample_floor") else clock
         if seek:
             aligned = (seek*fps).denominator == 1 if spec['regular'] else has_sample(video_path,spec['identity'],clock)
             if not aligned:
@@ -428,10 +473,10 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
         if cuda and spec['regular'] and not job.preview_url and job.settings.audio_codec=='none':
             # Input seek was proved to be a real presentation sample. No
             # software filter, time-base conversion or FPS resampler is needed.
-            return ['-filter_threads','1',*inputs,'-map','0:v:0','-an','-frames:v',str(frames)]
+            return ['-filter_threads','1',*inputs,'-map','0:v:0','-an',*(['-vf',colour] if colour else []),'-frames:v',str(frames)]
         if (spec.get('caption_guard') or spec.get('caption_hwdecode')) and spec['regular'] and not job.preview_url and job.settings.audio_codec=='none':
             pixel_format = 'nv12' if spec.get('caption_hwdecode') else 'yuv420p'
-            burn = f'{_caption_clock(project,fps)},{ass_filter},setpts=PTS-STARTPTS,format={pixel_format}'
+            burn = f'{_caption_clock(project,fps)},{ass_filter},setpts=PTS-STARTPTS,format={pixel_format}' + (','+colour if colour else '')
             return ['-filter_threads','2' if spec.get('sample_floor') else str(min(6,max(1,(os.cpu_count() or 2)//(2*int(job.export_context.get('_workers',1)))))),*inputs,
                     '-map','0:v:0','-an','-vf',burn,'-frames:v',str(frames)]
         normalize = '' if spec['regular'] else f'fps={fps}:round=up:start_time=0,setsar=1,'
@@ -514,14 +559,16 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
             chain = f'[{tag}letters]null'
         if layers:
             from .gpu_caption_layers import chain as layer_chain
-            extra, chain = layer_chain(index, layers, frames, spec['color_signature'], _caption_clock(Fraction(0), fps))
+            extra, chain = layer_chain(index, layers, frames, spec['color_signature'], _frame_clock(Fraction(0), fps))
             filters.extend(extra)
         elif strip:
             from .gpu_caption_strip import chain as strip_chain
             extra, chain = strip_chain(index, strip, width, height, frames, fps, _caption_clock(project,fps), ass_filter)
             filters.extend(extra)
         elif ass_filter != 'null':
-            chain += f',{_caption_clock(project,fps)},{ass_filter},setpts=PTS-STARTPTS'
+            # Use the same inferred matrix as the CUDA layer and its libass references.
+            tags = spec.get('native_caption_colour', '')
+            chain += f',{_caption_clock(project,fps)},{tags}{ass_filter},setpts=PTS-STARTPTS'
         if shield:
             filters.append(chain+f',format=yuv420p[{tag}lettered]')
             guard = f'[{tag}support420]' if fg else f'[{tag}guard]'
@@ -533,7 +580,7 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
             chain += ',format=yuv420p'
         if not cuda and not strip and not layers:
             chain += f",setparams=range={spec['source_range']}"
-        filters.append(chain+f',setpts=PTS-STARTPTS[{label}]')
+        filters.append(chain+(','+colour if colour else '')+f',setpts=PTS-STARTPTS[{label}]')
         pieces.append(f'[{label}]')
     video = pieces[0]
     if len(pieces)>1:
@@ -552,7 +599,8 @@ def compile_windows(ffmpeg, job, graph, ass_filter):
         inputs += args
         filters += af
     threads = max(1,min(8,(os.cpu_count() or 2)//int(job.export_context.get('_workers',1))))
-    return (inputs+['-filter_complex_threads',str(threads),'-filter_complex',';'.join(filters),'-map',video]
+    from .caption_composite_region import exact_graph
+    return (inputs+['-filter_complex_threads',str(threads),'-filter_complex',exact_graph(';'.join(filters)),'-map',video]
             + (['-map',audio] if audio else ['-an']) + ['-t',f'{float(count/fps):.9f}'])
 
 

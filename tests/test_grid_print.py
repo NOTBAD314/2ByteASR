@@ -8,7 +8,7 @@ COLORS = dict(deep='#081625', metal='#61869B', light='#E9FFFB',
               energy='#33EDAB', accent='#FBE343')
 
 
-@pytest.mark.parametrize('kind', ['flask','wand','rune','cube','pick','ore'])
+@pytest.mark.parametrize('kind', ['flask','wand','rune','cube','pick','ore','steps','spark'])
 def test_grid_layers(kind):
     variants = set()
     for variant in range(4):

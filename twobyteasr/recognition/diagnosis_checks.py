@@ -352,6 +352,10 @@ check("cloud_asr_content_blocked")(_cloud_check(
 check("cloud_asr_resubmit")(_cloud_check(
     "cloud_asr_resubmit", {"resubmit_needed"},
     r"是否受理未知|已保存远端终态|查不到这个任务|任务执行失败|本地等待达到时限|本地轮询达到时限|超过安全时限|\"resubmit\":\s*true"))
+check("cloud_asr_answer_unread")(_cloud_check(
+    "cloud_asr_answer_unread", {"response_unusable"},
+    r"ASR Filetrans (words|sentences)\[\d+\]|服务商已经返回识别结果|服务商已经识别完并返回了结果|"
+    r"已返回结果，但其中的内容无法使用"))
 check("cloud_asr_input_limit")(_cloud_check(
     "cloud_asr_input_limit", set(),
     r"512 ?MB|单个文件最长|原生说话人任务限|2GB限制|必须在5分钟以内"))

@@ -251,7 +251,7 @@ def test_non_chinese_profiles_and_exact_custom_guidance():
     text = '中位约8字，但我需要自己的字幕节奏'
     assert custom_grouping_guidance('zh', {'grouping_prompts': {'zh': text}}) == text
     prompt = compose_grouping_prompt('zh', 16, 5, text)
-    assert text in prompt and 'cue maximum 14' in prompt
+    assert text in prompt and '每行最多14个字' in prompt and '"lines"' in prompt.split(text)[1]
     assert 'preferred 10' not in fixed_constraints('zh')
     from twobyteasr.subtitle_rules.segmentation_profiles import project_language_tag
     legacy = SimpleNamespace(generation_metadata={}, cues=[SimpleNamespace(text='我们先走到前面然后看一下情况')])

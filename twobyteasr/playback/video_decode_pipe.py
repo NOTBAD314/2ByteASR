@@ -80,12 +80,14 @@ class VideoDecodePipe:
         self._thread = threading.Thread(target=self._run, name='studio-video-pipe', daemon=True)
         self._thread.start()
 
-    def request(self, path, source_ms, generation, paused, rate):
+    def request(self, path, source_ms, generation, paused, rate, *, source_out_ms=None):
         from ..diagnostics import playback_probe
         with self._condition:
             old = self._request
             discontinuity = (old is None or path != old['path'] or generation != old['generation']
-                or (paused and old['paused'] and abs(source_ms-old['source_ms']) > 50))
+                or (source_out_ms is not None and old.get('source_out_ms') != source_out_ms
+                    and (old.get('source_out_ms') is None or old['source_out_ms'] > source_out_ms))
+                or (paused and old['paused'] and not 0 <= source_ms-old['source_ms'] <= 50))
             if discontinuity:
                 self._epoch += 1
                 self._frame = None
@@ -96,6 +98,7 @@ class VideoDecodePipe:
                 restart=discontinuity))
             self._request = dict(epoch=self._epoch, path=path, source_ms=max(0, source_ms),
                 generation=generation, paused=bool(paused), rate=rate, max_size=self.max_size,
+                source_out_ms=source_out_ms,
                 clock_observed_at=time.perf_counter(), capture_pixel_costs=playback_probe.ENABLED)
             self._version += 1
             self._condition.notify_all()

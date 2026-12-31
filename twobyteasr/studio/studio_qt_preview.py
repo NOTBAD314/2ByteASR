@@ -9,6 +9,8 @@ constructed or attached, so this backend cannot become another audio owner.
 """
 from __future__ import annotations
 
+from ..design.widget_teardown import thread_of
+
 from collections import OrderedDict
 from pathlib import Path
 import threading
@@ -18,6 +20,54 @@ from PySide6.QtCore import QObject, QEvent, QRectF, QThread, Qt, QTimer, QUrl, S
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtMultimedia import QMediaPlayer, QMediaMetaData, QVideoSink
 from PySide6.QtWidgets import QApplication, QWidget
+
+
+class _FrameGrid:
+    """Index paused Qt targets on actual source presentations, with an exclusive end."""
+    def __init__(self, scale, ticks):
+        self.scale = scale
+        self.ticks = ticks
+
+    def index(self, seconds):
+        if seconds is None or not 0 <= seconds <= self.ticks[-1] / self.scale:
+            return None
+        # Undo only the representation error of ticks expressed in seconds.
+        # Rounding the original time to milliseconds can cross an edit.
+        value = seconds * self.scale
+        nearest = round(value)
+        if abs(nearest-value) <= max(1.e-8, abs(value) * 4.e-16):
+            value = nearest
+        # Integer PTS allow an integer search key. NumPy can otherwise
+        # convert the entire table to floating point on every video frame.
+        return min(len(self.ticks)-2, max(0, int(self.ticks.searchsorted(int(value), side='right'))-1))
+
+    def start(self, index):
+        return int(self.ticks[index]) / self.scale
+
+    def identify(self, seconds):
+        """Qt stamps are in integer microseconds and may round either way."""
+        if seconds is None:
+            return None
+        i = self.index(seconds+1.e-6)
+        if i is not None and abs(self.start(i)-seconds) <= 1.01e-6:
+            return i
+        return None
+
+    def parked_ms(self, seconds):
+        """Qt accepts an exposure ending exactly at the requested millisecond.
+
+        Ask inside the selected frame, never at its right edge. In VFR the
+        reported duration may stop before the next PTS. Park near the actual
+        start and retain the requested instant for the transport on resume.
+        """
+        i = self.index(seconds)
+        if i is None or seconds == 0:
+            return round(seconds*1000)
+        first = int(self.ticks[i])*1000 // self.scale + 1
+        if first*self.scale >= int(self.ticks[i+1])*1000:
+            return round(seconds*1000)
+        return first
+
 
 
 class EmbeddedVideoSurface(QWidget):
@@ -30,6 +80,7 @@ class EmbeddedVideoSurface(QWidget):
         self.frame = QImage()
         self.overlays = {}
         self.painted_frames = 0
+        self.painted_frame_key = None
         self.setGeometry(parent.rect())
         parent.installEventFilter(self)
         self.show()
@@ -43,7 +94,17 @@ class EmbeddedVideoSurface(QWidget):
     def paintEvent(self, _event):
         painter = QPainter(self)
         painter.fillRect(self.rect(), Qt.black)
-        if not self.frame.isNull():
+        # A decoded frame can arrive before the compositor publishes slot 0.
+        # Never expose its original size while the raster owns the canvas.
+        canvas = self.parentWidget()
+        show_frame = not self.frame.isNull()
+        if show_frame and getattr(canvas, 'VIDEO_OVERLAY_ID', 0) not in self.overlays:
+            page = getattr(canvas, '_studio_page', lambda: None)()
+            scene = getattr(page, 'video_compositor', None)
+            if (getattr(scene, 'has_video_overlays', False)
+                    and getattr(scene, '_composes_base', False)):
+                show_frame = False
+        if show_frame:
             size = self.frame.size().scaled(self.size(), Qt.KeepAspectRatio)
             rect = QRectF((self.width()-size.width())/2, (self.height()-size.height())/2,
                           size.width(), size.height())
@@ -56,6 +117,7 @@ class EmbeddedVideoSurface(QWidget):
             x, y, width, height = geometry
             painter.drawImage(QRectF(x/dpr, y/dpr, width/dpr, height/dpr), image)
         painter.end()
+        self.painted_frame_key = self.frame.cacheKey() if show_frame else None
 
 
 class QtEmbeddedVideoController(QObject):
@@ -72,16 +134,17 @@ class QtEmbeddedVideoController(QObject):
             raise ValueError('Embedded video requires the owned Studio canvas.')
         super().__init__(canvas)
         self.surface = EmbeddedVideoSurface(canvas)
-        self.player = QMediaPlayer(self)
-        self.sink = QVideoSink(self)
-        self.player.setVideoSink(self.sink)
-        self.player.setAudioOutput(None)
         self._lock = threading.RLock()
         self._jobs = OrderedDict()
         self._running = False
         self._closed = False
         self._source_epoch = 0
         self._load_serial = 0
+        self._grid = self._grid_request = self._parked_position = None
+        self._indexing = False
+        self._grid_grace_until = 0.
+        self._unverified_frame = None
+        self._pending_grid_check = None
         self._seek_target = None
         self._seek_pending = False
         self._seek_applied = {}
@@ -103,6 +166,89 @@ class QtEmbeddedVideoController(QObject):
                             'idle-active': True, 'eof-reached': False, 'seeking': False,
                             'video-out-params': {}, 'video-frame-info': {}}
         self._queued.connect(self._drain, Qt.QueuedConnection)
+        self._create_source()
+
+    def _index_source(self, source):
+        self._grid = None
+        self._grid_request = None
+        self._parked_position = None
+        self._pending_grid_check = self._unverified_frame = None
+        self._grid_grace_until = 0.
+        if source.suffix.lower() in ('.mp4', '.mov', '.m4v'):
+            self._grid_request = self._load_serial, source
+            self._grid_grace_until = time.monotonic() + .350
+            self._index_latest()
+
+    def _index_latest(self):
+        # At most one table read and one queued request per controller.
+        if self._indexing or self._grid_request is None or not self.running:
+            return
+        self._indexing = True
+        serial, source = self._grid_request
+        self._grid_request = None
+        def inspect():
+            grid = None
+            try:
+                from ..exports.mp4_frame_clock import playback_grid
+                table = playback_grid(source)
+                if table is not None:
+                    grid = _FrameGrid(*table)
+            except Exception:
+                # An unsupported container keeps Qt's normal seek behaviour.
+                pass
+            try:
+                self._post(lambda: self._accept_grid(serial, grid), 'frame-index')
+            except RuntimeError:
+                pass  # the canvas closed while the file was being read
+        threading.Thread(target=inspect, name='qt-frame-index', daemon=True).start()
+
+    def _accept_grid(self, serial, grid):
+        self._indexing = False
+        if serial != self._load_serial or not self.running:
+            self._index_latest()
+            return
+        self._grid = grid
+        pending, self._pending_grid_check = self._pending_grid_check, None
+        if self._unverified_frame is not None:
+            self._release_candidate(self._unverified_frame[0])
+            if not self._seek_pending:
+                return
+        if grid is None or not self._desired_paused or not self._loaded or not self._seek_target:
+            return
+        if self._seek_pending:
+            self.player.setPosition(self._seek_ms())
+        elif (self._first_frame and pending == (serial, self._source_epoch, self._seek_target)
+              and grid.index(self._seek_target) is not None):
+            # The first picture can beat the sample table. Re-evaluate the
+            # still-current pause only. Playing, a new seek and a new source
+            # all revoke the old request.
+            info = self._properties['video-frame-info']
+            index = grid.identify(info.get('pts'))
+            if index != grid.index(self._seek_target):
+                self._seek(self._seek_target, self._source_epoch)
+            else:
+                self._properties['video-frame-info'] = dict(info, pts=grid.start(index),
+                    end=grid.start(index+1), cursor=self._seek_target,
+                    generation=self._source_epoch, load_serial=serial)
+                self._publish_position(self.player.position(), 'qt-index-confirmed-frame', completed=True)
+
+    def _seek_ms(self):
+        target = self._seek_target or 0.
+        if self._desired_paused and self._indexing and self._grid is None:
+            self._pending_grid_check = (self._load_serial, self._source_epoch, target)
+        if not self._desired_paused or self._grid is None:
+            self._parked_position = None
+            return round(target*1000)
+        parked = self._grid.parked_ms(target)
+        self._parked_position = round(target*1000) if parked != round(target*1000) else None
+        return parked
+
+
+    def _create_source(self):
+        self.player = QMediaPlayer(self)
+        self.sink = QVideoSink(self)
+        self.player.setVideoSink(self.sink)
+        self.player.setAudioOutput(None)
         self.player.mediaStatusChanged.connect(self._status)
         self.player.positionChanged.connect(self._position)
         self.player.durationChanged.connect(self._duration)
@@ -118,6 +264,13 @@ class QtEmbeddedVideoController(QObject):
     def source_epoch(self):
         return self._source_epoch
 
+    def owns_video_picture(self, source):
+        """Identify the decoded base independently of mpv's subtitle binding."""
+        from ..playback.frame_readiness import same_media_path
+        return bool(self.running and self._loaded and self._first_frame
+                    and not self.surface.frame.isNull()
+                    and same_media_path(self._properties.get('path'), source))
+
     def _advance_source_epoch(self, generation):
         self._source_epoch = max(self._source_epoch, int(generation))
 
@@ -129,7 +282,7 @@ class QtEmbeddedVideoController(QObject):
         self.surface.show()
 
     def _require_gui(self):
-        if QThread.currentThread() != self.thread():
+        if QThread.currentThread() != thread_of(self):
             raise RuntimeError('Synchronous video/player operation requires the Qt GUI thread.')
 
     def _post(self, callback, key, on_discard=None):
@@ -169,14 +322,28 @@ class QtEmbeddedVideoController(QObject):
             self._loaded = True
             self._properties['idle-active'] = False
             if self._seek_target is not None:
-                self.player.setPosition(round(self._seek_target*1000))
-            # Preroll a REAL first frame. Muted video pauses as soon as that
-            # decoded frame arrives when the requested state is paused.
-            self.player.play()
+                self.player.setPosition(self._seek_ms())
+            # Decode the parked picture without running the media clock.
+            # Playing until the first signal can consume several later frames
+            # while the GUI is processing a seek or opening a project.
+            if self._desired_paused:
+                serial = self._load_serial
+                self.player.pause()
+                # Some Qt backends require playback to present any picture.
+                # Keep the old muted preroll for them, never for a later load.
+                QTimer.singleShot(350, self, lambda: self._finish_preroll(serial))
+            else:
+                self.player.play()
         elif status == QMediaPlayer.EndOfMedia:
             self._desired_paused = True
             self._properties.update({'eof-reached': True, 'pause': True})
             self._publish_position(self.player.duration(), 'qt-media-end')
+
+    def _finish_preroll(self, serial):
+        if (self.running and serial == self._load_serial and self._loaded
+                and self._desired_paused and not self._first_frame and not self._last_error
+                and self._unverified_frame is None):
+            self.player.play()
 
     def _error(self, _code, text=''):
         self._last_error = str(text or self.player.errorString() or 'Qt media error')
@@ -190,17 +357,20 @@ class QtEmbeddedVideoController(QObject):
         self._properties['duration'] = max(0, milliseconds)/1000.0
 
     def _position(self, milliseconds):
+        if (self._grid is not None or self._indexing) and self._desired_paused and self._seek_pending:
+            return  # an integer decoder position does not acknowledge a frame step
         self._publish_position(milliseconds, 'qt-media-position')
 
-    def _publish_position(self, milliseconds, source):
+    def _publish_position(self, milliseconds, source, *, exact_position=False, completed=False):
         self._last_activity = time.monotonic()
         self._observation_sequence += 1
-        position = max(0, milliseconds)/1000.0
+        # Preserve exact rational milliseconds until the final seconds conversion.
+        position = float(max(0, milliseconds)/1000)
         frame_pts = self._properties.get('video-frame-info', {}).get('pts')
-        if self._desired_paused and self._first_frame and not self._seek_pending and frame_pts is not None:
+        if not exact_position and self._desired_paused and self._first_frame and not self._seek_pending and frame_pts is not None:
             # Queued preroll position signals can advance after the accepted
             # paused image. Observe the frame that still owns the surface.
-            position = frame_pts
+            position = self._properties['video-frame-info'].get('cursor', frame_pts)
         self._properties['time-pos'] = self._properties['playback-time'] = position
         self._observation = {'source': source, 'source_generation': self._source_epoch,
                              'actor_sequence': self._observation_sequence,
@@ -210,6 +380,8 @@ class QtEmbeddedVideoController(QObject):
                              'paused': self._desired_paused,
                              'playback_rate': self._properties['speed'],
                              'seeking': self._seek_pending}
+        if completed:
+            self._observation['seek_completed'] = True
         boundary = self._caption_boundary_publisher
         if boundary is not None: boundary.observe(dict(self._observation))
         observer = self._position_observer
@@ -228,8 +400,36 @@ class QtEmbeddedVideoController(QObject):
         image = frame.toImage()
         if image.isNull(): return
         pts = max(0, frame.startTime())/1_000_000.0 if frame.startTime() >= 0 else None
-        if self._seek_pending and pts is not None and self._seek_target is not None:
-            duration = max(1, frame.endTime()-frame.startTime())/1_000_000.0
+        duration = max(1, frame.endTime()-frame.startTime())/1_000_000.0 if pts is not None else 0.
+        if self._desired_paused and self._seek_pending and self._seek_target and self._indexing:
+            # Do not flash the preceding CFR picture or the end of a VFR
+            # hold while the timing table is still being read. Reuse the
+            # finite preroll allowance and never block the event loop.
+            remaining = self._grid_grace_until - time.monotonic()
+            if remaining > 0:
+                if self._unverified_frame is None:
+                    token = object()
+                    self._unverified_frame = (token, image.copy(), pts, duration)
+                    QTimer.singleShot(max(1, int(remaining*1000)+1), self,
+                                      lambda: self._release_candidate(token))
+                return
+        self._present_frame(image, pts, duration)
+
+    def _release_candidate(self, token):
+        pending = self._unverified_frame
+        if pending is None or token is not pending[0]:
+            return
+        self._unverified_frame = None
+        if self.running and self._loaded and self._desired_paused and self._seek_pending:
+            self._present_frame(*pending[1:])
+
+    def _present_frame(self, image, pts, duration):
+        cell = self._grid.identify(pts) if self._grid is not None else None
+        indexed = self._desired_paused and self._seek_pending and cell is not None
+        if indexed and self._grid.index(self._seek_target) is not None:
+            if cell != self._grid.index(self._seek_target):
+                return
+        elif self._seek_pending and pts is not None and self._seek_target is not None:
             # Reject a late pre-seek frame rather than rebadging its epoch.
             if abs(pts-self._seek_target) > max(.05, duration*2): return
         self.surface.frame = image.copy()
@@ -240,6 +440,12 @@ class QtEmbeddedVideoController(QObject):
                                                'dw': image.width(), 'dh': image.height()}
         self._properties['video-frame-info'] = {'pts': pts, 'estimated-frame-number': self._frame_sequence,
                                                'picture-type': 'decoded-qt-video-frame'}
+        if cell is not None:
+            picture = self._properties['video-frame-info']
+            picture.update(pts=self._grid.start(cell), end=self._grid.start(cell+1),
+                           generation=self._source_epoch, load_serial=self._load_serial)
+            if indexed and self._grid.index(self._seek_target) == cell:
+                picture['cursor'] = self._seek_target
         self._properties['idle-active'] = False
         if self._seek_pending:
             self._seek_pending = False
@@ -265,6 +471,7 @@ class QtEmbeddedVideoController(QObject):
         self.player.stop()
         self._advance_source_epoch(generation)
         self._load_serial += 1
+        self._index_source(source)
         self._loaded = self._first_frame = False
         self._last_error = ''
         self._last_activity = time.monotonic()
@@ -295,31 +502,67 @@ class QtEmbeddedVideoController(QObject):
 
     def _seek(self, seconds, generation):
         self._require_gui()
+        if generation and generation < self._source_epoch:
+            return
         self._advance_source_epoch(generation)
+        self._pending_grid_check = self._unverified_frame = None
         self._seek_target = max(0, float(seconds))
+        if (self._grid is not None and self._desired_paused and self._first_frame
+                and not self._seek_pending and not self.surface.frame.isNull()
+                and self.surface.painted_frame_key == self.surface.frame.cacheKey()):
+            frame = self._properties['video-frame-info']
+            current = self._grid.identify(frame.get('pts'))
+            if current is not None and self._grid.index(self._seek_target) == current:
+                # Qt can suppress a second frame signal for the same rounded
+                # seek. The already painted interval is its own evidence.
+                self._properties['video-frame-info'] = dict(frame, cursor=self._seek_target,
+                    end=self._grid.start(current+1), generation=self._source_epoch,
+                    load_serial=self._load_serial)
+                self._properties['eof-reached'] = False
+                self._parked_position = round(self._seek_target*1000)
+                self._seek_applied = dict(generation=self._source_epoch, target=self._seek_target,
+                    perf_counter=time.perf_counter(), frame_pts=frame.get('pts'))
+                self._publish_position(self.player.position(), 'qt-held-video-frame', completed=True)
+                return
         self._seek_pending = True
         self._properties.update({'seeking': True, 'eof-reached': False, 'video-frame-info': {}})
-        self.player.setPosition(round(self._seek_target*1000))
+        self.player.setPosition(self._seek_ms())
         if self.player.playbackState() == QMediaPlayer.StoppedState:
             self.player.play()  # Muted first target frame restores paused EOF.
 
     def post_set_paused(self, paused, *, position_seconds=None):
         def perform():
             if position_seconds is not None and paused and not self._seek_pending:
+                # An exact stop at a frame boundary must seek with the
+                # paused intent already in force. Otherwise Qt may deliver
+                # only the preceding frame and never finish the seek.
+                if self._grid is not None or self._indexing:
+                    self.set_paused(True)
+                    self._seek(position_seconds, self._source_epoch)
+                    return
                 self._seek(position_seconds, self._source_epoch)
             self.set_paused(paused)
         return self._post(perform, 'pause')
 
     def set_paused(self, paused):
         self._require_gui()
+        was_paused = self._desired_paused
         self._desired_paused = bool(paused)
         self._properties['pause'] = bool(paused)
+        if not paused:
+            self._pending_grid_check = self._unverified_frame = None
         if paused:
             if self._first_frame: self.player.pause()
+            if (not was_paused and self._loaded and self._seek_pending
+                    and (self._grid is not None or self._indexing)):
+                self.player.setPosition(self._seek_ms())
         elif self._loaded:
             if self._properties['eof-reached']:
                 self._seek(0, self._source_epoch)
             self._properties['eof-reached'] = False
+            if self._parked_position is not None:
+                actual, self._parked_position = self._parked_position, None
+                self.player.setPosition(actual)
             self.player.play()
 
     def post_set_speed(self, value):
@@ -348,8 +591,19 @@ class QtEmbeddedVideoController(QObject):
     def frame_step(self, backwards=False):
         self._require_gui()
         self.set_paused(True)
+        shown = self._properties.get('video-frame-info', {}).get('pts')
+        if self._grid is not None:
+            i = self._grid.identify(shown)
+            if i is not None:
+                j = i + (-1 if backwards else 1)
+                if not 0 <= j < len(self._grid.ticks)-1:
+                    return False
+                self._seek(self._grid.start(j), self._source_epoch)
+                return True
         fps = self.player.metaData().value(QMediaMetaData.VideoFrameRate) or 30.0
-        self._seek(self.player.position()/1000.0 + (-1 if backwards else 1)/float(fps), self._source_epoch)
+        origin = self.player.position()/1000.0 if shown is None else shown
+        self._seek(origin + (-1 if backwards else 1)/float(fps), self._source_epoch)
+        return True
 
     def post_clear_media(self):
         return self._post(self.clear_media, 'loadfile')
@@ -359,6 +613,8 @@ class QtEmbeddedVideoController(QObject):
         self.player.stop()
         self.player.setSource(QUrl())
         self._load_serial += 1
+        self._grid = self._grid_request = self._parked_position = None
+        self._pending_grid_check = self._unverified_frame = None
         self._loaded = self._first_frame = False
         self._seek_pending = False
         self._properties.update({'path': '', 'time-pos': None, 'pause': True,
@@ -427,8 +683,15 @@ class QtEmbeddedVideoController(QObject):
 
     def remove_overlay(self, overlay_id):
         self._require_gui()
-        self.surface.overlays.pop(int(overlay_id), None)
-        self.surface.update()
+        from ..playback.studio_mpv import VIDEO_OVERLAY_ID
+        old = self.surface.overlays.pop(int(overlay_id), None)
+        if (old is not None and int(overlay_id) == VIDEO_OVERLAY_ID and self._desired_paused
+                and not self.surface.frame.isNull() and self.surface.isVisible()):
+            # A paused surface has no playback tick to replace an old
+            # full-frame raster. Show its already decoded base before ACK.
+            self.surface.repaint()
+        else:
+            self.surface.update()
         self._record_visual(int(overlay_id), False)
 
     def observed_properties(self):
@@ -475,7 +738,7 @@ class QtEmbeddedVideoController(QObject):
         # shutdown onto the GUI thread; never operate QObject media there.
         if self._closed:
             return
-        if QThread.currentThread() != self.thread():
+        if QThread.currentThread() != thread_of(self):
             self._post(self.close, 'close')
             return
         self._position_observer = None

@@ -1,0 +1,920 @@
+{
+  "format": "2ByteASR studio core crate licenses",
+  "generated_by": "scripts/collect_studio_core_licenses.py",
+  "date": "2027-01-01",
+  "programs": {
+    "rust-document": {
+      "cargo_lock": "rust-document/Cargo.lock",
+      "target": "x86_64-pc-windows-msvc",
+      "package_path": "native/twobyte-document.exe"
+    },
+    "rust-render": {
+      "cargo_lock": "rust-render/Cargo.lock",
+      "target": "x86_64-pc-windows-msvc",
+      "package_path": "native/twobyte-render-worker.exe"
+    }
+  },
+  "rust_std": {
+    "version": "1.100.0",
+    "commit": "0ef1bc386059596dada8fb65b50425aab2ea637a",
+    "notice": "licenses/materials/rust/rust-std-1.100.0/COPYRIGHT-library.html",
+    "notice_sha256": "626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799"
+  },
+  "linked": [
+    {
+      "name": "anyhow",
+      "version": "1.0.105",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902",
+      "repository": "https://github.com/dtolnay/anyhow",
+      "revision": "c89c9b82b155f701a20eb4a9d3609ad09df5a62f",
+      "copyright": [],
+      "authors": [
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/anyhow-1.0.105/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/anyhow-1.0.105/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "blake2",
+      "version": "0.11.0",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "5b5d4d889834ee8ecfc0f8426ad30faf7cdcb10f741a8e6d7224d95325479f6f",
+      "repository": "https://github.com/RustCrypto/hashes",
+      "revision": "fa3084083d946ac12436567d5a59c0935d5db1fa",
+      "copyright": [
+        "Copyright (c) 2017-2026 The RustCrypto Project Developers",
+        "Copyright (c) 2017 Artyom Pavlov",
+        "Copyright (c) 2015-2016 The blake2-rfc Developers, Cesar Barros"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/blake2-0.11.0/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/blake2-0.11.0/LICENSE-MIT",
+          "sha256": "3721e5764ca384059a3521d84c0fb40373894a099d8246fe76bf0d7418041846"
+        }
+      ]
+    },
+    {
+      "name": "block-buffer",
+      "version": "0.10.4",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71",
+      "repository": "https://github.com/RustCrypto/utils",
+      "revision": "6d35952d3d3b124bc1049ad6fb406b42b1ce4bfe",
+      "copyright": [
+        "Copyright (c) 2018-2019 The RustCrypto Project Developers"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/block-buffer-0.10.4/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/block-buffer-0.10.4/LICENSE-MIT",
+          "sha256": "d5c22aa3118d240e877ad41c5d9fa232f9c77d757d4aac0c2f943afc0a95e0ef"
+        }
+      ]
+    },
+    {
+      "name": "block-buffer",
+      "version": "0.12.1",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa",
+      "repository": "https://github.com/RustCrypto/utils",
+      "revision": "cbd0963c685df025c42bed31f78c50d1bada3805",
+      "copyright": [
+        "Copyright (c) 2018-2025 The RustCrypto Project Developers"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/block-buffer-0.12.1/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/block-buffer-0.12.1/LICENSE-MIT",
+          "sha256": "98181e7249d0c01737645ec982499ce99a0f07eb8f7d625b8840d799d10dbc01"
+        }
+      ]
+    },
+    {
+      "name": "cfg-if",
+      "version": "1.0.5",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600",
+      "repository": "https://github.com/rust-lang/cfg-if",
+      "revision": "8b0a2b0fc1fa3b3741b9e72895f390cf499fe36f",
+      "copyright": [
+        "Copyright (c) 2014 Alex Crichton"
+      ],
+      "authors": [
+        "Alex Crichton"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/cfg-if-1.0.5/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/cfg-if-1.0.5/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ]
+    },
+    {
+      "name": "cmov",
+      "version": "0.5.4",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a",
+      "repository": "https://github.com/RustCrypto/utils",
+      "revision": "5c7e4f9bb31af81bf766360e836b6d633b84dbff",
+      "copyright": [
+        "Copyright (c) 2022-2026 The RustCrypto Project Developers"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/cmov-0.5.4/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/cmov-0.5.4/LICENSE-MIT",
+          "sha256": "70c9d40f1f9545c3f133b8a67206e89da850f6468eed072281bb3701514114a9"
+        }
+      ]
+    },
+    {
+      "name": "cpufeatures",
+      "version": "0.2.17",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280",
+      "repository": "https://github.com/RustCrypto/utils",
+      "revision": "9d92d5e95ab4c07c5d8bfd024bf2a17e96d20feb",
+      "copyright": [
+        "Copyright (c) 2020-2025 The RustCrypto Project Developers"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/cpufeatures-0.2.17/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/cpufeatures-0.2.17/LICENSE-MIT",
+          "sha256": "ae9baa7beea910273c2f384c2a6b721fb7bd02bda3436074a1072e4ee689f985"
+        }
+      ]
+    },
+    {
+      "name": "crypto-common",
+      "version": "0.1.7",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a",
+      "repository": "https://github.com/RustCrypto/traits",
+      "revision": "66a997ccf5776ce873da5a48e2885a9908e940f6",
+      "copyright": [
+        "Copyright (c) 2021 RustCrypto Developers"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/crypto-common-0.1.7/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/crypto-common-0.1.7/LICENSE-MIT",
+          "sha256": "3521672491a3479422d5fe1aca6645dd2984090f85da6e5205abfb18fb7a6897"
+        }
+      ]
+    },
+    {
+      "name": "crypto-common",
+      "version": "0.2.2",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453",
+      "repository": "https://github.com/RustCrypto/traits",
+      "revision": "93dee26c6bde3741a197f1c5f6b7baac277705f3",
+      "copyright": [
+        "Copyright (c) 2021-2026 RustCrypto Developers"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/crypto-common-0.2.2/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/crypto-common-0.2.2/LICENSE-MIT",
+          "sha256": "d2e7ec5355c96eeade56b09187ceb48a6a30299da3ce7531a66d3d11405ab963"
+        }
+      ]
+    },
+    {
+      "name": "ctutils",
+      "version": "0.4.8",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "261af4dc7a06ea8a527a8717d8cbba3417530d6ea14e1edb3de6b67806be474f",
+      "repository": "https://github.com/RustCrypto/utils",
+      "revision": "ddefdcacb3414980b5105a967a1413eaaf385541",
+      "copyright": [
+        "Copyright (c) 2025-2026 The RustCrypto Project Developers"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/ctutils-0.4.8/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/ctutils-0.4.8/LICENSE-MIT",
+          "sha256": "91585c36e4fb9ab4ca0d3dfac5d66d3c0c62cc51f640a0e1196542daf2267eae"
+        }
+      ]
+    },
+    {
+      "name": "digest",
+      "version": "0.10.7",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292",
+      "repository": "https://github.com/RustCrypto/traits",
+      "revision": "344389411fd9718a0742435152e933a9e71461ee",
+      "copyright": [
+        "Copyright (c) 2017 Artyom Pavlov"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/digest-0.10.7/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/digest-0.10.7/LICENSE-MIT",
+          "sha256": "9e0dfd2dd4173a530e238cb6adb37aa78c34c6bc7444e0e10c1ab5d8881f63ba"
+        }
+      ]
+    },
+    {
+      "name": "digest",
+      "version": "0.11.3",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2",
+      "repository": "https://github.com/RustCrypto/traits",
+      "revision": "2fb9ed8922e244117040bb037a7d141a6a2b8228",
+      "copyright": [
+        "Copyright (c) 2017-2025 RustCrypto Developers",
+        "Copyright (c) 2017 Artyom Pavlov"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/digest-0.11.3/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/digest-0.11.3/LICENSE-MIT",
+          "sha256": "af59cea35d7f5e2777a713b8d155d65efa2c339eb43f3c14e868c6ac8506edad"
+        }
+      ]
+    },
+    {
+      "name": "fastrand",
+      "version": "2.5.0",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223",
+      "repository": "https://github.com/smol-rs/fastrand",
+      "revision": "7a1cc2c69ebde6cb3442809213db3fe19a2cb0ba",
+      "copyright": [],
+      "authors": [
+        "Stjepan Glavina"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/fastrand-2.5.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/fastrand-2.5.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "flate2",
+      "version": "1.1.11",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4",
+      "repository": "https://github.com/rust-lang/flate2-rs",
+      "revision": "cd06529164c5447958f309e649ffe6c9d6329865",
+      "copyright": [
+        "Copyright (c) 2014-2026 Alex Crichton"
+      ],
+      "authors": [
+        "Alex Crichton",
+        "Josh Triplett"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/flate2-1.1.11/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/flate2-1.1.11/LICENSE-MIT",
+          "sha256": "025436edff4cfcdde17a5811fdea78892d8482efd1abdec5a17872d07a4f2112"
+        }
+      ]
+    },
+    {
+      "name": "generic-array",
+      "version": "0.14.7",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "MIT",
+      "checksum": "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a",
+      "repository": "https://github.com/fizyk20/generic-array.git",
+      "revision": "1397d2bb40c406901b7827161b73b34b056cbe3a",
+      "copyright": [
+        "Copyright (c) 2015 Bartłomiej Kamiński"
+      ],
+      "authors": [
+        "Bartłomiej Kamiński",
+        "Aaron Trent"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/generic-array-0.14.7/LICENSE",
+          "sha256": "c09aae9d3c77b531f56351a9947bc7446511d6b025b3255312d3e3442a9a7583"
+        }
+      ]
+    },
+    {
+      "name": "getrandom",
+      "version": "0.4.4",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f",
+      "repository": "https://github.com/rust-random/getrandom",
+      "revision": "c825e843b9fc1dd4b9b678241faeb4114efc0bf3",
+      "copyright": [
+        "Copyright (c) 2018-2026 The rust-random Project Developers",
+        "Copyright (c) 2014 The Rust Project Developers"
+      ],
+      "authors": [
+        "The Rand Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/getrandom-0.4.4/LICENSE-APACHE",
+          "sha256": "aaff376532ea30a0cd5330b9502ad4a4c8bf769c539c87ffe78819d188a18ebf"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/getrandom-0.4.4/LICENSE-MIT",
+          "sha256": "523a42c25d245dde9c015f882cec7f4555aad883382a6cf19b4b7d9b2cd5419b"
+        }
+      ]
+    },
+    {
+      "name": "hybrid-array",
+      "version": "0.4.15",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17",
+      "repository": "https://github.com/RustCrypto/hybrid-array",
+      "revision": "09310c55b75e2cd408951c7e2e86dba16c63fc68",
+      "copyright": [
+        "Copyright (c) 2022-2026 The RustCrypto Project Developers"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/hybrid-array-0.4.15/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/hybrid-array-0.4.15/LICENSE-MIT",
+          "sha256": "70c9d40f1f9545c3f133b8a67206e89da850f6468eed072281bb3701514114a9"
+        }
+      ]
+    },
+    {
+      "name": "itoa",
+      "version": "1.0.19",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4",
+      "repository": "https://github.com/dtolnay/itoa",
+      "revision": "9339ca99a43c550b5ee36e2afe524d1c90413461",
+      "copyright": [],
+      "authors": [
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/itoa-1.0.19/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/itoa-1.0.19/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "memchr",
+      "version": "2.8.4",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "Unlicense OR MIT",
+      "checksum": "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36",
+      "repository": "https://github.com/BurntSushi/memchr",
+      "revision": "9a179612d1a534ccd33546b9b21b44cc4ab3dfa6",
+      "copyright": [
+        "Copyright (c) 2015 Andrew Gallant"
+      ],
+      "authors": [
+        "Andrew Gallant",
+        "bluss"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/memchr-2.8.4/COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/memchr-2.8.4/LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/memchr-2.8.4/UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "once_cell",
+      "version": "1.21.4",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50",
+      "repository": "https://github.com/matklad/once_cell",
+      "revision": "80fe900b21f6d76c1a2ed74d3343e8a3a88c46d0",
+      "copyright": [],
+      "authors": [
+        "Aleksey Kladov"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/once_cell-1.21.4/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/once_cell-1.21.4/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "serde",
+      "version": "1.0.230",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9",
+      "repository": "https://github.com/serde-rs/serde",
+      "revision": "0233d417233589e5429d6235cacdb93d738d543a",
+      "copyright": [],
+      "authors": [
+        "Erick Tryzelaar",
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/serde-1.0.230/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/serde-1.0.230/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "serde_core",
+      "version": "1.0.230",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28",
+      "repository": "https://github.com/serde-rs/serde",
+      "revision": "0233d417233589e5429d6235cacdb93d738d543a",
+      "copyright": [],
+      "authors": [
+        "Erick Tryzelaar",
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/serde_core-1.0.230/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/serde_core-1.0.230/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "serde_json",
+      "version": "1.0.157",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
+      "repository": "https://github.com/serde-rs/json",
+      "revision": "fb0e0849a5f39efdf2847519d762fd130ec9f290",
+      "copyright": [],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/serde_json-1.0.157/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/serde_json-1.0.157/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "sha2",
+      "version": "0.10.9",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283",
+      "repository": "https://github.com/RustCrypto/hashes",
+      "revision": "82c36a428f8d6f05f3bfccdedb243e9d1f85359d",
+      "copyright": [
+        "Copyright (c) 2006-2009 Graydon Hoare",
+        "Copyright (c) 2009-2013 Mozilla Foundation",
+        "Copyright (c) 2016 Artyom Pavlov"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/sha2-0.10.9/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/sha2-0.10.9/LICENSE-MIT",
+          "sha256": "b4eb00df6e2a4d22518fcaa6a2b4646f249b3a3c9814509b22bd2091f1392ff1"
+        }
+      ]
+    },
+    {
+      "name": "tempfile",
+      "version": "3.27.0",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd",
+      "repository": "https://github.com/Stebalien/tempfile",
+      "revision": "5c8fa12eb584931b4f1bccfde87eb72fbfa7dc61",
+      "copyright": [
+        "Copyright (c) 2015 Steven Allen"
+      ],
+      "authors": [
+        "Steven Allen",
+        "The Rust Project Developers",
+        "Ashley Mannix",
+        "Jason White"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/tempfile-3.27.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/tempfile-3.27.0/LICENSE-MIT",
+          "sha256": "8b427f5bc501764575e52ba4f9d95673cf8f6d80a86d0d06599852e1a9a20a36"
+        }
+      ]
+    },
+    {
+      "name": "typenum",
+      "version": "1.20.1",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20",
+      "repository": "https://github.com/paholg/typenum",
+      "revision": "0db9a0f731981f29266b63586c29fa07e4477b1a",
+      "copyright": [
+        "Copyright 2014 Paho Lurie-Gregg",
+        "Copyright (c) 2014 Paho Lurie-Gregg"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/typenum-1.20.1/LICENSE",
+          "sha256": "db11fec9946737df39ca3898d9cd8c10ec6f6c3a884a6802b0ad0b81b4e8f23a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/typenum-1.20.1/LICENSE-APACHE",
+          "sha256": "516b24e051bf5630880ebbd55c40a25ce9552ebaf8970a53e8976eb70e522406"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/typenum-1.20.1/LICENSE-MIT",
+          "sha256": "a825bd853ab71619a4923d7b4311221427848070ff44d990da39b0b274c1683f"
+        }
+      ]
+    },
+    {
+      "name": "windows-link",
+      "version": "0.2.1",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "d468916ac27a36fb8a12bafc1bf5c0ec2fe92238",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/windows-link-0.2.1/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/windows-link-0.2.1/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "windows-sys",
+      "version": "0.61.2",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/windows-sys-0.61.2/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/windows-sys-0.61.2/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "zlib-rs",
+      "version": "0.6.8",
+      "programs": [
+        "rust-document"
+      ],
+      "license": "Zlib",
+      "checksum": "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112",
+      "repository": "https://github.com/trifectatechfoundation/zlib-rs",
+      "revision": "0254e07204884bfc902d6ebb68c8b703d0ea49cf",
+      "copyright": [
+        "(C) 2024 Trifecta Tech Foundation"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/zlib-rs-0.6.8/LICENSE",
+          "sha256": "e72111c52b7d96ebe25348dee19f0744f444d3c95ae6b1ecb6ccaecc5bce05ba"
+        }
+      ]
+    },
+    {
+      "name": "zmij",
+      "version": "1.0.23",
+      "programs": [
+        "rust-document",
+        "rust-render"
+      ],
+      "license": "MIT",
+      "checksum": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b",
+      "repository": "https://github.com/dtolnay/zmij",
+      "revision": "7b7cc48b58028e8af7be87e94c0c1c8936f1a57c",
+      "copyright": [],
+      "authors": [
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/zmij-1.0.23/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    }
+  ],
+  "not_in_the_programs": [
+    {
+      "name": "bitflags",
+      "version": "2.13.2",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "errno",
+      "version": "0.3.15",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "libc",
+      "version": "0.2.191",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "libc",
+      "version": "0.2.192",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "linux-raw-sys",
+      "version": "0.12.1",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+    },
+    {
+      "name": "proc-macro2",
+      "version": "1.0.107",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "quote",
+      "version": "1.0.47",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "r-efi",
+      "version": "7.2.0",
+      "license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later"
+    },
+    {
+      "name": "rustix",
+      "version": "1.1.6",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+    },
+    {
+      "name": "rustix",
+      "version": "1.1.7",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+    },
+    {
+      "name": "serde_derive",
+      "version": "1.0.230",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "syn",
+      "version": "3.0.10",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "unicode-ident",
+      "version": "1.0.27",
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0"
+    },
+    {
+      "name": "version_check",
+      "version": "0.9.5",
+      "license": "MIT/Apache-2.0"
+    },
+    {
+      "name": "windows-link",
+      "version": "0.101.0",
+      "license": "MIT OR Apache-2.0"
+    },
+    {
+      "name": "windows-sys",
+      "version": "0.101.0",
+      "license": "MIT OR Apache-2.0"
+    }
+  ],
+  "notes": [
+    "linked：在 rust-document、rust-render 里各跑一次 cargo tree -e normal,no-proc-macro --target x86_64-pc-windows-msvc；programs 是链接了它的程序。",
+    "变速模块 tb_tempo（native/tb_tempo/src/lib.rs）只用标准库，没有别的 crate。"
+  ]
+}

@@ -6,7 +6,7 @@ import json
 import re
 import threading
 import time
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from difflib import SequenceMatcher
 
 from subtitle_core import *  # noqa: F401,F403
@@ -27,6 +27,7 @@ from twobyteasr.subtitle_rules.correction import (
     select_relevant_game_lexicon_terms,
     split_items_for_api,
 )
+from ..providers import ai_journal
 from twobyteasr.recognition.run_context import get_runtime_context
 from twobyteasr.subtitle_rules.language_rules import CONTENT_CHAR_CLASS
 
@@ -157,7 +158,9 @@ def _polish_format_retry_instruction(category):
     return ""
 
 
-def _polish_fallback_message(category, error):
+def _polish_fallback_message(category, error, *, local_review=False):
+    if category == 'submission_uncertain':
+        return '无法确认服务是否已受理校对，已保留原稿。请核对后再重新请求。'
     if category == "response_json_error":
         return "校对接口返回的整个 HTTP 响应不是 JSON。请检查服务地址、接口协议和中转配置。"
     if category == "response_schema_error":
@@ -172,6 +175,8 @@ def _polish_fallback_message(category, error):
         return "校对模型正文不是单个合法的 JSON 对象。可先测试该接口的结构化输出，再重试失败批次。"
     if category in FORMAT_SPLIT_CATEGORIES:
         return "校对正文未通过字段或字幕 ID 校验。可只重试失败批次。"
+    if local_review:
+        return f"本地校对批次失败，保留当前字幕：{redact_runtime_secrets(error)[:120]}"
     return f"云端校对批次失败：{redact_runtime_secrets(error)[:120]}"
 FORMAT_SPLIT_MAX_DEPTH = 1
 POLISH_SCHEMA = {
@@ -277,7 +282,7 @@ def _regroup_flat_edits(value, segments):
         if not isinstance(edit, dict):
             return value, None
         cue_id = edit.get('cue_id', edit.get('id'))
-        if 'cue_id' in edit and 'id' in edit and edit['id'] != edit['cue_id']:
+        if 'cue_id' in edit and 'id' in edit and (type(edit['id']) is not int or edit['id'] != edit['cue_id']):
             return value, None
         if type(cue_id) is not int or cue_id not in grouped:
             return value, None
@@ -498,6 +503,8 @@ class CueValidationFailures(dict):
 def _validate_polish_response(value, segments, batch_index, quarantined=None):
     from jsonschema import ValidationError, validate
     from ..providers.ai_providers import AIProviderError
+    from ..providers.response_json import check_review_ids
+    check_review_ids(value, [segment.segment_id for segment in segments])
     value, regrouped = _regroup_flat_edits(value, segments)
     if regrouped is not None:
         record_run_event('polishing_response_shape_regrouped', batch_index=batch_index,
@@ -586,10 +593,17 @@ def _validate_polish_response(value, segments, batch_index, quarantined=None):
         ids = [row.get('id') for row in rows]
         if (value.get('checked_ids') == expected and all(type(item) is int for item in ids)
                 and len(ids) == len(set(ids)) and all(item in originals for item in ids)):
+            from ..providers.response_json import reasoning_markup
             good = []
             for row in rows:
                 spans, invalid, edits, failure, repaired = [], False, [], {}, []
                 for edit in row['edits']:
+                    if reasoning_markup(edit.get('to')) and edit.get('from') != edit.get('to'):
+                        invalid = True
+                        failure = {'reason': 'reasoning_in_replacement'}
+                        if hasattr(quarantined, 'rejected_patches'):
+                            quarantined.rejected_patches.setdefault(row['id'], []).append({'edit': edit, **failure})
+                        continue
                     if 'start' not in edit and 'end' not in edit:
                         edits.append(edit)
                         continue  # legacy edits still go through correction_safety
@@ -603,15 +617,23 @@ def _validate_polish_response(value, segments, batch_index, quarantined=None):
                             # A no-op suggestion (钓饵→钓饵) changes nothing; it is
                             # not a reason to drop the whole cue (2026-11-22).
                             continue
-                        if len(positions) > 1 and type(start) is int:
-                            # The quote occurs more than once and the given offset
-                            # missed by a character or two (炸糖 at 6 for 8, at 11
-                            # for 12): the nearest occurrence is the intended one
-                            # when it is within two characters and clearly nearer
-                            # than any other (va va: 2 is not clearly 0 or 3).
-                            distance = sorted((abs(position - start), position) for position in positions)
-                            if distance[0][0] <= 2 and distance[1][0] > 2 * distance[0][0]:
-                                positions = [distance[0][1]]
+                        if len(positions) > 1:
+                            # Only a complete, one-to-one set of identical
+                            # replacements disambiguates repeated quotes.
+                            # A lone wrong offset must not select a neighbour.
+                            same = [e for e in row['edits'] if e.get('from') == quote]
+                            if (len(same) == len(positions)
+                                    and all(e.get('to') == edit.get('to')
+                                            and type(e.get('start')) is int and type(e.get('end')) is int
+                                            and e['end'] - e['start'] == len(quote) for e in same)
+                                    and all(a + len(quote) <= b for a, b in zip(positions, positions[1:]))):
+                                locations = {}
+                                for e in same:
+                                    distance = sorted((abs(p - e['start']), p) for p in positions)
+                                    if distance[0][0] <= 2 and distance[1][0] > 2 * distance[0][0]:
+                                        locations[e['start']] = distance[0][1]
+                                if len(set(locations.values())) == len(positions):
+                                    positions = [locations[start]]
                         if len(positions) == 1:
                             # The quoted source is authoritative only when it
                             # identifies exactly one span. Local correction
@@ -1069,6 +1091,7 @@ def _prepared_correction_request(segment_batch, glossary, context_before, contex
             POLISH_PROMPT_VERSION, prompt, segments, glossary, context_before, context_after, media_title,
             project_context, stable_term_candidates, approved_global_mappings, verified_terms, glossary_evidence,
             get_runtime_context().game_name, scene.to_dict(), term_snapshot.digest,
+            [segment.caption_arbitration.get('proofread_neighbours') for segment in segment_batch],
         ], ensure_ascii=False, sort_keys=True, default=str).encode('utf-8')).hexdigest()
     except (TypeError, ValueError):
         key = None  # inputs without a stable serialization are simply not reused
@@ -1143,6 +1166,9 @@ def _build_correction_request(segment_batch, glossary, context_before, context_a
             for segment in segment_batch
         ],
     }
+    from .proofread_scope import neighbours
+    for row, segment in zip(request_body['cues'], segment_batch):
+        row.update(neighbours(segment))
     gaps = recall_gaps(segment_batch, retrieved_candidates, snapshot=term_snapshot)
     request_body['suspects'] = suspicious_spans(segment_batch, retrieved_candidates, gaps)
     request_body = _budget_correction_body(request_body, prompt, retrieved_candidates)
@@ -1199,6 +1225,9 @@ def call_correction_api(
     _retry_budget=None,
     _thinking=None,
     _format_isolation=None,
+    _local_review=False,
+    _window_history=None,
+    _explicit_repair=False,
 ):
     runtime_context = get_runtime_context()
     cancelled = lambda: (get_runtime_context() is not runtime_context or bool(
@@ -1252,18 +1281,57 @@ def call_correction_api(
     # same request partition. The parent ID and its timing never change.
     from ..recognition.polish_input_windows import request_windows, merge_window_answers
     if not _messages_only and not _planned:
-        planned = [(row, request_windows(row)) if 'polish_request_span' not in row.caption_arbitration
-                   else (row, [row]) for row in segment_batch]
-        if any(len(windows) > 1 for _, windows in planned):
+        from ..recognition.polish_input_windows import recorded_windows, previous_proposal, UNSENT, UNCERTAIN
+        history = _window_history or {}
+        planned = []
+        for row in segment_batch:
+            receipt = history.get(row.segment_id) or {}
+            if 'windows' in receipt:
+                windows = recorded_windows(row, receipt)
+            else:
+                windows = [row] if 'polish_request_span' in row.caption_arbitration else request_windows(row)
+            planned.append((row, windows))
+        if any(len(windows) != 1 for _, windows in planned):
             combined = PolishBatchResult(succeeded=(), batches=0)
             for parent, windows in planned:
+                key = parent.segment_id
+                previous = (history.get(key) or {}).get('windows') or ()
+                if not windows:
+                    combined[key] = parent.text
+                    combined.details[key] = copy.deepcopy(history[key])
+                    combined.failures[key] = 'stale_source'
+                    add_review_item(parent.start, '校对回退', '当前字幕与上次分段记录不符，未重发。', parent.text,
+                                    priority=3, severity='warning')
+                    continue
                 answers = []
                 if len(windows) > 1:
                     print(f"   [校对分段] 原始记录 {parent.segment_id} 分为 {len(windows)} 个独立请求。")
                     record_run_event('polish_request_windows', cue_id=parent.segment_id, windows=len(windows),
                         source_seconds=round(parent.end-parent.start, 3),
                         text_spans=[w.caption_arbitration['polish_request_span'] for w in windows])
-                for window in windows:
+                for position, window in enumerate(windows):
+                    if cancelled():
+                        from ..recognition.service import CancelledError
+                        raise CancelledError('校对分段已取消。')
+                    if previous:
+                        saved = previous[position]['receipt']
+                        failure = saved.get('failure_category')
+                        if (not failure or failure in UNCERTAIN or
+                                not (_explicit_repair or runtime_context.resume and failure in UNSENT)):
+                            # The parent is a validated cache hit or an explicit
+                            # project retry. Deleted child files are not authority
+                            # to pay again, nor to apply an unreviewed correction.
+                            # Only a prior verified edit of precisely this window
+                            # can be carried forward as a suggestion.
+                            clock = previous[position].get('clock')
+                            if clock in ('source_word_intervals', 'request_only_estimate'):
+                                window.caption_arbitration['polish_request_clock'] = clock
+                            text = previous_proposal(window.text, saved)
+                            kept = PolishBatchResult({key: window.text if failure else text},
+                                succeeded=() if failure else (key,), batches=0, details={key: copy.deepcopy(saved)},
+                                failures={key: failure} if failure else {})
+                            answers.append((window, kept))
+                            continue
                     span = window.caption_arbitration.get('polish_request_span', (0, len(parent.text)))
                     before = context_before if span[0] == 0 else parent.text[max(0, span[0]-48):span[0]]
                     after = context_after if span[1] == len(parent.text) else parent.text[span[1]:span[1]+48]
@@ -1272,7 +1340,15 @@ def call_correction_api(
                             project_context, stable_term_candidates, approved_global_mappings, verified_terms,
                             glossary_evidence=glossary_evidence, abort_event=abort_event, batch_index=batch_index,
                             batch_total=batch_total, _cache_context=_cache_context, _retry_budget=_retry_budget,
-                            _thinking=_thinking, _split_depth=_split_depth)
+                            _thinking=_thinking, _split_depth=_split_depth, _local_review=_local_review)
+                    def resume_window(previous):
+                        failures = set(previous.failures.values())
+                        if failures & UNCERTAIN:
+                            return previous
+                        if getattr(previous, 'another_run', False) or (
+                                runtime_context.resume and failures and failures <= UNSENT):
+                            return send()
+                        return previous
                     answer = run_cached_api_batch('polished', _cache_context,
                         dict(kind='bounded_polish_window', parent_id=parent.segment_id, span=span,
                              input=serialize_segments([window]), before=before, after=after, title=media_title,
@@ -1280,7 +1356,8 @@ def call_correction_api(
                              project_context=project_context, stable=stable_term_candidates,
                              glossary_evidence=glossary_evidence, thinking=_thinking), send,
                         encoder=_encode_polish_batch, decoder=_decode_polish_batch,
-                        fallback_categories=('校对回退',)) if _cache_context else send()
+                        fallback_categories=('校对回退',), resume=resume_window,
+                        provider_snapshot=snapshot) if _cache_context else send()
                     answers.append((window, answer))
                 if len(windows) > 1:
                     detail, failures, unassigned, count = merge_window_answers(parent, answers)
@@ -1330,7 +1407,7 @@ def call_correction_api(
                         glossary_evidence=glossary_evidence,abort_event=abort_event,
                         batch_index=f'{batch_index}.{number}',batch_total=batch_total,_planned=True,
                         _cache_context=_cache_context,_retry_budget=_retry_budget,_split_depth=_split_depth,
-                        _thinking=_thinking)
+                        _thinking=_thinking, _local_review=_local_review)
                 if _cache_context is None:
                     value=run_child()
                 else:
@@ -1406,6 +1483,9 @@ def call_correction_api(
     if review_policy is not None:
         from ..glossary.proofread_constraints import request_rule
         prompt += request_rule(review_policy)
+    from .proofread_scope import NEIGHBOUR_RULE, neighbours
+    if any(neighbours(segment) for segment in segment_batch):
+        prompt += '\n' + NEIGHBOUR_RULE
     prepared = _prepared_correction_request(segment_batch, glossary, context_before, context_after,
         media_title, project_context, stable_term_candidates, approved_global_mappings, verified_terms,
         glossary_evidence, prompt)
@@ -1440,6 +1520,8 @@ def call_correction_api(
     provider = provider_for_stage(snapshot.execution_settings(), "polish", sender=post_chat_completion)
 
     def _send(working_messages, attempt):
+        from ..glossary.adaptive_delivery import polish_messages
+        working_messages = polish_messages(working_messages, segment_batch, POLISH_SCHEMA, _polish_output_tokens())
         diag = request_record(snapshot, stage="polished", batch_id=batch_index,
                               input_characters=sum(len(x.text) for x in segment_batch),attempt=attempt)
         started = time.perf_counter()
@@ -1490,7 +1572,11 @@ def call_correction_api(
             structured = getattr(provider, 'structured_complete', None)
             quarantined = CueValidationFailures()
             if callable(structured):
-                value = structured(working_messages, POLISH_SCHEMA, **options)
+                if _local_review:
+                    options['_review_ids'] = tuple(segment.segment_id for segment in segment_batch)
+                with ai_journal.keeping('proofreading', stage='polished', judge=False) as asking:
+                    kept.append(asking)
+                    value = structured(working_messages, POLISH_SCHEMA, **options)
                 if _retry_budget.expired:
                     from ..providers.ai_providers import AIProviderError
                     raise AIProviderError('校对任务总时限已用完，丢弃迟到结果。', category='total_timeout')
@@ -1517,7 +1603,11 @@ def call_correction_api(
                 from ..providers.ai_providers import AIProviderError
                 raise AIProviderError('校对任务总时限已用完，丢弃迟到结果。', category='total_timeout')
             try:
+                from ..providers.response_json import AmbiguousResponse
                 parsed = parse_qwen_object(content)
+            except AmbiguousResponse as exc:
+                from ..providers.ai_providers import AIProviderError
+                raise AIProviderError(str(exc), category='ambiguous_response') from exc
             except (ValueError, TypeError) as exc:
                 from ..providers.ai_providers import AIProviderError
                 raise AIProviderError('校对返回的 JSON 无法解析：' + str(exc),
@@ -1531,9 +1621,11 @@ def call_correction_api(
     last_error = None
     last_category = "request_error"
     working_messages = list(messages)
+    kept = []
     for attempt in range(1, API_RETRIES + 1):
         content = ""
         try:
+            kept.clear()
             content, quarantined = _send(working_messages, attempt)
             expected_ids = [segment.segment_id for segment in segment_batch]
             parsed=parse_qwen_object(content)
@@ -1570,10 +1662,11 @@ def call_correction_api(
             returned_suspects = [row.get('suspect_id') for row in suspect_results]
             if len(set(returned_suspects)) != len(returned_suspects):
                 raise ValueError('校对疑似词回执包含未知或重复位置。')
-            returned_ids = [int(item.get("id")) for item in returned_items]
+            returned_ids = [item.get("id") for item in returned_items]
             expected_set = set(expected_ids)
             if (
-                len(returned_ids) != len(set(returned_ids))
+                any(type(key) is not int for key in returned_ids)
+                or len(returned_ids) != len(set(returned_ids))
                 or any(item_id not in expected_set for item_id in returned_ids)
             ):
                 from ..providers.ai_providers import AIProviderError
@@ -1620,8 +1713,8 @@ def call_correction_api(
                     )
                 )
                 edit_decisions = []
-                independent_sources = _independent_asr_sources(segment, first_independent_reference)
                 returned_edits = item.get("edits", [])
+                independent_sources = _independent_asr_sources(segment, first_independent_reference, returned_edits)
                 withheld_edits = []
                 protected = getattr(quarantined, 'protected', {}).get(segment.segment_id, [])
                 if japanese_task:
@@ -1678,7 +1771,10 @@ def call_correction_api(
                         cue_id=segment.segment_id,
                         edits=applied,
                     )
-                    print(f"   [采纳] 字幕 {segment.segment_id}：{len(applied)} 个受限补丁；详细依据见术语校对诊断。")
+                    if _local_review:
+                        print(f"   [建议] 本地校对生成 {len(applied)} 处候选修改，等待人工确认。")
+                    else:
+                        print(f"   [采纳] 字幕 {segment.segment_id}：{len(applied)} 个受限补丁；详细依据见术语校对诊断。")
                 receipt = segment.caption_arbitration.setdefault('terminology_polish', {})
                 sent_for_cue = [x for x in request_body['terminology_candidates']
                     if any(m['cue_id'] == segment.segment_id for m in x['matches'])]
@@ -1744,11 +1840,16 @@ def call_correction_api(
                 validation_scope='mandatory_checked_ids_cues_edits',
                 rejected_optional_new_suspects=invalid_optional_count,
                 unassigned_new_suspect_count=len(unassigned_new_suspects))
+            if quarantined:                 # some lines stay open: whoever asks for this batch again wants another answer
+                for asking in kept:
+                    asking.leaves_open(quarantined, ValueError('quarantined lines'))
             return PolishBatchResult(validated, succeeded=set(validated) - set(quarantined), failures=quarantined,
                 details={x.segment_id:
                 x.caption_arbitration['terminology_polish'] for x in segment_batch},
                 unassigned_new_suspects=unassigned_new_suspects)
         except Exception as exc:
+            for asking in kept:
+                asking.refuse(exc)
             last_error = exc
             last_category = failure_category(exc)
             if _retry_budget.reject_snapshot('polished', snapshot.fingerprint, exc):
@@ -1762,6 +1863,12 @@ def call_correction_api(
                 record_run_event("text_ai_terminal_failure", stage="polished",
                     category=last_category, error=redact_runtime_secrets(exc))
                 raise
+            from ..providers.account_refusal import http_status, refuses_whole_task, stopped_by_refusal
+            if stopped_by_refusal(last_category, abort_event, cancelled()):
+                # The same as the batches that were never sent: a new recognition asks for them again.
+                last_category = 'configuration_error'
+                last_error = '另一批已被服务端拒绝，本批没有等到回答'
+                break
             if cancelled() or last_category == 'cancelled':
                 from ..recognition.service import CancelledError
                 raise CancelledError('校对任务已取消。') from exc
@@ -1802,16 +1909,23 @@ def call_correction_api(
                         api_key=endpoint.get("api_key", ""))
                 except Exception:
                     pass
-            from ..providers.account_refusal import http_status, refuses_whole_task
+            from ..providers.provider_input_budget import caption_delivery_uncertain
+            if caption_delivery_uncertain(exc):
+                if last_category != 'total_timeout' or not _retry_budget.expired:
+                    last_category = 'submission_uncertain'
+                break
+            if last_category == 'request_too_large':
+                break
             if refuses_whole_task(exc):
                 if abort_event is not None:
                     abort_event.set()
-                print(
-                    f"   [警告] 云端校对配置被服务端拒绝（HTTP {http_status(exc)}），"
-                    "本轮立即回退 ASR 原文，不再重复请求。"
-                )
+                if not _local_review:
+                    print(
+                        f"   [警告] 云端校对配置被服务端拒绝（HTTP {http_status(exc)}），"
+                        "本轮立即回退 ASR 原文，不再重复请求。"
+                    )
                 break
-            if last_category in {'semantic_validation', 'coverage_mismatch'}:
+            if last_category in {'ambiguous_response', 'semantic_validation', 'coverage_mismatch'}:
                 # Deterministic ownership rejection is preserved for an
                 # explicit targeted repair, never an identical network loop.
                 break
@@ -1864,7 +1978,10 @@ def call_correction_api(
     isolation = format_isolation_for(_format_isolation, snapshot, 'polish', current_profile().code,
                                      last_category, len(segment_batch), _split_depth)
     active = not (_retry_budget.expired or cancelled() or (abort_event is not None and abort_event.is_set()))
-    if isolation is not None and last_category in isolation.categories:
+    if last_category in {'semantic_validation', 'coverage_mismatch', 'ambiguous_response'}:
+        # A contradictory owner is not a context-size or truncated-output signal.
+        split = False
+    elif isolation is not None and last_category in isolation.categories:
         split = isolation.admit(last_category, len(segment_batch), expired=not active)
     else:
         split = active and len(segment_batch) > 1 and _split_depth < split_limit
@@ -1902,7 +2019,7 @@ def call_correction_api(
                 batch_total=batch_total,
                 _split_depth=_split_depth + 1,
                 _cache_context=_cache_context,_retry_budget=_retry_budget,
-                _thinking=_thinking, _format_isolation=isolation,
+                _thinking=_thinking, _format_isolation=isolation, _local_review=_local_review,
                 )
             if _cache_context is None:
                 child_result=run_child()
@@ -1924,7 +2041,11 @@ def call_correction_api(
             merged.batches+=getattr(child_result,'batches',1)
         return merged
 
-    print(f"   [警告] 云端校对失败，当前批次保留 ASR 原文：{last_error}")
+    fallback_message = _polish_fallback_message(last_category, last_error, local_review=_local_review)
+    if _local_review:
+        print(f"   [警告] {fallback_message}")
+    else:
+        print(f"   [警告] 云端校对失败，当前批次保留 ASR 原文：{last_error}")
     record_run_event(
         "polishing_api_fallback",
         batch_index=batch_index,
@@ -1939,7 +2060,7 @@ def call_correction_api(
     add_review_item(
         segment_batch[0].start,
         "校对回退",
-        _polish_fallback_message(last_category, last_error),
+        fallback_message,
         segment_batch[0].text,
         priority=3,
         severity="warning",
@@ -2064,7 +2185,23 @@ _MODEL_FAMILY = {
     "sensevoice": "funasr_sensevoice",
     "funasr_nano": "funasr_nano",
     "paraformer": "funasr_paraformer",
+    "whisper-turbo": "whisper",
+    "funasr-nano": "funasr_nano",
+    "qwen3-asr": "qwen3_asr",
+    "haas-ja-v1.0": "haas-ja-v1.0",
+    "cohere_transcribe": "cohere_transcribe",
+    "cohere_transcribe_nano": "cohere_transcribe_nano",
+    "mlx_qwen3_asr": "qwen3_asr",
+    "mlx_qwen3_asr_1_7b": "qwen3_asr",
 }
+
+
+def _recorded_family(model):
+    from ..recognition.model_execution import canonical_model_id
+
+    if isinstance(model, str) and model.startswith('asr-api:') and model[8:] not in ('', 'unrecorded'):
+        return model
+    return _MODEL_FAMILY.get(canonical_model_id(model))
 
 
 def _reference_family(segment, reference=None):
@@ -2090,7 +2227,10 @@ def _reference_family(segment, reference=None):
         backend = source[: -len("-primary")]
         if backend:
             # 未知 backend（未来新增格式）无映射 → None → fail-closed 0 票
-            return _api_family() if backend == 'api' else _MODEL_FAMILY.get(backend)
+            return _api_family() if backend == 'api' else _recorded_family(backend)
+    # Local workers also return their own bare model key in row.source.
+    if source not in ('moss', 'local') and '+' not in str(getattr(segment, 'primary_source', '')):
+        return _recorded_family(source)
     return None
 
 
@@ -2109,7 +2249,32 @@ def _review_family():
     return _api_family() if backend == 'api' else _MODEL_FAMILY.get(backend, backend or "review")
 
 
-def _independent_asr_sources(segment, first_independent_reference):
+def _recorded_spelling_support(text, edits, phrases):
+    """One exact, equal-length substitution inside a uniquely located reading.
+
+    Do not extend a model's vote to a deletion, to a second patch, or to
+    words added on either side of the original phrase by the editor.
+    """
+    if not phrases or len(edits) != 1 or not isinstance(edits[0], dict):
+        return []
+    edit = edits[0]
+    a, b, old, new = (edit.get(k) for k in ('start', 'end', 'from', 'to'))
+    if (type(a) is not int or type(b) is not int or not 0 <= a < b <= len(text)
+            or text[a:b] != old or not isinstance(new, str) or len(new) != b-a
+            or old == new or not new.strip()):
+        return []
+    after = text[:a] + new + text[b:]
+    supported = []
+    for model, phrase in phrases:
+        family = _recorded_family(model)
+        start = after.find(phrase)
+        if (family and len(phrase) > len(new) and 0 <= start <= a < b <= start+len(phrase)
+                and after.find(phrase, start+1) < 0):
+            supported.append((family, phrase))
+    return supported
+
+
+def _independent_asr_sources(segment, first_independent_reference, edits=()):
     """构造 apply_correction_edits 的独立证据来源列表（P1-2）。
 
     只含可投票证据：first_independent_reference（按模型来源定家族）与
@@ -2122,18 +2287,24 @@ def _independent_asr_sources(segment, first_independent_reference):
     primary_source 格式。
     """
     sources = []
-    family = _reference_family(segment, first_independent_reference)
-    if family is None:
+    recorded = getattr(segment, '_recorded_review_models', None)
+    family = (_recorded_family(recorded.get('first')) if recorded is not None
+              else _reference_family(segment, first_independent_reference))
+    if family is None and recorded is None:
         print(
             f"   [警告] 无法确认主稿证据来源（primary_source="
             f"{getattr(segment, 'primary_source', '')!r}），"
             "该证据不计入独立 ASR 票数（fail-closed）。"
         )
-    else:
+    elif family:
         sources.append((family, first_independent_reference))
-    review_family = _review_family()
+    review_family = _recorded_family(recorded.get('review')) if recorded is not None else _review_family()
     if review_family and segment.qwen_asr_text:
         sources.append((review_family, segment.qwen_asr_text))
+    if recorded and recorded.get('phrase_only'):
+        for model, phrase in _recorded_spelling_support(segment.text, edits, recorded['phrase_only']):
+            if all(model != owner for owner, _ in sources):
+                sources.append((model, phrase))
     return sources
 
 
@@ -2300,7 +2471,21 @@ def retry_failed_polish(segments, media_title, previous_summary, cache_context=N
         raise ValueError('失败范围无法对应原处理记录，请从原任务详情恢复。')
     snapshot = runtime_snapshot()
     rows = apply_to_segments(rows, snapshot)
-    pending = [row for row in rows if row.segment_id in failed]
+    from ..recognition.polish_input_windows import UNCERTAIN
+    held, history, pending = {}, {}, []
+    for row in rows:
+        key = row.segment_id
+        if key not in failed:
+            continue
+        prior = row.caption_arbitration.get('terminology_polish') or {}
+        errors = previous.get('failure_records') or {}
+        category = prior.get('failure_category') or errors.get(key) or errors.get(str(key))
+        if 'windows' in prior:
+            history[key] = prior
+        elif category in UNCERTAIN:
+            held[key] = row.text
+            continue
+        pending.append(row)
     from ..providers.asr_provider_snapshot import task_provider_snapshot
     provider = task_provider_snapshot('polish')
     glossary = list(snapshot.canonical_terms)
@@ -2311,7 +2496,8 @@ def retry_failed_polish(segments, media_title, previous_summary, cache_context=N
     batches = correction_batches(pending, provider)
     # Batches below run one after another.
     budget = correction_task_budget(provider.timeout_policy, len(batches))
-    combined = PolishBatchResult(succeeded=set(), failures={}, batches=len(batches))
+    combined = PolishBatchResult(held, succeeded=set(),
+        failures={i: 'submission_uncertain' for i in held}, batches=len(batches))
     for index, batch in enumerate(batches, 1):
         require_current()
         first, last = lookup[batch[0].segment_id], lookup[batch[-1].segment_id]
@@ -2321,7 +2507,7 @@ def retry_failed_polish(segments, media_title, previous_summary, cache_context=N
             return call_correction_api(batch, glossary, before, after,
                 media_title, project_context, stable, [], verified,
                 glossary_evidence=snapshot.evidence(), batch_index=index, batch_total=len(batches),
-                _cache_context=cache_context, _retry_budget=budget)
+                _cache_context=cache_context, _retry_budget=budget, _window_history=history, _explicit_repair=True)
         result = run_cached_api_batch('polished', cache_context,
             {'kind': 'failed_record_retry', 'batch': serialize_segments(batch),
              'context_before': before, 'context_after': after, 'media_title': media_title,
@@ -2408,7 +2594,25 @@ def _escalate_failed_polish_round(jobs, results, segments, *, glossary, media_ti
     candidates, categories = [], {}
     for index, batch, *_ in jobs:
         failures = getattr(results[index], 'failures', {}) or {}
-        rows = [segment for segment in batch if failures.get(segment.segment_id) in POLISH_ESCALATION_CATEGORIES]
+        rows = []
+        for segment in batch:
+            key = segment.segment_id
+            category = failures.get(key)
+            if category not in POLISH_ESCALATION_CATEGORIES:
+                continue
+            details = (getattr(results[index], 'details', {}) or {}).get(key) or {}
+            if details.get('windows'):
+                # One failed child is not authority to escalate its entire source
+                # under a new cache key. Only scoped window recovery may retry it.
+                continue
+            reason = (details.get('validation_failure') or {}).get('reason')
+            if category == 'semantic_validation':
+                if reason not in {'ambiguous_source_quote', 'source_quote_not_found', 'overlapping_edits'}:
+                    continue
+            elif round_number > 1:
+                # A generic format retry without a new, targeted reason is identical.
+                continue
+            rows.append(segment)
         if rows:
             candidates.append((index, batch, rows))
             for segment in rows:
@@ -2423,6 +2627,7 @@ def _escalate_failed_polish_round(jobs, results, segments, *, glossary, media_ti
     limit = escalation_cue_limit(len(segments))
     skipped = ('disabled' if not task_escalation_enabled('polish') else
                'configuration_rejected' if abort_event is not None and abort_event.is_set() else
+               'no_higher_thinking_level' if level is None else
                'too_many_failures' if count > limit else '')
     event = dict(stage='polished', candidate_cues=count, total_cues=len(segments), cue_limit=limit,
                  categories=categories, current_thinking=snapshot.enable_thinking,
@@ -2440,10 +2645,9 @@ def _escalate_failed_polish_round(jobs, results, segments, *, glossary, media_ti
         size = max(1, (len(batch) + 1) // 2)  # thinking text also uses the output budget
         chunks.extend((index, rows[start:start + size]) for start in range(0, len(rows), size))
     from ..providers.subtitle_request_policy import escalated_output_tokens
-    # An unknown relay gets no thinking parameter it did not already have; the
-    # request is still sent again, with the reason for the failure.
+    # False is an explicit non-thinking mode; None has no supported retry.
     escalated = dataclasses.replace(snapshot, max_output_tokens=escalated_output_tokens(snapshot),
-                                    **({} if level is None else {'enable_thinking': level}))
+                                    enable_thinking=level)
     hints = {segment.segment_id: polish_failure_hint(segment, getattr(results[index], 'failures', {}).get(segment.segment_id, ''))
              for index, _batch, rows in candidates for segment in rows}
     budget = RetryBudget(0, total_seconds=float(snapshot.timeout_policy.total) * len(chunks))
@@ -2532,6 +2736,13 @@ def _escalate_failed_polish_round(jobs, results, segments, *, glossary, media_ti
 
 
 def polish_subtitles(segments, media_title, cache_context=None, *, max_workers=None):
+    with ai_journal.second_tries() as tries:
+        done = _polish_subtitles(segments, media_title, cache_context, max_workers=max_workers)
+        tries.still_open((getattr(get_runtime_context(), 'polishing_summary', None) or {}).get('fallback_ids') or ())
+        return done
+
+
+def _polish_subtitles(segments, media_title, cache_context=None, *, max_workers=None):
     owner=get_runtime_context()
     def require_current():
         if get_runtime_context() is not owner or bool(getattr(owner.cancellation_token,'is_cancelled',False)):
@@ -2609,11 +2820,27 @@ def polish_subtitles(segments, media_title, cache_context=None, *, max_workers=N
         segment.segment_id: clean_subtitle_text(segment.text)
         for segment in segments
     }
-    batches = correction_batches(segments, snapshot)
+    # The user's choice: every line, or only the ones with a sign of an error.
+    from . import proofread_scope
+    sent, not_sent, doubt_reasons = segments, [], {}
+    if proofread_scope.doubtful_only():
+        from ..glossary.terminology import runtime_snapshot
+        from ..recognition.content_scene import runtime_content_scene
+        from ..system.task_resources import python_cpu_section
+        with python_cpu_section():
+            sent, doubt_reasons = proofread_scope.lines_to_send(segments, runtime_snapshot(), runtime_content_scene())
+        not_sent = [segment for segment in segments if segment.segment_id not in doubt_reasons]
+        for segment in not_sent:
+            proofread_scope.not_sent_receipt(segment)
+        record_run_event('proofread_scope', scope='doubtful', rule_version=proofread_scope.RULE_VERSION,
+            total_cues=len(segments), sent_cues=len(sent),
+            reasons=dict(Counter(reason for row in doubt_reasons.values() for reason in row)))
+        print(f"   [只校对有疑点的行] {len(sent)} / {len(segments)} 行送 AI。")
+    batches = correction_batches(sent, snapshot)
     index_by_id = {
         segment.segment_id: index for index, segment in enumerate(segments)
     }
-    polished_by_id = {}
+    polished_by_id = {segment.segment_id: baseline_by_id[segment.segment_id] for segment in not_sent}
     jobs = []
     correction_abort_event = threading.Event()
     for index, batch in enumerate(batches, 1):
@@ -2651,7 +2878,7 @@ def polish_subtitles(segments, media_title, cache_context=None, *, max_workers=N
                          batch_total=len(batches), cue_count=len(batch))
         started_at = time.perf_counter()
 
-        def run_polish_batch(subset=None):
+        def run_polish_batch(subset=None, history=None):
             return call_correction_api(
                 batch if subset is None else subset,
                 glossary,
@@ -2667,20 +2894,34 @@ def polish_subtitles(segments, media_title, cache_context=None, *, max_workers=N
                 batch_index=index,
                 batch_total=len(batches),
                 _cache_context=cache_context,
-                _retry_budget=retry_budget,
+                _retry_budget=retry_budget, _window_history=history,
             )
         def resume_polish_batch(previous):
             # Reapply exact saved receipts to the current frozen input; a
-            # retry never runs successful cues or repeats deterministic rejects.
-            terminal = {'semantic_validation', 'structured_schema_error', 'coverage_mismatch',
-                        'structured_output_truncated', 'structured_output_truncated_before_answer',
-                        'configuration_error', 'authentication_required', 'permission_denied',
-                        'model_unavailable', 'unknown_model', 'request_too_large'}
-            subset = [row for row in batch if row.segment_id in previous.failures
-                      and previous.failures[row.segment_id] not in terminal]
+            # retry never runs successful cues or repeats deterministic rejects
+            # of its own task; a new recognition asks for them again.
+            from ..recognition.polish_input_windows import UNSENT, UNCERTAIN
+            terminal = POLISH_ESCALATION_CATEGORIES | UNCERTAIN | {
+                'semantic_validation', 'ambiguous_response', 'coverage_mismatch', 'conflicting_final',
+                'configuration_error', 'authentication_required', 'permission_denied',
+                'model_unavailable', 'unknown_model', 'request_too_large', 'stale_source'}
+            subset = []
+            for row in batch:
+                key = row.segment_id
+                if key not in previous.failures:
+                    continue
+                prior = previous.details.get(key) or {}
+                if 'windows' in prior:
+                    if get_runtime_context().resume and any(
+                            isinstance(w, dict) and isinstance(w.get('receipt'), dict) and
+                            w['receipt'].get('failure_category') in UNSENT for w in (prior['windows'] or ())):
+                        subset.append(row)
+                elif (previous.failures[key] not in UNCERTAIN and
+                      (getattr(previous, 'another_run', False) or previous.failures[key] not in terminal)):
+                    subset.append(row)
             if not subset:
                 return previous
-            updated = run_polish_batch(subset)
+            updated = run_polish_batch(subset, previous.details)
             merged = PolishBatchResult(previous, succeeded=previous.succeeded,
                 failures=previous.failures, details=previous.details,
                 unassigned_new_suspects=previous.unassigned_new_suspects)
@@ -2690,6 +2931,14 @@ def polish_subtitles(segments, media_title, cache_context=None, *, max_workers=N
             merged.succeeded.update(updated.succeeded)
             merged.failures.update(updated.failures)
             merged.details.update(updated.details)
+            # A sibling recovered while other ranges still need attention.
+            # Previous warnings cannot be copied wholesale onto the repaired row.
+            for row in batch:
+                key = row.segment_id
+                if key in merged.failures and (key not in updated or (merged.details.get(key) or {}).get('windows')):
+                    reason = merged.failures[key]
+                    add_review_item(row.start, '校对回退', _polish_fallback_message(reason, reason),
+                                    row.text, priority=3, severity='warning', cue_id=key, batch_index=index)
             return merged
         with capture_review_items() as review_items:
             if cache_context is not None:
@@ -2774,11 +3023,22 @@ def polish_subtitles(segments, media_title, cache_context=None, *, max_workers=N
             batch_reviews.append((index, review_items))
     # Review items wait for the thinking-escalation round: a batch it fully rescued must not
     # keep its 校对回退 warning.
+    # Restore the failed line's validated receipt before constructing a repair
+    # key. A cold restart has fresh segment objects and must ask the very same
+    # question of the cache as the original run.
+    for index, batch, *_ in jobs:
+        previous = results[index]
+        for segment in batch:
+            if segment.segment_id in getattr(previous, 'failures', {}):
+                details = (getattr(previous, 'details', {}) or {}).get(segment.segment_id)
+                if details:
+                    segment.caption_arbitration['terminology_polish'] = copy.deepcopy(details)
     resolved_batches, escalation_reviews = _escalate_failed_polish(
         jobs, results, segments, glossary=glossary, media_title=media_title,
         project_context=project_context, stable_term_candidates=stable_term_candidates,
         mappings=all_global_mappings, verified_terms=verified_terms, glossary_evidence=glossary_evidence,
         cache_context=cache_context, abort_event=correction_abort_event)
+    proofread_scope.forget_neighbours(sent)
     for index, review_items in batch_reviews:
         extend_review_items([item for item in review_items if index not in resolved_batches
                              or item.get('category') != '校对回退'])
@@ -2812,7 +3072,7 @@ def polish_subtitles(segments, media_title, cache_context=None, *, max_workers=N
         polished_by_id,
     )
     from ..glossary.terminology import runtime_snapshot, remap_words, apply_to_segments, prepared_resolver
-    from .number_fidelity import format_segment, RULE_VERSION
+    from .number_fidelity import film_names, format_segment, RULE_VERSION
     from .language_rules import is_english, is_european, is_japanese, is_korean
     from ..system.task_resources import python_cpu_section
     for start_idx in range(0, len(segments), 20):
@@ -2849,7 +3109,8 @@ def polish_subtitles(segments, media_title, cache_context=None, *, max_workers=N
     from ..recognition.content_scene import runtime_content_scene
     scene = runtime_content_scene()
     final_term_resolver = prepared_resolver(term_snapshot)
-    canonical_terms = term_snapshot.canonical_terms
+    numeral_terms, numeral_stems = term_snapshot.numeral_names
+    names = film_names([baseline_by_id[segment.segment_id] for segment in segments], numeral_stems)
     for start_idx in range(0, len(segments), 20):
         chunk_segs = segments[start_idx:start_idx + 20]
         with python_cpu_section():
@@ -2893,7 +3154,7 @@ def polish_subtitles(segments, media_title, cache_context=None, *, max_workers=N
                 # still turned 十分 "enough" into 10分 and 一万 into 10000.
                 prior_numeric_receipts = len(segment.caption_arbitration.get('numeric_formatting', ()))
                 if not (is_japanese() or is_english() or is_korean() or is_european()):
-                    format_segment(segment, source_text=source, protected_terms=canonical_terms)
+                    format_segment(segment, source_text=source, protected_terms=numeral_terms, names=names)
                 numeric_receipts = segment.caption_arbitration.get('numeric_formatting', ())
                 number_events = [event for item in numeric_receipts[prior_numeric_receipts:]
                                  for event in item.get('events', ())]
@@ -2946,6 +3207,8 @@ def polish_subtitles(segments, media_title, cache_context=None, *, max_workers=N
                 if receipt['rejected_edit_count']:
                     receipt.update(quality_state='rejected_proposal_diagnostic',
                         review_reason='model_edits_rejected_by_local_safety; original retained; no acoustic verification')
+                if receipt.get('response_state') == 'not_sent':
+                    receipt['quality_state'] = 'not_sent'
                 receipt["disposition"] = disposition(receipt, processed=segment.segment_id in adjudicated_ids)
                 receipt["input_sha256"] = sha256(baseline_by_id[segment.segment_id].encode("utf-8")).hexdigest()
                 receipt["source_seconds"] = [segment.start, segment.end]
@@ -2978,10 +3241,11 @@ def polish_subtitles(segments, media_title, cache_context=None, *, max_workers=N
         for category in getattr(results[index],'failures',{}).values():
             failure_counts[category]=failure_counts.get(category,0)+1
     summary=dict(success_batches=success_batches,fallback_batches=len(jobs)-success_batches,
-        success_cues=len(adjudicated_ids),fallback_cues=len(segments)-len(adjudicated_ids),
+        success_cues=len(adjudicated_ids),fallback_cues=len(sent)-len(adjudicated_ids),
         failure_categories=failure_counts,terminology=getattr(get_runtime_context(),'terminology_status',{}),
         success_ids=sorted(adjudicated_ids),
-        fallback_ids=sorted(set(baseline_by_id) - adjudicated_ids),
+        fallback_ids=sorted({segment.segment_id for segment in sent} - adjudicated_ids),
+        **({'scope': 'doubtful', 'not_sent_cues': len(not_sent)} if proofread_scope.doubtful_only() else {}),
         failure_records={cue_id: category for index in range(1, len(jobs)+1)
                          for cue_id, category in getattr(results[index], 'failures', {}).items()},
         retry_action='retry_failed_polish',retry_reuses_successful_batches=True)

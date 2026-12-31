@@ -1,0 +1,149 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>兔白字幕 · Studio Performance Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f6;color:#162d38;font:14px/1.6 "Segoe UI","Microsoft JhengHei",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1320px;margin:auto;padding:22px 4%}header{background:#102e3b;color:white}header b{letter-spacing:2px;font-size:12px;color:#7ce4d3}h1{margin:4px 0 0;font-size:25px}
+section{background:white;border:1px solid #dae3e6;padding:17px 22px;margin:14px 0;border-radius:10px;overflow:auto}
+nav{display:flex;flex-wrap:wrap;gap:12px}label,small{color:#506571;font-size:13px}select,button{display:block;font:inherit;border-radius:6px;padding:7px 11px;background:white;border:1px solid #bacad0;color:#163945;cursor:pointer}button{background:#123f50;color:white;align-self:end}
+h2{margin:0 0 10px;font-size:17px}table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap}td,th{padding:7px 12px;border-bottom:1px solid #e2eaed}td:first-child,th:first-child{text-align:left}th{font-weight:500;color:#56707b}
+svg{width:100%;display:block;min-width:610px}circle{cursor:pointer}circle:hover{stroke:#142e3c;stroke-width:3}text{fill:#526b78;font:12px "Segoe UI",sans-serif}
+#note{padding:9px 12px;margin:12px 0 0;background:#fff4dd;color:#714403;border-left:4px solid #e7a23d}
+#detail{margin-bottom:8px}#pick{max-width:100%;display:inline}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.tag{float:right;color:#a9c7cf;font-size:12px}strong{font-size:16px}#bars{max-height:420px;overflow:auto}
+#cases[hidden],#experiment[hidden]{display:none}
+#board{display:grid;grid-template-columns:1.25fr 1fr;gap:18px}
+#caseTable td,#caseTable th{padding:4px 9px}
+#caseTable tr[data-id]{cursor:pointer}#caseTable tr[data-id]:hover{background:#e7f6f3}
+#caseTable tr[aria-selected=true]{background:#d9f0ec;color:#045952;font-weight:600}
+#caseInfo{background:#f1f6f7;padding:16px;border-radius:8px;min-width:0}
+#caseInfo p{margin:7px 0}#caseInfo code{overflow-wrap:anywhere;font-size:12px}
+#caseInfo button{margin-top:10px}#caseTable button{font:inherit;background:none;border:none;color:#075860;padding:0}
+.strip{display:flex;height:12px;border-radius:3px;overflow:hidden;background:#93c7c2;margin:8px 0}
+.strip i{background:#ca592c}.chips{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#experiment{border-left:4px solid #007c7d}#filters{padding-top:9px}
+@media(max-width:960px){#board{grid-template-columns:1fr}#caseTable{overflow:auto}}
+</style>
+<header><div><span class="tag">PHASE 02　 /　 LOCAL</span><b>兔白字幕　 /　 STUDIO PERFORMANCE LAB</b><h1>Studio 延遲調查與版本對照</h1></div></header>
+<main><section id="cases" hidden>
+<h2>十次秒級停頓　<small>production-r2　 /　10,000 句　 /　5,000 片段　 /　175% DPI</small></h2>
+<div id="board"><div id="caseTable"></div><aside id="caseInfo"></aside></div>
+</section>
+<section id="experiment" hidden></section>
+<nav id="filters"></nav><div id="note"></div>
+<section><h2>操作延遲　<small>毫秒 · 點選曲線上的樣本</small></h2><table id="stats"></table><div id="curve"></div>
+<small>橫軸按各版操作次序排列，虛線為 50 ms。最近秩 P99 在少於 100 筆時常等於最大值。GUI 操作量到兩輪事件，desktop 與 mpv_video 分別量到桌面與解碼器正確幀。</small></section>
+<section><h2>單次操作　<select id="pick"></select></h2><div id="detail"></div><div id="bars"></div><details><summary>主執行緒取樣與各層獨占耗時</summary><pre id="stack"></pre></details>
+<small>色條沿用同一時間軸。巢狀、並行及 IPC 內的核心工作不可相加。歷史收據沒有原生起訖時只列耗時。歷史圖省略小於 0.1 ms 的零碎事件。</small></section>
+<section><h2>所在程序的資源與停頓</h2><div id="load"></div><div id="resources"></div></section>
+<section><h2>提交範圍與量測依據</h2><pre id="proof"></pre></section></main>
+<script>
+'use strict';
+const D=__PAYLOAD__, $=id=>document.getElementById(id), unique=a=>[...new Set(a)], val=id=>$(id).value;
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const n=x=>Number.isFinite(x)?x.toFixed(2):'—', colors=['#007c7d','#bd5227'];
+const fields=['group','size','left','right','op','phase'];
+['測試批次','字幕數','基準','對照','操作','操作次序'].forEach((s,i)=>{
+let l=document.createElement('label');l.textContent=s;let el=document.createElement('select');el.id=fields[i];l.append(el);$('filters').append(l);el.onchange=()=>refresh(i)});
+function opts(id,a,labels=a,preferred){let e=$(id),old=preferred??e.value;e.replaceChildren(...a.map((x,i)=>new Option(labels[i],x)));if(a.includes(old))e.value=old}
+opts('phase',['all','first','warm','last'],['全部','每次開啟首筆','排除首筆','最後三分之一']);
+opts('group',unique(D.runs.map(r=>r.group)));
+let samples=[],selected,check;
+const txt=(x,y,s)=>'<text x="'+x+'" y="'+y+'">'+esc(s)+'</text>';
+const svg=(h,s)=>'<svg viewBox="0 0 1080 '+h+'">'+s+'</svg>';
+const line=(a,b,c,d,col='#d9e4e9')=>'<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'" stroke="'+col+'"/>';
+const poly=(points,c)=>'<polyline points="'+points.join(' ')+'" stroke="'+c+'" stroke-width="2" fill="none"/>';
+const meanings={'single-launch':'單輪異常','first-action':'首次操作退化','process-start':'程序啟動或工程開啟退化',accumulating:'操作後段逐漸變慢',nonlinear:'規模增長非線性',stable:'多次穩定退化'};
+function refresh(i=-1){
+ let pool=D.runs.filter(r=>r.group===val('group'));
+ if(i<1){let sizes=unique(pool.map(r=>r.size));opts('size',sizes,sizes.map(s=>pool.find(r=>r.size===s).env.cues))}
+ pool=pool.filter(r=>r.size===val('size'));
+ if(i<2){let names=unique(pool.map(r=>r.arm));opts('left',names,names,names[0]);opts('right',names,names,names[1]||names[0])}
+ let arms=unique([val('left'),val('right')]);pool=pool.filter(r=>arms.includes(r.arm));
+ if(i<4){let ops=unique(pool.flatMap(r=>r.rows.map(x=>x.op)));opts('op',ops,ops,ops.includes(val('op'))?val('op'):ops.includes('split')?'split':ops[0])}
+ check=D.checks.find(v=>v.group===val('group')&&v.size===val('size')&&v.left===val('left')&&v.right===val('right')&&v.op===val('op'));
+ let status={diagnostic:'插樁資料限診斷',environment:'環境或樣本不等價',load:'負載干擾或低可用記憶體',incomparable:'無法比較',insufficient:'配對輪數不足',regression:'新增退化',improved:'改善',noise:'未超出容許波動',uncertain:'波動過大','new-tail':'重複新增秒級長尾','review-tail':'單輪秒級長尾待查','existing-tail':'兩版均有秒級長尾'};
+ $('note').textContent=(check&&val('phase')==='all'?status[check.status]+'　'+(check.delta?'配對 P95 差值 '+(check.interval==='range'?'範圍':'95% 區間')+'　'+check.delta[95].map(n).join(' / ')+' ms':''):'僅供觀察 · 這個組合沒有獨立判定');
+ if(check&&val('phase')==='all'){
+  let flags=(check.signals||[]).map(x=>meanings[x]).filter(Boolean);
+  if(flags.length)$('note').textContent+='　'+flags.join(' / ');
+ }
+ if(val('group')==='controlled')$('note').textContent='受控重播 · 50 句合成專案 · 人工延遲開檔 1.1 秒，不能作為歷史原因或日常速度判定。';
+ samples=[];let html='<tr><th>版本</th><th>筆數</th><th>P50</th><th>P95</th><th>P99</th><th>最大</th><th>≥50 / 100 / 250 / 500 / 1000 ms</th></tr>';
+ arms.forEach((a,j)=>{
+ let rows=pool.filter(r=>r.arm===a).flatMap(run=>{let v=run.rows.filter(x=>x.op===val('op'));v=({all:v,first:v.slice(0,1),warm:v.slice(1),last:v.slice(Math.floor(2*v.length/3))})[val('phase')];return v.map(x=>({run,x,j}))});
+ let t=rows.map(s=>s.x.ms).sort((a,b)=>a-b);samples.push(...rows);
+ html+='<tr><td style="color:'+colors[j]+'"><strong>'+esc(a)+'</strong></td><td>'+t.length+'</td>'+[.5,.95,.99,1].map(q=>'<td>'+n(t[Math.ceil(q*t.length)-1])+'</td>').join('')+'<td>'+[50,100,250,500,1000].map(k=>t.filter(v=>v>=k).length).join(' / ')+'</td></tr>'});
+ $('stats').innerHTML=html;
+ let max=Math.max(55,...samples.map(s=>s.x.ms)),Y=v=>201-178*v/max,plot='';
+ for(let v of [0,max/2,max])plot+=txt(2,Y(v)+4,n(v))+line(68,Y(v),1062,Y(v));
+ plot+='<g stroke-dasharray="4 4">'+line(68,Y(50),1062,Y(50),'#c68a42')+'</g>';
+ let extent=Math.max(1,...arms.map((_,j)=>samples.filter(s=>s.j===j).length-1));
+ arms.forEach((_,j)=>{let dots='',pts=[];samples.forEach((s,k)=>{if(s.j!==j)return;
+ let x=70+986*pts.length/extent,y=Y(s.x.ms);pts.push(x+','+y);dots+='<circle data-k="'+k+'" cx="'+x+'" cy="'+y+'" r="4" fill="'+colors[j]+'"><title>'+esc(s.run.arm)+' · '+n(s.x.ms)+' ms</title></circle>'});plot+=poly(pts,colors[j])+dots});
+ $('curve').innerHTML=svg(224,plot);$('curve').querySelectorAll('circle').forEach(c=>c.onclick=()=>show(+c.dataset.k));
+ let order=samples.map((_,k)=>k).sort((a,b)=>samples[b].x.ms-samples[a].x.ms);
+ opts('pick',order,order.map(k=>{let s=samples[k];return s.run.arm+' · 第 '+(s.run.turn+1)+' 輪'+(s.x.seq<0?'':' / #'+(s.x.seq+1))+'　'+n(s.x.ms)+' ms'}));
+ $('proof').textContent=JSON.stringify({decision:check,range:D.location||'缺逐提交配對證據，無法指定首次退化',cost:D.cost||undefined,sessions:pool.map(r=>[r.arm,r.commit,r.worker,r.env.lab,r.env.clips+' clips',r.env.depth+' history',r.env.dpr+' DPR'])},null,2);
+ show(order[0]);
+}
+function show(k){
+ $('detail').textContent='此篩選無樣本';for(let id of ['bars','load','resources','stack'])$(id).replaceChildren();
+ if(k===undefined)return;
+ $('pick').value=k;let {run:r,x}=samples[k],s=r.samples;
+ if(r.env.lab==='native'&&!check)$('note').textContent='原生診斷 · '+r.env.depth+' 步歷史 · 這批有插樁與背景干擾，僅供定位';
+ $('detail').textContent=(x.partial?'未完成 · 僅顯示最後觀測下界　':'')+'Trace '+(x.trace||'—')+'　工程修訂 '+(x.rev??'—')+'　分派 '+n(x.dispatch)+'　核心 '+n(x.core_ms)+'　GC '+n(x.gc_ms)+' ms　時間軸繪製 '+(x.paints??'—')+' 次　邏輯像素 '+(x.pixels??'—')+'　通知列數 '+(x.changed??'—');
+ let bars=x.bars?.slice()||[];
+ if(x.at!=null)for(let e of s.filter(e=>e.stage==='stall'&&e.at<x.at+x.ms&&e.at+e.ms>x.at)){
+ if(!bars.some(b=>b[0]==='stall'&&Math.abs(b[1]-(e.at-x.at))<.01))bars.push(['stall',Math.max(0,e.at-x.at),Math.min(x.ms,e.at+e.ms-x.at)-Math.max(0,e.at-x.at),0,3])}
+ if(!bars.length&&x.dispatch!=null)bars=[['dispatch',0,x.dispatch,0,1],['Qt turns',x.dispatch,x.ms-x.dispatch,0,1]];
+ bars.sort((a,b)=>a[1]-b[1]||b[2]-a[2]);let max=Math.max(.001,x.ms,...bars.map(b=>b[1]+b[2])),chart=txt(273,15,'0 ms')+txt(958,15,n(max)+' ms');
+ bars.forEach(([name,t,d,depth,lane],i)=>{let y=24+20*i,c=name==='stall'?'#cc4231':lane===2?'#8559b5':name.includes('paint')||name==='timeline'?'#12877f':name==='ipc'?'#bf562d':'#41779d';
+ chart+=txt(0,y+12,(lane===1?'GUI':lane===2?'Rust':'T'+lane)+' · '+name.slice(0,25))+txt(202,y+12,n(d))+line(274,y+7,1060,y+7,'#edf2f4')+'<rect x="'+(274+770*t/max)+'" y="'+y+'" width="'+Math.max(1,770*d/max)+'" height="13" rx="2" fill="'+c+'"><title>'+esc(name)+' '+n(t)+' → '+n(t+d)+' ms</title></rect>'});
+ $('bars').innerHTML=bars.length?svg(28+20*bars.length,chart):'無階段時間戳';
+ $('stack').textContent=JSON.stringify({stacks:x.stacks||[],exclusive_ms:x.cost||{}},null,2);
+ let L=r.load;
+ $('load').textContent=(r.job?'devq #'+r.job+'　外部 CPU '+n(r.outside_cpu)+'%　':'')+'整機 CPU 均值 '+n(L.cpu?.mean)+' %　最低可用記憶體 '+n(L.free_mb?.low)+' MiB　顯存均值 '+n(L.card_mb?.mean)+' MiB　掉幀 '+(r.drops??'未量')+'　GUI 間隔 ≥50 ms 共 '+r.gaps.length+' 次，≥1 s 共 '+r.gaps.filter(v=>v>=1000).length+' 次';
+ if(!s.length){$('resources').textContent='此歷史批次只有整輪統計，沒有同步資源樣本。';return}
+ let limit=Math.max(1,...s.map(e=>e.at+(e.ms||0)),...r.rows.map(e=>(e.at||0)+e.ms)),X=t=>160+895*t/limit,plot='';
+ ['rss_mb','free_mb','vram_mb','system_cpu','disk_ms','faults','gpu'].forEach((key,i)=>{let a=s.filter(e=>Number.isFinite(e[key])),v=a.map(e=>e[key]),lo=Math.min(...v),hi=Math.max(...v),y=16+i*43;
+ plot+=txt(1,y,key)+txt(1,y+15,a.length?n(lo)+'–'+n(hi):'未量')+line(160,y+22,1055,y+22);
+ if(a.length)plot+=poly(a.map(e=>X(e.at)+','+(y+21-26*(e[key]-lo)/(hi-lo||1))),'#007c7d')});
+ ['gc','autosave','save','stall'].forEach((key,i)=>{let y=318+21*i;plot+=txt(1,y,key);for(let e of s.filter(e=>e.stage===key))plot+='<rect x="'+X(e.at)+'" width="'+Math.max(1,895*e.ms/limit)+'" y="'+(y-10)+'" height="12" fill="#bb552b"><title>'+n(e.at)+' ms · '+n(e.ms)+' ms</title></rect>'});
+ if(x.at!=null)plot+=line(X(x.at),0,X(x.at),400,'#192d40')+line(X(x.at+x.ms),0,X(x.at+x.ms),400,'#192d40');
+ $('resources').innerHTML=svg(425,plot+txt(160,415,'0 s')+txt(990,415,n(limit/1000)+' s'))+'黑線標示選取操作起訖。沒有時間戳的項目不畫定位線。'
+}
+$('pick').onchange=()=>show(+$('pick').value);refresh();
+function chooseCase(c){
+ document.querySelectorAll('#caseTable tr[data-id]').forEach(el=>el.setAttribute('aria-selected',el.dataset.id===c.id));
+ $('caseInfo').innerHTML='<strong>'+esc(c.id)+'　'+esc(c.shortest_input.join(' → '))+'</strong>'+
+ '<p>第 '+c.iteration+' 遍 · 工程修訂 '+c.inferred_revision.join(' → ')+'（依 300 步順序推算）</p>'+
+ '<div class="strip"><i style="width:'+c.dispatch_share+'%"></i></div>'+
+ '<p>分派 '+n(c.dispatch)+' ms（'+c.dispatch_share+'%），同位置正常中位 '+n(c.peer_dispatch)+' ms。</p>'+
+ '<p>分派 GUI 週期 '+n(c.dispatch_mcycles)+' M，正常中位 '+n(c.peer_cycles)+' M。整次 '+n(c.ui_mcycles)+' M。</p>'+
+ '<p>時間軸第 '+n(c.paint_begin_ms)+' ms 才開始畫，共 '+c.paints+' 次。即使把 GC 全算在分派內，仍有 '+n(c.remaining_after_gc_ms)+' ms 待解釋。</p>'+
+ '<p>整輪 · 主機 CPU '+c.host_cpu_mean+'%，可用記憶體均值 '+c.available_mib.mean+' MiB，GPU '+c.gpu_mean+'%。</p>'+
+ '<p>已定位在首繪前的分派。當筆沒有程序 CPU、RSS、磁碟、分頁、呼叫堆疊、Rust 耗時、播放器或背景工作證據。無法指定直接原因。</p>'+
+ '<small>Worker SHA-256</small><br><code>'+esc(c.worker)+'</code><br><code>'+esc(c.source)+'</code>'+
+ '<button id="locateSample">查看此筆與相鄰樣本 ↓</button>';
+ $('locateSample').onclick=()=>{
+  $('group').value='r2-lanes-ABBA';refresh(0);$('phase').value='all';$('op').value=c.op;refresh(4);
+  const idx=samples.findIndex(v=>v.x.seq===c.seq&&v.run.arm===c.arm&&v.run.turn===c.turn);
+  if(idx>=0)show(idx);$('filters').scrollIntoView()
+ }
+}
+if(D.incidents?.length){
+ $('cases').hidden=false;
+ const list=D.incidents.slice().sort((a,b)=>b.elapsed-a.elapsed);
+ $('caseTable').innerHTML='<table><tr><th>原始列號</th><th>操作</th><th>全程 ms</th><th>分派 ms</th><th>GC ms</th></tr>'+list.map(c=>
+ '<tr data-id="'+esc(c.id)+'"><td><button>'+esc(c.id)+'</button></td><td>'+esc(c.op)+'</td><td>'+n(c.elapsed)+'</td><td>'+n(c.dispatch)+'</td><td>'+n(c.gc_ms)+'</td></tr>').join('')+'</table><p><small>old 與 new 為兩個 Rust Worker。點選列號查看版本與取證範圍。橘色為命令分派，綠色為之後的 GUI 事件。</small></p>';
+ document.querySelectorAll('#caseTable tr[data-id]').forEach(el=>el.onclick=()=>chooseCase(list.find(c=>c.id===el.dataset.id)));
+ chooseCase(list[0])
+}
+if(D.controls){
+ $('experiment').hidden=false;
+ $('experiment').innerHTML='<h2>受控重播 · 刪除 → 撤銷 → 重做</h2><p>50 句合成工程。Rust 接受重做後，診斷檔開啟固定等待 1.1 秒。舊版呼叫端需等寫入，修正後由背景執行緒完成。兩邊均核對修訂 3。這項實驗只能驗證機制，無法追溯舊事件的磁碟狀況。</p>'+
+ '<table><tr><th>指標 · ms</th><th>第 1 組</th><th>第 2 組</th><th>第 3 組</th></tr>'+['before','after'].map(a=>'<tr><td>'+(a==='before'?'修前':'修後')+'重做分派</td>'+D.controls[a].map(v=>'<td>'+n(v.dispatch_ms)+'</td>').join('')+'</tr>').join('')+'</table>'
+}
+</script></html>

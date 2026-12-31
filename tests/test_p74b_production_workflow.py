@@ -37,10 +37,11 @@ from twobyteasr.projects.studio_project import (
     save_project,
 )
 from twobyteasr.studio.studio_ui import SubtitleStudioPage, WaveformTimeline
+from twobyteasr.caption_style.caption_layer_transform import resolved_values
 from twobyteasr.caption_style.style_presets import StylePresetStore
 from twobyteasr.caption_style.style_resolution import resolve_cue_visual
 from twobyteasr.playback.video_compositor import VideoCompositionScene
-from twobyteasr.rendering.visual_runtime import VisualOwner
+from tests.test_p68_acceptance_contracts import _caption_player, _drawn_captions, _wait_until
 
 
 APP = QApplication.instance() or QApplication([])
@@ -297,7 +298,7 @@ def test_video_compositor_canvas_drag_commits_transform_with_qtest():
     scene.deleteLater()
 
 
-def test_multitrack_promotes_native_subtitle_to_live_foreground(tmp_path, monkeypatch):
+def test_multitrack_keeps_the_subtitle_above_every_picture(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     path = save_project(_project(tmp_path), tmp_path / "foreground.2byteproj")
     page = SubtitleStudioPage()
@@ -327,20 +328,12 @@ def test_multitrack_promotes_native_subtitle_to_live_foreground(tmp_path, monkey
 
     page._sync_video_compositor(1_000)
     assert page._multitrack_composition_active
-    page._activate_selected_advanced_if_needed(force=True)
-    # LIVE rasterization runs off the GUI thread; wait for its ready signal.
-    deadline = time.monotonic() + 5
-    while page.advanced_cue_overlay._source.isNull() and time.monotonic() < deadline:
-        QTest.qWait(20)
-    trace = page.ensure_active_subtitle_renderer(reason="p74b-test")
-
-    assert trace["canonical_renderer_route"] == "native"
-    assert trace["multitrack_foreground_promotion"] is True
-    assert trace["foreground_owner"] == VisualOwner.ADVANCED_LIVE.value
-    assert trace["foreground_owner_count"] == 1
-    assert trace["native_track_visible"] is False
-    assert trace["advanced_canvas_visible"] is True
-    assert trace["z_order"] == "mpv V1 < bitmap V2+ < subtitle foreground < transform"
+    published = _caption_player(page, monkeypatch)
+    _drawn_captions(page, [("cue-a", "native")], at=1_000)
+    assert page._multitrack_composition_active
+    # mpv draws a higher overlay number on top: second picture < caption < position box.
+    assert page.video.ADVANCED_OVERLAY_ID in {overlay_id for overlay_id, _image in published}
+    assert page.video.VIDEO_OVERLAY_ID < page.video.ADVANCED_OVERLAY_ID < page.video.TRANSFORM_OVERLAY_ID
 
     page.close_page()
     page.deleteLater()
@@ -352,6 +345,12 @@ def _appearance(project: SubtitleProject, cue: StudioCue) -> tuple[object, ...]:
         style.font_family, style.font_size, style.primary_color,
         style.outline_color, style.outline_width, style.shadow,
     )
+
+
+def _chosen_preset(project: SubtitleProject) -> str:
+    """The preset of cue-a's own language layer; translations keep theirs beside it."""
+    cue = next(item for item in project.cues if item.id == "cue-a")
+    return (cue.appearance_override.get("original") or {}).get("preset_id", "")
 
 
 def test_user_preset_popup_drag_undo_redo_and_save_reopen(tmp_path, monkeypatch):
@@ -370,7 +369,8 @@ def test_user_preset_popup_drag_undo_redo_and_save_reopen(tmp_path, monkeypatch)
     page.show()
     page.open_project(path)
     page.select_cue("cue-a")
-    page.context_drawer.setCurrentIndex(2)
+    page.context_drawer.setCurrentIndex(1)  # 样式
+    page.style_scope.setCurrentIndex(page.style_scope.findData("current"))  # it opens on every caption
     APP.processEvents()
 
     index = page.style_preset.findData("polar-bear")
@@ -381,14 +381,16 @@ def test_user_preset_popup_drag_undo_redo_and_save_reopen(tmp_path, monkeypatch)
     popup_index = page.style_preset.model().index(index, 0)
     view.setCurrentIndex(popup_index)
     QTest.keyClick(view, Qt.Key.Key_Return)
-    APP.processEvents()
+    assert _wait_until(lambda: _chosen_preset(page.project) == "polar-bear", timeout_ms=8_000)
     cue = next(item for item in page.project.cues if item.id == "cue-a")
-    assert cue.base_preset_id == "polar-bear"
     before_appearance = _appearance(page.project, cue)
-    before_transform = dict(cue.transform)
+    assert before_appearance[:2] == ("Microsoft YaHei UI", 62)
+    position = lambda project, item: dict(resolved_values(project, item, "original"))
+    before_transform = position(page.project, cue)
 
-    QTest.mouseClick(page.position_edit_button, Qt.MouseButton.LeftButton)
-    APP.processEvents()
+    _caption_player(page, monkeypatch)
+    page.position_edit_button.setChecked(True)
+    _drawn_captions(page, [("cue-a", "native")])
     overlay = page.position_overlay
     from PySide6.QtCore import QRectF
     # This command test supplies a measured-box fixture; headed tests verify real glyph bounds.
@@ -403,23 +405,24 @@ def test_user_preset_popup_drag_undo_redo_and_save_reopen(tmp_path, monkeypatch)
     QTest.mouseRelease(overlay, Qt.MouseButton.LeftButton, pos=end)
     APP.processEvents()
 
-    after_transform = dict(cue.transform)
+    after_transform = position(page.project, cue)
     assert after_transform != before_transform
-    assert cue.base_preset_id == "polar-bear"
+    assert _chosen_preset(page.project) == "polar-bear"
     assert page.style_preset.currentData() == "polar-bear"
     assert _appearance(page.project, cue) == before_appearance
 
     page.undo_stack.undo()
-    assert dict(cue.transform) == before_transform
-    assert cue.base_preset_id == "polar-bear"
+    assert position(page.project, cue) == before_transform
+    assert _chosen_preset(page.project) == "polar-bear"
     page.undo_stack.redo()
-    assert dict(cue.transform) == after_transform
+    assert position(page.project, cue) == after_transform
     assert _appearance(page.project, cue) == before_appearance
     page.save()
+    assert _wait_until(page.undo_stack.isClean, timeout_ms=10_000)  # the disk thread is done
     reopened = load_project(path)
     restored = next(item for item in reopened.cues if item.id == "cue-a")
-    assert restored.base_preset_id == "polar-bear"
-    assert restored.transform == after_transform
+    assert _chosen_preset(reopened) == "polar-bear"
+    assert position(reopened, restored) == after_transform
     assert _appearance(reopened, restored) == before_appearance
     page.close_page()
     page.deleteLater()
@@ -438,10 +441,11 @@ def test_review_session_snapshots_current_search_scope_with_qtest(tmp_path, monk
     APP.processEvents()
     assert page.cue_model.rowCount() == 1
     QTest.mouseClick(page.review_entry_button, Qt.MouseButton.LeftButton)
-    APP.processEvents()
+    # The captions are checked in the background first; the review then opens on those worth a look.
+    assert _wait_until(lambda: getattr(page, "_review_mode", False), timeout_ms=15_000)
 
     session = page._review_session
-    assert session.scope.filter_mode == "all"
+    assert session.scope.filter_mode == "priority" and session.scope.return_filter == "all"
     assert session.scope.search_query == "alpha"
     assert session.scope.visible_cue_ids == ("cue-a",)
     assert session.total == 1

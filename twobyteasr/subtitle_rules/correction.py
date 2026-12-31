@@ -79,7 +79,20 @@ def split_boundary_cohesion_term(left_text, right_text):
     return ""
 
 
-def split_items_for_api(items, max_cues=API_BATCH_MAX_CUES, max_chars=API_BATCH_MAX_CHARS):
+def _rows_for_the_next_batch(current, item, max_cues, max_chars, spoken_on):
+    """How many rows at the end of a full batch belong with the row after it."""
+    rows = [*current, item]
+    if spoken_on is not None:
+        for count in range(min(4, len(current))):
+            if not spoken_on(rows[-2 - count], rows[-1 - count]):
+                if count and count < max_cues and sum(len(row.text) + 32 for row in rows[-1 - count:]) <= max_chars:
+                    return count
+                break
+    return int(len(current) > 1 and bool(split_boundary_cohesion_term(current[-1].text, item.text)))
+
+
+def split_items_for_api(items, max_cues=API_BATCH_MAX_CUES, max_chars=API_BATCH_MAX_CHARS, *, spoken_on=None):
+    """``spoken_on(left, right)``: nobody pauses between these rows. A batch then ends up to three rows earlier, at a pause."""
     batches = []
     current = []
     current_chars = 0
@@ -90,16 +103,10 @@ def split_items_for_api(items, max_cues=API_BATCH_MAX_CUES, max_chars=API_BATCH_
             len(current) >= max_cues
             or current_chars + cost > max_chars
         ):
-            carry = None
-            if (
-                len(current) > 1
-                and split_boundary_cohesion_term(current[-1].text, item.text)
-            ):
-                carry = current.pop()
-                current_chars -= len(carry.text) + 32
-            batches.append(current)
-            current = [carry] if carry is not None else []
-            current_chars = len(carry.text) + 32 if carry is not None else 0
+            kept = len(current) - _rows_for_the_next_batch(current, item, max_cues, max_chars, spoken_on)
+            batches.append(current[:kept])
+            current = current[kept:]
+            current_chars = sum(len(row.text) + 32 for row in current)
         current.append(item)
         current_chars += cost
 
@@ -109,7 +116,7 @@ def split_items_for_api(items, max_cues=API_BATCH_MAX_CUES, max_chars=API_BATCH_
 
 
 def _decode_json_value(content):
-    """Decode the first complete JSON value, tolerating fences and short prose.
+    """Decode one complete JSON value, tolerating fences and short prose.
 
     ``find('{')/rfind('}')`` loses nested objects and rejects valid top-level
     arrays.  ``raw_decode`` lets the JSON decoder determine the real boundary
@@ -118,27 +125,20 @@ def _decode_json_value(content):
     text_value = str(content or "").lstrip("\ufeff").strip()
     if not text_value:
         raise ValueError("模型没有返回 JSON。")
-    fence = re.search(r"```(?:json)?\s*(.*?)\s*```", text_value, re.S | re.I)
-    candidates = [fence.group(1).strip()] if fence else [text_value]
-    if not fence:
-        candidates.append(text_value.replace("\ufeff", "", 1).strip())
-    decoder = json.JSONDecoder()
-    for candidate in candidates:
-        for index, char in enumerate(candidate):
-            if char not in "[{\"":
-                continue
-            try:
-                value, _ = decoder.raw_decode(candidate[index:])
-            except json.JSONDecodeError:
-                continue
-            # Some gateways double-encode JSON as a JSON string.
-            if isinstance(value, str) and value.lstrip().startswith(("{", "[")):
-                try:
-                    value = json.loads(value)
-                except (TypeError, ValueError):
-                    pass
-            if isinstance(value, (dict, list)):
-                return value
+    from ..providers import response_json
+    text_value = response_json.final_content(text_value)
+    # Decode one external value, never rescue a child of a broken parent.
+    decoder = response_json.decoder()
+    first = re.search(r'[\[{"]', text_value)
+    if first:
+        start = first.start()
+        value, end = decoder.raw_decode(text_value, start)
+        if any(c in text_value[end:] for c in '{['):
+            raise response_json.AmbiguousResponse("模型返回多个 JSON 候选。")
+        if isinstance(value, str) and value.lstrip().startswith(("{", "[")):
+            value = response_json.loads(value)
+        if isinstance(value, (dict, list)):
+            return value
     if "{" in text_value or "[" in text_value:
         raise ValueError("模型 JSON 解析失败：响应不完整或格式损坏。")
     raise ValueError("模型没有返回 JSON。")

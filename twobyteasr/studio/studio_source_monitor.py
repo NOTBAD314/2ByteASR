@@ -1478,6 +1478,10 @@ class StudioSourceMonitor(QWidget):
         library = self.external is not None
         self.origin_chip.setText('素材库' if library else '原始')
         self.origin_chip.setToolTip('本机素材库里的文件，还没加入本工程素材；加到时间线时会一起加入' if library else '')
+        ref = self.asset.video_metadata.get('projectReference')
+        if isinstance(ref, dict):
+            self.origin_chip.setText('引用序列' if ref.get('kind') == 'sequence' else '引用原片')
+            self.origin_chip.setToolTip(f"来源工程：{ref.get('project')}\n{self.asset.canonical_source}")
         if self._matched_source is not None:
             state = self._matched_source
             self.origin_chip.setText('片段 ' + format_timeline_timecode(state['clip_duration_ms']))
@@ -1529,6 +1533,15 @@ class StudioSourceMonitor(QWidget):
             return
         if self.controller is not None and not self.controller.running:
             self._detach_player()
+        if self.asset.video_metadata.get('projectReference'):
+            from ..media.reference_identity import require_current
+            try:
+                require_current(self.asset)
+            except ValueError as error:
+                self._detach_player()
+                self.loading = False
+                self.status.setText(str(error))
+                return
         if self.asset.offline or not Path(self.asset.canonical_source).is_file():
             self._detach_player();self.loading=False
             self.status.setText('源文件缺失，请在右侧媒体池点击「重新定位」')

@@ -35,7 +35,11 @@ INSTRUCTIONS = (
     "under the edit permission; run_edit_plan applies several writes as one step, or none of them if any fails. "
     "Their times are timeline seconds as numbers. "
     "The puppet_* tools make a picture or a layered character move: puppet_list_layers first, look with "
-    "puppet_observe_snapshot (it returns a picture), preview every change, then apply it; each is one undoable step."
+    "puppet_observe_snapshot (it returns a picture), preview every change, then apply it; each is one undoable step. "
+    "To edit a video, call get_editing_guide first: it holds the steps, the order of the tools and the user's own "
+    "preferences. Say in `why` what each edit is for; the user reads it, sees every edit in the app and can take back "
+    "one at a time, lock it, or leave notes on the film: list_notes reads them, answer_notes answers. "
+    "A tool refuses arguments it does not have and lists the ones it takes."
 )
 
 
@@ -112,10 +116,12 @@ def _call(method: str, ctx=None, **params) -> dict:
 
 
 def build_server(call=None):
+    from . import strict_arguments
     server = _registered_server(call or _call)
     if call is None:  # Bunny's internal server has its own chat permissions and preview controls.
         from .huazi_tools import register_huazi_tools
         register_huazi_tools(server, _call)
+    strict_arguments.check(server)
     return server
 
 
@@ -131,7 +137,9 @@ def _registered_server(_call):
 
     @server.tool(annotations=read)
     def get_status(ctx: Context) -> dict:
-        """App version, granted permissions and the project open in Studio (id, revision, counts)."""
+        """App version, granted permissions and the project open in Studio: id, revision, counts, playhead_s
+        (timeline seconds) and selected_clips. notes_waiting: so many notes of the user about your edits are not answered;
+        read them with list_notes before you edit."""
         return _call("status", ctx)
 
     @server.tool(annotations=read)
@@ -265,6 +273,20 @@ def _registered_server(_call):
     register_puppet_tools(server, _call)
     from .production_cut_tools import register_cut_tools
     register_cut_tools(server, _call)
+    from .production_effect_tools import register_effect_tools
+    register_effect_tools(server, _call)
+    from .production_blend_tools import register_blend_tools
+    register_blend_tools(server, _call)
+    from .production_clip_tools import register_clip_tools
+    register_clip_tools(server, _call)
+    from .production_code_tools import register_code_tools
+    register_code_tools(server, _call)
+    from .production_look_tools import register_look_tools
+    register_look_tools(server, _call)
+    from .production_sound_tools import register_sound_tools
+    register_sound_tools(server, _call)
+    from .production_edit_tools import register_edit_tools
+    register_edit_tools(server, _call)
     from .production_handoff_tools import register_handoff_tools
     register_handoff_tools(server, _call)
     from .production_chapter_tools import register_chapter_tools

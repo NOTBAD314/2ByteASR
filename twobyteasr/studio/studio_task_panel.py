@@ -63,6 +63,8 @@ def elapsed_text(seconds):
 
 def row_status(row):
     status = str(row.get('status') or 'pending')
+    if status == 'done':
+        return 'applied'
     return status if status in SHORT_TEXT else 'running'
 
 
@@ -243,7 +245,7 @@ class TaskTableModel(QAbstractTableModel):
                 return f"{time_text(row.get('start_ms'))}–{time_text(row.get('end_ms'))}"
             return f"{short_time(row.get('start_ms'))} – {short_time(row.get('end_ms'))}"
         if column == 2:
-            status = row.get('status', 'pending')
+            status = row_status(row)
             if role == Qt.ItemDataRole.ToolTipRole:
                 return STATUS_TEXT.get(status, row.get('phase', ''))
             if status in TERMINAL:
@@ -463,9 +465,11 @@ class SegmentCard(QFrame):
         if state == self._shown:
             return
         self._shown = state
+        self.scroll.verticalScrollBar().setValue(0)
         _clear(self.lines)
         for text in lines or [empty]:
             label = QLabel(text)
+            label.setTextFormat(Qt.TextFormat.PlainText)
             label.setObjectName('taskSegment' if lines else 'taskDetailEmpty')
             label.setWordWrap(True)
             label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -607,7 +611,7 @@ class SubtitleTaskPanel(QDialog):
         layout.addWidget(table_card, 1)
 
         self.detail = QStackedWidget()
-        self.detail.setFixedHeight(172)
+        self.detail.setFixedHeight(192)
         placeholder = QLabel('点上面的一行，这里会并排显示原文、模型分段和实际写回')
         placeholder.setObjectName('taskPlaceholder')
         placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -620,7 +624,6 @@ class SubtitleTaskPanel(QDialog):
         self.validated_card = SegmentCard('模型分段（已校验）')
         self.final_card = SegmentCard('实际写回')
         self.raw_toggle = _button('完整处理记录（含模型原始响应）›', 'taskRawToggle', lambda: self.detail.setCurrentIndex(2))
-        self.final_card.layout().addWidget(self.raw_toggle, 0, Qt.AlignmentFlag.AlignLeft)
         for column, card in enumerate((self.input_card, self.validated_card, self.final_card)):
             grid.addWidget(card, 0, column)
             grid.setColumnStretch(column, 1)
@@ -636,6 +639,8 @@ class SubtitleTaskPanel(QDialog):
         self.next_text.setWordWrap(True)
         next_layout.addWidget(self.next_lead)
         next_layout.addWidget(self.next_text, 1)
+        # Leave the same three-line viewport in every column.
+        next_layout.addWidget(self.raw_toggle)
         grid.addWidget(self.next_strip, 1, 0, 1, 3)
         grid.setRowStretch(0, 1)
         self.detail.addWidget(compare)
@@ -769,7 +774,7 @@ class SubtitleTaskPanel(QDialog):
     # ── counts and filters ──
     def _counts(self, task):
         counts = task.counts()
-        counts['active'] = max(0, counts['total'] - sum(counts[key] for key in TERMINAL))
+        counts['active'] = max(0, counts['total'] - counts['processed'] - counts['cancelled'])
         counts['todo'] = sum(counts[key] for key in TODO)
         return counts
 
@@ -848,7 +853,7 @@ class SubtitleTaskPanel(QDialog):
 
     def _matches(self, row):
         value = self.filter
-        status = row.get('status')
+        status = row_status(row)
         if value is None:
             return True
         if value == 'active':
@@ -957,9 +962,10 @@ class SubtitleTaskPanel(QDialog):
         inputs = [line for line in str(row.get('input_text', '')).split('\n') if line.strip()]
         validated = [str(text) for text in row.get('validated_texts', ()) if str(text).strip()]
         final = [str(text) for text in row.get('final_texts', ()) if str(text).strip()]
-        kept = status in {'failed', 'cancelled'}
+        local = self.current.kind == '局部重新识别'
+        kept = status in {'failed', 'cancelled'} or (local and status == 'review' and not row.get('output_ids'))
         self.input_card.set_lines(f'原文 · {label}', inputs, '没有记录原文')
-        label = ('重新识别 · 增强人声' if row.get('audio_source') == 'htdemucs'
+        label = ('局部重新识别（已校验）' if local else '重新识别 · 增强人声' if row.get('audio_source') == 'htdemucs'
                  else '重新识别 · 原音' if row.get('audio_source') == 'original' else '模型分段（已校验）')
         if row.get('separation_backend') in {'cpu', 'cuda'}:
             label += ' · ' + row['separation_backend'].upper()
@@ -969,6 +975,8 @@ class SubtitleTaskPanel(QDialog):
         self.final_card.set_lines('实际写回 · 保留原文' if kept else '实际写回', final or (inputs if kept else []),
                                   '还没写回' if status not in TERMINAL else '没有写回内容')
         lead, text = NEXT_STEP.get(status, NEXT_STEP['pending'])
+        if local and status == 'review':
+            lead, text = '需检查', '请核对这一段的识别结果。{retry}'
         retry = '可以单独重试这段。' if self.current.ended else '等任务结束后可以单独重试这段。'
         text = text.format(retry=retry, attempts=row.get('attempts', 1) or 1)
         error = str(row.get('error') or '')

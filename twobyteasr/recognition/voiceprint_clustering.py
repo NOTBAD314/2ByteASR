@@ -8,7 +8,10 @@ from statistics import median
 ANCHOR = dict(seed=.65, seed_lowest=.55, centroid=.56, median=.56,
               half_median=.44, support=.60, negative_max=.20, margin=.08, marginal_margin=.12,
               core_min=.55, core_relative=.15, core_support=.60,
-              within_scope_centroid=.72, within_scope_lowest=.65)
+              within_scope_centroid=.72, within_scope_lowest=.65,
+              # Two voices heard at length in different requests, with nobody else near: one weak pair of
+              # halves does not part them. A film in two parts has only this one pair to go by.
+              long_seconds=20., long_centroid=.70, long_lowest=.45, long_lead=.15)
 PROBE = dict(centroid=.64, median=.60, margin=.12, seconds=1.5,
              within_scope_centroid=.70, within_scope_median=.65, conflict_margin=.08)
 
@@ -80,7 +83,10 @@ def supported(step):
         return False
     seed = score['centroid'] >= ANCHOR['seed']
     if len(step['left']) == len(step['right']) == 1:
-        return seed and score['half_median'] >= ANCHOR['seed_lowest'] and (margin is None or margin >= ANCHOR['margin'])
+        alone = (score.get('long_lead') is not None and score['long_lead'] >= ANCHOR['long_lead']
+                 and score['centroid'] >= ANCHOR['long_centroid'])
+        return (seed and score['half_median'] >= ANCHOR['long_lowest' if alone else 'seed_lowest']
+                and (margin is None or margin >= ANCHOR['margin']))
     if not seed and max(len(step['left']),len(step['right'])) < 3:
         return False
     required_margin = ANCHOR['margin'] if seed else ANCHOR['marginal_margin']
@@ -99,7 +105,19 @@ def _rival_scores(source, target, alternatives, conflicts):
             if _blocked(target,labels,conflicts) and not _blocked(source,labels,conflicts)]
 
 
-def cluster_anchors(vectors, pairs, conflicts, scopes):
+def _long_lead(i, j, active, links, scopes, seconds):
+    """How far two long single voices of different requests are ahead of everybody else in those requests."""
+    a, b = active[i], active[j]
+    if len(a) != 1 or len(b) != 1 or scopes[a[0]] == scopes[b[0]]:
+        return None
+    if min(seconds.get(a[0], 0), seconds.get(b[0], 0)) < ANCHOR['long_seconds']:
+        return None
+    others = [score['centroid'] for source, target in ((i, j), (j, i)) for k, score in links[source].items()
+              if k != target and any(scopes[label] == scopes[active[target][0]] for label in active[k])]
+    return round(links[i][j]['centroid'] - max(others, default=0.), 4)
+
+
+def cluster_anchors(vectors, pairs, conflicts, scopes, seconds=None):
     """Join strong anchors, then attach marginal groups supported by their core."""
     active = {i: (label,) for i,label in enumerate(sorted(vectors))}
     centers = {i: vectors[labels[0]] for i,labels in active.items()}
@@ -125,6 +143,9 @@ def cluster_anchors(vectors, pairs, conflicts, scopes):
                 if i >= j or rank <= quality:
                     continue
                 step = anchor_step(active[i],active[j],score,pairs,scopes)
+                lead = _long_lead(i, j, active, links, scopes, seconds or {})
+                if lead is not None:
+                    step['score']['long_lead'] = lead
                 if not supported(step):
                     continue
                 rivals = []

@@ -17,7 +17,6 @@ PIN_MIME = 'application/x-2byteasr-pin-file'
 VAULT_RANGE_MIME = 'application/x-2byteasr-vault-range'
 KINDS = {'sfx': '音效', 'bgm': '配乐', 'sticker': '表情贴纸', 'green': '绿幕视频', 'video': '视频', 'image': '图片'}
 ROLE = Qt.ItemDataRole.UserRole
-STILL_MS = 3000         # how long a still picture from the library lasts, as in the media pool
 TOOL_FACE, TOOL_RADIUS = 36, 10     # the search field and the buttons beside it (2026-12-20)
 
 
@@ -29,12 +28,14 @@ def is_library_still(path) -> bool:
 
 def vault_metadata(path, identity):
     """(duration ms, video metadata, audio metadata) of a library file from its probe: a still
-    picture lasts ``STILL_MS`` and has no sound, as when it is imported into the media pool."""
+    picture has its nominal length and no sound, as when it is imported into the media pool; how long its
+    clip becomes is ``still_length``'s to say."""
+    from ..media.animated_gif import STILL_IMAGE_DURATION_MS
     from .studio_media_pool_ui import StudioMediaPoolPanel
     video, audio = StudioMediaPoolPanel._metadata_dicts(identity)
     duration = int(identity.get('duration_ms') or 0)
     if is_library_still(path):
-        duration = duration or STILL_MS
+        duration = duration or STILL_IMAGE_DURATION_MS
         video['has_video'], audio['has_audio'] = True, False
     return duration, video, audio
 
@@ -50,6 +51,7 @@ class VaultInsert(QUndoCommand):
         from ..timeline.studio_media_commands import MediaPoolAssetsCommand
         from ..timeline.studio_media_pool import add_media_asset
         super().__init__('贴图加入画中画' if pip else '从本机素材库加入时间线')
+        self.project=project
         staging = copy.copy(project)
         staging.media_pool = copy.deepcopy(project.media_pool)
         staging.studio_state = dict(project.studio_state)

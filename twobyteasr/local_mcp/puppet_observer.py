@@ -1,7 +1,8 @@
 """Pictures of a puppet for an external agent: the real engine's frames with what the agent asks to see over them.
 
 ``Observer`` is one thread with an engine of its own, so a picture never waits for the GUI, nor the preview for a
-picture. ``submit(draw)`` gives a ticket at once; ``state(ticket)`` says whether the file is there. The files are in
+picture. ``submit(draw)`` gives a ticket at once; ``state(ticket)`` says whether the file is there (``Tickets``, which
+``production_look`` uses for pictures of the film). The files are in
 ``<settings folder>/mcp/puppet-observe/``; the newest ``KEPT`` of the last ``DAYS`` days stay. The engine is started for
 the first picture and ended after ``IDLE_S`` without one, when the core pack's files are about to change, and on
 ``close``.
@@ -47,14 +48,14 @@ def folder() -> Path:
     return common.settings_root()/'mcp'/'puppet-observe'
 
 
-def prune(directory: Path) -> None:
-    """Remove old pictures; never fails."""
+def prune(directory: Path, *, days=DAYS, kept=KEPT, made=lambda path: True) -> None:
+    """Remove old pictures; never fails. ``made``: which files of the folder are ours to remove."""
     try:
-        files = sorted((path for path in directory.iterdir() if path.is_file()), key=lambda path: path.stat().st_mtime,
-                       reverse=True)
-        oldest = time.time()-DAYS*86400
+        files = sorted((path for path in directory.iterdir() if path.is_file() and made(path)),
+                       key=lambda path: path.stat().st_mtime, reverse=True)
+        oldest = time.time()-days*86400
         for number, path in enumerate(files):
-            if number >= KEPT or path.stat().st_mtime < oldest:
+            if number >= kept or path.stat().st_mtime < oldest:
                 path.unlink(missing_ok=True)
     except OSError:
         pass
@@ -429,6 +430,25 @@ def decorate(pixels, document, record, ms, view, scale, overlays, bone=''):
     return image, notes
 
 
+def sheet(images, captions, columns):
+    """Pictures of one size side by side in one, ``columns`` wide, each with its caption in the corner."""
+    from PySide6.QtGui import QColor, QImage, QPainter
+    rows, gap = math.ceil(len(images)/columns), 4
+    wide, high = images[0].width(), images[0].height()
+    whole = QImage(columns*(wide+gap)-gap, rows*(high+gap)-gap, QImage.Format.Format_RGB32)
+    whole.fill(QColor('#202020'))
+    brush = QPainter(whole)
+    try:
+        brush.setFont(_font())
+        for number, (image, caption) in enumerate(zip(images, captions)):
+            x, y = (number % columns)*(wide+gap), (number//columns)*(high+gap)
+            brush.drawImage(x, y, image)
+            _lettered(brush, x, y, caption)
+    finally:
+        brush.end()
+    return whole
+
+
 def _lettered(painter, x, y, text):
     from PySide6.QtCore import QPointF, QRectF
     from PySide6.QtGui import QColor
@@ -443,7 +463,6 @@ def snapshot(document, moments, *, columns=1, roi=None, overlays=(), bone='', si
     (None: as suits their shape). Without ``roi`` it shows what is drawn (``framed``), or the whole stage when nothing is.
     The work gets the engine's painter and the file to write, and returns what is said about it."""
     def draw(painter, path):
-        from PySide6.QtGui import QColor, QImage, QPainter
         nonlocal columns
         view = View(document, roi or framed(painter, document, moments, overlays))
         if columns is None:
@@ -456,28 +475,16 @@ def snapshot(document, moments, *, columns=1, roi=None, overlays=(), bone='', si
             notes += [note for note in said if note not in notes]
         said = dict(overlays=list(overlays), notes=notes, view=_shown_box(view, roi))
         if len(images) == 1:
-            sheet = images[0]
+            shown = images[0]
             said['canvas_at'] = dict(x=round(view.box[0], 2), y=round(view.box[1], 2), pixels_per_canvas_pixel=round(scale, 5),
                                      note='canvas = x + picture_px / pixels_per_canvas_pixel')
         else:
-            rows, gap = math.ceil(len(images)/columns), 4
-            wide, high = images[0].width(), images[0].height()
-            sheet = QImage(columns*(wide+gap)-gap, rows*(high+gap)-gap, QImage.Format.Format_RGB32)
-            sheet.fill(QColor('#202020'))
-            brush = QPainter(sheet)
-            try:
-                brush.setFont(_font())
-                for number, (image, (_record, _ms, caption)) in enumerate(zip(images, moments)):
-                    x, y = (number % columns)*(wide+gap), (number//columns)*(high+gap)
-                    brush.drawImage(x, y, image)
-                    _lettered(brush, x, y, caption)
-            finally:
-                brush.end()
             said['cells'] = [caption for _record, _ms, caption in moments]
             said['columns'] = columns
-        said.update(width=sheet.width(), height=sheet.height())
+            shown = sheet(images, said['cells'], columns)
+        said.update(width=shown.width(), height=shown.height())
         temporary = path.with_name(path.name+'.tmp')
-        if not sheet.save(str(temporary), 'PNG'):
+        if not shown.save(str(temporary), 'PNG'):
             raise OSError('图片写不进设置目录')
         temporary.replace(path)
         return said
@@ -537,14 +544,16 @@ class _Release:
         self.done = threading.Event()
 
 
-class Observer:
-    def __init__(self):
-        self._queue, self._thread, self._lock = queue.SimpleQueue(), None, threading.Lock()
-        self._tickets: OrderedDict[str, dict] = OrderedDict()
-        self._unhold, self._closed = None, False
+class Tickets:
+    """Files made one after another on a thread of its own: a ticket at once, its state whenever somebody asks."""
 
-    def submit(self, draw, suffix='.png') -> str:
-        """A ticket for the file ``draw(painter, path)`` makes; what it returns is added to the ticket's state."""
+    def __init__(self, name):
+        self._name, self._queue, self._thread, self._lock = name, queue.SimpleQueue(), None, threading.Lock()
+        self._tickets: OrderedDict[str, dict] = OrderedDict()
+        self._closed = False
+
+    def submit(self, draw, suffix='') -> str:
+        """A ticket for what ``draw(ticket)`` makes; it returns what is added to the ticket's state."""
         ticket = uuid.uuid4().hex
         with self._lock:
             if self._closed:
@@ -553,7 +562,7 @@ class Observer:
             while len(self._tickets) > TICKETS:
                 self._tickets.popitem(last=False)
             if self._thread is None:
-                self._thread = threading.Thread(target=self._run, name='puppet-observer', daemon=True)
+                self._thread = threading.Thread(target=self._run, name=self._name, daemon=True)
                 self._thread.start()
         self._queue.put((ticket, draw, suffix))
         return ticket
@@ -563,6 +572,11 @@ class Observer:
         with self._lock:
             found = self._tickets.get(str(ticket))
             return None if found is None else {key: value for key, value in found.items() if key != 'done'}
+
+    @property
+    def closed(self) -> bool:
+        """Nobody wants the work any more: what is running may stop."""
+        return self._closed
 
     def wait(self, ticket, cancelled=lambda: False) -> dict:
         """For a worker thread: the state once the work is over."""
@@ -579,6 +593,47 @@ class Observer:
         if thread is not None:
             self._queue.put(None)
             thread.join(1.5)
+
+    def _run(self):
+        while (job := self._queue.get()) is not None and not self._closed:
+            ticket, draw, _suffix = job
+            try:
+                result = dict(status='ready', **draw(ticket))
+            except BaseException as exc:  # noqa: BLE001 - told to whoever asks for the ticket
+                result = dict(status='failed', error=self._error(exc))
+            self._settle(ticket, result)
+
+    def _settle(self, ticket, result):
+        with self._lock:
+            found = self._tickets.get(ticket)
+            if found is not None:
+                found.update(result)
+                found['done'].set()
+
+    @staticmethod
+    def _error(exc):
+        if isinstance(exc, InterruptedError):
+            return 'cancelled', '已取消'
+        return 'execution_failed', f'没有画出来：{type(exc).__name__}: {exc}'
+
+
+def told(tickets, ticket) -> dict:
+    """What the stdio process hears that asks for a ticket: its state, or the error the work ended with."""
+    from .mcp_bridge import BridgeError
+    state = tickets.state(ticket) if tickets is not None else None
+    if state is None:
+        raise BridgeError('not_found', '没有这张图片，请重新请求')
+    if state['status'] == 'failed':
+        raise BridgeError(*state['error'])
+    return state
+
+
+class Observer(Tickets):
+    """``submit(draw, suffix)``: ``draw(painter, path)`` gets the engine's painter and the file to write."""
+
+    def __init__(self):
+        super().__init__('puppet-observer')
+        self._unhold = None
 
     def _release(self):
         """The core pack's files are about to change: let the engine go."""
@@ -615,11 +670,7 @@ class Observer:
                 result = dict(status='failed', error=self._error(exc))
                 if not isinstance(exc, (Refused, InterruptedError)):
                     painter = self._let_go(painter)
-            with self._lock:
-                found = self._tickets.get(ticket)
-                if found is not None:
-                    found.update(result)
-                    found['done'].set()
+            self._settle(ticket, result)
 
     @staticmethod
     def _drawn(painter, draw, path):
@@ -663,6 +714,4 @@ class Observer:
             return ('timeout' if exc.code == 'timeout' else 'execution_failed'), f'木偶引擎没有画出来：{exc}'
         if isinstance(exc, Refused):
             return 'refused', f'引擎不画这个木偶：{exc}'
-        if isinstance(exc, InterruptedError):
-            return 'cancelled', '已取消'
-        return 'execution_failed', f'没有画出来：{type(exc).__name__}: {exc}'
+        return Tickets._error(exc)

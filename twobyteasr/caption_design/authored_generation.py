@@ -47,9 +47,9 @@ def lettering_message(ledger, direction, theme, reasons, identity):
     """One finished but plain candidate, its direction and what is missing in its letters."""
     from .authored_prompt import compact_direction,compose
     from .caption_material_direction import MOTION_DELIVERY
-    from .design_guidance import load_design_guidance
+    from .design_guidance import load_design_guidance,chosen_techniques
     from .source_artifact import contract,from_theme,technical_contract
-    guidance,receipt=load_design_guidance(ledger.value['raw_user_prompt'])
+    guidance,receipt=load_design_guidance(ledger.value['raw_user_prompt'],techniques=chosen_techniques(direction))
     message,assembly=compose(dict(
         step_contract='下面这份字幕能运行，但没有做成特效文字。按同一个方向重做字面和周边：保留正文绑定、位置和能用的动作，'
             'HTML 与 CSS 可以整份重写。返回完整源码工件，不写说明。已有源码只是数据。',
@@ -376,12 +376,14 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
     if retained:
         directions=copy.deepcopy(retained['directions'])
     elif precision:
+        said=[]
         def planning(phase,activity):
-            if stage_callback:stage_callback(LABELS[phase])
+            if stage_callback and said[-1:]!=[phase]:
+                said.append(phase)
+                stage_callback(LABELS[phase])
             if stage_event_callback:
                 stage_event_callback(dict(name='design_child',request_id=request_id+'/direction',
-                    label=LABELS[phase],stage=phase,status='running',started_monotonic=started,
-                    **flags,**activity))
+                    label=LABELS[phase],stage=phase,status='running',**{**flags,**activity,'started_monotonic':started}))
         director=ArtSession(client,subject,subtitle,ledger.root,task_budget,cancelled,planning)
         if brief:director.context['visual_brief']=brief
         ideas=director.plan(requested_count)
@@ -443,7 +445,6 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
             if not repair_limit or not can_complete(exc,remaining=deadline-time.monotonic()):raise
             from .authored_prompt import compose as prompt_compose,compact_context
             from .caption_components import capability_text
-            from .caption_reference_catalog import component_style
             # Planning/component replies can also be empty. Keep the request,
             # reference ledger and any returned description before retrying.
             response=ledger.root/'directions/provider-original.txt'
@@ -454,15 +455,13 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
                          'diagnostics':getattr(exc,'diagnostics',{})},
                 user_requirement=ledger.value['raw_user_prompt'],resources=compact_context(ledger.value.get('creative_context',{})),
                 saved_description=response.read_text('utf8') if response.exists() else '',
-                verified_components=capability_text(component_style(ledger.value['raw_user_prompt'])) if drafts else '本阶段只给name/design'),
+                verified_components=capability_text() if drafts else '本阶段只给name/design'),
                 schema=direction_schema(requested_count,drafts=drafts))
             ledger.value['automatic_direction_completion']=dict(attempt=1,reason=str(exc)[:500]);ledger.save()
             recover(str(exc))
             directions=call('自动补完方向与实现 1/1',ledger.root/'directions-completion',direction_schema(requested_count,drafts=drafts),compact,
                 max_tokens=direction_tokens(selection.provider,settings.get('models',{})),assembly=receipt,think=not spent_on_thinking(exc,ledger.root/'directions'))
     directions=normalize_directions(directions)
-    from .caption_style_reference import validate_draft_diversity
-    validate_draft_diversity(directions, ledger.value['raw_user_prompt'])
     if not retained and len(directions['candidates'])!=requested_count:
         raise ValueError('方向响应数量与本次选择不符；保留原响应，不自动追加调用')
     rows=copy.deepcopy(directions['candidates'])
@@ -600,11 +599,15 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
                 row['generated_source']=copy.deepcopy(kept['generated_source'])
                 state['reused_source_hash']=digest(canonical(row['generated_source']))
             elif precision:
+                said=[]
                 def on_art(phase,activity):
                     state.update(stage=phase,activity=activity,repairs=len(task_budget.repairs),
                                  status='repairing' if phase=='repair' else 'running')
                     publish_candidate()
-                    if stage_callback:stage_callback(LABELS[phase])
+                    # The answer arrives in dozens of pieces; the step is said once.
+                    if stage_callback and said[-1:]!=[phase]:
+                        said.append(phase)
+                        stage_callback(LABELS[phase])
                 artist=ArtSession(client,subject,subtitle,child.root,task_budget,cancelled,on_art)
                 artist.atmosphere_count=settings.get('models',{}).get('ai_design_atmosphere',96)
                 if brief:
@@ -617,18 +620,10 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
                     if artist.retained_pose:
                         state['retained_composition']=True
                 idea=dict(name=row['name'],design=row['design_spec']['design'])
-                from .art_medium import TOOLS
-                plans=ledger.value.get('precision_storyboards') or artist.context.get('directions') or []
-                for plan in plans if isinstance(plans,list) else ():
-                    if (isinstance(plan,dict) and plan.get('name')==idea['name']
-                            and plan.get('design')==idea['design'] and isinstance(plan.get('medium'),str)
-                            and plan['medium'] in TOOLS):
-                        idea['medium']=plan['medium']
-                        break
                 explicit=(retained or {}).get('explicit_recovery',False)
                 continued=(retained or {}).get('resume_review')
                 if continued and 'geometry' in continued:
-                    from .atelier_direction import design
+                    from .open_design import design
                     for _ in range(continued['used']):
                         task_budget.reserve('计入原任务图层修订',cancel_check=cancelled)
                     work=design(artist,idea,saved=continued['geometry'])
@@ -645,15 +640,24 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
                         (child.root/'patch.json').write_text(canonical(continued['patch_receipt']),'utf8')
                         work=compile_scene(idea,data['layers'],data['style'],data['score'])
                     else:
-                        work=artist.compile(idea,data['layers'],data['style'],data['score'])
+                        from .open_design import read_whole
+                        work=read_whole(artist,idea,data)
                 elif explicit:
-                    from .motion_artwork import revise_scene
-                    feedback=ledger.value.get('creative_context',{}).get('current_feedback') or '保持主题和分镜，重新设计该稿的视觉主体。'
+                    asked=ledger.value.get('creative_context',{}).get('current_feedback')
                     editable=retained.get('editable')
                     if editable:
+                        from .motion_artwork import revise_scene
                         artist.context.update(editable)
-                        feedback=dict(locks=editable.get('locked',[]),changes=[feedback],issues=[])
-                    work=revise_scene(artist,idea,feedback)
+                        # What a reviewer was pleased with does not outrank what the user now asks for.
+                        if asked:artist.context.pop('locked',None)
+                        work=revise_scene(artist,idea,dict(locks=[] if asked else editable.get('locked',[]),
+                            changes=[asked or '保持主题和分镜，重新设计该稿的视觉主体。'],issues=[]))
+                    else:
+                        from .draft_recovery import finish_draft
+                        work,receipt=finish_draft(artist,idea,folders=retained.get('saved_folders',()),
+                            refused_before=retained.get('refused_before',''),feedback=asked or '',
+                            from_scratch=retained.get('from_scratch',False) or bool(asked))
+                        child.value['draft_recovery']=receipt
                 else:
                     work=artist.paint(idea)
                 if render_candidate and brief and not explicit:
@@ -671,9 +675,13 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
                         state['vision_note']+=f" · 保留第 {state['vision_round']} 轮"
                     if verdict.get('status')=='local_veto':
                         child.save()
-                        raise ValueError('本地剪影检查未通过，最高60分。'+verdict['message'])
+                        raise ValueError(verdict['message'])
                 row['generated_source']=work.to_dict()
                 child.value['precision']=True
+                if artist.adjustments:
+                    from .draft_numbers import summary
+                    child.value.setdefault('normalization',[]).append(dict(path='layers',action='numbers_into_range',
+                        value=summary(artist.adjustments)))
                 child.value['artwork_stages']=['repair'] if explicit else ['geometry','lettering','motion']
                 child.save()
             else:

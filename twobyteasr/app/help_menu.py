@@ -33,7 +33,7 @@ def _theme():
 
 
 def _light(theme) -> bool:
-    return QColor(theme.surface_elevated).lightness() > 128
+    return QColor(theme.bg_popup).lightness() > 128
 
 
 class _Row(QWidget):
@@ -92,13 +92,13 @@ class _Row(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         if active:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(blend_hex(theme.surface_elevated, theme.accent, 0.13 if light else 0.22)))
+            painter.setBrush(QColor(blend_hex(theme.bg_popup, theme.accent, 0.13 if light else 0.22)))
             painter.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2), 18, 18)
         hue = self._action.hue
         top = (self.height() - BUBBLE) / 2
         circle = QRectF(10, top, BUBBLE, BUBBLE)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(blend_hex(theme.surface_elevated, hue, 0.24 if light else 0.34)))
+        painter.setBrush(QColor(blend_hex(theme.bg_popup, hue, 0.24 if light else 0.34)))
         painter.drawEllipse(circle)
         glyph = blend_hex(hue, '#000000', 0.18) if light else blend_hex(hue, '#ffffff', 0.25)
         ratio = self.devicePixelRatioF()
@@ -240,8 +240,8 @@ class CuteMenu(QMenu):
                                     RADIUS + spread / 2, RADIUS + spread / 2)
         path = QPainterPath()
         path.addRoundedRect(card, RADIUS, RADIUS)
-        painter.fillPath(path, QColor(theme.surface_elevated))
-        pen = QColor(blend_hex(theme.surface_elevated, theme.accent, 0.35))
+        painter.fillPath(path, QColor(theme.bg_popup))
+        pen = QColor(blend_hex(theme.bg_popup, theme.accent, 0.35))
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), RADIUS, RADIUS)

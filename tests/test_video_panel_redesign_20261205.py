@@ -205,7 +205,7 @@ def test_canvas_box_drags_proportionally_and_commits_once(qapp, tmp_path):
 # ------------------------------------------------------------ 视频 page: one list
 
 
-def test_video_page_is_one_list_with_keys_and_a_motion_style_ease_editor(studio_masks):
+def test_video_page_is_one_list_with_keys_and_a_motion_style_ease_editor(studio_masks, monkeypatch):
     from twobyteasr.studio import video_property_keys as keys
     from twobyteasr.studio.tool_panel_pages import show_tool_panel
     from twobyteasr.timeline import easing
@@ -225,6 +225,17 @@ def test_video_page_is_one_list_with_keys_and_a_motion_style_ease_editor(studio_
     panel = page.keyframe_page
     assert panel.motion_hidden and not panel.diamond.isVisibleTo(panel) and not panel.curve.isVisibleTo(panel)
     assert all(panel.rows[entry[1]].group != 'motion' for entry in panel.strip.entries if entry[0] == 'lane')
+    # Closed, neither the curve nor the folded section follows the clip chosen; they catch up when wanted.
+    with monkeypatch.context() as patch:
+        asked = []
+        follow = panel.refresh
+        patch.setattr(panel, 'refresh', lambda: (asked.append(1), follow())[1])
+        listing.clip = None
+        listing.refresh(force=True)
+        assert listing.clip is clip and not panel.isVisible() and not ease.opened and not asked
+        assert ease.lane() is panel.lane and panel.clip_id == clip.id and len(asked) == 1
+        ease.lane()
+        assert len(asked) == 1
     # Touching the 旋转 number picks that row; Alt+K keys it.
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest

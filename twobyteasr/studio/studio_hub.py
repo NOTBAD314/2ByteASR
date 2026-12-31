@@ -2,20 +2,23 @@
 
 from __future__ import annotations
 
+from ..system import studio_mode
+
 import json
 import os
+import queue
 import re
 import threading
 
 from ..projects.studio_project import _LIBRARY_INDEX_LOCK
 from ..i18n import tr, user_text, current_language, join_text
-from ..projects.project_display_name import display_project_name
+from ..projects.project_display_name import display_project_name, name_needs_read
 
 from time import perf_counter
 from pathlib import Path
 
 import qtawesome as qta
-from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -47,6 +50,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
 )
 
+from .background_job import BackgroundJob
 from .studio_helpers import _library_duration
 from ..projects.studio_project import (
     _LIBRARY_INDEX_SUMMARY_KEYS,
@@ -55,6 +59,7 @@ from ..projects.studio_project import (
     load_library_index,
     load_project,
     project_library_root,
+    require_private_output,
     repair_project_library_metadata,
     save_library_index,
     save_project,
@@ -75,11 +80,37 @@ from ..i18n import bind_text
 # Decoded library covers are cached by bytes, not count: a card view and a
 # list view of ~120 projects need two sizes each, which thrashed a 128-entry
 # cache on every view switch (2026-10-12).
-from ..projects.project_paths import _INTERNAL_PROJECT_DIRS, _internal_project_snapshot
+from ..projects.project_paths import FilePresence, _INTERNAL_PROJECT_DIRS, _internal_project_snapshot, library_roots
 
 _COVER_CACHE_BYTES = 64 * 1024 * 1024
 _COVER_CACHE_ENTRIES = 600
 _HERO_COVER_MAX_WIDTH = 1280
+
+
+def _allowed_library_path(path: Path) -> bool:
+    try:
+        require_private_output(path)
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return True
+
+
+def _listed_by_name(path: Path) -> bool:
+    """The same boundary without asking a disk, for lists the GUI thread draws. Whatever touches a file asks above."""
+    from ..projects.before_upgrade import is_kept_name
+    return not is_kept_name(path.name) and (
+        not studio_mode.isolated() or path.is_relative_to(os.environ.get("TWOBYTE_UNIFIED_HOME", "")))
+
+
+def _guard_library_action(owner, targets) -> bool:
+    if studio_mode.isolated():
+        if not all(path.suffix.lower() == ".2byteproj" and _allowed_library_path(path) for path in targets):
+            studio_message_box(owner, QMessageBox.Icon.Warning, tr("隔离试用"),
+                               tr("只能改名或删除试用目录中的工程副本。本次未更改任何文件。"))
+            return False
+    return True
+
+
 def _dedupe_library_records(merged: list[dict[str, object]]) -> list[dict[str, object]]:
     """Formal project entries win. A project id is canonical; legacy projects
     without a stable id fall back to their normalized source-media path."""
@@ -90,6 +121,9 @@ def _dedupe_library_records(merged: list[dict[str, object]]) -> list[dict[str, o
         media = str(record.get("source_media", "")).strip()
         media_key = str(Path(media).expanduser()).replace("/", "\\").lower() if media else ""
         key = f"project:{project_id}" if project_id else (f"media:{media_key}" if media_key else f"path:{str(record.get('path', '')).lower()}")
+        if studio_mode.daily() and record.get('path'):
+            # A preserved legacy file and its working copy can share an ID.
+            key = 'path:' + os.path.normcase(str(record['path']))
         if key in logical_seen:
             continue
         logical_seen.add(key)
@@ -121,11 +155,6 @@ _SIGNATURE_IGNORED = frozenset({"status", "summary_version", "last_opened", "mod
                                 "cover_mtime_ns", "cover_size"})
 
 
-class _NameRelay(QObject):
-    """Carries names read on the library-names thread to the GUI thread."""
-    ready = Signal(str, str)
-
-
 class StudioHubMixin:
     def _initialize_library_state(self):
         self._hub_ui_ready = False
@@ -144,6 +173,7 @@ class StudioHubMixin:
         self._library_presence_generation = 0
         self._library_presence_cancel = threading.Event()
         self._library_presence_thread = None
+        self._hub_scan_report = None
         self._shelf_filter = 'all'
         self._shelf_all_records = []
 
@@ -157,8 +187,9 @@ class StudioHubMixin:
             timer = getattr(self, name, None)
             if timer is not None:timer.stop()
         self._library_cover_labels.clear()
-        queue = getattr(self, '_library_cover_queue', None)
-        if queue is not None:queue.put(None)
+        for name in ('_hub_name_job', '_library_cover_job'):
+            job = getattr(self, name, None)
+            if job is not None:job.cancel()
 
     def _library_trace(self, event, **fields):
         from ..diagnostics.event_log import emit
@@ -244,26 +275,42 @@ class StudioHubMixin:
         self._sync_library_message()
         self._library_trace('scan_started')
 
-        def scan():
+        def scan(_cancelled, report):
+            self._hub_scan_report = report
             try:
                 records = self._project_library_records()
             except Exception as exc:
                 import traceback
                 self._library_trace('scan_failed', error=str(exc), traceback=traceback.format_exc())
                 records = {'error': f'工程库读取失败：{exc}。原工程未被修改。'}
-            try:
-                self._library_trace('scan_finished', count=len(records) if isinstance(records,list) else None,
-                                    duration_ms=round((perf_counter()-now)*1000,3))
-                self.library_records_ready_signal.emit(records, scan_generation)
-            except RuntimeError:
-                pass  # The window may have been closed while files were read.
+            self._library_trace('scan_finished', count=len(records) if isinstance(records,list) else None,
+                                duration_ms=round((perf_counter()-now)*1000,3))
+            return records
 
-        threading.Thread(target=scan, name="studio-library-scan", daemon=True).start()
+        def over(kind, records):
+            if kind == 'done':
+                self.library_records_ready_signal.emit(records, scan_generation)
+
+        # 2026-12-29: the library's threads (scan, presence, names, covers) call nothing of the page. They used
+        # to send its signals; when the page was deleted during that call, the whole program crashed. Now they
+        # leave what they found with a BackgroundJob, and the GUI thread sends the signals.
+        self._hub_scan_job = BackgroundJob(
+            self, scan, over, on_progress=lambda found: self.library_records_ready_signal.emit(*found),
+            name="studio-library-scan", at_once=True)
+
+    def _offer_library_names(self, records, scan_generation: int) -> None:
+        """The names alone, before the files are read: on the scan's thread, or on the GUI thread."""
+        found = ({'partial': records}, scan_generation)
+        if threading.current_thread() is threading.main_thread():
+            self.library_records_ready_signal.emit(*found)
+        elif self._hub_scan_report is not None:
+            self._hub_scan_report(found)
 
     @staticmethod
-    def _check_library_presence(records) -> dict[str, tuple[bool, bool | None]]:
+    def _check_library_presence(records, present=None) -> dict[str, tuple[bool, bool | None]]:
         """(project file present, source media present or None) per record path."""
         presence: dict[str, tuple[bool, bool | None]] = {}
+        present = present or FilePresence()
         if not isinstance(records, list):
             return presence
         for record in records:
@@ -274,11 +321,11 @@ class StudioHubMixin:
                 continue
             media = str(record.get("source_media") or "").strip()
             try:
-                project_present = Path(path).is_file()
+                project_present = present(Path(path))
             except OSError:
                 project_present = False
             try:
-                media_present = Path(media).is_file() if media else None
+                media_present = present(Path(media)) if media else None
             except OSError:
                 media_present = False
             presence[path] = (project_present, media_present)
@@ -365,18 +412,28 @@ class StudioHubMixin:
         self._library_presence_timed_out = False
         cancel = self._library_presence_cancel = threading.Event()
         if not getattr(self,'_library_presence_connected',False):
-            self.library_presence_ready_signal.connect(self._library_presence_ready, Qt.ConnectionType.QueuedConnection)
+            self.library_presence_ready_signal.connect(self._library_presence_ready)
             self._library_presence_connected = True
         started = perf_counter()
-        def probe():
+        check = self._check_library_presence
+
+        def probe(cancelled, _report):
             values = {}
+            # Only the built-in checker uses a shared offline-drive cache.
+            options = (FilePresence(),) if check is StudioHubMixin._check_library_presence else ()
             for row in records:
-                if cancel.is_set():return
-                values.update(self._check_library_presence([row]))
-            try:self.library_presence_ready_signal.emit(values, token)
-            except RuntimeError:pass
-        thread = self._library_presence_thread = threading.Thread(target=probe,name='studio-library-presence',daemon=True)
-        thread.start()
+                if cancel.is_set() or cancelled():
+                    return None
+                values.update(check([row], *options))
+            return values
+
+        def over(kind, values):
+            if kind == 'done' and values is not None:
+                self.library_presence_ready_signal.emit(values, token)
+
+        job = self._library_presence_job = BackgroundJob(self, probe, over,
+            name='studio-library-presence', at_once=True)
+        self._library_presence_thread = job.thread
         def expired():
             if token != self._library_presence_generation:return
             cancel.set()
@@ -611,39 +668,45 @@ class StudioHubMixin:
         2026-10-22: the name needs a few fields of the project file, and the
         library parsed each whole file (up to tens of MB) on the GUI thread.
         Until it is read the card shows the library index's name."""
-        from ..projects.project_display_name import name_needs_read
         path = str(record.get("path", "") or "")
         if record.get("summary_version") or record.get("_summary_loaded"):
             return
-        if not path or not name_needs_read(record):
+        if not path:
             return
         waiting = self.__dict__.setdefault("_hub_name_waiting", {})
         entries = waiting.setdefault(path, [])
         entries.append((widget, show))
         if len(entries) > 1:
             return  # already queued; the result updates every widget for it
-        work = self.__dict__.get("_hub_name_queue")
-        if work is None:
-            import queue
-            work = self._hub_name_queue = queue.SimpleQueue()
-            relay = self._hub_name_relay = _NameRelay(self)
-            relay.ready.connect(self._display_name_ready)
+        self.__dict__.setdefault("_hub_name_queue", queue.SimpleQueue()).put((path, dict(record)))
+        self._start_name_reader()
 
-            def read_names():
-                while True:
-                    item = work.get()
-                    if item is None:
-                        return
-                    try:
-                        value = display_project_name(item[1])
-                    except Exception:  # noqa: BLE001 - keep the provisional name
-                        value = None
-                    try:
-                        relay.ready.emit(item[0], value if value is not None else "")
-                    except RuntimeError:
-                        return  # the window is gone
-            threading.Thread(target=read_names, name="library-names", daemon=True).start()
-        work.put((path, dict(record)))
+    def _start_name_reader(self) -> None:
+        """Read the names that wait; one thread at a time, which ends when none is left."""
+        if self.__dict__.get("_hub_name_job") is not None:
+            return
+        work = self._hub_name_queue
+
+        def read_names(cancelled, report):
+            while not cancelled():
+                try:
+                    path, record = work.get_nowait()
+                except queue.Empty:
+                    return
+                try:
+                    value = display_project_name(record) if name_needs_read(record) else None
+                except Exception:  # noqa: BLE001 - keep the provisional name
+                    value = None
+                report((path, value if value is not None else ""))
+
+        def over(kind, _value):
+            self._hub_name_job = None
+            if kind != 'cancelled' and not work.empty():
+                self._start_name_reader()       # queued while the thread was ending
+
+        self._hub_name_job = BackgroundJob(
+            self, read_names, over, on_progress=lambda found: self._display_name_ready(*found),
+            name="library-names", at_once=True)
 
     def _display_name_ready(self, path: str, value: str) -> None:
         from shiboken6 import isValid
@@ -717,6 +780,7 @@ class StudioHubMixin:
             self.resume_preview_image._library_cover_request = None
             return QPixmap()
         self._enqueue_library_cover(record, _HERO_COVER_MAX_WIDTH, round(_HERO_COVER_MAX_WIDTH*9/16), self.resume_preview_image)
+        self._start_library_cover_worker()
         key=getattr(self.resume_preview_image, '_library_cover_request', None)
         cached=getattr(self, '_library_cover_images', {}).get(key) if key else None
         return QPixmap.fromImage(cached[1]) if cached is not None else QPixmap()
@@ -749,32 +813,31 @@ class StudioHubMixin:
             return
         labels = self._library_cover_labels.setdefault(key, [])
         if label not in labels:labels.append(label)
-        queue = getattr(self, "_library_cover_queue", None)
-        if queue is None:
-            import queue as _queue
-            queue = self._library_cover_queue = _queue.Queue()
+        wanted = getattr(self, "_library_cover_queue", None)
+        if wanted is None:
+            wanted = self._library_cover_queue = queue.Queue()
             self._library_cover_queued = set()
-        if key not in self._library_cover_queued and queue.qsize() < 400:
+        if key not in self._library_cover_queued and wanted.qsize() < 400:
             self._library_cover_queued.add(key)
-            queue.put(key)
+            wanted.put(key)
 
     def _start_library_cover_worker(self) -> None:
-        if getattr(self, "_library_cover_thread", None) is not None:
+        """Read the covers that wait; one thread at a time, which ends when none is left."""
+        if getattr(self, "_library_cover_job", None) is not None or getattr(self, "_close_requested", False):
             return
-        if not hasattr(self, "library_cover_ready_signal"):
+        wanted = getattr(self, "_library_cover_queue", None)
+        if wanted is None or wanted.empty() or not hasattr(self, "library_cover_ready_signal"):
             return
-        if getattr(self, "_library_cover_queue", None) is None:
-            import queue as _queue
-            self._library_cover_queue = _queue.Queue()
-            self._library_cover_queued = set()
-        self.library_cover_ready_signal.connect(self._on_library_cover_ready)
-        queue = self._library_cover_queue
+        if not getattr(self, "_library_cover_connected", False):
+            self.library_cover_ready_signal.connect(self._on_library_cover_ready)
+            self._library_cover_connected = True
 
-        def worker():
+        def worker(cancelled, report):
             from PySide6.QtGui import QImage, Qt as _Qt
-            while True:
-                key = queue.get()
-                if key is None:
+            while not cancelled():
+                try:
+                    key = wanted.get_nowait()
+                except queue.Empty:
                     return
                 path, width, height = key
                 try:
@@ -789,19 +852,20 @@ class StudioHubMixin:
                         )
                         after=Path(path).stat()
                         if stamp!=f'{after.st_mtime_ns}:{after.st_size}':
-                            queue.put(key)
+                            wanted.put(key)
                             continue
                         image.setText('source_stamp', stamp)
-                    self.library_cover_ready_signal.emit(path, width, height, image)
+                    report((path, width, height, image))
                 except OSError:
-                    self.library_cover_ready_signal.emit(path, width, height, QImage())
-                except RuntimeError:
-                    pass  # 页面关闭后信号对象可能已析构
+                    report((path, width, height, QImage()))
 
-        import threading as _threading
-        thread = _threading.Thread(target=worker, name="studio-library-covers", daemon=True)
-        self._library_cover_thread = thread
-        thread.start()
+        def over(_kind, _value):
+            self._library_cover_job = None
+            self._start_library_cover_worker()      # asked for while the thread was ending
+
+        self._library_cover_job = BackgroundJob(
+            self, worker, over, on_progress=lambda found: self.library_cover_ready_signal.emit(*found),
+            name="studio-library-covers", at_once=True)
 
     def _on_library_cover_ready(self, path: str, width: int, height: int, image) -> None:
         from PySide6.QtGui import QImage, QPixmap
@@ -992,7 +1056,8 @@ class StudioHubMixin:
 
     def _show_recent_project_details(self, target: str) -> None:
         path = Path(str(target)).expanduser()
-        records = [item for item in self._project_library_records() if str(item.get("path", "")) == str(path)]
+        scanned = getattr(self, "_hub_library_records", None)       # no file is read on the GUI thread
+        records = [item for item in (scanned or self._project_library_records()) if str(item.get("path", "")) == str(path)]
         record = records[0] if records else {"name": path.stem, "path": str(path)}
         count = int(record.get("cue_count", 0) or 0)
         duration = max(0, int(record.get("duration_ms", 0) or 0))
@@ -1032,7 +1097,10 @@ class StudioHubMixin:
             summary["_file_version"] = (int(stat.st_size),int(stat.st_mtime_ns))
             return summary
 
-        recent = self.recent_project_records()
+        recent = [row for row in self.recent_project_records()
+                  if _listed_by_name(Path(str(row.get("path", ""))))]
+        if studio_mode.isolated():
+            recent = [row for row in recent if _allowed_library_path(Path(str(row.get("path", ""))))]
         merged: list[dict[str, object]] = []
         seen: set[str] = set()
         library_root = project_library_root().resolve()
@@ -1089,25 +1157,30 @@ class StudioHubMixin:
         provisional_seen = {str(row.get('path')) for row in provisional}
         if not index:
             for folder, dirs, names in os.walk(library_root):
-                dirs[:] = [d for d in dirs if d.casefold() not in _INTERNAL_PROJECT_DIRS]
+                dirs[:] = [d for d in dirs if d.casefold() not in _INTERNAL_PROJECT_DIRS
+                           and _allowed_library_path(Path(folder)/d)]
                 for name in names:
                     path = Path(folder) / name
-                    if name.lower().endswith('.2byteproj') and str(path) not in provisional_seen:
+                    if (name.lower().endswith('.2byteproj') and str(path) not in provisional_seen
+                            and _listed_by_name(path) and _allowed_library_path(path)):
                         provisional.append({'path': str(path), 'name': path.stem, '_summary_pending': True})
             if provisional:
-                try:self.library_records_ready_signal.emit({'partial': provisional}, scan_generation)
+                try:self._offer_library_names(provisional, scan_generation)
                 except (AttributeError, RuntimeError):pass
 
         for recent_index, item in enumerate(recent):
             path = str(item.get("path", ""))
             project_path = Path(path).expanduser() if path else None
-            if project_path is not None and internal_snapshot(project_path):
+            # recent_project_records() found it gone: its drive is not asked again and again.
+            gone = item.get("status") == "工程文件已移动"
+            if project_path is not None and (_internal_project_snapshot(project_path, library_root) if gone
+                                             else internal_snapshot(project_path)):
                 continue
-            resolved = str(project_path.resolve()) if project_path and project_path.exists() else path
+            resolved = str(project_path.resolve()) if project_path and not gone and project_path.exists() else path
             if path and resolved not in seen:
                 record = dict(item)
                 record["path"] = resolved
-                if project_path.is_file():
+                if not gone and project_path.is_file():
                     try:
                         enrich(record, project_path)
                     except (OSError, ValueError, TypeError):
@@ -1121,9 +1194,16 @@ class StudioHubMixin:
             raise error
         try:
             library_root.stat()
+            def walk_library():
+                for folder, dirs, names in os.walk(library_root, onerror=walk_error):
+                    if studio_mode.isolated():
+                        dirs[:] = [d for d in dirs if _allowed_library_path(Path(folder)/d)]
+                    for name in names:
+                        if (name.lower().endswith('.2byteproj') and _listed_by_name(Path(folder)/name)
+                                and _allowed_library_path(Path(folder)/name)):
+                            yield Path(folder)/name
             candidates = sorted(
-                (Path(folder) / name for folder, _dirs, names in os.walk(library_root, onerror=walk_error)
-                 for name in names if name.lower().endswith('.2byteproj')),
+                walk_library(),
                 key=lambda path: path.stat().st_mtime_ns,
                 reverse=True,
             )
@@ -1181,8 +1261,11 @@ class StudioHubMixin:
         index = load_library_index()
         if not index:
             return None
-        library_root = Path(os.path.abspath(project_library_root()))
-        root_key = os.path.normcase(str(library_root)).rstrip("\\/") + os.sep
+        roots = library_roots(project_library_root())
+        root_keys = tuple(os.path.normcase(str(root)).rstrip("\\/") + os.sep for root in roots)
+
+        def internal_snapshot(path: Path) -> bool:
+            return any(_internal_project_snapshot(path, root) for root in roots)
 
         def summary(entry: dict[str, object]) -> dict[str, object]:
             values = {key: entry[key] for key in _LIBRARY_INDEX_SUMMARY_KEYS if key in entry}
@@ -1198,7 +1281,7 @@ class StudioHubMixin:
             if not path:
                 continue
             resolved = os.path.abspath(os.path.expanduser(path))
-            if _internal_project_snapshot(Path(resolved), library_root) or resolved in seen:
+            if internal_snapshot(Path(resolved)) or resolved in seen:
                 continue
             record = dict(item)
             record["path"] = resolved
@@ -1211,8 +1294,9 @@ class StudioHubMixin:
         library_entries = sorted(
             ((key, entry) for key, entry in index.items()
              if key not in seen and isinstance(entry, dict)
-             and os.path.normcase(key).startswith(root_key)
-             and not _internal_project_snapshot(Path(key), library_root)),
+             and os.path.normcase(key).startswith(root_keys)
+             and _listed_by_name(Path(key))
+             and not internal_snapshot(Path(key))),
             key=lambda item: int(item[1].get("mtime_ns", 0) or 0),
             reverse=True,
         )
@@ -1234,6 +1318,8 @@ class StudioHubMixin:
         for item in recent:
             record = dict(item) if isinstance(item, dict) else {"path": str(item)}
             path = Path(str(record.get("path", "")))
+            if not _listed_by_name(path):
+                continue
             record.setdefault("name", path.stem)
             record.setdefault("source_media", "")
             record.setdefault("modified", "")
@@ -1243,7 +1329,7 @@ class StudioHubMixin:
             records.append(record)
         return records
 
-    def _open_recent_project_card(self, target: str, source_widget=None, *, origin=None, cover_image=None) -> None:
+    def _open_recent_project_card(self, target: str, source_widget=None, *, origin=None, cover_image=None, on_ready=None) -> None:
         """Card-level entry point; keeps the canonical path and reports progress.
 
         The opening starts from the project's own picture. The shelf gives where its card's picture is
@@ -1264,8 +1350,9 @@ class StudioHubMixin:
         project_path = Path(str(target)).expanduser()
         self._studio_trace("RECENT_CLICK", card_id=str(project_path.stem), project_path=str(project_path))
         self._studio_trace("OPEN_REQUEST", project_path=str(project_path))
-        self._studio_trace("OPEN_VALIDATE", exists=project_path.is_file(), readable=os.access(project_path, os.R_OK))
-        if not project_path.is_file():
+        exists = project_path.is_file()
+        self._studio_trace("OPEN_VALIDATE", exists=exists)
+        if not exists:
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Icon.Warning)
             bind_text(box, '工程文件已移动', property='windowTitle')
@@ -1285,19 +1372,25 @@ class StudioHubMixin:
         # cancelled, declined or left waiting for a save never enabled it again. The loading cover
         # already takes every click while a project opens, so the library keeps its own state.
         host = self.window()
+        request = {"on_ready": on_ready} if on_ready is not None else {}
         if host is not self and hasattr(host, "open_studio_project"):
-            host.open_studio_project(str(project_path), mode="edit", source="recent_card", motion_origin=origin)
+            host.open_studio_project(str(project_path), mode="edit", source="recent_card", motion_origin=origin, **request)
         else:
             bind_text(self.hub_loading_label, '正在打开工程…')
             self.hub_loading_label.show()
             self.hub_loading_label.repaint()
-            self.open_project(project_path)
+            self.open_project(project_path, **request)
 
     def _remove_recent_project_metadata(self, target: str) -> None:
         self._remove_recent_project_metadata_batch({str(target)})
 
     def _set_hub_toolbar_mode(self, hub: bool) -> None:
         """Keep project-only actions out of the project-free Hub header."""
+        for _step in self._hub_toolbar_steps(hub):
+            pass
+
+    def _hub_toolbar_steps(self, hub: bool):
+        """The same in parts; behind the loading cover the event loop may turn between them."""
         app=QApplication.instance()
         gate=getattr(self,'_readiness',None)
         if app is not None:
@@ -1322,6 +1415,7 @@ class StudioHubMixin:
             if getattr(owner, '_studio_page_instance', None) is self:
                 from ..app.bunny_resident import refresh_visibility
                 refresh_visibility(owner, navigation=True)
+        yield
         video = getattr(self, "video", None)
         if video is not None:
             video.set_navigation_visible(not hub and self.isVisible())
@@ -1330,6 +1424,7 @@ class StudioHubMixin:
         if hasattr(self, 'teach_banner'):          # the strip of 新手教学, for a film the user does that way
             from ..app.film_guide import project_shown
             project_shown(self)
+        yield
         if hasattr(self, "studio_toolbar") and self.studio_toolbar.property("hubMode") != bool(hub):
             self.studio_toolbar.setProperty("hubMode", bool(hub))
             self.studio_toolbar.style().unpolish(self.studio_toolbar)
@@ -1342,10 +1437,12 @@ class StudioHubMixin:
             (getattr(self, "studio_library_button", None), "fa5s.th-large"),
             (getattr(self, "studio_open_button", None), "fa5s.folder-open"),
             (getattr(self, "studio_hub_settings_button", None), "fa5s.cog"),
+            (getattr(self, "studio_versions_button", None), "fa5s.history"),
         ):
             if button is not None and button.property("hubIconRole") != theme_key()+":"+icon_role:
                 install_themed_icon(button, icon_name, icon_role)
                 button.setProperty("hubIconRole", theme_key()+":"+icon_role)
+        yield
         hidden = getattr(self, "_hub_toolbar_hidden", ())
         for widget in hidden:
             if widget is not None:
@@ -1356,6 +1453,7 @@ class StudioHubMixin:
             self.studio_hub_settings_button.setVisible(True)
         if hasattr(self, "studio_library_button"):
             self.studio_library_button.setVisible(True)
+        yield
         if hasattr(self, "_sync_navigation_chrome"):
             self._sync_navigation_chrome()
         for widget in getattr(self, '_studio_toolbar_overflow_widgets', ()):
@@ -1410,6 +1508,10 @@ class StudioHubMixin:
             payload["recent_projects_cleared"] = True
 
         update_settings(path, mutate)
+        from ..projects.studio_project import forget_outside_index_entries
+        # A scan that began before this must not write the old entries back.
+        self._hub_scan_generation = int(getattr(self, "_hub_scan_generation", 0)) + 1
+        forget_outside_index_entries()
         self._refresh_studio_empty_state()
 
     def _set_library_manage_mode(self, enabled: bool) -> None:
@@ -1529,16 +1631,16 @@ class StudioHubMixin:
                 for key in stale:
                     index.pop(key, None)
                 save_library_index(index)
-        # 同步重算（索引命中时 <100ms），立即得到删除后的正确列表。
-        try:
-            self._hub_library_records = self._project_library_records()
-        except (OSError, ValueError, TypeError):
-            records = getattr(self, "_hub_library_records", None)
-            if records:
-                self._hub_library_records = [
-                    record for record in records
-                    if _normalized(str(record.get("path", ""))) not in wanted
-                ]
+        # 立即从内存列表拿掉；不在界面线程重扫（清单里可能有很多离线路径），
+        # 之后的后台扫描再核对。仍在工程库文件夹里的工程照旧列出。
+        library = tuple(_normalized(root).rstrip("\\/") + os.sep for root in library_roots(project_library_root()))
+        records = getattr(self, "_hub_library_records", None)
+        if records:
+            self._hub_library_records = [
+                record for record in records
+                if (key := _normalized(str(record.get("path", "")))) not in wanted
+                or (key.startswith(library) and os.path.isfile(str(record.get("path", ""))))
+            ]
 
     def _delete_selected_library_projects(self) -> None:
         selected = set(getattr(self, "_library_selected_paths", None) or ())
@@ -1551,6 +1653,8 @@ class StudioHubMixin:
         targets = [path for path in selected if path in records]
         if not targets:
             self._library_update_manage_bar()
+            return
+        if not _guard_library_action(self, map(Path, targets)):
             return
         preview = "\n".join(
             f"· {display_project_name(records[path])}" for path in targets[:6]
@@ -1571,7 +1675,7 @@ class StudioHubMixin:
         failed: list[str] = []
         for path in targets:
             try:
-                Path(path).unlink(missing_ok=True)
+                require_private_output(Path(path)).unlink(missing_ok=True)
                 deleted.append(path)
             except OSError:
                 failed.append(path)
@@ -1607,13 +1711,23 @@ class StudioHubMixin:
 
     @staticmethod
     def _recent_actions(menu):
+        from .library_resume import enabled
+        resume = menu.addAction(tr("继续剪辑"))
+        start = menu.addAction(tr("从头打开"))
+        menu.addSeparator()
         details = menu.addAction("工程详情")
+        dependencies = menu.addAction("工程依赖、归档与重新链接…")
         rename = menu.addAction("重命名")
         menu.addSeparator()
         remove = menu.addAction("从最近记录移除")
         reveal = menu.addAction("打开所在目录")
         delete = menu.addAction("删除工程")
-        return details, rename, remove, reveal, delete
+        menu.addSeparator()
+        forget = menu.addAction(tr("忘记此工程的续剪位置"))
+        record = menu.addAction(tr("记录续剪位置"))
+        record.setCheckable(True)
+        record.setChecked(enabled())
+        return details, rename, remove, reveal, delete, dependencies, resume, start, forget, record
 
     def _recent_project_menu(self, target: str) -> None:
         menu = create_studio_menu(self)
@@ -1622,8 +1736,28 @@ class StudioHubMixin:
         StudioHubMixin._run_recent_action(self, target, chosen, actions)
 
     def _run_recent_action(self, target, chosen, actions):
-        details, rename, remove, reveal, delete = actions
+        details, rename, remove, reveal, delete = actions[:5]
+        if len(actions) >= 10 and chosen is not None:
+            from .library_resume import LibraryView, notice, update
+            if chosen is actions[6] or chosen is actions[7]:
+                self._open_recent_project_card(target, on_ready=LibraryView(self, target, chosen is actions[7]))
+                return
+            if chosen is actions[8] or chosen is actions[9]:
+                try:
+                    if chosen is actions[8]:
+                        update(forget=target)
+                        notice(self, "已忘记本机续剪位置，工程保存的位置不变。")
+                    else:
+                        update(recording=chosen.isChecked())
+                except (ValueError, OSError):
+                    notice(self, "未能更新本机续剪记录。")
+                return
+        if len(actions) > 5 and chosen is actions[5]:
+            self.open_project(Path(target), on_ready=lambda: self.media_pool_panel._open_dependencies())
+            return
         path = Path(target)
+        if (chosen is rename or chosen is delete) and not _guard_library_action(self, (path,)):
+            return
         if chosen is details:
             self._show_recent_project_details(str(path))
         elif chosen is rename and path.is_file():
@@ -1638,17 +1772,21 @@ class StudioHubMixin:
                 text=str((project.studio_state or {}).get("project_name") or path.stem),
             )
             if accepted and value.strip():
-                project.studio_state = dict(project.studio_state or {})
-                project.studio_state["project_name"] = value.strip()
-                project.studio_state.pop("project_name_origin", None)
-                project.studio_state.pop("project_name_automatic", None)
                 from ..projects.project_disk import in_use, writing, SaveConflictError
                 try:
                     with writing(path, project._studio_disk_version):
                         if in_use(path):
                             raise SaveConflictError(tr("此工程正在编辑，请先关闭工程再重命名。"))
-                        save_project(project, path)
-                except SaveConflictError as exc:
+                        if os.environ.get('TWOBYTE_UNIFIED_STUDIO')=='1':
+                            from ..projects.durable_proposal import rename as rename_bound
+                            rename_bound(project,path,value.strip())
+                        else:
+                            project.studio_state = dict(project.studio_state or {})
+                            project.studio_state["project_name"] = value.strip()
+                            project.studio_state.pop("project_name_origin", None)
+                            project.studio_state.pop("project_name_automatic", None)
+                            save_project(project,path)
+                except (OSError, RuntimeError, ValueError) as exc:
                     studio_message_box(self, QMessageBox.Icon.Warning, tr("重命名工程"), str(exc))
                 self._refresh_studio_empty_state()
         elif chosen is remove:
@@ -1666,7 +1804,7 @@ class StudioHubMixin:
             )
             if answer == QMessageBox.StandardButton.Yes:
                 try:
-                    path.unlink(missing_ok=True)
+                    require_private_output(path).unlink(missing_ok=True)
                 except OSError as exc:
                     studio_message_box(self, QMessageBox.Icon.Warning, tr('工程删除失败'), str(exc))
                     return

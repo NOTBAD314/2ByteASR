@@ -30,6 +30,43 @@ def _receive(connection):
     return json.loads(connection.recv_bytes().decode('utf8'))
 
 
+def _after_endpoint_restart(payload, now):
+    """Advance a copied request to the reconnect time, never into deleted media."""
+    update = copy.deepcopy(payload)
+    # Subtracting two monotonic floats can put an exact out-point a
+    # fraction of a nanosecond behind the cut. Restore the timer's integer
+    # ticks before converting to ms, without rounding an audio sample up.
+    elapsed_ns = max(0, round((now - update.get('submitted_monotonic', now)) * 1_000_000_000))
+    elapsed = elapsed_ns / 1_000_000
+    project_delta = elapsed * float(update.get('transport_rate') or 1.)
+
+    def advance(layer):
+        rate = float(layer.get('playback_rate') or 1.)
+        position = int(layer.get('source_ms', 0) + project_delta * rate)
+        layer['source_ms'] = position
+        if layer.get('project_ms') is not None:
+            layer['project_ms'] = int(layer['project_ms'] + project_delta)
+        end = layer.get('source_out_ms')
+        return end is None or position < end
+
+    lanes = update.get('mix_layers')
+    if lanes:
+        active = [lane for lane in lanes if advance(lane)]
+        update['mix_layers'] = active
+        if active:
+            # The first lane owns the sink clock. A shorter original may
+            # have ended, leaving only a longer voice-over or music bed.
+            for key in lanes[0].keys() - active[0].keys():
+                update.pop(key, None)
+            update.update(active[0])
+            update['clip_rate'] = active[0].get('playback_rate', 1.)
+            return update
+    elif advance(update):
+        return update
+    update.update(audible=False, paused=True, source_path='')
+    return update
+
+
 class AudioProcessBridge(QObject):
     telemetry = Signal(object)
     meter = Signal(object)
@@ -280,11 +317,12 @@ class AudioProcessBridge(QObject):
 
     @Slot(object)
     def synchronize(self, payload):
-        if int(payload.get('control_epoch', self._control_epoch)) != self._control_epoch:
+        session = int(payload.get('session_generation', 0))
+        if (self._closed or session < self._session
+                or int(payload.get('control_epoch', self._control_epoch)) != self._control_epoch):
             self.synchronize_complete.emit()
             return
         self._cancel_io = threading.Event()
-        session = int(payload.get('session_generation', 0))
         if session != self._session:
             self._recovery.reset()
             self._failure_emitted=False
@@ -301,10 +339,7 @@ class AudioProcessBridge(QObject):
             if previous_generation and previous_generation!=self._endpoint_generation and not payload.get('paused',True):
                 # Recovery uses this request's clock sample plus elapsed time,
                 # never zero or the failed decoder's original start position.
-                payload=copy.deepcopy(payload)
-                elapsed=max(0.,time.monotonic()-payload.get('submitted_monotonic',time.monotonic()))*1000.
-                for layer in [payload,*payload.get('mix_layers',())]:
-                    layer['source_ms']=int(layer.get('source_ms',0)+elapsed*float(layer.get('playback_rate',1.))*float(payload.get('transport_rate',1.)))
+                payload = _after_endpoint_restart(payload, time.monotonic())
             self._sent_at=time.monotonic();self._ack_pending=True
             self._audible_control_pending = bool(payload.get('audible'))
             _send(self.connection, {'kind':'sync','payload':payload})

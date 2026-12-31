@@ -16,6 +16,7 @@ from PySide6.QtCore import (QTimer)
 from PySide6.QtWidgets import (QDialog, QMessageBox)
 from ..rendering.ass_compile_actor import (AssCompileActor, AssCompileResult)
 from ..rendering.ass_compiler import compile_ass
+from .reopen_ass_preview import StudioPreviewActor
 from ..exports.studio_export_ui import SubtitleExportDialog
 from ..projects.studio_project import (SubtitleProject, studio_data_root)
 from ..projects.studio_revisions import (StudioRevisionStore, preview_render_revision, thaw_json)
@@ -25,6 +26,12 @@ from ..caption_style.style_recipe import (recipe_payload_for_style, route_recipe
 from ..i18n import bind_text
 
 from ..i18n import tr
+
+
+def _note_publication(owner, generation, status, **timings):
+    actor = getattr(owner, "_ass_actor", None)
+    if isinstance(actor, AssCompileActor):
+        actor.note_publication(generation, status, **timings)
 
 
 def _ass_text_forms(text: str) -> tuple[str, str]:
@@ -41,6 +48,8 @@ def _ass_text_forms(text: str) -> tuple[str, str]:
 def _authored_style_ids(owner, revision) -> frozenset:
     """Style ids whose cues the web-theme/Remotion route draws (memo on ``owner``)."""
     memo = getattr(owner, "_authored_style_memo", None)
+    if memo is not None and memo[0] is revision.style_recipes and memo[1] is None:
+        return memo[2]
     style_ids = frozenset(cue.style_id for cue in revision.cues)
     if memo is not None and memo[0] is revision.style_recipes and memo[1] == style_ids:
         return memo[2]
@@ -52,7 +61,10 @@ def _authored_style_ids(owner, revision) -> frozenset:
                         or route_recipe(payload).engine == 'remotion'):
             authored.add(style_id)
     result = frozenset(authored)
-    owner._authored_style_memo = (revision.style_recipes, style_ids, result)
+    # Only when every recipe has been seen and is native can a new cue
+    # (including a derived style) never resolve to an advanced recipe.
+    all_native = not authored and style_ids.issuperset(recipes or ())
+    owner._authored_style_memo = (revision.style_recipes, None if all_native else style_ids, result)
     return result
 
 
@@ -65,7 +77,8 @@ class StudioAssFlowMixin:
         project_path: Path | None,
         generation: int | None = None,
     ) -> Path:
-        archive_preview = project_path.parent / "preview" if project_path else None
+        archive_preview = (project_path.parent / "preview" if project_path and
+                           os.environ.get("TWOBYTEASR_PORTABLE_RC1") != "1" else None)
         directory = archive_preview if archive_preview and archive_preview.parent.joinpath("autosave").is_dir() else studio_data_root() / "preview"
         directory.mkdir(parents=True, exist_ok=True)
         suffix = f"-{generation}" if generation is not None else ""
@@ -177,7 +190,7 @@ class StudioAssFlowMixin:
         # 2026-10-22: decided once per style and recipe set, not per cue on
         # every edit (thawing all recipes and routing 2090 cues each time).
         authored = _authored_style_ids(self, revision)
-        hidden: set[str] = {cue.id for cue in revision.cues if cue.style_id in authored}
+        hidden = {cue.id for cue in revision.cues if cue.style_id in authored} if authored else set()
         # Layer filtering happens after bilingual expansion in project_display_cues.
         # Removing a parent here would also discard its independently visible translation.
         for cue_id in sorted(hidden - self._advanced_ass_hidden):
@@ -206,32 +219,43 @@ class StudioAssFlowMixin:
         self._ass_snapshot_ms = {generation: (perf_counter() - snapshot_started) * 1000.0}
         # Bind output destination now; the worker must never consult the next
         # project's path after a switch. Generations remain monotonic.
-        self._ass_output_binding = (generation, revision.project_id, self.project_path)
+        # Captions are compiled in project time. An edit list kept over an edit shows that time elsewhere.
+        shift = (getattr(getattr(self, '_cut_preview', None), 'shift', 0)
+                 if getattr(self, '_playback_mode', 'source') == 'cut_preview' else 0)
+        self._ass_output_binding = (generation, revision.project_id, self.project_path, shift)
         self._ass_worker_running = True
         self._studio_trace('ASS_PREPARED', generation=generation,
                            snapshot_ms=self._ass_snapshot_ms[generation], revision=list(revision.compile_key))
         if self._ass_actor is None:
-            self._ass_actor = AssCompileActor(self._ass_actor_ready, self._ass_actor_failed)
-        self._ass_actor.submit(generation, revision)
+            self._ass_actor = StudioPreviewActor(self._ass_actor_ready, self._ass_actor_failed)
+        self._ass_actor.submit_preview(generation, revision, self._revision_store, self.project_path, shift)
 
     def _ass_actor_ready(self, result: AssCompileResult) -> None:
         if self._close_requested or self.project is None or result.generation != self._ass_generation:
+            _note_publication(self, result.generation, "stale")
             return
         try:
             binding = getattr(self, "_ass_output_binding", None)
             if binding is None or binding[:2] != (result.generation, result.revision.project_id):
+                _note_publication(self, result.generation, "stale")
                 return
             target = self._preview_target(result.revision, binding[2], result.generation)
             write_started = perf_counter()
-            self._write_ass_content(target, result.content)
+            from ..playback.list_map import moved_ass
+            self._write_ass_content(target, moved_ass(result.content, binding[3]))
             write_ms = (perf_counter() - write_started) * 1000.0
+            _note_publication(self, result.generation, "ready", write_ms=write_ms)
+            data = result.content.encode("utf-8")
+            actor = self._ass_actor
+            if isinstance(actor, StudioPreviewActor):
+                actor.record_file(result.generation, target, data)
             self._ass_profile.append({
                 "generation": int(result.generation),
                 "revision": list(result.revision.compile_key),
                 "snapshot_ms": round(self._ass_snapshot_ms.pop(result.generation, 0.0), 3),
                 "compile_ms": round(result.compile_ms, 3),
                 "write_ms": round(write_ms, 3),
-                "bytes": len(result.content.encode("utf-8")),
+                "bytes": len(data),
                 "cache_hit": bool(result.cache_hit),
                 "process_id": int(result.process_id),
                 "thread": threading.current_thread().name,
@@ -241,6 +265,7 @@ class StudioAssFlowMixin:
             record("ASS_PREVIEW", **self._ass_profile[-1], project_id=result.revision.project_id)
             self.ass_ready_signal.emit(result.generation, str(target))
         except Exception as exc:
+            _note_publication(self, result.generation, "failed")
             self._ass_actor_failed(result.generation, str(exc))
 
     def _ass_actor_failed(self, generation: int, message: str) -> None:
@@ -253,21 +278,28 @@ class StudioAssFlowMixin:
             pass
 
     def _ass_ready(self, generation: int, path: str) -> None:
-        self._ass_worker_running = False
         if self._close_requested:
+            _note_publication(self, generation, "stale")
+            self._ass_worker_running = False
             return
         if generation != self._ass_generation:
+            _note_publication(self, generation, "stale")
             return
+        self._ass_worker_running = False
         previous = self._preview_path
         self._preview_path = Path(path)
+        apply_started = perf_counter()
         if getattr(self, '_subtitle_visibility_ass_pending', None) == id(self.project):
             self.video.reload_subtitle(path, before_visibility=True)
+            apply_ms = (perf_counter() - apply_started) * 1000.0
             self._subtitle_visibility_ass_pending = None
             self.ensure_active_subtitle_renderer(reason='subtitle_visibility_ass_ready')
         else:
             self.video.reload_subtitle(path)
+            apply_ms = (perf_counter() - apply_started) * 1000.0
+        _note_publication(self, generation, "applied", apply_ms=apply_ms)
         self._studio_trace('PLAYER_SUBTITLE_SUBMITTED', generation=generation,
-                           visibility_confirmation=False)
+                           apply_ms=apply_ms, visibility_confirmation=False)
         if getattr(self, "_subtitle_transform_handoff_cue_id", ""):
             cue = self._cue_lookup.get(self._subtitle_transform_handoff_cue_id)
             payload = recipe_payload_for_style(self.project.style_recipes, cue.style_id) if self.project and cue else {}
@@ -288,9 +320,8 @@ class StudioAssFlowMixin:
         if replay_cue_id:
             QTimer.singleShot(120, lambda cue_id=replay_cue_id: self._replay_motion(cue_id))
         if previous and previous != self._preview_path:
-            QTimer.singleShot(
-                1_000, lambda stale=previous: stale.unlink(missing_ok=True)
-            )
+            from ..projects import request_log
+            QTimer.singleShot(1_000, lambda stale=previous: request_log.run(lambda: stale.unlink(missing_ok=True)))
 
     def _replay_motion(self, cue_id: str = "") -> None:
         cue = self._cue_lookup.get(cue_id or self.selected_cue_id)
@@ -554,11 +585,10 @@ class StudioAssFlowMixin:
             pass
 
     def _ass_failed(self, generation: int, message: str) -> None:
+        if self._close_requested or generation != self._ass_generation:
+            return
         self._ass_worker_running = False
-        if generation != self._ass_generation:
-            self._preview_timer.start()
-        else:
-            bind_text(self.save_state, '预览更新失败: {message}', message=message)
+        bind_text(self.save_state, '预览更新失败: {message}', message=message)
 
     def export_subtitles(self) -> None:
         self._studio_trace("EXPORT_ENTRY", entry="studio_subtitles", export_type="subtitle_dialog",

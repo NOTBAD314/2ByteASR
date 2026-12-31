@@ -6,8 +6,8 @@ wall-clock timeline is involved, including for previews shorter than 2 s.
 from .precision_lighting import signal
 
 
-def choreography(content, layers, style, score, cue):
-    tech = signal(layers)
+def choreography(content, layers, style, score, cue, *, tech=None):
+    tech = signal(layers) if tech is None else tech
     trigger = score.get('ignition', .43)
     launch = score.get('launch')
     impact = min(.5,max(.36,trigger))

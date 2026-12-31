@@ -97,6 +97,12 @@ def own_raster(clip):
     return any(getattr(clip.transform, name, value) != value for name, value in still.items())
 
 
+def _drawn_on_the_picture(clip):
+    """True for a layer above the primary track that needs the picture under it: that then joins the raster."""
+    effects = clip.effects or {}
+    return bool(effects.get('fxLayer') == 'adjustment' or effects.get('fxStack') or effects.get('blendMode', 'normal') != 'normal')
+
+
 class PlaybackPlan:
     def __init__(self, project, revision):
         from ..timeline.studio_edit_sequence import timeline_duration_ms
@@ -108,6 +114,7 @@ class PlaybackPlan:
         began = perf_counter()
         self.revision = revision
         self.project_identity = id(project)
+        self.unified = None
         self.assets = {asset.asset_id: asset for asset in project.media_pool}
         self.primary_track_id = primary_video_track_id(project)
         self.frame_ms = project_frame_ms(project)
@@ -121,6 +128,24 @@ class PlaybackPlan:
         self.tracks = []
         self.window_clips = {}
         self.edit_clips = {}
+        from .linked_preview import LinkedPreview
+        self.linked_preview = LinkedPreview.build(project, self) if not transitions else None
+        if self.linked_preview is not None:
+            # LinkedPreview has already validated monotonically ordered,
+            # nonoverlapping A/V pairs and every source interval. Reuse that
+            # proof instead of sorting the same media for each consumer.
+            track = project.video_tracks[0]
+            index = object.__new__(IntervalIndex)
+            index.starts = tuple(self.linked_preview.starts)
+            index.rows = tuple((i, clip, clip.timeline_out_ms) for i, clip in enumerate(track.clips))
+            index.prefix_ends = tuple(row[2] for row in index.rows)
+            self.tracks.append((track, index, IntervalIndex((), None, None)))
+            self.upcoming = self.upcoming_starts = ()
+            self.audio_index = self.linked_preview
+            self._graph = None
+            self.build_ms = (perf_counter() - began) * 1000
+            self.samples = 0
+            return
         upcoming = []
         for track in sorted(project.video_tracks, key=lambda item: item.z_index):
             if not track.enabled and mattes is None:
@@ -155,8 +180,22 @@ class PlaybackPlan:
         self.build_ms = (perf_counter() - began) * 1000
         self.samples = 0
 
+    @property
+    def audio_graph(self):
+        if self._graph is None:
+            self._graph=self.linked_preview.graph()
+        return self._graph
+
+    @audio_graph.setter
+    def audio_graph(self, graph):
+        self._graph=graph
+
     def video_at(self, milliseconds):
         self.samples += 1
+        if self.unified is not None:
+            layers = self.unified.video(self, milliseconds)
+            if layers is not None:
+                return layers
         matches = []
         for track, clips, seams in self.tracks:
             active = clips.at(milliseconds)
@@ -166,7 +205,20 @@ class PlaybackPlan:
             matches.extend((track, clip) for clip in (seam_clips or active[-1:]))
         return matches
 
+    def video_source_ms(self, track, clip, milliseconds):
+        if self.unified is not None:
+            source = self.unified.source(self, track, clip, milliseconds)
+            if source is not None:
+                return source
+        from ..timeline.clip_time_mapper import map_project_time
+        mapped = map_project_time(clip, int(milliseconds))
+        return mapped.source_ms if mapped.active else int(clip.source_in_ms)
+
     def next_video_boundary(self, milliseconds):
+        if self.linked_preview is not None:
+            index = self.tracks[0][1]
+            return min((edges[i] for edges in (index.starts, index.prefix_ends)
+                        if (i := bisect_right(edges, milliseconds)) < len(edges)), default=self.duration_ms)
         cached=getattr(self,'_video_edges',None)
         if cached is None or cached[0]!=self.revision:
             edges={self.duration_ms}
@@ -180,14 +232,21 @@ class PlaybackPlan:
         return edges[i] if i<len(edges) else self.duration_ms
 
     def audio_at(self, milliseconds, *, decoder_spans=False):
-        if decoder_spans and not hasattr(self, '_decoder_audio_runs'):
+        if decoder_spans and self.linked_preview is None and not hasattr(self, '_decoder_audio_runs'):
             self._decoder_audio_runs = self._build_audio_runs()
         active = []
-        for row in self.audio_index.at(milliseconds):
-            layer = dict(row, project_ms=int(milliseconds),
-                         source_ms=row['source_in_ms'] + round((milliseconds-row['timeline_in_ms'])*row['playback_rate']))
+        rows = self.audio_index.at(milliseconds)
+        clocks = self.unified.audio(self, rows, milliseconds) if self.unified is not None else None
+        for i, row in enumerate(rows):
+            if clocks is None:
+                source = row['source_in_ms'] + round((milliseconds-row['timeline_in_ms'])*row['playback_rate'])
+                gain = row['gain_db']
+            else:
+                source, gain = clocks[i]
+            layer = dict(row, project_ms=int(milliseconds), source_ms=source, gain_db=gain)
             if decoder_spans:
-                span = self._decoder_audio_runs.get(id(row))
+                span = (self.linked_preview.span(milliseconds) if self.linked_preview is not None
+                        else self._decoder_audio_runs.get(id(row)))
                 if span is not None:
                     layer['decoder_span'] = span
             active.append(layer)
@@ -200,7 +259,7 @@ class PlaybackPlan:
             key = tuple(row[k] for k in ('source_path', 'asset_id', 'track_id', 'audio_track_id',
                         'stream_index', 'stream_start_ms', 'gain_db', 'project_gain_db', 'playback_rate'))
             start, end = row['timeline_in_ms'], row['timeline_out_ms']
-            if (row['audio_envelopes'] or end <= start or
+            if (row.get('effects') or row['audio_envelopes'] or end <= start or
                     round((end-start)*row['playback_rate']) != row['source_out_ms']-row['source_in_ms']):
                 continue
             run = tails.pop((key, start, row['source_in_ms']), None)
@@ -223,7 +282,9 @@ class PlaybackPlan:
         last = bisect_right(self.upcoming_starts, milliseconds + horizon_ms)
         warm = list(self.upcoming[first:last])
         # The primary track plays in mpv. Look ahead for what mpv cannot show by itself: clips with
-        # effects and the two sides of a transition (the outgoing clip from the transition's first frame).
+        # effects, the two sides of a transition (the outgoing clip from the transition's first frame) and the
+        # picture under a coming effect layer (2026-12-23: decoded late, an effect of .45 s never showed in playing).
+        layers = [start for start, _track, clip, _asset in warm if _drawn_on_the_picture(clip)]
         for track, index, _ in self.tracks:
             if track.id != self.primary_track_id:
                 continue
@@ -237,6 +298,7 @@ class PlaybackPlan:
                           if milliseconds < env['start_ms'] <= milliseconds + horizon_ms]
                 if position >= lo and own_raster(clip):
                     starts.append(clip.timeline_in_ms)
+                starts += [start for start in layers if clip.timeline_in_ms <= start < end]
                 if not starts:
                     continue
                 entry, start = clip, min(starts)
@@ -246,7 +308,7 @@ class PlaybackPlan:
                     entry.source_in_ms = clip.source_in_ms + round((start-clip.timeline_in_ms)*rate)
                     entry.timeline_in_ms = start
                 warm.append((start, track, entry, self.assets[clip.asset_id]))
-        return tuple(sorted(warm, key=lambda row: row[0]))
+        return tuple(sorted(warm, key=lambda row: (row[0], row[1].id != self.primary_track_id)))    # the picture first
 
     def next_video_start(self, milliseconds):
         """In-point of the first enabled clip after a gap, or None."""
@@ -265,8 +327,42 @@ class PlaybackPlan:
             self._decoder_cut_stops = single_source_cut_stops(describe_primary_cut_preview(project,self))
         return self._decoder_cut_stops
 
+    def piece_end(self, track_id, milliseconds):
+        """(file, place in it, place in the film) where what this lane plays now ends, if another piece follows at once.
+
+        ``decoder_cut_stops`` answers only for films the prepared preview can draw. One changed speed, one zoom or a music
+        lane, and no piece had an end: every seam showed what was cut out behind it, up to 0.23 s (2026-12-26).
+        A razor cut keeps the snapshot: it does not change where a run of the recording ends.
+        """
+        lanes = self.__dict__.setdefault('_piece_ends', {})
+        if track_id not in lanes:
+            lanes[track_id] = self._runs_of_lane(track_id)
+        starts, runs = lanes[track_id]
+        position = bisect_right(starts, milliseconds) - 1
+        if position < 0 or position + 1 >= len(runs):
+            return None
+        path, _rate, source_out, timeline_out, windowed = runs[position]
+        if windowed or milliseconds >= timeline_out or starts[position + 1] != timeline_out:
+            return None
+        return path, source_out, timeline_out
+
+    def _runs_of_lane(self, track_id):
+        starts, runs = [], []
+        for track, index, _seams in self.tracks:
+            for _order, clip, _end in index.rows if track.id == track_id else ():
+                path, rate = str(self.assets[clip.asset_id].canonical_source), float(clip.playback_rate)
+                windowed = (track_id, clip.id) in self.windows or clip.id in self.windows      # a transition reads on behind the end
+                if runs and runs[-1][:4] == [path, rate, clip.source_in_ms, clip.timeline_in_ms]:
+                    runs[-1][2:] = clip.source_out_ms, clip.timeline_out_ms, windowed or runs[-1][4]
+                else:
+                    starts.append(clip.timeline_in_ms)
+                    runs.append([path, rate, clip.source_out_ms, clip.timeline_out_ms, windowed])
+        return starts, runs
+
     def splice_linked_razor(self, index, removed, video_track, audio_track, inserted):
         """Publish a local replacement only for a one-to-one linked, audible primary lane."""
+        if self.linked_preview is not None:
+            return None
         began = perf_counter()
         if len(self.tracks) != 1 or self.mattes or self.windows or self.upcoming or self.audio_graph['clip_transitions']:
             return None
@@ -287,12 +383,13 @@ class PlaybackPlan:
             if video_index.rows[offset][1] is not old_clip or self.audio_index.rows[offset][1] is not segments[offset]:
                 return None
             for row in (layers[offset], segments[offset]):
-                if (row['clip_id'] != old_clip.id or row['audio_envelopes']
+                if (row['clip_id'] != old_clip.id or row.get('effects') or row['audio_envelopes']
                         or any(row[name] != getattr(old_clip,name) for name in geometry)):
                     return None
         clips = video_track.clips[index:index+inserted]
         sounds = audio_track.clips[index:index+inserted]
-        if len(clips)!=inserted or len(sounds)!=inserted:
+        if (len(clips)!=inserted or len(sounds)!=inserted
+                or any('playbackPitchV1' in (c.effects or {}) for c in clips)):
             return None
         def replace_rows(template):
             return [dict(template, clip_id=clip.id, audio_clip_id=sound.id,
@@ -300,6 +397,7 @@ class PlaybackPlan:
         replaced_layers = replace_rows(layers[index])
         replaced_segments = replace_rows(segments[index])
         plan = copy.copy(self)
+        plan.unified = None  # the splice replaces clip identities, including on undo
         vars(plan).pop("_decoder_audio_runs", None)
         video = video_index.splice_partition(index,len(removed),
             [(c,c.timeline_in_ms,c.timeline_out_ms) for c in clips])
@@ -326,12 +424,35 @@ def playback_plan(project):
     if plan is None or plan.revision != revision or plan.project_identity != id(project):
         plan = runtime._playback_plan = PlaybackPlan(project, revision)
         runtime.playback_plan_builds = getattr(runtime, 'playback_plan_builds', 0) + 1
+    # Studio can bind after preview initialization or release before the view closes.
+    from ..projects.unified_document import attached
+    session = attached(project)
+    if session is None:
+        plan.unified = None
+    elif plan.unified is None or plan.unified.session() is not session:
+        from .unified_plan import UnifiedPlayback
+        plan.unified = UnifiedPlayback(project, session, plan)
     return plan
+
+
+def visible_cue_ids_at(project, milliseconds, candidates):
+    """Highlight the observed frame without changing the editor's selection."""
+    from ..projects.unified_document import attached
+    session = attached(project)
+    runtime = getattr(project, '_studio_state_runtime', None)
+    if (session is not None and not session.broken and runtime is not None
+            and runtime._active is None and runtime.playback_revision == session.playback_revision):
+        plan = playback_plan(project)
+        ids = plan.unified.visible_cue_ids(plan, milliseconds, candidates)
+        if ids is not None:
+            return ids
+    return frozenset(cue.id for cue in candidates)
 
 
 def invalidate_playback_plan(project, reason):
     from ..projects.studio_runtime_state import state_for
     runtime = state_for(project)
     runtime.playback_revision = getattr(runtime, 'playback_revision', 0) + 1
+    runtime.composition_revision = getattr(runtime, 'composition_revision', 0) + 1
     runtime.playback_invalidation = str(reason)
     runtime._playback_plan = None

@@ -53,18 +53,18 @@ def events(monkeypatch):
 
 def test_a_line_across_two_segments_that_reads_a_number_is_kept(events):
     first = _segment(1, 10.0, '好我们接下来看到')
-    second = _segment(2, first.end + 0.1, '十九题这个空选什么')
-    # Neither segment reads a number on its own; 「看到十九题」 reads 19.
+    second = _segment(2, first.end + 0.1, '九题这个空选什么')
+    # Neither segment reads a number on its own; 「看到九题」 reads 9 (十九 reads 19 anywhere since 2026-12-23).
     assert numeric_event_values(first.text) + numeric_event_values(second.text) == ()
-    assert numeric_event_values('看到十九题') == ('19',)
-    finalized = [_cue(10.0, 11.2, '好我们接下来'), _cue(11.2, second.start + 0.6, '看到十九题'),
-                 _cue(second.start + 0.6, second.end, '这个空选什么')]
+    assert numeric_event_values('看到九题') == ('9',)
+    finalized = [_cue(10.0, 11.2, '好我们接下来'), _cue(11.2, second.start + 0.4, '看到九题'),
+                 _cue(second.start + 0.4, second.end, '这个空选什么')]
     with language_scope('zh'):
         result = recover_final_content(finalized, list(finalized), [first, second], [], legacy)
     assert result == finalized
-    assert [c.text for c in result] == ['好我们接下来', '看到十九题', '这个空选什么']
+    assert [c.text for c in result] == ['好我们接下来', '看到九题', '这个空选什么']
     assert not events.named('final_content_conservation_recovery')
-    assert events.named('final_content_number_context_only')[0]['actual_numbers'] == ('19',)
+    assert events.named('final_content_number_context_only')[0]['actual_numbers'] == ('9',)
 
 
 def test_a_line_that_cuts_a_number_in_two_is_still_rebuilt(events):
@@ -99,8 +99,10 @@ def test_cuts_beside_numbers(left, right):
     # 看到 | 十九题 across two segments: the joined passage reads 19, so may the line.
     (('好我们接下来看到', '十九题这个空选什么'), ('好我们接下来', '看到十九题', '这个空选什么'), True),
     # The same cut inside one segment loses a number the passage reads.
+    (('我们看第九题',), ('我们看第', '九题'), False),
     (('我们看第十九题',), ('我们看第', '十九题'), False),
-    (('这个东西一万金币',), ('这个东西一万', '金币'), False),
+    # 一万 reads the same with or without what is counted.
+    (('这个东西一万金币',), ('这个东西一万', '金币'), True),
     # A lone 两 reads 2 where the passage reads no number (2026-10-23).
     (('这把我们两波就打完了',), ('这把我们', '两', '波就打完了'), False),
     # Two numbers of two segments glued into one line read as one number

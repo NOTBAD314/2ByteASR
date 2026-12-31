@@ -54,9 +54,9 @@ def _double_click(page, cue_id, where='center'):
 
 
 def _bilingual(page):
-    page.project.generation_metadata['language'] = 'en'
-    page.project.generation_metadata['translations'] = {'c1': '第一句', 'c2': '第二句', 'c3': '第三句'}
-    st.migrate(page.project)
+    for cue_id, text in {'c1': '第一句', 'c2': '第二句', 'c3': '第三句'}.items():
+        page.cue_controller.set_translation(cue_id, text)
+    page.undo_stack.clear()
     page.cue_model.set_project(page.project)
     page._set_cue_list_view('reading', remember=False)
     from twobyteasr.studio.studio_bilingual import sync_cue_list_layer_controls

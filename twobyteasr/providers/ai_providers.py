@@ -114,11 +114,14 @@ def _messages_prompt(messages: Sequence[Mapping[str, Any]]) -> str:
 
 
 def _extract_cli_text(stdout: str) -> str:
+    from . import response_json
     text = str(stdout or "").strip()
     if not text:
         return ""
     try:
-        payload = json.loads(text)
+        payload = response_json.loads(text)
+    except response_json.AmbiguousResponse as exc:
+        raise AIProviderError(str(exc), category='ambiguous_response') from exc
     except json.JSONDecodeError:
         return text
     if isinstance(payload, str):
@@ -147,10 +150,18 @@ def _extract_cli_text(stdout: str) -> str:
     return json.dumps(payload, ensure_ascii=False)
 
 
-def _extract_json_object(text: str) -> dict[str, Any]:
+def _extract_json_object(text: str, *, subtitle=False) -> dict[str, Any]:
     """Extract one JSON object from plain or fenced CLI model output."""
+    from . import response_json
     source = str(text or "").lstrip("\ufeff").strip()
-    if source.startswith("```"):
+    if subtitle:
+        try:
+            source = response_json.subtitle_content(source)
+        except response_json.AmbiguousResponse as exc:
+            raise AIProviderError(str(exc), category="ambiguous_response") from exc
+        except ValueError as exc:
+            raise AIProviderError(str(exc), category="structured_json_parse_error") from exc
+    elif source.startswith("```"):
         lines = source.splitlines()
         if lines and lines[0].strip().casefold() in {"```", "```json"}:
             lines = lines[1:]
@@ -160,12 +171,37 @@ def _extract_json_object(text: str) -> dict[str, Any]:
     # The transport has already selected the final business answer. Never
     # recover an arbitrary object from surrounding logs, tools or prose.
     try:
-        payload = json.loads(source)
-    except (TypeError, ValueError):
+        payload = response_json.loads(source)
+    except response_json.AmbiguousResponse as exc:
+        # A partial answer or strict-tool retry would hide the conflict.
+        raise AIProviderError(str(exc), category='ambiguous_response') from exc
+    except (TypeError, ValueError, RecursionError):
         payload = None
     if isinstance(payload, dict):
-        return payload
-    raise AIProviderError("AI 服务未返回合法 JSON 对象。", category="structured_json_parse_error")
+        # Half an emoji in one line would fail the hashing, caching and saving of all the others.
+        from ..storage.atomic_files import whole_value
+        return whole_value(payload)
+    error = AIProviderError("AI 服务未返回合法 JSON 对象。", category="structured_json_parse_error")
+    error.partial = source      # for a caller that can tell its own rows by their ids; never part of the message
+    raise error
+
+
+def _local_caption_schema(endpoint, stage, schema):
+    """Preserve the answer contract for local Qwen 3.5 Chat Completions."""
+    if not isinstance(endpoint, dict) or not isinstance(schema, Mapping) or not schema:
+        return None
+    if stage not in {'sentence_refine', 'grouped', 'polished', 'studio_proofread_sentences',
+                     'studio_translation_proofread', 'subtitle_translation'}:
+        return None
+    if endpoint.get('protocol') not in (None, '', 'chat', 'openai_compatible_chat'):
+        return None
+    from .llm_config import endpoint_requires_key
+    if endpoint_requires_key(endpoint):
+        return None
+    model = str(endpoint.get('model') or '').casefold()
+    if endpoint.get('provider') != 'lmstudio' and not re.search(r'(?<![a-z0-9])qwen[-_ ]?3[._-]5(?![0-9])', model):
+        return None
+    return {'type': 'json_schema', 'json_schema': {'name': stage, 'schema': dict(schema)}}
 
 
 class AIProvider:
@@ -222,10 +258,12 @@ class AIProvider:
                     return strict_tool_output.checked(self.complete(
                         messages, json_schema=dict(schema), strict_tool=strict, **kwargs), schema)
                 except Exception as error:
-                    if str(getattr(error, 'category', '')) not in strict_tool_output.FALLBACK_CATEGORIES:
+                    if not strict_tool_output.may_fallback(error) or _cancelled(kwargs.get('cancel_check')):
                         raise
                     strict_tool_output.remember_rejection(endpoint, error)
-        if mode is StructuredOutputMode.STRICT_JSON_SCHEMA:
+        if _local_caption_schema(endpoint, kwargs.get('stage'), schema):
+            content = self.complete(messages, json_schema=dict(schema), **kwargs)
+        elif mode is StructuredOutputMode.STRICT_JSON_SCHEMA:
             content = self.complete(messages, json_schema=dict(schema), **kwargs)
         elif mode is StructuredOutputMode.JSON_MODE:
             content = self.complete(
@@ -233,7 +271,8 @@ class AIProvider:
             )
         else:
             content = self.complete(messages, json_schema=None, **kwargs)
-        return _extract_json_object(content)
+        return _extract_json_object(content, subtitle=kwargs.get("stage") in {
+            "polished", "studio_proofread_sentences", "grouped", "sentence_refine"})
 
 
 class OpenAICompatibleProvider(AIProvider):
@@ -275,6 +314,9 @@ class OpenAICompatibleProvider(AIProvider):
         cancel_check: Callable[[], bool] | None = None,
         use_cache: bool = True,
     ) -> ProviderStatus:
+        import os
+        if os.environ.get("TWOBYTE_UNIFIED_HOME"):
+            return ProviderStatus(False, False, "隔离试用已停用在线探测")
         try:
             validate_endpoint(self.endpoint, "AI 服务")
         except Exception as exc:
@@ -366,7 +408,7 @@ class OpenAICompatibleProvider(AIProvider):
                     result = self._complete_once(messages, strict_tool=tool, **options)
                     return json.dumps(strict.checked(result, json_schema), ensure_ascii=False)
                 except Exception as exc:
-                    if getattr(exc, 'category', '') not in strict.FALLBACK_CATEGORIES:
+                    if not strict.may_fallback(exc) or _cancelled(cancel_check):
                         raise
                     strict.remember_rejection(self.endpoint, exc)
         return self._complete_once(messages, **options)
@@ -459,6 +501,10 @@ class OpenAICompatibleProvider(AIProvider):
                 self.last_invocation_trace = dict(provider_id=self.provider_id, model=self.model,
                     response_boundary=get_last_llm_response_diagnostics(), reported_usage=diagnostics.get("usage"))
         strict_tool = kwargs.pop("strict_tool", None)
+        caption_format = _local_caption_schema(self.endpoint, stage, json_schema)
+        # One transport attempt for each local caption schema. Only the caller
+        # can decide to retry a failed range or change its budget.
+        require_caption_schema = bool(caption_format and strict_tool is None)
         if on_stream_event is not None and protocol != "responses":
             from .llm_adapter import LLMRequestError, post_chat_completion_stream
 
@@ -473,7 +519,7 @@ class OpenAICompatibleProvider(AIProvider):
                     timeout=timeout,
                     response_format=(
                         None if strict_tool is not None
-                        else {"type": "json_object"} if json_schema is not None
+                        else (caption_format or {"type": "json_object"}) if json_schema is not None
                         else kwargs.get("response_format")
                     ),
                     provider=self.endpoint.get("provider", "custom"),
@@ -481,6 +527,7 @@ class OpenAICompatibleProvider(AIProvider):
                     stage=stage,
                     key_source=str(self.endpoint.get("key_source") or ""),
                     strict_tool=strict_tool,
+                    require_response_format=require_caption_schema,
                     native_reply=kwargs.get("native_reply") if stage == "bunny_chat" else None,
                     on_stream_event=on_stream_event,
                     cancel_check=cancel_check,
@@ -491,6 +538,8 @@ class OpenAICompatibleProvider(AIProvider):
                     total_deadline=kwargs.get('_total_deadline'),
                     input_budget=getattr(self,'last_timings',{}).get('request_budget'),
                 )
+                if require_caption_schema and _cancelled(cancel_check):
+                    raise AIProviderError("AI 请求已取消。", category="cancelled")
                 return text
             except LLMRequestError as exc:
                 error=AIProviderError(str(exc),category=exc.category)
@@ -571,7 +620,10 @@ class OpenAICompatibleProvider(AIProvider):
                 kwargs['request_diagnostics'] = {}
             kwargs['strict_answer'] = True
         elif json_schema is not None:
-            response_format = {"type": "json_object"}
+            response_format = caption_format or {"type": "json_object"}
+            if require_caption_schema:
+                kwargs["require_response_format"] = True
+                kwargs.pop("structured_retry_system_prompt", None)
         if kwargs.get("request_diagnostics") is not None:
             kwargs["cancel_check"] = cancel_check
         try:
@@ -599,6 +651,8 @@ class OpenAICompatibleProvider(AIProvider):
                 reported_usage={key:diagnostics[key] for key in ('prompt_tokens','completion_tokens','total_tokens','reasoning_tokens')
                                 if diagnostics.get(key) is not None} or None,
                 actual_cost_usd=None,timings=dict(getattr(self,'last_timings',{})))
+        if require_caption_schema and _cancelled(cancel_check):
+            raise AIProviderError("AI 请求已取消。", category="cancelled")
         return value
 
 
@@ -2427,6 +2481,8 @@ def transport_for_stage(settings: Mapping[str, Any], stage: str) -> AITransport:
     let a stale ``{stage}_transport`` send Generate to a different transport
     than Settings just tested. Non-custom active services always use their
     spec transport; ``custom``/legacy states keep honoring the flat key.
+    A group role that names another provider is not that service's: it keeps
+    its own transport, as in ``endpoint_from_settings``.
     """
     from .asr_provider_snapshot import snapshot_in_settings
     snapshot = snapshot_in_settings(settings)
@@ -2438,7 +2494,10 @@ def transport_for_stage(settings: Mapping[str, Any], stage: str) -> AITransport:
         from .llm_config import AI_SERVICE_SPECS, get_active_service
 
         service_id = get_active_service(dict(settings))
-        if service_id and service_id != "custom":
+        own_provider = (stage == "group" and not settings.get("switches", {}).get("unified_glm_processing", False)
+                        and str(models.get("group_provider") or ""))
+        if service_id and service_id != "custom" and (
+                not own_provider or own_provider == AI_SERVICE_SPECS.get(service_id, {}).get("provider")):
             service_transport = str(
                 AI_SERVICE_SPECS.get(service_id, {}).get("transport") or ""
             )

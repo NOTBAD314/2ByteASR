@@ -27,6 +27,7 @@ def main(output, fixture):
     from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
     from twobyteasr.recognition.service import RunOptions, CancellationToken, CancelledError
     from twobyteasr.recognition.task_journal import TaskJournal
+    from twobyteasr.acceptance.line_answers import answer, full_request
     from twobyteasr.subtitle_rules import grouping
     from twobyteasr.subtitle_rules.grouping_contract import GroupingContractError, validate_grouping_result
     from twobyteasr.providers.asr_provider_snapshot import resolve_provider_snapshot
@@ -75,13 +76,14 @@ def main(output, fixture):
         if batch in ('2.1', '15.2'):
             return '{"boundaries":[-1]}'
         trace = traces.get(batch)
+        wire, body = body, full_request(body, events)
         if trace:
             assert trace['source_segment_ids'] == [row['id'] for row in body['segments']]
             assert trace['source_text'] == body['source_text']
             key = 'final_boundaries' if batch == '3' else 'model_boundaries'
-            return json.dumps(dict(boundaries=trace[key]))
-        return json.dumps(dict(boundaries=sorted(set(body['source_segment_offsets'])
-            | set(body['hard_break_character_offsets']) | {body['total_length']})))
+            return answer(wire, trace[key])
+        return answer(wire, sorted(set(body['source_segment_offsets'])
+            | set(body['hard_break_character_offsets']) | {body['total_length']}))
 
     original_fallback = grouping.cues_from_quality
     staged = []
@@ -106,7 +108,10 @@ def main(output, fixture):
     def forbidden(*args, **kwargs):
         raise AssertionError("Recovery tried to repeat ASR or proofreading")
 
-    with activate_runtime_context(context, legacy=core), patch.object(grouping, 'provider_for_stage',
+    # The recorded batch numbers belong to fixed seams; batches now end at a pause.
+    from twobyteasr.subtitle_rules import correction, sentence_heads
+    with activate_runtime_context(context, legacy=core), patch.object(sentence_heads, 'split_at_pauses',
+            correction.split_items_for_api), patch.object(grouping, 'provider_for_stage',
             return_value=SimpleNamespace(complete=complete)), patch.object(grouping, 'record_run_event',
             side_effect=record), patch.object(grouping, 'CLOUD_BATCH_WORKERS', 16), patch.object(
             grouping, 'PARALLEL_CLOUD_BATCHES', True), patch.object(GLOBAL_PROVIDER_SERVICE,

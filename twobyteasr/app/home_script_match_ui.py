@@ -261,8 +261,8 @@ class ModeSegmentBar(QWidget):
                 color: {t.text};
             }}
             QPushButton#scriptModeOption:checked {{
-                background: {t.text};
-                color: {t.surface};
+                background: {t.accent};
+                color: {t.text_on_accent};
                 font-weight: 700;
             }}
             QPushButton#scriptModeOption:disabled {{
@@ -937,14 +937,6 @@ class TermCapturePanel(QWidget):
             QComboBox#scriptTermCombo::drop-down {{
                 border: 0;
                 width: 20px;
-            }}
-            QComboBox#scriptTermCombo QAbstractItemView {{
-                background: {t.surface_elevated};
-                color: {t.text};
-                border: 1px solid {t.border};
-                selection-background-color: {t.accent_soft};
-                selection-color: {t.text};
-                outline: 0;
             }}
             QPushButton#scriptTermCommit {{
                 background: {t.accent};

@@ -9,11 +9,13 @@
 右边每镜一张卡片，缩图是这一镜第一段画面的真实一帧（后台取，存在 ``.footage/thumbs/``），字卡和待替换画在
 缩图上，AI 这一轮改过的镜头标粉框；上面可以筛「AI 改了」「待替换」「有字卡」，点卡片把镜头号放进输入框。
 接着说时 AI 在上一轮还没应用的稿子上改；对话和剪辑稿一起存。
+
+2026-12-22：标题旁边是个切换，另一面「改了什么」给人看 AI 在时间轴上改过的每一处。2026-12-23 起那一面是审片台
+（``review_desk_ui``）：看着片子，在画面上圈一块写一句，看完一次交给 AI；全部的清单（``ai_edit_list``）在它里面。
 """
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 import re
 import time
@@ -27,7 +29,7 @@ from PySide6.QtWidgets import (QButtonGroup, QDialog, QFileDialog, QFrame, QHBox
 
 from ..app.dialog_workers import DialogWorker
 from ..i18n import tr
-from ..timeline import cut_ai, cut_board as cb, cut_compile as cc, cut_sheet as cs
+from ..timeline import cut_ai, cut_board as cb, cut_compile as cc, cut_sheet as cs, edit_ledger
 
 MEDIA_FILTER = '视频和图片 (*.mp4 *.mov *.mkv *.webm *.avi *.m4v *.png *.jpg *.jpeg *.webp *.gif)'
 # one colour per piece of footage, on its chip and on the cards that use it
@@ -37,14 +39,6 @@ DOTS = ('#ec8db0', '#7fb2f0', '#7ccf9a', '#c7a2f0', '#f0b37a', '#6fd3d0', '#e9d7
 def project_path_of(page):
     path = getattr(page, 'project_path', None) or getattr(getattr(page, 'session', None), 'project_path', None)
     return Path(path) if path else None
-
-
-def read_sidecar(project_path):
-    path = cc.sidecar_path(project_path)
-    try:
-        return json.loads(path.read_text(encoding='utf-8')) if path.is_file() else None
-    except (OSError, ValueError):
-        return None
 
 
 FILM_SUFFIXES = ('.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v')
@@ -130,16 +124,21 @@ def still_key(card) -> str:
     return f'{same_file(card.path)}|{card.source_ms}'
 
 
+def preview_of(project, project_path, sheet):
+    """What ``sheet`` would make of the project; the file beside it knows what earlier rounds cut."""
+    return cc.preview(project, sheet, base_dir=project_path.parent, previous=cc.saved_sheet(project, project_path))
+
+
 # ---------------------------------------------------------------- background jobs
 
 class _CutJob(DialogWorker):
     progress = Signal(str)
     done = Signal(object, object, str)          # sheet, preview, error
 
-    def __init__(self, provider, footage, folder, ocr, request, base_dir, project, parent=None):
+    def __init__(self, provider, footage, folder, ocr, request, project, project_path, parent=None):
         super().__init__(parent)
         self.provider, self.footage, self.folder, self.ocr = provider, footage, Path(folder), ocr
-        self.request, self.base_dir, self.project = request, base_dir, project
+        self.request, self.project, self.project_path = request, project, project_path
 
     def run(self):
         try:
@@ -153,10 +152,10 @@ class _CutJob(DialogWorker):
             if self.isInterruptionRequested():
                 raise InterruptedError(tr('已取消'))
             messages = cut_ai.build_messages(footage=cut_ai.footage_pages(folders), **self.request)
-            sheet, _reply = cut_ai.ask(self.provider, messages, base_dir=self.base_dir,
+            sheet, _reply = cut_ai.ask(self.provider, messages, base_dir=self.project_path.parent,
                                        cancel_check=self.isInterruptionRequested, progress=self.progress.emit)
             self.progress.emit(tr('正在排出镜头…'))
-            self.done.emit(sheet, cc.preview(self.project, sheet, base_dir=self.base_dir), '')
+            self.done.emit(sheet, preview_of(self.project, self.project_path, sheet), '')
         except cs.CutSheetError as error:
             self.done.emit(None, None, tr('AI 写的剪辑稿用不了：') + '；'.join(error.problems[:6]))
         except Exception as error:  # noqa: BLE001 - shown to the user
@@ -166,13 +165,13 @@ class _CutJob(DialogWorker):
 class _PreviewJob(DialogWorker):
     done = Signal(object, object, str)          # sheet, preview, error
 
-    def __init__(self, project, sheet, base_dir, parent=None):
+    def __init__(self, project, project_path, sheet, parent=None):
         super().__init__(parent)
-        self.project, self.sheet, self.base_dir = project, sheet, base_dir
+        self.project, self.project_path, self.sheet = project, project_path, sheet
 
     def run(self):
         try:
-            self.done.emit(self.sheet, cc.preview(self.project, self.sheet, base_dir=self.base_dir), '')
+            self.done.emit(self.sheet, preview_of(self.project, self.project_path, self.sheet), '')
         except cs.CutSheetError as error:
             self.done.emit(self.sheet, None, '；'.join(error.problems[:6]))
         except Exception as error:  # noqa: BLE001 - shown to the user
@@ -457,13 +456,19 @@ def _style(c) -> str:
     """Three layers, like the draft: the window, darker panels on it, lighter cards and bubbles in them."""
     from ..design.typography import PLAYFUL_FONT_STACK, emphasis_qss
     from ..design.ui_theme import blend_hex as mix
+    from .cut_parts import cut_look
     wash = mix(c.raised, c.g, .3)
     tip = mix(c.input, c.g, .14)
     return emphasis_qss(f'''
 QDialog#aiCutDialog {{ background: {c.surface}; }}
+QDialog#aiCutDialog[desk="true"] {{ background: {cut_look().panel}; }}
+QDialog#aiCutDialog[desk="true"] QLabel#aiCutProject {{ background: transparent; border: 0; color: {c.tx2}; font-weight: 600; padding: 0 6px; }}
+QScrollArea#reviewPile, QWidget#reviewPileInside {{ background: transparent; border: 0; }}
 QFrame#aiCutPanel {{ background: {c.input}; border: 1px solid {c.bd}; border-radius: 14px; }}
 QScrollArea#aiCutChatScroll, QScrollArea#aiCutBoardScroll, QWidget#aiCutChatHolder, QWidget#aiCutBoard,
-QWidget#aiCutChips {{ background: transparent; border: 0; }}
+QWidget#aiCutChips, QWidget#aiCutShotHead {{ background: transparent; border: 0; }}
+QTableView#aiCutEdits, QTableView#aiCutEdits::item, QTableView#aiCutEdits::item:hover, QTableView#aiCutEdits::item:selected {{
+    background: transparent; border: 0; outline: 0; selection-background-color: transparent; }}
 QSplitter#aiCutSplit::handle {{ background: transparent; }}
 QLabel#aiCutTitle {{ color: {c.tx}; font-family: {PLAYFUL_FONT_STACK}; font-size: 24px; letter-spacing: 1px; }}
 QLabel#aiCutSection {{ color: {c.tx}; font-family: {PLAYFUL_FONT_STACK}; font-size: 17px; }}
@@ -514,7 +519,8 @@ class AiCutDialog(QDialog):
         self.setWindowTitle(tr('AI 剪辑'))
         self.resize(1240, 800)
         self.page, self.project_path, self.provider_factory = page, Path(project_path), provider_factory
-        self.sidecar = read_sidecar(self.project_path)
+        self.project = page.project
+        self.sidecar = cc.saved_sheet(page.project, self.project_path)
         self.sheet = None               # a sheet on the board that is not on the timeline yet
         self.shown = None               # the cut_compile.Preview the board shows
         self.conversation = list((self.sidecar or {}).get('conversation') or [])
@@ -523,27 +529,35 @@ class AiCutDialog(QDialog):
         self._pending = None
         self._asked_at = 0.
         self._label = 'AI'
-        self.setStyleSheet(_style(_look()))
+        self.setProperty('ownKeys', True)           # the workbench must not take the keyboard back from the desk
         self._build()
+        self.refresh_theme_palette()
+        self.finished.connect(self.desk.retire)
         self._show_history()
         if self.sidecar:
             self._load_timeline()
+        elif edit_ledger.read(page.project)['changes']:
+            self.edits_tab.setChecked(True)         # no shots to show, but an AI has worked on this film
 
     # ---- layout
     def _build(self):
         from ..design.themed_icons import install_themed_icon
+        from .ai_edit_list import EditList
+        from .review_desk_ui import ReviewDesk
         outer = QVBoxLayout(self)
         outer.setContentsMargins(18, 12, 18, 14)
         outer.setSpacing(12)
-        top = QHBoxLayout()
+        self.top = QWidget()                            # ``showEvent`` puts it into the window's own title row
+        top = QHBoxLayout(self.top)
+        top.setContentsMargins(0, 0, 0, 0)
         top.setSpacing(12)
-        title = QLabel(tr('AI 剪辑'))
-        title.setObjectName('aiCutTitle')
-        top.addWidget(title)
-        name = QLabel(self.project_path.stem)
-        name.setObjectName('aiCutProject')
-        top.addWidget(name)
-        top.addStretch(1)
+        self.title = QLabel(tr('AI 剪辑'))
+        self.title.setObjectName('aiCutTitle')
+        top.addWidget(self.title)
+        top.addWidget(self._sides())
+        self.project_name = QLabel(self.project_path.stem)
+        self.project_name.setObjectName('aiCutProject')
+        top.addWidget(self.project_name, 0, Qt.AlignmentFlag.AlignVCenter)
         self.open_button = QPushButton(tr('读入剪辑稿…'))
         self.reveal_button = QPushButton(tr('剪辑稿所在文件夹'))
         for button, slot, icon in ((self.open_button, self._open_sheet, 'fa5s.file-import'),
@@ -552,8 +566,8 @@ class AiCutDialog(QDialog):
             install_themed_icon(button, icon, 'secondary')
             button.clicked.connect(slot)
             top.addWidget(button)
-        outer.addLayout(top)
-        split = QSplitter(Qt.Orientation.Horizontal)
+        outer.addWidget(self.top)
+        self.split = split = QSplitter(Qt.Orientation.Horizontal)
         split.setObjectName('aiCutSplit')
         split.setHandleWidth(12)
         split.setChildrenCollapsible(False)
@@ -562,7 +576,15 @@ class AiCutDialog(QDialog):
         split.setStretchFactor(1, 1)
         split.setSizes([380, 830])
         outer.addWidget(split, 1)
-        bottom = QHBoxLayout()
+        self.edits = EditList(self.page)
+        self.desk = ReviewDesk(self.page, self.edits)
+        self.desk.hide()
+        outer.addWidget(self.desk, 1)
+        top.insertWidget(2, self.desk.hint, 1)
+        self.edits_tab.toggled.connect(self._show_edits)
+        self.foot = QWidget()
+        bottom = QHBoxLayout(self.foot)
+        bottom.setContentsMargins(0, 0, 0, 0)
         self.status = QLabel()
         self.status.setObjectName('aiCutStatus')
         self.status.setWordWrap(True)
@@ -577,7 +599,7 @@ class AiCutDialog(QDialog):
         self.apply_button.clicked.connect(self.apply)
         bottom.addWidget(close)
         bottom.addWidget(self.apply_button)
-        outer.addLayout(bottom)
+        outer.addWidget(self.foot)
 
     def _chat_column(self):
         from .studio_speaker_board import FlowLayout
@@ -654,10 +676,6 @@ class AiCutDialog(QDialog):
         layout.setSpacing(10)
         head = QHBoxLayout()
         head.setSpacing(6)
-        section = QLabel(tr('镜头'))
-        section.setObjectName('aiCutSection')
-        head.addWidget(section)
-        head.addSpacing(6)
         self.count = QLabel()
         self.count.setObjectName('aiCutCount')
         self.count.setTextFormat(Qt.TextFormat.RichText)
@@ -674,9 +692,9 @@ class AiCutDialog(QDialog):
             self.filters.addButton(button)
             self.filter_buttons[key] = button
             head.addWidget(button)
-        self.filter_buttons['all'].setChecked(True)
         head.addStretch(1)
         layout.addLayout(head)
+        self.filter_buttons['all'].setChecked(True)
         self.board = ShotBoard()
         self.board.picked.connect(self._pick)
         self.board.empty = tr('还没有剪辑稿。在左边说怎么剪，AI 写好后每一镜会排成一张卡片。')
@@ -689,6 +707,53 @@ class AiCutDialog(QDialog):
         layout.addWidget(scroll, 1)
         self._update_head()
         return column
+
+    def _sides(self):
+        """「镜头 | 改了什么」: which of the two the window shows."""
+        from .review_parts import Sides
+        sides = Sides((('shots', '镜头'), ('edits', '改了什么')))
+        self.shots_tab, self.edits_tab = sides.buttons['shots'], sides.buttons['edits']
+        self.shots_tab.setChecked(True)
+        return sides
+
+    def _show_edits(self, on):
+        for widget in (self.split, self.foot, self.open_button, self.reveal_button):
+            widget.setVisible(not on)
+        self.desk.setVisible(on)
+        self.desk.hint.setText('')                      # it keeps its room in the row
+        self.setProperty('desk', on)
+        for widget in (self, self.project_name):
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+
+    def refresh_theme_palette(self):
+        """A window without this gets the general sheet in place of its own when the theme changes."""
+        from ..app.ui_zoom import set_sheet
+        from ..design.dialog_dress import dress_of
+        set_sheet(self, _style(_look()), emphasis=False)
+        self._update_head()
+        worn = dress_of(self)
+        if worn is not None:                            # the title row looks at the theme only when the window is shown
+            worn.refresh(self)
+
+    def showEvent(self, event):  # noqa: N802 - Qt override
+        """In the app the window has the app's title row: the switch and the line beside it stand in that one."""
+        from ..design.dialog_dress import dress_of
+        worn = dress_of(self)
+        if worn is not None and self.top.parentWidget() is not worn.header:
+            self.title.hide()
+            row = worn.header.layout()
+            row.insertWidget(row.indexOf(worn.header.title) + 1, self.top, 1)
+            row.setStretch(row.indexOf(worn.header.title), 0)
+            self.layout().setContentsMargins(4, 6, 4, 2)
+        super().showEvent(event)
+
+    def reject(self):
+        """Escape first puts the small box away."""
+        if self.desk.isVisible() and self.desk.box.writing:
+            self.desk.drop_box()
+        else:
+            super().reject()
 
     # ---- footage chips
     def colors(self) -> dict:
@@ -822,6 +887,8 @@ class AiCutDialog(QDialog):
 
     def _show(self, sheet, shown, changed=()):
         self.sheet, self.shown = sheet, shown
+        if sheet is not None:
+            self.shots_tab.setChecked(True)             # a new one to look at before it is applied
         self.board.set_cards(cb.cards(shown, changed), self.colors())
         self._update_head()
         self._fetch_stills()
@@ -870,7 +937,7 @@ class AiCutDialog(QDialog):
     def _preview(self, sheet, then):
         if self._loading is not None:
             self._loading.retire()
-        self._loading = _PreviewJob(self.page.project, sheet, self.project_path.parent, self)
+        self._loading = _PreviewJob(self.page.project, self.project_path, sheet, self)
         self._loading.connect_ui(self._loading.done, lambda *result: (setattr(self, '_loading', None), then(*result)))
         self._loading.start()
 
@@ -891,12 +958,22 @@ class AiCutDialog(QDialog):
     def request(self, text='', history='') -> dict:
         project = self.page.project
         return dict(transcript=cc.transcript_table(project), media=media_table(self.paths(), self.sidecar),
-                    brief=text, current=self._base_sheet(), history=history)
+                    brief=text, current=self._base_sheet(), history=history,
+                    added=cc.user_clips(project, edit_ledger.read(project)))
+
+    def _left_behind(self) -> bool:
+        """Another project was opened while this window stayed: the sheet was written for another film."""
+        gone = self.page.project is not self.project and project_path_of(self.page) != self.project_path
+        if gone:
+            self.status.setText(tr('工作台已经换了工程'))
+        return gone
 
     def start(self):
         if self._job is not None:
             self._job.requestInterruption()
             self.status.setText(tr('正在取消…'))
+            return
+        if self._left_behind():
             return
         text = self.brief.toPlainText().strip()
         if not self.paths():
@@ -914,7 +991,7 @@ class AiCutDialog(QDialog):
             self.status.setText(tr('还没有设置文字 AI。请先在设置的 AI 服务里选好服务。'))
             return
         if self.sheet is None:
-            self.sidecar = read_sidecar(self.project_path)      # an undo may have put an older sheet back
+            self.sidecar = cc.saved_sheet(self.page.project, self.project_path)     # an undo may have put an older sheet back
         history = cb.history_text(self.conversation)
         at = time.strftime('%H:%M')
         self.conversation.append({'who': 'user', 'text': text, 'at': at})
@@ -923,7 +1000,7 @@ class AiCutDialog(QDialog):
         self._label = str(getattr(provider, 'model', '') or getattr(provider, 'provider_id', '') or 'AI')
         self._pending = self._bubble('ai', tr('正在准备…'), head=self._label)
         self._job = _CutJob(provider, self.paths(), cut_ai.footage_dir(self.project_path), self.ocr.isChecked(),
-                            self.request(text, history), self.project_path.parent, self.page.project, self)
+                            self.request(text, history), self.page.project, self.project_path, self)
         self._job.connect_ui(self._job.progress, self._progress)
         self._job.connect_ui(self._job.done, self._finished)
         self._asked_at = time.monotonic()
@@ -966,7 +1043,7 @@ class AiCutDialog(QDialog):
     def show_sheet(self, sheet) -> bool:
         """Put ``sheet`` on the board now (worked out on this thread)."""
         try:
-            shown = cc.preview(self.page.project, sheet, base_dir=self.project_path.parent)
+            shown = preview_of(self.page.project, self.project_path, sheet)
         except cs.CutSheetError as error:
             self.status.setText(tr('剪辑稿用不了：') + '；'.join(error.problems[:6]))
             return False
@@ -1009,7 +1086,7 @@ class AiCutDialog(QDialog):
         return text[-20000:]
 
     def apply(self):
-        if self.sheet is None:
+        if self.sheet is None or self._left_behind():
             return
         sheet = dict(self.sheet, conversation=self.conversation[-40:], brief=self._asked())
         try:
@@ -1017,22 +1094,35 @@ class AiCutDialog(QDialog):
         except (cs.CutSheetError, ValueError) as error:
             self.status.setText(tr('没有应用：') + str(error))
             return
-        self.sidecar = read_sidecar(self.project_path)
+        self.sidecar = cc.saved_sheet(self.page.project, self.project_path)
         self.sheet = None
         for card in self.board.cards:
             card.changed = False
         self.board.apply_filter(self.board.filter)
         self._update_head()
         self.apply_button.setEnabled(False)
-        self._bubble('note', tr('已应用到时间轴（Ctrl+Z 一次退回）：') + report.summary().splitlines()[0])
+        self._bubble('note', tr('已应用到时间轴（Ctrl+Z 一次退回）：') + report.summary().splitlines()[0]
+                     + self._left(report))
         holes = len({what for _shot, what in report.missing})
         self.status.setText(tr('已应用（Ctrl+Z 可以一次退回）。') +
                             (tr('还有 {n} 项素材待替换，点上面的「待替换」看是哪几镜。', n=holes) if holes else ''))
+
+    @staticmethod
+    def _left(report) -> str:
+        """What the timeline did not take from the sheet, or took off, a few lines of each."""
+        said = ''
+        for head, lines in ((tr('你改过，没有动：'), report.kept), (tr('拿掉了：'), report.removed),
+                            (tr('要再看一眼：'), report.review)):
+            more = len(lines) - 4
+            said += ''.join(f'\n{line}' for line in ([head] if lines else []) + ['· ' + line for line in lines[:4]])
+            said += '\n· ' + tr('还有 {n} 处', n=more) if more > 0 else ''
+        return said
 
     def closeEvent(self, event):  # noqa: N802 - Qt override
         for job in (self._job, self._stills, self._loading):
             if job is not None:
                 job.retire()
+        self.desk.retire()
         super().closeEvent(event)
 
 
@@ -1058,6 +1148,11 @@ def open_ai_cut(page) -> AiCutDialog | None:
             raise RuntimeError(tr('还没有设置文字 AI 的 API Key'))
         return provider_for_stage(settings, 'polish')
 
+    for dialog in page.findChildren(AiCutDialog):       # there is one player, so one such window
+        if dialog.isVisible() and dialog.project_path == path:
+            dialog.raise_()
+            dialog.activateWindow()
+            return dialog
     dialog = AiCutDialog(page, path, provider_factory=provider)
     dialog.show()
     return dialog

@@ -44,7 +44,8 @@ def test_role_tabs_only_include_recommended_primary_online_card():
     for role in ("primary", "timeline", "review"):
         members = {key for key in by_key if role in _browser_groups(by_key[key])}
         online_members = members & {m.key for m in MODELS if model_is_online(m)}
-        expected = {"mai_latest", "mosi_moss_pro"} if role == "primary" else set()   # 2026-12-04: MAI 2.5 joins
+        expected = {"mai_latest", "mosi_moss_pro", "seed_standard", "fun_flash", "scribe_v3",
+                    "qwen_audio_4"} if role == "primary" else set()   # 2026-12-04: MAI 2.5 joins
         assert online_members == expected, f"{role} tab 在线模型集不一致：{online_members ^ expected}"
 
 

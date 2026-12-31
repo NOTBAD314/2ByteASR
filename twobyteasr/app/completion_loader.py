@@ -74,6 +74,10 @@ def prepare(result, references, language="zh", ai_ready=None):
     for item,reference in zip(result.results,references):
         report = read_report(item.report_json_path)
         report.setdefault('status', item.status)
+        if item.status == 'failed' and report['status'] in {'success', 'completed', 'degraded_success', 'partial_recovery'}:
+            # The report is written before the project is handed over. When that fails, the file did fail:
+            # counted as partly done, nobody was told and the Studio kept waiting for the project.
+            report['status'] = 'failed'
         if item.error and not report.get('error'):
             report['error'] = str(item.error)
         report_result = dict(report.get('result') or {})
@@ -101,7 +105,7 @@ def prepare(result, references, language="zh", ai_ready=None):
                     project = load_project(item.project_path)
             except (OSError, ValueError, TypeError) as exc:
                 project_error = str(exc)
-        elif item.status in {'success', 'degraded_success'}:
+        elif item.status in {'success', 'degraded_success', 'partial_recovery'}:
             project_error = tr('本次任务没有保存可用的工程文件')
         if project:
             report_result.setdefault('cue_count', len(projected_cues(project)))

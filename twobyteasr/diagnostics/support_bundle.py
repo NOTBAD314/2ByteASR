@@ -70,7 +70,7 @@ def maintain_sessions(root, *, current=None, clear=False, days=RETENTION_DAYS, t
             row=json.loads(metadata.read_text("utf8"))
             if row.get("status")=="running" and _alive(row): continue
             files=[p for p in directory.iterdir() if p.is_file() and not p.is_symlink() and
-                   (p.name in {"session.json","native-fault.txt","session.tmp"} or
+                   (p.name in {"session.json","native-fault.txt","worker-fault.txt","session.tmp"} or
                     p.name.startswith(("events", "readable")) and p.suffix in {".log",".jsonl"})]
             rows.append((metadata.stat().st_mtime,directory,files,sum(p.stat().st_size for p in files)))
         except (OSError,ValueError):
@@ -671,7 +671,8 @@ def export_report(target, *, root, instance=None, scope="recent", start=None, en
     for s in data["sessions"]:
         directory=Path(root)/s["directory"]
         if directory.parent.resolve()!=Path(root).resolve():continue
-        candidates=[(directory/'native-fault.txt','native'),(Path(root).parent/f"gui-hang-{s.get('pid')}.txt",'hang')]
+        candidates=[(directory/'native-fault.txt','native'),(directory/'worker-fault.txt','worker'),
+                    (Path(root).parent/f"gui-hang-{s.get('pid')}.txt",'hang')]
         for path,kind in candidates:
             try:
                 if path.is_file() and path.stat().st_size:

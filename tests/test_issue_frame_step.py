@@ -21,7 +21,7 @@ def canvas(position=2.5, mapping=lambda seconds:seconds*1000):
         _source_position_to_project_ms=mapping,visual_position=lambda:clock.snapshot().presentation_media_ms/1000,
         set_paused=lambda paused:clock.set_local_state(clock.snapshot().presentation_media_ms,paused=paused,reason='pause'),
         _adopt_playback_snapshot=lambda sample:samples.append(sample))
-    for name in ('frame_step','cancel_frame_step','_finish_frame_step','_consume_frame_step'):
+    for name in ('frame_step','cancel_frame_step','_finish_frame_step','_consume_frame_step','_player_speed'):
         setattr(value,name,MethodType(getattr(MpvCanvas,name),value))
     return value,observation,posted,samples
 
@@ -72,6 +72,7 @@ def test_native_and_qt_same_event_execute_once_and_other_commands_do_not_repeat(
     dispatched=[]
     page=SimpleNamespace(_shortcut_lookup={'Left':'frame_left','Space':'play_pause'},_review_mode=False,
         _dispatch_shortcut_sequence=lambda sequence:(dispatched.append(sequence) or True))
+    page._settle_panels = MethodType(SubtitleStudioPage._settle_panels, page)
     dispatch=lambda sequence,**kw:SubtitleStudioPage._dispatch_shortcut_key(page,sequence,**kw)
     assert dispatch('Left',timestamp=100,native=True)
     assert dispatch('Left',timestamp=100)

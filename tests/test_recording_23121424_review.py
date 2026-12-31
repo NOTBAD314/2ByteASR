@@ -161,7 +161,7 @@ def test_exact_firered_vote_does_not_authorize_distant_sound():
     assert final == '就是晚昼' and not applied
 
 
-def test_changed_quantity_cannot_reuse_number_receipt():
+def test_a_quantity_the_ai_changed_is_never_delivered():
     source = SpeechSegment(1, 0, 1, '四十抽', .8, [])
     result = deepcopy(source)
     result.text = '400抽'
@@ -169,7 +169,8 @@ def test_changed_quantity_cannot_reuse_number_receipt():
         number_events=[dict(start=0, end=2, source='四十', value='40', output_start=0, output_end=2)])
     with activate_runtime_context(task()):
         preserve_source_for_delivery([source], [result], record=lambda *a, **k: None)
-    assert source.text == '四十抽' and 'numeric_formatting' not in source.caption_arbitration
+    # Its own number is written as digits (2026-12-23: a local rule, no AI receipt); the AI's 400 waits for review.
+    assert source.text == '40抽' and '400' not in source.text
 
 
 def task(qwen='off', polish=True, digits=True):
@@ -203,7 +204,7 @@ def test_two_source_verified_edits_reach_manual_proposals(original, old, new, re
 
 
 @pytest.mark.parametrize('polish,digits', [(True, True), (False, True), (True, False)])
-def test_delivery_replays_only_receipted_numbers_on_own_words(polish, digits):
+def test_delivery_writes_numbers_on_own_words_with_or_without_ai(polish, digits):
     baseline, analyzed = [], []
     for i, detail in enumerate(SAMPLE['numbers']):
         text = detail['input_text']
@@ -219,11 +220,11 @@ def test_delivery_replays_only_receipted_numbers_on_own_words(polish, digits):
     for source, detail in zip(baseline, SAMPLE['numbers']):
         e, = detail['number_events']
         original = detail['input_text']
-        delivered = polish and digits
+        delivered = digits
         expected = original.replace(e['source'], e['value']) if delivered else original
         assert source.text == expected
         assert ''.join(w.text for w in source.words).replace(' ', '') == expected.replace(' ', '')
         if delivered:
             event, = source.caption_arbitration['numeric_formatting'][-1]['events']
             assert (event['audio_start'], event['audio_end']) == (e['start'], e['end'])
-    assert summary['body_edits_applied'] == (len(baseline) if polish and digits else 0)
+    assert summary['body_edits_applied'] == (len(baseline) if digits else 0)

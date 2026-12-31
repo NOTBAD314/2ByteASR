@@ -80,7 +80,7 @@ def test_the_stroke_under_the_pen_is_in_no_export(tmp_path, monkeypatch):
 
 
 def test_a_drawn_layer_is_the_same_in_every_painter_and_after_reopening(tmp_path, monkeypatch):
-    from tests.studio_layers import opened
+    from tests.studio_layers import opened, save_page
     from twobyteasr.projects.studio_project_controller import save_project
     with paint_page(tmp_path, monkeypatch) as (page, card):
         draw(page, card)
@@ -91,7 +91,7 @@ def test_a_drawn_layer_is_the_same_in_every_painter_and_after_reopening(tmp_path
         ids = [stroke['id'] for stroke in strokes(card)]
         assert len(ids) == 3
         assert_same(all_painters(graph(tmp_path, layer), 200, FILM_PAINTERS), mean=.6)
-        path = save_project(page.project, tmp_path / 'drawn.2byteproj')
+        path = save_page(page, tmp_path / 'drawn.2byteproj')
     ps.forget()
     with opened(path, monkeypatch) as page:
         found = next(one for track in page.project.video_tracks for one in track.clips if cp.has_paint(one.effects))

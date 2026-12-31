@@ -125,6 +125,10 @@ class IncrementalASRPipeline:
         # None keeps the first audio stream and the cache key of before.
         self.audio_stream = dict(audio_stream or {})
         self.duration_ms = max(1, int(duration_ms))
+        self.audio_clock = self._uneven_clock(ffmpeg_path, cancelled)
+        if self.audio_clock is not None:
+            # The container is longer than the sound the rest of the run is given.
+            self.duration_ms = max(1, round(self.audio_clock.to_content(self.duration_ms) + self._stream_shift()))
         self.backend = str(backend)
         self.model_revision = str(model_revision)
         self.settings = dict(settings or {})
@@ -148,16 +152,40 @@ class IncrementalASRPipeline:
                 "duration_ms": self.duration_ms,
                 "chunk_ms": self.chunk_ms,
                 **({"quiet_boundary_version": 1} if self.quiet_seams else {}),
+                **({"local_pause_windows": 3} if self.backend in {
+                    "sensevoice", "funasr_nano", "qwen_local", "whisper_turbo", "paraformer"} else {}),
                 "overlap_ms": self.overlap_ms,
                 **({"audio_stream": {key: self.audio_stream.get(key) for key in
                                      ("ordinal", "stream_index", "offset_ms", "lead_ms")}}
                    if self.audio_stream else {}),
+                **({"audio_clock": [[round(a, 1), round(b, 1)] for a, b in self.audio_clock.pieces]}
+                   if self.audio_clock is not None else {}),
             },
             model=f"{self.backend}:{self.model_revision}",
         )
         self.root = self.cache_root / self.identity.key
         self.manifest_path = self.root / "manifest.json"
         self._manifest_lock = threading.Lock()
+
+    def _stream_shift(self) -> float:
+        """A picked stream lies on the first stream's clock: how much later it starts (ms)."""
+        return self.audio_clock.lead_ms - self.audio_clock.first_ms if self.audio_stream else 0.0
+
+    def _uneven_clock(self, ffmpeg_path, cancelled):
+        """The clock of the audio stream when a chunk time is not a timestamp of the file, else None.
+
+        Every other step of a run reads one decode of the whole file, where a second is 16000 samples.
+        A chunk used to be cut by timestamp: in a file whose sound starts 2.3 s late, or whose
+        timestamps jump, the text of the chunks then lay beside the rest by that much, and a run could
+        end with 主力转写候选时间超出输入音频."""
+        from ..playback.listen_clock import clock_of
+        ordinal = int(self.audio_stream.get("ordinal", 0)) if self.audio_stream else 0
+        try:
+            clock = clock_of(self.source, ordinal, Path(ffmpeg_path).resolve(), cancelled=cancelled)
+        except (OSError, RuntimeError):
+            return None                    # not measurable: the chunks are cut as before
+        even = len(clock.pieces) == 1 and (bool(self.audio_stream) or clock.lead_ms < 1.0)
+        return None if even else clock
 
     def specs(self) -> tuple[ASRChunkSpec, ...]:
         result: list[ASRChunkSpec] = []
@@ -386,6 +414,20 @@ class IncrementalASRPipeline:
             "-i", str(self.source), "-map", f"0:a:{stream}", "-vn", *delay,
             "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(temporary),
         ]
+        if self.audio_clock is not None:
+            # By samples: seek to where this sample lies, then count - a hole in the middle has no samples.
+            content = spec.start_ms - self._stream_shift()
+            silence_ms, content = max(0.0, -content), max(0.0, content)
+            length = (spec.end_ms - spec.start_ms - silence_ms) / 1000.0
+            filters = [f"asetpts=N/SR/TB,atrim=end={max(0.001, length):.3f}"]
+            if round(silence_ms) > 0:
+                filters.append(f"adelay={silence_ms:.0f}:all=1")
+            command = [
+                str(self.ffmpeg_path), "-hide_banner", "-loglevel", "error", "-y",
+                "-ss", f"{self.audio_clock.to_file(content) / 1000.0:.3f}", "-i", str(self.source),
+                "-map", f"0:a:{stream}", "-vn", "-af", ",".join(filters),
+                "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(temporary),
+            ]
         process = popen_hidden_subprocess(command, purpose="ffmpeg incremental ASR chunk")
         try:
             while process.poll() is None:

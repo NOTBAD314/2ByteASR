@@ -1,11 +1,22 @@
 """Completion-driven AIMD scheduling for native ASR chunks."""
 from collections import deque
+from contextvars import ContextVar
 from concurrent.futures import CancelledError, FIRST_COMPLETED, wait
 import math
 import threading
 import time
 
 from ..recognition.run_context import ContextExecutor
+
+
+_drained = ContextVar("chunk_reply_drained", default=None)
+
+
+def mark_reply_drained():
+    """Only the owner of a fully consumed response can enter the commit phase."""
+    marker = _drained.get()
+    if marker is not None:
+        marker.set()
 
 
 def dispatch(jobs, workers, load, consume, check, on_request, on_limit):
@@ -24,10 +35,14 @@ def dispatch(jobs, workers, load, consume, check, on_request, on_limit):
             raise CancelledError()
         check()
 
-    def execute(job):
+    def execute(job, drained):
         check_active()
         start = time.monotonic()
-        completion = load(job, check_active)
+        token = _drained.set(drained)
+        try:
+            completion = load(job, check_active)
+        finally:
+            _drained.reset(token)
         return completion, time.monotonic()-start
 
     def change(new, reason):
@@ -45,13 +60,14 @@ def dispatch(jobs, workers, load, consume, check, on_request, on_limit):
                 check_active()
                 job = waiting.popleft()
                 on_request()
-                pending[pool.submit(execute, job)] = job
+                drained = threading.Event()
+                pending[pool.submit(execute, job, drained)] = job, drained
             if not pending:
                 stopped.wait(min(.015, max(0.,cooldown-time.monotonic())))
                 continue
             done, _ = wait(pending, timeout=.015, return_when=FIRST_COMPLETED)
             for future in done:
-                job = pending.pop(future)
+                job, _ = pending.pop(future)
                 completion, elapsed = future.result()
                 index, _, state, error = completion
                 if error is not None:
@@ -77,6 +93,12 @@ def dispatch(jobs, workers, load, consume, check, on_request, on_limit):
     finally:
         stopped.set()
         pool.shutdown(wait=False, cancel_futures=True)
+        # Do not join requests that are still reading from the network.
+        # A completed reply, however, must release its file lease before
+        # immediate resume. Never call consume while unwinding cancellation.
+        committing = [f for f, (_, drained) in pending.items() if drained.is_set()]
+        if committing:
+            wait(committing)
 
 
 def budgeted_subtitle_batches(rows, limits, *, isolate=None):

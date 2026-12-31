@@ -37,14 +37,30 @@ def _transfer(ffprobe, path, size, mtime):
     return result.stdout.decode('utf-8','replace').strip().lower() if result.returncode == 0 else ''
 
 
-def hdr_sources(ffmpeg, job):
+def hdr_sources(ffmpeg, job, cancelled=None):
     ffprobe = str(Path(ffmpeg).with_name('ffprobe.exe' if os.name=='nt' else 'ffprobe'))
     found = []
     for source in _sources(job):
         try:
-            stat = Path(source).stat()
-            if _transfer(ffprobe, source, stat.st_size, stat.st_mtime_ns) in ('smpte2084','arib-std-b67'):
+            transfer = None
+            if ((job.export_context or {}).get('delivery_mode') in ('auto', 'smart', 'lossless')
+                    and Path(source).suffix.lower() in ('.mp4', '.mkv', '.flv')):
+                from .precise_export import probe_streams
+                try:
+                    streams, _, _ = probe_streams(ffmpeg, Path(source), cancelled or (lambda: False))
+                    transfer = next((s.get('color_transfer', '') for s in streams
+                                     if s.get('codec_type') == 'video'), '')
+                except InterruptedError:
+                    raise
+                except (OSError, ValueError, subprocess.SubprocessError, KeyError):
+                    pass
+            if transfer is None:
+                stat = Path(source).stat()
+                transfer = _transfer(ffprobe, source, stat.st_size, stat.st_mtime_ns)
+            if transfer in ('smpte2084','arib-std-b67'):
                 found.append(source)
+        except InterruptedError:
+            raise
         except (OSError, ValueError, subprocess.SubprocessError):
             continue
     return found

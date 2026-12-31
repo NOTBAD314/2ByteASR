@@ -142,7 +142,9 @@ def transcribe_reference(audio, speech_regions, *, backend='mlx_qwen3_asr', lang
                      load_ms=payload.get('load_ms'), inference_ms=payload.get('inference_ms'))
     rows = []
     for job, row in zip(jobs, payload['results']):
-        text = str(row.get('text') or '').strip()
+        if not isinstance(row.get('text'), str):
+            raise ValueError("MLX: missing transcript text")
+        text = row['text'].strip()
         if not text:
             continue
         rows.append({'start': job['window_start_ms'] / 1000.0, 'end': job['window_end_ms'] / 1000.0, 'text': text,

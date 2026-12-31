@@ -113,6 +113,9 @@ def anchor_fields(placement, width, height):
 def bind_ass_placement(project, plan):
     indexed = {}
     for identity, instance in plan.instances.items():
+        # Locally aligned lyrics have word timings but no subtitle file.
+        if instance.get('kind') == 'local_lyrics_alignment':
+            continue
         path = Path(instance['path'])
         if path.suffix.casefold() != '.ass':
             continue
@@ -130,7 +133,9 @@ def bind_ass_placement(project, plan):
     height = int(project.render_settings.get('play_res_y', 1080))
     for cue in plan.cues:
         source = plan.cue_sources[cue.id]
-        placement = indexed.get(source['instance_id'], {}).get(source['file_number'])
+        if source['instance_id'] not in indexed:
+            continue
+        placement = indexed[source['instance_id']].get(source['file_number'])
         if placement is None:
             continue
         authored = anchor_fields(placement, width, height)

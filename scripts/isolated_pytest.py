@@ -28,5 +28,20 @@ from PySide6.QtCore import QSettings
 QSettings.setDefaultFormat(QSettings.IniFormat)
 QSettings.setPath(QSettings.IniFormat,QSettings.UserScope,str(Path(os.environ['APPDATA'])/'qsettings'))
 import pytest
+class _ScanCleanup:
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_sessionfinish(self, session, exitstatus):
+        # Widget-only tests usually never enter app.exec(), so aboutToQuit
+        # cannot release background FFmpeg discovery for them.
+        render = sys.modules.get('twobyteasr.exports.studio_render')
+        if render is not None:
+            import time
+            from twobyteasr.exports.render_lifecycle import join_workers
+            scans = render.cancel_encoder_scans()
+            join_workers(scans, time.monotonic() + 5.)
+            if any(worker.is_alive() for worker in scans):
+                raise TimeoutError("Encoder discovery still running after test shutdown")
+
+
 if __name__=='__main__':
-    raise SystemExit(pytest.main(['-q','--no-header',*sys.argv[1:]]))
+    raise SystemExit(pytest.main(['-q','--no-header',*sys.argv[1:]], plugins=[_ScanCleanup()]))

@@ -80,13 +80,12 @@ class StudioCanvasEditMixin(CaptionEditorMixin):
         panel=getattr(self,'caption_transform_panel',None)
         if panel is not None:
             from ..caption_style.caption_layer_transform import resolved_values
-            targets=panel.targets()
-            if not targets:
+            cue=panel.gesture_reference()
+            if cue is None:
                 from .presentation_scope import report_scope
                 report_scope(self,panel._scope_snapshot,applied=0)
                 self._caption_transform_retired=True
                 return
-            cue=next((c for c in targets if c.id==self.selected_cue_id),targets[0])
             self._remember_canvas_edit_target(cue.id,panel.language.currentData())
             values=panel.current_values(cue,panel.language.currentData()) if cue else None
             if values is not None:
@@ -279,7 +278,12 @@ class StudioCanvasEditMixin(CaptionEditorMixin):
             # E owns the explicit selection, including its language layer.
             self._open_caption_editor(selected_target.cue_id, selected_target.layer)
             return
+        known = self.session.playhead_target_id       # '' after Esc
         cue = self.cue_controller.sync_playhead_target(position, force=True)
+        if cue is not None and cue.id == known and not cue.start_ms <= position < cue.end_ms:
+            # In a gap E is about the caption just before it.
+            self._open_caption_editor(cue.id, self.timeline.active_subtitle_layer)
+            return
         self._caption_follow_track = cue.speaker_id if cue else self.session.preferred_subtitle_speaker
         self._caption_follow_layer = self.timeline.active_subtitle_layer
         self._caption_follow_fallback_original = False
@@ -296,7 +300,8 @@ class StudioCanvasEditMixin(CaptionEditorMixin):
         still edited the old selection. The selection owns E while the
         playhead is inside it, while the playhead sits in a gap with no
         caption under it, or while the playhead has not moved since the
-        caption was chosen. Otherwise the caption under the playhead wins.
+        caption was chosen. Otherwise the caption under the playhead wins;
+        once another caption was passed, gaps belong to the playhead too.
         """
         project = getattr(self, 'project', None)
         controller = getattr(self, 'cue_controller', None)
@@ -307,10 +312,10 @@ class StudioCanvasEditMixin(CaptionEditorMixin):
             # keeps E.
             return False
         position = int(self.timeline.playhead_ms)
-        from ..timeline.studio_commands import cue_by_id
-        try:
-            selected = cue_by_id(project, str(cue_id))
-        except KeyError:
+        from ..timeline.studio_edit_sequence import source_cue_id_of
+        lines = controller.session._cue_lookup          # where they stand on the edited film; a read, asked at every line
+        selected = lines.get(str(cue_id)) or lines.get(source_cue_id_of(str(cue_id)))
+        if selected is None:
             return False
         if selected.start_ms <= position < selected.end_ms:
             return False
@@ -321,7 +326,8 @@ class StudioCanvasEditMixin(CaptionEditorMixin):
             return False
         under = controller.resolve_playhead_target(position)
         return (under is not None and under.id != selected.id
-                and under.start_ms <= position < under.end_ms)
+                and (under.start_ms <= position < under.end_ms
+                     or controller.session.left_selection_id == str(selected.id)))
 
     def _begin_canvas_inline_edit(self) -> None:
         return self._open_caption_editor()
@@ -480,8 +486,7 @@ class StudioCanvasEditMixin(CaptionEditorMixin):
         self._review_edit_lock = None
         previous_row = self.cue_model.row_for_cue_id(cue_id) if cue_id else -1
         target = self._cue_lookup.get(cue_id) if self.project else None
-        changed_text = bool(target and target.speaker_id not in self.timeline.locked_speakers
-                            and value != target.text)
+        changed_text = bool(target and value != target.text and not self.cue_controller.keeps_locked(target))
         if card_editor:
             self._set_subtitle_editor_visible(False)
         if changed_text:

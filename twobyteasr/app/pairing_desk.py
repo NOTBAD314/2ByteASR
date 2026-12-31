@@ -11,7 +11,7 @@ here is which recommended set the models started from: ``ui.recognition_pairing`
 from __future__ import annotations
 
 import copy
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QMessageBox
@@ -129,6 +129,9 @@ class PairingDesk(QObject):
         model, url = (str(saved.get(f"qwen_asr_api_{name}") or "") if ours else "" for name in ("model", "url"))
         if cloud and not CLOUD_MODELS[cloud].is_it(provider, model or None):
             model = ""
+        if provider == "qwen_audio_4" and not url:
+            from ..providers.qwen4_asr import starting_url
+            url = starting_url(str(saved.get("qwen_asr_api_url") or ""))    # the site whose key is already here
         return {"qwen_asr_api_provider": provider, "qwen_asr_api_protocol": str(preset["protocol"]),
                 "qwen_asr_api_model": model or str(preset["model"]) or target.model,
                 "qwen_asr_api_url": url or str(preset["url"]) or target.url}
@@ -223,7 +226,9 @@ class PairingDesk(QObject):
         self.window._ensure_recognition_page()
         kind, key = self.base()
         if self.apply(self.models().with_role(role, value), base=key if kind == PLAN else "") and value.startswith("cloud:"):
-            plan = next(plan for plan in plan_options() if plan.cloud == value.partition(":")[2])
+            cloud = value.partition(":")[2]         # a cheaper or older model may be in no recommended set
+            plan = next((plan for plan in plan_options() if plan.cloud == cloud),
+                        replace(recognition_plan("custom"), key=value, cloud=cloud))
             self.window._remind_plan_api_key(plan)
 
     def restore(self, role: str) -> None:
@@ -312,8 +317,20 @@ class PairingDesk(QObject):
         self.window._ensure_recognition_page()
         from .pairing_book import PairingBook
         book = PairingBook(self)
+
+        def retire_book():
+            # The host detaches reusable sheets. This one is single-use and may
+            # still be draining its worker when the close animation finishes.
+            panel = book.guide
+            if panel is not None and panel.process is not None:
+                panel.process.destroyed.connect(book.deleteLater)
+                panel.stop()
+            else:
+                book.deleteLater()
+            self.refresh()
+
         self.window._modal_host.show_content(book, size=book.wanted_size(), min_size=(760, 420), bare=True,
-                                             on_closed=self.refresh, animate_card=True)
+                                             on_closed=retire_book, animate_card=True)
 
     # ---- one's own sets -------------------------------------------------------------------
     def add_mine(self, name: str, models: ModelSet, note: str = "", source=None):

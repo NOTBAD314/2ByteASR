@@ -165,6 +165,42 @@ def _decode(path, sensitivity, cancelled, progress):
     return tuple(ShotEvent(kind,points[a],points[b],b-a,score) for kind,a,b,score in events),tuple(points)
 
 
+def change_near(path, at_s, *, reach_s=.5, patience_s=1.5):
+    """When the recording itself changes to another scene near ``at_s`` (seconds in the file): the time of the first
+    new picture, else None. For one place, not a whole file: it reads from the key picture before it and gives up after
+    ``patience_s``. A flash and a fast pan are no change."""
+    import av
+    import numpy as np
+    from time import monotonic
+    late, seen = monotonic() + patience_s, []
+    try:
+        with av.open(str(path)) as container:
+            stream = container.streams.video[0]
+            stream.codec_context.thread_count = _decode_threads(stream)
+            stream.thread_type = 'AUTO'
+            origin = float((stream.start_time or 0) * stream.time_base)
+            container.seek(int((max(0., at_s - reach_s) + origin) / stream.time_base), stream=stream, backward=True)
+            for frame in container.decode(stream):
+                now = frame.time - origin
+                if now > at_s + reach_s:
+                    break
+                if monotonic() > late:
+                    return None
+                if now >= at_s - reach_s:
+                    seen.append((now, frame.reformat(64, 36, 'gray').to_ndarray().astype(np.int16)))
+    except (av.error.FFmpegError, OSError, IndexError, ValueError, TypeError):
+        return None
+    if len(seen) < 4:
+        return None
+    steps = [float(np.abs(old - new).mean()) for (_, old), (_, new) in zip(seen, seen[1:])]
+    at = max(range(len(steps)), key=steps.__getitem__)
+    others = sorted(steps[max(0, at - 6):at] + steps[at + 1:at + 7])
+    before, after = seen[max(0, at - 2)][1], seen[min(len(seen) - 1, at + 3)][1]
+    if steps[at] < 12 or steps[at] < 3 * others[len(others) // 2] + 3 or np.abs(before - after).mean() < 12:
+        return None
+    return seen[at + 1][0]
+
+
 def scan_source(path, *, cancelled=lambda: False, progress=lambda ratio: None, cache_root=None,
                 sensitivity=0.30) -> ScanResult:
     """Detect source-local candidates in a worker. No project edits, network, or full-frame storage."""

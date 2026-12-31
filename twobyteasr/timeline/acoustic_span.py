@@ -41,15 +41,19 @@ def acoustic_span(project, cue) -> AcousticSpan | None:
     from ..recognition.cue_word_alignment import DOWNLOADED_WORD_ONSETS, MEASURED_ALIGNMENTS, cue_words
     from .text_split import graded_positions
     from ..projects.document_read import evidence_view
-    project = evidence_view(project)
-    words, reason = cue_words(project, cue, allow_realign=False)
-    if not words or reason not in MEASURED_ALIGNMENTS or reason == DOWNLOADED_WORD_ONSETS:
-        return None
-    if all(project.asr_evidence.get(word.evidence_ref, {}).get("link_source") for word in words):
-        return None
-    grades, _source = graded_positions(project, cue)
-    return AcousticSpan(int(words[0].start_ms), int(max(word.end_ms for word in words)),
-                        _edge(grades.get(0)), _edge(grades.get(len(cue.text))))
+    from ..projects.save_ownership import access
+    view = evidence_view(project)
+    # This synchronous reader returns only two integers and immutable grades.
+    # Reading it on every paint cannot expose mutable evidence to an editor.
+    with access(project):
+        words, reason = cue_words(view, cue, allow_realign=False)
+        if not words or reason not in MEASURED_ALIGNMENTS or reason == DOWNLOADED_WORD_ONSETS:
+            return None
+        if all(view.asr_evidence.get(word.evidence_ref, {}).get("link_source") for word in words):
+            return None
+        grades, _source = graded_positions(view, cue)
+        return AcousticSpan(int(words[0].start_ms), int(max(word.end_ms for word in words)),
+                            _edge(grades.get(0)), _edge(grades.get(len(cue.text))))
 
 
 def cache_key(project, cue) -> tuple:

@@ -143,6 +143,40 @@ def paste_command(project, copied, groups, clip_ids):
         dirty |= D.AUDIO_GAIN | D.AUDIO_TRACKS
 
     class PasteAttributes(QUndoCommand):
+        def studio_proposal(self,owner):
+            from ..projects.edit_journal import changes
+            from ..projects.studio_project import borrowed_record
+            if owner is not project:
+                raise ValueError('工程已切换')
+            rows=[]
+            seen=set()
+            for ti,t in enumerate(project.video_tracks):
+                for ci,c in enumerate(t.clips):
+                    if c.id not in before:
+                        continue
+                    if (c.id in seen or video_track_locked(project,t)
+                            or (c.transform,c.effects)!=before[c.id]):
+                        raise ValueError('粘贴目标已改变或已锁定')
+                    seen.add(c.id)
+                    for i,key in enumerate(('transform','effects')):
+                        changes(borrowed_record(before[c.id][i]),borrowed_record(after[c.id][i]),
+                                ['video_tracks',ti,'clips',ci,key],rows)
+            if seen!=before.keys():
+                raise ValueError('粘贴目标已删除')
+            audio=set()
+            for ti,t in enumerate(project.audio_tracks):
+                for ci,c in enumerate(t.clips):
+                    k=t.id,c.id
+                    if k not in old_gain:
+                        continue
+                    if k in audio or audio_track_locked(project,t.id) or float(c.gain_db or 0.)!=old_gain[k]:
+                        raise ValueError('音频片段已改变或已锁定')
+                    audio.add(k)
+                    changes(c.gain_db,float(new_gain[k]),['audio_tracks',ti,'clips',ci,'gain_db'],rows)
+            if audio!=old_gain.keys():
+                raise ValueError('音频片段已删除')
+            return rows,dirty
+
         def apply(self, looks, gains):
             with state_for(project).transaction(project, action_id='paste_attributes', dirty=dirty, snapshot_cues=False,
                                                 affected_sequence_ids=tuple(looks)):
@@ -162,5 +196,6 @@ def paste_command(project, copied, groups, clip_ids):
             self.apply(before, old_gain)
 
     command = PasteAttributes('粘贴属性')
+    command.project=project
     command.clip_ids = tuple(after)
     return command

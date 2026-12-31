@@ -16,7 +16,7 @@ def controller():
     p.validate(); messages=[]; ripple=[]
     session=SimpleNamespace(project=p,selected_cue_id='a',_cue_lookup=state_for(p).cue_by_id,undo_stack=QUndoStack())
     page=SimpleNamespace(_manual_selection_hold=True, timeline=SimpleNamespace(playhead_ms=11000,
-        selected_track_header=None,selected_video_clip_id='',locked_speakers=set()),
+        selected_track_header=('subtitle','S01'),selected_video_clip_id='',locked_speakers=set()),
         save_state=SimpleNamespace(setText=messages.append),
         selection_model=SimpleNamespace(scope=SelectionScope.explicit(['a'],'a')),
         _ripple_video_to_playhead=ripple.append, _trim_audio_to_playhead=lambda edge: False)
@@ -52,10 +52,13 @@ def test_video_context_is_not_hijacked_by_cue_highlight(controller,context):
     c.trim_to_playhead('start'); assert ripple==['start'] and c.session.undo_stack.count()==0
 
 
-def test_clock_highlight_is_not_a_manual_subtitle_target(controller, monkeypatch):
+@pytest.mark.parametrize('held', [False, True])
+def test_a_selected_caption_is_no_target_outside_the_caption_track(controller, monkeypatch, held):
+    """User, 2026-12-23: Q / W must reach the film whatever caption is still selected."""
     c,p,messages,ripple=controller
-    c.page._manual_selection_hold=False
-    monkeypatch.setattr(c, '_mirror_clock_selection', lambda cue_id: None)
+    c.page.timeline.selected_track_header=None
+    c.page._manual_selection_hold=held
+    monkeypatch.setattr(c, '_select_lightly', lambda cue_id: None)
     c.trim_to_playhead('start')
     assert ripple==['start'] and c.session.undo_stack.count()==0 and p.cues[0].start_ms==10000
     c.page.timeline.selected_track_header=('subtitle','S01')
@@ -68,3 +71,15 @@ def test_locked_and_multi_selection_refused(controller):
     c.trim_to_playhead('start');assert messages and c.session.undo_stack.count()==0
     c.page.timeline.locked_speakers.clear();c.page.selection_model.scope=SelectionScope.explicit(['a','b'],'a')
     c.trim_to_playhead('end');assert c.session.undo_stack.count()==0 and not ripple
+
+
+def test_remote_selection_and_ime_leave_captions_alone(controller):
+    c, p, _, ripple = controller
+    c.page.timeline.playhead_ms = 29000
+    c.page.timeline._cues_intersecting = lambda *_: []
+    c.page._studio_ime_composing = True
+    c.trim_to_playhead('start')
+    assert not ripple
+    c.page._studio_ime_composing = False
+    c.trim_to_playhead('end')
+    assert ripple == ['end'] and p.cues[0].end_ms == 12000

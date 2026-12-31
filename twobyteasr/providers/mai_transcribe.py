@@ -206,31 +206,53 @@ def vercel_headers(endpoint) -> dict:
 
 
 def _seconds(value, scale=1.0):
-    try:
-        return float(value) * scale
-    except (TypeError, ValueError):
+    import math
+    if isinstance(value, bool):
         return None
+    try:
+        seconds = float(value) * scale
+        return seconds if math.isfinite(seconds) else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+POINT_MARKS = "，。？！、；：,.?!;:…"
+
+
+def is_point_mark(text) -> bool:
+    """MAI times some punctuation at one instant. Only that may have no length; a word never may."""
+    mark = text.strip() if isinstance(text, str) else ""
+    return bool(mark) and all(char in POINT_MARKS for char in mark)
+
+
+def _array(data, key):
+    rows = data.get(key, [])
+    if not isinstance(rows, list):
+        raise ValueError(f"MAI {key}: expected an array")
+    return rows
 
 
 def _azure_phrase_rows(phrases) -> tuple[list, list]:
     segments, words = [], []
-    for phrase in phrases or ():
-        if not isinstance(phrase, dict):
-            continue
+    for index, phrase in enumerate(phrases or ()):
+        if not isinstance(phrase, dict) or not isinstance(phrase.get("text"), str) or not phrase["text"].strip():
+            raise ValueError(f"MAI phrases[{index}]: invalid text")
         start = _seconds(phrase.get('offsetMilliseconds'), 0.001)
         length = _seconds(phrase.get('durationMilliseconds'), 0.001)
-        if start is None or length is None:
-            continue
+        if start is None or length is None or not (
+                start >= 0 and (length > 0 or length == 0 and is_point_mark(phrase["text"]))):
+            raise ValueError(f"MAI phrases[{index}]: invalid timing")
         speaker = phrase.get('speaker')
         segments.append({'start': start, 'end': start + length, 'text': str(phrase.get('text') or ''),
                          **({'speaker': speaker} if speaker is not None else {})})
-        for word in phrase.get('words') or ():
-            if not isinstance(word, dict):
-                continue
+        for word in _array(phrase, 'words'):
+            if not isinstance(word, dict) or not isinstance(word.get("text"), str):
+                raise ValueError(f"MAI phrases[{index}].words: invalid text")
             w_start = _seconds(word.get('offsetMilliseconds'), 0.001)
             w_length = _seconds(word.get('durationMilliseconds'), 0.001)
-            if w_start is None or w_length is None:
-                continue
+            if w_start is None or w_length is None or not (
+                    w_start >= 0 and (w_length > 0 or w_length == 0 and is_point_mark(word["text"]))):
+                raise ValueError(f"MAI phrases[{index}].words: invalid timing")
             words.append({'word': str(word.get('text') or ''), 'start': w_start, 'end': w_start + w_length,
                           **({'speaker': speaker} if speaker is not None else {})})
     return segments, words
@@ -238,10 +260,13 @@ def _azure_phrase_rows(phrases) -> tuple[list, list]:
 
 def azure_to_verbose(payload) -> dict:
     """Azure fast-transcription JSON as the verbose_json shape the app reads."""
-    payload = payload if isinstance(payload, dict) else {}
-    segments, words = _azure_phrase_rows(payload.get('phrases'))
-    combined = payload.get('combinedPhrases') or []
-    text = ' '.join(str(item.get('text') or '') for item in combined if isinstance(item, dict)).strip()
+    if not isinstance(payload, dict) or not any(k in payload for k in ('phrases', 'combinedPhrases')):
+        raise ValueError("MAI Azure: missing transcription fields")
+    segments, words = _azure_phrase_rows(_array(payload, 'phrases'))
+    combined = _array(payload, 'combinedPhrases')
+    if any(not isinstance(item, dict) or not isinstance(item.get('text'), str) for item in combined):
+        raise ValueError("MAI combinedPhrases: invalid text")
+    text = ' '.join(item['text'] for item in combined).strip()
     if not text:
         text = ''.join(segment['text'] for segment in segments)
     return {'text': text, 'segments': segments, 'words': words}
@@ -253,8 +278,10 @@ def vercel_to_verbose(payload) -> dict:
     Speaker labels exist only in ``providerMetadata.azure.phrases`` (Azure
     shape); the normalized ``segments``/``words`` carry seconds and no speaker.
     """
-    payload = payload if isinstance(payload, dict) else {}
-    meta = ((payload.get('providerMetadata') or {}).get('azure') or {})
+    if not isinstance(payload, dict) or not isinstance(payload.get('text', ''), str):
+        raise ValueError("MAI Vercel: invalid transcription text")
+    metadata = payload.get('providerMetadata') or {}
+    meta = metadata.get('azure') if isinstance(metadata, dict) else None
     if isinstance(meta, dict) and meta.get('phrases'):
         result = azure_to_verbose(meta)
         result['text'] = str(payload.get('text') or result['text'])
@@ -262,17 +289,21 @@ def vercel_to_verbose(payload) -> dict:
 
     def rows(items, key):
         out = []
-        for item in items or ():
-            if not isinstance(item, dict):
-                continue
+        for index, item in enumerate(items or ()):
+            if not isinstance(item, dict) or not isinstance(item.get("text"), str) or not item["text"].strip():
+                raise ValueError(f"MAI {key}[{index}]: invalid text")
             start, end = _seconds(item.get('startSecond')), _seconds(item.get('endSecond'))
-            if start is None or end is None:
-                continue
+            if start is None or end is None or not (0 <= start < end or start == end >= 0 and is_point_mark(item["text"])):
+                raise ValueError(f"MAI {key}[{index}]: invalid timing")
             out.append({key: str(item.get('text') or ''), 'start': start, 'end': end})
         return out
 
-    return {'text': str(payload.get('text') or ''), 'segments': rows(payload.get('segments'), 'text'),
-            'words': rows(payload.get('words'), 'word')}
+    if not any(k in payload for k in ('text', 'segments', 'words')):
+        if isinstance(meta, dict) and ('phrases' in meta or 'combinedPhrases' in meta):
+            return azure_to_verbose(meta)
+        raise ValueError("MAI Vercel: missing transcription fields")
+    return {'text': payload.get('text', ''), 'segments': rows(_array(payload, 'segments'), 'text'),
+            'words': rows(_array(payload, 'words'), 'word')}
 
 
 def error_message(payload, fallback: str = '') -> tuple[str, str]:

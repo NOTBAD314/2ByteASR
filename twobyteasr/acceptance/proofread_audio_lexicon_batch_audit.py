@@ -213,12 +213,12 @@ def start(window, out):
                     wait(lambda:any(p>=stamp for p in paints),2)
                     first=next((p for p in paints if p>=stamp),end)
                     result["timings_ms"].setdefault(name,[]).append(round((max(first,end)-stamp)*1000,2));save()
-                review.speaker_filter.setCurrentIndex(review.speaker_filter.findData("A"));pump()
+                review._solo_speaker("A");pump()
                 timed("select_filtered",lambda:QTest.mouseClick(review.batch_all,Qt.LeftButton))
                 check("all selects offscreen rows within speaker filter",len(review._batch_selected)>300 and all(review._by_id[c]["speaker_id"]=="A" for c in review._batch_selected))
                 review.search.setText("no-such-caption");review._apply_filter()
                 check("filter change removes hidden selection",not review._batch_selected)
-                review.search.clear();review.speaker_filter.setCurrentIndex(0)
+                review.search.clear();review._reveal_speakers(None)
                 review.filter_buttons["suggested"].click();pump()
                 initial=[c.text for c in project.cues]
                 for index in range(3):

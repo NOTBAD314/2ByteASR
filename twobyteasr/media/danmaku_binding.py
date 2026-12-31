@@ -220,6 +220,11 @@ def describe(project) -> tuple[str, str, dict]:
     if binding and not binding_matches_source(project):
         return ("searching", stem, {}) if not path else ("stale", Path(path).name, {})
     status = binding.get("status") or ("manual" if path else "")
+    if not binding and not path:
+        observed=getattr(project, '_xml_observation', None)
+        if observed and observed.source_path==normalized_source(source):
+            status=observed.status
+            binding=dict(candidates=list(observed.candidates),path=observed.path,error=observed.error)
     if path and not Path(path).is_file():
         return "missing", Path(path).name, {"path": path}
     fields = {"count": int(binding.get("count") or 0), "error": str(binding.get("error") or ""),

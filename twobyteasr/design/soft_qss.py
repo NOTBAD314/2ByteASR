@@ -20,6 +20,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from .control_tokens import METRICS, PopupTokens, control_tokens, list_qss, menu_qss, popup_tokens  # noqa: F401 - asked for here too
 from .ui_theme import blend_hex, contrast_ratio
 from .typography import MONO_FONT_STACK, emphasized
 
@@ -55,7 +56,7 @@ def soft_tokens(t) -> SoftTokens:
         fill_strong=blend_hex(base, t.text, 0.16 if light else 0.2),
         fill_disabled=blend_hex(base, t.text, 0.04),
         card=card,
-        raised=card if light else blend_hex(base, t.text, 0.2),
+        raised=control_tokens(t).raised if light else blend_hex(base, t.text, 0.2),
         card_fill=blend_hex(card, t.text, 0.07 if light else 0.08),
         card_fill_hover=blend_hex(card, t.text, 0.11 if light else 0.13),
         chip=blend_hex(base, t.accent, 0.15 if light else 0.24),
@@ -99,51 +100,6 @@ def tile_tokens(t) -> TileTokens:
         well_hover=blend_hex(plate, t.accent, 0.18),
         soft=soft,
         soft_text=soft_text,
-    )
-
-
-@dataclass(frozen=True)
-class PopupTokens:
-    """An opened dropdown list or menu (2026-12-10, user: 「这下拉窗口颜色没跟背景区分」).
-
-    Before, lists and menus were ``surface_elevated``: the colour of the cards they open from, so an
-    open list did not read as a layer of its own. Now dark themes lift the sheet towards the text
-    colour and light themes keep it white; both get a clearly visible edge, a shadow (painted by
-    ``combo_popup`` for lists, the system's for menus), a stronger hover and the chosen row in the
-    accent with a check mark."""
-    sheet: str          # the list / menu background
-    edge: str           # its 1 px border
-    hover: str          # the row under the pointer
-    current: str        # the chosen row
-    current_text: str
-    check: str          # the check mark beside the chosen row
-    separator: str
-    heading: str        # a group title inside a menu
-    shadow: tuple       # r, g, b, a of the shadow under a list
-
-
-def popup_tokens(t) -> PopupTokens:
-    light = t.is_light
-    base = t.surface_elevated
-    sheet = blend_hex(base, "#ffffff", 0.7) if light else blend_hex(base, t.text, 0.11)
-    edge = blend_hex(t.border, t.border_strong, 0.75) if light else blend_hex(sheet, t.text, 0.26)
-    # The chosen row: an accent wash as strong as the text on it allows (4.5 : 1). The accent's own
-    # text colour reads on it in some themes only (2.4 : 1 in Midnight); the others use the text colour.
-    for share in ((0.16, 0.12, 0.08) if light else (0.26, 0.22, 0.18, 0.14, 0.1)):
-        current = blend_hex(sheet, t.accent, share)
-        if contrast_ratio(t.text, current) >= 4.5:
-            break
-    current_text = t.accent_text if contrast_ratio(t.accent_text, current) >= 4.5 else t.text
-    return PopupTokens(
-        sheet=sheet,
-        edge=edge,
-        hover=blend_hex(sheet, t.text, 0.08 if light else 0.11),
-        current=current,
-        current_text=current_text,
-        check=t.accent_text,
-        separator=blend_hex(sheet, t.text, 0.14 if light else 0.18),
-        heading=t.text_muted,
-        shadow=(40, 30, 20, 70) if light else (0, 0, 0, 150),
     )
 
 
@@ -238,6 +194,7 @@ def _sel(scopes, *parts) -> str:
 @emphasized
 def build_soft_studio_qss(t) -> str:
     k = soft_tokens(t)
+    off = control_tokens(t).disabled        # quiet, still readable (2026-12-23)
     p = tile_tokens(t)
     icon = control_icons(t)
     # Every Studio area with input boxes; plain selectors cover the rest.
@@ -258,7 +215,7 @@ def build_soft_studio_qss(t) -> str:
 }}
 {_sel(areas, *(f + ':hover' for f in fields))} {{ background: {k.fill_hover}; border-color: transparent; }}
 {_sel(areas, *(f + ':focus' for f in fields))} {{ background: {k.fill}; border-color: {t.accent}; }}
-{_sel(areas, *(f + ':disabled' for f in fields))} {{ background: {k.fill_disabled}; color: {t.disabled}; border-color: transparent; }}
+{_sel(areas, *(f + ':disabled' for f in fields))} {{ background: {k.fill_disabled}; color: {off}; border-color: transparent; }}
 {_sel(areas, "QComboBox")} {{ padding-right: 4px; }}
 {_sel(areas, "QComboBox::drop-down")} {{
     subcontrol-origin: padding; subcontrol-position: center right; width: 22px; height: 22px;
@@ -317,7 +274,7 @@ def build_soft_studio_qss(t) -> str:
 {panel} QPushButton:pressed {{ background: {k.fill_strong}; }}
 {panel} QPushButton:checked {{ background: {k.chip}; color: {t.accent_text}; border-color: transparent; }}
 {panel} QPushButton:focus {{ border-color: {t.focus}; }}
-{panel} QPushButton:disabled {{ background: {k.fill_disabled}; color: {t.disabled}; border-color: transparent; }}
+{panel} QPushButton:disabled {{ background: {k.fill_disabled}; color: {off}; border-color: transparent; }}
 {card} QPushButton {{ background: {p.well}; }}
 {card} QPushButton:hover {{ background: {p.well_hover}; }}
 {_sel((panel,), 'QPushButton#studioPrimary', 'QPushButton#studioPrimaryButton', 'QPushButton[buttonRole="primary"]', 'QPushButton[softRole="primary"]')} {{
@@ -337,11 +294,12 @@ def build_soft_studio_qss(t) -> str:
 {panel} QPushButton[softRole="tint"]:hover {{ background: {k.chip_hover}; color: {t.accent_text}; }}
 {panel} QPushButton[softRole="ghost"] {{ background: transparent; color: {t.text_secondary}; }}
 {panel} QPushButton[softRole="ghost"]:hover {{ background: {k.fill}; color: {t.text}; }}
-/* 2026-12-10 章节向导: the 章节进度条 card's entry is an accent button inside a card, where
-   "{card} QPushButton" outranks [softRole="primary"] (it drew dark text on the card's grey). */
-{card} QPushButton#chapter_bar_open_wizard {{ background: {t.accent}; color: {t.text_on_accent}; }}
-{card} QPushButton#chapter_bar_open_wizard:hover {{ background: {t.accent_hover}; color: {t.text_on_accent}; }}
-{card} QPushButton#chapter_bar_open_wizard:pressed {{ background: {t.accent_pressed}; color: {t.text_on_accent}; }}
+/* An accent button inside a card, where "{card} QPushButton" outranks [softRole="primary"]: it drew dark text on the
+   card's grey (2026-12-10 the 章节向导 entry, 2026-12-23 every one). */
+{card} QPushButton[softRole="primary"] {{ background: {t.accent}; color: {t.text_on_accent}; }}
+{card} QPushButton[softRole="primary"]:hover {{ background: {t.accent_hover}; color: {t.text_on_accent}; }}
+{card} QPushButton[softRole="primary"]:pressed {{ background: {t.accent_pressed}; color: {t.text_on_accent}; }}
+{card} QPushButton[softRole="primary"]:disabled {{ background: {k.primary_disabled}; color: {t.text_on_accent}; }}
 {panel} QPushButton[buttonRole="danger"] {{ background: {k.fill}; color: {t.danger}; }}
 
 /* ---- segments and filter chips: the chosen one in the accent (A) ---- */
@@ -354,7 +312,7 @@ QFrame#softSegmented[collapsed="true"], {card} QFrame#softSegmented[collapsed="t
 }}
 {_sel((panel, ""), "QFrame#softSegmented QPushButton:hover")} {{ background: {k.fill_hover}; color: {t.text}; }}
 {_sel((panel, ""), "QFrame#softSegmented QPushButton:checked")} {{ background: {t.accent}; color: {t.text_on_accent}; }}
-{_sel((panel, ""), "QFrame#softSegmented QPushButton:disabled")} {{ background: transparent; color: {t.disabled}; }}
+{_sel((panel, ""), "QFrame#softSegmented QPushButton:disabled")} {{ background: transparent; color: {off}; }}
 {_sel((panel, ""), 'QFrame#softSegmented[tone="soft"] QPushButton:checked')} {{ background: {k.raised}; color: {t.accent_text}; }}
 {panel} QFrame#softSegmented[tone="soft"] QPushButton:checked {{ background: {p.soft}; color: {p.soft_text}; }}
 {_sel((panel, ""), "QFrame#softSegmented QPushButton:checked:disabled")} {{ background: {k.primary_disabled}; color: {t.text_on_accent}; }}
@@ -493,7 +451,7 @@ QFrame#softSegmented[collapsed="true"], {card} QFrame#softSegmented[collapsed="t
 }}
 {panel} QToolButton#styleStep:hover {{ background: {p.soft}; color: {p.soft_text}; }}
 {panel} QToolButton#styleStep:pressed {{ background: {p.well_hover}; }}
-{panel} QToolButton#styleStep:disabled {{ color: {t.disabled}; }}
+{panel} QToolButton#styleStep:disabled {{ color: {off}; }}
 {panel} QPushButton#styleFollow {{
     background: {p.soft}; color: {p.soft_text}; border: 0; border-radius: 8px; padding: 0 8px;
     min-height: 22px; max-height: 22px; font-size: 12px; font-weight: 600;
@@ -520,7 +478,7 @@ QFrame#softSegmented[collapsed="true"], {card} QFrame#softSegmented[collapsed="t
       "QToolButton#styleEmphasis:checked", "QToolButton#styleAnchor:checked")} {{
     background: {p.soft}; color: {p.soft_text}; border: 0; font-weight: 800;
 }}
-{_sel((panel,), "QToolButton#styleEmphasis:disabled", "QPushButton#styleApplyOption:disabled")} {{ color: {t.disabled}; }}
+{_sel((panel,), "QToolButton#styleEmphasis:disabled", "QPushButton#styleApplyOption:disabled")} {{ color: {off}; }}
 {panel} QFrame#styleSection {{ background: transparent; border: 0; border-radius: 0; padding: 0; margin: 0; }}
 {panel} QToolButton#styleSectionHeader {{ background: transparent; border: 0; padding: 0 2px; min-height: 22px; max-height: 22px; font-size: 14px; font-weight: 800; color: {t.text}; }}
 {panel} QToolButton#styleSectionHeader:hover {{ color: {t.accent_text}; }}
@@ -550,14 +508,9 @@ QFrame#softSegmented[collapsed="true"], {card} QFrame#softSegmented[collapsed="t
     background: {t.accent}; color: {t.text_on_accent}; border-radius: 18px; font-size: 14px; font-weight: 800;
 }}
 {panel} QLabel#highlightTitle {{ background: transparent; color: {t.text}; font-size: 14px; font-weight: 700; }}
-{panel} QLabel#highlightWhy {{
-    background: {p.soft}; color: {t.text}; border-radius: 10px;
-    padding: 7px 10px; font-size: 12px;
-}}
 {panel} QToolButton#highlightMore {{ background: {p.well}; color: {t.text}; border: 0; border-radius: 9px; padding: 0; }}
 {panel} QToolButton#highlightMore:hover {{ background: {p.well_hover}; }}
 {panel} QToolButton#highlightMore::menu-indicator {{ image: none; width: 0; height: 0; }}
-{panel} QLabel#highlightEvidence {{ background: {p.well}; color: {t.text_secondary}; border-radius: 8px; padding: 6px 8px; font-size: 12px; }}
 {panel} QLabel#highlightDetails {{ background: transparent; color: {t.text_muted}; font-size: 12px; }}
 {panel} QLabel#highlightEmpty {{
     background: {k.fill}; color: {t.text_muted}; border-radius: 12px; padding: 14px; font-size: 12px;
@@ -576,13 +529,13 @@ QFrame#softSegmented[collapsed="true"], {card} QFrame#softSegmented[collapsed="t
 {bar} QToolButton {{ min-width: 32px; max-width: 32px; padding: 0; }}
 {bar} QPushButton:hover, {bar} QToolButton:hover {{ background: {track_hover}; color: {t.text}; border-color: transparent; }}
 {bar} QPushButton:pressed, {bar} QToolButton:pressed {{ background: {track_pressed}; color: {t.text}; }}
-{bar} QPushButton:checked, {bar} QToolButton:checked {{ background: {t.surface_elevated}; color: {t.accent_text}; border-color: transparent; }}
+{bar} QPushButton:checked, {bar} QToolButton:checked {{ background: {control_tokens(t).raised}; color: {t.accent_text}; border-color: transparent; }}
 {bar} QPushButton:checked:hover, {bar} QToolButton:checked:hover {{
     background: {track_hover}; color: {t.accent_text}; border-color: {t.accent}; }}
 {bar} QPushButton:checked:pressed, {bar} QToolButton:checked:pressed {{
     background: {track_pressed}; color: {t.accent_text}; border-color: {t.accent}; }}
 {bar} QPushButton:focus, {bar} QToolButton:focus {{ border-color: {t.focus}; }}
-{bar} QPushButton:disabled, {bar} QToolButton:disabled {{ background: transparent; color: {t.disabled}; }}
+{bar} QPushButton:disabled, {bar} QToolButton:disabled {{ background: transparent; color: {off}; }}
 {bar} QPushButton[hasMenu="true"] {{ padding-right: 24px; }}
 {bar} QPushButton[emphasis="accent"] {{ background: {t.accent}; color: {t.text_on_accent}; padding: 0 14px; }}
 {bar} QPushButton[emphasis="accent"]:hover {{ background: {t.accent_hover}; color: {t.text_on_accent}; }}
@@ -611,13 +564,13 @@ QTabWidget#studioSourceTabs::pane {{ background: {t.panel}; border: 0; border-to
 QTabWidget#studioSourceTabs QTabBar {{ background: transparent; }}
 QTabWidget#studioSourceTabs QTabBar::tab {{
     background: transparent; color: {t.text_muted}; border: 0; border-radius: 10px;
-    min-height: 28px; max-height: 28px; margin: 4px 0 4px 6px; padding: 0 10px; font-weight: 600;
+    min-height: 28px; max-height: 28px; margin: 4px 0 4px 3px; padding: 0 7px; font-weight: 600;
 }}
 QTabWidget#studioSourceTabs QTabBar::tab:hover {{ background: {k.fill}; color: {t.text}; }}
 QTabWidget#studioSourceTabs QTabBar::tab:selected {{
     background: {k.chip}; color: {t.accent_text}; font-weight: 700; border: 0;
 }}
-QTabWidget#studioSourceTabs QTabBar::tab:disabled {{ background: transparent; color: {t.disabled}; }}
+QTabWidget#studioSourceTabs QTabBar::tab:disabled {{ background: transparent; color: {off}; }}
 QTabWidget#studioSourceTabs[finishPending="true"] QTabBar::tab:last {{
     background: {k.chip}; color: {t.accent_text}; border: 1px solid {t.accent}; font-weight: 700;
 }}
@@ -635,30 +588,8 @@ def build_soft_popup_qss(t) -> str:
     """Dropdown lists and menus opened from Studio (A): a raised sheet with a visible edge, rounded
     rows, the chosen row in the accent wash, a check mark beside a menu's chosen item
     (2026-12-10: ``popup_tokens``, lifted off the panel it opens from)."""
-    p = popup_tokens(t)
-    check = popup_check_icon(t)
-    return f"""
-QComboBox QAbstractItemView, QComboBox QListView {{
-    background: {p.sheet}; color: {t.text}; border: 1px solid {p.edge}; border-radius: 12px;
-    padding: 5px; outline: 0; selection-background-color: {p.current}; selection-color: {p.current_text};
-}}
-QComboBox QAbstractItemView::item, QComboBox QListView::item {{
-    min-height: 30px; padding: 0 10px; border-radius: 8px; background: transparent; color: {t.text};
-}}
-QComboBox QAbstractItemView::item:hover, QComboBox QListView::item:hover {{ background: {p.hover}; color: {t.text}; }}
-QComboBox QAbstractItemView::item:selected, QComboBox QListView::item:selected {{
-    background: {p.current}; color: {p.current_text}; font-weight: 700;
-}}
-QComboBox QAbstractItemView::item:disabled, QComboBox QListView::item:disabled {{ background: transparent; color: {t.disabled}; }}
-QMenu {{ background: {p.sheet}; color: {t.text}; border: 1px solid {p.edge}; padding: 6px; }}
-QMenu::item {{ min-height: 30px; padding: 2px 30px 2px 10px; border-radius: 8px; }}
-QMenu::item:selected {{ background: {p.hover}; color: {t.text}; }}
-QMenu::item:disabled {{ background: transparent; color: {t.disabled}; }}
-QMenu::separator {{ height: 1px; background: {p.separator}; margin: 5px 8px; }}
-QMenu::indicator {{ width: 16px; height: 16px; }}
-QMenu::indicator:checked {{ image: url({check}); }}
-QMenu#blendModeMenu {{ padding: 5px; }}
-QMenu#blendModeMenu::item {{ min-height: 22px; padding: 1px 28px 1px 30px; border-radius: 6px; }}
-QMenu#blendModeMenu::indicator {{ left: 8px; }}
-QMenu#blendModeMenu::separator {{ margin: 4px 8px; }}
+    return list_qss(t, "QComboBox QAbstractItemView, QComboBox QListView", row=30, padding=5, radius=METRICS.list_radius) + menu_qss(t) + """
+QMenu#blendModeMenu { padding: 5px; }
+QMenu#blendModeMenu::item { min-height: 22px; padding: 0 28px 0 30px; border-radius: 6px; }
+QMenu#blendModeMenu::separator { margin: 4px 8px; }
 """

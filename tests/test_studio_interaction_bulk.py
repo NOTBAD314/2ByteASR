@@ -116,3 +116,47 @@ def test_distinct_pending_fields_compose_without_losing_color(page,monkeypatch):
         style=effective_layer_style(page.project,cue,'original')
         assert QColor(style.outline_color)==QColor('#0066FF')
         assert style.font_size==71. and style.spacing==3.
+
+
+def test_undo_means_the_style_that_is_still_being_prepared(page,monkeypatch):
+    """It took back the step before it, and the late style was written on top: that step was lost (F33, 2026-12-25)."""
+    from twobyteasr.timeline.studio_commands import SetCueFieldsCommand
+    enlarge(page,monkeypatch)
+    from twobyteasr.caption_style import bulk_style_preparation as bulk
+    gate=threading.Event();started=threading.Event();original=bulk.prepare_style_job
+    def delayed(payload,cancel_check=None):
+        started.set();gate.wait(3)
+        return original(payload,cancel_check=cancel_check)
+    monkeypatch.setattr(bulk,'prepare_style_job',delayed)
+    cue=page.project.cues[-1]
+    page.undo_stack.push(SetCueFieldsCommand(page.project,cue.id,{'text':'typed'},'typed'))
+    styles=[(c.style_id,copy.deepcopy(c.appearance_override)) for c in page.project.cues]
+    choose(page,monkeypatch);assert started.wait(2)
+    page._undo_interactive();gate.set()
+    end=time.monotonic()+10
+    while page.style_controller._bulk_application.running and time.monotonic()<end:QTest.qWait(10)
+    QTest.qWait(50)
+    assert page.undo_stack.index()==1 and page.project.cues[-1].text=='typed'
+    assert [(c.style_id,c.appearance_override) for c in page.project.cues]==styles
+    page._undo_interactive()
+    assert page.undo_stack.index()==0 and page.undo_stack.canRedo()
+
+
+def test_undo_means_the_move_that_is_still_being_prepared(page,monkeypatch):
+    """The same for a new place given to 128 or more captions."""
+    from twobyteasr.timeline.studio_commands import SetCueFieldsCommand
+    enlarge(page,monkeypatch)
+    cue=page.project.cues[-1]
+    page.undo_stack.push(SetCueFieldsCommand(page.project,cue.id,{'text':'typed'},'typed'))
+    places=[copy.deepcopy(c.transform) for c in page.project.cues]
+    panel=page.caption_transform_panel;panel.refresh()
+    ids=[c.id for c in page.project.cues]
+    assert panel._defer(ids,'original',{'position_x':300.},'absolute',ids[0],panel._scope_snapshot)
+    page._undo_interactive()
+    QTest.qWait(300)
+    assert page.undo_stack.index()==1 and page.project.cues[-1].text=='typed' and not panel.committing()
+    assert [c.transform for c in page.project.cues]==places
+    panel._defer(ids,'original',{'position_x':300.},'absolute',ids[0],panel._scope_snapshot);panel.flush_commit()
+    assert page.undo_stack.index()==2 and [c.transform for c in page.project.cues]!=places
+    page._undo_interactive();page._undo_interactive()
+    assert page.undo_stack.index()==0

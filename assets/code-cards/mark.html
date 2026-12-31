@@ -1,0 +1,15 @@
+<script type="application/json" id="params">{"seconds":2.4,"x":50,"y":50,"w":12,"h":7,"line":true,"ink":"#ffb21e"}</script>
+<style>{{part:pass.css}}
+.br{position:absolute;width:34px;height:26px;border:6px solid var(--gold);filter:drop-shadow(0 0 1px #000) drop-shadow(0 2px 2px #000a)}
+.br:nth-child(1){border-right:0;border-bottom:0}.br:nth-child(2){border-left:0;border-bottom:0}.br:nth-child(3){border-right:0;border-top:0}.br:nth-child(4){border-left:0;border-top:0}
+#sweep{position:absolute;height:7px;background:var(--gold);transform-origin:0 50%;box-shadow:0 0 0 2px #0b0a0f}
+</style><div id="stage" data-card="mark"></div>
+<script>{{part:pass.js}}
+S.innerHTML='<div class="br"></div><div class="br"></div><div class="br"></div><div class="br"></div><div id="sweep"></div>';
+const w=Math.max(70,W*P.w/100),h=Math.max(54,H*P.h/100),x=W*P.x/100,y=H*P.y/100;
+function frame(t){
+  const p=out5(at(t,0,.34)),g=gone(t,.22),k=mix(1.9,1,p)+.35*g-.05*Math.sin(Math.PI*at(t,.34,.6)),hw=w/2*k,hh=h/2*k;
+  $$('.br').forEach((e,i)=>{e.style.left=x+(i%2?hw-34:-hw)+'px';e.style.top=y+(i>1?hh-26:-hh)+'px';e.style.opacity=clamp(p*1.6)*(1-g)*(t>.4&&t<.62&&Math.floor(t*22)%2?.35:1)});
+  const s=$('#sweep');s.style.left=x-w/2+14+'px';s.style.width=w-28+'px';s.style.top=Math.min(H-12,y+h/2+9)+'px';
+  s.style.transform=`skewX(-14deg) scaleX(${out3(at(t,.3,.6))})`;s.style.opacity=P.line?(1-g)*(t>.3?1:0):0}
+</script>

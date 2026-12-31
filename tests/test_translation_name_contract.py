@@ -170,8 +170,15 @@ def test_context_notes_cannot_silently_waive_name_validation():
     ambiguous=policy(source='Apple',target='苹果公司',context='仅公司名称')
     ambiguous['libraries'][0]['terms'].append(dict(source='Apple',target='苹果',context='仅水果'))
     hits=terms.relevant(ambiguous,'ja','zh-Hans','Apple')
+    # A conflicting concept has no single mandatory name (translation_terms.PROMPT).
+    # Absence of both names must remain visible to the reviewer, but forcing
+    # one spelling would silently decide which sense the user meant.
+    assert len(hits)==2 and all(row['conflict'] for row in hits)
     assert not terms.validation_issues('Apple','我吃了一个苹果',hits)
-    assert terms.validation_issues('Apple','我吃了一个水果',hits)
+    assert not terms.validation_issues('Apple','我吃了一个水果',hits)
+    warnings=terms.review_warnings('我吃了一个水果',hits)
+    assert {(row['target'],row['context']) for row in warnings}=={('苹果公司','仅公司名称'),('苹果','仅水果')}
+    assert all(row['reason'] for row in warnings)
     assert not terms.relevant(ambiguous,'ja','zh-Hans','pineapple')
 
 
@@ -190,7 +197,7 @@ def test_studio_pending_scope_uses_edited_inline_snapshot_before_selection(monke
     def scope(candidate=None):
         ids=st.ids_with_status(candidate or project,{st.UNTRANSLATED,st.FAILED,st.NEEDS_UPDATE},target='zh-Hans')
         selected.extend(ids);return ids
-    dialog=SimpleNamespace(_thread=None,_owns_project=lambda:True,_scope_ids=scope,_target=lambda:'zh-Hans',
+    dialog=SimpleNamespace(page=None,_thread=None,_owns_project=lambda:True,_scope_ids=scope,_target=lambda:'zh-Hans',
         project=project,status=QLabel(),_describe_service=lambda:None,settings_button=SimpleNamespace(setFocus=lambda:None),
         _show_result=lambda *_args,**_values:None,
         glossary=SimpleNamespace(toPlainText=lambda:'エイミスさん = 爱弥斯小姐'))

@@ -4,6 +4,8 @@ from pathlib import Path
 import math
 import re
 
+from .cut_frames import HALF
+
 
 def _timestamp(centiseconds):
     hours, rest = divmod(centiseconds,360000)
@@ -29,9 +31,9 @@ def guarded_ass(path, folder, spec):
     if shape['kind']!='rect' or any(k['shape']!=shape for k in mask['keys']):
         return None
     times = [Fraction(str(mask[key]))/10-spec['offset']*100 for key in ('start_ms','end_ms')]
-    if any(t.denominator != 1 or t<0 for t in times):
+    if any(abs(t-round(t)) > HALF*100 or t<0 for t in times):
         return None
-    begin, end = map(int,times)
+    begin, end = map(round,times)
     width,height = spec['width'],spec['height']
     edges = [math.ceil(v*d-.5) for v,d in zip(shape['coords'],(width,height,width,height))]
     # A chroma sample straddling the guard edge would differ from RGB shielding.

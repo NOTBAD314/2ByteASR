@@ -22,7 +22,9 @@ from __future__ import annotations
 
 import faulthandler
 import os
+import re
 import sys
+import tempfile
 import threading
 import time
 from collections import Counter, deque
@@ -42,6 +44,8 @@ STACK_DEPTH = 18
 MAX_RECORDS = 400
 HANG_DUMP_S = 2.0
 HANG_DUMP_CHARS = 24000
+_THREAD_LINE = re.compile(r'^(?:Current t|T)hread 0x([0-9a-fA-F]+) ')
+_FRAME_LINE = re.compile(r'^  File "(.*)", line (\d+) in (.*)$')
 
 
 def _awake_seconds():
@@ -80,13 +84,43 @@ def _recording_allowed():
     return recorder is None or getattr(recorder, 'standard_recording', getattr(recorder, 'recording', True))
 
 
-def _frame_chain(frame) -> tuple[str, ...]:
-    chain = []
-    while frame is not None and len(chain) < STACK_DEPTH:
-        code = frame.f_code
-        chain.append(f"{Path(code.co_filename).name}:{frame.f_lineno}:{code.co_name}")
-        frame = frame.f_back
-    return tuple(chain)
+_DUMP_LOCK = threading.Lock()
+_DUMP_FILES: list = []
+
+
+def _file_name(path: str) -> str:
+    return path.replace(chr(92), '/').rsplit('/', 1)[-1]
+
+
+def python_stacks() -> dict[int, tuple[str, ...]]:
+    """Every thread's Python frames (``file:line:function``, innermost first) by thread id.
+
+    2026-12-23: this used ``sys._current_frames()``, which keeps the frames themselves. When the GUI
+    thread went on before they were let go (one slow file read here is enough), a ``paintEvent``
+    returned with its QPainter still alive, Qt ended the painting without it, and the next stroke
+    ended the program (access violation, "endPaint() called with active painter"). The interpreter's
+    own traceback writer holds the lock throughout and keeps nothing.
+    """
+    with _DUMP_LOCK:
+        if not _DUMP_FILES:
+            _DUMP_FILES.append(tempfile.TemporaryFile(buffering=0))
+        handle = _DUMP_FILES[0]
+        handle.seek(0)
+        handle.truncate()
+        faulthandler.dump_traceback(file=handle, all_threads=True)
+        handle.seek(0)
+        text = handle.read().decode('utf-8', 'replace')
+    stacks: dict[int, list[str]] = {}
+    rows: list[str] = []
+    for line in text.splitlines():
+        head = _THREAD_LINE.match(line)
+        if head:
+            rows = stacks[int(head[1], 16)] = []
+        elif len(rows) < STACK_DEPTH:
+            frame = _FRAME_LINE.match(line)
+            if frame:
+                rows.append(f"{_file_name(frame[1])}:{frame[2]}:{frame[3]}")
+    return {ident: tuple(rows) for ident, rows in stacks.items()}
 
 
 class GuiStallWatchdog(QObject):
@@ -187,20 +221,30 @@ class GuiStallWatchdog(QObject):
             except OSError:
                 pass
 
-    def add_context(self, name: str, provider: Callable[[], dict]) -> None:
+    @staticmethod
+    def _register(probes, name, callback, owner):
+        probes[name] = callback
+        if owner is not None:
+            def retire():
+                # An older window can be destroyed after its replacement.
+                if probes.get(name) is callback:
+                    del probes[name]
+            owner.destroyed.connect(retire)
+
+    def add_context(self, name: str, provider: Callable[[], dict], *, owner=None) -> None:
         """Provider runs on the GUI thread right after a stall ends."""
-        self._context[str(name)] = provider
+        self._register(self._context, str(name), provider, owner)
 
     def remove_context(self, name: str) -> None:
         self._context.pop(str(name), None)
 
-    def add_native_probe(self, name: str, probe: Callable[[], dict]) -> None:
+    def add_native_probe(self, name: str, probe: Callable[[], dict], *, owner=None) -> None:
         """Probe run ON THE WATCHDOG THREAD once per stall (after 500 ms).
 
         It must not touch Qt or Python objects owned by the GUI thread; use
         plain values captured earlier (e.g. an HWND int) and OS calls.
         """
-        self._native_probes[str(name)] = probe
+        self._register(self._native_probes, str(name), probe, owner)
 
     def _run_native_probes(self) -> dict:
         results = {}
@@ -264,7 +308,7 @@ class GuiStallWatchdog(QObject):
         """Event-loop lag over the last ``window_s`` seconds (GUI thread)."""
         from .editor_diagnostics import latency_stats
         cutoff = time.perf_counter() - float(window_s)
-        values = [lag for at, lag in self._lags if at >= cutoff]
+        values = [lag for at, lag in tuple(self._lags) if at >= cutoff]   # the other thread goes on adding
         return {
             "window_s": float(window_s),
             "beats": len(values),
@@ -303,10 +347,12 @@ class GuiStallWatchdog(QObject):
                         self._stall_ongoing_written = False
                         self._stall_dump_written = False
                         self._stall_native = None
-                frame = sys._current_frames().get(self._main_ident)
-                if frame is not None:
-                    self._stall_samples[_frame_chain(frame)] += 1
-                del frame
+                try:
+                    chain = python_stacks().get(self._main_ident)
+                except (OSError, ValueError):
+                    chain = None              # no temporary file: the stall is still counted
+                if chain:
+                    self._stall_samples[chain] += 1
                 if age >= 500.0 and self._stall_native is None and self._native_probes:
                     self._stall_native = self._run_native_probes()
                 if age >= HANG_DUMP_S * 1000.0 and not self._stall_dump_written:
@@ -334,6 +380,9 @@ class GuiStallWatchdog(QObject):
                   "samples": total, "stacks": stacks}
         if self._stall_native is not None:
             record["native"] = self._stall_native
+        if kind == "GUI_STALL_ONGOING":
+            from .export_activity import stalled_exports
+            record.update(stalled_exports())
         return record
 
     def _emit(self, record: dict) -> None:

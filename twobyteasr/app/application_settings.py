@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..projects.studio_project import project_library_root, studio_settings_path
+from ..projects.studio_project import project_library_root, require_private_output, studio_settings_path
 from ..diagnostics.build_identity import about_build_text
 from ..design.studio_theme import StudioComboBox, apply_secondary_surface_theme
 from ..design.theme_manager import theme_key
@@ -164,6 +164,8 @@ def clear_recent_project_metadata() -> None:
         payload["recent_projects_cleared"] = True
 
     _write_settings_json(mutate)
+    from ..projects.studio_project import forget_outside_index_entries
+    forget_outside_index_entries()
 
 
 def save_hub_preferences(
@@ -183,7 +185,10 @@ def save_hub_preferences(
     tray_residency: bool | None = None,
     ui_font_family: str | None = None,
     accent_font_family: str | None = None,
+    still_duration_seconds: float | None = None,
 ) -> None:
+    if root:
+        require_private_output(Path(root).expanduser())
     def mutate(payload: dict) -> None:
         previous_preferences = payload.get("studio_preferences", {})
         if root:
@@ -217,6 +222,9 @@ def save_hub_preferences(
         if caption_default_layer is not None:
             payload["studio_preferences"]["caption_default_layer"] = (
                 'original' if caption_default_layer == 'original' else 'translation')
+        if still_duration_seconds is not None:
+            from ..timeline.still_length import SETTING, usable_ms
+            payload["studio_preferences"][SETTING] = usable_ms(still_duration_seconds) / 1000
         # Interface faces (design/interface_fonts.py): '' keeps the default face.
         for key, value in (("ui_font_family", ui_font_family), ("accent_font_family", accent_font_family)):
             if value is not None:
@@ -254,8 +262,13 @@ def _dialog_cache_stamp(owner, preferences, repaired_fields, reset_layout):
             advanced.append((key, control.isChecked(), control.isEnabled()))
     from ..storage.settings import load_runtime_settings
     runtime=getattr(getattr(owner,'legacy',None),'RUNTIME_SETTINGS',None)
-    switches=(runtime if runtime is not None else load_runtime_settings()[0]).get('switches',{})
-    return (switches.get('firered_full_pass_for_api',False),json.dumps(preferences, sort_keys=True, default=str), tuple(repaired_fields),
+    runtime=runtime if runtime is not None else load_runtime_settings()[0]
+    switches,models=runtime.get('switches',{}),runtime.get('models',{})
+    # The visual reviewer follows the text service; its list and note show the service chosen there.
+    reviewer=json.dumps([models.get(key) for key in ('ai_service','provider_profiles','polish_base_url','polish_model',
+        'ai_design_vision_mode','ai_design_vision_service','ai_design_vision_model')],sort_keys=True,default=str)
+    from ..media import sam2_preheat        # also chosen on the mask panel
+    return (switches.get('firered_full_pass_for_api',False),sam2_preheat.load_policy(),reviewer,json.dumps(preferences, sort_keys=True, default=str), tuple(repaired_fields),
             str(project_library_root()), str(paths.model_root), str(paths.managed_runtime_root),
             str(paths.user_data_root), tuple(storage), theme_key(), current_language(), zoom_percent(),
             str(QSettings('2ByteASR', '2ByteASR').value('frame_export/directory', '')), tuple(advanced),
@@ -428,6 +441,10 @@ def open_application_settings(
 
     root_edit, auto_save, interval = dialog.root_edit, dialog.auto_save, dialog.interval
     recovery_policy = dialog.recovery_policy
+    if not _allowed_library_root(owner, root_edit.text().strip()):
+        owner._application_settings_dialog = None
+        dialog.deleteLater()
+        return False
 
     if dialog.section_built('存储与缓存'):
         dialog.storage_panel.save_policy()
@@ -445,6 +462,7 @@ def open_application_settings(
     reduce_motion = bool(chosen('reduce_motion_box', 'reduce_motion', False))
     faces = {key: str(chosen(name, key, '') or '') for name, key in
              (('ui_font_choice', 'ui_font_family'), ('accent_font_choice', 'accent_font_family'))}
+    still_length = dialog.__dict__.get('still_duration')
     faces_changed = any(value != str(preferences.get(key, '') or '') for key, value in faces.items())
     save_hub_preferences(
         root_edit.text().strip(), bool(auto_save.isChecked()), int(interval.currentData() or 60),
@@ -460,6 +478,7 @@ def open_application_settings(
         caption_default_layer=str(chosen('caption_default_layer', 'caption_default_layer', 'translation')),
         ui_font_family=faces['ui_font_family'] if faces_changed else None,
         accent_font_family=faces['accent_font_family'] if faces_changed else None,
+        still_duration_seconds=None if still_length is None else still_length.value(),
     )
     _apply_speaker_tracks_to_open_project(owner)
     QApplication.instance().setProperty("reduceMotion", reduce_motion)
@@ -478,6 +497,7 @@ def open_application_settings(
         if full_pass is not None:switches['firered_full_pass_for_api']=full_pass.isChecked()
         runtime.setdefault("ui", {})["reduce_motion"] = reduce_motion
         _store_compositor_choice(dialog, runtime)
+        _store_vision_choice(dialog, runtime)
         switches['dialogue_coverage_mode'] = str(advanced_owner.dialogue_coverage.currentData() or 'all_dialogue')
         for name, key in (('review_track', 'output_review_track'), ('jianying_txt', 'output_jianying_txt'), ('speaker_tracks', 'output_speaker_tracks')):
             switches[key] = getattr(advanced_owner, name).isChecked()
@@ -494,6 +514,7 @@ def open_application_settings(
             runtime.setdefault('switches', {})['firered_full_pass_for_api'] = full_pass.isChecked()
         runtime.setdefault("ui", {})["reduce_motion"] = reduce_motion
         _store_compositor_choice(dialog, runtime)
+        _store_vision_choice(dialog, runtime)
         validated,_,_=save_runtime_settings(runtime)
         if hasattr(owner,'legacy'): owner.legacy.RUNTIME_SETTINGS=validated
     if callable(on_saved):
@@ -531,9 +552,28 @@ def _store_compositor_choice(dialog, runtime) -> None:
         configure(perf)
 
 
+def _store_vision_choice(dialog, runtime) -> None:
+    """高级设置「精绘视觉审稿」：三个字段和以前一样，凭据仍归各服务自己管。"""
+    editor = dialog.__dict__.get('vision_settings')
+    if editor is not None:
+        runtime.setdefault('models', {}).update(editor.values())
+
+
+def _allowed_library_root(owner, value: str) -> bool:
+    if value and os.environ.get("TWOBYTE_UNIFIED_STUDIO") == "1":
+        try:
+            require_private_output(Path(value).expanduser())
+        except (OSError, RuntimeError, ValueError) as exc:
+            from PySide6.QtWidgets import QMessageBox
+            from ..design.studio_theme import studio_message_box
+            studio_message_box(owner, QMessageBox.Icon.Warning, tr("无法使用该工程目录"), str(exc))
+            return False
+    return True
+
+
 def _choose_hub_project_root(dialog: QDialog, editor: QLineEdit) -> None:
     chosen = QFileDialog.getExistingDirectory(dialog, tr('选择默认工程目录'), editor.text())
-    if chosen:
+    if chosen and _allowed_library_root(dialog, chosen):
         editor.setText(chosen)
 
 

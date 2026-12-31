@@ -6,6 +6,11 @@ A short observation can attach to a stable core but cannot move its centroid.
 Within a request, nonoverlapping labels need stronger direct evidence.
 Source speech overlap always rules out automatic merging.
 
+A label that talks for minutes is heard all through the recording (``_across``),
+not only in its first turns: a stream opens with music and shouting, and two
+ten-second samples of that once put the same streamer at .73 whole and .52 for
+the weakest halves (2026-12-31).
+
 Strong groups are merged when a new recognition project is created (the merged
 label stays in ``cue_cache`` and can be split back in 说话人管理); weaker groups
 stay candidates for listening. Thresholds come from six real projects (plan
@@ -20,8 +25,8 @@ from collections import defaultdict
 
 from .voiceprint_clustering import ANCHOR, PROBE, attach_probes, cluster_anchors, replay_steps
 
-VERSION = 'scoped-ecapa-review-v7-request-local-evidence'
-CLUSTER_REVIEWS = {VERSION, 'scoped-ecapa-review-v6-acoustic-centroids'}
+VERSION = 'scoped-ecapa-review-v8-whole-recording'
+CLUSTER_REVIEWS = {VERSION, 'scoped-ecapa-review-v7-request-local-evidence', 'scoped-ecapa-review-v6-acoustic-centroids'}
 READABLE_REVIEWS = CLUSTER_REVIEWS | {'scoped-ecapa-review-v5-long-recording', 'scoped-ecapa-review-v4-long-spans'}
 _SCOPED = re.compile(r'^(?:R(\d+)|API|LOCAL|RECOVERY_\d+)_([^\s]+)$')
 # Cosine of the two whole-label voiceprints, the lowest of the four
@@ -35,6 +40,20 @@ MIN_PIECE = .6
 MAX_PIECE = 6.0
 MAX_PIECES = 8            # per half: bounds the per-piece decode in 说话人管理
 TRIM = .08                # the worker drops this much at both piece ends
+# A label with this much clean speech gives LONG_PIECES short pieces spread over all of it. Each is
+# compared on its own, so a laugh, a song or somebody else's line inside it can be left out.
+LONG_SECONDS = 40.0
+LONG_PIECES = 16
+LONG_PIECE = 4.0
+LONG_SHORTEST = 1.2
+MOST_AGREE = .5           # fewer pieces than this sound alike: the label holds several voices
+# The voices that say the most in each request are always accounted for, joined or not.
+LEADING_SECONDS = 20.0
+LEADING_SHARE = 1/3       # of what the busiest voice of its request says
+LISTEN = .35              # below this they do not sound alike at all
+# Requests hold separate stretches of audio: a brush at the seam is the clock, not two voices at once.
+SEAM_SECONDS = 1.5
+SEAM_SHARE = .05
 
 
 def label_scope(label):
@@ -148,6 +167,20 @@ def _conflicting_pairs(spans):
     return {(a,b) for a,b in combinations(sorted(spans),2) if _overlapping(spans[a],spans[b])}
 
 
+def _seam_only(a, b, left, right):
+    """Two numbered requests brush at their seam: bars joining them unasked, not offering them."""
+    scopes = [int(match.group(1)) if match and match.group(1) else 0
+              for match in (_SCOPED.match(str(label)) for label in (a,b))]
+    if not all(scopes) or scopes[0] == scopes[1]:
+        return False
+    shared = sum(max(0.,min(y,v)-max(x,u)) for x,y in left for u,v in right)
+    return shared <= min(SEAM_SECONDS, SEAM_SHARE*min(sum(y-x for x,y in left), sum(y-x for x,y in right)))
+
+
+def _seam_records(pairs, spans):
+    return [dict(labels=[a,b], reason='seam') for a,b in sorted(pairs) if _seam_only(a,b,spans[a],spans[b])]
+
+
 def speech_pieces(row):
     """Partition long ASR turns on measured word ends and pauses when available."""
     label, a, b = _read(row)
@@ -227,6 +260,12 @@ def sample_windows(rows):
                 cut = min((end for end in word_ends[label] if a+1.10 <= end <= b-1.10),
                           key=lambda end:abs(end-middle), default=middle)
                 disjoint = [(a,cut),(cut,b)]
+        across = _across(disjoint)
+        if across:
+            for index,(a,b) in enumerate(across):
+                result.append({'id':f'OBS{len(result):04d}', 'label':label, 'part':index % 2, 'start':a, 'end':b,
+                               'piece':True})
+            continue
         for part in (0, 1):
             chosen, total = [], 0.
             for a, b in sorted(disjoint[part::2], key=lambda item: item[0]-item[1]):
@@ -237,6 +276,56 @@ def sample_windows(rows):
             for a, b in sorted(chosen):
                 result.append({'id':f'OBS{len(result):04d}', 'label':label, 'part':part, 'start':a, 'end':b})
     return result
+
+
+def _across(intervals):
+    """Pieces of a long label from its first minute to its last, or () when it says too little."""
+    import numpy as np
+    usable = [(a,b) for a,b in sorted(intervals) if b-a >= LONG_SHORTEST]
+    if len(usable) < LONG_PIECES or sum(b-a for a,b in usable) < LONG_SECONDS:
+        return ()
+    picked = (max(part.tolist(), key=lambda i:usable[i][1]-usable[i][0])
+              for part in np.array_split(np.arange(len(usable)), LONG_PIECES))
+    return [(usable[i][0], min(usable[i][1], usable[i][0]+LONG_PIECE)) for i in picked]
+
+
+def _agreeing(vectors):
+    """Which pieces sound like the rest of their label; each is measured against the others only."""
+    import numpy as np
+    keep = np.ones(len(vectors), dtype=bool)
+    for _ in range(4):
+        total = vectors[keep].sum(axis=0)
+        held = total[None,:] - vectors*keep[:,None]
+        score = np.sum(vectors*held,axis=1)/np.maximum(1e-9,np.linalg.norm(held,axis=1))
+        # Only what is plainly something else: noisy pieces of the same voice add to its likeness.
+        following = score >= max(.20, float(np.median(score[keep]))-.35)
+        if (following == keep).all() or following.sum() < 2:
+            break
+        keep = following
+    return keep
+
+
+def _across_voices(samples, embeddings):
+    """The two halves and the whole of every long label, from its pieces that agree."""
+    import numpy as np
+    pieces = defaultdict(list)
+    for sample in samples:
+        vector = embeddings.get('0|' + sample['label'] + '#p' + sample['id']) if sample.get('piece') else None
+        value = np.asarray(vector if vector is not None else (), dtype=float)
+        if value.ndim == 1 and len(value) and np.isfinite(value).all() and np.linalg.norm(value) > 1e-9:
+            pieces[sample['label']].append((sample['part'], value/np.linalg.norm(value)))
+    made, share = {}, {}
+    for label, items in pieces.items():
+        if len(items) < LONG_PIECES//2:
+            continue
+        vectors = np.stack([value for _,value in items])
+        parts = np.array([part for part,_ in items])
+        keep = _agreeing(vectors)
+        share[label] = dict(pieces=len(items), agreeing=int(keep.sum()))
+        for suffix, chosen in (('#w',keep), ('#0',keep & (parts == 0)), ('#1',keep & (parts == 1))):
+            if chosen.any():
+                made['0|' + label + suffix] = vectors[chosen].sum(axis=0).tolist()
+    return {**embeddings, **made}, share
 
 
 def _overlapping(left, right):
@@ -327,9 +416,10 @@ def proposals(rows, samples, embeddings):
     seconds = defaultdict(float)
     for sample in samples:
         seconds[sample['label']] += max(0., float(sample['end'])-float(sample['start'])-2*TRIM)
+    embeddings, across = _across_voices(samples, embeddings)
     spans = _label_intervals(rows)
     scopes = {label:label_scope(label)[0] for label in spans}
-    voices, excluded, consistency, probes, anchors = {}, {}, {}, {}, {}
+    voices, excluded, consistency, probes, anchors, heard = {}, {}, {}, {}, {}, {}
     for label in sorted(spans):
         whole, *halves = (vector(label + suffix) for suffix in ('#w', '#0', '#1'))
         if whole is None:
@@ -337,6 +427,10 @@ def proposals(rows, samples, embeddings):
             continue
         if any(item is not None and len(item) != len(whole) for item in halves):
             excluded[label] = 'embedding_dimension'
+            continue
+        heard[label] = whole
+        if label in across and across[label]['agreeing'] < MOST_AGREE*across[label]['pieces']:
+            excluded[label] = 'mixed_voices'
             continue
         valid_halves = all(item is not None for item in halves)
         if valid_halves:
@@ -354,10 +448,11 @@ def proposals(rows, samples, embeddings):
             excluded[label] = 'insufficient_samples'
 
     blocked = _conflicting_pairs(spans)
-    conflicts = [dict(labels=list(pair), reason='overlap') for pair in sorted(blocked)]
+    conflicts = [dict(labels=list(pair), reason='overlap') for pair in sorted(blocked)] + _seam_records(blocked, spans)
+    firm = _overlap_receipts({'conflicts':conflicts}, seam=False)
     pairs, anchor_pairs = {}, {}
     for a,b in combinations(sorted(voices),2):
-        if (a,b) in blocked:
+        if (a,b) in firm:
             continue
         if len(voices[a][0]) != len(voices[b][0]):
             conflicts.append(dict(labels=[a,b], reason='embedding_dimension'))
@@ -365,12 +460,12 @@ def proposals(rows, samples, embeddings):
         score = dict(whole=round(float(voices[a][0] @ voices[b][0]), 4),
                      lowest=round(min(float(x @ y) for x in voices[a][1] for y in voices[b][1]), 4),
                      same_request=scopes[a]==scopes[b], tier='review')
-        if a in anchors and b in anchors:
+        if a in anchors and b in anchors and (a,b) not in blocked:
             anchor_pairs[a,b] = score
         if _passes(score, REVIEW):
             pairs[a,b] = score
 
-    cores, steps = cluster_anchors(anchors, anchor_pairs, blocked, scopes)
+    cores, steps = cluster_anchors(anchors, anchor_pairs, blocked, scopes, seconds)
     attachments, probe_pairs = attach_probes(cores, anchors, probes, seconds, blocked, scopes)
     steps.extend(attachments)
     automatic = replay_steps(steps, spans.keys(), blocked)
@@ -389,9 +484,15 @@ def proposals(rows, samples, embeddings):
             if pair in anchor_pairs and _passes(anchor_pairs[pair], AUTOMATIC):
                 pairs[pair]['tier'] = 'automatic'
 
+    leading = _leading_pairs(spans, scopes, heard, firm)
+    for item in leading:
+        pair = tuple(item['labels'])
+        if item['result'] == 'heard' and item['whole'] >= LISTEN and pair not in pairs:
+            pairs[pair] = dict(whole=item['whole'], same_request=False, tier='listen', basis='leading_voices')
     counts = Counter(s['label'] for s in samples)
     return {'version':VERSION, 'cue_signature':cue_signature(rows),
             'groups':_review_groups(spans,pairs,automatic), 'automatic_groups':automatic,
+            'leading':leading, 'across':across,
             'automatic_support':steps, 'excluded':excluded, 'conflicts':conflicts,
             'sample_counts':{label:counts[label] for label in sorted(spans)},
             'sample_seconds':{label:round(value, 2) for label,value in sorted(seconds.items())},
@@ -404,9 +505,44 @@ def proposals(rows, samples, embeddings):
             'meaning':'strong groups merged automatically on new projects; others are candidates for listening'}
 
 
-def _overlap_receipts(report):
-    return {tuple(sorted(item['labels'])) for item in report.get('conflicts', ())
-            if item.get('reason') in {'overlap','final_overlap'}}
+def _leading_pairs(spans, scopes, heard, firm):
+    """What became of the voices that say the most in each request, most speech first.
+
+    A part of the recording is numbered anew, so its busiest voice is the first to be looked for in the
+    other parts. Whatever the comparison made of the two, it is written down: a pair that was left out
+    must be able to say why.
+    """
+    from itertools import combinations
+    said = {label:sum(b-a for a,b in ranges) for label,ranges in spans.items()}
+    requests = defaultdict(list)
+    for label in spans:
+        if str(label).startswith('R') and scopes[label] > 0:
+            requests[scopes[label]].append(label)
+    chosen = []
+    for labels in requests.values():
+        most = max(said[label] for label in labels)
+        chosen += [label for label in labels if said[label] >= max(LEADING_SECONDS, LEADING_SHARE*most)]
+    result = []
+    for a,b in combinations(sorted(chosen),2):
+        if scopes[a] == scopes[b]:
+            continue
+        item = dict(labels=[a,b], seconds=round(min(said[a],said[b]),1))
+        if (a,b) in firm:
+            item['result'] = 'overlap'
+        elif a not in heard or b not in heard or len(heard[a]) != len(heard[b]):
+            item['result'] = 'too_little'
+        else:
+            item.update(result='heard', whole=round(float(heard[a] @ heard[b]),4))
+        result.append(item)
+    return sorted(result, key=lambda item:-item['seconds'])[:24]
+
+
+def _overlap_receipts(report, *, seam=True):
+    """Pairs heard at the same time; ``seam=False`` leaves out the brushes between two requests."""
+    found = {reason:{tuple(sorted(item['labels'])) for item in report.get('conflicts') or () if item.get('reason') == reason}
+             for reason in ('overlap','final_overlap','seam')}
+    heard = found['overlap'] | found['final_overlap']
+    return heard if seam else heard - found['seam']
 
 
 def constrain_to_final_cues(review, cues, *, source_rows=()):
@@ -419,12 +555,15 @@ def constrain_to_final_cues(review, cues, *, source_rows=()):
     already_blocked = _overlap_receipts(review)
     checked = _conflicting_pairs({label:ranges for label,ranges in spans.items() if label in present})
     blocked = already_blocked | checked
-    conflicts = list(review.get('conflicts', []))
+    conflicts = [item for item in review.get('conflicts', [])
+                 if item.get('reason') != 'seam' or tuple(sorted(item['labels'])) not in checked]
     conflicts.extend(dict(labels=list(pair),reason='final_overlap') for pair in sorted(checked-already_blocked))
+    conflicts.extend(_seam_records(checked, spans))
+    firm = _overlap_receipts({'conflicts':conflicts}, seam=False)
     pairs = {}
     for item in review.get('pair_scores', []):
         pair = tuple(sorted(item['labels']))
-        if set(pair) <= present and pair not in blocked:
+        if set(pair) <= present and pair not in firm:
             pairs[pair] = item
     group_ids = {label:i for i,group in enumerate(review.get('automatic_groups',())) for label in group}
     if review.get('version') not in CLUSTER_REVIEWS:
@@ -582,9 +721,11 @@ def analyze_samples(rows, samples, parts, *, model_dir, main_python, worker_path
         if part.ndim != 1 or len(part) < int(16000*MIN_PIECE*.9) or not np.isfinite(part).all():
             raise ValueError('声纹样本不足或音频采样无效')
         span = {'start':length/16000, 'end':(length+len(part))/16000}
-        # One decoded piece feeds its half and the label's whole voiceprint.
-        segments += [dict(span, speaker=f"{sample['label']}#{sample['part']}"),
-                     dict(span, speaker=f"{sample['label']}#w")]
+        # One decoded piece feeds its half and the label's whole voiceprint. Pieces of a long
+        # label are voiceprints of their own (``_across_voices`` puts them together).
+        segments += ([dict(span, speaker=f"{sample['label']}#p{sample['id']}")] if sample.get('piece') else
+                     [dict(span, speaker=f"{sample['label']}#{sample['part']}"),
+                      dict(span, speaker=f"{sample['label']}#w")])
         packed.append(part)
         length += len(part)
     for sample, part in segment_samples:
@@ -635,19 +776,26 @@ def analyze_audio(rows, audio, *, model_dir, main_python, worker_path, cancel_ch
 
 
 def decode_sample_windows(media_path, samples, *, ffmpeg, cancel_check=None):
-    """Decode only selected pieces from the original single audio source."""
+    """Decode only selected pieces from the original single audio source, a dozen per ffmpeg."""
     import subprocess
     import time
     import numpy as np
     from ..system.processes import popen_hidden_subprocess, stop_process_tree
     from .service import CancelledError
     parts = []
-    for sample in samples:
+    for first in range(0, len(samples), 12):
+        batch = samples[first:first+12]
         if cancel_check and cancel_check():
             raise CancelledError('声纹分析已取消')
-        command = [str(ffmpeg),'-v','error','-nostdin','-ss',f"{sample['start']:.6f}",
-                   '-i',str(media_path),'-t',f"{sample['end']-sample['start']:.6f}",
-                   '-vn','-ac','1','-ar','16000','-f','f32le','pipe:1']
+        lengths = [round((sample['end']-sample['start'])*16000) for sample in batch]
+        command = [str(ffmpeg),'-v','error','-nostdin']
+        for sample in batch:
+            command += ['-ss',f"{sample['start']:.6f}",'-t',f"{sample['end']-sample['start']:.6f}",'-vn','-i',str(media_path)]
+        # Every piece is filled up to its own length, so the joined sound can be taken apart again.
+        pieces = [f'[{n}:a:0]aresample=16000,aformat=sample_fmts=flt:channel_layouts=mono,apad,atrim=end_sample={length}[p{n}]'
+                  for n,length in enumerate(lengths)]
+        joined = ''.join(f'[p{n}]' for n in range(len(batch))) + f'concat=n={len(batch)}:v=0:a=1[out]'
+        command += ['-filter_complex',';'.join((*pieces,joined)),'-map','[out]','-f','f32le','pipe:1']
         process = popen_hidden_subprocess(command,purpose='speaker sample decode',stdout=subprocess.PIPE,
                                           stderr=subprocess.PIPE)
         deadline = time.monotonic()+60
@@ -663,10 +811,12 @@ def decode_sample_windows(media_path, samples, *, ffmpeg, cancel_check=None):
                         raise RuntimeError('声纹音频采样超时')
             if process.returncode:
                 raise RuntimeError('声纹音频采样失败：'+error.decode('utf8',errors='replace')[-300:])
-            part = np.frombuffer(output,dtype='<f4').copy()
-            if len(part)<int(16000*MIN_PIECE*.9):
-                raise ValueError('声纹音频样本太短，请检查素材或轨道。')
-            parts.append(part)
+            sound = np.frombuffer(output,dtype='<f4')
+            for place,length in zip(np.cumsum([0,*lengths]),lengths):
+                part = np.trim_zeros(sound[place:place+length],'b').copy()
+                if len(part)<int(16000*MIN_PIECE*.9):
+                    raise ValueError('声纹音频样本太短，请检查素材或轨道。')
+                parts.append(part)
         finally:
             if process.poll() is None:
                 stop_process_tree(process)
@@ -685,23 +835,114 @@ def _decided(project, state, label):
                 or (not entry and speaker.name not in ('',label)))
 
 
-def reviewable_groups(project, groups):
-    """Undecided labels of each group; one decided 主要 speaker leads its group.
+def _named(project, label):
+    """The name or host mark a person gave this speaker; '' while it only has a number."""
+    speaker = next(item for item in project.speakers if item.id == label)
+    entry = project.generation_metadata.get('speaker_names', {}).get('entries', {}).get(label) or {}
+    own = (entry.get('automatic') is False or entry.get('name') != speaker.name) if entry else True
+    return speaker.name if own and speaker.name not in ('',label) else label if speaker.is_host else ''
 
-    That speaker keeps its name and role and receives the others, so naming
-    the host first does not stop the host's other labels from joining it.
+
+def reviewable_groups(project, groups):
+    """Groups a person can still join, led by the speaker they have set up the most.
+
+    That speaker keeps its name, colour and role and receives the others. 「主要」 says somebody
+    matters, not that two of them are different people: two main speakers are still offered
+    (such a pair used to leave the list without a word). Two different names do say so.
     """
     state = project.generation_metadata.get('speaker_recovery') or {}
     roles = state.get('roles') or {}
-    present = {speaker.id for speaker in project.speakers}
+    speakers = {speaker.id:speaker for speaker in project.speakers}
     result = []
     for group in groups or ():
-        group = [label for label in group if label in present]
-        decided = [label for label in group if _decided(project, state, label)]
-        open_labels = [label for label in group if label not in decided]
-        anchor = decided if len(decided) == 1 and roles.get(decided[0]) in ('main', 'unconfirmed') else []
-        if open_labels and len(anchor + open_labels) > 1:
-            result.append(anchor + open_labels)
+        group = [label for label in group if label in speakers and roles.get(label) in ('main','unconfirmed')
+                 and not speakers[label].hidden]
+        names = {label:_named(project,label) for label in group}
+        if len(group) < 2 or len(set(filter(None,names.values()))) > 1:
+            continue
+        result.append(sorted(group, key=lambda label:(not speakers[label].is_host, not names[label], not speakers[label].color,
+                                                      not _decided(project,state,label))))
+    return result
+
+
+def offers(report):
+    """What a person is asked about: the groups, and the busiest voices of two requests that only may match."""
+    owner = {label:target for target,labels in _members(report).items() for label in labels}
+    rows = [list(group) for group in report.get('groups') or ()]
+    for item in report.get('pair_scores') or ():
+        pair = sorted({owner.get(label,label) for label in item['labels']}) if item.get('tier') == 'listen' else ()
+        if len(pair) == 2 and not any(set(pair) <= set(row) for row in rows):
+            rows.append(pair)
+    return rows
+
+
+def joined_offers(rows):
+    """Rows that share a voice are one person once both were confirmed; each voice then moves once."""
+    result = []
+    for row in rows:
+        touching = [group for group in result if set(group) & set(row)]
+        merged = list(dict.fromkeys(label for group in (*touching,row) for label in group))
+        result = [group for group in result if group not in touching] + [merged]
+    return result
+
+
+def saved_review(project, report):
+    """The saved comparison signed for today's captions, or None when what it heard changed hands.
+
+    The signature covers every caption's text and time. The caption edges are tidied after the comparison
+    (short gaps closed, sentence marks added), so a new project's candidates were thrown away unseen. A voice
+    stays the same while the stretches it was sampled from still belong to its label.
+    """
+    if not isinstance(report,dict) or report.get('version') not in READABLE_REVIEWS or not offers(report):
+        return None
+    signature = cue_signature(project.cues)
+    if report.get('cue_signature') == signature:
+        return report
+    owner = {label:target for target,labels in _members(report).items() for label in labels}
+    spans = defaultdict(list)
+    for cue in project.cues:
+        spans[cue.speaker_id].append((cue.start_ms/1000, cue.end_ms/1000))
+    held = defaultdict(list)
+    for item in report.get('sample_intervals') or ():
+        label = owner.get(item['label'],item['label'])
+        shared = sum(max(0.,min(b,item['end'])-max(a,item['start'])) for a,b in spans.get(label,()))
+        held[label].append(shared >= .5*(item['end']-item['start']))
+    unchanged = {label for label,parts in held.items() if sum(parts) >= .8*len(parts)}
+    kept = dict(report, cue_signature=signature,
+                groups=[group for group in report.get('groups') or () if set(group) <= unchanged],
+                pair_scores=[item for item in report.get('pair_scores') or ()
+                             if item.get('tier') != 'listen' or {owner.get(x,x) for x in item['labels']} <= unchanged])
+    return kept if offers(kept) else None
+
+
+def similarity(report, group):
+    """The weakest whole-label similarity among a group's compared voices, or None."""
+    wanted = [set(_members(report).get(label,[label])) for label in group]
+    scores = [item['whole'] for item in report.get('pair_scores') or ()
+              if item.get('whole') is not None and sum(bool(labels & set(item['labels'])) for labels in wanted) == 2]
+    return min(scores) if scores else None
+
+
+def left_out(report, offered):
+    """The busiest voices of different requests that no row of ``offered`` holds: ``[(labels, why), ...]``."""
+    owner = {label:target for target,labels in _members(report).items() for label in labels}
+    found = [set(group) for group in offers(report)]
+    excluded, together = report.get('excluded') or {}, _overlap_receipts(report, seam=False)
+    result = []
+    for item in report.get('leading') or ():
+        pair = [owner.get(label,label) for label in item['labels']]
+        if pair[0] == pair[1] or any({*pair} <= set(group) for group in offered):
+            continue
+        why = item['result']
+        if tuple(item['labels']) in together:
+            why = 'overlap'
+        elif any({*pair} <= group for group in found):
+            why = 'decided'
+        elif why == 'heard':
+            mixed = any(excluded.get(label) in {'mixed_voices','inconsistent_samples'} for label in item['labels'])
+            why = 'mixed' if mixed else 'different'
+        if (pair,why) not in result:
+            result.append((pair,why))
     return result
 
 
@@ -715,28 +956,40 @@ def _check_groups(project, report, groups, tier):
 
     members = _members(report)
     intervals = _label_intervals(project.cues)
-    conflicts = _overlap_receipts(report)
+    asked = tier is REVIEW              # a person listened: the seam of two requests is no objection
+    conflicts = _overlap_receipts(report, seam=not asked)
     present = {cue.speaker_id for cue in project.cues if label_scope(cue.speaker_id)}
     original = {label for key in present for label in members.get(key,[key])}
-    certificates = (replay_steps(report.get('automatic_support',()),original,conflicts)
+    certificates = (replay_steps(report.get('automatic_support',()),original,_overlap_receipts(report))
                     if report.get('version') in CLUSTER_REVIEWS else [])
     certified = {label:index for index,group in enumerate(certificates) for label in group}
     allowed = {tuple(sorted(item.get('labels') or ())):item for item in report.get('pair_scores') or ()
-               if _passes(item, tier) and (tier is REVIEW or item.get('tier') == 'automatic')}
+               if (_passes(item, tier) and (asked or item.get('tier') == 'automatic')
+                   or asked and item.get('tier') == 'listen')}
     for group in groups:
         if len(group) < 2 or len(set(group)) != len(group):
             raise ValueError('声纹候选不完整或存在冲突，未应用。')
+        linked = {label:{label} for label in group}
         for a,b in combinations(group,2):
+            evidence = []
             for x,y in product(members.get(a,[a]), members.get(b,[b])):
                 pair = tuple(sorted((x,y)))
                 if pair in conflicts:
                     raise ValueError('重叠发言存在身份冲突，未应用。')
                 proven = x in certified and certified[x]==certified.get(y)
                 accepted = proven if tier is AUTOMATIC and report.get('version') == VERSION else proven or pair in allowed
-                if not accepted:
+                if not accepted and not asked:
                     raise ValueError('声纹候选不完整或存在冲突，未应用。')
-            if _overlapping(intervals.get(a,()),intervals.get(b,())):
+                evidence.append(accepted)
+            if all(evidence):
+                together = linked[a] | linked[b]
+                linked.update((label,together) for label in together)
+            if (_overlapping(intervals.get(a,()),intervals.get(b,()))
+                    and not (asked and _seam_only(a,b,intervals[a],intervals[b]))):
                 raise ValueError('重叠发言存在身份冲突，未应用。')
+        # Two rows a person confirmed may meet in one voice; every voice still needs its own evidence.
+        if linked[group[0]] != set(group):
+            raise ValueError('声纹候选不完整或存在冲突，未应用。')
 
 
 def _merge(project, report, groups, *, reviewed_by):
@@ -756,6 +1009,8 @@ def _merge(project, report, groups, *, reviewed_by):
         for index, label in enumerate(group):
             if (index == 0 and reviewed_by == 'user' and roles.get(label) in ('main', 'unconfirmed')
                     and label in {speaker.id for speaker in project.speakers}):
+                continue
+            if index and reviewed_by == 'user' and reviewable_groups(project, [[group[0],label]]) == [[group[0],label]]:
                 continue
             if roles.get(label) != 'unconfirmed':
                 raise ValueError('候选包含已人工确认用途的说话人，请使用手动合并。')

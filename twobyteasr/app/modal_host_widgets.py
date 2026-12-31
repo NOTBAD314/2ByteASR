@@ -13,7 +13,15 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QFrame, QWidget
 
 from ..design.main_ui_dialogs import DialogSurface
+from ..design.motion_tokens import SCRIM_ALPHA
 from .main_ui_helpers import _active_theme_definition, GUI_PROFILE_ENABLED
+
+
+def dim_color() -> QColor:
+    """2026-12-23 (user: every popup dims the page as the AI text service dialog does): a card in the window
+    washed the page out with the page's own background colour at 0.27, which hardly set the card off. The
+    theme's dim and its strength (``motion_tokens.SCRIM_ALPHA``) are the same for cards and dialogs now."""
+    return QColor(_active_theme_definition().media)
 
 
 class _ModalBackdrop(QFrame):
@@ -64,7 +72,7 @@ class _ModalBackdrop(QFrame):
             from ..design.device_pixels import draw_picture
             draw_picture(painter, QPointF(), under)
         if self._alpha > 0.0:
-            color = QColor(_active_theme_definition().app_background)
+            color = dim_color()
             color.setAlphaF(self._alpha)
             painter.fillRect(event.rect(), color)
 
@@ -75,8 +83,9 @@ class ModalHost(QFrame):
     Eliminates new top-level native windows (SpringDialog / QDialog) for:
     Model Picker, Term Library, Technical Info, Edit/Delete Term, Smart Glossary.
 
-    - Backdrop: direct-painted 0.27 alpha, shown and hidden immediately.
-    - Card layout is final immediately; the picker optionally animates its painted surface.
+    - Backdrop: the dialogs' dim (``dim_color``), painted here at its full strength at once. Its fade and the
+      card's motion are played by the compositor over it (``design.panel_flight``), in one frame of start.
+    - Card layout is final immediately; where the compositor cannot be used, a picker's painted surface moves.
     - No geometry/resize/scale/minHeight animation on the card.
     - Three close affordances: X (host header), click backdrop outside card, Esc.
     - Content is a plain QWidget placed into the card body.
@@ -102,6 +111,8 @@ class ModalHost(QFrame):
         self._handoff = False
         self._card_motion = None
         self._card_flight = None           # the same, played by the compositor (design.panel_flight)
+        self._card_leaving = None          # the motion of a card that was just closed, until it is gone
+        self._card_ahead = None            # a flight whose frame and dim already move; its content is being made
         self._on_closed = None
         self._click_ts: float | None = None
 
@@ -111,7 +122,7 @@ class ModalHost(QFrame):
         # Direct painting avoids per-frame stylesheet parsing and keeps the large
         # content tree free of QGraphicsOpacityEffect.
         self.backdrop = _ModalBackdrop(self)
-        self._backdrop_target_alpha = 0.27
+        self._backdrop_target_alpha = SCRIM_ALPHA / 255
 
         # One shared opaque surface owns the modal chrome. Keeping Header,
         # Body, and Footer in one primitive prevents transparent edge drift.
@@ -183,11 +194,24 @@ class ModalHost(QFrame):
         from ..design import panel_flight
         if not self.card.isVisible() or not panel_flight.usable():
             return False
+        flight = self._card_flight
+        if (flight is not None and flight.flying() and flight.opening and flight.scene is not None
+                and not self._handoff):
+            # Closed while it still opens: the same pictures go back from where they are.
+            self._card_flight = None
+            if flight.close():
+                self._card_leaving = flight
+                callback, self._on_closed = self._on_closed, None
+                self._finish_close()
+                self.window().repaint()             # a card the callback opens starts from the window without this dim
+                self._call_back(callback)
+                return True
         self._land_card()
         try:
-            leaving = panel_flight.CardLeaving(self.card, _active_theme_definition().app_background, self.backdrop.alpha)
+            leaving = panel_flight.CardLeaving(self.card, dim_color(), self.backdrop.alpha)
         except (OSError, RuntimeError):
             return False
+        leaving.retired = self._card_gone
         # A caller that puts its own content back here does so first, so the dim never lifts in between.
         callback = None
         if not self._handoff:
@@ -198,12 +222,66 @@ class ModalHost(QFrame):
             window.repaint()                   # the page without the card, under the held picture
         finally:
             leaving.go(dim=not self.isVisible())
+            if leaving.stage is not None:
+                self._card_leaving = leaving
+        self._call_back(callback)
+        return True
+
+    @staticmethod
+    def _call_back(callback):
         if callback is not None:
             try:
                 callback()
             except Exception:
                 pass
-        return True
+
+    def _card_gone(self, motion):
+        if self._card_leaving is motion:
+            self._card_leaving = None
+
+    def open_ahead(self, size, min_size=None, *, bare: bool = False) -> bool:
+        """The card's frame and the dim start now; ``show_content`` puts the content on it when it is made.
+
+        2026-12-23 (user: the model picker answers later than it did): the first opening built the workshop
+        page, the panel, its layout and its picture (0.2 s) before anything was to be seen. The compositor
+        plays the motion, so the GUI thread can build while the frame grows. Must be followed by
+        ``show_content`` in the same turn; if that fails, the flight ends by itself and nothing stays on
+        the screen."""
+        from ..design import panel_flight
+        parent = self.parentWidget()
+        window = self.window()
+        if (parent is None or self.isVisible() or self._current_content is not None
+                or not window.isVisible() or window.isMinimized() or not panel_flight.usable()):
+            return False
+        self._land_card()
+        from ..design.native_surfaces import cover_native_video
+        cover_native_video(self)
+        self._place_card(parent, *self._card_size(size, min_size))
+        chrome = "bare" if bare else ""
+        restyle = self.card.property("chrome") != chrome
+        self.card.setProperty("chrome", chrome)             # the frame takes its corner from it
+        try:
+            under = panel_flight.window_picture(window, video=self._native_surface_under(parent))
+            if under is None or not self._fly_in(False, under):
+                return False
+            self._card_ahead = self._card_flight
+            return True
+        finally:
+            if restyle:                                     # after the frame is on the screen: it takes 10 ms
+                self.card.style().unpolish(self.card)
+                self.card.style().polish(self.card)
+
+    @staticmethod
+    def _card_size(size, min_size, hinted=(0, 0)) -> tuple:
+        return (max((size and size[0]) or hinted[0] or 520, (min_size and min_size[0]) or 420),
+                max((size and size[1]) or hinted[1] or 420, (min_size and min_size[1]) or 320))
+
+    def _place_card(self, parent, width, height):
+        area = parent.rect()
+        width = min(width, max(1, area.width() - 24))
+        height = min(height, max(1, area.height() - 24))
+        self.card.setGeometry((area.width() - width) // 2, max(12, (area.height() - height) // 2), width, height)
+        self.setGeometry(area)
 
     def _fly_in(self, shown_before, under) -> bool:
         from ..design import panel_flight
@@ -212,13 +290,17 @@ class ModalHost(QFrame):
         def retired(flight):
             if self._card_flight is flight:
                 self._card_flight = None
+            self._card_gone(flight)
         origin = None
         motion = getattr(QApplication.instance(), '_dialog_motion', None)
         pressed = motion._origin() if motion is not None else None
         if pressed is not None and not shown_before:
             origin = panel_flight.native_rect(pressed, self.screen())
         self._card_flight = flight = panel_flight.PanelFlight(panel_flight.CardPanel(self.card), retired)
-        return flight.open(origin, under=under)
+        if under is not None:
+            # Opened again while the last one was still leaving: the dim and the panel turn around in place.
+            flight.replaces, self._card_leaving = self._card_leaving, None
+        return flight.open(origin, under=under, dim=(dim_color(), self._backdrop_target_alpha))
 
     def _new_card_motion(self):
         from ..design.transitions import _frame_ms, enabled
@@ -287,7 +369,10 @@ class ModalHost(QFrame):
         one comes back); the dim stays up between the two.
         """
         self.backdrop.release()
-        self._land_card()
+        ahead, self._card_ahead = self._card_ahead, None
+        if ahead is None or ahead is not self._card_flight or not ahead.flying():
+            ahead = None
+            self._land_card()
         if self._card_motion is not None:
             closing = self._card_motion.result is not None
             self._card_motion.finish(cancelled=True)
@@ -346,18 +431,11 @@ class ModalHost(QFrame):
             hinted_w, hinted_h = sh.width(), sh.height()
         else:
             hinted_w = hinted_h = 0
-        target_w = max((size and size[0]) or hinted_w or 520, (min_size and min_size[0]) or 420)
-        target_h = max((size and size[1]) or hinted_h or 420, (min_size and min_size[1]) or 320)
+        target_w, target_h = self._card_size(size, min_size, (hinted_w, hinted_h))
 
         parent = self.parentWidget()
         if parent:
-            pr = parent.rect()
-            cw = min(target_w, max(1, pr.width() - 24))
-            ch = min(target_h, max(1, pr.height() - 24))
-            cx = (pr.width() - cw) // 2
-            cy = max(12, (pr.height() - ch) // 2)
-            self.card.setGeometry(cx, cy, cw, ch)
-            self.setGeometry(pr)
+            self._place_card(parent, target_w, target_h)
         else:
             self.card.setGeometry(60, 60, target_w, target_h)
             self.setGeometry(self.card.geometry())
@@ -367,8 +445,10 @@ class ModalHost(QFrame):
         under = None
         from ..design import panel_flight
         flies = self.window().isVisible() and not self.window().isMinimized() and panel_flight.usable()
-        if flies and not shown_before and parent is not None and not self._native_surface_under(parent):
-            under = panel_flight.window_picture(self.window())      # the window without the dim: it fades off it
+        if flies and ahead is None and not shown_before and parent is not None:
+            # The window without the dim. The motion lies over this picture until the card has landed, so
+            # the dim never waits for the window to paint itself (it used to come late and in steps).
+            under = panel_flight.window_picture(self.window(), video=self._native_surface_under(parent))
         if animate_card and not flies and parent is not None and not self.isVisible():
             from ..design.transitions import enabled
             # Home's page stack is a native QWidget, not an external video.
@@ -377,7 +457,6 @@ class ModalHost(QFrame):
                 held = parent.grab(parent.rect())
 
         # Card is already at its final geometry and remains fully opaque.
-        flies = flies and (animate_card or not shown_before) and self._fly_in(shown_before, under)
         self.show()
         self.card.show()
 
@@ -390,6 +469,17 @@ class ModalHost(QFrame):
         self.backdrop.lower()
         self.card.raise_()
         self.raise_()
+        if flies or ahead is not None:
+            # What the content shows first is made now, not behind a placeholder after the motion.
+            settle = getattr(content, 'settle_first_view', None)
+            if callable(settle):
+                settle()
+        if ahead is not None:
+            flies = ahead.fill()
+        else:
+            flies = flies and (animate_card or not shown_before) and self._fly_in(shown_before, under)
+        if not flies and self._card_leaving is not None:
+            self._card_leaving.finish()
 
         if animate_card and not flies:
             motion = self._new_card_motion()

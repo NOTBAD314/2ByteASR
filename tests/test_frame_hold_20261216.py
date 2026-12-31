@@ -124,6 +124,15 @@ def test_two_seconds_are_put_in_and_everything_after_moves_on(project, tmp_path)
     assert spoken(project)['后面'] == (6500, 7500)
 
 
+def test_a_held_picture_does_not_make_the_recording_longer(project, tmp_path):
+    """The still's own hour was read as the length of the film, which could then be dragged out past its end."""
+    insert_hold(project, 'V1', main(project).clips[0].id, 5000, directory=tmp_path).redo()
+    assert main(project).clips[1].source_out_ms == 7000
+    for project in (SubtitleProject.from_dict(project.to_dict()), load_project(save_project(project, tmp_path/'hold.2byteasr'))):
+        assert (project.media_pool[0].duration_ms, project.media.duration_ms) == (6000, 6000)
+        assert is_freeze(next(a for a in project.media_pool if a.asset_id == main(project).clips[1].asset_id))
+
+
 def test_other_layers_music_and_locked_rows(project, film, tmp_path):
     """A picture over the cut stays longer, a film over it is cut as well, music plays on, a locked row stays."""
     from PIL import Image

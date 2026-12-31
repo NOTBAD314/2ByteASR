@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import time
 
-SECTION = '【小兔纸的断句偏好（兔白照小兔纸的话写的，优先照这个）】'
+from ..subtitle_rules.segmentation_profiles import USER_RULES_MARK as SECTION
+from ..projects.document_read import read_value
+
 RULE_LIMIT = 400
 TRIAL_LIMIT = 30
 MERGE_LIMIT = 4
@@ -106,7 +108,7 @@ def _limits_line(code: str) -> str:
         unit = unit_label(code)
     except Exception:  # noqa: BLE001
         unit = '字'
-    return (f'程序的硬上限：每条最多 {profile.hard_max:g} {unit}、{profile.max_seconds:g} 秒（偏好只能比它短，不能更长）；'
+    return (f'程序的硬上限：每条最多 {profile.hard_max:g} {unit}、{profile.max_seconds:g} 秒（偏好只能比它短，不能更长；偏好里写明的字数会当成这个上限来用）；'
             f'一般 {profile.preferred:g} {unit}左右')
 
 
@@ -185,6 +187,12 @@ def watch_refine(page, kind: str, picked) -> None:
                                     project=page.project, spans=[(n, cue.start_ms, cue.end_ms, cue.text) for n, cue in picked])
 
 
+def refine_skipped(page) -> str:
+    """How many locked captions the 断句 that just started leaves out, for the reply."""
+    count = getattr(getattr(page, '_refine_task', None), 'locked_count', 0)
+    return f'；跳过锁定的字幕 {count} 条' if count else ''
+
+
 def _refine_cues(window, args):
     page = _studio(window)
     picked = _numbers(page.project, args)
@@ -207,7 +215,7 @@ def _refine_cues(window, args):
     watch_refine(page, 'trial', picked)
     first, last = picked[0][0], picked[-1][0]
     return (f'开始用 AI 断句第 {first}' + (f'–{last}' if last != first else '') + f' 条（{len(picked)} 条，用小兔纸的 Key，'
-            '按服务商计费）；做完兔白会贴出前后对照，不满意 Ctrl+Z 就回去')
+            '按服务商计费）；做完兔白会贴出前后对照，不满意 Ctrl+Z 就回去' + refine_skipped(page))
 
 
 def refine_report(page) -> list[str] | None:
@@ -286,29 +294,44 @@ def _check_subtitles(window, args) -> str:
         shown = '、'.join(str(n) for n in sorted(set(numbers))[:6])
         lines.append(f'- {label}：{len(set(numbers))} 条（第 {shown}{" 等" if len(set(numbers)) > 6 else ""} 条）'
                      + {'critical': '，较严重', 'info': '，小问题'}.get(severities[label], ''))
-    plan = build_safe_fix_plan(project)
+    plan, held = _safe_fixes(page)
     if plan.total:
         counts = plan.counts
         lines.append(f'能安全自动修的：格式 {counts["text_format"]} 处、时间 {counts["timeline"]} 处、重复碎片 '
                      f'{counts["duplicate_fragment"]} 处（fix_subtitles 一步做完，可撤销）')
+    if held:
+        lines.append(f'有 {held} 条字幕或译文已锁定，保留锁定内容')
     failed = len((project.studio_state.get('ai_sentence_refine') or {}).get('failed_cue_ids') or ())
     if failed:
         lines.append(f'上次 AI 断句有 {failed} 条失败、保留了原文（ai_refine scope=failed）')
     return '\n'.join(lines)
 
 
+def _safe_fixes(page):
+    """The safe fixes that leave locked captions and translations alone, and how many captions they pass over."""
+    from ..studio.studio_text_tools import locked_caption_ids, locked_tracks
+    from ..subtitle_rules.studio_qc import build_safe_fix_plan
+    project, timeline = page.project, getattr(page, 'timeline', None)
+    locked, whole = locked_caption_ids(project, timeline), set()
+    if 'translation' in locked_tracks(project, timeline):       # a caption is joined or deleted with its translation
+        whole = {key for key, text in (project.generation_metadata.get('translations') or {}).items() if text}
+    plan = build_safe_fix_plan(project, locked=locked, whole=whole)
+    held = locked | whole
+    return plan, sum(c.id in held for c in project.cues)
+
+
 def _fix_subtitles(window, args):
     page = _studio(window)
-    from ..subtitle_rules.studio_qc import build_safe_fix_plan
     from ..timeline.studio_commands import ApplySafeFixesCommand
-    plan = build_safe_fix_plan(page.project)
+    plan, held = _safe_fixes(page)
     if not plan.total:
-        raise ToolError('没有能安全自动修的问题')
+        raise ToolError(f'有 {held} 条字幕或译文已锁定，没有可以自动修改的内容。' if held else '没有能安全自动修的问题')
     before = page.undo_stack.index()
     page.undo_stack.push(ApplySafeFixesCommand(page.project, plan, page._changed))
     counts = plan.counts
     return (f'安全修复做完：格式 {counts["text_format"]} 处、时间 {counts["timeline"]} 处、重复碎片 '
-            f'{counts["duplicate_fragment"]} 处（一步，Ctrl+Z 可以撤销）'), _pushed(page, before, '安全修复')
+            f'{counts["duplicate_fragment"]} 处（一步，Ctrl+Z 可以撤销）'
+            + (f'；有 {held} 条字幕或译文已锁定' if held else '')), _pushed(page, before, '安全修复')
 
 
 # ------------------------------------------------------------------ text edits
@@ -347,8 +370,7 @@ def _edit_cue(window, args):
     page = _studio(window)
     number, cue = _cue_number(page.project, args.get('number'))
     from .bunny_readback import assign, checked
-    from ..timeline.studio_commands import (MutationOrigin, SetCueFieldsCommand,
-                                             SetCueTranslationCommand, seal_undo_merge)
+    from ..timeline.studio_commands import MutationOrigin, SetCueFieldsCommand, seal_undo_merge
     layer = str(args.get('layer') or 'original').strip()
     if layer not in ('original','translation'):
         raise ToolError('layer 只能是 original（原文）或 translation（译文）')
@@ -357,10 +379,22 @@ def _edit_cue(window, args):
     text = _clean_text(args['text']) if 'text' in args else None
     if text is None and 'speaker' not in args:
         raise ToolError('请给出新文字或要指定的说话人。')
+    from ..studio.translation_actions import locked_captions
+    if locked_captions(page, page.project, (cue.id,), layer=layer):
+        raise ToolError(f'第 {number} 条锁定了，未修改。请先在时间轴上解锁字幕或轨道。')
+    from ..studio.studio_text_tools import cue_locked, locked_caption_ids, locked_tracks, moves_refused
+    if (cue_locked(cue, locked_caption_ids(page.project, page.timeline))
+            or layer == 'translation' and 'translation' in locked_tracks(page.project, page.timeline)):
+        raise ToolError(f'第 {number} 条锁定了，没有改；要改请小兔纸先解锁字幕或它的轨道')
     target, operation = assign(page, cue, args['speaker']) if 'speaker' in args else (None,None)
+    if operation and (reason := moves_refused(page.project, {cue.id: target.id}, page.timeline)):
+        raise ToolError(f'第 {number} 条没有改：{reason}')
+    from ..timeline.caption_locks import command_blocked
+    if operation and command_blocked(page.project, operation, page):
+        raise ToolError('目标轨道已锁定，文字和说话人均未修改。')
     def read_text():
         if layer == 'translation':
-            return (page.project.generation_metadata.get('translations') or {}).get(cue.id, '')
+            return (read_value(page.project, 'generation_metadata', 'translations') or {}).get(cue.id, '')
         return next(c.text for c in page.project.cues if c.id == cue.id)
 
     before = page.undo_stack.index()
@@ -368,13 +402,13 @@ def _edit_cue(window, args):
     restore = capture(page, speaker=target.id if target else None, generation=cue if text is not None else None)
     if text is not None and text != read_text():
         _check_word_change(getattr(window, '_bunny_question', ''), read_text(), text)
-        if layer == 'translation':
-            edit = SetCueTranslationCommand(page.project, cue.id, text, page._changed)
-        else:
-            edit = SetCueFieldsCommand(page.project, cue.id, {'text': text}, '兔白改字幕', page._changed,
-                                       origin=MutationOrigin.MODEL_ADOPTION)
         seal_undo_merge(page.undo_stack)
-        page.undo_stack.push(edit)
+        if layer == 'translation':
+            from ..studio.studio_bilingual import set_manual_translation
+            set_manual_translation(page, cue.id, text, page._changed)       # its record is part of the step
+        else:
+            page.undo_stack.push(SetCueFieldsCommand(page.project, cue.id, {'text': text}, '兔白改字幕', page._changed,
+                                                     origin=MutationOrigin.MODEL_ADOPTION))
         seal_undo_merge(page.undo_stack)
         if operation:
             # SpeakerStateCommand snapshots cue content. Build it after the text edit.
@@ -399,6 +433,17 @@ def _edit_cue(window, args):
     return f'第 {number} 条' + '、'.join(fields) + '（可以撤销）', record
 
 
+def _open_captions(page, ids, what):
+    """``ids`` without the captions on locked tracks, and the words that tell the user what was left alone."""
+    from ..studio.translation_actions import locked_captions
+    from ..timeline.caption_locks import locked_ids
+    ids = set(ids)
+    shut = locked_captions(page, page.project, ids, layer='original') | locked_ids(page.project,page,ids)
+    if shut and len(shut) == len(set(ids)):
+        raise ToolError(f'{what}的字幕所在的轨道已锁定，没有改。请先在时间轴上解锁。')
+    return set(ids) - shut, f'；锁住的 {len(shut)} 条没有改' if shut else ''
+
+
 def _replace_text(window, args):
     page = _studio(window)
     find = str(args.get('find') or '')
@@ -418,9 +463,22 @@ def _replace_text(window, args):
         ids = {_cue_number(page.project,args['number'])[1].id}
     else:
         ids = set(_scope_ids(page, scope) or [cue.id for cue in page.project.cues])
-    values = {cue.id: cue.text.replace(find, replace) for cue in page.project.cues if cue.id in ids and find in cue.text}
+    from ..studio.studio_text_tools import cue_locked, locked_caption_ids
+    locks = locked_caption_ids(page.project, page.timeline)
+    found = [cue for cue in page.project.cues if cue.id in ids and find in cue.text]
+    values = {cue.id: cue.text.replace(find, replace) for cue in found if not cue_locked(cue, locks)}
+    skipped = len(found) - len(values)
+    if skipped and not values:
+        raise ToolError(f'有「{find}」的 {skipped} 条字幕锁定了，没有改；要改请小兔纸先解锁字幕或它的轨道')
     if not values:
         raise ToolError(f'{"选中的" if scope == "selected" else "全片"}字幕里没有「{find}」')
+    from ..timeline.caption_locks import locked_ids
+    relocked = locked_ids(page.project, page, values)
+    skipped += len(relocked)
+    for key in relocked:
+        values.pop(key)
+    if not values:
+        raise ToolError('匹配的字幕已锁定，没有替换。')
     if any(not value.strip() for value in values.values()):
         raise ToolError('换完会有字幕变成空的，兔白不做；换个更具体的词')
     from .bunny_readback import checked
@@ -433,7 +491,8 @@ def _replace_text(window, args):
                                                  origin=MutationOrigin.MODEL_ADOPTION))
     record = checked(page,before,'替换',lambda:{c.id:c.text for c in page.project.cues if c.id in values}==values)
     record.restore = restore
-    return f'把「{find}」换成「{replace}」：{len(values)} 条字幕、{hits} 处（一步，Ctrl+Z 可以撤销）',record
+    note = f'；跳过锁定的字幕 {skipped} 条，没有改' if skipped else ''
+    return f'把「{find}」换成「{replace}」：{len(values)} 条字幕、{hits} 处{note}（一步，Ctrl+Z 可以撤销）',record
 
 
 def _merge_cues(window, args):
@@ -445,12 +504,24 @@ def _merge_cues(window, args):
     if last - first + 1 > MERGE_LIMIT:
         raise ToolError(f'一次最多合 {MERGE_LIMIT} 条')
     cues = _cues(page.project)[first - 1:last]
+    from ..timeline.caption_locks import locked_ids
+    if locked_ids(page.project, page, (cue.id for cue in cues)):
+        raise ToolError('要合并的字幕中有已锁定的条目，没有合并。')
     if len({cue.speaker_id for cue in cues}) > 1:
         raise ToolError('这几条不是同一个说话人，不合')
-    from ..timeline.studio_commands import merge_cues_command
+    from ..studio.studio_text_tools import cue_locked, locked_caption_ids, locked_translations
+    locks = locked_caption_ids(page.project, page.timeline)
+    if locked := [str(number) for number, cue in enumerate(cues, first) if cue_locked(cue, locks)]:
+        raise ToolError(f'第 {"、".join(locked)} 条锁定了，没有合并；要合请小兔纸先解锁字幕或它的轨道')
+    if locked_translations(page.project, cues, page.timeline):
+        raise ToolError('译文轨锁定了，合并会改到译文，没有合并；要合请小兔纸先解锁译文轨')
+    if _open_captions(page, [cue.id for cue in cues], '这几条')[1]:
+        raise ToolError('这几条里有锁住的，不合')
+    from ..timeline.studio_commands import MutationOrigin, made_by, merge_cues_command
     before = page.undo_stack.index()
     try:
-        page.undo_stack.push(merge_cues_command(page.project, [cue.id for cue in cues], page.cue_controller.model_changed))
+        page.undo_stack.push(made_by(merge_cues_command(page.project, [cue.id for cue in cues],
+                                                        page.cue_controller.model_changed), MutationOrigin.LLM))
     except ValueError as exc:
         raise ToolError(f'合不了：{exc}') from None
     from .bunny_readback import checked

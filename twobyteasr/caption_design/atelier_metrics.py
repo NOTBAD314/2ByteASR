@@ -181,7 +181,7 @@ def measure(frames,layout,*,baseline=None):
         else:
             metrics['baseline_ratio']=round(area/ratio,5)
     if max(body)<24:
-        errors.append('未检出可辨的主体结构。')
+        warnings.append('字的上方没有看到清楚的图形，图形可能很淡或在字后面。')
     elif min(body)<.35*median(body):
         warnings.append('阅读段有主体显著缩小或消失的采样点。')
     if median(text)<24:
@@ -198,7 +198,8 @@ def measure(frames,layout,*,baseline=None):
     metrics.update(entry=attack,hold_local=local,exit=release,changes=changes)
     score=round(25*min(1.,attack/.32)+50*min(1.,local/.26)+25*min(1.,release/.32))
     if max(changes)<.008:
-        errors.append('主体仅有整体移动、淡变或噪点，未检测到局部动作。')
+        warnings.append('主体仅有整体移动、淡变或噪点，未检测到局部动作。')
+        score=min(score,49)
     if local<.035:
         warnings.append('停留期未检出持续的局部动作。')
         score=min(score,54)

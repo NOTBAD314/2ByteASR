@@ -35,8 +35,15 @@ def for_ids(revision,root,requested):
         from ..timeline.studio_edit_sequence import source_cue_id_of
         keys=rows.keys()|{source_cue_id_of(k) for k in rows}
         frozen['translations']=freeze_json({k:v for k in keys if (v:=root.translation_at(k)) is not None})
-        if isinstance(metadata,CaptionField) and 'speaker_names' in base.metadata_blobs:
-            frozen['speaker_names']=FrozenBlob(base.metadata_blobs['speaker_names'])
+        if isinstance(metadata,CaptionField):
+            from ..subtitle_rules.subtitle_translation import DEFAULT_TARGET, container_target_value
+            # A whole render_metadata field has no projected keys yet. Read
+            # just its target and the requested rows, never thaw the bank.
+            target = container_target_value(root.translation_record_header() or {})
+            if target != DEFAULT_TARGET:
+                frozen['_render_translation_target'] = target
+            if 'speaker_names' in base.metadata_blobs:
+                frozen['speaker_names']=FrozenBlob(base.metadata_blobs['speaker_names'])
         metadata=FrozenMap(tuple(sorted(frozen.items())))
     return replace(revision,cues=ordered,timeline_cues=None,
                    studio_state=FrozenMap(tuple(sorted(state.items()))),generation_metadata=metadata)

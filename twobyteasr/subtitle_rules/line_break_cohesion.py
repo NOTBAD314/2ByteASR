@@ -158,6 +158,13 @@ def line_break_cut_costs(text):
                 add(end + distance, value)
 
     separated = {offset for offset, between in _gaps_after(text) if between}
+    # Probability phrases preceding a predicate modify that predicate.
+    # A genuine separator after 概率 can instead close the previous clause.
+    for match in re.finditer(r"(?:极?[高低]|较[高低]|[大小])(?:概率|几率)(?=会|能|获得|出现|触发|掉落|产生|造成|抽到|遇到)", source):
+        if match.end() not in separated:
+            add(match.start(), -CLAUSE_BREAK_BONUS)
+            for offset in range(match.start()+1, match.end()+1):
+                add(offset, SUBJECT_SPLIT_CUT_COST)
     tags = _word_tags()
     spans = chinese_word_spans(source)
     for index, ((_start, end, left), (start, right_end, right)) in enumerate(zip(spans, spans[1:])):

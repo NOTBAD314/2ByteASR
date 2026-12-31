@@ -58,10 +58,15 @@ class StudioSubtitleNavigationMixin:
             self.timeline.center_playhead(self.timeline.playhead_ms, force=True)
         save_center_preference(enabled)
 
+    def _subtitle_to_navigate(self):
+        """The chosen caption, wherever the film has moved to (going back to it is the point);
+        with none chosen, the one under the playhead."""
+        return str(self.selection_model.scope.active_id or self.cue_controller.current_cue_id() or '')
+
     def _locate_selected_subtitle(self):
-        # This button owns the explicit selection, independently of an older
+        # This button owns that caption, independently of an older
         # pinned E draft. The boundary shortcut retains its editor ownership.
-        cue_id = self.selection_model.scope.active_id
+        cue_id = self._subtitle_to_navigate()
         cue = self.timeline._timeline_cue_by_id.get(cue_id) if self.project else None
         if cue is None or cue.end_ms <= cue.start_ms:
             self._show_studio_hint(tr('请先选中一条字幕'))
@@ -126,7 +131,7 @@ class StudioSubtitleNavigationMixin:
                 and self._caption_owns_draft(draft)):
             cue_id, layer = draft.target.cue_id, draft.target.layer
         else:
-            cue_id = self.selection_model.scope.active_id
+            cue_id = self._subtitle_to_navigate()
             layer = self.timeline.active_subtitle_layer
         cue = self.timeline._timeline_cue_by_id.get(cue_id) if self.project else None
         if cue is None or cue.end_ms <= cue.start_ms:
@@ -163,7 +168,7 @@ class StudioSubtitleNavigationMixin:
         if edge is None:
             resolved = self._subtitle_navigation_cue()
         else:
-            cue_id = self.selection_model.scope.active_id
+            cue_id = self._subtitle_to_navigate()
             cue = self.timeline._timeline_cue_by_id.get(cue_id) if self.project else None
             resolved = (cue,self.timeline.active_subtitle_layer) if cue is not None and cue.end_ms>cue.start_ms else None
         if resolved is None:
@@ -197,13 +202,13 @@ class StudioSubtitleNavigationMixin:
         self._jump_current_subtitle_boundary('end')
 
     def _sync_cue_capsule(self):
-        """The 当前字幕 pill names the selected subtitle's list number and is
-        usable only while one is selected. Cheap enough for playback follow."""
+        """The 当前字幕 pill names the current subtitle's list number and is
+        usable only while there is one. Cheap enough for playback follow."""
         badge = getattr(self, 'cue_capsule_badge', None)
         timeline = getattr(self, 'timeline', None)
         if badge is None:
             return
-        cue_id = str(self.selected_cue_id or '') if self.project is not None and timeline is not None else ''
+        cue_id = self._subtitle_to_navigate() if self.project is not None and timeline is not None else ''
         present = bool(cue_id) and cue_id in timeline._timeline_cue_by_id
         index = None
         if present:

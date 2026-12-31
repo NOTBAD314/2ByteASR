@@ -191,8 +191,6 @@ class AiGuidePanel(QFrame):
         head.addWidget(self.win_badge, 0, Qt.AlignmentFlag.AlignVCenter)
         titles = QVBoxLayout()
         titles.setSpacing(2)
-        self.win_eyebrow = QLabel()
-        self.win_eyebrow.setObjectName("aiWinEyebrow")
         self.win_heading = QLabel()
         self.win_heading.setObjectName("aiWinHeading")
         self.win_heading.setWordWrap(True)
@@ -201,7 +199,6 @@ class AiGuidePanel(QFrame):
         # The column has a fixed width: longer languages wrap here instead of
         # being cut off (2026-10-25: Spanish / Russian test times, French caption).
         self.win_meta.setWordWrap(True)
-        titles.addWidget(self.win_eyebrow)
         titles.addWidget(self.win_heading)
         titles.addWidget(self.win_meta)
         head.addLayout(titles, 1)
@@ -307,7 +304,6 @@ class AiGuidePanel(QFrame):
         self.steps_box.setVisible(not ready)
         self.win_box.setVisible(ready)
         if ready:
-            bind_text(self.win_eyebrow, '连接成功')
             bind_text(self.win_heading, '{service} 接好了', service=service or "AI")
             self.win_meta.setText(detail)
             self.win_meta.setVisible(bool(detail))

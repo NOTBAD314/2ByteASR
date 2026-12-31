@@ -1086,6 +1086,9 @@ class StudioStylePanelMixin:
         with self._interaction_runtime_audit.measure("Preset" if replace_preset else "Style"):
             return self.style_controller._apply_style(replace_preset=replace_preset)
 
+    def _creator_style(self):
+        return self.style_controller._creator_style()
+
     def _preset_activated(self, index: int) -> None:
         return self.style_controller._preset_activated(index)
 

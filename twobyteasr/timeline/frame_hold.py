@@ -210,6 +210,9 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
     _onto(segment, picture)
     offset = lambda item: item.timeline_in_ms - Fraction(item.source_in_ms) / _rate(item)
     in_step = chosen.asset_id, chosen.playback_rate, offset(chosen)
+    from . import nest_sound
+    nested = nest_sound.cut_by(project, (item.id for track in project.video_tracks if not video_track_locked(project, track)
+                                         for item in track.clips), at)
     for track in working.video_tracks:
         if video_track_locked(project, track) or not any(item.timeline_out_ms > at for item in track.clips):
             continue
@@ -228,14 +231,17 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
         if track.id == track_id:
             track.clips.append(segment)
         track.clips.sort(key=lambda item: (item.timeline_in_ms, item.id))
+    along = {lane.id for lane in working.audio_tracks}
     for lane in working.audio_tracks:
         if lane.locked:
+            along.discard(lane.id)
             continue
         for item in list(lane.clips):
             if item.linked_video_clip_id:
                 continue                                                   # follows its picture (the linked contract)
             if item.timeline_in_ms < at < item.timeline_out_ms:
-                if (item.asset_id, item.playback_rate) != in_step[:2] or abs(offset(item) - in_step[2]) > 2:
+                if item.id not in nested and ((item.asset_id, item.playback_rate) != in_step[:2] or abs(offset(item) - in_step[2]) > 2):
+                    along.discard(lane.id)
                     continue                                               # music under it plays on
                 right = copy.deepcopy(item)
                 right.id = 'audio-' + uuid.uuid4().hex[:12]
@@ -247,6 +253,8 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
             if item.timeline_in_ms >= at:
                 _shift(item, width)
         lane.clips.sort(key=lambda item: (item.timeline_in_ms, item.id))
+    from .audio_keyframes import curves_follow, opened
+    curves_follow(working, lambda curve: opened(curve, at, width), along)
     skipped = _open_captions(working, at, width, locked_caption_speakers(project, page))
     sequence = sequence_of(working)
     for name in ('in_point_ms', 'out_point_ms'):
@@ -254,6 +262,8 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
         if value is not None and value > at:
             setattr(sequence, name, value + width)
     sequence.markers = [replace(mark, time_ms=mark.time_ms + width) if mark.time_ms > at else mark for mark in sequence.markers]
+    from .cut_ripple import chapters_follow
+    chapters_follow(working, lambda ms: ms + width if ms > at else ms)
     edit = _finalize_edit(project, working, '插入帧定格分段', page=page, playhead_after=at)
     edit.skipped_caption_speakers = frozenset(skipped)
     return HoldCommand(project, picture, edit, segment.id, track_id)

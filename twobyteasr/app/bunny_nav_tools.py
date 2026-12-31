@@ -134,10 +134,12 @@ def project_records(limit: int = LIST_LIMIT) -> list[dict]:
         # The library's 「最近使用」 order (studio_hub: last_opened, then updated_at, newest first); old
         # records without a time keep their saved order, as the library does.
         row.setdefault('last_opened', str(row.get('modified') or '') or f'9999-recent-{9999 - index:04d}')
-        row['exists'] = path.is_file()
         rows.append(row)
     rows.sort(key=lambda row: (str(row.get('last_opened') or ''), str(row.get('updated_at') or '')), reverse=True)
-    return rows[:limit]
+    rows = rows[:limit]
+    for row in rows:                # only the ones told: the list holds every project outside the library
+        row['exists'] = Path(str(row.get('path') or '')).is_file()
+    return rows
 
 
 def _recent_projects(_window, _args) -> str:

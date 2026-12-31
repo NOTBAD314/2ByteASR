@@ -666,6 +666,53 @@ def prompt_inputs(processor, audio, messages, context_limit):
     return inputs, int(inputs["attention_mask"][0].sum().item())
 
 
+def repetition_loop(token_ids, decoded=''):
+    import re
+    if len(token_ids) >= 48 and len(set(token_ids[-48:])) == 1:
+        return True
+    for period in range(2, 9):
+        if len(token_ids) < 12 * period:
+            break
+        pattern = token_ids[-period:]
+        if len(set(pattern)) > 1 and token_ids[-12 * period:] == pattern * 12:
+            return True
+    return bool(decoded and re.search(r'([^\s\[\]])\1{95,}', decoded))
+
+
+def repetition_guard(prompt_len, tokenizer):
+    try:
+        from transformers import StoppingCriteria, StoppingCriteriaList
+    except ImportError:
+        return None
+
+    class Guard(StoppingCriteria):
+        triggered = False
+
+        def __call__(self, input_ids, scores, **kwargs):
+            count = input_ids.shape[-1] - prompt_len
+            if count < 24:
+                return False
+            tail = input_ids[0, -min(count, 96):].tolist()
+            decoded = tokenizer.decode(tail, skip_special_tokens=True) if count % 24 == 0 else ''
+            self.triggered = repetition_loop(tail, decoded)
+            # A two-token phrase repeated a dozen times can still be a
+            # real chant or stutter. Allow the utterance to close before
+            # treating a short lexical cycle as runaway decoding.
+            if self.triggered:
+                for period in (2, 3):
+                    cycle = tail[-period:]
+                    if len(set(cycle)) < 2 or tail[-period*12:] != cycle * 12:
+                        continue
+                    if tail[-48:] != cycle * (48 // period):
+                        phrase = tokenizer.decode(cycle, skip_special_tokens=True)
+                        if any(ch.isalpha() for ch in phrase) and '[' not in phrase and ']' not in phrase:
+                            self.triggered = False
+                    break
+            return self.triggered
+
+    return StoppingCriteriaList([Guard()])
+
+
 def generate_full_context(model, processor, audio, messages, device, dtype, progress, receipt, inputs=None):
     """One generate over one audio window (the whole task when it fits)."""
     import torch
@@ -690,6 +737,7 @@ def generate_full_context(model, processor, audio, messages, device, dtype, prog
     config.max_new_tokens = budget
     config.do_sample = False
     config.num_beams = 1
+    guard = repetition_guard(prompt_len, processor.tokenizer)
     encoder_state = install_encoder_batching(model, GENERATION_POLICY["encoder_batch_size"], progress)
 
     window = {"start": None, "rates": []}
@@ -728,6 +776,7 @@ def generate_full_context(model, processor, audio, messages, device, dtype, prog
             receipt["kv_cache"] = {"kind": "default_dynamic", "reason": "config_without_layer_types"}
         with torch.inference_mode(), ops.autocast(dtype):
             return model.generate(**inputs, generation_config=config, streamer=ProgressStreamer(token_callback),
+                                  **({'stopping_criteria': guard} if guard is not None else {}),
                                   **({"past_key_values": cache} if cache is not None else {}))
 
     try:
@@ -754,6 +803,8 @@ def generate_full_context(model, processor, audio, messages, device, dtype, prog
     receipt["decode_window_tokens_per_second"] = list(window["rates"])
     receipt["final_context_tokens"] = prompt_len + count
     reason, complete = ending_assessment(count, budget, int(generated[-1].item()) if count else None, config.eos_token_id)
+    if guard is not None and guard[0].triggered:
+        reason, complete = 'repetition_loop', False
     receipt.update(generated_tokens=count, end_reason=reason, complete=complete,
                    encoder_batch_size=encoder_state["batch_size"],
                    truncation_reasons=[] if complete else [reason])
@@ -811,6 +862,12 @@ def coverage_tools():
     return module
 
 
+def recovery_limit(duration, requested=24):
+    if requested < 24:
+        return max(0, requested)
+    return min(120, max(requested, math.ceil(duration / 30) * 2))
+
+
 def recover_moss_window(chunk, record, model, processor, audio, messages, device, dtype,
                         progress, parse_transcript, budget, persist=lambda: None):
     """Keep valid native output, re-hear only missing ranges with bounded context."""
@@ -825,20 +882,25 @@ def recover_moss_window(chunk, record, model, processor, audio, messages, device
     targets = [(a, b) for a, b in targets if b-a >= 1]
     gap = chunk.setdefault('recovery', dict(reason=list(reasons), attempts=[],
                                            target_ranges=targets, remaining_ranges=targets))
-    targets = gap.setdefault('target_ranges', copy.deepcopy(gap['remaining_ranges']))
-    # High output density reduces the local window before a repeated generation
-    # can spend the same budget. This does not raise global max_new_tokens.
-    density = (record.get('generated_tokens') or 0) / max(1, last)
-    seconds = min(90.0, max(8.0, duration / 2), max(8.0, 1600 / max(1, density)))
-    queue = [(a, min(b, a+seconds), b) for a, b in gap['remaining_ranges']]
+    targets = gap.setdefault('target_ranges', copy.deepcopy(gap.get('remaining_ranges', targets)))
+    gap['previous_attempts'] = len(gap.setdefault('attempts', []))
+    gap.pop('budget_exhausted', None)
+    gap['remaining_ranges'] = tools.subtract(targets, valid, tolerance=.25, minimum=1)
+    seconds = 60.0
+    if last >= 5 and 'repetition_loop' not in reasons and record.get('end_reason') != 'repetition_loop':
+        density = (record.get('generated_tokens') or 0) / last
+        seconds = min(90.0, max(30.0, 1600 / max(1, density)))
+    queue = [(low, stop, seconds, True) for low, stop in gap['remaining_ranges']]
     ops = progress.ops
-    while queue and len(gap['attempts']) < 12:
-        low, high, stop = queue.pop(0)
+    while queue:
+        low, stop, width, context = queue.pop(0)
+        high = min(stop, low + width)
         if progress.stop.is_set():
             raise RuntimeError('MOSS recovery cancelled')
-        start = max(0, low-2)
-        end = min(duration, high+2)
-        if budget['requests'] >= budget.get('request_limit', 24) or budget['audio_seconds']+end-start > 1800 or budget.get('elapsed_seconds', 0) > 900:
+        start = max(0, low-2) if context else low
+        end = min(duration, high+2) if context else high
+        if (budget['requests'] >= budget.get('request_limit', recovery_limit(duration))
+                or budget['audio_seconds']+end-start > 1800 or budget.get('elapsed_seconds', 0) >= 900):
             gap['budget_exhausted'] = True
             break
         budget['requests'] += 1
@@ -858,9 +920,8 @@ def recover_moss_window(chunk, record, model, processor, audio, messages, device
             attempt.update(error=str(exc)[:300], complete=False)
             if ops is None or not ops.is_oom(exc):
                 attempt['error_category'] = type(exc).__name__
-            elif high-low > 16:
-                middle = (low+high)/2
-                queue[0:0] = [(low, middle, middle), (middle, high, high)]
+            else:
+                attempt['end_reason'] = 'oom'
             exc.__traceback__ = None
         attempt['elapsed_seconds'] = round(time.monotonic()-before, 3)
         budget['elapsed_seconds'] = budget.get('elapsed_seconds', 0) + attempt['elapsed_seconds']
@@ -868,18 +929,29 @@ def recover_moss_window(chunk, record, model, processor, audio, messages, device
         budget['generated_tokens'] = budget.get('generated_tokens', 0) + attempt.get('generated_tokens', 0)
         gap['attempts'].append(attempt)
         gap['remaining_ranges'] = tools.subtract(targets, tools.text_ranges(chunk['segments']), tolerance=.25, minimum=1)
+        failed = attempt.get('end_reason') in {'oom', 'token_limit', 'repetition_loop'} or bool(
+            {'token_limit', 'repetition_loop'}.intersection(attempt.get('truncation_reasons', [])))
+        if failed and high-low > 10:
+            width = max(10.0, (high-low)/2)
+            high = low
+        elif failed:
+            attempt['skipped_range'] = [low, high]
+            width = seconds
+        elif attempt.get('complete') and attempt.get('generated_tokens', 0) <= 32 * (end-start):
+            width = min(90.0, max(45.0, width * 1.5))
         persist()
         if attempt.get('error_category'):
             break
-        if high < stop:
-            queue.insert(0, (high, min(stop, high+seconds), stop))
+        for left, right in reversed(gap['remaining_ranges']):
+            if max(left, high) < min(right, stop):
+                queue.insert(0, (max(left, high), min(right, stop), width, not failed))
         del local
         gc.collect()
         if ops is not None:
             ops.empty_cache()
     # Original termination facts remain in the receipt even after recovery.
     record['recovery'] = dict(attempts=len(gap['attempts']), remaining_ranges=gap['remaining_ranges'])
-    if not gap['remaining_ranges'] and all(a.get('complete') for a in gap['attempts']):
+    if not gap['remaining_ranges'] and chunk['segments'] and targets:
         record['complete'] = True
 
 
@@ -888,9 +960,50 @@ def window_checkpoint_path(payload, receipt, start, end):
     if not directory:
         return None
     signature = [receipt.get('task_audio_fingerprint'), payload.get('model'), GENERATION_POLICY,
-                 'bounded-recovery-v1', start, end]
+                 'bounded-recovery-v2', start, end]
     key = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()
     return Path(directory) / f'window-{key}.json'
+
+
+def _valid_window_schedule(bounds, samples, rate):
+    """A persisted schedule may change the cuts, never the PCM coverage."""
+    if not bounds or any(not 0 <= a < b <= samples/rate + 1e-6 for a, b in bounds):
+        return False
+    spans = [(round(a * rate), round(b * rate)) for a, b in bounds]
+    return (spans[0][0] == 0 and spans[-1][1] == samples
+            and all(a < b for a, b in spans)
+            and all(a < c < b < d and b-c == round(WINDOW_POLICY['overlap_seconds']*rate)
+                    for (a, b), (c, d) in zip(spans, spans[1:])))
+
+
+def _validated_checkpoint(saved, seconds):
+    """Validate both completed and interrupted output before allowing a cache hit."""
+    chunk, record = saved['chunk'], saved['record']
+    recovery = chunk.get('recovery', {})
+    if not isinstance(recovery, dict) or not isinstance(recovery.get('attempts', []), list):
+        return None
+    for name in ('remaining_ranges', 'target_ranges'):
+        if not all(0 <= float(a) < float(b) <= seconds+.001 for a, b in recovery.get(name, [])):
+            return None
+    rows = chunk['segments']
+    valid = [r for r in rows if isinstance(r, dict) and isinstance(r.get('text'), str)
+             and r['text'].strip() and r.get('speaker')
+             and 0 <= float(r['start']) < float(r['end']) <= seconds+.001]
+    if not valid and (rows or chunk['raw_text'].strip() or record.get('complete') is not True
+                      or chunk.get('complete') is False or recovery.get('remaining_ranges')):
+        return None
+    if len(valid) < len(rows):
+        # Keep usable candidates. Recompute holes from them, since the old
+        # recovery range may not include the newly rejected row.
+        chunk['segments'] = valid
+        record['complete'] = False
+        record.setdefault('truncation_reasons', []).append('invalid_timestamp')
+        recovery.pop('target_ranges', None)
+        recovery.pop('remaining_ranges', None)
+    if chunk.get('complete') is False or recovery.get('remaining_ranges') or record.get('complete') is not True:
+        record['complete'] = False
+    record.setdefault('retries', [])
+    return saved
 
 
 def seed_window_checkpoints(path, payload, receipt):
@@ -915,12 +1028,7 @@ def seed_window_checkpoints(path, payload, receipt):
         if not chunks or len(chunks) != len(records):
             return
         bounds = [(float(c['offset']), float(c['offset'])+float(c['duration'])) for c in chunks]
-        duration = receipt['sample_count']/receipt['sample_rate']
-        if abs(bounds[0][0]) > 1e-6 or abs(bounds[-1][1]-duration) > .05:
-            return
-        if any(not 0 <= a < b <= duration+.01 for a,b in bounds):
-            return
-        if any(abs(a[1]-b[0]-WINDOW_POLICY['overlap_seconds']) > .01 for a,b in zip(bounds, bounds[1:])):
+        if not _valid_window_schedule(bounds, receipt['sample_count'], receipt['sample_rate']):
             return
         seeded = 0
         for chunk, record, (start, end) in zip(chunks, records, bounds):
@@ -938,6 +1046,10 @@ def seed_window_checkpoints(path, payload, receipt):
             if len(kept['segments']) != len(chunk['segments']):
                 saved['complete'] = False
                 saved.setdefault('truncation_reasons', []).append('invalid_timestamp')
+            if not kept['segments']:
+                continue
+            if kept.get('complete') is False or (kept.get('recovery') or {}).get('remaining_ranges'):
+                saved['complete'] = False
             saved.setdefault('retries', [])
             saved['seeded_from_retained_output'] = True
             atomic_write_json(checkpoint, dict(chunk=kept, record=saved))
@@ -1002,11 +1114,7 @@ def run_windows(model, processor, audio, messages, device, dtype, progress, rece
             try:
                 stored = json.loads(schedule_path.read_text('utf8'))['bounds']
                 bounds = [(float(a), float(b)) for a,b in stored]
-                valid = bool(bounds) and abs(bounds[0][0]) < 1e-6 and abs(bounds[-1][1]-duration) < .05
-                valid = valid and all(0 <= a < b <= duration+.01 for a,b in bounds)
-                valid = valid and all(abs(left[1]-right[0]-policy['overlap_seconds']) < .01
-                                      for left,right in zip(bounds, bounds[1:]))
-                if valid:
+                if _valid_window_schedule(bounds, len(audio), rate):
                     queue = bounds
                     plan.update(count=len(bounds), checkpoint_schedule_reused=True)
             except (OSError, ValueError, TypeError, KeyError):
@@ -1016,7 +1124,7 @@ def run_windows(model, processor, audio, messages, device, dtype, progress, rece
     first_inputs = None
     chunks, windows, attempts, splits = [], [], 0, 0
     recovery_budget = dict(requests=0, audio_seconds=0.0, started=time.monotonic(),
-                           request_limit=receipt.get('recovery_request_budget', 24))
+                           request_limit=recovery_limit(len(audio)/rate, receipt.get('recovery_request_budget', 24)))
     while queue:
         start, end = queue.pop(0)
         low, high = int(round(start * rate)), min(len(audio), int(round(end * rate)))
@@ -1028,13 +1136,15 @@ def run_windows(model, processor, audio, messages, device, dtype, progress, rece
         if checkpoint_path is not None and checkpoint_path.is_file():
             try:
                 saved = json.loads(checkpoint_path.read_text('utf8'))
-                if not (isinstance(saved.get('record'), dict) and isinstance(saved.get('chunk'), dict)
+                if not (isinstance(saved, dict) and isinstance(saved.get('record'), dict) and isinstance(saved.get('chunk'), dict)
                         and isinstance(saved['chunk'].get('raw_text'), str)
                         and isinstance(saved['chunk'].get('segments'), list)
                         and abs(float(saved['chunk']['offset'])-low/rate) < 1e-6
                         and abs(float(saved['chunk']['duration'])-(high-low)/rate) < 1e-6):
                     saved = None
-            except (OSError, ValueError, KeyError, TypeError):
+                else:
+                    saved = _validated_checkpoint(saved, (high-low)/rate)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
                 saved = None
         progress.window = {"window_index": len(chunks) + 1, "window_count": len(chunks) + 1 + len(queue),
                            "window_start": round(low / rate, 3), "window_end": round(high / rate, 3)}
@@ -1107,10 +1217,10 @@ def run_windows(model, processor, audio, messages, device, dtype, progress, rece
         persist_window()
         recover_moss_window(chunk, record, model, processor, window_audio, messages, device, dtype,
                             progress, parse_transcript, recovery_budget, persist_window)
-        persist_window()
         chunk.update(prompt_tokens=record.get("input_tokens"), max_new_tokens=record.get("max_new_tokens"),
                      generated_tokens=record.get("generated_tokens"), end_reason=record.get("end_reason"),
                      complete=bool(record.get("complete")))
+        persist_window()
         windows.append({"index": index, "start": round(low / rate, 3), "end": round(high / rate, 3),
                         **{key: record.get(key) for key in WINDOW_RECORD_KEYS if key in record},
                         "retries": record["retries"], "peak_allocated_gb": record["peak_allocated_gb"],
@@ -1140,6 +1250,7 @@ def run_windows(model, processor, audio, messages, device, dtype, progress, rece
     receipt.update(generation_attempts=attempts, application_chunk_count=len(chunks), windows=windows,
                    window_mode="single_context" if len(chunks) == 1 else "context_windows")
     receipt['recovery_cost'] = dict(request_count=recovery_budget['requests'],
+        request_limit=recovery_budget['request_limit'],
         audio_seconds=round(recovery_budget['audio_seconds'], 3),
         elapsed_seconds=round(recovery_budget.get('elapsed_seconds', 0), 3),
         generated_tokens=recovery_budget.get('generated_tokens', 0))

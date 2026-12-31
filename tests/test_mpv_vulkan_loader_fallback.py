@@ -139,7 +139,7 @@ def _app():
     return QApplication.instance() or QApplication([])
 
 
-def test_unloadable_mpv_fails_the_player_stage_at_once(tmp_path, monkeypatch):
+def test_unloadable_mpv_is_named_at_once_and_the_project_opens_without_it(tmp_path, monkeypatch):
     _app()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     from twobyteasr.studio.studio_ui import SubtitleStudioPage
@@ -149,23 +149,23 @@ def test_unloadable_mpv_fails_the_player_stage_at_once(tmp_path, monkeypatch):
     try:
         gate = StudioReadiness(page)
         gate.begin(str(tmp_path / "ghost.2byteproj"))
-        failures = []
+        failures, without = [], []
         monkeypatch.setattr(gate, "fail", lambda stage, error: failures.append((stage, str(error))))
+        monkeypatch.setattr(StudioReadiness, "_open_without_picture", lambda self, reason="": without.append(reason))
 
         page.video.controller = SimpleNamespace(exit_code=None, running=True)
         gate._tick()
-        assert failures == []                                   # still starting: keep waiting
+        assert without == []                                    # still starting: keep waiting
 
         page.video.controller = SimpleNamespace(exit_code=1, running=False)
         gate._tick()
-        assert failures == []                                   # ordinary exit: old recovery path
+        assert without == []                                    # ordinary exit: old recovery path
 
         page.video.controller = SimpleNamespace(exit_code=3221225781, running=False)
         gate.player_ready = True  # The new controller now owns startup failures.
         gate._tick()
-        assert len(failures) == 1
-        stage, message = failures[0]
-        assert stage == "准备播放器"
+        assert len(without) == 1 and failures == []             # 2026-12-25: said, and nobody is kept out for it
+        message = without[0]
         assert "vulkan-1.dll" in message and "0xC0000135" in message
         page.video.controller = None
         monkeypatch.undo()                                      # the real fail(): which row gets the ✗

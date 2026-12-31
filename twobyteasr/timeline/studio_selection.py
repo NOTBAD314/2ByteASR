@@ -1,6 +1,7 @@
 """Cross-track clip selection and one atomic, rigid group move."""
 from __future__ import annotations
 from dataclasses import dataclass, field
+from . import rust_edit
 
 @dataclass
 class ClipSelection:
@@ -71,8 +72,6 @@ def forward_selection(project, start_ms, *, lane=None, locked_speakers=()):
 
 
 def move_selection_command(project, selection, delta_ms, *, page=None, locked_speakers=()):
-    from .studio_clip_edit import _working_copy, _finalize_edit, video_track_locked
-    from .studio_caption_timeline import ensure_independent_captions, shift_caption
     selection = expand_linked_selection(project,selection)
     from .studio_caption_timeline import independent_captions
     if independent_captions(project) and not selection.video_ids and not selection.audio_ids:
@@ -90,12 +89,25 @@ def move_selection_command(project, selection, delta_ms, *, page=None, locked_sp
             raise ValueError('没有可移动的未锁定片段')
         delta = max(-min(c.start_ms for c in targets), int(delta_ms))
         from .managed_caption_splice import prepare_intervals
-        cmd=prepare_intervals(project,{c.id:(c.start_ms+delta,c.end_ms+delta,c.speaker_id) for c in targets},
+        native, moved = rust_edit.caption_shift(targets, delta)
+        if moved is None:
+            moved = {c.id:(c.start_ms+delta,c.end_ms+delta) for c in targets}
+        cmd=prepare_intervals(project,{c.id:(*moved[c.id], c.speaker_id) for c in targets},
                               '移动选中片段',getattr(page,'_changed',None))
-        if cmd is not None:return cmd
-        return BatchTimingCommand(project, {c.id:(c.start_ms+delta,c.end_ms+delta) for c in targets},
-                                  text='移动选中片段', changed=getattr(page, '_changed', None))
-    from .studio_clip_edit import _split_preserves_captions
+        if cmd is None:
+            cmd = BatchTimingCommand(project, moved, text='移动选中片段', changed=getattr(page, '_changed', None))
+        cmd._rust_edit = native
+        return cmd
+    if not selection.cue_ids:
+        from .studio_clip_edit import captions_stay
+        return captions_stay(_move_selection)(project, selection, delta_ms, page, locked_speakers)
+    return _move_selection(project, selection, delta_ms, page, locked_speakers)
+
+
+def _move_selection(project, selection, delta_ms, page, locked_speakers):
+    from .studio_clip_edit import _finalize_edit, _split_preserves_captions, _working_copy, video_track_locked
+    from .studio_caption_timeline import ensure_independent_captions, shift_caption
+    media_only = vars(project).get('_captions_elsewhere')
     local = _split_preserves_captions(project)
     working = _working_copy(project, independent=not local, preserve_captions=local)
     if local and selection.cue_ids:
@@ -108,54 +120,68 @@ def move_selection_command(project, selection, delta_ms, *, page=None, locked_sp
         if source is not None:
             rows=source.get('instances',{})
             working.studio_state[KEY]=dict(source,instances={**rows,**{k:deepcopy(rows[k]) for k in ids if k in rows}})
-    ensure_independent_captions(working)
+    if not media_only:
+        ensure_independent_captions(working)
     intervals = [(c.timeline_in_ms,c.timeline_out_ms) for t in working.video_tracks for c in t.clips if c.id in selection.video_ids]
     intervals += [(c.timeline_in_ms,c.timeline_out_ms) for t in working.audio_tracks for c in t.clips if c.id in selection.audio_ids]
     intervals += [(c.start_ms,c.end_ms) for c in working.cues if c.id in selection.cue_ids and c.speaker_id not in locked_speakers]
     if not intervals:
         raise ValueError('没有可移动的未锁定片段')
     delta = max(-min(a for a,b in intervals),int(delta_ms))
-    for track in working.video_tracks:
-        if video_track_locked(project,track):
-            continue
-        for clip in track.clips:
-            if clip.id in selection.video_ids:
-                clip.timeline_in_ms += delta
-                clip.timeline_out_ms += delta
-    for track in working.audio_tracks:
-        if track.locked:
-            continue
-        for clip in track.clips:
-            if clip.id in selection.audio_ids:
-                clip.timeline_in_ms += delta
-                clip.timeline_out_ms += delta
+    moving = _editable_media(project, working, selection)
+    native = rust_edit.move(moving, delta)
+    if selection.video_ids and not selection.alone:
+        from . import nest_sound
+        pictures = selection.video_ids & {clip.id for _, clip in moving}
+        nest_sound.shift(working, nest_sound.going_with(project, pictures) - selection.audio_ids, delta)
     for cue in working.cues:
         if cue.id in selection.cue_ids and cue.speaker_id not in locked_speakers:
             shift_caption(working,cue,delta)
-    return _finalize_edit(project,working,'移动选中片段',page=page,locked_speakers=locked_speakers)
+    command = _finalize_edit(project,working,'移动选中片段',page=page,locked_speakers=locked_speakers)
+    command._rust_edit = native
+    return command
+
+
+def _editable_media(project, working, selection):
+    from .studio_clip_edit import video_track_locked
+    video = [(t, c) for t in working.video_tracks if not video_track_locked(project, t)
+             for c in t.clips if c.id in selection.video_ids]
+    audio = [(t, c) for t in working.audio_tracks if not t.locked
+             for c in t.clips if c.id in selection.audio_ids]
+    return video + audio
 
 
 def delete_selection_command(project, selection, *, page=None, locked_speakers=()):
-    from .studio_clip_edit import _working_copy, _finalize_edit, video_track_locked
     selection=expand_linked_selection(project,selection)
     if not selection.video_ids and not selection.audio_ids:
         from .studio_commands import delete_cues_command
-        targets = {c.id for c in project.cues if c.id in selection.cue_ids
-                   and c.speaker_id not in locked_speakers}
+        from ..projects.document_read import read_selected
+        targets = {c.id for c in read_selected(project, selection.cue_ids) if c.speaker_id not in locked_speakers}
         if not targets:
             raise ValueError('没有可删除的未锁定字幕')
         return delete_cues_command(project, targets, getattr(page, '_changed', None))
+    if not selection.cue_ids:
+        from .studio_clip_edit import captions_stay
+        return captions_stay(_delete_selection)(project, selection, page, locked_speakers)
+    return _delete_selection(project, selection, page, locked_speakers)
+
+
+def _delete_selection(project, selection, page, locked_speakers):
+    from .studio_clip_edit import _working_copy, _finalize_edit, video_track_locked
     working=_working_copy(project)
     if selection.alone:
         _release_kept_partners(working, selection)
-    for track in working.video_tracks:
-        if not video_track_locked(project,track):
-            track.clips=[c for c in track.clips if c.id not in selection.video_ids]
-    for track in working.audio_tracks:
-        if not track.locked:
-            track.clips=[c for c in track.clips if c.id not in selection.audio_ids]
+    items = _editable_media(project, working, selection)
+    native, removed = rust_edit.delete(items)
+    if removed is None:
+        removed = {(t.id, c.id) for t, c in items}
+    removed_objects = {id(c) for t, c in items if (t.id, c.id) in removed}
+    for track in (*working.video_tracks, *working.audio_tracks):
+        track.clips = [c for c in track.clips if id(c) not in removed_objects]
     working.cues=[c for c in working.cues if c.id not in selection.cue_ids or c.speaker_id in locked_speakers]
-    return _finalize_edit(project,working,'删除选中片段',page=page,locked_speakers=locked_speakers)
+    command = _finalize_edit(project,working,'删除选中片段',page=page,locked_speakers=locked_speakers)
+    command._rust_edit = native
+    return command
 
 
 def _release_kept_partners(working, selection):
@@ -210,10 +236,14 @@ def _duplicate(project, working, videos, audios, cues, delta_ms, page, locked_sp
         raise ValueError('没有可复制的未锁定片段')
     delta = max(-min(starts), int(delta_ms))
     video_ids = {c.id: f'clip-{uuid.uuid4().hex[:12]}' for t, c in videos}
+    from .retime_clock import ORIGINS, translate
     copied = ClipSelection()
     for track, clip in videos:
         clone = copy.deepcopy(clip)
         clone.id = video_ids[clip.id]
+        origins = snapshot.origins if snapshot is not None else working.studio_state.get(ORIGINS, {})
+        if clip.id in origins:
+            working.studio_state.setdefault(ORIGINS, {})[clone.id] = copy.deepcopy(origins[clip.id])
         clone.timeline_in_ms += delta
         clone.timeline_out_ms += delta
         track.clips.append(clone)
@@ -243,13 +273,21 @@ def _duplicate(project, working, videos, audios, cues, delta_ms, page, locked_sp
         source_receipts = snapshot.receipts if snapshot is not None else receipts
         if cue.id in source_receipts:
             receipts[clone.id] = copy.deepcopy(source_receipts[cue.id])
+            translate(receipts[clone.id], 0, copy_ids=(cue.id, clone.id))
             receipts[clone.id].update(parenting.remap({parenting.KEY: receipts[clone.id].get(parenting.KEY)}, video_ids))
+        manual = working.studio_state.get('manual_caption_text', {})
+        if cue.id in (snapshot.manual_ids if snapshot is not None else manual):
+            working.studio_state.setdefault('manual_caption_text', {})[clone.id] = clone.text
+        terms = snapshot.terms if snapshot is not None else working.studio_state.get('term_word_overrides', {})
+        if cue.id in terms:
+            working.studio_state.setdefault('term_word_overrides', {})[clone.id] = copy.deepcopy(terms[cue.id])
         shift_caption(working, clone, delta)
         working.cues.append(clone)
         copied_cues[cue.id] = clone.id
         copied.cue_ids.add(clone.id)
+    # In the order of a committed lane: another one would count as a change of a locked lane.
     for track in working.video_tracks + working.audio_tracks:
-        track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
+        track.clips.sort(key=lambda c: (c.timeline_in_ms, c.timeline_out_ms, c.id))
     working.cues.sort(key=lambda c: (c.start_ms, c.id))
     label = '粘贴选中片段' if snapshot is not None else '复制选中片段'
     if snapshot is not None:

@@ -5,6 +5,7 @@ does not claim that a local recognizer supports the language.
 """
 from __future__ import annotations
 from dataclasses import dataclass, asdict, replace
+import functools
 import hashlib
 import json
 import re
@@ -37,10 +38,14 @@ class LanguageProfile:
     line_preferred: float = 32.
     minimum_units: float = 8.
     source_contiguity_max_gap: float = 2.
+    # A line that no cut leaves intact may be this long instead of hard_max; 0 = no such room.
+    intact_max: float = 0.
 
     @property
     def fingerprint(self):
         data = dict(asdict(self), version=VERSION, spans=SPAN_VERSION)
+        if not self.intact_max:
+            del data['intact_max']
         return hashlib.sha256(json.dumps(data,ensure_ascii=False,sort_keys=True).encode()).hexdigest()[:16]
 
     @property
@@ -59,7 +64,7 @@ _SPECIFIC = {
 }
 PROFILES = {
     'zh': LanguageProfile('zh','Chinese','Han','cjk','content_exact_characters',14,14,14,5.,1,14,8,9,12,
-        '同一说话人连续完整表达在14个可计数字符以内、时长可读且没有必须保留的边界时优先一条。14是上限，不是目标或中位数。普通ASR分块、模型断点、逗号、连接词、第二个动作和180–350ms短气口均不单独触发切分。可安全重组的自动碎片应恢复完整表达。超过14字后才在完整语义成分之间选切点，优先可靠气口。独立短回应、换人、真实长静音、来源不连续和受保护手动切点保留。词语、姓名、术语、英文完整单词、数字单位与Unicode字形不可拆，所有文字及重复保持。'),
+        '同一说话人连续完整表达在14个可计数字符以内、时长可读且没有必须保留的边界时优先一条。14是上限，不是目标或中位数。普通ASR分块、模型断点、逗号、连接词、第二个动作和180–350ms短气口均不单独触发切分。可安全重组的自动碎片应恢复完整表达。超过14字后才在完整语义成分之间选切点，优先可靠气口。独立短回应、换人、真实长静音、来源不连续和受保护手动切点保留。词语、姓名、术语、英文完整单词、数字单位与Unicode字形不可拆，所有文字及重复保持。', intact_max=17),
     'ja': LanguageProfile('ja','Japanese','Japanese','cjk','content_graphemes',18,22,26,7.,2,13,8,10,13,
         '日本語は文節・節と実際の間を優先し、漢字と送り仮名、助詞、助動詞、連体詞と名詞を不自然に切り離さない。固有名詞・数字・単位・混在する単語を保護し、本文は一字も変えない。'),
     'ko': LanguageProfile('ko','Korean','Hangul','eojeol','hangul_display_units',24,28,32,7.,2,16,12,14,18,
@@ -121,7 +126,60 @@ def task_language_tag(default=None):
 
 
 def current_profile():
-    return profile_for(task_language_tag())
+    return effective_profile(task_language_tag())
+
+
+# The part of the stored guidance that holds the user's own wishes (app/bunny_subtitle_tools.py).
+USER_RULES_MARK = '【小兔纸的断句偏好（兔白照小兔纸的话写的，优先照这个）】'
+_COUNT = r'(\d{1,2}|[一二两三四五六七八九]?十[一二三四五六七八九]?|[六七八九])'
+_UNIT = r'\s*个?\s*(?:汉字|中文字|字符|字)'
+_MAXIMUM = (re.compile(r'(?:最多|最长|上限(?:是|为)?|不(?:能|要|得|可|可以)?(?:超过|多于)|别超过|控制在|限制在|保持在)'
+                       r'\s*(?:大约|约)?\s*(?:%s\s*[-~～—到至]\s*)?%s%s' % (_COUNT, _COUNT, _UNIT)),
+            re.compile(r'(?:%s\s*[-~～—到至]\s*)?%s%s\s*(?:以内|之内|以下|封顶)' % (_COUNT, _COUNT, _UNIT)),
+            re.compile(r'每[行条句]\D{0,6}%s\s*[-~～—到至]\s*%s%s' % (_COUNT, _COUNT, _UNIT)),
+            re.compile(r'每[行条句][^\d一二两三四五六七八九十]{0,3}%s%s(?!\s*(?:左右|上下|以上))' % (_COUNT, _UNIT)))
+_OTHER_SCRIPT = re.compile(r'(?:英文|英语|字母|单词|日文|日语|韩文|韩语)[^，。；,;\n]*$')
+BUILT_IN_LIMIT = re.compile(r'一般5到14个字，最多14个字、5(?:\.0)?秒')
+MIN_USER_LINE = 6            # shorter than this no sentence can be cut into lines
+
+
+@functools.lru_cache(maxsize=16)
+def _line_limit_in(language, prompts):
+    """The number of characters a line may have by the user's own words; None when they name none."""
+    from .grouping_request import custom_grouping_guidance, default_grouping_guidance
+    from .number_fidelity import integer_value
+    text = custom_grouping_guidance(language, {'grouping_prompts': dict(prompts)})
+    if USER_RULES_MARK in text:
+        text = text.split(USER_RULES_MARK, 1)[1]
+    else:                                        # the built-in text with changes: its own number is not the user's
+        built_in = set(default_grouping_guidance('zh').splitlines())
+        text = BUILT_IN_LIMIT.sub('', '\n'.join(line for line in text.splitlines() if line not in built_in))
+    numbers = [integer_value(match.groups()[-1]) for pattern in _MAXIMUM for match in pattern.finditer(text)
+               if not _OTHER_SCRIPT.search(text[:match.start()])]
+    numbers = [int(number) for number in numbers if str(number).isdigit() and int(number) >= MIN_USER_LINE]
+    return max(numbers) if numbers else None
+
+
+def effective_profile(language):
+    """The language's profile with the line length the user asked for (Chinese; it may only be shorter).
+
+    The number used to reach nothing but the prompt: every check, repair and
+    join still worked with 14 and put lines of 13 back together.
+    """
+    profile = profile_for(language)
+    if profile.code != 'zh':
+        return profile
+    from .grouping_request import _task_settings
+    settings = _task_settings()
+    prompts = settings.get('grouping_prompts') if isinstance(settings, dict) else None
+    written = tuple(sorted((str(key), str(text)) for key, text in prompts.items() if text)) if isinstance(prompts, dict) else ()
+    number = _line_limit_in(language, written) if written else None
+    if number is None:
+        return profile
+    limit = min(number, int(profile.hard_max))
+    return replace(profile, preferred=limit, soft_max=limit, hard_max=limit,
+                   intact_max=min(number, profile.intact_max) if number > profile.hard_max else 0.,
+                   guidance=profile.guidance.replace(f'{profile.hard_max:g}', str(limit)))
 
 
 def prompt_languages():
@@ -209,7 +267,7 @@ def slice_word_pieces(text, pieces):
 
 
 def fixed_constraints(language,*,index_unit=None):
-    p=profile_for(language)
+    p=effective_profile(language)
     length_policy = (f'Complete continuous expressions up to {p.hard_max:g} counting characters stay together; '
         'this maximum is not a target length. Reassemble compatible automatic fragments before splitting overlong expressions. '
         'Commas, connectives and short breaths alone do not require timed cuts. '

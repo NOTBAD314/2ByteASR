@@ -8,6 +8,7 @@ from types import MappingProxyType,SimpleNamespace
 from PySide6.QtGui import QUndoCommand
 
 from .caption_interval_tree import EditCost
+from .caption_locks import CaptionWrites, begin_caption_edit
 from .caption_revision import CaptionRevision, available, editable
 from .studio_caption_timeline import KEY
 from ..projects.studio_project import SubtitleProject
@@ -31,10 +32,21 @@ class SplitTranslations:
     @property
     def changed_ids(self):return (self.left.id,self.right.id)
 
+    def record_header(self):
+        # The mini transaction already captured the exact delivery timestamp
+        # and bounded split history. Keep lazy reads and saved metadata equal.
+        stored=marshal.loads(self.small).get('translation_records')
+        return {k:v for k,v in stored.items() if k!='records'} if stored else None
+
     @cached_property
     def narrow(self):
         state=marshal.loads(self.small)
         return state.get('translations') or {}, (state.get('translation_records') or {}).get('records',{}), {}
+
+    @cached_property
+    def wrote_text_bank(self):
+        # Even an intentionally empty translation has a render view.
+        return marshal.loads(self.small).get('translations') is not None
 
     @property
     def creates_records(self):
@@ -43,7 +55,7 @@ class SplitTranslations:
     @cached_property
     def result(self):
         from ..subtitle_rules.subtitle_translation import split_snapshot
-        meta=self.before.field('generation_metadata')
+        meta=self.before.field('generation_metadata', inline_only=True)
         p=SimpleNamespace(generation_metadata=meta,cues=self.before.tree)
         _,after=split_snapshot(p,self.parent,self.left,self.right,stamp=self.stamp)
         for k,v in after.items():
@@ -53,7 +65,7 @@ class SplitTranslations:
 
 
 class CaptionSplitCommand(QUndoCommand):
-    def __init__(self,project,before,after,ids,changed):
+    def __init__(self,project,before,after,ids,changed,hand_typed):
         super().__init__('Split subtitle')
         self.project,self.caption_roots,self.ids,self.changed=project,(before,after),ids,changed
         rt=state_for(project)
@@ -62,6 +74,7 @@ class CaptionSplitCommand(QUndoCommand):
         self.epoch=rt.entity_epoch_sequence
         self._after_cues=[editable(after.tree.get_by_id(key)) for key in ids]
         self._before_cues=[editable(before.tree.get_by_id(ids[0]))]
+        self.hand_typed=hand_typed
 
     def _apply(self,forward):
         project=self.project;rt=state_for(project)
@@ -69,10 +82,12 @@ class CaptionSplitCommand(QUndoCommand):
         dirty=D.CUE_MODEL|D.CUE_CONTENT|D.CUE_TIMING|D.TIMELINE_INDEX|D.TIMELINE_PIXELS|D.NATIVE_SUBTITLE|D.QC|D.AUTOSAVE
         selected=rt.selected_cue_id
         if not forward and selected==self.ids[1]:selected=self.ids[0]
+        if self.hand_typed:project.studio_state,project.generation_metadata      # both banks exist before the switch
         with rt.transaction(project,action_id='Split subtitle',dirty=dirty,affected_cue_ids=self.ids,
                 affected_ranges=self.caption_roots[1].dirty_ranges,selection_after=selected,
-                replace_cues=True,caption_switch=(a,b)):
+                studio_state_keys=self.hand_typed.keys or None,replace_cues=True,caption_switch=(a,b)):
             b.install(project,previous=a)
+            self.hand_typed.apply(project,forward)
             for key in self.ids:
                 epoch=self.epoch if forward else self.old_epochs[key]
                 if epoch:rt.entity_epochs[key]=epoch
@@ -81,7 +96,12 @@ class CaptionSplitCommand(QUndoCommand):
         if self.changed and not rt.has_subscribers:self.changed()
 
     def undo(self):self._apply(False)
-    def redo(self):self._apply(True)
+    def caption_writes(self):
+        return CaptionWrites(self.ids, destinations=(cue.speaker_id for cue in self._after_cues))
+
+    def redo(self):
+        if begin_caption_edit(self):
+            self._apply(True)
 
 
 def prepare_split(project,identity,point,left_text,right_text,changed):
@@ -124,4 +144,5 @@ def prepare_split(project,identity,point,left_text,right_text,changed):
                                        for key,r in (work._caption_after or {}).items()})
     result.statuses=MappingProxyType({})
     result.metadata_patch=SplitTranslations(before,result.tree,row,left,right,marshal.dumps(work._translation_states[1],2),stamp)
-    return CaptionSplitCommand(project,before,result.seal(),(left.id,right.id),changed)
+    from .hand_typed import HandedOn
+    return CaptionSplitCommand(project,before,result.seal(),(left.id,right.id),changed,HandedOn(project,[((row,),(left,right))]))

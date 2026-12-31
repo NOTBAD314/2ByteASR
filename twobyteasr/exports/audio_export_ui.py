@@ -151,6 +151,7 @@ def change_mode(workspace):
     if audio:w.output_layout_preview.hide()
     w.page.show_kind(kind)
     if kind=='subtitles':return
+    w._prepare_run_pages()
     w.render_preview_host.setVisible(not audio)
     bind_text(w.processing_title,'正在导出工程音频' if audio else '正在压制字幕视频')
     bind_text(w.export_button,'导出音频' if audio else '开始导出')
@@ -169,11 +170,20 @@ def audio_job(workspace, output, settings=None):
     w=workspace
     start,duration,effective=w._range_seconds()
     graph=copy.deepcopy(capture_audio_graph(w.project))
+    from .audio_export import require_export_timing
+    require_export_timing(w.project, graph['segments'], round((start or 0)*1000),
+                          round(((start or 0)+effective)*1000))
     fingerprint=hashlib.sha256(json.dumps(graph,sort_keys=True,ensure_ascii=False).encode('utf8')).hexdigest()
     settings=settings or w.audio_delivery.settings()
+    from .export_validation import capture_source_versions
+    paths = [row['source_path'] for row in graph['segments']
+             if row['timeline_out_ms'] > (start or 0)*1000
+             and row['timeline_in_ms'] < ((start or 0)+effective)*1000]
+    versions = capture_source_versions(paths, lambda: None)
     return RenderJob(w.project.media.path,'',str(output),settings=settings,
         start_seconds=start,duration_seconds=effective,audio_graph=graph,
         export_context=dict(job_id=uuid.uuid4().hex,project_revision='audio-sha256:'+fingerprint,
+            source_versions=versions,
             requested_encoder=settings.encoder,requested_settings=asdict(settings)))
 
 

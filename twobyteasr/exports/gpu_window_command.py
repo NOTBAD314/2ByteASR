@@ -2,6 +2,7 @@
 from tempfile import NamedTemporaryFile
 import math
 
+from .cut_frames import GUARD
 from .export_preview import PREVIEW_SCALE
 from .ffmpeg_paths import filter_path
 from .native_frame_windows import NativeRouteUnavailable
@@ -13,10 +14,11 @@ def compile_effect_window(ffmpeg, job, graph, spec, ass_filter, start, rate, cou
     if first.denominator != 1 or count < 1:
         raise NativeRouteUnavailable('effect segment is off the project frame grid')
     active = any(effect and a < first+count and b > first for a,b,effect in spec['runs'])
-    seek = math.floor(source*rate)/rate if spec.get('sample_floor') else source
-    if (seek*rate).denominator!=1:
+    ahead = spec.get('ahead', GUARD)
+    if not spec.get('sample_floor') and (source*rate).denominator != 1:
         raise NativeRouteUnavailable('effect source is off its presentation grid')
-    indexed_frame = math.floor((seek-spec.get('video_delay',0))*rate)
+    # The picture on screen when the window starts, counted from the first picture of the file.
+    indexed_frame = math.floor((source+ahead-spec.get('video_delay',0))*rate)
     pad = min(count,max(0,-indexed_frame))
     seek = max(0,indexed_frame)/rate
     captions = None
@@ -27,8 +29,7 @@ def compile_effect_window(ffmpeg, job, graph, spec, ass_filter, start, rate, cou
         active |= any(item is not None for item in captions)
 
     if active:
-        # Per-plane Vulkan allocations export Win32 external memory handles
-        # which CUDA can import. The default multi-planar allocation cannot.
+        # Keep the existing per-plane Vulkan layout for the shader.
         # The NVIDIA card is not always Vulkan device 0 (see gpu_vulkan_device).
         args = ['-init_hw_device',f"vulkan=fx:{int(spec.get('vulkan_index') or 0)},disable_multiplane=1",'-filter_hw_device','fx',
                 '-hwaccel','vulkan','-hwaccel_device','fx','-hwaccel_output_format','vulkan']
@@ -60,7 +61,13 @@ def compile_effect_window(ffmpeg, job, graph, spec, ass_filter, start, rate, cou
         cache = private_prefix(ffmpeg,out.name)
         if cache:
             options += ':shader_cache='+filter_path(cache)
-        chain += clock_pad+f'setparams=colorspace={matrix}:chroma_location=center,{options},hwupload=derive_device=cuda[fxvideo]'
+        # CUDA may reject Vulkan's Win32 external allocation even with
+        # separate image planes. Bridge the final NV12 frame without
+        # rescaling or changing the shader, clock or encoder.
+        import os
+        transfer = ('hwdownload,format=nv12,hwupload_cuda' if os.name == 'nt'
+                    else 'hwupload=derive_device=cuda')
+        chain += clock_pad+f'setparams=colorspace={matrix}:chroma_location=center,{options},{transfer}[fxvideo]'
         filters.append(chain)
         chain = '[fxvideo]'
     else:

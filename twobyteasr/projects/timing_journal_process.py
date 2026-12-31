@@ -24,18 +24,65 @@ class _TimingCue:
         return replace(self, start_ms=start, end_ms=end)
 
 
+@dataclass(frozen=True)
+class _PublishedRange:
+    """One adjacent projection, or a sparse checkpoint after a skipped revision."""
+    bands: tuple | None
+    move: tuple | None
+    ids: frozenset
+    rows: tuple
+
+    @classmethod
+    def capture(cls, view, previous):
+        if getattr(view, "native_previous_tree_id", None) == id(previous):
+            ids = view.native_modified | view.native_inserted | view.native_removed
+            bands, move = None, view.native_translate
+        else:
+            ids = frozenset(view.native_receipts)
+            bands, move = view.bands, None
+        rows = tuple(_TimingCue(c.id, c.start_ms, c.end_ms, c.speaker_id, c.text)
+                     for key in ids if (c := view.tree.get_by_id(key)) is not None)
+        return cls(bands, move, ids, rows)
+
+    def read(self, base, previous):
+        if self.bands is None:
+            tree = previous.with_visible_rows(self.ids, ()) if self.ids else previous
+            if self.move:
+                tree = tree.open_gap(*self.move, ())
+            return tree.with_visible_rows((), self.rows) if self.rows else tree
+        # A dropped transport or intervening compatibility edit may have
+        # changed the previous baseline. Rebuild only inside the child.
+        from bisect import bisect_right
+        from ..timeline.caption_interval_tree import CaptionTree
+        def rows():
+            for row in base:
+                if row.id in self.ids:
+                    continue
+                i = bisect_right(self.bands, row.start_ms, key=lambda pair: pair[0])
+                by = self.bands[i-1][1]
+                yield row.with_interval(row.start_ms + by, row.end_ms + by) if by else row
+            yield from self.rows
+        return CaptionTree.capture(rows())
+
+
 class _JournalTrees:
     def __init__(self):
         self.base = None
+        self.previous = None
         self.recent = OrderedDict()
 
     def read(self, source, edits):
         from ..timeline.caption_interval_tree import CaptionTree, EditCost
         if source is not None:
             self.base = CaptionTree.capture(_TimingCue.read(row) for row in marshal.loads(source))
+            self.previous = self.base
             self.recent.clear()
         tree = self.base
-        for token, start, end, locked, geometry, split, replaced in edits:
+        for edit in edits:
+            if isinstance(edit, _PublishedRange):
+                tree = edit.read(self.base, self.previous)
+                continue
+            token, start, end, locked, geometry, split, replaced = edit
             if token in self.recent:
                 tree = self.recent[token]
                 continue
@@ -51,6 +98,7 @@ class _JournalTrees:
             self.recent[token] = tree
             if len(self.recent) > 12:
                 self.recent.popitem(last=False)
+        self.previous = tree
         return tree
 
 
@@ -94,6 +142,7 @@ class JournalProcess:
         finally:
             child.close()
         self.base = None
+        self.previous = None
         self.tokens = WeakKeyDictionary()
         self.serial = 0
 
@@ -108,12 +157,17 @@ class JournalProcess:
             chain.append((token,node.start,node.end,node.locked,dict(node.wire_geometry),getattr(node,"split_ids",()),
                           getattr(node,"splice_operations",None)))
             node = node.parent
+        if hasattr(node, "native_receipts"):
+            previous = self.previous if self.base is node.base else node.base.tree
+            chain.append(_PublishedRange.capture(node, previous))
+            node = node.base
         source = None if self.base is node else node.wire_cues
         self.pipe.send((seed, source, list(reversed(chain)), batch.revision, batch.action, batch.stamp))
         if not self.pipe.poll(8):
             raise TimeoutError("Timing journal process did not acknowledge the revision")
         result = self.pipe.recv_bytes()
         self.base = node
+        self.previous = root.tree
         return result
 
     def close(self):

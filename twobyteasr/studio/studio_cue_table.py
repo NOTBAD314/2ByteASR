@@ -78,8 +78,10 @@ def _speaker_color(project: SubtitleProject | None, speaker_id: str, palette: Ti
     fallbacks = active.speaker_accents or _FALLBACK_SPEAKER_COLORS
     if project:
         for speaker in project.speakers:
-            if speaker.id == speaker_id and QColor.isValidColor(speaker.color):
-                return QColor(speaker.color)
+            if speaker.id == speaker_id:
+                color = QColor(speaker.color)
+                if color.isValid():
+                    return color
     stable = sum((index + 1) * ord(char) for index, char in enumerate(speaker_id))
     return QColor(fallbacks[stable % len(fallbacks)])
 
@@ -157,15 +159,17 @@ def _cue_review_score(project: SubtitleProject | None, cue: StudioCue, risks: di
 
 
 def _cue_explicitly_confirmed(project: SubtitleProject | None, cue: StudioCue) -> bool:
-    statuses = project.studio_state.get("cue_statuses", {}) if project else {}
-    return isinstance(statuses, dict) and str(statuses.get(_review_key(project, cue), "")).lower() == "done"
+    from collections.abc import Mapping
+    from ..projects.document_read import read_fields
+    statuses = read_fields(project, 'studio_state').get("cue_statuses") if project else None
+    return isinstance(statuses, Mapping) and str(statuses.get(_review_key(project, cue), "")).lower() == "done"
 
 
-def _cue_status_label(project, cue):
-    level = _cue_review_level(project, cue)
+def _cue_status_label(project, cue, risks=None):
+    level = _cue_review_level(project, cue, risks)
     if level != 'confident':
-        return tr('需要检查' if level == 'high' else '建议确认')
-    return tr({'pending': '未审核', 'issue': '有问题', 'done': '已处理'}[_cue_status(project, cue)])
+        return tr({'high': '需要检查', 'suggested': '建议确认'}.get(level, '待确认'))
+    return tr({'pending': '未审核', 'issue': '有问题', 'done': '已处理'}[_cue_status(project, cue, risks)])
 
 
 def project_has_translations(project: SubtitleProject | None) -> bool:
@@ -282,7 +286,24 @@ class CueTableModel(QAbstractTableModel):
         self.review_anchor_id = ''
         self.active_cue_ids: frozenset[str] = frozenset()
         self.retranslating_cue_ids: frozenset[str] = frozenset()
+        self._paint_cache = None
         self._rebuild_rows()
+
+    def paint_risks(self):
+        cache = self._paint_cache
+        if cache is None:
+            return cached_review_risks(self.project, refresh=False)
+        if cache.get('project') is not self.project or 'risks' not in cache:
+            cache.update(project=self.project, risks=cached_review_risks(self.project, refresh=False))
+        return cache['risks']
+
+    def paint_theme(self):
+        cache = self._paint_cache
+        if cache is None:
+            return _paint_theme()
+        if 'theme' not in cache:
+            cache['theme'] = _paint_theme()
+        return cache['theme']
 
     @property
     def bilingual_cards(self) -> bool:
@@ -301,6 +322,9 @@ class CueTableModel(QAbstractTableModel):
 
     def _rebuild_rows(self) -> None:
         self._filtered_root=None
+        membership = getattr(self, "_review_membership", None)
+        if membership is not None and membership.scope is not self.scope_ids:
+            self._review_membership = None
         self._rows = []
         self._cue_row_lookup = {}
         self._view_cues = []
@@ -314,7 +338,18 @@ class CueTableModel(QAbstractTableModel):
         from ..projects.document_read import root_of
         from .published_caption_edit import install_table_root
         root = root_of(self.project)
-        if root is not None and (root.tree.original_order is None) and install_table_root(self,root,initial=True):
+        # The list is in the order of time, whatever order the document keeps. A project whose captions are
+        # not in that order got a copy of every caption here, and the whole list anew after each splice.
+        if root is not None and self.query.strip():
+            from .caption_list_provider import install_query
+            if install_query(self,root):
+                return
+            # A rejected reply may coincide with a rebind. Recompute from the
+            # active root, never pair the old order with the new project's rows.
+            if self.project is None:
+                return
+            root = root_of(self.project)
+        if root is not None and install_table_root(self,root,initial=True):
             return
         view = projected_cues(self.project, domain="timeline")
         self._view_cues = list(view)
@@ -343,9 +378,10 @@ class CueTableModel(QAbstractTableModel):
             self._rows.append(row)
         # Filters change visibility only. Every visible list, including
         # Priority, follows the same chronological order as the timeline.
-        # Rows were appended in source order; the stable sort retains that
-        # order for equal start times.
-        self._rows.sort(key=lambda source_row: self._view_cues[source_row].start_ms)
+        # A borrowed list can temporarily replace indexed rows during
+        # undo/redo. Preserve the timeline rank even for coincident starts.
+        # Standalone documents retain their original stable source order.
+        self._rows.sort(key=self._chronological_key(self._view_cues))
         self._cue_row_lookup = {
             self._view_cues[source_row].id: row
             for row, source_row in enumerate(self._rows)
@@ -411,6 +447,11 @@ class CueTableModel(QAbstractTableModel):
         needle = self.query.casefold().strip() if needle is None else str(needle).casefold().strip()
         if not needle:
             return True
+        if self.query.lstrip().startswith(('~','@','原:','译:','譯:','跨:')):
+            from .caption_list_provider import advanced
+            result = advanced(self, cue)
+            if result is not None:
+                return result
         speaker = f'{cue.speaker_id} {_speaker_name(self.project, cue.speaker_id)}'
         if self.text_layer == 'bilingual':
             raw_trans = cue_translation_text(self.project, cue)
@@ -452,6 +493,16 @@ class CueTableModel(QAbstractTableModel):
         self._rebuild_rows()
         self.endResetModel()
 
+    def restore_review_filter(self, status: str, query: str) -> None:
+        """Restore the pre-review list without publishing two transient searches."""
+        self.beginResetModel()
+        self.review_anchor_id = ""
+        self.scope_ids = None
+        self.filter_status = status
+        self.query = query
+        self._rebuild_rows()
+        self.endResetModel()
+
     def set_scope_ids(self, cue_ids: Iterable[str] | None) -> None:
         self.beginResetModel()
         self.scope_ids = (
@@ -472,12 +523,26 @@ class CueTableModel(QAbstractTableModel):
         if self.scope_ids is not None:
             self.scope_ids = tuple(key for key in self.scope_ids if key not in discarded)
 
+    def move_review_anchor(self, next_id: str) -> None:
+        """Only these two IDs can enter or leave a filtered review list."""
+        previous = self.review_anchor_id
+        self.review_anchor_id = next_id
+        if previous == next_id or (self.filter_status == 'all' and not self.query.strip()):
+            return
+        from ..projects.document_read import root_of
+        root = root_of(self.project)
+        filtered = self._filtered_root
+        if root is not None and filtered is not None and filtered.root is root:
+            filtered.reclassify(self, root, {previous, next_id} - {''})
+        elif not next_id and root is None:
+            self.refresh_caption_splice({previous})
+        else:
+            self.refresh()
+
     def release_review_anchor(self, next_id: str) -> None:
         anchor = self.review_anchor_id
         if anchor and anchor != next_id:
-            self.review_anchor_id = ''
-            if self.filter_status != 'all' or self.query.strip():
-                self.refresh_caption_splice({anchor})
+            self.move_review_anchor('')
 
     def review_neighbor(self, cue, delta: int):
         """A filtered caption remains a time anchor between visible rows."""
@@ -487,9 +552,19 @@ class CueTableModel(QAbstractTableModel):
         if row >= 0:
             row += delta
         else:
-            source = next((i for i, item in enumerate(self._view_cues) if item.id == cue.id), -1)
-            row = bisect_left(self._rows, (cue.start_ms, source),
-                              key=lambda index: (self._view_cues[index].start_ms, index))
+            from ..projects.unified_document import attached
+            from .published_caption_edit import TableRows
+            if isinstance(self._view_cues, TableRows) or attached(self.project) is not None:
+                # Both published pages and the attached document's materialized
+                # rows are sorted by (start, end, id). A hidden cue has no rank.
+                from ..timeline.caption_interval_tree import timeline_order
+                row = bisect_left(self._rows, timeline_order(cue),
+                                  key=lambda index: timeline_order(self._source_record(index)))
+            else:
+                # Legacy lists preserve input order at equal start times.
+                source = next((i for i, item in enumerate(self._view_cues) if item.id == cue.id), -1)
+                row = bisect_left(self._rows, (cue.start_ms, source),
+                                  key=lambda index: (self._source_record(index).start_ms, index))
             if delta < 0:
                 row -= 1
         return self.cue_at(row) if 0 <= row < self.rowCount() else None
@@ -500,12 +575,23 @@ class CueTableModel(QAbstractTableModel):
     def cue_at(self, row: int) -> StudioCue:
         return self._view_cues[self.source_row(row)]
 
+    def _source_record(self, index):
+        read = getattr(self._view_cues, 'record', None)
+        return read(index) if read is not None else self._view_cues[index]
+
+    def record_at(self, row):
+        return self._source_record(self.source_row(row))
+
     def row_for_cue_id(self, cue_id: str) -> int:
         return self._cue_row_lookup.get(str(cue_id), -1)
 
     def set_project(self, project: SubtitleProject | None) -> None:
         old_layer = self.text_layer
         self.beginResetModel()
+        if self.project is not project:
+            self._query_binding = ()
+            self._query_signature = None
+            self._query_results = None
         if self.project is not project and hasattr(self,'_published_pages'):
             self._published_pages.clear()
         self.project = project
@@ -544,6 +630,15 @@ class CueTableModel(QAbstractTableModel):
         if self.text_layer != old_layer:
             self.text_layer_changed.emit(self.text_layer)
 
+    def _chronological_key(self, view, *, insertion=False):
+        from ..projects.unified_document import attached
+        if attached(self.project) is not None:
+            from ..timeline.caption_interval_tree import timeline_order
+            return lambda i: timeline_order(view[i])
+        if insertion:
+            return lambda i: (view[i].start_ms, i)
+        return lambda i: view[i].start_ms
+
     def refresh_ordered_splice(self, affected):
         """Keep persistent Qt indexes for surviving captions in an ordinary ripple."""
         if self.filter_status != 'all' or self.scope_ids is not None or self.query.strip():
@@ -554,7 +649,7 @@ class CueTableModel(QAbstractTableModel):
         else:
             old_ids=[self._view_cues[row].id for row in self._rows]
         view = list(self.project.cues)
-        order = sorted(range(len(view)), key=lambda row: view[row].start_ms)
+        order = sorted(range(len(view)), key=self._chronological_key(view))
         new_ids = [view[row].id for row in order]
         first = 0
         shared = min(len(old_ids),len(new_ids))
@@ -571,6 +666,7 @@ class CueTableModel(QAbstractTableModel):
             self._rows=list(self._rows[:first])+list(self._rows[old_end:])
             self._cue_row_lookup={key:i for i,key in enumerate(old_ids[:first]+old_ids[old_end:])}
             self.endRemoveRows()
+        self._filtered_root = None
         self._view_cues = view
         self._rows = order[:first] + order[new_end:]
         if new_end > first:
@@ -593,18 +689,22 @@ class CueTableModel(QAbstractTableModel):
         source = {cue.id: row for row, cue in enumerate(view)}
         if any(key not in affected and key not in source for key in visible):
             return False
+        self._rows = list(self._rows)        # a plain range while nothing is filtered
         for row in reversed(range(len(visible))):
             if visible[row] in affected:
                 self.beginRemoveRows(QModelIndex(), row, row)
                 self._rows.pop(row)
                 visible.pop(row)
                 self.endRemoveRows()
+        self._filtered_root = None
         self._view_cues = view
         self._rows = [source[key] for key in visible]
         scope = set(self.scope_ids) if self.scope_ids is not None else None
         needle = self.query.casefold().strip()
         risks = cached_review_risks(self.project, refresh=False) if self.filter_status != 'all' else None
-        for cue in sorted((c for c in self._view_cues if c.id in affected), key=lambda c: (c.start_ms, source[c.id], c.id)):
+        order = self._chronological_key(view, insertion=True)
+        for index in sorted((source[key] for key in affected if key in source), key=order):
+            cue = view[index]
             if scope is not None and cue.id not in scope:
                 continue
             if cue.id != self.review_anchor_id:
@@ -616,31 +716,63 @@ class CueTableModel(QAbstractTableModel):
                     continue
                 if not self.matches_query(cue, needle):
                     continue
-            row = bisect_left(self._rows, (cue.start_ms, source[cue.id]),
-                              key=lambda index: (self._view_cues[index].start_ms, index))
+            row = bisect_left(self._rows, order(index), key=order)
             self.beginInsertRows(QModelIndex(), row, row)
             self._rows.insert(row, source[cue.id])
             self.endInsertRows()
         self._cue_row_lookup = {self.cue_at(row).id: row for row in range(self.rowCount())}
         return True
 
+    def _follow_loaned_captions(self) -> bool:
+        """Read the project's own list once some code borrowed it; False when the rows are other ones now.
+
+        The painted pages belong to one published revision. An edit after the loan changes the list and
+        publishes no revision, so a repaint alone would show the old words again."""
+        from ..projects.document_read import root_of
+        from .published_caption_edit import TableRows
+        pages = self._view_cues
+        if self.project is None or not isinstance(pages, TableRows) or root_of(self.project) is not None:
+            return True
+        from ..timeline.studio_edit_sequence import projected_cues
+        view = list(projected_cues(self.project, domain="timeline"))
+        source = {cue.id: row for row, cue in enumerate(view)}
+        rows = [source.get(pages.record(row).id, -1) for row in self._rows]
+        filtered = self.filter_status != 'all' or self.scope_ids is not None or self.query.strip()
+        order = self._chronological_key(view)
+        if (-1 in rows or not filtered and len(rows) != len(view)
+                or any(order(a) > order(b) for a, b in zip(rows, rows[1:]))):
+            return False
+        self._filtered_root = None
+        self._view_cues, self._rows = view, rows
+        self._cue_row_lookup = {view[index].id: row for row, index in enumerate(rows)}
+        return True
+
     def refresh_cue(self, cue_id: str, columns: tuple[int, ...] | None = None) -> None:
-        if (self.filter_status != "all" or self.query.strip()):
-            self.refresh()
-            return
-        row = self.row_for_cue_id(cue_id)
-        if row >= 0:
-            changed_columns = columns if columns is not None else tuple(range(self.columnCount()))
-            for column in changed_columns:
-                if 0 <= column < self.columnCount():
-                    self.dataChanged.emit(self.index(row, column), self.index(row, column))
+        self.refresh_cues((cue_id,), columns)
 
     def refresh_cues(self, cue_ids, columns: tuple[int, ...] | None = None, *, recheck_filter=True) -> None:
         """One model notification per contiguous row span, one filter rebuild."""
         if recheck_filter and (self.filter_status != 'all' or self.query.strip()):
+            from ..projects.document_read import root_of
+            root = root_of(self.project)
+            filtered = self._filtered_root
+            if root is not None and filtered is not None and filtered.root is root:
+                keys = set(cue_ids)
+                if keys:
+                    filtered.reclassify(self, root, keys)
+                    return
+            self.refresh()
+            return
+        if not self._follow_loaned_captions():
             self.refresh()
             return
         rows = sorted({row for cue_id in cue_ids if (row := self.row_for_cue_id(cue_id)) >= 0})
+        # A mutable list can change its timestamps in place. Published
+        # TableRows already carry a validated rank and need no extra scan.
+        if rows and isinstance(self._view_cues, list) and self._out_of_order(rows):
+            changed = [self.cue_at(row).id for row in rows]
+            self._sort_again()
+            rows = sorted({row for key in changed if (row := self.row_for_cue_id(key)) >= 0})
         cols = [c for c in (columns if columns is not None else range(self.columnCount()))
                 if 0 <= c < self.columnCount()]
         if not rows or not cols:
@@ -652,6 +784,22 @@ class CueTableModel(QAbstractTableModel):
                 continue
             self.dataChanged.emit(self.index(first,min(cols)),self.index(previous,max(cols)))
             first = previous = row
+
+    def _out_of_order(self, rows) -> bool:
+        order = self._chronological_key(self._view_cues, insertion=True)
+        last = len(self._rows) - 1
+        return any((row and order(self._rows[row - 1]) > order(self._rows[row]))
+                   or (row < last and order(self._rows[row]) > order(self._rows[row + 1]))
+                   for row in rows)
+
+    def _sort_again(self) -> None:
+        """Keep selections attached to cue IDs when rows cross."""
+        self.layoutAboutToBeChanged.emit()
+        kept = [(index, self.cue_at(index.row()).id) for index in self.persistentIndexList()]
+        self._rebuild_rows()
+        self.changePersistentIndexList([index for index, _ in kept],
+                                       [self.index(self.row_for_cue_id(key), index.column()) for index, key in kept])
+        self.layoutChanged.emit()
 
     def rowCount(self, _parent=QModelIndex()) -> int:
         return 0 if _parent.isValid() else len(self._rows)
@@ -670,17 +818,34 @@ class CueTableModel(QAbstractTableModel):
                 or not 0 <= index.row() < len(self._rows)
                 or not 0 <= index.column() < len(self.HEADERS)):
             return None
-        cue = self.cue_at(index.row())
+        column = index.column()
+        if role == Qt.ItemDataRole.TextAlignmentRole:
+            return int(Qt.AlignmentFlag.AlignCenter) if column in {0, 1, 4} else None
+        if role == Qt.ItemDataRole.DisplayRole and column == 0:
+            return self.source_row(index.row()) + 1
+        if role == Qt.ItemDataRole.UserRole:
+            return self.record_at(index.row()).id
         if role == self.ActiveCueRole:
-            return cue.id in self.active_cue_ids
+            return self.record_at(index.row()).id in self.active_cue_ids
+        if role == Qt.ItemDataRole.DisplayRole and column == 1:
+            return _format_ms(self.record_at(index.row()).start_ms)
+        if role == Qt.ItemDataRole.DisplayRole and column == 2:
+            return _speaker_name(self.project, self.record_at(index.row()).speaker_id)
+        if role == Qt.ItemDataRole.ForegroundRole and column == 2:
+            return _speaker_color(self.project, self.record_at(index.row()).speaker_id).darker(120)
+        # Don't load pages for unsupported layout or accessibility roles.
+        if not (role in (self.OriginalTextRole, self.TranslationTextRole, self.NeedsRetranslateRole,
+                         Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole)
+                or column == 3 and role in (Qt.ItemDataRole.EditRole, Qt.ItemDataRole.FontRole)
+                or column in (3, 4) and role == Qt.ItemDataRole.ForegroundRole):
+            return None
+        cue = self.record_at(index.row())
         if role == self.OriginalTextRole:
             return self.original_text(cue)
         if role == self.TranslationTextRole:
             return self.translation_text(cue)
         if role == self.NeedsRetranslateRole:
             return self.needs_retranslate(cue)
-        if role == Qt.ItemDataRole.UserRole:
-            return cue.id
         if role == Qt.ItemDataRole.EditRole and index.column() == 3:
             from ..subtitle_rules.punctuation_style import add_mode_editing, editor_text
             if self.editing_translation(cue):
@@ -688,20 +853,9 @@ class CueTableModel(QAbstractTableModel):
             # 添加标点 shows its automatic 、。 here too; the commit takes them back out.
             return editor_text(self.project, cue) if add_mode_editing(self.project) else self.original_text(cue)
         if role == Qt.ItemDataRole.DisplayRole:
-            column = index.column()
-            if column == 0:
-                return self.source_row(index.row()) + 1
-            if column == 1:
-                return _format_ms(cue.start_ms)
-            if column == 2:
-                return _speaker_name(self.project, cue.speaker_id)
             if column == 3:
                 return self.display_text(cue)
-            if _cue_review_level(self.project, cue) != 'confident':
-                return tr({"high": "需要检查", "suggested": "建议确认"}.get(
-                    _cue_review_level(self.project, cue), "待确认"
-                ))
-            return _cue_status_label(self.project, cue)
+            return _cue_status_label(self.project, cue, self.paint_risks())
         if role == Qt.ItemDataRole.ToolTipRole:
             risks = cached_review_risks(self.project, refresh=False)
             row = risks.get(cue.id, {}) if isinstance(risks, dict) else {}
@@ -716,18 +870,14 @@ class CueTableModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.ForegroundRole and index.column() == 3:
             if _rough_cut_reason(self.project, cue):
                 return QColor(_lazy('theme_definition')(_lazy('theme_key')()).text_muted)
-        if role == Qt.ItemDataRole.ForegroundRole and index.column() == 2:
-            return _speaker_color(self.project, cue.speaker_id).darker(120)
         if role == Qt.ItemDataRole.ForegroundRole and index.column() == 4:
             status_colors = studio_status_colors()
             if self.filter_status in {"priority", "critical"}:
-                key = "issue" if _cue_review_level(self.project, cue) == "high" else "pending"
+                key = "issue" if _cue_review_level(self.project, cue, self.paint_risks()) == "high" else "pending"
                 return QColor(status_colors[key][1])
             return QColor({"pending": status_colors["pending"][1],
                            "issue": status_colors["issue"][1],
-                           "done": status_colors["done"][1]}[_cue_status(self.project, cue)])
-        if role == Qt.ItemDataRole.TextAlignmentRole and index.column() in {0, 1, 4}:
-            return int(Qt.AlignmentFlag.AlignCenter)
+                           "done": status_colors["done"][1]}[_cue_status(self.project, cue, self.paint_risks())])
         return None
 
     # Inherit the native read-only QAbstractTableModel flags. A Python virtual
@@ -769,7 +919,7 @@ class CueBadgeDelegate(QStyledItemDelegate):
         style.drawControl(QStyle.ControlElement.CE_ItemViewItem, prepared, painter, prepared.widget)
 
         if index.column() == 2:
-            cue = index.model().cue_at(index.row())
+            cue = index.model().record_at(index.row())
             color = _speaker_color(index.model().project, cue.speaker_id)
             # 主题色描边药丸：彩色细边框 + 极淡彩底 + accent 协调对比色文字
             # （不用纯黑——亮 accent 配深化色、暗 accent 配提亮色，颜色更凸显）。
@@ -790,14 +940,16 @@ class CueBadgeDelegate(QStyledItemDelegate):
             border.setAlpha(200 if dark else 225)
             width = min(option.rect.width() - 8, max(52, QFontMetrics(option.font).horizontalAdvance(text) + 22))
         else:
-            cue = index.model().cue_at(index.row())
+            cue = index.model().record_at(index.row())
             status_colors = studio_status_colors()
-            if _cue_review_level(index.model().project, cue) != "confident":
-                high = _cue_review_level(index.model().project, cue) == "high"
+            risks = index.model().paint_risks()
+            level = _cue_review_level(index.model().project, cue, risks)
+            if level != "confident":
+                high = level == "high"
                 fill_color, text_color = status_colors["issue" if high else "pending"]
                 fill, foreground = QColor(fill_color), QColor(text_color)
             else:
-                status = _cue_status(index.model().project, cue)
+                status = _cue_status(index.model().project, cue, risks)
                 fill_color, text_color = status_colors[status]
                 fill, foreground = QColor(fill_color), QColor(text_color)
                 if status == 'pending':
@@ -885,7 +1037,9 @@ class CueReadingDelegate(QStyledItemDelegate):
         if font is None:
             if len(self._font_cache) >= 16:
                 self._font_cache.clear()
-            font = self._font_cache[key] = self.mono_font(base) if kind == 'mono' else self.chip_font(base)
+            font = self._font_cache[key] = (
+                self.mono_font(base) if kind == 'mono' else
+                self.meta_font(base) if kind == 'meta' else self.chip_font(base))
         return font
 
     def _number_width(self, option, model, row) -> int:
@@ -901,7 +1055,7 @@ class CueReadingDelegate(QStyledItemDelegate):
         return metrics
 
     def _meta_line_height(self, option) -> int:
-        return max(22, self._metrics(self.meta_font(option.font)).height() + 6)
+        return max(22, self._metrics(self._font(option.font, 'meta')).height() + 6)
 
     @staticmethod
     def _show_retranslate_button(model, cue) -> bool:
@@ -918,10 +1072,11 @@ class CueReadingDelegate(QStyledItemDelegate):
             return tr('重翻中…')
         return tr('重翻此句')
 
-    def _confirm_rect(self, option, model, row) -> QRectF:
-        """The ✓ left of the cue number on line one (risky cues only)."""
-        line_h = self._meta_line_height(option)
-        number_w = self._number_width(option, model, row)
+    def _confirm_rect(self, option, model, row, line_h=None, number_w=None) -> QRectF:
+        if line_h is None:
+            line_h = self._meta_line_height(option)
+        if number_w is None:
+            number_w = self._number_width(option, model, row)
         size = line_h - 4
         right = option.rect.right() - self.PAD_X - number_w - 16
         return QRectF(right - size, option.rect.top() + self.PAD_Y + 2, size, size)
@@ -930,7 +1085,7 @@ class CueReadingDelegate(QStyledItemDelegate):
         """Compact ``重翻此句`` pill on the right of line one (dirty translated cues)."""
         action_metrics = QFontMetrics(self.action_font(option.font))
         line_h = self._meta_line_height(option)
-        cue = model.cue_at(row)
+        cue = model.record_at(row)
         number_w = self._number_width(option, model, row)
         right = option.rect.right() - self.PAD_X - number_w - 16
         cue_level = _cue_review_level(model.project, cue) if level is None else level
@@ -959,8 +1114,9 @@ class CueReadingDelegate(QStyledItemDelegate):
         return ''
 
     @staticmethod
-    def _review_reason(project, cue) -> str:
-        risks = cached_review_risks(project, refresh=False)
+    def _review_reason(project, cue, risks=None) -> str:
+        if risks is None:
+            risks = cached_review_risks(project, refresh=False)
         row = risks.get(_review_key(project, cue), {}) if isinstance(risks, dict) else {}
         reasons = row.get("reasons", []) if isinstance(row, dict) else []
         return str(reasons[0]) if reasons else ""
@@ -1087,8 +1243,9 @@ class CueReadingDelegate(QStyledItemDelegate):
         bilingual = bool(getattr(model, 'bilingual_cards', False))
         return QSize(option.rect.width(), self.row_height(option.font, bilingual=bilingual))
 
-    def _text_rect(self, option) -> QRect:
-        meta = max(22, self._metrics(self.meta_font(option.font)).height() + 6)
+    def _text_rect(self, option, meta=None) -> QRect:
+        if meta is None:
+            meta = self._meta_line_height(option)
         rect = option.rect.adjusted(self.PAD_X, self.PAD_Y + meta + 4, -self.PAD_X, -self.PAD_Y)
         return rect
 
@@ -1189,16 +1346,18 @@ class CueReadingDelegate(QStyledItemDelegate):
     def paint(self, painter, option, index) -> None:
         from ..design.ui_theme import blend_hex
         model = index.model()
-        cue = model.cue_at(index.row())
+        cue = model.record_at(index.row())
         project = model.project
-        # One theme lookup per row (2026-11-19: five settings reads per row
-        # were half of every list repaint while a project opened).
-        theme, palette, status_colors = _paint_theme()
+        theme, palette, status_colors = model.paint_theme()
         colours = tray_colours(theme)
         rect = option.rect
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         fill, outline, outline_width, lip = self.card_colors(option, theme)
+        playing = cue.id in model.active_cue_ids
+        if playing and not option.state & QStyle.StateFlag.State_Selected:
+            # The line being heard: a tint and the playhead's colour round it, never the look of a chosen card.
+            fill, outline = blend_hex(fill, palette.playhead, 0.10), blend_hex(fill, palette.playhead, 0.62)
         cut_reason = _rough_cut_reason(project, cue)
         if cut_reason:
             fill = blend_hex(fill, theme.app_background, 0.42)
@@ -1222,8 +1381,8 @@ class CueReadingDelegate(QStyledItemDelegate):
             painter.setBrush(QColor(colours.accent))
             painter.drawRoundedRect(QRectF(card.left() - 4, card.top() + 10, 8.5, card.height() - 20), 3, 3)
             painter.restore()
-        meta_font = self.meta_font(option.font)
-        meta_metrics = QFontMetrics(meta_font)
+        meta_font = self._font(option.font, 'meta')
+        meta_metrics = self._metrics(meta_font)
         mono_font = self._font(option.font, 'mono')
         mono_metrics = self._metrics(mono_font)
         top = rect.top() + self.PAD_Y
@@ -1232,7 +1391,7 @@ class CueReadingDelegate(QStyledItemDelegate):
         text_color = QColor(theme.text)
         muted = QColor(theme.text_muted)
 
-        risks = cached_review_risks(project, refresh=False)
+        risks = model.paint_risks()
         level = _cue_review_level(project, cue, risks)
         show_retranslate = self._show_retranslate_button(model, cue)
 
@@ -1243,7 +1402,7 @@ class CueReadingDelegate(QStyledItemDelegate):
         right_bound = float(right - number_w - 16)
         confirm = None
         if level != "confident":
-            confirm = self._confirm_rect(option, model, index.row())
+            confirm = self._confirm_rect(option, model, index.row(), line_h, number_w)
             right_bound = min(right_bound, confirm.left() - 6.0)
 
         # start time width (needed early to decide narrow-width pill priority)
@@ -1355,7 +1514,7 @@ class CueReadingDelegate(QStyledItemDelegate):
             self._rough_cut_rects.pop(index.row(), None)
 
         if level != "confident" and confirm is not None:
-            reason = self._review_reason(project, cue)
+            reason = self._review_reason(project, cue, risks)
             room = int(right_bound - x)
             if reason and room > 24:
                 painter.setPen(QColor(status_color))
@@ -1399,7 +1558,7 @@ class CueReadingDelegate(QStyledItemDelegate):
         painter.setPen(muted)
         painter.drawText(QRectF(right - number_w, top, number_w, line_h),
                          int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), number)
-        if index.data(CueTableModel.ActiveCueRole):
+        if playing:
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(palette.playhead))
             painter.drawEllipse(QRectF(right - number_w - 12, top + line_h / 2 - 3, 6, 6))
@@ -1447,7 +1606,7 @@ class CueReadingDelegate(QStyledItemDelegate):
             if cut_reason:
                 text_font.setStrikeOut(True)
                 text_color = muted
-            text_rect = self._text_rect(option)
+            text_rect = self._text_rect(option, line_h)
             painter.setFont(text_font)
             painter.setPen(text_color)
             spacing = QFontMetrics(text_font).lineSpacing()

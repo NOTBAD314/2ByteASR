@@ -64,7 +64,7 @@ def install_wenkai(cancel_check=None):
     digest = hashlib.sha256()
     temp = None
     try:
-        with requests.get(WENKAI_URL, stream=True, timeout=(6, 15)) as r:
+        with requests.get(WENKAI_URL, stream=True, timeout=(6, 15), auth=lambda request: request) as r:   # no login from .netrc
             r.raise_for_status()
             with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
                 temp = Path(out.name)

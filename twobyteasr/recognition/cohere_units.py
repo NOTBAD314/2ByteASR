@@ -178,7 +178,9 @@ def transcription_rows(text: str, chunks, *, start: float, end: float, source: s
     without usable token times is one row over the whole window, marked
     ``timing_precision='segment'``.
     """
-    text = str(text or "").strip()
+    if not isinstance(text, str):
+        raise ValueError("Cohere: missing transcript text")
+    text = text.strip()
     if not text:
         return []
     chunks = normalise_chunks(chunks)

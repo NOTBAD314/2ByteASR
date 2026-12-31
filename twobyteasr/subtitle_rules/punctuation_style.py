@@ -9,7 +9,8 @@ stores one choice in ``studio_state['punctuation']``:
   become ，/、 and subtitles can end with 。 (or ``.`` for Latin-only text).
   This is a free local inference from the pauses already in the text, not a
   language model; existing marks are kept. New recognition outputs skip the
-  automatic terminal mark when close, same-speaker cues clearly continue a clause;
+  automatic terminal mark for a caption that ends inside a sentence, and so does
+  choosing the style in the workbench (``caption_sentence_ends``);
 * ``none``     — 不加标点: general sentence marks (，。、；：！？… and their
   ASCII forms) are removed. Removed marks between words become one space so
   the pause stays visible and English words never run together.
@@ -24,6 +25,11 @@ breaks are never changed. Applying a style twice gives the same text.
 ``StyledText.index_map`` maps every manuscript character index to its index in
 the styled text (``None`` when removed), so word timings that point into the
 manuscript can be shown against the styled text.
+
+2026-12-27: a display copy (:func:`style_cues`) carries over everything its cue
+stores by position in the manuscript: the text marks of both languages and the
+karaoke units stay on their characters. It also remembers the manuscript, which
+is what the caption's measured words belong to.
 
 2026-10-16 (ADR 0124): when the project's ``studio_state['math_formulas']``
 switch is on, ``$…$`` formulas are protected from every punctuation mode and
@@ -60,11 +66,24 @@ CLOSERS = frozenset('”’」』）)】]》〉"\'')
 SPACES = frozenset(' 　')
 _SPACE_CLEANUP = re.compile(r'^[ 　]|[ 　]$|[ 　]{2}', re.MULTILINE)
 
-_PROTECTED = (
+_NUMERAL = '零〇一二两兩三四五六七八九十百千万萬亿億'
+_ADDRESSES = (
     re.compile(r'(?:https?://|www\.)[^\s，。！？；：、“”「」（）()<>]+', re.IGNORECASE),
+    re.compile(r'(?<![A-Za-z0-9@.-])(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?::\d+)?/[^\s，。！？；：、“”「」（）()<>]*'),   # example.com/a?b=1
+)
+_PROTECTED = (
+    *_ADDRESSES,
     re.compile(r'[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+'),
     re.compile(r'(?<![0-9.])[vV]?\d+(?:[.．,，:：]\d+)+%?'),        # 下午12:30  1,000  v1.2.3
     re.compile(r'(?<![\w\d])[-−]\d+(?:\.\d+)?%?'),                 # -5  −3.5
+    re.compile(r'(?<![A-Za-z0-9])[-−][.．]?\d+(?:[.．]\d+)?[%％]?'),  # 气温-5度  -.5
+    re.compile(r'(?<![A-Za-z0-9０-９.．…])[.．]\d+[%％]?'),           # .5
+    re.compile(r'(?<=\d)[%％]'),                                  # 100%
+    # 1~3  3–4  10%—20%  三—五: the sign belongs to the range
+    re.compile(rf'(?<=[\d{_NUMERAL}])[%％]?[~～〜–—―−-](?=[.．]?[\d{_NUMERAL}])'),
+    re.compile(r'(?<=\d)(?:[℃°][A-Za-z]?|[^\W\d_]{1,2})[~～〜](?=[.．]?\d)'),                               # 5元~10元  10°C~20°C
+    re.compile(rf'(?<=[{_NUMERAL}])[元块塊度米岁歲天年月日号號人个個次秒分点點时時][~～〜](?=[{_NUMERAL}])'),       # 三元~五元
+    re.compile(r'(?<=\d)[^\W\d_]{1,2}/(?=(?:秒|分|时|時|天|日|月|年|人|次|个|個|s|h|min)(?![A-Za-z]))'),      # 10米/秒
     re.compile(r'(?<![A-Za-z])(?:[A-Za-z]\.){2,}'),               # U.S.A.  e.g. adjacent to Han
     re.compile(r'(?<![A-Za-z])(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|etc|No|Vol|Ep|Lv|ver)\.', re.IGNORECASE),
     re.compile(r"[A-Za-z0-9]+(?:['’&+#/_.\-][A-Za-z0-9]+)+[+#]*"),  # don't  Node.js  AT&T  R&D
@@ -100,6 +119,17 @@ class StyledText:
     text: str
     index_map: list = field(default_factory=list)   # manuscript index -> styled index or None
     changed: bool = False
+    # manuscript index -> (start, end) of the converted formula that shows this character
+    formulas: dict = field(default_factory=dict)
+
+    def shown_range(self, start: int, end: int) -> tuple[int, int] | None:
+        """Where the styled text shows manuscript ``[start:end]``; None when nothing of it is left.
+
+        Marks added or removed at either end stay outside; a formula counts as a whole."""
+        places = [(value, value + 1) if value is not None else self.formulas.get(index)
+                  for index, value in enumerate(self.index_map[start:end], start)]
+        places = [place for place in places if place is not None]
+        return (places[0][0], places[-1][1]) if places else None
 
 
 def _protected_mask(text: str, terms=(), math: bool = False) -> list[bool]:
@@ -111,7 +141,7 @@ def _protected_mask(text: str, terms=(), math: bool = False) -> list[bool]:
     for pattern in _PROTECTED:
         for match in pattern.finditer(text):
             end = match.end()
-            if pattern is _PROTECTED[0]:
+            if pattern in _ADDRESSES:
                 end = match.start() + len(match.group().rstrip('.,;:!?'))
             for index in range(match.start(), end):
                 mask[index] = True
@@ -192,45 +222,10 @@ def _remap_after_trim(before: str, after: str, mapping: list) -> list:
     return [position.get(value) if value is not None else None for value in mapping]
 
 
-# A display cut is not necessarily a sentence boundary. These are deliberately
-# narrow cues, used at first generation (not recalculated on project load).
-_CN_LINKS = (
-    (re.compile(r"(?:如果|假如|要是|只要|除非|一旦)"), re.compile(r"^(?:就|才|那麼|那么|否則|否则)")),
-    (re.compile(r"(?:因为|因為|既然)"), re.compile(r"^(?:所以|因此|就)")),
-    (re.compile(r"(?:虽然|雖然|即使|尽管|儘管)"), re.compile(r"^(?:但是|可是|仍然|還是|还是|卻|却)")),
-)
-_CN_DANGLING = re.compile(r"(?:以及|並且|并且|而且|或者|還有|还有)$")
-_JA_DANGLING = re.compile(r"(?:んで|ので|けど|けれど(?:も)?|であり|たら|なら)$")
-_JA_NEW_TURN = re.compile(r"^(?:はい|うん|いいえ|そう(?:か|だね|なんだ)|なるほど)(?:[、，,。！!？?\s]|$)")
-_EN_DANGLING = re.compile(r"\b(?:and|or|because|but)$", re.IGNORECASE)
-
-
 def recognition_continuation_rows(cues, *, language='') -> frozenset[int]:
-    """Indices of clear run-on cues in runtime order; never touch explicit marks."""
-    order = sorted(range(len(cues)), key=lambda i: (cues[i].start, cues[i].end, i))
-    continuations = set()
-    hint = str(language or '').lower().replace('_', '-').split('-')[0]
-    for i, j in zip(order, order[1:]):
-        left, right = cues[i], cues[j]
-        first, following = left.text.strip(), right.text.strip()
-        gap = round(float(right.start) * 1000) - round(float(left.end) * 1000)
-        if (not left.speaker or left.speaker != right.speaker or not 0 <= gap <= 350
-                or not first or not following or first[-1] in SENTENCE_MARKS | CLOSERS):
-            continue
-        lang = text_language(first, hint)
-        if lang != text_language(following, hint):
-            continue
-        if lang == 'zh':
-            tail_clause = re.split(r"[。！？.!?…｡]", first)[-1]
-            linked = _CN_DANGLING.search(tail_clause) or any(
-                lead.search(tail_clause) and carry.search(following) for lead, carry in _CN_LINKS)
-        elif lang == 'ja':
-            linked = _JA_DANGLING.search(first) and not _JA_NEW_TURN.match(following)
-        else:
-            linked = lang == 'en' and _EN_DANGLING.search(first) and following[0].islower()
-        if linked:
-            continuations.add(i)
-    return frozenset(continuations)
+    """Indices of recognition output cues that end inside a sentence (``caption_sentence_ends``)."""
+    from .caption_sentence_ends import runtime_rows, unfinished_rows
+    return unfinished_rows(runtime_rows(cues), language=language)
 
 
 def add_pause_punctuation(text: str, *, language: str = '', protected_terms=(), math: bool = False,
@@ -313,12 +308,16 @@ def style_text(text: str, mode: str, *, language: str = '', protected_terms=(), 
 
 
 def _with_math(styled: StyledText) -> StyledText:
-    from .math_text import convert
-    text, mapping, changed = convert(styled.text)
+    from .math_text import convert_located
+    text, mapping, changed, located = convert_located(styled.text)
     if not changed:
         return styled
     index_map = [mapping[value] if value is not None else None for value in styled.index_map]
-    return StyledText(text, index_map, True)
+    formulas = {}
+    if located:
+        shown = {index: (a, b) for start, end, a, b in located for index in range(start, end)}
+        formulas = {index: shown[value] for index, value in enumerate(styled.index_map) if value in shown}
+    return StyledText(text, index_map, True, formulas)
 
 
 # ----------------------------------------------------------------- project
@@ -337,13 +336,32 @@ def state_value(mode: str) -> dict:
     return {'mode': mode if mode in MODES else MODE_ORIGINAL, 'version': 1}
 
 
+def use_mode(view, mode: str, *, source=None) -> None:
+    """Give ``view``, the caller's own copy of a project, another style for one export.
+
+    It counts as a switch made in the workbench: captions typed by hand follow the new
+    style too (without the epoch 去除标点 left their marks in the file), and 添加标点
+    decides which captions end inside a sentence. That is read from what was heard, which a
+    copy made for drawing no longer carries: ``source`` is the project it was taken from."""
+    state = view.studio_state
+    if mode == mode_from_state(state):
+        return
+    view.studio_state = {**state, STATE_KEY: dict(state_value(mode), edit_epoch=punctuation_epoch(state) + 1)}
+    if mode == MODE_ADD:
+        import dataclasses
+        from .caption_sentence_ends import automatic_end_marks
+        overrides = automatic_end_marks(view if source is None else source, view.cues)
+        view.cues = [dataclasses.replace(cue, appearance_override=overrides[cue.id]) if cue.id in overrides else cue
+                     for cue in view.cues]
+
+
 def protected_terms_of(project) -> tuple[str, ...]:
     """Glossary spellings recorded in the project (kept exactly as written)."""
     from ..projects.document_read import read_fields
     metadata = read_fields(project, 'generation_metadata') or {}
     terms = []
     for key in ('canonical_terms', 'glossary_terms'):
-        value = metadata.get(key) if isinstance(metadata, dict) else None
+        value = metadata.get(key) if isinstance(metadata, Mapping) else None
         if isinstance(value, (list, tuple)):
             terms.extend(str(item) for item in value if isinstance(item, str))
     snapshot = metadata.get('terminology_snapshot')
@@ -400,8 +418,10 @@ def cue_verbatim(state, cue):
 
 # 2026-12-13 (user): under 添加标点 the editors and batch replace show the caption as the
 # picture does. Deleting the automatic final mark of one caption stores this key in its
-# appearance_override; that caption gets no final mark from then on. New recognition
-# may use the same flag for a clear continuation; typing the mark can restore it.
+# appearance_override; that caption gets no final mark from then on.
+# 2026-12-23: 'auto' is the program's own decision that the sentence goes on
+# (caption_sentence_ends), made again whenever 添加标点 is chosen. True and False are the
+# user's (True also an older recognition's) and stay.
 NO_END_MARK_KEY = 'punctuation_no_end_mark'
 
 
@@ -513,27 +533,57 @@ def translation_verbatim(state, metadata, key):
     return record.get('origin') == 'manual' and record.get('manual_punctuation_epoch',0) == punctuation_epoch(state)
 
 
-def _style_cue(cue, mode, language, terms, math, state=None, metadata=None):
-    """Style a display copy, including the shared translation of a split cue."""
-    import dataclasses
+def _own_field(fields, name):
+    """One value of a cue's own (plain or frozen) fields, plain; None when it has none."""
+    from ..projects.studio_revisions import FrozenMap, thaw_json
+    if isinstance(fields, FrozenMap):
+        return next((thaw_json(value) for key, value in fields.items if key == name), None)
+    return (fields or {}).get(name)
+
+
+def _with_fields(fields, updates):
     from ..projects.studio_revisions import FrozenMap, freeze_json, thaw_json
+    updated = dict(thaw_json(fields) or {}, **updates)
+    return freeze_json(updated) if isinstance(fields, FrozenMap) else updated
+
+
+def _style_cue(cue, mode, language, terms, math, state=None, metadata=None):
+    """Style a display copy, including the shared translation of a split cue.
+
+    What the cue stores by position in a text moves with that text. The marks of an
+    ordinary translation move where it is laid out (:meth:`StyledTranslations.shown_marks`):
+    an export styles its cues twice, and the project's translations stay as written."""
+    import dataclasses
     text = str(cue.text or '')
     changes = {}
+    moved = {}
+    appearance = getattr(cue, "appearance_override", None)
     if mode != MODE_ORIGINAL or math or not EXPRESSIVE_MARKS.isdisjoint(text):
         styled = style_text(text, mode, language=language, protected_terms=terms, math=math, verbatim=cue_verbatim(state,cue),
                             end_mark=cue_end_mark(cue))
         if styled.changed:
             changes["text"] = styled.text
-    appearance = getattr(cue, "appearance_override", None)
-    if isinstance(appearance, FrozenMap):
-        group = next((thaw_json(value) for key, value in appearance.items if key == "translation_group"), None)
-    else:
-        group = (appearance or {}).get("translation_group")
+            marks = _own_field(appearance, "text_marks")
+            if marks:
+                from ..caption_style.text_marks import shown_marks
+                moved["text_marks"] = shown_marks(text, styled, marks)
+            transform = getattr(cue, "transform", None)
+            if _own_field(transform, "karaoke"):
+                from .karaoke_timing import KEY, on_shown_text, timing_of
+                timing = timing_of(cue)
+                if timing is not None and timing["text"] == text:
+                    changes["transform"] = _with_fields(transform, {KEY: on_shown_text(timing, styled)})
+    group = _own_field(appearance, "translation_group") if appearance else None
     if group and group.get("text"):
-        translated = style_translation(group["text"], mode, math=math, protected_terms=terms, verbatim=translation_verbatim(state,metadata,cue.id))
-        if translated != group["text"]:
-            updated = dict(thaw_json(appearance), translation_group=dict(group, text=translated))
-            changes["appearance_override"] = freeze_json(updated) if isinstance(appearance, FrozenMap) else updated
+        translated = styled_translation(group["text"], mode, math=math, protected_terms=terms, verbatim=translation_verbatim(state,metadata,cue.id))
+        if translated.text != group["text"]:
+            moved["translation_group"] = dict(group, text=translated.text)
+            layer = _own_field(appearance, "translation")
+            if layer and layer.get("text_marks"):
+                from ..caption_style.text_marks import shown_marks
+                moved["translation"] = dict(layer, text_marks=shown_marks(group["text"], translated, layer["text_marks"]))
+    if moved:
+        changes["appearance_override"] = _with_fields(appearance, moved)
     if not changes:
         return cue
     params = getattr(type(cue), '__dataclass_params__', None)
@@ -542,6 +592,8 @@ def _style_cue(cue, mode, language, terms, math, state=None, metadata=None):
     copied = copy.copy(cue)
     for key, value in changes.items():
         setattr(copied, key, value)
+    if "text" in changes and not hasattr(copied, "_manuscript_text"):   # an export styles its cues twice
+        copied._manuscript_text = text
     return copied
 
 
@@ -604,13 +656,18 @@ def style_cues_for_state(state, cues, *, language: str = '', metadata=None) -> l
 def style_translation(text: str, mode: str, *, math: bool = False, protected_terms=(), verbatim=False) -> str:
     """Translations already come punctuated; only 不加标点 changes them (formulas
     are converted when the math switch is on)."""
+    return styled_translation(text, mode, math=math, protected_terms=protected_terms, verbatim=verbatim).text
+
+
+def styled_translation(text: str, mode: str, *, math: bool = False, protected_terms=(), verbatim=False) -> StyledText:
+    """:func:`style_translation` with the map from the translation as written."""
     if verbatim or mode == MODE_ADD or (mode == MODE_ORIGINAL and EXPRESSIVE_MARKS.isdisjoint(str(text or ""))):
         styled = _identity(str(text or ''))
     else:
         styled = strip_sentence_punctuation(text, math=math, protected_terms=protected_terms,
             marks=PLAIN_MARKS if mode == MODE_NONE else EXPRESSIVE_MARKS,
             preserve_spacing=mode != MODE_NONE)
-    return _with_math(styled).text if math else styled.text
+    return _with_math(styled) if math else styled
 
 
 def style_translations(state, translations, *, protected_terms=(), metadata=None):
@@ -631,11 +688,21 @@ class StyledTranslations(Mapping):
         self.mode, self.math = mode_from_state(state), math_enabled_from_state(state)
         self.known = {}
 
+    def _styled(self, key):
+        return styled_translation(self.source[key], self.mode, math=self.math, protected_terms=self.terms,
+                                  verbatim=translation_verbatim(self.state, self.metadata, key))
+
     def __getitem__(self, key):
         if key not in self.known:
-            self.known[key] = style_translation(self.source[key], self.mode, math=self.math, protected_terms=self.terms,
-                                                verbatim=translation_verbatim(self.state, self.metadata, key))
+            self.known[key] = self._styled(key).text
         return self.known[key]
+
+    def shown_marks(self, key, marks):
+        """``marks`` of the translation as written, on the text this mapping gives for ``key``."""
+        if self[key] == self.source[key]:
+            return marks
+        from ..caption_style.text_marks import shown_marks
+        return shown_marks(self.source[key], self._styled(key), marks)
 
     def __contains__(self, key):
         return key in self.source
@@ -658,10 +725,16 @@ def preview_rows(project=None, mode: str = MODE_ADD, limit: int = 3) -> list[tup
         hint = _language_hint(project)
         terms = protected_terms_of(project)
         math = math_enabled(project)
-        for cue in list(getattr(project, 'cues', []) or [])[:200]:
+        cues = list(getattr(project, 'cues', []) or [])
+        flags = {}
+        if mode == MODE_ADD:
+            from .caption_sentence_ends import automatic_end_marks
+            flags = automatic_end_marks(project, cues)
+        for cue in cues[:200]:
             if not str(cue.text or '').strip():
                 continue
-            styled = style_text(cue.text, mode, language=hint, protected_terms=terms, math=math)
+            styled = style_text(cue.text, mode, language=hint, protected_terms=terms, math=math,
+                                end_mark=not flags[cue.id].get(NO_END_MARK_KEY) if cue.id in flags else cue_end_mark(cue))
             rows.append((cue.text, styled.text))
             if len(rows) >= limit:
                 break

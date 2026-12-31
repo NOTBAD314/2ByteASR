@@ -28,7 +28,7 @@ class RemovedTranslations:
 class TranslationSplice:
     fields = (translation.RECORDS_KEY, translation.RENDER_KEY)
 
-    def __init__(self, project, before, after, *, stamp=None):
+    def __init__(self, project, before, after, *, stamp=None, derive=True):
         self.ids = {cue.id for cue in before+after}
         metadata = project.generation_metadata
         stored = metadata.get(translation.RECORDS_KEY)
@@ -44,7 +44,8 @@ class TranslationSplice:
             container, _ = translation._migrated_container(narrow, before, stamp=stamp)
         else:
             # First migration needs the complete legacy bank as its template.
-            container, _ = translation._migrated_container(metadata, project.cues, stamp=stamp)
+            from ..projects.document_read import caption_list
+            container, _ = translation._migrated_container(metadata, caption_list(project), stamp=stamp)
         records = (container or {}).get('records', {})
         self.before_container_present = 'translation_records' in metadata
         self.before_view_present = 'translations' in metadata
@@ -67,7 +68,9 @@ class TranslationSplice:
         for key in self.ids:
             self.after_view[key] = None
         source = [(cue, self.before.get(cue.id)) for cue in before if self.before.get(cue.id)]
-        if len(before) == 1 and len(after) > 1 and source:
+        # A ripple can delete complete lines while splitting a different
+        # caption. Counts alone establish no translation parentage.
+        if derive and len(before) == 1 and len(after) > 1 and source:
             parent, record = source[0]
             from ..subtitle_rules.translation_split import split_translation_text
             from ..caption_style.text_marks import remap_marks
@@ -86,7 +89,7 @@ class TranslationSplice:
                     record['text'], value, layer_marks(parent, 'translation'))
                 self.after[cue.id] = linked
                 self.after_view[cue.id] = value
-        elif len(before) > 1 and len(after) == 1 and source:
+        elif derive and len(before) > 1 and len(after) == 1 and source:
             cue = after[0]
             texts, marks, groups, offset = [], [], set(), 0
             for parent, record in sorted(source, key=lambda item: (item[0].start_ms, item[0].id)):

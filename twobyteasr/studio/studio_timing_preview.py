@@ -15,6 +15,7 @@ from PySide6.QtGui import QPixmap
 from ..rendering.advanced_live_renderer import render_live_snapshot
 from ..caption_style.visual_snapshot import build_visual_cue_snapshot
 from ..rendering.visual_runtime import VisualOwner
+from ..projects.document_read import read_records_only, read_selected, root_of
 
 
 # Every cached frame is a full preview-size raster (1280x720 is ~3.7 MB). A
@@ -42,6 +43,7 @@ class CueTimingPreview(QObject):
         self.ready.connect(self._ready)
         self._cache = {}
         self._cache_bytes = 0
+        self._warm_inputs = {}
         self._worker = LatestWork("timeline-live-warm")
         self.destroyed.connect(self._worker.close)
         self._warm_generation = 0
@@ -53,10 +55,13 @@ class CueTimingPreview(QObject):
     def request_warm(self):
         page = self.page
         if (getattr(page, 'isVisible', lambda: True)() and getattr(page,'export_workspace',None) is None
-                and not self.active and not self._warm_timer.isActive()
+                and not self.active
                 and not getattr(page.timeline, '_scrub_drag', False)
                 and not getattr(page.timeline, '_pan_drag', None)
                 and bool(getattr(page.video, '_paused', True))):
+            # Rapid edits can supersede a selection before the first raster.
+            # Discard its pending neighbours and warm the final state once.
+            self._warm_ids = []
             self._warm_timer.start()
 
     def _warm(self):
@@ -66,15 +71,27 @@ class CueTimingPreview(QObject):
                 or getattr(page.timeline, '_scrub_drag', False)
                 or getattr(page.timeline, '_pan_drag', None)
                 or not bool(getattr(page.video, '_paused', True))):return
+        if perf_counter() - getattr(page, '_last_editor_input', float('-inf')) < .15:
+            # Recompute from the latest selection after the input burst. A real
+            # preview gesture may still begin immediately with prepared layers.
+            self._warm_timer.start()
+            return
         self._warm_generation+=1
-        generation=self._warm_generation
-        width,height=page._advanced_preview_size()
         selected=set(page.timeline.selected_ids)
         selected.add(page.selected_cue_id)
         # Prepare visible neighbours too: moving off the playhead may reveal one.
-        candidates=page.timeline._cues_intersecting(max(0,page.timeline.playhead_ms-8000),page.timeline.playhead_ms+8000)
+        start = max(0, page.timeline.playhead_ms - 8000)
+        end = page.timeline.playhead_ms + 8000
+        root = root_of(page.project)
+        tree = root.tree if root is not None else None
+        # Ranking only needs IDs and timestamps. Keep the immutable records
+        # until we know which (at most eight) neighbours need preparing.
+        candidates = tree.query_range(start, end) if tree is not None else page.timeline._cues_intersecting(start, end)
         by_id={c.id:c for c in candidates}
-        by_id.update({key:page.timeline._timeline_cue_by_id[key] for key in selected if key in page.timeline._timeline_cue_by_id})
+        for key in selected - by_id.keys():
+            cue = tree.get_by_id(key) if tree is not None else page.timeline._timeline_cue_by_id.get(key)
+            if cue is not None:
+                by_id[key] = cue
         self._warm_ids=[c.id for c in sorted(by_id.values(),key=lambda c:(c.id not in selected,abs(c.start_ms-page.timeline.playhead_ms)))[:8]]
         self._warm_next()
 
@@ -93,7 +110,9 @@ class CueTimingPreview(QObject):
         # A fling may still be moving through the list after selection.
         # Coalesce speculative neighbour work with the next warm-up only.
         table = getattr(page, 'cue_table', None)
-        if perf_counter() - getattr(table, '_last_scroll_at', float('-inf')) < .15:
+        if perf_counter() - max(getattr(page, '_last_editor_input', float('-inf')),
+                                getattr(table, '_last_scroll_at', float('-inf')),
+                                getattr(page.timeline, '_last_view_input', float('-inf'))) < .15:
             if not self._warm_timer.isActive():
                 self._warm_timer.start()
             return
@@ -102,10 +121,26 @@ class CueTimingPreview(QObject):
             QTimer.singleShot(0, self, self._warm_next);return
         generation=self._warm_generation
         width,height=page._advanced_preview_size()
+        runtime = getattr(page.project, '_studio_state_runtime', None)
+        if runtime is not None and getattr(runtime, '_caption_tree', None) is not None:
+            # This only skips a speculative warm-up. A drag still builds and
+            # checks the exact snapshot against the raster before displaying it.
+            stamp = (id(page.project), runtime.revision, width, height)
+            previous, key = self._warm_inputs.get(cue_id, (None, None))
+            if previous == stamp and key in self._cache:
+                QTimer.singleShot(0, self, self._warm_next)
+                return
+        else:
+            stamp = None
         snapshot=build_visual_cue_snapshot(page.project,cue_id,width=width,height=height,fps=30.)
         if snapshot is None:  # 派生 id 已随视图重建失效：跳过该预热项
             QTimer.singleShot(0, self, self._warm_next);return
-        if snapshot.stable_hash() in self._cache:
+        key = snapshot.stable_hash()
+        if stamp is not None:
+            if len(self._warm_inputs) >= 32:
+                self._warm_inputs.pop(next(iter(self._warm_inputs)))
+            self._warm_inputs[cue_id] = stamp, key
+        if key in self._cache:
             QTimer.singleShot(0, self, self._warm_next);return
         self._warm_busy=True
         def prepare():
@@ -148,6 +183,7 @@ class CueTimingPreview(QObject):
         self.values = {}
         self.bound_cue = ""
         self._cache.clear()
+        self._warm_inputs.clear()
         self._cache_bytes = 0
 
     def start(self, values):
@@ -166,8 +202,10 @@ class CueTimingPreview(QObject):
         # Include the cue beneath the playhead, so moving the selection off it
         # can expose the unchanged neighbour without consulting stale ASS.
         cue_ids = set(values)
-        cue_ids.update(c.id for c in page.project.cues
-                       if c.start_ms <= page.timeline.playhead_ms < c.end_ms)
+        position = page.timeline.playhead_ms
+        root = root_of(page.project)
+        rows = root.tree.query_range(position, position+1) if root else read_records_only(page.project)
+        cue_ids.update(c.id for c in rows if c.start_ms <= position < c.end_ms)
         canvas = page.advanced_cue_overlay
         # Only cues with a prepared raster can get a frame here; building a
         # style snapshot for every other dragged cue cost ~1.5 ms each per
@@ -208,7 +246,7 @@ class CueTimingPreview(QObject):
         if self.active:
             width,height=self.page._advanced_preview_size()
             current=build_visual_cue_snapshot(self.page.project,cue_id,width=width,height=height,fps=30.)
-            if current.stable_hash()==snapshot.stable_hash():
+            if current is not None and current.stable_hash()==snapshot.stable_hash():
                 self.frames[cue_id]=entry
                 self.present()
 
@@ -231,7 +269,15 @@ class CueTimingPreview(QObject):
         page = self.page
         position = page.timeline.playhead_ms
         candidates = []
-        for cue in page.project.cues:
+        root = root_of(page.project)
+        if root is None:
+            rows = page.project.cues
+        else:
+            visible = {row.id for row in root.tree.query_range(position, position + 1)}
+            visible.update(key for key, value in self.values.items()
+                           if value.start_ms <= position < value.end_ms)
+            rows = read_selected(page.project, visible)
+        for cue in rows:
             value = self.values.get(cue.id)
             if value:
                 cue = replace(cue, start_ms=value.start_ms, end_ms=value.end_ms,

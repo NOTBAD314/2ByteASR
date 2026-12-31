@@ -133,6 +133,7 @@ class RuntimeContext:
         self.polishing_summary.clear()
         self.grouping_pending.clear()
         self.committed_result_ref.clear()
+        self.translation_ready = None
         self.task_language = ""
         self.language_evidence = {}
         from .language_decision import initialise
@@ -145,6 +146,8 @@ class RuntimeContext:
         self.alignment_checkpoint_dir = ''
 
     def close_resources(self):
+        vars(self).pop("_adaptive_plan", None)
+        vars(self).pop("_tail_window_used", None)
         if self.long_pipeline is not None:
             pipeline, self.long_pipeline = self.long_pipeline, None
             pipeline.close()

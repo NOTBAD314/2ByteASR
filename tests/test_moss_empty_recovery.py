@@ -56,6 +56,35 @@ def test_legacy_attachment_shape_is_not_success():
     assert normalize_recognition_outcome(report).core_status == 'needs_recovery'
 
 
+def test_request_and_guards_share_one_scope_with_audio_bound_mixed_confirmation(tmp_path):
+    from twobyteasr.recognition.language_guard import confirmed_mixed_reading
+    rows = raw_rows(count=24, seconds=70)
+    for row in rows:
+        row['language_guard'] = dict(pending=True, language='de', original_text=row['text'])
+    audio = np.zeros(70*16000, dtype=np.float32)
+    _, ctx, _ = gate(tmp_path, rows, audio=audio)
+    [scope] = ctx.transcript_acceptance['observed_ranges']
+    assert scope['reason'] == 'language_guard_pending' and scope['raw_rows'] == rows
+    assert scope['remote_task_id'] == 'synthetic-remote'
+    assert (scope['start_sample'], scope['end_sample']) == (0, len(audio))
+    scope['confirmed_mixed_language'] = True
+    ctx.recognition_snapshot = {'project': {'generation_metadata': {'transcript_acceptance': ctx.transcript_acceptance}}}
+    assert confirmed_mixed_reading(audio, ctx, rows[1])
+    assert not confirmed_mixed_reading(audio, ctx, dict(rows[1], text='changed'))
+    audio[round(rows[1]['start']*16000)] = .2
+    assert not confirmed_mixed_reading(audio, ctx, rows[1])
+    assert confirmed_mixed_reading(audio, ctx, rows[2])
+
+
+def test_standalone_guard_does_not_expand_to_request(tmp_path):
+    rows = raw_rows(count=20, seconds=50, text=EN)
+    rows[1].update(text=DE, language_guard=dict(pending=True, language='de', original_text=DE))
+    _, ctx, _ = gate(tmp_path, rows)
+    [scope] = ctx.transcript_acceptance['observed_ranges']
+    assert (scope['start'], scope['end']) == (2.5, 5)
+    assert scope['raw_rows'] == [rows[1]]
+
+
 def test_actual_source_text_is_audited_not_old_receipt_or_translation(tmp_path):
     rows = raw_rows(text=EN)
     rows[0]['translation'] = DE*20

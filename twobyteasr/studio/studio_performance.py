@@ -17,6 +17,25 @@ from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel,
 from ..i18n import bind_text
 
 
+def _editing_priority(page):
+    read = getattr(getattr(page, "_resource_governor", None), "editing_snapshot", None)
+    return read() if callable(read) else {}
+
+
+def _priority_text(state):
+    names = {"WAVEFORM_TILE": "波形细化", "THUMBNAIL_PREFETCH": "缩略图预取"}
+    waiting = "、".join(names[k] for k in state.get("waiting", {}) if k in names)
+    if waiting:
+        return (f"剪辑优先 · {state.get('reason') or '准备续接'}　{waiting} 正在等待。"
+                "操作停下后自动续接，持续操作时仍会分批完成。")
+    last = state.get("last")
+    if last:
+        outcome = "已自动续接" if last["resumed"] else "原请求已过期"
+        return (f"剪辑优先 · {names.get(last['kind'], last['kind'])}{outcome}。"
+                f"上次因{last['reason']}等候 {last['ms']:.0f} ms。")
+    return "剪辑优先 · 当前没有波形细化或缩略图预取在等待"
+
+
 def performance_snapshot(page, *, compact=False) -> dict:
     canvas = getattr(page, "video", None)
     clock = getattr(canvas, "_playback_clock", None)
@@ -33,6 +52,7 @@ def performance_snapshot(page, *, compact=False) -> dict:
     return {
         "captured_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
         "clock": asdict(clock.snapshot()) if clock else None,
+        "editing_priority": _editing_priority(page),
         "playhead_display": {
             "data_ms":getattr(getattr(page,'timeline',None),'playhead_ms',None),
             "last_update":getattr(getattr(page,'timeline',None),'_playhead_last_update',None),
@@ -211,6 +231,11 @@ class StudioPerformanceDialog(QDialog):
         self.summary = QLabel(self)
         self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
+        self.priority = QLabel(self)
+        self.priority.setObjectName("editingPriority")
+        self.priority.setWordWrap(True)
+        self.priority.setTextFormat(Qt.PlainText)
+        layout.addWidget(self.priority)
         note = QLabel("每 0.5 秒更新。合成提交与播放器命令确认按次/秒计；它们不代表屏幕帧率。记录 15 秒会保存播放、音频和像素处理耗时；未采集到的项目显示 —。", self)
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -264,6 +289,7 @@ class StudioPerformanceDialog(QDialog):
 
     def refresh(self):
         self._snapshot = performance_snapshot(self.page)
+        self.priority.setText(_priority_text(self._snapshot["editing_priority"]))
         if self._capture_token is not None:
             self._capture_snapshots.append({'at':perf_counter(),**performance_snapshot(self.page,compact=True)})
         comp = self._snapshot["compositor"] or {}

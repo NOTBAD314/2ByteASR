@@ -347,6 +347,7 @@ def test_pause_with_loaded_media_keeps_alignment_seek(tmp_path):
     controller._send = lambda command, timeout=2.0: commands.append(list(command)) or {}
 
     assert controller.post_load(tmp_path / "clip.mp4")
+    controller._subtitle_media_ready = True  # fixture has completed file-loaded
     assert controller.post_set_paused(True, position_seconds=3.25)
     for callback, _key in actor.posts:
         callback()
@@ -355,6 +356,59 @@ def test_pause_with_loaded_media_keeps_alignment_seek(tmp_path):
         ["set_property", "pause", True],
         ["seek", 3.25, "absolute+exact"],
     ]
+
+
+def test_pause_while_the_file_is_opening_aligns_after_it_opened(tmp_path):
+    # 2026-12-23 reports 7cee7a5a / d64e77a1 / 38edaa19: a cut changed the source and the user paused
+    # 1–55 ms later. loadfile had returned, the file was not open yet, the seek was rejected
+    # (command_rejected + player.async.failed "pause") and the picture stayed off the paused place.
+    executable = tmp_path / "mpv.exe"
+    executable.write_bytes(b"mpv")
+    controller = MpvController(executable)
+    controller._process = _RunningProcess()
+    actor = _RecordingActor()
+    controller._actor = actor
+    actor.mark_exchange_ok = lambda: None
+    commands = []
+    clip = tmp_path / "clip.mp4"
+
+    def send(command, timeout=2.0):
+        commands.append(list(command))
+        if command[0] == "seek" and not controller._subtitle_media_ready:
+            raise MpvCommandError(list(command), "error running command")
+        return {}
+    controller._send = send
+    controller.get_property = lambda name, default=None: str(clip) if name == "path" else default
+
+    def run():
+        while actor.posts:
+            actor.posts.pop(0)[0]()
+
+    assert controller.post_load(clip)
+    assert controller.post_set_paused(True, position_seconds=3.25)
+    run()
+    assert commands[-1] == ["set_property", "pause", True]
+    controller._subtitle_file_loaded()
+    run()
+    assert [c for c in commands if c[0] == "seek"] == [["seek", 3.25, "absolute+exact"]]
+
+    # A newer jump wins over the paused place; another source drops it.
+    commands.clear()
+    assert controller.post_load(clip)
+    assert controller.post_seek(9.0)
+    assert controller.post_set_paused(True, position_seconds=3.25)
+    run()
+    controller._subtitle_file_loaded()
+    run()
+    assert [c for c in commands if c[0] == "seek"] == [["seek", 9.0, "absolute+exact"]]
+    commands.clear()
+    assert controller.post_load(clip)
+    assert controller.post_set_paused(True, position_seconds=3.25)
+    assert controller.post_load(clip)
+    run()
+    controller._subtitle_file_loaded()
+    run()
+    assert not [c for c in commands if c[0] == "seek"]
 
 
 def test_command_rejection_does_not_reconnect_valid_actor_pipe():

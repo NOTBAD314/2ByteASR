@@ -3,6 +3,7 @@ from __future__ import annotations
 from functools import wraps
 import itertools
 import sys
+import threading
 import time
 import uuid
 from collections.abc import Mapping
@@ -124,6 +125,14 @@ def page_context(page):
         return {"context_result":"partial","exception_type":type(exc).__name__}
 
 
+_note = threading.local()
+
+
+def note_result(reason, **fields):
+    """What the running command found out: why it changed nothing, or what it acted on."""
+    _note.value = (reason, fields)
+
+
 def observed(action, *, source="application", view=False):
     """Use on discrete callbacks only; never on key/mouse/frame callbacks."""
     def decorate(function):
@@ -148,12 +157,16 @@ def observed(action, *, source="application", view=False):
                 emit("command.received",action=action,source=source,before=before,
                      target_ids=[v for v in args[:(2 if action=="cue.merge_pair" else 1)]
                                  if isinstance(v,str) and action in {"cue.select","cue.merge_pair","cue.split","cue.edit","cue.translation"}])
+                _note.value=None
                 answer=function(self,*args,**kwargs)
+                reason,found=_note.value or ("",{})
+                _note.value=None
                 after=page_context(page)
                 changed=before!=after
                 outcome.update(revision_after=after.get("revision"),effective=changed,
                                result="skipped" if answer is False else "completed" if changed or view else "observed",
-                               reason="callback_declined" if answer is False else "state_changed" if changed else "no_observed_state_change")
+                               reason=reason or ("callback_declined" if answer is False else "state_changed" if changed else "no_observed_state_change"),
+                               **found)
                 emit("view.applied" if view else "command.result",action=action,after=after,
                      result=outcome["result"],effective=changed,
                      model_rebuilt=bool(before.get("list_rows")!=after.get("list_rows")),

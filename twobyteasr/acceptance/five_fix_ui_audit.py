@@ -134,12 +134,12 @@ def start(window, output):
             self.result['geometry'].append(geometry)
             self.check(phase+': actual navigation to summary gap is 24 to 32 logical pixels', 24 <= navigation_gap <= 32, geometry)
             self.check(phase+': common body width is 85 to 90 percent of viewport', .85 <= geometry['content_viewport_width_ratio'] <= .90, geometry)
-            self.check(phase+': readable summary and operation fonts', 28 <= window.result_title.font().pixelSize() <= 32
+            self.check(phase+': readable summary and operation fonts', window.result_single_filename.shape_for(window.result_single_filename.width())[0].pixelSize() >= 24
                 and all(21 <= card.title_font().pixelSize() <= 24 and 14 <= card.description_font().pixelSize() <= 16 for card in cards)
                 and all(13 <= button.font().pixelSize() <= 17 for button in supporting), geometry)
             self.check(phase+': no horizontal overflow', scroll.horizontalScrollBar().maximum() == 0, geometry)
             self.check(phase+': follow-ups sit below the four main actions',
-                window.result_summary_card.geometry().bottom() < window.result_action_grid.geometry().top()
+                window.result_top.geometry().bottom() < window.result_action_grid.geometry().top()
                 and window.result_action_grid.geometry().bottom() < window.result_todo.geometry().top())
             self.check(phase+': all follow-up labels fit', all(button.fontMetrics().horizontalAdvance(button.text())+24 <= button.width() for button in supporting))
             self.check(phase+': main and follow-up heights match within their rows', len({card.height() for card in cards}) == 1 and len({button.height() for button in supporting}) == 1)

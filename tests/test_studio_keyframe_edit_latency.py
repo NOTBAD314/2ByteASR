@@ -132,25 +132,45 @@ def test_clip_edit_records_replay_forward_and_backward(app, kind):
     assert working == before
 
 
-def test_pending_software_cut_keeps_painted_frame_until_replacement(app):
+@pytest.mark.parametrize('paused', [True, False])
+def test_pending_software_cut_keeps_painted_frame_until_replacement(app, paused):
+    """The next clip has no picture yet: the screen keeps the last one, nothing black, nothing taken off."""
     from types import SimpleNamespace
     from PySide6.QtGui import QImage
-    from twobyteasr.playback.video_compositor import VideoCompositionScene
-    scene = VideoCompositionScene()
+    from PySide6.QtWidgets import QWidget
+    from twobyteasr.playback.video_compositor import VideoCompositionScene, VIDEO_OVERLAY_ID
+    screen = []
+    class Player(QWidget):
+        def publish_compositor_overlay(self, slot, frame, *_args, **_kwargs):
+            if slot == VIDEO_OVERLAY_ID: screen.append(frame.pixelColor(96,54).blue())
+            return True
+        def remove_compositor_overlay(self, slot, **_kwargs):
+            if slot == VIDEO_OVERLAY_ID: screen.append('removed')
+    player = Player()
+    player.resize(192,108)
+    scene = VideoCompositionScene(player)
     scene.resize(192,108)
-    scene._composes_base = True
+    player.show()
+    scene.show()
+    app.processEvents()
+    scene._native_publish_timer.stop()
+    screen.clear()
+    scene._composes_base, scene._paused = True, paused
     scene._layers = [dict(clip_id='left',source_ms=1000,transform={},effects={})]
     image = QImage(192,108,QImage.Format_ARGB32)
     image.fill(0xff2499be)
     scene._players = {'left':SimpleNamespace(image=image,pts_ms=1000,generation=1,frame_age_ms=0)}
     scene._render_composition()
-    first = scene._rendered_frames[0]
-    assert first.pixelColor(96,54).blue() == 190
+    scene._publish_native_frames()
+    assert screen == [190]
     scene._layers = [dict(scene._layers[0],clip_id='right')]
     scene._players.clear()
     scene._render_composition()
-    assert scene._rendered_frames[0].cacheKey() == first.cacheKey()
+    scene._publish_native_frames()
+    assert screen == [190]
     scene._layers.clear()
     scene._render_composition()
-    assert scene._rendered_frames[0].isNull()
+    scene._publish_native_frames()
+    assert screen == [190, 'removed']
+    player.close()
     scene.close()

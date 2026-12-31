@@ -33,9 +33,10 @@ def spans(p, index):
 
 
 @pytest.mark.parametrize('action,target,expected', [
-    # Without a focused lane the highest unlocked clip sets the range: here V2 ends at 60 s.
-    ('ripple_start', '', [[(0,20000,0,20000),(20000,30000,30000,40000)], [(20000,50000,20000,50000)]]),
-    ('ripple_end', '', [[(0,30000,0,30000)], [(20000,30000,10000,20000)]]),
+    # Without a chosen lane V1 sets the range (2026-12-23); a chosen V2 ends at 60 s.
+    ('ripple_start', '', [[(0,10000,30000,40000)], [(0,30000,20000,50000)]]),
+    ('ripple_end', '', [[(0,30000,0,30000)], [(20000,30000,10000,20000),(30000,50000,30000,50000)]]),
+    ('ripple_start', 'V2', [[(0,20000,0,20000),(20000,30000,30000,40000)], [(20000,50000,20000,50000)]]),
     ('ripple_end', 'V2', [[(0,30000,0,30000)], [(20000,30000,10000,20000)]]),
     # V1 ends at 40 s. Its shorter W cut must preserve V2's final 20 seconds.
     ('ripple_end', 'V1', [[(0,30000,0,30000)], [(20000,30000,10000,20000),(30000,50000,30000,50000)]])])

@@ -181,3 +181,18 @@ def test_a_film_whose_photo_outlasts_the_video_can_be_exported(tmp_path, name):
     middle = QImage(str(last)).copy(140, 70, 40, 40)
     seen = [middle.pixelColor(x, y).lightness() for x in range(40) for y in range(40)]
     assert max(seen)-min(seen) > 60                 # the photo's noise, not black
+
+
+def test_a_white_caption_is_white_in_the_saved_frame(tmp_path):
+    """The ASS of a film names the TV matrix; on this RGB picture that made white 235, so a saved frame had grey captions."""
+    import numpy as np
+    QApplication.instance() or QApplication([])
+    media = tmp_path/'black.mkv'
+    run_hidden_subprocess([str(FFMPEG), '-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=640x360:r=25:d=2', '-c:v', 'ffv1', str(media)],
+                          check=True, timeout=20, purpose='frame caption colour fixture')
+    project = SubtitleProject(media=StudioMedia(str(media), duration_ms=2000, width=640, height=360), cues=[StudioCue('a', 400, 950, '白字')])
+    project.validate()
+    saved = save_project_frame(export_project_snapshot(project), capture_video_graph(project), 777, tmp_path, 'white', ffmpeg=FFMPEG)
+    image = QImage(saved['path']).convertToFormat(QImage.Format.Format_RGB888)
+    rows = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), image.bytesPerLine())[:, :image.width()*3]
+    assert rows.reshape(image.height(), image.width(), 3).min(axis=2).max() >= 250

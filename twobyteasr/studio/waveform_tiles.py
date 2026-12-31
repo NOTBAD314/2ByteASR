@@ -11,10 +11,13 @@ from PySide6.QtGui import QPainterPath, QPolygonF
 
 from ..playback.waveform_cache import WaveformCache
 from ..rendering.latest_work import LatestWork
+from ..system.resource_governor import GLOBAL_RESOURCE_GOVERNOR, ResourceKind
 
 
 def window_complete(cache, level, start, end, count):
     """A completed source can have valid silence beyond its decoded audio tail."""
+    if hasattr(level,'index_complete'):
+        return level.index_complete
     metadata = getattr(cache, 'metadata', None)
     if metadata is not None and not bool(getattr(metadata, 'incomplete', True)):
         return True
@@ -89,6 +92,8 @@ class WaveformTileWorker(QObject):
 
     def __init__(self,parent):
         super().__init__(parent)
+        owner = getattr(getattr(parent, "_fx_page", None), "_resource_governor", None)
+        self.governor = owner if hasattr(owner, "wait_for_refinement") else GLOBAL_RESOURCE_GOVERNOR
         self.work=LatestWork('timeline-waveform-tiles')
         self.serial=0;self.signature=None;self.closed=False
         self.readers=OrderedDict()
@@ -104,31 +109,56 @@ class WaveformTileWorker(QObject):
             return
         self.signature=signature;self.serial+=1;serial=self.serial
         frozen=tuple(jobs.items())
+        # The running job keeps its own reference through its last native read.
+        readers = self.readers
         def run():
-            for key,(cache,start,end,pixels,width) in frozen:
-                if self.closed or serial!=self.serial:
-                    return
-                try:
-                    reader=cache
-                    if isinstance(cache,WaveformCache):
-                        # The GUI and the worker never mutate the same mmap/
-                        # bucket caches. Retain the real owner and its leases.
-                        row=self.readers.get(id(cache))
-                        if row is None or row[0] is not cache:
-                            reader=copy.copy(cache)
-                            reader._maps={};reader._tiles=OrderedDict()
-                            reader.stats={'hits':0,'misses':0,'points':0};reader._storage_leases=[]
-                            self.readers[id(cache)]=(cache,reader)
-                        else:reader=row[1]
-                        self.readers.move_to_end(id(cache))
-                        while len(self.readers)>8:self.readers.popitem(last=False)
-                    result=build_envelope(reader,start,end,pixels,width)
-                except (OSError,ValueError):result=None
-                if self.closed or serial != self.serial:return
-                try:self.ready.emit(epoch,key,cache,result)
-                except RuntimeError:return
-            if serial==self.serial:self.signature=None
+            try:
+                def retired():
+                    return self.closed or serial != self.serial
+
+                # Keep the first visible response immediate. Other geometry
+                # yields in small groups, never while a native read is open.
+                for index, (key, (cache, start, end, pixels, width)) in enumerate(frozen):
+                    if retired():
+                        return
+                    if index % 4 == 1 and not self.governor.wait_for_refinement(
+                            ResourceKind.WAVEFORM_TILE, cancelled=retired):
+                        return
+                    try:
+                        reader=cache
+                        if isinstance(cache,WaveformCache):
+                            # The GUI and the worker never mutate the same mmap/
+                            # bucket caches. Retain the real owner and its leases.
+                            row=readers.get(id(cache))
+                            if row is None or row[0] is not cache:
+                                reader=copy.copy(cache)
+                                reader._maps={};reader._tiles=OrderedDict()
+                                reader.stats={'hits':0,'misses':0,'points':0};reader._storage_leases=[]
+                                readers[id(cache)]=(cache,reader)
+                            else:reader=row[1]
+                            readers.move_to_end(id(cache))
+                            while len(readers)>8:readers.popitem(last=False)
+                        result=build_envelope(reader,start,end,pixels,width)
+                    except (OSError,ValueError):result=None
+                    if self.closed or serial != self.serial:return
+                    try:self.ready.emit(epoch,key,cache,result)
+                    except RuntimeError:return
+            finally:
+                # Even a failing decode must not suppress a later retry.
+                if serial == self.serial:
+                    self.signature = None
         self.work.submit(run)
 
+    def retire_project(self):
+        # Invalidate waiting work, but never mutate the map in use by a
+        # native read. Its callback owns that map until the read returns.
+        self.serial += 1
+        self.signature = None
+        self.readers = OrderedDict()
+        with self.work.condition:
+            self.work.pending = None
+
     def close(self):
-        self.closed=True;self.serial+=1;self.work.close()
+        self.closed = True
+        self.retire_project()
+        self.work.close()

@@ -104,6 +104,8 @@ def test_preview_reuses_only_current_video_index_without_mutating_export(project
     owner._preview_resolved_paths = {raw:raw}
     owner._preview_indexed_paths = {raw:'ready-index.mkv'}
     expected = preview_audio_layers(canonical,500)
+    for layer in expected:
+        layer['decoder_span']=(0,2000,0,2000,layer['asset_id'],0,0.)
     actual = StudioVideoFlowMixin._multitrack_audio_layers(owner,500)
     changed = [{**layer, 'source_path':'ready-index.mkv'} if layer['source_path']==raw else layer for layer in expected]
     assert actual == changed
@@ -155,7 +157,8 @@ def test_actual_export_range_matches_preview_pcm(app, project, tmp_path, mode):
     from twobyteasr.playback.audio_engine import build_audio_mix_command
     from twobyteasr.exports.audio_export import audio_mix_arguments
     from twobyteasr.system.processes import run_hidden_subprocess
-    ffmpeg=Path(__file__).resolve().parents[1]/'tools/ffmpeg/bin/ffmpeg.exe'
+    from twobyteasr.system.platform_media import ffmpeg_tool
+    ffmpeg=ffmpeg_tool()
     for index,asset in enumerate(project.media_pool):
         source=tmp_path/f'tone-{index}.wav'
         t=np.arange(192000)/48000

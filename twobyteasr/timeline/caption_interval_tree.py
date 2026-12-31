@@ -15,7 +15,7 @@ from operator import attrgetter, itemgetter
 from types import MappingProxyType
 from zlib import crc32
 
-_order = attrgetter('start_ms', 'end_ms', 'id')
+timeline_order = _order = attrgetter('start_ms', 'end_ms', 'id')
 _address = itemgetter(0)
 _BLOCK = 32
 
@@ -105,6 +105,31 @@ def _value(row, offset):
     return row if not offset else row.with_interval(row.start_ms + offset, row.end_ms + offset)
 
 
+def _leaf_blocks(node):
+    """Yield ordered leaf entries with the accumulated, read-only time offset."""
+    if node is None:
+        return
+    stack = [(node, 0)]
+    while stack:
+        part, offset = stack.pop()
+        offset += part.lazy_offset_ms
+        if part.entries is not None:
+            yield part.entries, offset
+        else:
+            stack.append((part.right, offset))
+            stack.append((part.left, offset))
+
+def _whole_lane(node):
+    """A full read does not need interval pruning for each individual row."""
+    for entries, offset in _leaf_blocks(node):
+        if offset:
+            for _, row in entries:
+                yield _value(row, offset)
+        else:
+            for _, row in entries:
+                yield row
+
+
 def _walk(node, start, end, offset=0):
     if node is None or node.max_end_ms + offset <= start or node.start_ms + offset >= end:
         return
@@ -121,16 +146,54 @@ def _walk(node, start, end, offset=0):
 
 
 def _find(node, address):
+    if node is None or address < node.first or address > node.last:
+        return None
+    # The left maximum routes the search. An address in a deleted gap
+    # will fail the exact leaf check; no per-level range tests are needed.
     offset = 0
-    while node is not None and node.first <= address <= node.last:
+    while node.entries is None:
         offset += node.lazy_offset_ms
-        if node.entries is not None:
-            i = bisect_left(node.entries, address, key=_address)
-            if i < node.count and node.entries[i][0] == address:
-                return _value(node.entries[i][1], offset)
-            return None
         node = node.left if address <= node.left.last else node.right
+    i = bisect_left(node.entries, address, key=_address)
+    if i < node.count and node.entries[i][0] == address:
+        return _value(node.entries[i][1], offset + node.lazy_offset_ms)
     return None
+
+
+def addresses_of(node):
+    """``(address, ID)`` of every row below ``node``, in time order. A cut never changes an address."""
+    if node is None:
+        return
+    if node.entries is not None:
+        for address, row in node.entries:
+            yield address, row.id
+    else:
+        yield from addresses_of(node.left)
+        yield from addresses_of(node.right)
+
+
+def leaves_of(tree):
+    """The ``entries`` of every leaf. An edit keeps those of all captions it does not touch, moved ones too; the times
+    in them lack what was moved since."""
+    waiting = [node for node in tree.lanes.values() if node is not None]
+    while waiting:
+        node = waiting.pop()
+        if node.entries is not None:
+            yield node.entries
+        else:
+            waiting += node.left, node.right
+
+
+def first_address_from(node, time):
+    """Address of the first row that starts at ``time`` or later."""
+    if node is None or node.last_start_ms < time:
+        return None
+    offset = 0
+    while node.entries is None:
+        offset += node.lazy_offset_ms
+        node = node.left if node.left.last_start_ms + offset >= time else node.right
+    offset += node.lazy_offset_ms
+    return node.entries[bisect_left(node.entries, time-offset, key=lambda pair:pair[1].start_ms)][0]
 
 
 def _first_key(node, offset=0):
@@ -156,6 +219,10 @@ def _insert(node, row, low, high, cost):
         b = entries[i][0] if i < len(entries) else high
         address = (Fraction(a) + b) / 2 if a is not None and b is not None else (
             b - 1 if a is None else a + 1)
+        # Replacing the middle row of an integer run usually yields the
+        # same integer. Keep exact fractions only for real subdivisions.
+        if isinstance(address, Fraction) and address.denominator == 1:
+            address = address.numerator
         entries = entries[:i] + ((address, local),) + entries[i:]
         cost.nodes += 1
         if len(entries) <= _BLOCK:
@@ -234,7 +301,10 @@ class AddressChanges:
 
     def get(self, key):
         if not self.root:
-            return next((v for k,v in self.small if k == key), None)
+            for identity, location in self.small:
+                if identity == key:
+                    return location
+            return None
         bits = crc32(key.encode('utf-8', 'surrogatepass'))
         node = self.root
         for shift in range(0, 32, 4):
@@ -265,11 +335,15 @@ class AddressChanges:
         return AddressChanges(updated(self.root, 0))
 
 
+_DEEPEST_ORDER = 24
+
+
 class ReplacementOrder(Sequence):
     def __init__(self,before,parent,children):
         self.before,self.parent,self.children=before,parent,children
         self.index=before.original_ranks[parent] if before.original_ranks is not None else before.row_number(parent)
         self.ranks=_ReplacementRanks(self)
+        self.depth=1+getattr(before.original_order,'depth',0)
     def __len__(self):return len(self.before)+len(self.children)-1
     def __getitem__(self,index):
         if index<0:index+=len(self)
@@ -279,9 +353,16 @@ class ReplacementOrder(Sequence):
         old=index if index<self.index else index-len(self.children)+1
         return self.before[old].id
     def __iter__(self):
-        for row in self.before:
-            if row.id==self.parent:yield from self.children
-            else:yield row.id
+        # A chain of splices, read once from the oldest list on. Asking each step for the rows before it
+        # read every caption by its ID once per step.
+        steps,order=[],self
+        while isinstance(order,ReplacementOrder):
+            steps.append(order)
+            before,order=order.before,order.before.original_order
+        ids=[row.id for row in before] if order is None else list(order)
+        for step in reversed(steps):
+            ids[step.index:step.index+1]=step.children
+        return iter(ids)
 
 
 class _ReplacementRanks:
@@ -303,6 +384,8 @@ class CaptionTree(Sequence):
     original_order: tuple | None = None
     original_ranks: object = None
     _transport_owner: object = field(default=None,init=False,repr=False,compare=False)
+    # (tree, caption ID): that tree and this one differ by the presence of that one caption.
+    neighbour: object = field(default=None,repr=False,compare=False)
 
     @classmethod
     def capture(cls, rows):
@@ -350,6 +433,11 @@ class CaptionTree(Sequence):
         row = _find(self.lanes.get(lane), address)
         return row if row is not None and row.id == identity else None
 
+    def place_of(self, identity):
+        """``(speaker, address)`` of a row that is in this tree, else None."""
+        return ((self.overrides.get(identity) or self.addresses.get(identity))
+                if self.get_by_id(identity) is not None else None)
+
     def query_range(self, start_ms, end_ms):
         if end_ms <= start_ms:
             return iter(())
@@ -365,19 +453,32 @@ class CaptionTree(Sequence):
             return tree_of,(owner,)
         return type(self).capture, (tuple(self),)
 
+    def identities_in_order(self):
+        """File ID/speaker pairs without constructing time-shifted render DTOs.
+
+        A stem's lazy time offset changes how lanes interleave, never the
+        relative order of its own leaves. Walk each already ordered lane once.
+        """
+        if self.original_order is not None:
+            return tuple((key, (self.overrides.get(key) or self.addresses[key])[0])
+                         for key in self.original_order)
+
+        def values(node):
+            for entries, offset in _leaf_blocks(node):
+                for _, r in entries:
+                    yield r.start_ms + offset, r.end_ms + offset, r.id, r.speaker_id
+
+        roots = [v for v in self.lanes.values() if v is not None]
+        if len(roots) == 1:
+            return tuple((r.id, r.speaker_id) for entries, _ in _leaf_blocks(roots[0]) for _, r in entries)
+        return tuple((key, lane) for _, _, key, lane in merge(*(values(root) for root in roots)))
+
     def timing_rows(self):
         """Scalar timing journal projection; independent of presentation materialization."""
-        def visit(node,offset):
-            if node is None:return
-            offset+=node.lazy_offset_ms
-            if node.entries is not None:
-                for _,row in node.entries:
-                    yield row.id,row.start_ms+offset,row.end_ms+offset,row.text
-            else:
-                yield from visit(node.left,offset)
-                yield from visit(node.right,offset)
         for node in self.lanes.values():
-            yield from visit(node,0)
+            for entries, offset in _leaf_blocks(node):
+                for _, row in entries:
+                    yield row.id, row.start_ms + offset, row.end_ms + offset, row.text
 
     def row_number(self, identity):
         row = self.get_by_id(identity)
@@ -404,8 +505,10 @@ class CaptionTree(Sequence):
 
     def __iter__(self):
         if self.original_order is not None:
-            return map(self.get_by_id, self.original_order)
-        return self.query_range(float('-inf'), float('inf'))
+            rows = {row.id: row for node in self.lanes.values() for row in _whole_lane(node)}
+            return map(rows.get, self.original_order)
+        streams = [_whole_lane(node) for node in self.lanes.values() if node is not None]
+        return streams[0] if len(streams) == 1 else merge(*streams, key=_order)
 
     @staticmethod
     def _starts_before(node, time):
@@ -525,17 +628,32 @@ class CaptionTree(Sequence):
             seen.add(row.id)
             lanes[row.speaker_id],label=_insert(lanes.get(row.speaker_id),row,None,None,cost)
             changes=changes.put(row.id,(row.speaker_id,label),cost)
-        if len(inserted)==1 and inserted[0].id==identity:
-            candidate=CaptionTree(MappingProxyType(lanes),self.addresses,changes,len(self),self.original_order,self.original_ranks)
-            if self.original_order is not None or candidate.row_number(identity)==self.row_number(identity):
+        if len(inserted)==1 and inserted[0].id==identity and self.original_order is not None:
+            return CaptionTree(MappingProxyType(lanes),self.addresses,changes,len(self),self.original_order,self.original_ranks)
+        kept=[row for row in inserted if row.id!=identity]
+        neighbour=((self,identity) if not inserted else
+                   (self,kept[0].id) if len(kept)==1 and len(inserted)==2 and self.get_by_id(identity) in inserted else None)
+        if self.original_order is None:
+            # Captions in time order stay in time order, so there is no separate order to keep.
+            # Every deleted, added or split caption used to put one more layer between a row and
+            # its place; some 300 of them ended in a RecursionError (2026-12-23).
+            candidate=CaptionTree(MappingProxyType(lanes),self.addresses,changes,len(self)+len(inserted)-1,neighbour=neighbour)
+            first=self.row_number(identity)
+            if all(candidate.row_number(row.id)==first+i for i,row in enumerate(inserted)):
                 return candidate
         order=ReplacementOrder(self,identity,tuple(r.id for r in inserted))
-        return CaptionTree(MappingProxyType(lanes),self.addresses,changes,len(order),order,order.ranks)
+        if order.depth<_DEEPEST_ORDER:
+            return CaptionTree(MappingProxyType(lanes),self.addresses,changes,len(order),order,order.ranks,neighbour=neighbour)
+        flat=tuple(order)
+        return CaptionTree(MappingProxyType(lanes),self.addresses,changes,len(flat),flat,
+                           MappingProxyType({key:i for i,key in enumerate(flat)}),neighbour=neighbour)
 
     def with_visible_rows(self, identities, replacements):
         """Update only rows whose filter membership or boundary payload changed."""
         cost=EditCost()
-        tree=self
+        # The result is in the order of time. Keeping an order of its own up to date for each row that
+        # goes cost 19 s for one step forward on a real project (2026-12-25).
+        tree=replace(self,original_order=None,original_ranks=None)
         for key in identities:
             if tree.get_by_id(key) is not None:
                 tree=tree.replace_row(key,(),cost)
@@ -554,7 +672,7 @@ class CaptionTree(Sequence):
             if lane in locked:continue
             left,right=_split_start(node,point,cost)
             lanes[lane]=_join(left,_shift(right,width,cost),cost)
-        return replace(self,lanes=MappingProxyType(lanes),original_order=None,original_ranks=None)
+        return replace(self,lanes=MappingProxyType(lanes),original_order=None,original_ranks=None,neighbour=None)
 
     def map_rows(self, changes, cost):
         roots = dict(self.lanes)

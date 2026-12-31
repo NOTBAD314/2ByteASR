@@ -1,6 +1,7 @@
 """Local, duration-checked vocal separation for one explicitly selected clip."""
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 import hashlib
 import os
@@ -12,6 +13,7 @@ import time
 import wave
 
 from ..runtime_paths import get_runtime_paths
+from ..system.gpu_room import wanted
 from ..system.processes import popen_hidden_subprocess, stop_process_tree
 
 
@@ -277,7 +279,7 @@ def run_tool(tool, model, backend, clip, folder, cancel_check, *, timeout, fast=
     if cuda:
         command.extend(("--gpu-backend", "cuda"))
     log_path = folder / "backend.log"
-    with log_path.open("wb") as log:
+    with log_path.open("wb") as log, wanted('vocals') if cuda else nullcontext():
         _run(command, "HTDemucs vocal separation", cancel_check, cwd=str(tool),
              timeout=timeout, env=env, stderr=log, stdout=log)
     if cuda and not any(b"htdemucs: backend = CUDA" in line for line in log_path.read_bytes().splitlines()):

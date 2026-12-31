@@ -1,4 +1,8 @@
-"""Pressure brush, broken fibres and forged edges in local drawing coordinates."""
+"""Pressure brush, broken fibres and forged edges in local drawing coordinates.
+
+Only draws captions saved while the fixed ink medium existed (until 2026-12-31), so that they keep looking as they did.
+New captions never come here: see open_design and open_scene.
+"""
 from math import pi, sin, cos
 from random import Random
 

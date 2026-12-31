@@ -85,7 +85,7 @@ class CaptionTransformPanel(FoldCard):
         from ..studio.video_inspector_widgets import VideoPositionPad
         self.pad=VideoPositionPad(self.controls['position_x'],self.controls['position_y'],self.end_gesture,
                                   aspect=self._canvas_aspect,on_press=self.begin_gesture,
-                                  tooltip='拖动圆点改变字幕位置',name='字幕位置')
+                                  tooltip='拖动圆点改变字幕位置',name='字幕位置',parent=self)
         # 2026-12-06 (user): the caption's 视频 page is the clip page's keyframe list; the small
         # canvas stays as an object (refresh repaints it) but is not shown — drag on the picture.
         self.pad.hide()
@@ -129,13 +129,26 @@ class CaptionTransformPanel(FoldCard):
         if self._needs_refresh and self.isVisible() and not getattr(self.page, '_close_requested', False):
             self.refresh()
 
-    def targets(self):
+    def targets(self, *, scope=None):
         page=self.page
-        self._scope_snapshot=capture_scope(page)
+        self._scope_snapshot = capture_scope(page) if scope is None else scope
         if page.project is None:return []
         ids=set(self._scope_snapshot.cue_ids)
         lookup=getattr(page,'_cue_lookup',{})
-        return [lookup[key] for key in ids if key in lookup] if lookup else [cue for cue in page.project.cues if cue.id in ids]
+        if lookup:
+            return [lookup[key] for key in ids if key in lookup]
+        from ..projects.document_read import read_selected
+        return read_selected(page.project, ids)
+
+    def gesture_reference(self):
+        """Snapshot eligible IDs once. Only the active row needs an editable projection."""
+        from ..projects.document_read import read_cue_by_id
+        self._scope_snapshot = capture_scope(self.page)
+        ids = self._scope_snapshot.cue_ids
+        if not ids:
+            return None
+        key = self.page.selected_cue_id
+        return read_cue_by_id(self.page.project, key if key in ids else ids[0])
 
     def linked(self):
         """The project links position and scale over every caption and both languages (a switch of
@@ -159,26 +172,27 @@ class CaptionTransformPanel(FoldCard):
     def begin_gesture(self):
         if self.gesture is not None:return
         self.flush_commit()
-        targets=self.targets()
-        if not targets:return
+        from ..projects.document_read import read_records_only
+        reference = self.gesture_reference()
+        if reference is None:return
         locked=getattr(self.page.timeline,'locked_speakers',set())
-        affected=self.page.project.cues if self.linked() else targets
-        if locked and any(c.speaker_id in locked for c in affected):
+        records = read_records_only(self.page.project)
+        if locked and self.linked() and any(c.speaker_id in locked for c in records):
             self.target.setText(tr('工程有锁定的字幕轨，请先解锁再套用全部'));return
         from .caption_group_transform import values,anchor
         from ..rendering.caption_scene import active_cues
         self.gesture=object();self.pending={}
         self._gesture_project=self.page.project
         self._gesture_revision=self.page._revision_store.render.visual_revision
-        self._gesture_ids=tuple(c.id for c in targets)
-        self._gesture_known_ids={cue.id for cue in self.page.project.cues}
+        self._gesture_ids=self._scope_snapshot.cue_ids
+        self._gesture_known_ids={cue.id for cue in records}
         self._gesture_selected=self.page.selected_cue_id
         self._gesture_language='linked' if self._scope_snapshot.layer=='group' else self._scope_snapshot.layer
         self._gesture_scope=self._scope_snapshot
         self._gesture_mode='absolute'
         self._gesture_reference_language='original' if self._gesture_language=='linked' else self._gesture_language
         self._gesture_global=self.linked() and self._scope_snapshot.scope=='all' and self._scope_snapshot.layer=='group'
-        self._gesture_reference=next((c for c in targets if c.id==self.page.selected_cue_id),targets[0])
+        self._gesture_reference=reference
         self._gesture_current=self.current_values(self._gesture_reference,self._gesture_reference_language)
         self._gesture_pivot=anchor(self.page.project,self._gesture_reference)
         self._gesture_shared=values(self.page.project)
@@ -351,6 +365,15 @@ class CaptionTransformPanel(FoldCard):
             edit['preparation'].cancel();edit['preparation']=None
         self._publish(edit,wait=True)
 
+    def withdraw(self):
+        """Undo pressed while an edit is shown but not written yet: that is the step it means."""
+        edit=self._deferred
+        if edit is None:return False
+        if edit['preparation'] is not None:
+            edit['preparation'].cancel();edit['preparation']=None
+        self._settle(edit,None)
+        return True
+
     def _publish(self,edit,*,wait):
         from .bulk_transform_preparation import command_from_plan,locked_entries,queue_command
         from .layer_geometry import MISS,geometry_of
@@ -450,7 +473,7 @@ class CaptionTransformPanel(FoldCard):
         project=self.page.project;cache=geometry_of(self.page)
         if not cache.usable(project):
             self._stop_warming()
-            return self._measured_geometry_summary(scope,targets,language,prepared)
+            return self._measured_geometry_summary(scope,tuple(c.id for c in targets),language,prepared)
         key=(id(project),scope,language)
         shown=self._shown_summary[1] if self._shown_summary is not None and self._shown_summary[0]==key else None
         ids=[cue.id for cue in targets]
@@ -474,11 +497,37 @@ class CaptionTransformPanel(FoldCard):
         if summary is MISS:
             if warming:return "pending",None
             # These captions are not ones a stored layout can answer for: measured as a whole.
-            return self._measured_geometry_summary(scope,targets,language,prepared)
+            return self._measured_geometry_summary(scope,tuple(c.id for c in targets),language,prepared)
         self._shown_summary=(key,summary)
         return "ready",summary
 
-    def _measured_geometry_summary(self, scope, targets, language, prepared):
+    def note_caption_edit(self, delta, before, after):
+        """Keep a measured aggregate only across edits that cannot change its geometry."""
+        previous = self._geometry_summary
+        if previous is None:
+            return
+        key = previous[0]
+        if (key[:3] != (id(self.page.project), before.visual_revision, before.mapping_revision)
+                or key[-1] != 'original' or before.mapping_revision != after.mapping_revision):
+            return
+        from ..projects.studio_runtime_state import DirtyDomain
+        allowed = (DirtyDomain.CUE_CONTENT | DirtyDomain.TIMELINE_PIXELS | DirtyDomain.QC
+                   | DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.ADVANCED_PREVIEW | DirtyDomain.AUTOSAVE)
+        if (delta.dirty & ~allowed or not delta.dirty & DirtyDomain.CUE_CONTENT
+                or len(delta.affected_cue_ids) != 1):
+            return
+        from ..projects.document_read import read_fields
+        from .bilingual_layout import settings_from_state, translation_for_cue, translations_of
+        project = self.page.project
+        cue_id = next(iter(delta.affected_cue_ids))
+        # GeometryBatch's single-language original uses the style/transform
+        # anchor. Paired ink, a group transform or a timing handoff may move it.
+        if (settings_from_state(read_fields(project, 'studio_state')).group_transform
+                or translation_for_cue(translations_of(read_fields(project, 'generation_metadata')), cue_id)):
+            return
+        self._geometry_summary = ((key[0], after.visual_revision, *key[2:]), *previous[1:])
+
+    def _measured_geometry_summary(self, scope, cue_ids, language, prepared):
         """A shared group transform (or an authored theme) is measured as a whole."""
         from .bulk_transform_preparation import queue_geometry_summary
 
@@ -494,20 +543,25 @@ class CaptionTransformPanel(FoldCard):
             self._geometry_summary = (key, "ready", prepared)
             return "ready", prepared
         self._geometry_summary = (key, "pending", None)
+        job = self._summary_job = object()
 
         def completed(value):
+            if (self._summary_job is not job or self._geometry_summary is None
+                    or self._geometry_summary[1] != "pending"):
+                return
             self._cancel_geometry_summary = None
-            self._geometry_summary = (key, "ready" if value is not None else "failed", value)
+            # An unpaired text edit can advance the visual revision while this
+            # unchanged aggregate is still being calculated.
+            self._geometry_summary = (self._geometry_summary[0], "ready" if value is not None else "failed", value)
             if self.isVisible() and not getattr(self.page, "_close_requested", False):
                 self.refresh()
             else:
                 self._needs_refresh = True
 
-        cue_ids = tuple(cue.id for cue in targets)
         self._cancel_geometry_summary = queue_geometry_summary(self, revision, cue_ids, language, completed)
         return "pending", None
 
-    def refresh(self, *, prepared=None):
+    def refresh(self, *, prepared=None, selection_only=False):
         if self._updating:return
         if self._deferred is not None:
             # The project is about to change: _settle refreshes once it has.
@@ -535,21 +589,37 @@ class CaptionTransformPanel(FoldCard):
             else:return
         self._updating=True
         try:
-            targets=self.targets()
+            from ..projects.document_read import published_root, read_cue_by_id, read_records_only
+            from .bulk_transform_preparation import BULK_THRESHOLD, summarize_geometry
+            scope = hidden_scope if hidden_scope is not None else capture_scope(self.page)
+            # Scope already excludes locked rows and missing layers. The inspector
+            # needs a count and a reference, not thousands of editable copies.
+            bulk = len(scope.cue_ids) >= BULK_THRESHOLD and published_root(self.page.project) is not None
+            if bulk:
+                self._scope_snapshot = scope
+                ids = scope.cue_ids
+                targets = [read_cue_by_id(self.page.project, ids[0])]
+            else:
+                targets = self.targets(scope=scope)
+                ids = tuple(c.id for c in targets)
             language='linked' if self._scope_snapshot.layer=='group' else self._scope_snapshot.layer
-            selection=(id(self.page.project),self.page.selected_cue_id,tuple(c.id for c in targets),self._scope_snapshot.scope,language)
-            if selection!=self._selection:
+            selection=(id(self.page.project),self.page.selected_cue_id,ids,self._scope_snapshot.scope,language)
+            selection_changed = selection != self._selection
+            if selection_changed:
                 self._selection=selection
                 with QSignalBlocker(self.language):self.language.setCurrentIndex(self.language.findData(language))
                 self.language_segments.sync()  # set with signals blocked
             language=self.language.currentData()
             linked=self.linked()
-            from .bulk_transform_preparation import BULK_THRESHOLD, summarize_geometry
 
             summary_state = "ready"
             supplied = prepared[1] if prepared is not None and prepared[0] == self._scope_snapshot else None
-            if len(targets) >= BULK_THRESHOLD:
-                summary_state, summary = self._large_geometry_summary(self._scope_snapshot, targets, language, supplied)
+            if len(ids) >= BULK_THRESHOLD:
+                if bulk:
+                    self._stop_warming()
+                    summary_state, summary = self._measured_geometry_summary(scope, ids, language, supplied)
+                else:
+                    summary_state, summary = self._large_geometry_summary(self._scope_snapshot, targets, language, supplied)
                 available, mixed = summary if summary is not None else (None, set())
             else:
                 self._stop_warming()
@@ -565,11 +635,13 @@ class CaptionTransformPanel(FoldCard):
                     available, mixed = None, set()
             locked=bool(targets and any(c.speaker_id in getattr(self.page.timeline,'locked_speakers',set()) for c in targets))
             if linked:
-                locked=locked or any(c.speaker_id in getattr(self.page.timeline,'locked_speakers',set()) for c in self.page.project.cues)
+                locks = getattr(self.page.timeline, 'locked_speakers', ())
+                if locks:
+                    locked = locked or any(c.speaker_id in locks for c in read_records_only(self.page.project))
             editable=bool(available) and not locked
             message=''
             if linked:
-                message=tr('全工程原文与译文 · {count} 条字幕',count=len(self.page.project.cues))
+                message=tr('全工程原文与译文 · {count} 条字幕',count=len(read_records_only(self.page.project)))
             if targets and not available:message=tr('所选字幕尚无译文')
             if not targets:message=tr('当前范围没有可编辑字幕')
             if not targets and self._scope_snapshot.missing_layer_ids:message=tr('当前范围没有可编辑译文')
@@ -577,35 +649,52 @@ class CaptionTransformPanel(FoldCard):
                 message=tr('将跳过 {count} 条锁定字幕',count=len(self._scope_snapshot.locked_ids)) if targets else tr('所选字幕轨已锁定，请在时间轴解锁')
             if locked:message=tr('所选字幕轨已锁定，请在时间轴解锁')
             if summary_state == "pending":
-                message = tr('正在计算 {count} 条字幕的位置与缩放…', count=len(targets))
+                message = tr('正在计算 {count} 条字幕的位置与缩放…', count=len(ids))
             elif summary_state == "failed":
                 message = tr('批量更新字幕失败')
-            self.target.setText(message);self.target.setVisible(bool(message))
+            if self.target.text() != message:
+                self.target.setText(message)
+            self.target.setVisible(bool(message))
             self.mixed.clear()
             width,height=(float(self.page.project.render_settings.get(k,d)) if self.page.project else d
                           for k,d in (('play_res_x',1920),('play_res_y',1080)))
             for key,control in self.controls.items():
-                control.setEnabled(editable)
+                # Multi-selection never edits opacity. Enabling it for the
+                # full loop and disabling it again repolishes the same field.
+                control.setEnabled(editable and (key != 'opacity' or
+                                   (len(ids) == 1 and language in ('original', 'translation'))))
                 with QSignalBlocker(control):
                     raw=(self.key_opacity(targets, language) if key == 'opacity' else available[key]) if available else (100 if key.startswith('scale_') else 0)
                     factor=100/width if key=='position_x' else 100/height if key=='position_y' else 100 if key.startswith('anchor_') else 1
-                    control.setValue(raw*factor)
-                    if not available or key in mixed:
-                        self.mixed.add(key);control.lineEdit().setText('—')
-                        control.setToolTip(tr('不同字幕的值不同；输入后只更新此项。'))
-            self.controls['opacity'].setEnabled(editable and len(targets) == 1 and language in ('original','translation'))
+                    line = control.lineEdit()
+                    dash = not available or key in mixed
+                    if (control.value() != raw*factor or (not dash and line.text() == '—')
+                            or (selection_changed and (line.isModified() or line.hasFocus()))):
+                        control.setValue(raw*factor)
+                    if dash:
+                        self.mixed.add(key)
+                        if line.text() != '—':
+                            line.setText('—')
+                        tip = tr('不同字幕的值不同；输入后只更新此项。')
+                        if control.toolTip() != tip:
+                            control.setToolTip(tip)
             self.key_editor._view_state = None
             self.key_editor.refresh()
-            for buttons in self.key_buttons.values():
-                buttons.refresh()
-            with QSignalBlocker(self.link):self.link.setChecked(available['scale_link'] if available else True)
-            together=self.link.isChecked()
-            install_themed_icon(self.link,'fa5s.link' if together else 'fa5s.unlink','accent' if together else 'secondary')
+            together = bool(available['scale_link']) if available else True
+            if self.link.isChecked() != together:
+                with QSignalBlocker(self.link):
+                    self.link.setChecked(together)
+                install_themed_icon(self.link,'fa5s.link' if together else 'fa5s.unlink','accent' if together else 'secondary')
             self.link.setEnabled(editable)
-            self.pad.update()
-            self.motion_list.refresh()
+            if self.pad.isVisible():
+                self.pad.update()
             self._refresh_summary()
-            self.sync_overlay(scope=self._scope_snapshot)
+            if selection_only:
+                # Off-playhead selections still show their property values.
+                # Resolve canvas lettering only when that caption is visible.
+                self.page.cue_controller._sync_selection_overlay(scope=self._scope_snapshot)
+            else:
+                self.sync_overlay(scope=self._scope_snapshot)
         finally:self._updating=False
         # The 视频 tab shows this card for a caption selection, the clip
         # cards otherwise; the chip names the selected caption.
@@ -715,3 +804,4 @@ class CaptionTransformPanel(FoldCard):
             from ..studio.selection_geometry import SelectionGeometryController
             geometry=self.page._selection_geometry=SelectionGeometryController(self.page)
         geometry.sync(cue,self.page.project.style_recipes.get(cue.style_id,{}))
+        return True  # The selected layer actually published its transform.

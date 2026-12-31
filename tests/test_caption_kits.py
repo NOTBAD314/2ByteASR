@@ -112,10 +112,10 @@ def test_system_kai_keeps_a_bundled_fallback():
 
 
 def test_the_model_is_told_what_each_kit_looks_like():
-    text = capability_text(None)
-    assert all(kit + '：' in text for kit in KITS)
-    assert 'version:11' in text and '三个不同的kit' in text and '不要改字' in text
-    assert 'caption-components-2' in text  # the plate vocabulary stays available on request
+    text = capability_text()
+    assert all('- ' + kit + '：' in text for kit in KITS)
+    assert 'version:11' in text and '不只换颜色' in text and '不要改字' in text
+    assert 'version:2' in text and 'registration套色边' in text  # the plate vocabulary stays available
     assert examples() == [dict(version=11, kit=kit) for kit in KITS]
 
 
@@ -148,7 +148,7 @@ def test_one_request_yields_three_kit_designs(tmp_path):
                              request_id='fixture', client_factory=lambda: client)
     assert len(client.calls) == 1
     # DeepSeek's JSON mode rejects a prompt that never says JSON.
-    assert 'json' in client.calls[0].lower() and 'version=11' in client.calls[0]
+    assert 'json' in client.calls[0].lower() and 'version:11' in client.calls[0]
     assert [c.get('technical_status') for c in result.concepts] == [None, None, None]
     sources = [c['authored_theme'] for c in result.concepts]
     assert ['kit-variety' in s['cueHtml'] for s in sources] == [True, False, False]

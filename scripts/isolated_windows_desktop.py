@@ -8,9 +8,24 @@ import time
 import uuid
 
 
+def require_own_data(env):
+    """The program about to start cannot tell a test from its user: refuse one that would open the real data."""
+    if env.get('TWOBYTEASR_TEST_ROOT'):
+        return
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                        r'Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders') as key:
+        real = os.path.normcase(os.path.abspath(winreg.QueryValueEx(key, 'Local AppData')[0]))
+    chosen = env.get('2BYTEASR_USER_DATA_ROOT') or env.get('LOCALAPPDATA') or real
+    if os.path.normcase(os.path.abspath(chosen)) == real:
+        raise RuntimeError('This run would open the operator\'s settings, projects and memory: '
+                           'set TWOBYTEASR_TEST_ROOT to a folder of its own')
+
+
 def run_on_desktop(command, *, cwd, env, output, timeout, desktop_name=None):
     if os.name != 'nt':
         raise RuntimeError('Windows desktop isolation is required')
+    require_own_data(env)
     if timeout <= 0:
         raise ValueError('The verification timeout must be positive')
     if env.get('TWOBYTEASR_QA_EXTENDED_AUTHORIZED') != '1':

@@ -20,6 +20,11 @@ def picture_size(project):
     """
     if project is None:
         return None
+    setting = getattr(project,'studio_state',{}).get('portrait_canvas')
+    if isinstance(setting,dict):
+        from ..caption_style.portrait_layout import SIZES
+        if setting.get('ratio') in SIZES:
+            return SIZES[setting['ratio']]
     from .studio_project import canvas_asset
     width, height = int(project.media.width or 0), int(project.media.height or 0)
     if min(width, height) <= 0:
@@ -40,3 +45,22 @@ def fit_design_canvas(project) -> bool:
         return False
     reflow_design_width(project, width)
     return True
+
+def configure_canvas(project, ratio, mode, *, host=None):
+    """Apply only to a detached draft. Keep source metadata and authored text untouched."""
+    from ..caption_style.canvas_flow import compose, KEY
+    from ..caption_style.portrait_layout import SIZES
+    from ..caption_style.collision_layout import canvas_layout
+    from ..exports.export_timeline import design_width, reflow_design_width
+    if mode not in ('fit','follow','split','dual') or ratio not in SIZES:
+        raise ValueError('未知画布设置')
+    size = SIZES[ratio]
+    project.media.width,project.media.height = size
+    reflow_design_width(project,design_width(project,*size))
+    generated = compose(project,mode,host=host)
+    pins = project.studio_state.get(KEY,{}).get('pins',{})
+    project.studio_state[KEY] = dict(ratio=ratio,mode=mode,generated=generated,pins=pins)
+    layout = canvas_layout(project)
+    if layout.warnings:
+        raise ValueError('；'.join(layout.warnings[:3]))
+    return layout

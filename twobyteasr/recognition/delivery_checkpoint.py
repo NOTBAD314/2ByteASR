@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import copy
-import hashlib
-import json
 import time
 
 from .task_journal import public_config, digest
@@ -69,14 +67,41 @@ def save(context, legacy, arguments, *, translation=None):
     report = getattr(legacy.task_reporting, '_active_report', None) or {}
     payload = {'arguments': values, 'context': {k:copy.deepcopy(getattr(context,k)) for k in _FIELDS if hasattr(context,k)},
                'report': {k:copy.deepcopy(v) for k,v in report.items() if k != 'events'}, 'translation': translation}
+    if translation is not None:
+        from .translation_overlap import stored_binding
+        from ..subtitle_rules.recognition_translation import metadata_complete
+        payload['translation_binding'] = stored_binding(arguments['cues'], context)
+        payload['translation_complete'] = metadata_complete(translation, arguments['cues'], context)
+        payload['translation_owner'] = _translation_owner(context)
     journal.publish(f'delivery:{context.media_index}', payload, dependency(context))
+
+
+def _translation_owner(context):
+    return digest([getattr(context, 'job_id', ''), context.media_index,
+                   (context.media_identity or {}).get('fingerprint'),
+                   str(getattr(context, 'studio_project_path', '') or '')])
+
 
 
 def load(context):
     journal = getattr(context, 'task_journal', None)
     if not journal or not getattr(context, 'resume', False) or context.retry_incomplete:
         return None
-    payload = journal.load_artifact(f'delivery:{context.media_index}', dependency(context))
+    key = f'delivery:{context.media_index}'
+    binding = dependency(context)
+    payload = journal.load_artifact(key, binding)
+    # A delivery retry publishes the already accepted text, never a new
+    # recognition. Only the exact artifact recorded by an older rule may be resumed.
+    from ..subtitle_rules.number_fidelity import OLDER_RULE_VERSIONS, RULE_VERSION
+    for numbers in OLDER_RULE_VERSIONS if not payload and binding["rules"].get("numbers") == RULE_VERSION else ():
+        receipt = journal.record["task"]["artifacts"].get(key)
+        old = copy.deepcopy(binding)
+        old["rules"]["numbers"] = numbers
+        if receipt and receipt.get("dependency") == digest(old):
+            payload = journal.load_artifact(key, old)
+            if not payload or digest(payload) != receipt.get("sha256"):
+                raise ValueError("旧版交付检查点损坏，已保留原始记录。")
+            break
     if payload:
         from .caption_arbitration import placeholder_transcript
         if any(placeholder_transcript(row.get('text')) for row in payload['arguments']['segments']):
@@ -88,6 +113,9 @@ def load(context):
 
 def resume(context, legacy, payload):
     from .pipeline_runtime import complete_media_run
+    owner = payload.get('translation_owner')
+    if owner and getattr(context, 'studio_project_path', '') and owner != _translation_owner(context):
+        raise ValueError('交付记录属于另一个任务或工程，请重新核对。')
     arguments = dict(payload['arguments'])
     arguments['cues'] = legacy.deserialize_cues(arguments['cues'])
     arguments['segments'] = legacy.deserialize_segments(arguments['segments'])
@@ -113,13 +141,20 @@ def resume(context, legacy, payload):
     legacy.task_reporting._active_report['status'] = 'running'
     if context.polishing_summary:
         legacy.task_reporting._active_report['polishing_summary']=copy.deepcopy(context.polishing_summary)
-    if payload.get('translation') is not None:
-        binding = hashlib.sha256(json.dumps([(str(c.cue_id),c.text,c.speaker) for c in arguments['cues']],
-            ensure_ascii=False,sort_keys=True,default=str).encode('utf-8')).hexdigest()
-        context.translation_ready = {'binding': binding, 'metadata': payload['translation']}
-    arguments.update(legacy=legacy,runtime_context=context,started=time.perf_counter())
-    legacy.record_run_event('delivery_checkpoint_resumed', cues=len(arguments['cues']), model_calls=0)
-    return complete_media_run(**arguments)
+    # Use the same identity as the overlap producer and the finalizer. Even
+    # an absent translation is a recovery, not a new paid task.
+    from .translation_overlap import binding
+    context.translation_ready = {"binding": binding(arguments["cues"], context),
+                                 "metadata": payload.get("translation"), "delivery_resume": True,
+                                 "recorded": payload.get("translation_binding"),
+                                 "complete": payload.get("translation_complete") is True,
+                                 "same_owner": bool(owner and owner == _translation_owner(context))}
+    try:
+        arguments.update(legacy=legacy, runtime_context=context, started=time.perf_counter())
+        legacy.record_run_event('delivery_checkpoint_resumed', cues=len(arguments['cues']), model_calls=0)
+        return complete_media_run(**arguments)
+    finally:
+        context.translation_ready = None
 
 
 def all_ready(context, paths, *, progress=None):

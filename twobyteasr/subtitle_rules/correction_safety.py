@@ -169,9 +169,16 @@ def reference_consensus_edits(primary, independent_references):
     return accepted
 
 
-def apply_reference_consensus_corrections(segments):
-    """Apply only the local spans jointly supported by FireRed and Qwen3-ASR."""
+def apply_reference_consensus_corrections(segments, *, timeline_tokens=None):
+    """Apply only the local spans two independent recognisers agree on.
+
+    Who counts as independent and what is kept for the user instead of being
+    changed is decided in ``recognition/review_decision.py``.
+    """
     from ..recognition.cache import record_run_event
+    from ..recognition.review_decision import ReviewGate, pending_counts, replace_in_place
+
+    gate = ReviewGate(segments, timeline_tokens=timeline_tokens)
 
     changes = []
     total = len(segments)
@@ -185,25 +192,40 @@ def apply_reference_consensus_corrections(segments):
         previous = dict(segment.caption_arbitration or {})
         evidence = previous.get('independent_input_evidence') or {
             'primary': segment.moss_text or segment.text,
-            'firered': segment.firered_text,
+            'firered': '' if getattr(segment,'primary_source','') == 'firered-gap-fill' else segment.firered_text,
             'qwen': segment.qwen_asr_text,
         }
+        if getattr(segment, 'primary_source', '') == 'firered-gap-fill':
+            evidence = dict(evidence, firered='')
+        texts, silent = gate.witnesses(segment, evidence)
         edits = reference_consensus_edits(
             primary,
-            (evidence['firered'], evidence['qwen']),
+            (texts['firered'], texts['qwen']),
         )
         from ..recognition.caption_arbitration import arbitrate
-        decision = arbitrate(evidence['primary'], evidence['firered'],evidence['qwen'],
+        decision = arbitrate(evidence['primary'], texts['firered'], texts['qwen'],
             manual_text=getattr(segment,'manual_text',None),
             start_ms=round(segment.start*1000),end_ms=round(segment.end*1000),
             primary_model='MOSS' if segment.moss_text else str(segment.primary_source or 'primary'))
+        from ..recognition.model_execution import canonical_model_id
+        for candidate, slot, family in zip(decision['candidates'][1:], ('firered', 'qwen'),
+                                           (gate.timeline_family, gate.review_family)):
+            candidate['text'] = evidence[slot]
+            if family and family not in {'review', 'off'}:
+                candidate['model'] = {'firered': 'FireRed', 'qwen3_asr': 'Qwen'}.get(
+                    family, canonical_model_id(family))
+            if slot in silent:
+                candidate['not_counted'] = silent[slot]
         decision['independent_input_evidence'] = dict(evidence)
         for name in ('terminology_polish', 'terminology_normalization', 'source_coverage',
                      'speaker_evidence','native_model_probability','confidence_kind','timing_precision',
                      'streaming_chunk_index','native_timestamp_source',
+                     'firered_pause', 'paraformer_pause', 'paraformer_clock_review', 'paraformer_cif_projection', 'ambiguous_speaker_timing', 'decoder_window',
+                     'unassigned_word_times', 'prior_display_tokens',
                      # 2026-10-13: provenance markers of display-estimate words
                      # must survive, or estimates are later read as measured.
-                     'word_timing','timing_degradation','provider_source'):
+                     'word_timing','timing_degradation','provider_source','recording_edit','recovered_speaker','background_music_evidence',
+                     'voice_evidence'):
             if name in previous:
                 decision[name] = previous[name]
         if 'forced_alignment_window' in previous and not str(getattr(segment, 'primary_source', '') or '').startswith('moss'):
@@ -219,19 +241,23 @@ def apply_reference_consensus_corrections(segments):
                 new_edits = decision['accepted_spans']
                 occupied = {i for row in new_edits for i in range(row['start'],max(row['end'],row['start']+1))}
                 edits = sorted(new_edits + [row for row in edits if not any(i in occupied for i in range(row['start'],row['end']))], key=lambda row:row['start'])
+        edits, held, report = gate.judge(segment, primary, edits, (texts['firered'], texts['qwen']), decision['alignment'])
+        dispute = gate.number_dispute(primary, texts)
+        pending = held + report + ([dispute] if dispute else [])
+        if pending:
+            decision['pending_review'] = pending
+        # What the line really says now, not what the vote alone would have written.
+        decision['accepted_spans'] = edits
+        decision['unresolved_spans'] = decision['unresolved_spans'] + held
         if not edits:
-            continue
-        corrected = primary
-        for edit in reversed(edits):
-            corrected = (
-                corrected[: edit["start"]]
-                + edit["to"]
-                + corrected[edit["end"] :]
-            )
-        if corrected == primary:
+            decision['selected_text'] = segment.text
+            if decision['reason'] == 'FireRed+Qwen片段共识':
+                decision['reason'] = '有分歧，保留主稿待核对' if held else 'MOSS主稿回退'
             continue
         before = segment.text
-        segment.text = clean_subtitle_text(corrected)
+        segment.text = clean_subtitle_text(replace_in_place(before, edits))
+        if segment.text == before:
+            continue
         decision.update(selected_text=segment.text,reason='FireRed+Qwen片段共识',accepted_spans=edits)
         segment.primary_source = f"{segment.primary_source}+local-consensus"
         changes.extend(
@@ -260,6 +286,9 @@ def apply_reference_consensus_corrections(segments):
             segments_scanned=total,
             elapsed_seconds=round(time.perf_counter() - started_at, 3),
         )
+    held = pending_counts(segments)
+    if held:
+        record_run_event("local_reference_consensus_held", reasons=held)
     return segments
 
 def asr_consensus_similarity(left, right):
@@ -815,6 +844,28 @@ def _two_source_spelling(source, target, grouped, media_title):
     return ''
 
 
+def _clean_patch_span(raw, clean, edit, source):
+    """Map an exact primary_text quote into the display copy, without searching for it."""
+    a, b = edit.get("start"), edit.get("end")
+    if (type(a) is not int or type(b) is not int or not 0 <= a < b <= len(raw)
+            or raw[a:b] != edit.get("from")):
+        return None
+    if raw == clean:
+        return (a, b) if clean[a:b] == source else None
+    # Cleaning removes punctuation and may collapse whitespace. Prove both
+    # surrounding pieces so repeated words can't move to another occurrence.
+    left, right = clean_subtitle_text(raw[:a]), clean_subtitle_text(raw[b:])
+    start = len(left)
+    if not clean.startswith(left):
+        return None
+    while start < len(clean) and clean[start].isspace():
+        start += 1
+    end = start + len(source)
+    if clean[start:end] != source or clean[end:].strip() != right:
+        return None
+    return start, end
+
+
 def apply_correction_edits(
     original,
     alternates,
@@ -911,15 +962,15 @@ def apply_correction_edits(
             continue
         if 'start' in edit or 'end' in edit:
             a, b = edit.get('start'), edit.get('end')
-            if (type(a) is not int or type(b) is not int or not 0 <= a < b <= len(original_text)
-                    or original_text[a:b] != source
+            mapped = _clean_patch_span(original, original_text, edit, source)
+            if (mapped is None
                     or any(a < row['end'] and row['start'] < b for row in applied
                            if 'start' in row)):
                 reject('invalid_original_span')
                 continue
-            shift = sum(len(row['to'])-(row['end']-row['start']) for row in applied
-                if 'start' in row and row['end'] <= a)
-            span = (a+shift, b+shift)
+            shift = sum(len(row['to']) - len(row['from']) for row in applied
+                        if 'start' in row and row['end'] <= a)
+            span = (mapped[0] + shift, mapped[1] + shift)
             if text[span[0]:span[1]] != source:
                 reject('stale_original_span')
                 continue

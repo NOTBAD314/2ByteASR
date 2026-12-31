@@ -33,6 +33,7 @@ class CloudModel:
 
 CLOUD_MODELS = {
     "mai": CloudModel("MAI 2.5", ("openrouter_word", "azure_speech_mai", "vercel_ai_gateway"), "mai-transcribe-2.5"),
+    "qwen_audio_4": CloudModel("Qwen Audio 4", ("qwen_audio_4",), "qwen-audio-4-asr"),
     "qwen_audio": CloudModel("Qwen-Audio 3.1", ("qwen31_filetrans", "qwen_cloud_filetrans"),
                              "qwen-audio-3.1-asr-flash-filetrans"),
     "moss_pro": CloudModel("MOSS Pro", ("mosi_moss_pro",), "moss-transcribe-diarize-pro"),
@@ -110,7 +111,8 @@ class RecognitionPlan:
 
 # 2026-12-20: the user's own answers about which models go together (推荐搭配). The first three are the
 # home strip; the others are for when the material or the computer asks for it. ``app/bunny_pairings.py``
-# says the same, with what this computer can run.
+# says the same, with what this computer can run. 2027-01-01 (user): Qwen Audio 4 takes the place of
+# Qwen-Audio 3.1 in them; 3.1 stays the cheap choice (about a twelfth of the price).
 RECOGNITION_PLANS: tuple[RecognitionPlan, ...] = (
     RecognitionPlan("quality", "中文", "分得清谁在说话，中文有逐字时间，全在本机",
                     "moss", "local", "local", 10.8, needs=("gpu",)),
@@ -118,15 +120,15 @@ RECOGNITION_PLANS: tuple[RecognitionPlan, ...] = (
                     "moss", "qwen_aligner", "local", 10.8, needs=("gpu",), language="ja"),
     RecognitionPlan("english", "英语和其他语言", "韩语、欧洲语言，中英或中日夹着说也用这组",
                     "api", "qwen_aligner", "off", 0.0, needs=("key",), cloud="mai"),
-    RecognitionPlan("cloud_long", "没有显卡，或录音很长", "Qwen-Audio 3.1 最省钱，想快就换 MAI 2.5",
-                    "api", "qwen_aligner", "off", 0.0, "situation", ("key",), cloud="qwen_audio"),
+    RecognitionPlan("cloud_long", "没有显卡，或录音很长", "Qwen Audio 4 分得清谁在说话。想省钱换 3.1，想快换 MAI 2.5",
+                    "api", "qwen_aligner", "off", 0.0, "situation", ("key",), cloud="qwen_audio_4"),
     # What the first-run chooser's 本机识别 sets up for these languages (外语 until 2026-12-20).
     RecognitionPlan("foreign_local", "外语，全在本机", "不上传、不花钱，英语、韩语、欧洲语言都行",
                     "moss", "qwen_aligner", "local", 10.8, "situation", ("gpu",), language=FOREIGN),
     RecognitionPlan("japanese_solo", "日语单人、歌回", "只有一个人说话时用。唱歌很难认，要多检查",
                     "cohere_transcribe", "qwen_aligner", "off", 0.0, "situation"),
     RecognitionPlan("dialect", "粤语和方言", "云端出字，FireRed 听方言最准",
-                    "api", "local", "off", 4.5, "situation", ("key", "gpu"), cloud="qwen_audio"),
+                    "api", "local", "off", 4.5, "situation", ("key", "gpu"), cloud="qwen_audio_4"),
     # The first-run chooser's cloud plan (MOSS Pro gives free credit); word times by FireRedASR2 for
     # Chinese and auto, by Qwen3 对齐 for other languages or without an NVIDIA GPU.
     RecognitionPlan("moss_pro_qwen", "先用免费额度试试", "MOSS Pro 注册和每天签到都送免费额度，也分得清谁在说话",

@@ -29,7 +29,7 @@ def source_stat(stat):
 
 def digest_payload(value):
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
-                                    separators=(",", ":")).encode("utf-8")).hexdigest()
+                                    separators=(",", ":")).encode("utf-8", "whole-characters")).hexdigest()
 
 
 def validate_job_id(value):

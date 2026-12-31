@@ -6,7 +6,8 @@ User (2026-12-11): 「讓兔白多建議些轉寫配合吧，比如主力轉寫�
 .language_timeline``; ``tests/test_bunny_pairings_20261211.py`` compares them).
 
 2026-12-20: the order and the reasons are the user's own answers, the same as the recommended sets of
-the home page (``recognition/recognition_plans.py``); here stand a few more to try.
+the home page (``recognition/recognition_plans.py``); here stand a few more to try. 2027-01-01 (user):
+Qwen Audio 4 is recommended in the place of 3.1, which stays as the cheap one for long recordings.
 
 One table feeds her knowledge entries (``bunny_troubleshoot``) and the lookup ``pairings``
 (``advice``), which adds what this computer can run, what is downloaded and which services have a
@@ -40,7 +41,10 @@ PRIMARIES = {
     'mai': Model('MAI 2.5（云端）', '多语言都行，又快，自带逐字时间和说话人；不用显卡，'
                  '要 OpenRouter、Azure Speech 或 Vercel 其中一家的 Key',
                  services=CLOUD_MODELS['mai'].providers, model_id=CLOUD_MODELS['mai'].model_id),
-    'qwen_audio': Model('Qwen-Audio 3.1（云端）', '适合长录音，自带字词时间和说话人，还能带热词；不用显卡，'
+    'qwen_audio_4': Model('Qwen Audio 4（云端）', '分得清谁在说话，中文和方言都行，还能带热词；一小时约 0.72 元，不用显卡，'
+                          '要千问AI平台、Qwen Cloud 或阿里云百炼其中一家的 Key',
+                          services=CLOUD_MODELS['qwen_audio_4'].providers, model_id=CLOUD_MODELS['qwen_audio_4'].model_id),
+    'qwen_audio': Model('Qwen-Audio 3.1（云端）', '最省钱，一小时约 0.1 元，适合很长的录音，还能带热词；不用显卡，'
                         '要阿里云百炼或 Qwen 官方 API 的 Key（录音文件识别里选 Qwen-Audio-3.1）',
                         services=CLOUD_MODELS['qwen_audio'].providers, model_id=CLOUD_MODELS['qwen_audio'].model_id),
     'haas_ja': Model('Haas-ja-v1.0（本机）', '只听日语，自带词级时间，没有 NVIDIA 显卡也能用 CPU 跑', files=('haas_ja_q8_0',)),
@@ -62,16 +66,17 @@ GROUP_LABELS = {'zh': '中文', 'ja': '日语', 'other': '英语、韩语和欧�
 COMBOS = {
     'zh': (
         Combo('moss', 'local', '有 NVIDIA 显卡先试这组：分得清谁在说话，中文有逐字时间，全在本机'),
-        Combo('qwen_audio', 'qwen_aligner', '没有显卡，或录音很长时用；最省钱，专有名词多可以带热词'),
+        Combo('qwen_audio_4', 'qwen_aligner', '没有显卡时用；分得清谁在说话，专有名词多可以带热词'),
         Combo('mai', 'qwen_aligner', '没有显卡又想快一点'),
-        Combo('qwen_audio', 'local', '粤语和方言用这组：云端出字，FireRed 听方言最准'),
+        Combo('qwen_audio_4', 'local', '粤语和方言用这组：云端出字，FireRed 听方言最准'),
+        Combo('qwen_audio', 'qwen_aligner', '录音很长又想省钱时用'),
         Combo('mai', 'local', '云端出字和说话人，本机的 FireRed 补听漏掉的人声'),
         Combo('moss', 'paraformer', '想让时间轴跑快一点'),
     ),
     'ja': (
         Combo('moss', 'qwen_aligner', '多人对话、动画、影视先试这组，全在本机'),
         Combo('mai', 'qwen_aligner', '没有 NVIDIA 显卡也行，转得也快'),
-        Combo('qwen_audio', 'qwen_aligner', '长录音、专有名词多时用，可以带热词'),
+        Combo('qwen_audio_4', 'qwen_aligner', '专有名词多时用，可以带热词；想省钱就换 Qwen-Audio 3.1'),
         Combo('cohere_transcribe', 'qwen_aligner', '只有一个人说话或唱歌时用，全在本机；唱歌很难认，要多检查'),
         Combo('haas_ja', 'haas_native', '纯日语、不想上传，又没有 NVIDIA 显卡；不分说话人'),
         Combo('cohere_transcribe', 'cohere_aligner', '只有一个人说话、想少下载一个模型时用；不分说话人'),
@@ -79,12 +84,12 @@ COMBOS = {
     'other': (
         Combo('mai', 'qwen_aligner', '支持的语言最多，几种语言夹着说也行，不用显卡'),
         Combo('moss', 'qwen_aligner', '有 NVIDIA 显卡、多人对话、不想上传'),
-        Combo('qwen_audio', 'qwen_aligner', '长录音、专有名词多时用，可以带热词'),
+        Combo('qwen_audio_4', 'qwen_aligner', '专有名词多时用，可以带热词；想省钱就换 Qwen-Audio 3.1'),
     ),
 }
-PRIMARY_NAMES = 'MOSS、MAI 2.5 或 Qwen-Audio 3.1'
+PRIMARY_NAMES = 'MOSS、MAI 2.5 或 Qwen Audio 4'
 # These two take the language chosen on the home page; MOSS, local or cloud, decides by itself.
-LANGUAGE_PRIMARIES = 'MAI 2.5 或 Qwen-Audio 3.1'
+LANGUAGE_PRIMARIES = 'MAI 2.5 或 Qwen Audio 4'
 
 
 def group(language: str) -> str:

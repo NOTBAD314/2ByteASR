@@ -77,6 +77,28 @@ def _probe_packets(ffmpeg, source_path, seek, source):
             [float(p['pts_time']) for p in data.get('packets', []) if 'pts_time' in p])
 
 
+def _short_indexed_cut(job, path, seconds, reader):
+    """Only seek into early cuts with an exact CFR index and local packet proof."""
+    if (reader is None or seconds < 3 or str(path).startswith(('\\', '//'))
+            or job.export_context.get('video_preroll') == 'legacy'
+            or Path(path).suffix.lower() != '.mp4'):
+        return False
+    settings = getattr(job, 'settings', None)
+    graph = getattr(job, 'direct_video_graph', None) or {}
+    if (getattr(settings, 'encoder', None) != 'h264_nvenc'
+            or (settings.fps or graph.get('fps')) != 60
+            or len(graph.get('video_tracks', ())) != 1):
+        return False
+    clips = graph['video_tracks'][0].get('clips', ())
+    if len(clips) < 2 or any(c.get('playback_rate', 1) != 1 for c in clips):
+        return False
+    from fractions import Fraction
+    from .precise_clock import aligned_stamp
+    stamp = Fraction(str(seconds))
+    return aligned_stamp(path, stamp, Fraction(60)) == stamp
+
+
+
 def video_seek_window(ffmpeg, job, source_path, source, *, reader=None):
     """Retain a predecessor frame; uncertain clocks/indexes keep the old path.
 
@@ -88,7 +110,9 @@ def video_seek_window(ffmpeg, job, source_path, source, *, reader=None):
     fallback = max(0., source - 10.)
     if Path(source_path).suffix.lower() == '.flv':
         return 0.
-    if source <= 10. or Path(source_path).suffix.lower() not in {'.mp4', '.mov'}:
+    if source <= 10. and not _short_indexed_cut(job, source_path, source, reader):
+        return fallback
+    if Path(source_path).suffix.lower() not in {'.mp4', '.mov'}:
         return fallback
     if job.export_context.get('video_preroll') == 'legacy':
         return fallback
@@ -101,6 +125,8 @@ def video_seek_window(ffmpeg, job, source_path, source, *, reader=None):
                   reason='bounded packet/clock evidence unavailable')
     try:
         result = None if reader is None else reader.evidence(source_path, seek, source)
+        if source <= 10. and result is None:
+            return fallback
         if result is not None:
             detail['probe'] = 'reused indexed reader'
         else:

@@ -154,7 +154,7 @@ class TextOperations:
                 raise BridgeError('stale', '词库已改变，请重新生成建议。')
         if kind == 'sentence_refine':
             from ..subtitle_rules.sentence_refine import build_replacement_cues
-            from ..timeline.studio_commands import SpliceCuesCommand
+            from ..timeline.studio_commands import MutationOrigin, SpliceCuesCommand
             outcome = payload['outcome']
             if outcome.llm_status not in ('completed', 'partial'):
                 raise BridgeError('job_not_ready', '断句未成功，原字幕已保留。')
@@ -173,12 +173,11 @@ class TextOperations:
                 elif action.action != 'keep':
                     skipped.append(cue.id)
             if replacements:
-                page.undo_stack.beginMacro('AI 断句优化')
-                try:
+                from ..studio.rehearsal import one_step
+                with one_step(page.undo_stack, project, 'AI 断句优化') as step:
                     for i, replacement in reversed(replacements):
-                        page.undo_stack.push(SpliceCuesCommand(project, i, 1, replacement, 'AI 断句', page._changed))
-                finally:
-                    page.undo_stack.endMacro()
+                        step.push(SpliceCuesCommand(step.project, i, 1, replacement, 'AI 断句', page._changed,
+                                                    origin=MutationOrigin.LLM))
             result = {'changed_cues': len(replacements), 'skipped_cue_ids': skipped,
                       'failed_cue_ids': list(outcome.failed_cue_ids)}
         else:

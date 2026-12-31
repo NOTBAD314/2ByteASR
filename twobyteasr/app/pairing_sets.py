@@ -37,6 +37,7 @@ NAMES = {
 LINES = {
     ("primary", "moss"): "50+ 种语言，转写并区分说话人",
     ("primary", "cloud:mai"): "多语言，能分说话人，转得快",
+    ("primary", "cloud:qwen_audio_4"): "分得清谁在说话，能直接读词库",
     ("primary", "cloud:qwen_audio"): "适合长录音，能直接读词库，最省钱",
     ("primary", "cohere_transcribe"): "日语转写，自带字词时间",
     ("timeline", "local"): "中英和 20+ 种方言口音，识别并给出字词时间",
@@ -53,11 +54,11 @@ LINES = {
 
 # The models worth trying first, by the language spoken (bunny_pairings gives the whole pairs).
 SHORT_LISTS = {
-    "zh": {"primary": ("moss", "cloud:mai", "cloud:qwen_audio"), "timeline": ("local", "qwen_aligner", "paraformer"),
+    "zh": {"primary": ("moss", "cloud:mai", "cloud:qwen_audio_4"), "timeline": ("local", "qwen_aligner", "paraformer"),
            "review": ("local", "whisper_turbo", "off")},
     "ja": {"primary": ("moss", "cloud:mai", "cohere_transcribe"), "timeline": ("qwen_aligner", "cohere_aligner"),
            "review": ("local", "cohere_transcribe", "off")},
-    "other": {"primary": ("cloud:mai", "moss", "cloud:qwen_audio"), "timeline": ("qwen_aligner",),
+    "other": {"primary": ("cloud:mai", "moss", "cloud:qwen_audio_4"), "timeline": ("qwen_aligner",),
               "review": ("local", "whisper_turbo", "off")},
 }
 

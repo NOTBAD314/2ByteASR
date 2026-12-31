@@ -10,6 +10,7 @@ from PySide6.QtGui import QKeyEvent, QTextOption
 from PySide6.QtWidgets import QApplication, QPlainTextEdit
 from ..projects.studio_project import StudioCue
 from ..i18n import tr
+from ..projects.document_read import read_value
 
 
 class _TimelineInlineEdit(QPlainTextEdit):
@@ -82,7 +83,7 @@ class _TimelineInlineEdit(QPlainTextEdit):
         super().inputMethodEvent(event)
 
     def focusOutEvent(self, event) -> None:
-        if event.reason() == Qt.FocusReason.PopupFocusReason:
+        if event.reason() == Qt.FocusReason.PopupFocusReason or self.property('workspaceChange'):
             return super().focusOutEvent(event)
         if self._composing:
             QApplication.inputMethod().commit()
@@ -94,6 +95,10 @@ class _TimelineInlineEdit(QPlainTextEdit):
 
 class TimelineInlineEditMixin:
     def _open_inline_editor(self, cue: StudioCue, translation: bool, text: str) -> None:
+        if cue.speaker_id in self.locked_speakers or translation and 'translation' in self.locked_speakers:
+            self._cancel_inline_edit()
+            self.edit_blocked.emit(tr('轨道已锁定，请先解锁'))
+            return
         from ..subtitle_rules.punctuation_style import add_mode_editing, editor_text
         if self.project and not add_mode_editing(self.project): text=self._caption_display_text(cue,text,translation)
         elif self.project and not translation: text=editor_text(self.project,cue)  # with the automatic 、。
@@ -257,7 +262,7 @@ class TimelineInlineEditMixin:
             self.selected_id = cue.id
             self.explicit_subtitle_id = cue.id
             self.cue_selected.emit(cue.id)
-        translations = self.project.generation_metadata.get("translations", {})
+        translations = read_value(self.project, 'generation_metadata', 'translations', {})
         text = (
             str(translations.get(cue.id, ""))
             if translation and isinstance(translations, dict)

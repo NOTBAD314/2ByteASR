@@ -22,8 +22,8 @@ def test_queue_store_recovers_interrupted_render(tmp_path):
     item = QueuedRenderJob(_job(tmp_path), status="Rendering")
     store.save([item])
     recovered = store.load()
-    assert recovered[0].status == "Queued"
-    assert "Recovered" in recovered[0].error
+    assert recovered[0].status == "Failed"
+    assert "字幕快照" in recovered[0].error
 
 
 def test_queue_runs_jobs_in_order_and_persists_status(tmp_path):

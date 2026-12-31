@@ -282,6 +282,13 @@ class Rig:
             state.ay += (clamp(ay, -8e4, 8e4) - state.ay) * .35
             state.lift_v += (380 * (state.lift_target - state.lift) - 2 * .3 * math.sqrt(380) * state.lift_v) * h
             state.lift += state.lift_v * h
+            # Taps can drive the lift beyond its travel before the next frame.
+            # Use the same rebound as the angle stops, keeping the rest of the
+            # rig moving. Non-finite inputs still go through pose recovery.
+            if state.lift and abs(state.lift) > part.length and math.isfinite(state.lift):
+                state.lift = math.copysign(part.length, state.lift)
+                if state.lift * state.lift_v > 0:
+                    state.lift_v *= -.3
             state.stretch_v += (260 * (state.stretch_target - state.stretch)
                                 - 2 * .32 * math.sqrt(260) * state.stretch_v) * h
             state.stretch = clamp(state.stretch + state.stretch_v * h, -.1, .5)

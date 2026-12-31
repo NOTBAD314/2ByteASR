@@ -9,10 +9,9 @@ from time import perf_counter
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPen, QRegion
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QToolButton, QWidget
 
 from ..timeline.media_edit_time import asset_frame_rate, frame_time, source_at, range_point
-from ..timeline.studio_edit_sequence import sequence_of
 from ..timeline.studio_media_pool import asset_by_id
 from ..projects.project_range import clock_text, range_points, effective_range
 from ..i18n import tr
@@ -68,6 +67,19 @@ class TimelineFeedbackMixin:
         self._manual_view_hold = True
         self._follow_suspended_until = perf_counter() + 2
 
+    def _corner_buttons_end(self):
+        return max((child.geometry().right() for child in self.findChildren(QToolButton, options=Qt.FindDirectChildrenOnly)
+                    if child.isVisibleTo(self) and child.y() < self.RULER_HEIGHT and child.x() < self.TRACK_HEADER_WIDTH), default=0)
+
+    def range_note(self):
+        """In, out and length as the corner tells them; '' without a range."""
+        points = range_points(self.project) if self.project is not None else (None, None)
+        if points == (None, None):
+            return ''
+        start, end = effective_range(self.project)
+        shown = [clock_text(value) if value is not None else '—' for value in points]
+        return f'I {shown[0]}  ·  O {shown[1]}\nΔ {clock_text(max(0, end - start))}'
+
     def fit_all_time(self):
         width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
         padding = min(width * .25, min(180, max(32, width * .12)))
@@ -85,28 +97,79 @@ class TimelineFeedbackMixin:
         tracks = self.project.video_tracks if kind == 'video' else self.project.audio_tracks
         track = next((t for t in tracks if t.id == track_id), None)
         value = self._x_to_time(point.x())
-        clip = next((c for c in track.clips if c.timeline_in_ms <= value < c.timeline_out_ms), None) if track else None
+        pair = self._linked_cut_pair(value)
+        if pair and track and any(track is item for item in (self.project.video_tracks[0], self.project.audio_tracks[0])):
+            return 'video', self.project.video_tracks[0], pair[0]
+        if track is None:
+            return None
+        from ..timeline.media_lane_index import index_for
+        clips=(index_for(self.project,track).window(value,value+1)
+               if len(track.clips)>=64 else track.clips)
+        clip = next((c for c in clips if c.timeline_in_ms <= value < c.timeline_out_ms), None)
         if clip is None:
             return None
         if kind == 'audio' and clip.linked_video_clip_id:
             group = next((g for g in self.project.av_track_groups if g.linked and g.audio_track_id == track_id), None)
             picture = next((t for t in self.project.video_tracks if group and t.id == group.video_track_id), None)
-            video = next((c for c in picture.clips if c.id == clip.linked_video_clip_id), None) if picture else None
+            index=index_for(self.project,picture) if picture and len(picture.clips)>=64 else None
+            if hasattr(index,'by_id'):
+                video=index.by_id(clip.linked_video_clip_id)
+            else:
+                video = next((c for c in picture.clips if c.id == clip.linked_video_clip_id), None) if picture else None
             if video:
                 return 'video', picture, video
         return kind, track, clip
 
+    def _linked_cut_pair(self, ms):
+        """Use the current, verified clock, never an index from a prior edit."""
+        plan = self._current_linked_plan()
+        if plan is None:
+            return None
+        from bisect import bisect_right
+        preview = plan.linked_preview
+        i = bisect_right(preview.starts, ms) - 1
+        video, audio = self.project.video_tracks[0], self.project.audio_tracks[0]
+        if not (0 <= i < min(len(video.clips), len(audio.clips), len(preview.records))):
+            return None
+        v, a = video.clips[i], audio.clips[i]
+        if (a.linked_video_clip_id != v.id or not v.timeline_in_ms <= ms < v.timeline_out_ms
+                or preview.records[i] != (v.id,a.id,v.timeline_in_ms,v.timeline_out_ms,v.source_in_ms,v.source_out_ms)):
+            return None
+        return v, a
+
     def _cut_candidates(self, excluded=(), *, near_ms, radius):
         candidates = [(0, tr('时间轴零点')), (self.playhead_ms, tr('播放头'))]
+        from ..timeline.media_lane_index import index_for
+        runtime = getattr(self.project, '_studio_state_runtime', None)
+        labels = (tr('片段开头'), tr('片段结尾'))
         for track in (*self.project.video_tracks, *self.project.audio_tracks):
+            if runtime is not None and runtime._active is None and len(track.clips)>=64:
+                # Both callers already clip to this same inclusive tolerance.
+                for at, clip, end in index_for(self.project,track).near(near_ms,radius):
+                    if clip.id not in excluded:
+                        candidates.append((at,f'{track.id} {labels[end]}'))
+                continue
             for clip in track.clips:
                 if clip.id in excluded:
                     continue
-                candidates.extend(((clip.timeline_in_ms, f'{track.id} ' + tr('片段开头')),
-                                   (clip.timeline_out_ms, f'{track.id} ' + tr('片段结尾'))))
-        for cue in self.visible_cues():
-            candidates.extend(((cue.start_ms, tr('字幕开头')), (cue.end_ms, tr('字幕结尾'))))
-        candidates.extend((m.time_ms, tr('标记') + ' ' + m.label) for m in sequence_of(self.project).markers)
+                for end, at in enumerate((clip.timeline_in_ms,clip.timeline_out_ms)):
+                    if abs(at-near_ms)<=radius:
+                        candidates.append((at,f'{track.id} {labels[end]}'))
+        # Endpoints on the edge of the tolerance are inclusive. The caption
+        # tree is half-open; expand one millisecond, then clip exactly.
+        first, last = self.visible_start_ms, self.visible_start_ms+self.visible_duration_ms
+        label_start,label_end=tr('字幕开头'),tr('字幕结尾')
+        for cue in self._cues_intersecting(int(near_ms-radius)-1,int(near_ms+radius)+2):
+            if cue.end_ms<=first or cue.start_ms>=last:
+                continue
+            if abs(cue.start_ms-near_ms)<=radius:
+                candidates.append((cue.start_ms,label_start))
+            if abs(cue.end_ms-near_ms)<=radius:
+                candidates.append((cue.end_ms,label_end))
+        from ..timeline.studio_edit_sequence import runtime_of
+        markers = runtime_of(self.project).visible_markers(int(near_ms-radius)-1,int(near_ms+radius)+2)
+        candidates.extend((m.time_ms, tr('标记') + ' ' + m.label) for m in markers
+                          if abs(m.time_ms-near_ms)<=radius)
         candidates.extend((value, label) for value, label in zip(range_points(self.project), ('I', 'O')) if value is not None)
         from .shot_overlay import near
         candidates.extend(near(self, near_ms, radius))
@@ -137,12 +200,23 @@ class TimelineFeedbackMixin:
         targets = [(kind, track.id, clip.id)]
         if kind == 'video':
             from ..timeline.studio_clip_edit import split_origin, video_track_locked
+            pair = self._linked_cut_pair(pointer)
+            if pair and pair[0] is not clip:
+                pair = None
             if video_track_locked(self.project, track):
                 blocked = tr('视频轨 {track} 已锁定，请先解锁', track=track.id)
             for group in self.project.av_track_groups:
                 if group.linked and group.video_track_id == track.id:
                     sound = next((t for t in self.project.audio_tracks if t.id == group.audio_track_id), None)
-                    for audio in sound.clips if sound else ():
+                    sounds=sound.clips if sound else ()
+                    if pair:
+                        sounds=(pair[1],)
+                    elif len(sounds)>=64:
+                        from ..timeline.media_lane_index import index_for
+                        index=index_for(self.project,sound)
+                        if hasattr(index,'linked_sounds'):
+                            sounds=index.linked_sounds(clip.id)
+                    for audio in sounds:
                         if audio.linked_video_clip_id == clip.id:
                             targets.append(('audio', sound.id, audio.id))
                     if sound and sound.locked:
@@ -150,7 +224,10 @@ class TimelineFeedbackMixin:
             origin_key = key[:5] + key[13:17]
             if origin_key != getattr(self, '_cut_origin_key', None):
                 self._cut_origin_key = origin_key
-                self._cut_origin = split_origin(self.project, track, clip)
+                # The linked plan proves a 1:1 source clock for every child.
+                # A continuous parent has exactly the same affine mapping.
+                self._cut_origin = (clip if pair or not self._has_razor_family(clip.id)
+                                    else split_origin(self.project, track, clip))
             origin = self._cut_origin
         else:
             origin = clip
@@ -174,14 +251,29 @@ class TimelineFeedbackMixin:
         QWidget.update(self, old | self._media_cut_region)
         return True
 
+    def _has_razor_family(self, identity):
+        from ..timeline.studio_edit_sequence import runtime_of
+        runtime=runtime_of(self.project)
+        lineage=runtime.sequence.segment_lineage
+        if not lineage:
+            return False
+        token=(id(self.project),runtime.revision,id(lineage),len(lineage))
+        if getattr(self,'_razor_family_token',None)!=token:
+            # Only a fragment or one of its ancestors can use a parent
+            # clock. A cut on another track must not sort this lane.
+            family=set(lineage)
+            for parents in lineage.values():
+                family.update(parents)
+            self._razor_family_ids=family
+            self._razor_family_token=token
+        return identity in self._razor_family_ids
+
     def _media_razor_region(self, cut):
         x = round(self._time_to_x(cut.split_ms))
         region = QRegion(QRect(x - 5, 0, 11, self._canvas_bottom()))
         region |= QRegion(QRect(0, 0, self._content_right(), self.RULER_HEIGHT))
-        for kind, track_id, clip_id in cut.targets:
-            rect = self._media_clip_rect(kind, track_id, clip_id)
-            if rect is not None:
-                region |= QRegion(rect.adjusted(-3, -3, 3, 3).toAlignedRect())
+        # The preview only draws the ruler and a dashed vertical line.
+        # Old and new regions are united by the caller.
         return region.intersected(QRegion(self.rect()))
 
     def _media_clip_rect(self, kind, track_id, clip_id):
@@ -294,10 +386,63 @@ class TimelineFeedbackMixin:
             self.audio_clip_razor_requested.emit(cut.track_id, cut.clip_id, cut.split_ms)
         return True
 
+    CLIP_BODY_PX = 8.0       # what is left in the middle of the narrowest clip for taking the whole of it
+
     def _trim_radius(self, clip):
-        # Logical pixels: at least 32 px of body must be left for selection.
+        """How far into the clip its ends can be taken hold of, in logical pixels (``_clip_zone``): ten, less on a
+        narrow clip, whose middle third stays for moving it, nothing under ``CLIP_BODY_PX``."""
         width = self._time_to_x(clip.timeline_out_ms) - self._time_to_x(clip.timeline_in_ms)
-        return 0 if width < 40 else min(self.VIDEO_CLIP_TRIM_HANDLE_PX, (width - 32) / 2)
+        return max(0.0, min(self.VIDEO_CLIP_TRIM_HANDLE_PX, (width - max(self.CLIP_BODY_PX, width / 3)) / 2))
+
+    def _clip_zone(self, clip, x):
+        """What a press at ``x`` takes hold of: 'trim_left', 'move', 'trim_right', or '' beside the clip.
+
+        2026-12-23 (user, a cut-out one frame long): under 40 px a clip had no ends at all, so pulling at its
+        edge moved it. The ten pixels outside an end always belong to it; inside, the ends share a narrow clip
+        with its middle; and a clip of a few pixels, or of none at this zoom, is still taken by its middle."""
+        left, right = self._time_to_x(clip.timeline_in_ms), self._time_to_x(clip.timeline_out_ms)
+        inside, middle, half = self._trim_radius(clip), (left + right) / 2, self.CLIP_BODY_PX / 2
+        low, high = min(left + inside, middle - half), max(right - inside, middle + half)
+        if low < x < high:
+            return 'move'
+        if x <= low:
+            return 'trim_left' if x >= min(left, low) - self.VIDEO_CLIP_TRIM_HANDLE_PX else ''
+        return 'trim_right' if x <= max(right, high) + self.VIDEO_CLIP_TRIM_HANDLE_PX else ''
+
+    def _clips_near(self, clips, x):
+        reach = self.VIDEO_CLIP_TRIM_HANDLE_PX + self.CLIP_BODY_PX
+        first, last = self._x_to_time(x - reach), self._x_to_time(x + reach)
+        if len(clips) >= 64 and self.project and not self._clip_drag:
+            from ..timeline.media_lane_index import index_for
+            for track in (*self.project.video_tracks, *self.project.audio_tracks):
+                if track.clips is clips:
+                    clips = index_for(self.project, track).window(first, last)
+                    break
+        return [clip for clip in clips if clip.timeline_in_ms <= last and clip.timeline_out_ms >= first]
+
+    def _narrow_clip_near(self, clips, x, zones=('move',)):
+        """The clip of a few pixels whose zone reaches past its own silhouette to ``x``, or None."""
+        found = [clip for clip in self._clips_near(clips, x) if not self._trim_radius(clip) and self._clip_zone(clip, x) in zones]
+        return min(found, key=lambda clip: abs(x - self._time_to_x((clip.timeline_in_ms + clip.timeline_out_ms) / 2)),
+                   default=None)
+
+    def _edge_in_lane(self, clips, x, chosen):
+        """(clip id, 'trim_left' | 'trim_right') of the end under ``x`` on one lane, or None. Where two clips
+        meet, the chosen one's end is taken, else that of the clip the pointer is on."""
+        near = self._clips_near(clips, x)
+        under = [clip for clip in near if self._time_to_x(clip.timeline_in_ms) <= x < self._time_to_x(clip.timeline_out_ms)]
+        # A neighbour does not reach into the middle of a narrow clip.
+        middles = [clip for clip in under if self._trim_radius(clip) < self.VIDEO_CLIP_TRIM_HANDLE_PX
+                   and self._clip_zone(clip, x) == 'move']
+        edges = []
+        for clip in near:
+            edge = self._clip_zone(clip, x)
+            if edge not in ('trim_left', 'trim_right') or any(other is not clip for other in middles):
+                continue
+            at = self._time_to_x(clip.timeline_in_ms if edge == 'trim_left' else clip.timeline_out_ms)
+            if self.TRACK_HEADER_WIDTH <= at <= self._content_right():
+                edges.append((abs(x - at), clip.id not in chosen, not any(other is clip for other in under), clip.id, edge))
+        return min(edges)[3:] if edges else None
 
     def _media_edge_at(self, point):
         if self.project is None or self.tool_mode != 'selection' or point.x() < self.TRACK_HEADER_WIDTH:
@@ -311,18 +456,8 @@ class TimelineFeedbackMixin:
         from ..timeline.studio_clip_edit import video_track_locked
         if video_track_locked(self.project, track):
             return None
-        # A neighbouring wide clip must not reach into a narrow clip's body.
-        under = self._video_clip_at(track_id, self._x_to_time(point.x()))
-        if under is not None and not self._trim_radius(under):
-            return None
-        edges = [(abs(point.x() - self._time_to_x(value)), clip.id != self.selected_video_clip_id, clip.id, edge)
-                 for clip in track.clips if (radius := self._trim_radius(clip)) for edge, value in (('trim_left', clip.timeline_in_ms), ('trim_right', clip.timeline_out_ms))
-                 if self.TRACK_HEADER_WIDTH <= self._time_to_x(value) <= self._content_right()
-                 and abs(point.x() - self._time_to_x(value)) <= radius]
-        if not edges:
-            return None
-        _, _, key, edge = min(edges)
-        return track_id, key, edge
+        found = self._edge_in_lane(track.clips, point.x(), (self.selected_video_clip_id,))
+        return (track_id, *found) if found else None
 
     def _sound_edge_at(self, point):
         """The end of a sound clip under the pointer (2026-12-17, user: a sound's length could not be
@@ -331,18 +466,10 @@ class TimelineFeedbackMixin:
         track = next((t for t in self.project.audio_tracks if t.id == track_id), None)
         if track is None or track.locked:
             return None
-        edges = []
-        for clip in track.clips:
-            radius = self._trim_radius(clip)
-            left, right = self._time_to_x(clip.timeline_in_ms), self._time_to_x(clip.timeline_out_ms)
-            if left < point.x() < right and not radius:
-                return None                     # a narrow clip's body is for selecting it
-            for edge, x in (('trim_left', left), ('trim_right', right)):
-                if radius and self.TRACK_HEADER_WIDTH <= x <= self._content_right() and abs(point.x() - x) <= radius:
-                    edges.append((abs(point.x() - x), clip.id not in self.selected_audio_clip_ids, clip.id, edge))
-        if not edges:
+        found = self._edge_in_lane(track.clips, point.x(), self.selected_audio_clip_ids)
+        if not found:
             return None
-        _, _, key, edge = min(edges)
+        key, edge = found
         from ..timeline.audio_clip_trim import owner
         picture = owner(self.project, key)
         if picture is None:
@@ -390,7 +517,7 @@ class TimelineFeedbackMixin:
             return
         track_id, clip_id, edge = state
         clip, rows = self._edge_clip(track_id, clip_id), self._edge_rows(track_id, clip_id)
-        if clip is None or not rows or (not drag and not self._trim_radius(clip)):
+        if clip is None or not rows:
             return
         row = rows[0]
         value = clip.timeline_in_ms if edge == 'trim_left' else clip.timeline_out_ms
@@ -549,8 +676,10 @@ class TimelineFeedbackMixin:
         if not getattr(self, '_media_cut', None) and self._razor_resolution() is None:
             header = QRectF(0, 0, self.TRACK_HEADER_WIDTH, self.RULER_HEIGHT)
             painter.fillRect(header, QColor(palette.header)); painter.setPen(QColor(palette.clip_text))
-            label = 'I ' + (clock_text(points[0]) if points[0] is not None else '—') + '  ·  O ' + (clock_text(points[1]) if points[1] is not None else '—')
-            label += '\nΔ ' + clock_text(max(0, end-start))
-            painter.drawText(header.adjusted(6, 0, -4, 0), Qt.AlignVCenter, label)
+            # The corner's buttons stand here too: the length goes beside them, the rest into the tool tip.
+            room = header.adjusted(self._corner_buttons_end() + 6, 0, -4, 0)
+            length = 'Δ ' + clock_text(max(0, end-start))
+            if painter.fontMetrics().horizontalAdvance(length) <= room.width():
+                painter.drawText(room, Qt.AlignVCenter | Qt.AlignRight, length)
         painter.restore()
         self._last_range_paint = (points, perf_counter())

@@ -50,8 +50,9 @@ class Chunk:
 
 
 def source_stamp(path):
-    info = Path(path).stat()
-    return [info.st_size, info.st_mtime_ns]
+    from ..system.cache_identity import file_revision
+    # Also called on the GUI thread after installing the source watcher.
+    return [file_revision(path, allow_scan=False)]
 
 
 def chunks(graph, start_ms, end_ms, renderer=None):

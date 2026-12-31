@@ -24,4 +24,4 @@ version: 2026-09-27.1
 
 新作按当前要求自由创作；增强仅保护用户实际认可/明确锁定项，失败稿不是满意基线。严格材质修订不改结构动作，明确重构可以协同修改；不把两种任务混淆。将旧稿、模型首稿、本地精修分开保存和标识。
 
-实际生成加载 assets/design-skills/abstract-caption.md、material-caption.md 和命中主题指导，由 design_guidance 返回版本及每份文件SHA。项目 skill 与随包副本同步；修改后检查普通规划、实现和修订的实际提示，不只编辑本文件。安全/字体/绑定/时钟边界以代码能力契约为准，不重复累加旧限制。
+实际生成加载 assets/design-skills/abstract-caption.md、effect-lettering.md 和 techniques/ 里的通用技法：构思时给一份简短目录，写源码时附上方案自己选的那几份，由 design_guidance 返回版本及每份文件SHA。题材名称不决定加载什么。项目 skill 与随包副本同步；修改后检查普通规划、实现和修订的实际提示，不只编辑本文件。安全/字体/绑定/时钟边界以代码能力契约为准，不重复累加旧限制。

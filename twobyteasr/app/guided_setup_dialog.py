@@ -10,9 +10,8 @@ Tests that fake the CUDA probe patch ``detect_cuda_runtime`` on this module.
 from __future__ import annotations
 
 import sys
-import threading
 
-from PySide6.QtCore import QObject, QSignalBlocker, Signal
+from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import (
     QButtonGroup, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
     QVBoxLayout,
@@ -22,20 +21,13 @@ from ..design.main_ui_dialogs import SpringDialog
 from ..design.main_ui_popup import FramelessPopupCombo
 from ..design.ui_widgets import AnimatedButton
 from ..i18n import LANGUAGE_NATIVE_NAMES, bind_text, current_language, save_language, tr
+from ..studio.background_job import BackgroundJob
 from ..system.hardware import detect_cuda_runtime
 from ..design.typography import emphasis_qss
 
 
-class _CudaProbeRelay(QObject):
-    """Carries the background CUDA probe result to the GUI thread."""
-
-    finished = Signal(object)
-
-
 class GuidedSetupDialog(SpringDialog):
     """First-run model-combination chooser. Nothing is downloaded implicitly."""
-
-    cuda_probe_finished = Signal(object)
 
     PRESETS = {
         "quality": ("moss", "local", "local"),
@@ -67,8 +59,7 @@ class GuidedSetupDialog(SpringDialog):
         self.auto_download = False
         self._applying_preset = False
         self._cuda_status = None
-        self._cuda_probe_started = False
-        self.cuda_probe_finished.connect(self._cuda_probe_ready)
+        self._cuda_probe = None
         # Presets follow this computer (2026-10-13): Apple Silicon gets the MLX
         # plan instead of the CUDA one; an Intel Mac has no local plan.
         from ..recognition.mlx_backend import platform_supported
@@ -248,28 +239,17 @@ class GuidedSetupDialog(SpringDialog):
             self._applying_preset = False
 
     def _start_cuda_probe(self):
-        if self._cuda_probe_started:
+        if self._cuda_probe is not None:
             return
-        self._cuda_probe_started = True
-
-        # The thread holds only a child relay, never the dialog: if the dialog
-        # is closed before the probe ends, its last reference must not be
-        # dropped (and the widget destroyed) on this thread (2026-10-14,
-        # 0xC0000374 at teardown). A deleted relay just refuses the emit.
-        relay = _CudaProbeRelay(self)
-        relay.finished.connect(self.cuda_probe_finished)
-
-        def probe():
-            try:
-                status = detect_cuda_runtime()
-            except Exception:
-                status = None
-            try:
-                relay.finished.emit(status)
-            except RuntimeError:
-                pass
-
-        threading.Thread(target=probe, name="2ByteASR-CUDA-probe", daemon=True).start()
+        # The thread holds neither the dialog nor anything that belongs to it. The dialog: its last
+        # reference must not be dropped (and the widget destroyed) on that thread (2026-10-14,
+        # 0xC0000374 at teardown). A child of the dialog that carried the result by a signal: the
+        # dialog can be deleted after PySide has found the child alive and before Qt is called, and
+        # that reads freed memory (2026-12-29). The result waits in a queue for a timer of the dialog.
+        self._cuda_probe = BackgroundJob(
+            self, lambda _cancelled, _report: detect_cuda_runtime(),
+            lambda kind, value: self._cuda_probe_ready(value if kind == "done" else None),
+            name="2ByteASR-CUDA-probe")
 
     def _cuda_probe_ready(self, status):
         self._cuda_status = status

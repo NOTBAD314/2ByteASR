@@ -303,6 +303,7 @@ class ContentPicker(QFrame):
         if footer is not None:
             footer.setParent(self.sheet)
             column.addWidget(footer, 0, Qt.AlignmentFlag.AlignLeft)
+            footer.show()  # Home keeps the button explicitly hidden until the picker borrows it.
         self._entries: list[ContentEntry] = []
         self.search.textChanged.connect(self._filter)
         self.search.installEventFilter(self)

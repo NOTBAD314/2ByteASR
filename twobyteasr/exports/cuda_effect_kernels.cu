@@ -1,7 +1,7 @@
 // Kernels of the NVIDIA (CUDA) effect export. Each one copies the arithmetic of the
 // CPU route step it replaces, so the two routes give the same picture:
 //
-//   nv12_to_bgra   swscale NV12 -> BGRA as display_bgra calls it (tables from PyAV itself)
+//   nv12_to_bgra   swscale's exact NV12 -> BGRA, as display_bgra calls it, in the same integers
 //   blend_mask     masked_picture: PIL paste of a colour / grayscale tile through the mask
 //   spans          QPainter's coverage of drawImage (blit, rectangle, rasterizeLine or scan converter,
 //                  as cuda_effect_route.placement picks): per row, the covered pixels and
@@ -17,30 +17,33 @@ typedef unsigned char u8;
 
 extern "C" {
 
+__device__ __forceinline__ int clamp_u8(int v)
+{
+    return v < 0 ? 0 : (v > 255 ? 255 : v);
+}
+
 __global__ void nv12_to_bgra(const u8 *__restrict__ luma, const u8 *__restrict__ chroma, int in_pitch,
                              uchar4 *__restrict__ bgra, int width, int height,
-                             const u8 *__restrict__ lut_r, const u8 *__restrict__ lut_g,
-                             const u8 *__restrict__ lut_b)
+                             int offset, int luma_gain, int v_red, int v_green, int u_green, int u_blue, int left)
 {
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int row = blockIdx.y * blockDim.y + threadIdx.y;
     if (x >= width || row >= height)
         return;
-    int y = luma[row * in_pitch + x];
-    int k = row >> 1;
-    const u8 *own = chroma + k * in_pitch + (x & ~1);
-    int u, v;
-    if (row & 1) {
-        u = own[0];
-        v = own[1];
-    } else {
-        // swscale's NV12 path: even rows average the chroma rows above and below.
-        const u8 *above = chroma + (k > 0 ? k - 1 : 0) * in_pitch + (x & ~1);
-        u = (above[0] + own[0]) >> 1;
-        v = (above[1] + own[1]) >> 1;
-    }
-    bgra[row * width + x] = make_uchar4(lut_b[(u << 8) | y], lut_g[(((u << 8) | v) << 8) | y],
-                                        lut_r[(v << 8) | y], 255);
+    // Bilinear chroma, centred on its 2 x 2 pixels: 3/4 of its own sample and 1/4 of the next one, both ways.
+    // left: the sample sits on the even column, as H.264 and HEVC have it unless they say otherwise, and swscale
+    // honours that: an even column takes its own sample, an odd one half of it and half of the next.
+    int side = 2 * min(max((x >> 1) + ((left || (x & 1)) ? 1 : -1), 0), (width >> 1) - 1);
+    int mine = left ? ((x & 1) ? 64 : 128) : 96, other = 128 - mine;
+    const u8 *own = chroma + (row >> 1) * in_pitch;
+    const u8 *next = chroma + min(max((row >> 1) + ((row & 1) ? 1 : -1), 0), (height >> 1) - 1) * in_pitch;
+    int at = x & ~1;
+    int u = ((own[at] * mine + own[side] * other) * 3072 + (next[at] * mine + next[side] * other) * 1024 - (128 << 19) + 512) >> 10;
+    int v = ((own[at+1] * mine + own[side+1] * other) * 3072 + (next[at+1] * mine + next[side+1] * other) * 1024 - (128 << 19) + 512) >> 10;
+    long long y = (long long)(luma[row * in_pitch + x] * 512 - offset) * luma_gain + (1 << 21);
+    bgra[row * width + x] = make_uchar4(clamp_u8((int)((y + (long long)u * u_blue) >> 22)),
+                                        clamp_u8((int)((y + (long long)v * v_green + (long long)u * u_green) >> 22)),
+                                        clamp_u8((int)((y + (long long)v * v_red) >> 22)), 255);
 }
 
 __device__ __forceinline__ int div255(int value)
@@ -106,11 +109,6 @@ __global__ void shape_over(uchar4 *dst, int width, int height, const uchar4 *src
     uchar4 s = dst[i];
     dst[i] = make_uchar4(a.x + div255(s.x * keep), a.y + div255(s.y * keep),
                          a.z + div255(s.z * keep), 255);
-}
-
-__device__ __forceinline__ int clamp_u8(int v)
-{
-    return v < 0 ? 0 : (v > 255 ? 255 : v);
 }
 
 // One frame's drawImage; cuda_effect_route.placement fills it.
@@ -355,5 +353,55 @@ __global__ void static_uv(const float2 *pairs, int width, int height, u8 *out, i
     }
     out[cy*pitch+2*cx] = (u8)clamp_u8(__float2int_rn(u));
     out[cy*pitch+2*cx+1] = (u8)clamp_u8(__float2int_rn(v));
+}
+
+// A plain moved, scaled or turned clip without Qt (static_caption_zoom.py).
+// The same BT.709 / BT.601 arithmetic and rounding as static_rgba, kept as an opaque BGRA picture.
+__global__ void static_bgra(const u8 *y, const u8 *uv, int stride, uchar4 *out, int width, int height, int hd)
+{
+    int x = 2 * (blockIdx.x * blockDim.x + threadIdx.x);
+    int row = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= width || row >= height) return;
+    float u = 0, v = 0;
+    #pragma unroll
+    for (int i = 0; i < 4; ++i) {
+        int line = min(max((row >> 1) + ((row & 1) ? i-1 : 1-i), 0), height/2-1);
+        float weight = i == 0 ? -.084375f : i == 1 ? .871875f : i == 2 ? .240625f : -.028125f;
+        u += weight * (uv[line*stride+x] - 128);
+        v += weight * (uv[line*stride+x+1] - 128);
+    }
+    #pragma unroll
+    for (int j = 0; j < 2; ++j) {
+        float l = (y[row*stride+x+j]-16) * 1.164384f;
+        out[row*width+x+j] = make_uchar4(
+            clamp_u8(__float2int_rn(l + (hd ? 2.112402f : 2.017232f)*u)),
+            clamp_u8(__float2int_rn(l - (hd ? .213249f : .391762f)*u - (hd ? .532909f : .812968f)*v)),
+            clamp_u8(__float2int_rn(l + (hd ? 1.792741f : 1.596027f)*v)), 255);
+    }
+}
+
+// The first half of ``composite``: QPainter's drawImage with SmoothPixmapTransform, on black.
+__global__ void place(const uchar4 *__restrict__ bgra, int width, int height, const int *__restrict__ rows,
+                      int fdx, int fdy, uchar4 *__restrict__ out)
+{
+    int x = blockIdx.x * blockDim.x + threadIdx.x;
+    int row = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= width || row >= height) return;
+    const int *span = rows + row * 6;
+    uchar4 pixel = make_uchar4(0, 0, 0, 255);
+    if (x >= span[0] && x < span[1]) {
+        int k = x - span[0], from = 2;
+        if (k >= 2048) { k -= 2048; from = 4; }
+        int fx = span[from] + (int)((unsigned)k * (unsigned)fdx);
+        int fy = span[from+1] + (int)((unsigned)k * (unsigned)fdy);
+        int x1 = fx >> 16, y1 = fy >> 16, x2, y2;
+        if (x1 < 0) x2 = x1 = 0; else if (x1 >= width-1) x2 = x1 = width-1; else x2 = x1+1;
+        if (y1 < 0) y2 = y1 = 0; else if (y1 >= height-1) y2 = y1 = height-1; else y2 = y1+1;
+        int distx = (fx & 0xffff) >> 8, disty = (fy & 0xffff) >> 8;
+        uchar4 tl = bgra[y1*width+x1], tr = bgra[y1*width+x2], bl = bgra[y2*width+x1], br = bgra[y2*width+x2];
+        pixel = make_uchar4(qt_lerp(tl.x, tr.x, bl.x, br.x, distx, disty), qt_lerp(tl.y, tr.y, bl.y, br.y, distx, disty),
+                            qt_lerp(tl.z, tr.z, bl.z, br.z, distx, disty), 255);
+    }
+    out[row*width+x] = pixel;
 }
 }

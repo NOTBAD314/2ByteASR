@@ -75,13 +75,15 @@ def test_video_context_and_pen_interaction(studio_masks):
     page.select_cue('cue')
     page.show_tool_panel('style')
     page._video_clip_selected(track.id, clip.id)
-    assert c.opened and page.context_drawer.currentIndex() == page.video_transform_tab_index
+    # 2026-12-23: a page the user asked for stays; the mask tool stays with it.
+    assert c.opened and page.context_drawer.currentIndex() == 1
+    page.show_tool_panel('video')
     page.cue_controller.sync_playhead_target(100, rule='edit', force=True)
     assert not page.session.selected_cue_id and not page.cue_table.selectionModel().selectedRows()
     assert not page.selection_model.scope.count()
     page.timeline.selected_video_clip_id = ''
     page.cue_controller.sync_playhead_target(100, rule='edit')
-    assert page.session.selected_cue_id == 'cue'
+    assert page.session.playhead_target_id == 'cue' and not page.session.selected_cue_id
     await_gui(lambda: c.frame is not None)
     c.set_tool('pen')
     canvas = c.canvas

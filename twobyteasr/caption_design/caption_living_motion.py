@@ -117,10 +117,3 @@ def compose(value):
 def examples():
     from .caption_type_effects import examples as previous
     return [dict(v,version=5) for v in previous()]
-
-
-def capability_text():
-    from .caption_type_effects import capability_text as previous
-    return previous()+'''\n当前首选caption-components-5：version:5。typeEffect选crt/score/foil字面；transition可独立选crt通电压线|score冲击结算|foil双向遮罩封套，默认同typeEffect，其余参数同v4。可组合三种框体、材料与三套转场，不只换色。参考视频转场插件的信号锁定、冲击回弹、遮罩分割：将全屏运动缩到字幕框内；不依赖安装插件。
-阅读期的sustain:true+durationMs由工程时钟循环至窗口末尾，短cue不加速；CRT持续扫描/颗粒、局部wiggle/foil都克制，正文可读。
-自写源码也用MotionSpec v2 breathe start:0,end:1,sustain:true,durationMs:1100..3500，不同时写repeat。微动层与进退层分开，接纳最后保持姿态，禁止退场瞬间复位。主动作必须通电/锁定/扣合/结算/封存等主题事件，不能仅普通淡入平移。'''

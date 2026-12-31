@@ -57,11 +57,27 @@ def _data(value):
     return asdict(value) if is_dataclass(value) else dict(value)
 
 
-def _graph(project):
+_NAMES = ('left_clip_id', 'right_clip_id', 'left_linked_video_clip_id', 'right_linked_video_clip_id')
+
+
+def _graph(project, also=(), lineage=None):
+    """What the transitions are worked out from. Of a project only the clips they name, or that ``also`` does, and with
+    a ``lineage`` those cut from one of these: writing all 5,000 clips out took longer than the edit it was for."""
     if isinstance(project, dict):
         return project
-    return dict(video_tracks=[_data(t) for t in project.video_tracks],
-                audio_tracks=[_data(t) for t in project.audio_tracks],
+    named = {item.get(name) for item in transition_records(project) for name in _NAMES} | set(also)
+    def lane(track):
+        clips = track['clips'] if isinstance(track, dict) else track.clips
+        kept = []
+        for clip in clips:
+            key, owner = ((clip.get('id'), clip.get('linked_video_clip_id')) if isinstance(clip, dict)
+                          else (clip.id, getattr(clip, 'linked_video_clip_id', '')))
+            if key in named or lineage and not named.isdisjoint(lineage.get(owner or key, ())):
+                kept.append(_data(clip))
+        fields = track if isinstance(track, dict) else vars(track)
+        return dict(fields, clips=kept)
+    return dict(video_tracks=[lane(t) for t in project.video_tracks],
+                audio_tracks=[lane(t) for t in project.audio_tracks],
                 media_pool=[_data(a) for a in project.media_pool],
                 clip_transitions=copy.deepcopy(project.studio_state.get(KEY, [])))
 
@@ -119,6 +135,7 @@ def _constraint(graph, item, *, bounds=None):
             raise ValueError('片段时长为空')
         start = clip['timeline_in_ms'] if edge == 'in' else clip['timeline_out_ms']-duration
         end = start+duration
+        item = dict(item, source_ms=[clip['source_in_ms'], clip['source_out_ms']])      # for _faded
     linkage={}
     if media=='audio':
         linkage=dict(left_linked_video_clip_id=(left or {}).get('linked_video_clip_id',''),
@@ -127,12 +144,35 @@ def _constraint(graph, item, *, bounds=None):
                 type='cross_dissolve' if media == 'video' else 'equal_power')
 
 
+def _faded(item, clips, key):
+    """The clip whose end a fade is on after an edit, None when it is gone. ``clips``: the one it names and all that was
+    ever razored off it. Only what shows part of what the clip showed before this edit was cut from it now; a piece
+    from an earlier razor has ends of its own. Older builds saved no ``source_ms``: there the clip keeps the fade while
+    its end is where it was."""
+    last, named = item['edge'] == 'out', item.get(key, '')
+    if shown := item.get('source_ms'):
+        clips = [c for c in clips if c['id'] == named or shown[0] <= c['source_in_ms'] and c['source_out_ms'] <= shown[1]]
+        end = 'source_out_ms' if last else 'source_in_ms'
+    else:
+        end = 'timeline_out_ms' if last else 'timeline_in_ms'
+        clips = [c for c in clips if c['id'] == named and c[end] == item.get('end_ms' if last else 'start_ms')] or clips
+    return max(clips, key=lambda c: (c[end] if last else -c[end], c['id'] == named, c['id']), default=None)
+
+
 def reconcile_transitions(project):
     if project.studio_state.get(KEY, []) == []:
         return []
-    graph = _graph(project)
     from .studio_edit_sequence import sequence_of
-    lineage=sequence_of(project).segment_lineage
+    lineage = sequence_of(project).segment_lineage
+    records = reconciled(_graph(project, lineage=lineage), lineage)
+    if records or KEY in project.studio_state:
+        project.studio_state[KEY] = records
+    return records
+
+
+def reconciled(graph, lineage):
+    """The transitions of ``graph`` where its clips are now. Clips that none of them names, nor descends from one it
+    names, change nothing here and may be left out."""
     records = []
     seen = set()
     for original in transition_records(graph):
@@ -153,12 +193,10 @@ def reconcile_transitions(project):
             if item.get('edge')=='seam':
                 matches.extend(dict(item,track_id=track['id'],left_clip_id=l['id'],right_clip_id=r['id'])
                     for l in left for r in right if l['timeline_out_ms']==r['timeline_in_ms'] and l['id']!=r['id'])
-            elif item.get('edge')=='in' and right:
-                first=min(right,key=lambda c:(c['timeline_in_ms'],c['id']))
-                matches.append(dict(item,track_id=track['id'],right_clip_id=first['id']))
-            elif item.get('edge')=='out' and left:
-                last=max(left,key=lambda c:(c['timeline_out_ms'],c['id']))
-                matches.append(dict(item,track_id=track['id'],left_clip_id=last['id']))
+            elif item.get('edge') in ('in','out'):
+                end='left_clip_id' if item['edge']=='out' else 'right_clip_id'
+                if clip:=_faded(item,left if item['edge']=='out' else right,end):
+                    matches.append({**item,'track_id':track['id'],end:clip['id']})
         # Do not choose an unrelated remote seam when descendants are ambiguous.
         matches.sort(key=lambda t:(t['track_id']!=item.get('track_id'),t.get('left_clip_id')!=item.get('left_clip_id'),t.get('right_clip_id')!=item.get('right_clip_id')))
         if not matches:continue
@@ -170,9 +208,44 @@ def reconcile_transitions(project):
         if key not in seen:
             records.append(result)
             seen.add(key)
-    if records or KEY in project.studio_state:
-        project.studio_state[KEY] = records
     return records
+
+
+def rename_sound(project, old_id, new_id):
+    """A sound that got a new ID and no longer belongs to a picture (分离音频) keeps its fades and crossings."""
+    records = project.studio_state.get(KEY)
+    if not isinstance(records, list):
+        return
+    changed = []
+    for item in records:
+        if isinstance(item, dict) and item.get('media') == 'audio':
+            for side in ('left', 'right'):
+                if item.get(side+'_clip_id') == old_id:
+                    item = {**item, side+'_clip_id': new_id, side+'_linked_video_clip_id': ''}
+        changed.append(item)
+    project.studio_state[KEY] = changed
+
+
+def part_sounds(project, lane_id, new_lane_id, clip_ids):
+    """These sounds moved from one lane to another without moving in time: their fades go along. A crossing with a
+    sound that stayed cannot reach across lanes, so each side keeps its half of it as a fade."""
+    records = project.studio_state.get(KEY)
+    if not isinstance(records, list):
+        return
+    changed, graph = [], _graph(project)
+    for item in records:
+        sides = [side for side in ('left', 'right') if isinstance(item, dict) and item.get(side+'_clip_id')]
+        moved = [side for side in sides if item[side+'_clip_id'] in clip_ids]
+        if not moved or item.get('media') != 'audio' or item.get('track_id') != lane_id:
+            changed.append(item)
+        elif moved == sides:
+            changed.append({**item, 'track_id': new_lane_id})
+        else:
+            for side, other, edge in (('left', 'right', 'out'), ('right', 'left', 'in')):
+                changed.append(_constraint(graph, {**item, 'id': 'transition-'+uuid.uuid4().hex[:12], 'edge': edge,
+                    'track_id': new_lane_id if side in moved else lane_id, other+'_clip_id': '',
+                    'duration_ms': max(1, int(item.get('duration_ms', 500))//2)}))
+    project.studio_state[KEY] = changed
 
 
 def set_transition(project, media, track_id, left_clip_id='', right_clip_id='', edge='seam', duration_ms=500,
@@ -181,7 +254,7 @@ def set_transition(project, media, track_id, left_clip_id='', right_clip_id='', 
     omitted, an existing seam keeps its look (also an unknown newer one)."""
     if media not in ('video', 'audio'):
         raise ValueError('转场仅适用于视频或音频')
-    graph = _graph(project)
+    graph = _graph(project, (left_clip_id, right_clip_id))
     track = next((t for t in graph[media+'_tracks'] if t['id'] == track_id), None)
     if track is None or track.get('locked'):
         raise ValueError('目标轨道已锁定或不存在')
@@ -210,7 +283,7 @@ def set_transition(project, media, track_id, left_clip_id='', right_clip_id='', 
 
 def longest(project, item):
     """The longest this transition can be where it is, ms: what its clips and their material allow."""
-    return _constraint(_graph(project), dict(item, duration_ms=10_000))['duration_ms']
+    return _constraint(_graph(project, map(item.get, _NAMES)), dict(item, duration_ms=10_000))['duration_ms']
 
 
 def transition_windows(project, media):

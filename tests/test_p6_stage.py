@@ -294,8 +294,9 @@ def test_edl_write(tmp_path):
     path = write_mpv_edl(sequence, tmp_path / "seq.edl")
     text = path.read_text(encoding="utf-8")
     assert text.startswith("# mpv EDL v0")
-    assert "0.000000,4.000000" in text
-    assert "6.000000,4.000000" in text
+    # Half a millisecond early: a picture on the border belongs to one side only, however mpv rounds.
+    assert "-0.000600,4.000000" in text
+    assert "5.999400,4.000000" in text
 
 
 def test_timeline_paint_scales_to_three_hour_synthetic():

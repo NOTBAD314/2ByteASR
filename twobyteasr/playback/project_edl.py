@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from functools import lru_cache
 import json
+import os
 import time
 from pathlib import Path
 from uuid import uuid4
@@ -26,6 +28,8 @@ class EditList:
 
 def describe(project, plan):
     """mpv clocks original, unextended in/out points. Followers own the two handles."""
+    if getattr(plan,'linked_preview',None) is not None:
+        return plan.linked_preview.edl
     from ..timeline.studio_media_pool import asset_has_video
     active = [track for track, index, _ in plan.tracks if index.rows]
     if not active or project.studio_state.get('av_sync_overrides'):
@@ -33,13 +37,18 @@ def describe(project, plan):
     track = active[0]
     runs = []
     end = 0
+    sources = {}
     for clip in sorted(track.clips, key=lambda item: item.timeline_in_ms):
         asset = plan.assets.get(clip.asset_id)
-        if not clip.enabled or not asset or asset.offline or not asset_has_video(asset):
+        if not clip.enabled or not asset or asset.offline:
             return None
-        path = Path(asset.canonical_source)
-        if (not path.is_absolute() or path.suffix.lower() not in {'.mp4', '.mkv', '.mov', '.m4v', '.webm', '.flv'}
-                or clip.playback_rate != 1 or clip.timeline_in_ms < end
+        if clip.asset_id not in sources:
+            path=Path(asset.canonical_source)
+            if not asset_has_video(asset) or not path.is_absolute() or path.suffix.lower() not in {'.mp4', '.mkv', '.mov', '.m4v', '.webm', '.flv'}:
+                return None
+            sources[clip.asset_id]=str(path)
+        path=sources[clip.asset_id]
+        if (clip.playback_rate != 1 or clip.timeline_in_ms < end
                 or clip.source_out_ms - clip.source_in_ms != clip.timeline_out_ms - clip.timeline_in_ms
                 or clip.source_in_ms < 0 or clip.source_out_ms > asset.duration_ms or clip.timeline_out_ms <= clip.timeline_in_ms):
             return None
@@ -61,9 +70,10 @@ def _sound(plan):
     """Coalesce graph partitions without crossing an envelope, stream or mix change."""
     rows = []
     last = {}
+    offsets = {}
     for layer in plan.audio_graph['segments']:
         env = layer['audio_envelopes']
-        if (layer['playback_rate'] != 1 or layer['audio_unprobed']
+        if (layer['playback_rate'] != 1 or layer.get('effects') or layer['audio_unprobed']
                 or any(e['role'] == 'track_gain' for e in env)):
             return None  # use the ordinary mixer with this project's automation
         # Older graphs only populated the offset for alternate streams.
@@ -71,8 +81,11 @@ def _sound(plan):
         offset = layer['stream_start_ms']
         if not offset and layer['stream_index'] == 0:
             from ..media.audio_streams import stream_by_ordinal
-            stream = stream_by_ordinal(plan.assets.get(layer['asset_id']), 0)
-            offset = (stream or {}).get('start_ms') or 0.
+            asset_id=layer['asset_id']
+            if asset_id not in offsets:
+                stream = stream_by_ordinal(plan.assets.get(asset_id), 0)
+                offsets[asset_id] = (stream or {}).get('start_ms') or 0.
+            offset=offsets[asset_id]
         key = (layer['audio_track_id'], layer['source_path'], layer['stream_index'],
                layer['gain_db'] + layer['project_gain_db'], max(0., float(offset)))
         begin, stop, src = layer['timeline_in_ms'], layer['timeline_out_ms'], layer['source_in_ms']
@@ -136,6 +149,17 @@ def _recording_source(source, cache, cancelled, deadline):
         time.sleep(.1)
 
 
+@lru_cache(maxsize=256)
+def _container_start_ms(path, _size, _modified):
+    """Where this file's own clock begins. Clips count from there; an edit list names raw timestamps."""
+    import av
+    try:
+        with av.open(path) as source:
+            return max(0., (source.start_time or 0) / av.time_base * 1000.)
+    except (OSError, ValueError, av.FFmpegError):
+        return 0.
+
+
 def prepare(spec, folder, retain=(), *, cancelled=lambda: False):
     # The directory belongs exclusively to this preview. Retain the file
     # still in mpv, including its audio schedule, until the next handoff.
@@ -161,11 +185,20 @@ def prepare(spec, folder, retain=(), *, cancelled=lambda: False):
         raise InterruptedError
 
     segments = []
+    starts = {}
     cursor = 0
     for run in spec.runs:
         stop = cursor + run.end_ms - run.start_ms
         if run.path:
-            segments.append(VideoSegment(str(cursor), resolved.get(run.path, run.path), run.start_ms, run.end_ms, cursor, stop))
+            source = resolved.get(run.path, run.path)
+            if source not in starts:
+                try:
+                    seen = os.stat(source)
+                    starts[source] = _container_start_ms(source, seen.st_size, seen.st_mtime_ns)
+                except OSError:
+                    starts[source] = 0.              # the player reports a missing file itself
+            segments.append(VideoSegment(str(cursor), source, run.start_ms + starts[source],
+                                         run.end_ms + starts[source], cursor, stop))
         else:
             black = _black_clip(folder)
             for start in range(cursor, stop, 10_000):

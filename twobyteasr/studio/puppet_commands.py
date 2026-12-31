@@ -9,6 +9,9 @@ from ..puppet.clip_binding import KEY, binding
 from ..timeline.studio_media_pool import primary_video_track_id
 from .video_keyframe_editor import property_command
 
+# Said when what an AI had made for later would cover or change what the user locked (``timeline/ai_review``).
+LOCKED = '那里有你锁住的地方，没有写进去。先在「AI 剪辑」窗口的「改了什么」里解锁，再做一次'
+
 
 def set_puppet_command(project, track_id: str, clip_id: str, value: dict | None, label: str) -> QUndoCommand:
     """One undo step named ``label``: ``clip.effects['puppet'] = value``, or the key taken away when None.

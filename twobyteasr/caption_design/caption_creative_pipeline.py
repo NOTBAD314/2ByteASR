@@ -36,15 +36,6 @@ def digest(value):
 
 def canonical(value):return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False)
 
-def main_theme(prompt):
-    if re.search(r'初音|Hatsune|Miku',prompt,re.I):return 'Miku'
-    if re.search(r'Minecraft|我的世界',prompt,re.I):return 'Minecraft'
-    # The Balatro brief explicitly includes Crystal as a counterexample.
-    from .caption_style_reference import is_balatro
-    if is_balatro(prompt):return 'Balatro'
-    if re.search(r'Crystal|水晶',prompt,re.I):return 'Crystal'
-    return 'user-defined'
-
 def reference_record(path,role):
     p=Path(path).resolve()
     return {'path':str(p),'role':role,'exists':p.is_file(),
@@ -62,7 +53,7 @@ class ThemeLedger:
         self.value=dict(version=VERSION,raw_user_prompt=prompt,raw_prompt_hash=digest(prompt),
             reference_files=refs,accepted_positive_references=copy.deepcopy(list(positive)),
             negative_references=copy.deepcopy(list(negative)),priority=PRIORITY,
-            theme=main_theme(prompt),stages=[],candidates=[],provider_inputs=[],status='created')
+            theme='user-defined',stages=[],candidates=[],provider_inputs=[],status='created')
         self.value['cache_key']=digest(canonical([VERSION,self.value['raw_prompt_hash'],
             [(r['role'],r['sha256']) for r in refs],positive,negative]))
         self.save()
@@ -173,7 +164,7 @@ def adapt_candidate(candidate,ledger):
     try:validate_material_contract(candidate['MaterialContract'],theme)
     except ValueError as exc:
         ledger.value.setdefault('design_warnings',[]).append(dict(candidate_id=identity,message=str(exc)))
-    ledger.stage('generated_source',dict(theme='Balatro' if ledger.value['theme']=='Balatro' else ledger.value['theme'],
+    ledger.stage('generated_source',dict(theme=ledger.value['theme'],
         source=theme),candidate_id=identity,require_semantics=True)
     row=dict(id=identity,name=candidate['name'],art_direction_contract=contract,design_spec=spec,
         composition_family=family,ColorRole=roles,MaterialContract=candidate['MaterialContract'],
@@ -293,8 +284,6 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     from ..providers.provider_registry import GLOBAL_PROVIDER_REGISTRY
     from . import design_effort
     from ..projects.studio_project import studio_data_root
-    from .caption_design_trials import CaptionPreferences
-    from ..runtime_paths import detect_install_root
     from .web_theme_compiler import parse_object
     from .web_theme_fonts import FONT_FILES
     from ..caption_style.font_system import windows_font_family_names
@@ -305,23 +294,11 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     from .theme_generation_policy import authored_request_budget
     _,limits=authored_request_budget(selection.provider,settings.get('models',{}),deadline_seconds,candidate_count=1)
     task_budget=DesignTaskBudget(limits.concepts,settings.get('models',{}).get('ai_design_max_repair_calls',2))
-    prefs=CaptionPreferences(detect_install_root()/'docs/design/caption-preferences.json').read()
     raw=instruction if raw_user_prompt is None else raw_user_prompt
-    art_guidance, art_receipt = load_design_guidance(raw)
-    install=detect_install_root()
-    # Old Balatro feedback includes a pixel face and per-candidate art briefs.
-    # It must not silently override paper/metal/Minecraft or an unrelated brief.
-    # Historical per-artwork commands are evidence, not standing requirements.
-    # They previously reintroduced three fixed containers on every Balatro ask.
-    relevant_history=main_theme(raw)=='Balatro'
-    accepted_history=[]
-    historical=[(install/p['path'],'accepted-history') for p in accepted_history if p.get('path')]
+    _, art_receipt = load_design_guidance(raw)
     ledger=ThemeLedger(ledger_root or studio_data_root()/'logs/creative-themes'/(request_id or uuid.uuid4().hex),raw,
-        references=[(p,'current-media') for p in reference_frames]+historical,positive=accepted_history,
-        negative=[r for r in prefs.get('trial_runs',[]) if r.get('accepted') is False] if relevant_history else [])
-    from .caption_style_reference import attach_reference
-    attach_reference(ledger, root=install)
-    from .caption_reference_search import search_references,has_curated_pages
+        references=[(p,'current-media') for p in reference_frames])
+    from .caption_reference_search import search_references
     stopped=lambda:bool(cancel_check and cancel_check()) or task_budget.remaining()<=0
     # 2026-12-15 (user): the named subject is looked up, so 泰拉瑞亚 can look like Terraria. Only its
     # name leaves the computer. The panel's switch turns every web request of a design off.
@@ -343,7 +320,8 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         if stage_callback:stage_callback('本地重验已保存的返工回复，沿用原考据与首次审稿')
     elif precision:
         from .vision_review import prepare_brief,vision_status
-        from .visual_research import research
+        from .visual_research import research,summary
+        from .subject_references import named_search
         route=vision_status(settings)
         def report_research(label):
             if stage_callback:stage_callback(label)
@@ -358,22 +336,20 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         try:
             if look_up is not False:
                 subject_look=research(raw,progress=report_research,cancel_check=stopped,
-                                      seconds=min(16,task_budget.provider_seconds()))
+                                      seconds=min(16,task_budget.provider_seconds()),search=named_search(settings))
             visual_brief=prepare_brief(settings,raw,subject_look,ledger,task_budget,stopped,report_research)
-            report_research(visual_brief.get('notes') or '未取得可核对的官方资料，按用户要求创作')
+            report_research(summary(subject_look))
         except Exception as exc:
             ledger.value.update(status='cancelled' if stopped() else 'failed',error=str(exc)[:300])
             ledger.save()
             raise
-    elif look_up and not has_curated_pages(raw):
+    elif look_up:
         from .subject_references import for_design
         subject_look=for_design(raw,settings,progress=stage_callback or (lambda _:None),cancelled=stopped)
     if not precision and look_up is not False and not subject_look.get('notes'):
         search_references(ledger, progress=stage_callback or (lambda _:None),cancel_check=stopped)
     task_budget.check(cancel_check)
     ledger.value['visibility_policy']='composed-timeline-v2'
-    ledger.value['historical_feedback_not_applied']={k:prefs.get(k,[]) for k in
-        ('accepted_history','revision_feedback','negative_rules')} if relevant_history else {}
     ledger.value['design_skills'] = art_receipt
     cue=next(c for c in project.cues if c.id==cue_id)
     creative=dict(raw_user_prompt=raw,raw_prompt_hash=ledger.value['raw_prompt_hash'],
@@ -415,8 +391,6 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     if precision:
         delivery_record.update(vision_service=route['service'],vision_model=route['model'],
             explicit_reference_count=len(visual_brief.get('reference_hashes',[])),project_pixels_sent=False)
-    elif ledger.value.get('style_reference'):
-        delivery_record['style_reference_delivery']='atlas_and_observations' if delivery_record['pixels_attached'] else 'observations_only_no_model_vision'
     ledger.value['provider_inputs'].append(delivery_record);ledger.save()
     ledger.value['technical_delivery'] = dict(manifest_sha256=digest(prompt), prompt_kind='manifest_not_dispatched',
         client_type=type(client).__name__)
@@ -540,6 +514,7 @@ def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,ca
                 if verified!=record['generated_source']:
                     raise ValueError('可编辑图层与原稿不一致，未发出修改请求')
         client=design_effort.client(settings)
+        from .draft_recovery import saved_folders
         class ExplicitAttemptClient:
             def __init__(self):
                 self.calls=0
@@ -554,7 +529,9 @@ def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,ca
         return generate_staged(ledger,ExplicitAttemptClient(),selection,prompt,settings,
             request_id=request_id,cancel_check=cancel_check,stage_callback=stage_callback,
             stage_event_callback=stage_event_callback,
-            retained={'directions':directions,'precision':precise,'editable':editable,'recoveries':{candidate_id:recovery} if recovery and not precise else {},'explicit_recovery':True},only_candidate=candidate_id,
+            retained={**({'saved_folders':saved_folders(prior.root/'ledger.json'),'refused_before':str(prior.value.get('error') or '')[:600],
+                          'from_scratch':recovery_mode=='rebuild'} if precise else {}),
+                'directions':directions,'precision':precise,'editable':editable,'recoveries':{candidate_id:recovery} if recovery and not precise else {},'explicit_recovery':True},only_candidate=candidate_id,
             image_parts=image_parts, render_candidate=render_candidate_preview)
     source=Path(prior.value['raw_response']['path']);raw=source.read_bytes()
     if digest(raw)!=prior.value['raw_response']['sha256']:raise ValueError('原始响应已改变，无法局部重试')

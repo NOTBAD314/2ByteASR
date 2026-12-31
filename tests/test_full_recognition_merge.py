@@ -71,21 +71,26 @@ def test_live_full_result(tmp_path, monkeypatch, owned_library, saved, cut):
         assert page.project is current and page.cue_model.rowCount() == 1, page._recognition_status_sticky
         assert [c.text for c in current.cues] == ["工作台识别"]
         assert page.cue_table.isVisible() and not page.cue_zero_state.isVisible()
+        from twobyteasr.projects.unified_document import attached
+        held = attached(current) is not None    # then an unsaved project is not written, and the delivery is kept
         if cut:
             assert (current.cues[0].start_ms, current.cues[0].end_ms) == (20, 520)
-            assert load_project(path).cues[0].start_ms == (20 if saved else 100)
+            if saved or not held:
+                assert load_project(path).cues[0].start_ms == (20 if saved else 100)
         assert page.undo_stack.isClean() == saved
         assert current.generation_metadata["visual_note"] == "retained"
-        assert not target.exists() and len(_library(tmp_path)) == 1
+        assert target.exists() == held and len(_library(tmp_path)) == 1
         assert ("canvas_background" in load_project(path).studio_state) == saved
         if app.platformName() == "windows":
             assert page.windowHandle().isExposed()
             assert page.screen().grabWindow(int(page.winId())).save(str(tmp_path / "merge.png"))
             print("Windows", tmp_path / "merge.png", page._recognition_status_sticky)
         page.undo_stack.undo()
+        QTest.qWait(400)    # the panels follow a moment later
         assert [c.text for c in current.cues] == before and current.studio_state["canvas_background"]["mode"] == "blur"
         assert page.cue_zero_state.isVisible() == (not saved or cut)
         page.undo_stack.redo()
+        QTest.qWait(400)
         assert page.cue_table.isVisible()
         page.save()
         deadline = time.monotonic() + 6

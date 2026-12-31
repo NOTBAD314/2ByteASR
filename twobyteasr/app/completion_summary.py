@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..recognition.worded import localized
+
 
 _COPY = {
     '摘要 · 查看全部': ('Summary · View all', '要約 · すべて表示'),
@@ -230,6 +232,7 @@ def completion_summary(report, outcome, *, media_path='', project_path='', proje
         warnings.append(translate(outcome.polish_label, language))
     if outcome.core_errors:
         warnings[:0] = list(outcome.core_errors[:2])
+    warnings[:0] = [localized(text, language) for text in outcome.gap_lines[:1]]
     if not warnings and outcome.review_issue_count:
         warnings.append(line('待审核：{count} 项；执行完成不等于质量检查通过', count=outcome.review_issue_count))
     warnings = list(dict.fromkeys(warnings))

@@ -12,6 +12,7 @@ import uuid
 
 from .render_cache_codec import EXACT, Codec, add_stream, video_frame, select, stated
 from .render_chunks import chunks, engine, pictures, source_stamp
+from ..system.cache_identity import digest_file
 
 
 def file_stamps(program):
@@ -23,11 +24,12 @@ def available(folder, key, frames, codec=EXACT):
     try:
         note = json.loads(path.with_suffix('.json').read_bytes())
         stat=path.stat()
-        if (note['key']==key and note['frames']==frames and note['quality_ok']
-                and (codec == EXACT or note.get('codec') == codec.identity)
-                and stat.st_size==note['bytes']>0 and stat.st_mtime_ns==note['media_mtime_ns']):
+        if (note['version']==2 and note['key']==key and note['frames']==frames and note['quality_ok'] is True
+                and note['codec']==codec.identity
+                and stat.st_size==note['bytes']>0 and stat.st_mtime_ns==note['media_mtime_ns']
+                and digest_file(path)==note['sha256']):
             return path
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
         pass
     return None
 
@@ -80,7 +82,8 @@ def write_chunk(folder, chunk, renderer, stop, codec=EXACT, *, admit=None):
         if count != chunk.frames or any(source_stamp(path)!=stamp for path,stamp in file_stamps(program).items()):
             raise ValueError('渲染过程中素材已变化')
         size = tmp.stat().st_size
-        receipt = dict(key=chunk.key, frames=count, bytes=size, media_mtime_ns=tmp.stat().st_mtime_ns,
+        receipt = dict(version=2, sha256=digest_file(tmp),
+                       key=chunk.key, frames=count, bytes=size, media_mtime_ns=tmp.stat().st_mtime_ns,
                        renderer_id=renderer, quality_ok=True, codec=codec.identity,
                        created=time.time(), program=program)
         note.write_text(json.dumps(receipt,ensure_ascii=False),encoding='utf8')
@@ -88,6 +91,10 @@ def write_chunk(folder, chunk, renderer, stop, codec=EXACT, *, admit=None):
             if not store.register(item,'render',producer='studio_render_cache') and any(item.is_relative_to(root) for root in store.roots):
                 raise OSError('预渲染缓存未能登记')
         with (admit(size+note.stat().st_size,(tmp,note),(path,path.with_suffix('.json'))) if admit else nullcontext()):
+            if stop():
+                raise InterruptedError
+            if any(source_stamp(p)!=stamp for p,stamp in file_stamps(program).items()):
+                raise ValueError('渲染过程中素材已变化')
             os.replace(tmp,path)
             os.replace(note,path.with_suffix('.json'))
         if profile:
@@ -213,7 +220,7 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
     misses = []
     ready = {}
     known = []
-    from ..playback.render_cache_demand import needed,estimated_cost
+    from ..playback.render_cache_demand import measured,estimated_cost
     bad,good=map(set,(request.get('slow_frames',()),request.get('fast_frames',())))
     costs={tuple(ids):value for ids,value in request.get('effect_costs',())}
     estimates={}
@@ -228,7 +235,7 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
         else:
             path = available(root,chunk.key,chunk.frames,codec) if chunk.key else None
         estimate=estimates[chunk.first]=estimated_cost(chunk.program['rows'],costs)
-        wanted=chunk.first in slow or needed(chunk.first,chunk.frames,estimate,bad,good)
+        wanted=measured(chunk.first,chunk.frames,bad,good) is True
         row=dict(**tags,estimate=estimate,first=chunk.first, frames=chunk.frames, key=chunk.key, path=str(path) if path else '',
                  fps=graph['fps'], deps=chunk.deps, editor_ids=editor_ids(chunk), stamps=file_stamps(chunk.program))
         if lookup:known.append(row)
@@ -247,6 +254,7 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
     for chunk in misses:
         if stop() or yield_after_block():
             break
+        output(dict(processing=chunk.first))
         try:
             # Reclaim unused space before encoding, then admit the actual compressed length.
             with admit(1):pass
@@ -290,15 +298,15 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
             f'file {c.key[:2]}/{c.key}{suffix}\nduration {float(c.frames/fps):.12f}\n' for c in group)
         key = sha256(body.encode('ascii')).hexdigest()
         path = root/(key+('.ffconcat' if codec==EXACT else '.preview.ffconcat'))
-        if lookup:
-            try:
-                if path.read_bytes() != body.encode('ascii'):
-                    continue
-            except OSError:
-                continue
-        else:
+        try:
+            current = path.stat().st_size == len(body) and path.read_bytes() == body.encode('ascii')
+        except OSError:
+            current = False
+        if lookup and not current:
+            continue
+        if not lookup:
             register_cache(path,'render',producer='studio_render_run')
-        if not lookup and not path.exists():
+        if not current:
             temp = root/(uuid.uuid4().hex+'.partial')
             try:
                 temp.write_bytes(body.encode('ascii'))

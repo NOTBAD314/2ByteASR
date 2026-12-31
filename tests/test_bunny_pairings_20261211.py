@@ -36,7 +36,7 @@ def test_the_timeline_she_names_is_the_one_the_run_uses(language):
 @pytest.mark.parametrize('language', LANGUAGES)
 def test_moss_mai_and_qwen_audio_lead_for_every_language(language):
     rows = bunny_pairings.combos(language)
-    assert {row.primary for row in rows[:3]} == {'moss', 'mai', 'qwen_audio'}
+    assert {row.primary for row in rows[:3]} == {'moss', 'mai', 'qwen_audio_4'}
     assert len(rows) >= 3 and all(row.why for row in rows)
 
 
@@ -102,7 +102,7 @@ def test_she_can_look_it_up_and_does_so_by_herself(monkeypatch):
     assert bunny_lookup.run_check('pairings', settings={}) == '搭配表'
     assert '模型搭配' in bunny_persona.lookup_message('pairings', 'x')['content']
     prompt = bunny_persona.system_prompt(bunny_lore.feature_index())
-    assert 'pairings' in prompt and 'MAI 2.5' in prompt and 'Qwen-Audio 3.1' in prompt
+    assert 'pairings' in prompt and 'MAI 2.5' in prompt and 'Qwen Audio 4' in prompt
 
 
 @pytest.mark.parametrize('question', [
@@ -141,7 +141,7 @@ def test_plan_names_are_the_ones_on_the_home_page():
 
 def test_tips_name_the_recommended_models():
     text = '\n'.join(tip for where, tip in bunny_tips.TIPS if where == bunny_tips.HOME)
-    assert all(name in text for name in ('MOSS', 'MAI 2.5', 'Qwen-Audio 3.1', 'FireRedASR2-AED', 'Qwen3 对齐'))
+    assert all(name in text for name in ('MOSS', 'MAI 2.5', 'Qwen Audio 4', 'FireRedASR2-AED', 'Qwen3 对齐'))
 
 
 def test_a_wrong_language_is_not_sent_to_a_model_that_cannot_be_told_one():

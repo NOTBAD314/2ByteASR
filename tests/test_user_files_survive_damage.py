@@ -64,7 +64,46 @@ def _keys(root):
             lambda: sorted(key for key in module._read_secrets() if key.startswith('API__') and key.endswith('.example')))
 
 
-STORES = [_profiles, _motions, _styles, _exports, _series, _memory, _keys]
+def _curves(root):
+    from twobyteasr.studio import keyframe_tools as module
+    def put(name):
+        module._CACHE.clear()
+        module.save_custom_presets([*module.load_custom_presets(), (name, 'linear')])
+    def shown():
+        module._CACHE.clear()
+        return sorted(row[0] for row in module.load_custom_presets())
+    return module._preset_path(), put, shown
+
+
+def _notes(root):
+    from twobyteasr.app import film_notes as module
+    kind = next(iter(module.BY_KEY))
+    return module._path(), lambda name: module.set_kind(kind, name), lambda: sorted(module.load()['films'])
+
+
+def _cards(root):
+    from twobyteasr.caption_style.motion_card_prefs import FAVOURITES_FILE, CardPrefs
+    folder = root / 'cards'
+    return folder / FAVOURITES_FILE, lambda name: CardPrefs(folder).set_favourite(name), lambda: sorted(CardPrefs(folder).favourites)
+
+
+def _dictionaries(root):
+    from twobyteasr.glossary import official_dictionary as module
+    def put(name):
+        value = module.load_registry()
+        value['dictionaries'][name] = dict(id=name, title=name, game_names=[], languages=[], file=name)
+        module._save_registry(value)
+    return module._registry_path(), put, lambda: sorted(module.load_registry()['dictionaries'])
+
+
+def _runtimes(root):
+    from twobyteasr.system import runtime_registry as module
+    def put(name):
+        module._save_registry({**module.load_registry(), name: {'root': name}})
+    return module.registry_path(), put, lambda: sorted(module.load_registry())
+
+
+STORES = [_profiles, _motions, _styles, _exports, _series, _memory, _keys, _curves, _notes, _cards, _dictionaries, _runtimes]
 
 
 @pytest.fixture
@@ -132,6 +171,70 @@ def test_a_file_held_by_another_program_is_never_written_over(store, root, monke
         except (OSError, RuntimeError):
             assert path.read_bytes() == raw
     assert set(before) <= set(shown()) or store is _profiles
+
+
+@pytest.mark.parametrize('store', STORES, ids=lambda f: f.__name__[1:])
+def test_a_file_that_vanished_comes_back_and_the_next_save_keeps_it(store, root):
+    path, put, shown = store(root)
+    put('first')
+    before = shown()
+    path.unlink()
+    assert shown() == before and path.is_file()
+    path.unlink()
+    put('second')
+    assert store is _profiles or set(before) < set(shown())
+
+
+@pytest.mark.parametrize('store', STORES, ids=lambda f: f.__name__[1:])
+def test_what_was_deleted_on_purpose_stays_deleted(store, root):
+    from twobyteasr.storage import kept_copy
+    path, put, shown = store(root)
+    put('first')
+    kept_copy.forget(path)
+    assert not list(path.parent.glob(path.name + '*'))
+    from twobyteasr.providers import llm_config
+    llm_config._DECRYPTED_SECRETS = None
+    assert store is _profiles or not shown()
+
+
+def test_a_shrunken_save_leaves_the_fuller_copy_but_not_of_private_things(root):
+    from twobyteasr.storage import kept_copy
+    path, full = root / 'a.json', {'rows': [f'number {n}' for n in range(200)]}
+    kept_copy.write_json(path, full)
+    kept_copy.write_json(path, {})
+    for n in range(5):
+        kept_copy.write_json(path, {'rows': [n]})
+    fuller, = root.glob('a.json.last-good-fuller-*')
+    assert json.loads(fuller.read_text('utf-8')) == full
+    kept_copy.write_json(path, full, private=True)
+    kept_copy.write_json(path, {}, private=True)
+    assert not list(root.glob('a.json.last-good-fuller-*'))
+
+
+def test_the_same_damage_is_kept_once(root):
+    from twobyteasr.storage import kept_copy
+    path = root / 'a.json'
+    for _ in range(4):
+        kept_copy.write_json(path, {'a': 1})
+        path.write_bytes(b'{"a')
+        assert kept_copy.load(path) == {'a': 1}
+    assert len(list(root.glob('a.json.damaged-*'))) == 1
+
+
+def test_defaults_read_from_a_locked_file_are_refused_until_it_was_read(root, monkeypatch):
+    """The first save was refused; the second one saved the same defaults over everything."""
+    from twobyteasr.storage import kept_copy
+    path, real = root / 'a.json', Path.read_bytes
+    path.write_text('{"mine": 1}', 'utf-8')
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, 'read_bytes', lambda self: (_ for _ in ()).throw(PermissionError(13, 'held')) if self == path else real(self))
+        patch.setattr('time.sleep', lambda _s: None)
+        with pytest.raises(OSError):
+            kept_copy.load(path)
+    for _ in range(3):
+        with pytest.raises(OSError, match='没有保存'):
+            kept_copy.write_json(path, {'mine': 0})
+    assert json.loads(path.read_text('utf-8')) == {'mine': 1}
 
 
 def test_recognition_settings_come_back(root):

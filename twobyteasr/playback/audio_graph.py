@@ -5,6 +5,7 @@ Transport speed is a preview compiler input, never project storage.
 from __future__ import annotations
 
 from .audio_playback_graph import AudioPlaybackGraph, solo_track_ids
+from .clip_pitch import KEY as PITCH_KEY, pitch_key
 from ..timeline.studio_track_gain import track_gain_db
 
 
@@ -13,13 +14,14 @@ def audio_graph_signature(project):
     tracks = tuple((t.id, t.enabled, t.muted, getattr(t, 'soloed', False),
         tuple((c.id,c.asset_id,c.timeline_in_ms,c.timeline_out_ms,c.source_in_ms,c.source_out_ms,
                c.enabled,getattr(c,'audio_enabled',True),getattr(c,'playback_rate',1.),getattr(c,'gain_db',0.),
+               pitch_key(getattr(c, 'effects', None)),
                getattr(c,'linked_video_clip_id',''),getattr(c,'link_group_id',''),getattr(c,'stream_index',0)) for c in t.clips))
         for t in (*project.video_tracks,*project.audio_tracks))
     return (id(project),tracks,tuple((a.asset_id,a.canonical_source,a.offline,repr(a.audio_metadata),repr(a.video_metadata)) for a in project.media_pool),
         tuple((g.video_track_id,g.audio_track_id,g.linked) for g in project.av_track_groups),
         tuple(sorted(state.get('audio_track_gain_db',{}).items())), state.get('project_gain_db', 0.),
         tuple(sorted(solo_track_ids(project))),
-        tuple((k,repr(v)) for k,v in state.items() if k.startswith('audio_') or k in {'selected_video_track_id','clip_transitions'}))
+        tuple((k,repr(v)) for k,v in state.items() if k.startswith('audio_') or k == 'clip_transitions'))     # not the chosen track: no sound hangs on it
 
 
 def _stream_start_ms(asset, ordinal):
@@ -61,6 +63,12 @@ def capture_audio_graph(project):
     layers = []
     tracks = [t for t in project.video_tracks if t.id in linked or t.id not in associated]
     primary_components = {}
+    # Immutable for this capture. Re-probing an identical stream for every
+    # cut was the largest part of rebuilding a long, continuous audio lane.
+    stream_info = {}
+    lane_gains = {}
+    master_gain = project_gain_db(project)
+    primary = primary_video_track_id(project)
 
     def append_layer(track, clip, sound, linked_clip, *, standalone):
         asset = assets.get(clip.asset_id)
@@ -69,20 +77,28 @@ def capture_audio_graph(project):
         window = windows.get((sound.id, linked_clip.id), windows.get(linked_clip.id, {}))
         envelopes = window.get('envelopes', []) if not window.get('track_id') or window['track_id'] == sound.id else []
         geometry = window if envelopes else {}
-        audio_only = standalone or not asset_has_video(asset)
+        stream=int(getattr(linked_clip,'stream_index',0))
+        key=(clip.asset_id,stream)
+        if key not in stream_info:
+            stream_info[key]=(_stream_start_ms(asset,stream),not asset_has_video(asset),
+                not any((asset.audio_metadata or {}).get(name) for name in
+                        ("has_audio","channels","sample_rate","codec","audio_codec","streams")))
+        offset, no_video, unprobed=stream_info[key]
+        audio_only = standalone or no_video
+        if sound.id not in lane_gains:
+            lane_gains[sound.id]=track_gain_db(project,sound.id)
         layers.append(dict(track_id=track.id,audio_track_id=linked.get(track.id,track.id),
             track_name=track.name,clip_id=clip.id,asset_id=clip.asset_id,source_path=asset.canonical_source,
-            audio_unprobed=not any((asset.audio_metadata or {}).get(key) for key in
-                                   ("has_audio", "channels", "sample_rate", "codec", "audio_codec", "streams")),
-            audio_clip_id=linked_clip.id,stream_index=int(getattr(linked_clip,'stream_index',0)),
-            stream_start_ms=_stream_start_ms(asset, int(getattr(linked_clip,'stream_index',0))),
+            audio_unprobed=unprobed,
+            audio_clip_id=linked_clip.id,stream_index=stream,
+            stream_start_ms=offset,
             timeline_in_ms=geometry.get('timeline_in_ms',clip.timeline_in_ms),timeline_out_ms=geometry.get('timeline_out_ms',clip.timeline_out_ms),
             source_in_ms=geometry.get('source_in_ms',clip.source_in_ms),source_out_ms=geometry.get('source_out_ms',clip.source_out_ms),
             audio_envelopes=envelopes + [{'role': 'track_gain', 'points': curve.window(
                 geometry.get('timeline_in_ms', clip.timeline_in_ms), geometry.get('timeline_out_ms', clip.timeline_out_ms)).rows()}
                 for curve in automation.get(sound.id, ())],
-            playback_rate=float(getattr(clip,'playback_rate',1.)),gain_db=track_gain_db(project,sound.id) + float(getattr(linked_clip,'gain_db',0.)),
-            project_gain_db=project_gain_db(project),
+            playback_rate=float(getattr(clip,'playback_rate',1.)),gain_db=lane_gains[sound.id] + float(getattr(linked_clip,'gain_db',0.)),
+            project_gain_db=master_gain,
             # A linked waveform is the video's audio component, never a
             # fallback source when its owning video is disabled or has a gap.
             audio_enabled=bool(track.enabled and clip.enabled and sound.enabled and linked_clip.enabled
@@ -91,7 +107,13 @@ def capture_audio_graph(project):
                                         and clip.id not in primary_components.get(track.id, ())))),
             track_muted=bool(track.muted or sound.muted),
             audio_only=audio_only, audio_only_source=audio_only,
-            primary_media=standalone or track.id==primary_video_track_id(project)))
+            primary_media=standalone or track.id==primary))
+        # Only the selected clip's audio component inherits its pitch.
+        # Never pass the mutable picture effects graph to the audio thread.
+        pitch = pitch_key(getattr(clip, 'effects', None))
+        if pitch:
+            mode, cents, formant = pitch
+            layers[-1]['effects'] = {PITCH_KEY: dict(mode=mode, cents=cents, formant=formant)}
 
     for track in tracks:
         sound = audio.get(linked[track.id]) if track.id in linked else track
@@ -147,16 +169,34 @@ def capture_audio_graph(project):
     resolved = []
     solos = solo_track_ids(project)
     solos = frozenset(next((v for v,a in linked.items() if a==key),key) for key in solos)
+    # S and the chosen master name the video track of a pair. They mean its whole sound lane: a sound there that has
+    # no picture on that track (taken off it, or left by a nest) is chosen with it. 2026-12-28
+    pair_of = {}
+    for video_id, lane_id in linked.items():
+        pair_of.setdefault(lane_id, video_id)
+    routed = [{**layer, 'track_id': pair_of[layer['track_id']]} if layer['track_id'] in pair_of else layer for layer in layers]
     active_indices = set()
+    singleton = {}
     for start,end in zip(boundaries,boundaries[1:]):
         active_indices.difference_update(leaving.get(start, ()))
         active_indices.update(entering.get(start, ()))
-        active = [layers[index] for index in sorted(active_indices)]
-        master = effective_audio_master_track_id(project, tuple(x['track_id'] for x in active),
-            selected_track_id=str(project.studio_state.get('selected_video_track_id') or ''))
-        graph.configure(master_track_id='' if solos else master,solo_track_ids=solos)
-        choice = graph.decide(active)
-        ids = choice.mix_track_ids if choice.mix_mode else (choice.audible_track_id,)
+        active = [routed[index] for index in sorted(active_indices)]
+        if not active:
+            continue
+        route = None
+        if len(active)==1 and not replacements:
+            layer=active[0]
+            route=(layer['track_id'],layer['audio_enabled'],layer['track_muted'])
+        if route in singleton:
+            ids=singleton[route]
+        else:
+            master = effective_audio_master_track_id(project, tuple(x['track_id'] for x in active),
+                selected_track_id=str(project.studio_state.get('selected_video_track_id') or ''))
+            graph.configure(master_track_id='' if solos else pair_of.get(master, master),solo_track_ids=solos)
+            choice = graph.decide(active)
+            ids = choice.mix_track_ids if choice.mix_mode else (choice.audible_track_id,)
+            if route is not None:
+                singleton[route]=ids
         if replacements and not solos:
             ids = set(ids)
             for replacement in replacements:
@@ -166,9 +206,10 @@ def capture_audio_graph(project):
                 if not originals.intersection(ids):
                     continue
                 ids.difference_update(originals)
-                ids.update(replacement['lanes'])
-        for layer in active:
-            if layer['track_id'] not in ids or not layer['audio_enabled'] or layer['track_muted']:
+                ids.update(pair_of.get(key,key) for key in replacement['lanes'])
+        for index in sorted(active_indices):
+            layer = layers[index]
+            if routed[index]['track_id'] not in ids or not layer['audio_enabled'] or layer['track_muted']:
                 continue
             rate=layer['playback_rate']
             resolved.append({**layer,'source_in_ms':layer['source_in_ms']+round((start-layer['timeline_in_ms'])*rate),

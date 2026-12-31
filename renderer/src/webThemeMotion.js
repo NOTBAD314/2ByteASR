@@ -580,17 +580,19 @@
       y:noise(time,seed^0x02e5be93)*parameters.amplitudeY*scale*envelope,
       rotation:noise(time,seed^0x967a889b)*parameters.rotation*envelope};
   };
+  // At or below this length a caption stands still in its reading pose.
+  const settledBelow=spec=>spec.timingProfile==='readable-pixel'?260:spec.timingProfile==='natural'?200:spec.version>=2?700:100;
   // Canonical integer microseconds; see motion_ownership.py. Adjacent phase
   // endpoints are shared integers, never independently accumulated floats.
   runtime.__2byteMotionSchedule=function(spec,durationMs){
-    const readable=spec.timingProfile==='readable-pixel';
+    const readable=spec.timingProfile==='readable-pixel',natural=spec.timingProfile==='natural';
     const extended=extendedSpec(spec);
     if(spec.version===4)checkAtmosphere(spec.atmosphere);
     if(extended && (spec.tracks.length>128 || spec.tracks.filter(t=>t.phase==='breathe').length>24
         || !(spec.buildMs>=0 && spec.buildMs<=1600 && spec.resolveMs>=0 && spec.resolveMs<=1000))){
       throw new Error('MotionSpec v3 timing or track budget exceeded');
     }
-    const short=durationMs<=(readable?260:spec.version>=2?700:100),ticks=ms=>Math.floor(ms*1000+.5);
+    const short=durationMs<=settledBelow(spec),ticks=ms=>Math.floor(ms*1000+.5);
     const duration=ticks(Math.max(50,short?1000:durationMs));
     let build=Math.min(ticks(spec.buildMs),Math.floor(duration*(extended ? .27 : .20)+.5));
     let resolve=Math.min(ticks(spec.resolveMs),Math.floor(duration*(extended ? .18 : .15)+.5));
@@ -606,6 +608,13 @@
       build=ticks(Math.min(spec.buildMs,tier==='full'?620:tier==='compact'?320:110,durationMs*.3));
       resolve=ticks(Math.min(spec.resolveMs,tier==='full'?500:tier==='compact'?280:110,durationMs*.25));
       const clear=Math.min(ticks(45),Math.floor(resolve*.45+.5));
+      boundaries.build=[0,build];boundaries.breathe=[build,duration-resolve];boundaries.resolve=[duration-resolve,duration-clear];
+    }
+    if(natural){
+      // The author's own times, held to a share of the caption; see motion_ownership.py.
+      build=Math.min(ticks(spec.buildMs),Math.floor(duration*.36+.5));
+      resolve=Math.min(ticks(spec.resolveMs),Math.floor(duration*.26+.5));
+      const clear=Math.min(ticks(45),Math.floor(resolve*.2+.5));
       boundaries.build=[0,build];boundaries.breathe=[build,duration-resolve];boundaries.resolve=[duration-resolve,duration-clear];
     }
     return spec.tracks.map((track,index)=>{
@@ -675,7 +684,7 @@
     // Validate before creating a timeline, including short-cue settled poses.
     const schedule=runtime.__2bytePreflightMotion(root,spec,durationMs);
     const duration=Math.max(.001,durationMs/1000);
-    const shortCue=durationMs<=(spec.timingProfile==='readable-pixel'?260:spec.version>=2?700:100);
+    const shortCue=durationMs<=settledBelow(spec);
     const exits=schedule.filter(row=>row.phase==='resolve'&&!row.omitted_for_duration).map(row=>row.end_ms/1000);
     let clearAt=spec.version>=2&&!shortCue&&exits.length?Math.max(...exits):duration;
     const scale=(root.closest('.wt-scope')?.clientHeight||1080)/1080;

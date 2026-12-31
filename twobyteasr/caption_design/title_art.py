@@ -15,33 +15,6 @@ def read_skill():
     return _document(str(path), stat.st_mtime_ns, stat.st_size).decode('utf8').split('# 标题字设计')[-1].strip()
 
 
-def shape_type(style, obj, text, mode):
-    from .title_fonts import family_for
-    from .precision_paint import FACES
-    latin = text.isascii() and any(c.isalpha() for c in text)
-    key = obj.get('titleFace', obj.get('face'))
-    if not isinstance(key, str) or key not in TITLE_FACES:
-        key = ('oxanium' if latin and mode == 'digital' else
-               'xiaowei' if mode == 'ornamental' else style['face'])
-    if key in ('orbitron','oxanium') and not latin:
-        key = 'slant' if mode == 'digital' else 'xiaowei'
-    if key in TITLE_FACES:
-        family = family_for(key, text)
-        key = next(k for k,v in FACES.items() if v == family)
-    count = len(''.join(text.split()))
-    index = obj.get('stress', 1)
-    if type(index) is not int or not 1 <= index <= min(8,count):
-        index = 1
-    out = dict(style, face=key, stress=index, shortTitle=count <= 10)
-    if key in ('orbitron','oxanium'):
-        out.update(spacing=2, size=110, tilt=-9, edge=4)
-    elif key in ('zhimang','mashan'):
-        out.update(spacing=4, size=128, tilt=-3, edge=2.3)
-    elif key in ('zhuque','xiaowei','wenkai'):
-        out.update(spacing=10, size=123, tilt=-3, edge=2.6)
-    return out
-
-
 def typography(style):
     """Identical geometry on fill, rim, shine and ghost. No competing transforms."""
     k = style['face']
@@ -51,7 +24,7 @@ def typography(style):
     idx = style['stress']
     if type(idx) is not int or not 1 <= idx <= 8:
         raise ValueError('标题重音位置超出范围')
-    size = (1.12 if technical else 1.21 if brush else 1.15) if style['shortTitle'] else 1.05
+    size = (1.12 if technical else 1.21 if brush else 1.15) if style.get('shortTitle') else 1.05
     css = f"""
 .mg-type .wt-w:nth-child({idx}){{font-size:{size}em;line-height:1;vertical-align:-.035em;font-weight:{weight}}}
 .mg-type .wt-w:last-child{{letter-spacing:0}}

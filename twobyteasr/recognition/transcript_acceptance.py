@@ -58,7 +58,6 @@ def _raw_conflicts(audit, identity, rows):
             transcript_language=code, acoustic_language=None,
             remote_task_id=region.get('remote_task_id'), remote_status='SUCCESS' if region.get('remote_task_id') else None,
             raw_result_path=region.get('raw_result_path'),
-            raw_rows=[copy.deepcopy(r) for r in rows if _inside(r, start, end)],
             attempts=[], selected_attempt=None))
     merged = []
     for region in selected:
@@ -71,10 +70,15 @@ def _raw_conflicts(audit, identity, rows):
             prior['language_subranges'].append(dict(start=region['start'],end=region['end'],language=region.get('transcript_language')))
             prior.update(end=region['end'], end_sample=region['end_sample'],
                          id=digest([identity,prior['start_sample'],region['end_sample']])[:24])
-            known={digest(r) for r in prior['raw_rows']}
-            prior['raw_rows'].extend(r for r in region['raw_rows'] if digest(r) not in known)
         else:
             merged.append(region)
+    # Bind candidates once after merging the one-minute audit windows. Compare
+    # on the same sample clock as the saved scope (fractional seconds can
+    # otherwise pull in a neighbour at either cut).
+    for region in merged:
+        region['raw_rows'] = [copy.deepcopy(r) for r in rows
+            if round(float(r['end'])*16000) > region['start_sample']
+            and round(float(r['start'])*16000) < region['end_sample']]
     return merged
 
 
@@ -271,14 +275,35 @@ def _language_preference_selection(payload,audio,context,legacy,cache_context,au
     observed=_raw_conflicts(audit,identity or {'requested_language':context.task_language,'samples':len(audio)},raw)
     for row in observed:row.update(status='observation',reason='suspected_text_language',review_required=True)
     if guard_pending:
-        # Existing Studio recovery uses this project-clock list. Per-row
-        # observations must remain actionable even when a whole request's
-        # dominant language matched the requested one.
+        # One request-level observation can already contain many guarded
+        # candidates. Keep their evidence and mixed-language confirmations
+        # without scheduling an overlapping recovery for each sentence.
+        from .alignment_audio import pcm_digest
+        covering = {}
+        for item in observed:
+            for candidate in item['raw_rows']:
+                guard = candidate.get('language_guard') or {}
+                if not guard.get('pending') or guard.get('language') != item.get('transcript_language'):
+                    continue
+                a, b = round(float(candidate['start'])*16000), round(float(candidate['end'])*16000)
+                if item['start_sample'] <= a < b <= item['end_sample']:
+                    covering[a, b, guard['language']] = item
+        individual = {}
         for row in guard_pending:
             guard = copy.deepcopy(row['language_guard'])
             start = max(0, round(float(row['start'])*16000))
             end = min(len(audio), round(float(row['end'])*16000))
             if end <= start:
+                continue
+            covered = covering.get((start, end, guard.get('language')))
+            if covered is not None:
+                covered['reason'] = 'language_guard_pending'
+                if (start, end) == (covered['start_sample'], covered['end_sample']):
+                    covered.update(language_guard=guard, attempts=guard.get('attempts', []),
+                                   acoustic_language=(guard.get('acoustic_observation') or {}).get('language'))
+                else:
+                    fingerprint = digest([start, end, guard['original_text']])
+                    covered.setdefault('guard_samples', {})[fingerprint] = pcm_digest(audio[start:end])
                 continue
             observation = dict(id=digest([identity, start, end, guard['original_text']])[:24],
                 start=start/16000, end=end/16000, start_sample=start, end_sample=end,
@@ -286,8 +311,9 @@ def _language_preference_selection(payload,audio,context,legacy,cache_context,au
                 requested_language=context.requested_language, transcript_language=guard.get('language'),
                 acoustic_language=(guard.get('acoustic_observation') or {}).get('language'),
                 raw_rows=[copy.deepcopy(row)], attempts=guard.get('attempts', []), language_guard=guard)
-            observed = [item for item in observed if (item['start_sample'], item['end_sample']) != (start, end)]
-            observed.append(observation)
+            individual[start, end] = observation
+        observed = [r for r in observed if (r['start_sample'], r['end_sample']) not in individual]
+        observed.extend(individual.values())
         observed.sort(key=lambda item: (item['start_sample'], item['end_sample']))
     state['observed_ranges']=observed
     if observed or saved or state['ranges']:

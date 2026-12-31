@@ -167,11 +167,15 @@ def test_multitrack_ripple_preserves_linked_audio_and_marker():
     track = create_video_track(p)
     add_video_clip(p,track.id,p.media_pool[0].asset_id,timeline_in_ms=8000,source_out_ms=32000)
     sequence_of(p).markers = [TimelineMarker("win",50500,"胜利")]
+    for ms in (9999, 10000, 13500, 20000, 35000, 37000):
+        sequence_of(p).markers.append(TimelineMarker(str(ms), ms, str(ms)))
+    original = [(m.id, m.time_ms) for m in sequence_of(p).markers]
     before = copy.deepcopy((p.video_tracks,p.audio_tracks))
     cmd = rough_cut_apply_command(p,[(10000,20000),(35000,37000)])
     cmd.redo()
     assert timeline_duration_ms(p) == 48000
-    assert sequence_of(p).markers[0].time_ms == 38500
+    expected = dict(zip((key for key, _ in original), (38500, 9999, 10000, 10000, 10000, 25000, 25000)))
+    assert {m.id: m.time_ms for m in sequence_of(p).markers} == expected
     assert [(c.timeline_in_ms,c.timeline_out_ms) for c in p.video_tracks[1].clips] == [(8000,10000),(10000,25000),(25000,28000)]
     videos = {c.id:c for track in p.video_tracks for c in track.clips}
     for lane in p.audio_tracks:
@@ -180,7 +184,9 @@ def test_multitrack_ripple_preserves_linked_audio_and_marker():
             assert (c.timeline_in_ms,c.timeline_out_ms) == (v.timeline_in_ms,v.timeline_out_ms)
     cmd.undo()
     assert before == (p.video_tracks,p.audio_tracks)
-    assert sequence_of(p).markers[0].time_ms == 50500
+    assert {m.id: m.time_ms for m in sequence_of(p).markers} == dict(original)
+    cmd.redo()
+    assert {m.id: m.time_ms for m in sequence_of(p).markers} == expected
 
 
 def test_mapped_highlights_do_not_reappear_after_source_removed():

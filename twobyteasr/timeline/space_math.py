@@ -104,6 +104,8 @@ def normalised(quaternion):
     length = math.sqrt(x*x+y*y+z*z+w*w)
     if not math.isfinite(length) or length < 1e-12:
         return NO_TURN
+    if abs(length-1.) < 1e-9:
+        return x, y, z, w                        # divided once more it was another number in its last place
     return x/length, y/length, z/length, w/length
 
 

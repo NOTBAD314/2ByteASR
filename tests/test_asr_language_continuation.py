@@ -92,7 +92,7 @@ def test_coverage_reports_acoustic_time_without_inventing_word_recall():
     assert metrics['annotated_word_omission_rate'] is None
 
 
-def test_five_native_flash_requests_run_concurrently_and_resume_only_the_failure(tmp_path, monkeypatch):
+def test_native_flash_ramps_two_to_three_and_resumes_only_the_failure(tmp_path, monkeypatch):
     import threading
     import numpy as np
     import pytest
@@ -100,13 +100,14 @@ def test_five_native_flash_requests_run_concurrently_and_resume_only_the_failure
     monkeypatch.setattr(cloud_asr_jobs, 'chunk_ranges', lambda *_: [(16000*i, 16000*(i+1)) for i in range(5)])
     audio = np.zeros(80000, np.float32)
     endpoint = {'model': FLASH, 'protocol': 'dashscope_asr_flash', 'asr_request_language': 'ja'}
-    barrier = threading.Barrier(5)
+    # Adaptive dispatch starts at two, adding a slot after two successes.
+    first, second = threading.Barrier(2), threading.Barrier(3)
     sent = []
 
     def initial(_, frozen, *, check):
         sent.append(frozen['language_request_index'])
         assert flash_parameters(frozen)[0]['language_hints'] == ['ja']
-        barrier.wait(5.)
+        (first if frozen['language_request_index'] < 2 else second).wait(3.)
         if frozen['language_request_index'] == 2:
             raise OSError('fixture disconnect')
         return {'text': '確認します。'}

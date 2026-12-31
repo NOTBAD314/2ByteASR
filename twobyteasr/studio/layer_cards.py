@@ -68,6 +68,7 @@ class LayerCards(QObject):
         self.page = page
         self._updating = False
         self._request = 0
+        self._searching = None          # (request, id of its project) whose black bars are still being looked for
         self._watched_thumbnails = None
         self.rows = {}
         self.path = []                  # the 钢笔 path the card holds (knots), the card's own value like the spin boxes
@@ -513,6 +514,7 @@ class LayerCards(QObject):
         moments = [project_to_source(clip, int(when)) for when in
                    (here, clip.timeline_in_ms+span*.2, clip.timeline_in_ms+span*.5, clip.timeline_in_ms+span*.8)]
         self._request += 1
+        self._searching = self._request, id(self.page.project)
         bind_text(self.page.save_state, '正在找画面里的黑边…')
         job = self._request, self.page.project, clip.id, values
         path = str(asset.canonical_source)
@@ -526,8 +528,19 @@ class LayerCards(QObject):
 
         threading.Thread(target=work, daemon=True, name='crop-bars').start()
 
+    def withdraw(self) -> bool:
+        """Undo pressed while the black bars are still being looked for: the switch goes back, nothing is written."""
+        if self._searching != (self._request, id(self.page.project)):
+            return False
+        self._request += 1
+        self._searching = None
+        self.refresh()
+        return True
+
     def _bars_arrived(self, result):
         (request, project, clip_id, values), found = result
+        if self._searching == (request, id(project)):
+            self._searching = None
         _track, clip = self._target()
         if request != self._request or project is not self.page.project or clip is None or clip.id != clip_id:
             return

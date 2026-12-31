@@ -63,20 +63,30 @@ class SourceSelection:
         state = source_state(project, asset_id) if state is None else state
         video, audio = source_capabilities(asset)
         mode = ('av' if video and audio else 'video' if video else 'audio') if mode == 'auto' else mode
-        selection = cls(asset_id, source_boundary(asset, state.get('in_ms') or 0),
-                        source_boundary(asset, asset.duration_ms if state.get('out_ms') is None else state['out_ms']),
-                        mode, int(state.get('stream_index') or 0))
+        start = source_boundary(asset, state.get('in_ms') or 0)
+        if state.get('out_ms') is not None:
+            end = source_boundary(asset, state['out_ms'])
+        else:
+            from .still_length import default_still_ms, one_picture
+            # A single picture has no end of its own: it starts with the length every still gets.
+            end = start + default_still_ms() if one_picture(asset) else source_boundary(asset, asset.duration_ms)
+        selection = cls(asset_id, start, end, mode, int(state.get('stream_index') or 0))
         selection.validate(project)
         return selection
 
     def validate(self, project):
         asset = asset_by_id(project, self.asset_id)
+        if asset.video_metadata.get('projectReference'):
+            from ..media.reference_identity import require_current
+            require_current(asset)
         video, audio = source_capabilities(asset)
         if self.mode not in {'av', 'video', 'audio'}:
             raise ValueError('未知的素材加入方式')
         if self.mode in {'av', 'video'} and not video or self.mode in {'av', 'audio'} and not audio:
             raise ValueError('素材不包含所选的视频或音频流')
-        if not 0 <= self.source_in_ms < self.source_out_ms <= asset.duration_ms:
+        from .studio_clip_edit import media_edit_limit
+        # A held picture may be longer than its nominal length: set so, or copied from a clip that was pulled out.
+        if not 0 <= self.source_in_ms < self.source_out_ms <= media_edit_limit(asset):
             raise ValueError('请设置有效的入出点；入点必须早于出点并在素材时长内')
         streams = asset.audio_metadata.get('streams', [])
         if self.stream_index < 0 or streams and self.stream_index >= len(streams):
@@ -95,6 +105,8 @@ def _available(track, start, end):
 def plan_source_insert(project, selection, position_ms, video_target='new', audio_target='new'):
     """Read-only validation used by both drag feedback and the commit boundary."""
     selection.validate(project)
+    if selection.mode != 'video' and project.studio_state.get('nestedEditor'):
+        raise ValueError('嵌套只保存画面，请选择「只加画面」。声音请在父序列添加。')
     start = max(0, int(position_ms)); end = start + selection.duration_ms
     video = audio = None
     if selection.mode in {'av', 'video'} and video_target != 'new':
@@ -172,6 +184,9 @@ class SourceInsertCommand(QUndoCommand):
         super().__init__('加入源素材选段')
         self.project = project
         self.placement = plan_source_insert(project, selection, position_ms, video_target, audio_target)
+        self.source_asset = copy.deepcopy(asset_by_id(project, selection.asset_id))
+        self.source_primary = primary_video_track_id(project)
+        self.media_revision = getattr(vars(project).get('_studio_state_runtime'), 'playback_revision', None)
         self.before = self._snapshot(project)
         working = copy.copy(project)
         for name in ('media_pool','video_tracks', 'audio_tracks', 'av_track_groups'):
@@ -179,12 +194,14 @@ class SourceInsertCommand(QUndoCommand):
         from ..projects.project_snapshot import copy_json_value
         from .studio_edit_sequence import EditSequenceRuntime
         from ..projects.document_read import EDIT_JOURNAL_KEY, read_fields
-        targets_primary = selection.mode in {'av', 'video'} and video_target == primary_video_track_id(project)
-        if targets_primary:
+        targets_primary = selection.mode in {'av', 'video'} and video_target == self.source_primary
+        from .studio_caption_timeline import independent_captions
+        convert_captions = targets_primary and not independent_captions(project)
+        if convert_captions:
             working.studio_state = copy_json_value(project.studio_state)
         else:
-            # A non-primary insert never changes the caption clock. Preserve media
-            # routing, including custom primary IDs, without thawing caption banks.
+            # Overlays and inserts on a timeline clock leave captions alone.
+            # Preserve custom primary IDs without thawing caption banks.
             state = read_fields(project, 'studio_state')
             working.studio_state = copy_json_value({
                 key: state[key] for key in state
@@ -192,7 +209,7 @@ class SourceInsertCommand(QUndoCommand):
             })
         working._edit_sequence_runtime = EditSequenceRuntime(copy.deepcopy(sequence_of(project)))
         self.caption_before = self.caption_after = None
-        if targets_primary:
+        if convert_captions:
             from .studio_caption_timeline import ensure_independent_captions, KEY
             from .studio_edit_sequence import EditSequenceRuntime
             working.cues = copy.deepcopy(project.cues)
@@ -211,6 +228,10 @@ class SourceInsertCommand(QUndoCommand):
                 selection.source_in_ms, selection.source_out_ms, start, end,
                 audio_enabled=selection.mode == 'av')
             asset = next(a for a in working.media_pool if a.asset_id == selection.asset_id)
+            if asset.video_metadata.get('nestedSequence'):
+                from .nested_graph import placement
+                video_clip.effects.update(placement(project, asset, video.id))
+                video_clip.audio_enabled = False
             generator = asset.video_metadata.get('generator') or {}
             if generator.get('kind') == 'adjustment':
                 video_clip.effects['fxLayer'] = 'adjustment'

@@ -168,6 +168,20 @@ def test_indexed_flv_lookup_restores_only_the_same_source_version(tmp_path):
     (folder / "ready.json").write_text(json.dumps({
         "source": str(source), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns, "container": "mp4",
     }), encoding="utf-8")
+    from twobyteasr.system.cache_identity import file_revision
+    from twobyteasr.system.cache_receipt import write_receipt
+    assert IndexedMediaCache(cache.root)._resolve_blocking(str(source)) == str(source)
+    def certify():
+        write_receipt(folder / "ready.json", "remux-3",
+                      dict(source=str(source), container="mp4",
+                           revision=file_revision(source), copy=file_revision(target)))
+    certify()
+    warm = IndexedMediaCache(cache.root)
+    assert warm._resolve_blocking(str(source)) == str(target)
+    target.write_bytes(b"tampered")
+    assert warm._resolve_blocking(str(source)) == str(source)
+    target.write_bytes(b"test validated copy")
+    certify()
     warm = IndexedMediaCache(cache.root)
     assert warm._resolve_blocking(str(source)) == str(target)
     source.write_bytes(b"test source replaced")

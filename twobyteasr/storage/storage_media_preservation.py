@@ -110,7 +110,11 @@ def _read_json(path, cancel, deadline, limit=MAX_JSON_BYTES):
     if len(raw) > limit or _checked(path) != before:
         raise ValueError(f'文件在读取时变化：{path}')
     try:
-        payload = json.loads(raw.decode('utf-8-sig'))
+        if raw.startswith(b'2BYTES'):
+            from .studio_checkpoint import decode
+            payload = decode(raw, limit=limit)
+        else:
+            payload = json.loads(raw.decode('utf-8-sig'))
     except RecursionError as exc:
         raise ValueError(f'JSON 嵌套超过读取能力：{path}') from exc
     return payload, before

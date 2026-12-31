@@ -184,9 +184,8 @@ def synthesize(settings: TtsSettings, text: str, voice: Voice, target: Path) -> 
     target = Path(target)
     if data[:4] != b'RIFF':
         target = target.with_suffix('.mp3' if data[:3] == b'ID3' or data[:1] == b'\xff' else '.audio')
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(data)
-    return target
+    from ..storage.atomic_files import write_bytes_atomic
+    return write_bytes_atomic(target, data)     # a clip cut short was taken for a finished one ever after
 
 
 def clone_voice(settings: TtsSettings, name: str, samples) -> str:

@@ -1,4 +1,5 @@
-"""One Studio writer and one replaceable pending explicit save request."""
+"""One Studio writer. Rust saves are FIFO, legacy requests can coalesce."""
+from collections import deque
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from contextvars import copy_context
@@ -11,6 +12,7 @@ from PySide6.QtCore import QObject, Signal, Slot, Qt
 
 from ..diagnostics.save_trace import SaveTrace
 from .studio_project import save_project_revision, save_autosave_revision, SubtitleProject
+from .unified_background import BackgroundRevision
 
 from .project_disk import SaveConflictError, write_lock as _write_lock, writing
 
@@ -44,12 +46,10 @@ def puppet_export_incomplete(path):
 
 
 def newer_recovery_exists(project_id, path, formal_mtime_ns):
-    from .studio_project import _autosave_path_for_identity, autosave_effective_mtime_ns, PROJECT_SUFFIX
-    canonical = _autosave_path_for_identity(project_id, path, None)
+    from .studio_project import autosave_effective_mtime_ns, recovery_points
     try:
-        candidates = (canonical, *canonical.parent.glob(f'{canonical.stem}.*{PROJECT_SUFFIX}'))
-        return any(candidate.is_file() and autosave_effective_mtime_ns(candidate) > formal_mtime_ns
-                   for candidate in candidates)
+        return any(autosave_effective_mtime_ns(candidate) > formal_mtime_ns
+                   for candidate in recovery_points(project_id, path))
     except OSError:
         return True  # A normal durable rewrite safely restores formal precedence.
 
@@ -66,6 +66,7 @@ class SaveRequest:
     exclusive: bool = False
     discarded: threading.Event = field(default_factory=threading.Event, compare=False, repr=False)
     retired: threading.Event = field(default_factory=threading.Event, compare=False, repr=False)
+    queued_ns: int = field(default_factory=time.perf_counter_ns, compare=False, repr=False)
 
     @property
     def save_id(self):
@@ -84,6 +85,7 @@ class SaveOutcome:
     updated_at: str = ''
     superseded: bool = False
     refinement: dict | None = None
+    posted_ns: int = 0
 
 
 def _verify_saved_refinement(path, revision, previous=None, previous_revision=None):
@@ -114,7 +116,8 @@ def _verify_saved_refinement(path, revision, previous=None, previous_revision=No
             and set(previous['output_ids']) == output_ids and previous_revision is not None
             and (previous_revision.cues is revision.cues or refinement_rows(previous_revision) == expected)):
         return previous
-    saved = json.loads(Path(path).read_bytes())
+    from .project_read_cache import read_payload
+    saved = read_payload(path, defer_journal=True)
     actual = {cue['id']: tuple(cue.get(field) for field in fields)
               for cue in saved['cues'] if cue['id'] in output_ids}
     ok = (saved['project_id'] == revision.project_id and len(expected) == len(output_ids)
@@ -132,6 +135,7 @@ class PersistenceQueue(QObject):
         self.page = page
         self.active = None
         self.pending = None
+        self._following = deque()
         self.callbacks = {}
         self.worker_thread = None
         if not hasattr(page, '_autosave_write_lock'):
@@ -165,27 +169,48 @@ class PersistenceQueue(QObject):
         return any(task is not None and task.kind == 'formal' for task in (self.active, self.pending))
 
     def submit(self, request, callback):
-        for previous in (self.pending, self.active):
-            if (previous is not None and previous.kind == request.kind and previous.path == request.path
-                    and same_content(previous.revision, request.revision)):
-                self.requests_coalesced += 1
-                request.trace.counters['coalesced_same_version'] = 1
-                self.callbacks[previous.save_id].append((request, callback))
-                request.trace.stop_gc()
-                return previous.save_id
+        # A writing, B pending, undo and save A again: coalescing the last
+        # request with the active one would let B overwrite A afterwards.
+        previous = self.pending or self.active
+        if (previous is not None and not isinstance(previous.revision, BackgroundRevision)
+                and not isinstance(request.revision, BackgroundRevision)
+                and previous.kind == request.kind and previous.path == request.path
+                and previous.session_id == request.session_id and previous.draft is request.draft
+                and previous.writer is request.writer and previous.exclusive == request.exclusive
+                and same_content(previous.revision, request.revision)):
+            self.requests_coalesced += 1
+            request.trace.counters['coalesced_same_version'] = 1
+            self.callbacks[previous.save_id].append((request, callback))
+            request.trace.stop_gc()
+            return previous.save_id
         self.callbacks[request.save_id] = [(request, callback)]
         if self.busy:
             if request.kind != 'formal':
                 self.callbacks.pop(request.save_id, None)
+                request.trace.stop_gc()
                 return None
-            if self.pending is not None:
-                for old_request, old_callback in self.callbacks.pop(self.pending.save_id, ()):
-                    old_callback(SaveOutcome(old_request, superseded=True))
-                self.pending.trace.stop_gc()
-                self.requests_coalesced += 1
-            self.pending = request
-            self.max_pending = 1
+            superseded = None
+            if self.pending is None:
+                self.pending = request
+            elif (self._following or isinstance(self.pending.revision, BackgroundRevision)
+                    or isinstance(request.revision, BackgroundRevision)):
+                self._following.append(request)
+            else:
+                superseded, self.pending = self.pending, request
+            self.max_pending = max(self.max_pending, 1 + len(self._following))
             self.page._manual_save_in_progress = True
+            # Publish the new slot *before* callbacks can submit another
+            # revision. Never overwrite a reentrant, newer save on return.
+            if superseded is not None:
+                superseded.trace.stop_gc()
+                self.requests_coalesced += 1
+                for old_request, old_callback in self.callbacks.pop(superseded.save_id, ()):
+                    try:
+                        old_callback(SaveOutcome(old_request, superseded=True))
+                    except Exception as error:
+                        from ..diagnostics.event_log import emit
+                        emit('project.save_callback_failed', module=__name__, level='ERROR',
+                             save_id=old_request.save_id, error=str(error))
         else:
             self._start(request)
         return request.save_id
@@ -196,7 +221,7 @@ class PersistenceQueue(QObject):
         page = self.page
         page._manual_save_in_progress = self.saving_formal
         page._autosave_worker_running = True
-        queued_at = time.perf_counter_ns()
+        launched_at = time.perf_counter_ns()
         context = copy_context()
         last_formal = self.last_formal
         save_lock = page._autosave_write_lock
@@ -204,12 +229,35 @@ class PersistenceQueue(QObject):
         # page's base. Never refresh that base by looking at the disk on click.
         base = getattr(getattr(page, 'project', None), '_studio_disk_version', None)
 
-        def work():
+        def work(request=request):
             outcome = SaveOutcome(request)
             trace = request.trace
             try:
+                from ..system import studio_mode
+                from .unified_document import check_destination
+                # A recovery point is a file of its own. A project of an older version may not be replaced, but
+                # what was done in it since must survive a crash (2026-12-31).
+                if request.kind == 'formal' or not studio_mode.daily():
+                    check_destination(request.path)
                 with trace.activate(), trace.observe_gc():
-                    trace.add('writer.queue', queued_at, time.perf_counter_ns())
+                    trace.add('writer.queue', request.queued_ns, launched_at)
+                    trace.add('writer.thread_start', launched_at, time.perf_counter_ns())
+                    background = None
+                    if isinstance(request.revision, BackgroundRevision):
+                        if (request.path
+                                and os.environ.get('TWOBYTE_UNIFIED_STUDIO') == '1'
+                                and Path(request.path).suffix.lower() == '.2byteproj'):
+                            background = request.revision
+                        with trace.span('writer.rust_projection'):
+                            # Nobody waits for a recovery point: it is checked beside the editing, not in its way.
+                            if request.kind == 'recovery':
+                                revision = request.revision.for_recovery(stopped=lambda: False)
+                                if revision is None:
+                                    revision, background = request.revision.as_shown(), None
+                            else:
+                                revision = request.revision.resolve()
+                            request = replace(request, revision=revision)
+                            outcome.request = request
                     lock_started = time.perf_counter_ns()
                     guard = (writing(request.path, base, exclusive=request.exclusive)
                              if request.kind == 'formal' else _write_lock(request.path, request.revision.project_id))
@@ -245,6 +293,10 @@ class PersistenceQueue(QObject):
                                     outcome.path = request.writer(detached, request.path)
                                     outcome.phases = dict(materialize_ms=0, serialize_ms=0,
                                         persist_ms=(time.perf_counter()-custom_started)*1000, fsync_ms=0)
+                                elif background is not None and (request.kind == 'recovery' or request.exclusive
+                                                                  or background.extensions or Path(request.path).is_file()):
+                                    from .unified_storage import save
+                                    outcome.path, outcome.phases = save(background, request, ticket)
                                 elif request.kind == 'formal':
                                     outcome.path, outcome.phases = save_project_revision(
                                         request.revision, request.path, compact=True)
@@ -257,21 +309,23 @@ class PersistenceQueue(QObject):
                             outcome.updated_at = request.revision.updated_at
                             outcome.identity = file_identity(outcome.path)
                         if request.kind == 'formal':
-                            outcome.disk_version = ticket.receipt()
+                            with trace.span('writer.disk_receipt'):
+                                outcome.disk_version = ticket.receipt()
                             previous = (last_formal.refinement if last_formal and request.writer is None
                                         and last_formal.request.writer is None and last_formal.path == outcome.path
                                         and last_formal.request.revision.project_id == request.revision.project_id else None)
-                            outcome.refinement = _verify_saved_refinement(outcome.path, request.revision, previous,
-                                last_formal.request.revision if previous else None)
+                            with trace.span('writer.verify_refinement'):
+                                outcome.refinement = _verify_saved_refinement(outcome.path, request.revision, previous,
+                                    last_formal.request.revision if previous else None)
             except BaseException as exc:
                 outcome.error = exc
             # A modal prompt runs its own event loop. Discard can arrive
             # after the writer started, even if the page is then destroyed.
             if request.kind == 'recovery' and request.discarded.is_set():
-                from .studio_project import discard_autosave, session_autosave_path
+                from .studio_project import discard_own_autosave, session_recovery_points
                 try:
-                    discard_autosave(session_autosave_path(
-                        request.revision.project_id, request.path, request.session_id))
+                    for found in session_recovery_points(request.revision.project_id, request.path, request.session_id):
+                        discard_own_autosave(found)
                 except OSError as error:
                     outcome.error = error
                 outcome.superseded = True
@@ -279,6 +333,7 @@ class PersistenceQueue(QObject):
                 from .studio_project import release_autosave_session
                 release_autosave_session(request.session_id)
             try:
+                outcome.posted_ns = time.perf_counter_ns()
                 self.completed.emit(outcome)
             except RuntimeError:
                 pass
@@ -295,6 +350,18 @@ class PersistenceQueue(QObject):
         if self.active is None or self.active.save_id != outcome.request.save_id:
             return
         dispatch_started = time.perf_counter_ns()
+        if outcome.posted_ns:
+            outcome.request.trace.add('gui.receipt_wait', outcome.posted_ns, dispatch_started)
+        if (outcome.error is None and outcome.request.kind == 'formal'
+                and isinstance(self.active.revision, BackgroundRevision) and outcome.disk_version is not None):
+            # A different process can publish after the worker released the file lock,
+            # even while this queued signal is waiting for the editor thread.
+            from .project_disk import check_version
+            try:
+                check_version(outcome.path, outcome.disk_version)
+            except (OSError, RuntimeError, ValueError) as error:
+                outcome.error = error
+                outcome.path = None
         self.active = None
         self.completing = True
         if outcome.request.kind == 'recovery' and outcome.request.discarded.is_set():
@@ -308,13 +375,15 @@ class PersistenceQueue(QObject):
             with outcome.request.trace.activate(), outcome.request.trace.span('gui.completion'):
                 for request, callback in callbacks:
                     try:
-                        callback(replace(outcome, request=request))
+                        callback(replace(outcome, request=outcome.request if isinstance(
+                            request.revision, BackgroundRevision) else request))
                     except Exception as error:
                         from ..diagnostics.event_log import emit
                         emit('project.save_callback_failed', module=__name__, level='ERROR',
                              save_id=request.save_id, error=str(error))
         finally:
-            following, self.pending = self.pending, None
+            following = self.pending
+            self.pending = self._following.popleft() if self._following else None
             self.completing = False
             if following is not None:
                 self._start(following)

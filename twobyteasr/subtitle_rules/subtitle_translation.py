@@ -38,6 +38,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Mapping, MutableMapping, Sequence
 
+from .translation_failures import ECHO, LANGUAGE, MISSING, REQUEST, kind_of
 from .translation_alignment import (HEAD_KEY, HEAD_RULE, MISALIGNED, OTHER, OWN, UNKNOWN, head_states,
                                     out_of_place)
 
@@ -48,7 +49,13 @@ RECORDS_VERSION = 1
 PROMPT_VERSION = "ja-zh-subtitle-v2"
 EN_PROMPT_VERSION = "en-zh-subtitle-v2"   # 2026-10-14: English sources
 KO_PROMPT_VERSION = "ko-zh-subtitle-v2"   # 2026-10-19: Korean sources
-VALIDATION_VERSION = 'translation-language-quantities-repair-v5'
+# The rules an answer was judged by. It is no part of the cache key: a rule change looks at the cached
+# answers and the kept candidates again on this computer instead of paying for the whole film again.
+VALIDATION_VERSION = 'translation-number-meaning-v6'
+# What the cache keys were made with when the rules were still part of them. Never change these: a new
+# value makes every finished translation a new request.
+CACHE_VALIDATION = 'translation-language-quantities-repair-v5'
+EARLIER_CACHE_VALIDATIONS = ('translation-language-quantities-repair-v4', 'translation-language-quantities-repair-v3')
 DEFAULT_TARGET = "zh-Hans"
 # 2026-10-19: Spanish, German, French, Portuguese, Italian and Russian as both
 # targets and (recognized) sources.
@@ -99,6 +106,7 @@ def prompt_version_for(language: str = "", target: str = DEFAULT_TARGET) -> str:
     return f"{source_language_of(language)}-{normalize_target(target)}-subtitle-v2"
 MAX_PREVIOUS = 5
 MAX_HISTORY = 50
+OBSERVED_CONTEXT = 'first_observed_project_revision'
 BATCH_PROBLEM_KEY = "*"
 PROVIDER_STAGE = "subtitle_translation"
 BUDGET_OPERATION = "polish"
@@ -283,6 +291,14 @@ def records_of(project) -> dict[str, dict]:
     return container["records"] if _valid_container(container) else {}
 
 
+def read_records(project) -> dict[str, dict]:
+    """The stored records, only to look at. ``records_of`` lends them out to be written, and after that every edit
+    compares and copies all captions until the window has taken them back."""
+    from ..projects.document_read import read_value
+    container = read_value(project, 'generation_metadata', RECORDS_KEY)
+    return container["records"] if _valid_container(container) else {}
+
+
 def container_target(project) -> str:
     from ..projects.document_read import read_value
     container = read_value(project,'generation_metadata',RECORDS_KEY)
@@ -415,6 +431,8 @@ def _ensure_container(project) -> dict:
 def status_of(record: Mapping | None, text: str, *, target: str | None = None) -> str:
     if not isinstance(record, Mapping):
         return UNTRANSLATED
+    if record.get("cleared") and record.get("origin") == ORIGIN_MANUAL:
+        return MANUAL
     if record.get("status") == FAILED:
         return FAILED
     if not str(record.get("text") or "").strip():
@@ -437,11 +455,14 @@ def statuses(project, *, target: str | None = None) -> dict[str, str]:
     count('status_records_observed', len(records))
     result = {cue.id: status_of(records.get(cue.id), cue.text, target=target) for cue in project.cues}
     dependent = {key:record for key,record in records.items() if record.get('source_context_identity')
-                 and result.get(key) in {DONE,MANUAL}}
+                 and result.get(key) in {DONE,MANUAL} and record.get('source_neighbours') != {}}
     if dependent:
+        # Not the request's context identity: that also holds the times and names of six captions around this
+        # one, so moving one caption or naming a speaker asked for translations of lines nobody had changed.
+        from .translation_neighbours import changed
         source = translation_context_source(project)
         for cue_id,record in dependent.items():
-            if context_identity(source,cue_id,int(record.get('source_context_cues',3))) != record['source_context_identity']:
+            if changed(source, cue_id, record, records):
                 result[cue_id] = NEEDS_UPDATE
     from ..glossary.translation_terms import rule_version, freeze, policy_of
     meta = getattr(project, 'generation_metadata', None) or {}
@@ -636,6 +657,14 @@ def snapshot(project) -> dict[str, Any]:
     return {key: _json_copy(meta[key]) if key in meta else None for key in (RECORDS_KEY, RENDER_KEY)}
 
 
+def draft(project):
+    """The translation stores to prepare a change in, for a command to put in effect; the project stays as it is."""
+    from types import SimpleNamespace
+    meta = _metadata(project)
+    stores = {key: _json_copy(meta[key]) for key in (RECORDS_KEY, RENDER_KEY) if key in meta}
+    return SimpleNamespace(generation_metadata={**meta, **stores}, cues=project.cues)
+
+
 def restore_snapshot(project, state: Mapping[str, Any]) -> None:
     # Replaced below, never mutated in place. Holding the previous mapping
     # suffices for revision comparison; no third full-store copy is needed.
@@ -701,6 +730,9 @@ def merged_snapshot(project, sources: Sequence, merged) -> tuple[dict, dict]:
     target = container_target_value(container)
     parts, missing, texts = [], [], []
     manual = stale = False
+    # Only an explicit clear shared by every parent survives a later split.
+    # An untranslated parent is not a decision to leave its text blank.
+    all_cleared = bool(sources)
     for cue in sources:
         record = records.get(cue.id) or {}
         text = str(record.get('text') or '')
@@ -711,6 +743,7 @@ def merged_snapshot(project, sources: Sequence, merged) -> tuple[dict, dict]:
         missing.extend(record.get('merge_missing') or ())
         stale = stale or bool(text.strip() and status_of(record, cue.text, target=target) not in (DONE, MANUAL))
         manual = manual or record.get('origin') == ORIGIN_MANUAL
+        all_cleared = all_cleared and not text and record.get('origin') == ORIGIN_MANUAL and bool(record.get('cleared'))
         source_part = {
             'cue_id': cue.id, 'source_text': cue.text, 'text': text,
             'origin': record.get('origin', ''), 'target': record.get('target', target),
@@ -736,9 +769,17 @@ def merged_snapshot(project, sources: Sequence, merged) -> tuple[dict, dict]:
     for cue in sources:
         records.pop(cue.id, None)
     records[merged.id] = rejoined or _record(value, merged.text, origin=ORIGIN_MANUAL if manual else 'local_merge',
-        target=target, merge_sources=parts, merge_missing=list(dict.fromkeys(missing)), merge_stale=stale)
+        target=target, merge_sources=parts, merge_missing=list(dict.fromkeys(missing)), merge_stale=stale,
+        cleared=True if all_cleared else None)
     removed = {cue.id for cue in sources}
     shadow.cues = [cue for cue in shadow.cues if cue.id not in removed] + [merged]
+    if (hasattr(project, 'speakers') and not all_cleared and not rejoined
+            and status_of(records[merged.id], merged.text) in (DONE, MANUAL)):
+        # Name the surviving neighbours in this history step. Reopening
+        # must not supply the context of a later cut to a previous merge.
+        view = copy.copy(project)
+        view.cues = shadow.cues
+        records[merged.id].update(_observed_context(translation_context_source(view), merged.id))
     _append_history(container, {'kind': 'local_merge', 'cue_ids': [cue.id for cue in sources], 'result_id': merged.id})
     _rebuild_view(shadow)
     return before, snapshot(shadow)
@@ -756,7 +797,8 @@ def _rejoined_split(records: Mapping, sources: Sequence, merged, target: str) ->
     if any((root.get('cue_id'), root.get('translation')) != (first.get('cue_id'), first.get('translation'))
            for root in roots[1:]):
         return None
-    if not str(first.get('translation') or '').strip() or _content(merged.text) != _content(first.get('source_text')):
+    # Punctuation counts: it may be all that a piece still missing holds.
+    if not str(first.get('translation') or '').strip() or ''.join(merged.text.split()) != ''.join(str(first.get('source_text') or '').split()):
         return None
     origin = ORIGIN_MANUAL if first.get('origin') == ORIGIN_MANUAL else str(first.get('origin') or ORIGIN_AI)
     return _record(str(first['translation']), merged.text, origin=origin, target=target, rejoined_split=True)
@@ -909,7 +951,19 @@ def split_snapshot(project, parent, left, right, *, stamp=None) -> tuple[dict, d
     old = records.get(parent.id)
     text = str((old or {}).get('text') or '') if isinstance(old, Mapping) else ''
     if not text.strip():
-        return before, _json_copy(before)
+        if not (isinstance(old, Mapping) and old.get('cleared')):
+            return before, _json_copy(before)
+        # A person took this translation away: that holds for both halves.
+        shadow.generation_metadata[RECORDS_KEY] = container
+        if parent.id != left.id:
+            records.pop(parent.id, None)
+        records[left.id] = _record('', left.text, origin=ORIGIN_MANUAL, target=container_target_value(container),
+                                   cleared=True, updated_at=stamp, previous=_pushed_previous(old))
+        shadow.cues = [cue for cue in shadow.cues if cue.id != parent.id] + [left, right]
+        records[right.id] = _record('', right.text, origin=ORIGIN_MANUAL, target=container_target_value(container),
+                                    cleared=True, updated_at=stamp)
+        _rebuild_view(shadow)
+        return before, snapshot(shadow)
     shadow.generation_metadata[RECORDS_KEY] = container
     target = container_target_value(container)
     reference = copy.deepcopy(old.get('split_from')) if isinstance(old.get('split_from'), Mapping) else {
@@ -946,8 +1000,10 @@ def mark_manual_intent(project, cue_id: str) -> None:
     revisions[str(cue_id)] = revisions.get(str(cue_id), 0) + 1
 
 
-def set_manual(project, cue_id: str, text: str, *, target: str | None = None) -> tuple[dict, dict]:
+def set_manual(project, cue_id: str, text: str, *, target: str | None = None, commit=True) -> tuple[dict, dict]:
     """A person's translation of the current Japanese; returns (before, after).
+
+    ``commit=False`` only prepares it: a command puts ``after`` in effect.
 
     An empty text clears the translation (status becomes untranslated); the
     replaced text is kept in ``previous``.
@@ -960,34 +1016,35 @@ def set_manual(project, cue_id: str, text: str, *, target: str | None = None) ->
     if target is not None and normalize_target(target) != container_target(project):
         raise ValueError("译文语言已切换，请重新选择字幕后编辑")
     value = clean_translation(text)
-    if not value and not records_of(project).get(cue_id):
+    if not value and not read_records(project).get(cue_id):
         return before, before
-    container = _ensure_container(project)
+    into = project if commit else draft(project)
+    container = _ensure_container(into)
     records = container["records"]
     old = records.get(cue_id)
     if (isinstance(old, Mapping) and old.get("origin") == ORIGIN_MANUAL and str(old.get("text") or "") == value
             and old.get("source_sha") == source_sha(cue.text) and old.get("status") != FAILED
             and old.get("target") == container_target_value(container)
             and not old.get("legacy")):
-        _rebuild_view(project)
-        return before, snapshot(project)
+        _rebuild_view(into)
+        return before, snapshot(into)
     records[cue_id] = _record(value, cue.text, origin=ORIGIN_MANUAL, target=container_target_value(container),
                               previous=_pushed_previous(old), cleared=True if not value else None,
-                              source_context_identity=context_identity(translation_context_source(project),cue_id,3),
-                              source_context_cues=3,source_context_basis='manual_edit_revision')
+                              **_context_note(translation_context_source(project),cue_id,'manual_edit_revision'))
     version = _manual_term_version(translation_source(project) if _has_term_configuration(_metadata(project)) else None,
                                    cue_id, container_target_value(container))
     from .punctuation_style import punctuation_epoch
     records[cue_id]['manual_punctuation_epoch'] = punctuation_epoch(project.studio_state)
     if version: records[cue_id]['terminology_version'] = version
-    mark_manual_intent(project, cue_id)
+    if commit:
+        mark_manual_intent(project, cue_id)
     _append_history(container, {"kind": "manual", "cue_id": cue_id,
                                "target": container_target_value(container), "cleared": not bool(value)})
-    _rebuild_view(project)
-    return before, snapshot(project)
+    _rebuild_view(into)
+    return before, snapshot(into)
 
 
-def manual_batch_state(project, values, *, source_values=None):
+def manual_batch_state(project, values, *, source_values=None, verbatim=None):
     """Prepare one records/render snapshot without mutating the live document.
 
     ``values`` is {cue_id: (text, expected_language)}. This is the bulk form
@@ -1019,17 +1076,21 @@ def manual_batch_state(project, values, *, source_values=None):
         source_text = (source_values or {}).get(cue_id, cue.text)
         updated.update(_record(value, source_text, origin=ORIGIN_MANUAL, target=expected,
                                previous=_pushed_previous(old), cleared=True if not value else None,
-                               source_context_identity=context_identity(context_source,cue_id,3),
-                               source_context_cues=3,source_context_basis='manual_edit_revision'))
+                               **_context_note(context_source,cue_id,'manual_edit_revision')))
         if value:
             updated.pop("cleared", None)
         updated.pop("last_error", None)
         from .punctuation_style import punctuation_epoch
-        updated["manual_punctuation_epoch"] = punctuation_epoch(project.studio_state)
+        epoch = punctuation_epoch(project.studio_state)
+        if (verbatim or {}).get(cue_id, True):
+            updated["manual_punctuation_epoch"] = epoch
+        elif updated.get("manual_punctuation_epoch", 0) == epoch:
+            updated["manual_punctuation_epoch"] = epoch-1      # a word was replaced: the style keeps applying
         version = _manual_term_version(term_source, cue_id, expected, term_policy)
         if term_source is not None: updated['terminology_version'] = version
         else: updated.pop('terminology_version', None)
-        updated.pop('terminology_warnings', None)
+        for stale in ('terminology_warnings', 'number_review', 'rejected_response', 'error', 'failed_source_sha'):
+            updated.pop(stale, None)            # about the text that was there before
         records[cue_id] = updated
     _append_history(container, {"kind": "manual_batch", "cue_ids": list(values), "records": len(values)})
     view = {cue_id: str(record.get("text") or "") for cue_id, record in records.items()
@@ -1223,6 +1284,10 @@ class TranslationSource:
     terminology: dict = field(default_factory=dict)
     inline_pairs: tuple = ()
     source_locale: str = ""
+    # Keep the original positions for revision checks and context gaps. These
+    # captions must never enter a provider request, even as read-only neighbours.
+    locked_ids: frozenset[str] = frozenset()
+    project_owner: str = field(default="", repr=False)
 
     def cue(self, cue_id: str) -> SourceCue | None:
         return self._index().get(cue_id)
@@ -1257,16 +1322,34 @@ def _translation_language(project, policy=None):
     return language
 
 
-def _source_cue_ids(project, language=None):
-    """Known translation/foreign tracks never become new source owners."""
-    language = source_language_of(_translation_language(project) if language is None else language)
+def named_language(project):
+    """The source language if the project says it itself; '' when only its captions can tell."""
+    from .language_rules import project_language
+    if 'language' not in (getattr(project, 'generation_metadata', None) or {}):
+        return ''
+    try: language = project_language(project)
+    except Exception: return ''
+    return language if language in SOURCE_LANGUAGES else ''
+
+
+def _is_source(project, language):
+    """Whether a caption is one to translate. Known translation/foreign tracks never become new source owners."""
+    language = source_language_of(language)
     tracks = (getattr(project, 'generation_metadata', None) or {}).get('subtitle_imports', {}).get('tracks', {})
-    return {cue.id for cue in project.cues if normalize_source(cue.text)
-            and tracks.get(cue.speaker_id, {}).get('role') != 'translation'
-            and str(tracks.get(cue.speaker_id, {}).get('language') or language).split('-')[0] == language}
+
+    def test(cue):
+        track = tracks.get(cue.speaker_id, {})
+        return bool(normalize_source(cue.text) and track.get('role') != 'translation'
+                    and str(track.get('language') or language).split('-')[0] == language)
+    return test
 
 
-def translation_source(project) -> TranslationSource:
+def _source_cue_ids(project, language=None):
+    test = _is_source(project, _translation_language(project) if language is None else language)
+    return {cue.id for cue in project.cues if test(cue)}
+
+
+def translation_source(project, *, locked_ids=()) -> TranslationSource:
     """Immutable copy of what translation needs; call on the UI thread."""
     speakers = {speaker.id: str(speaker.name or "") for speaker in getattr(project, "speakers", ())}
     from ..glossary.translation_terms import policy_of
@@ -1282,30 +1365,67 @@ def translation_source(project) -> TranslationSource:
     meta = getattr(project, "generation_metadata", None) or {}
     container, _ = _migrated_container(meta, list(project.cues))
     records = copy.deepcopy(container["records"]) if container else {}
-    references = {item["cue_id"]: tuple(item["parents"])
+    locked = frozenset(locked_ids) | locked_cue_ids(project)
+    references = {item["cue_id"]: tuple(parent for parent in item["parents"] if parent.get("cue_id") not in locked)
                   for item in _candidates(list(project.cues), records, _receipts(project))}
     from .math_text import project_enabled
-    from ..projects.studio_runtime_state import state_for
+    from .translation_jobs import _owner
     editable = hasattr(project, 'render_settings') and hasattr(project, 'project_id')
-    revisions = dict(state_for(project).content_revisions) if editable else {}
+    from ..projects.studio_runtime_state import state_for
     return TranslationSource(cues, records, references, language, math_formulas=project_enabled(project),
+                             project_owner=_owner(project) if editable else "",
                              project_id=str(getattr(project, 'project_id', '')), project_instance=id(project) if editable else 0,
-                             content_revisions=revisions, revisions=dict(translation_revisions(project)),
+                             content_revisions=dict(state_for(project).content_revisions) if editable else {},
+                             revisions=dict(translation_revisions(project)),
                              target_at_start=container_target(project),
                              terminology=term_policy,
-                             source_locale=source_locale,
+                             source_locale=source_locale, locked_ids=locked,
                              inline_pairs=normalize_glossary(meta.get('translation_glossary', ())))
 
 
-def translation_context_source(project):
-    """Small chronological source view; no record/history deep copy."""
+def translation_context_source(project, around=None):
+    """Small chronological source view; no record/history deep copy.
+
+    ``around``: ``(caption tree, caption ID)``. Only that caption and the lines a note about it looks at
+    (``_context_note``); for a project that names its language (``named_language``)."""
     from .segmentation_profiles import project_language_tag
-    language=_translation_language(project);eligible=_source_cue_ids(project,language)
+    if around is not None:
+        language = named_language(project)
+        rows = _lines_around(*around, _is_source(project, language))
+    else:
+        rows, language = project.cues, _translation_language(project)
+        eligible = _source_cue_ids(project, language)
+        rows = [cue for cue in rows if cue.id in eligible]
     speakers={s.id:s.name for s in project.speakers}
-    ordered=sorted((c for c in project.cues if c.id in eligible),key=lambda c:(c.start_ms,c.end_ms,c.id))
+    ordered=sorted(rows,key=lambda c:(c.start_ms,c.end_ms,c.id))
     cues=tuple(SourceCue(c.id,c.text,c.start_ms,c.end_ms,c.speaker_id,speakers.get(c.speaker_id,''),i)
                for i,c in enumerate(ordered))
     return TranslationSource(cues,{}, {}, language=language,source_locale=project_language_tag(project))
+
+
+CONTEXT_CUES = 3        # lines before and after that a kept translation notes
+
+
+def _lines_around(tree, cue_id, is_source):
+    row = tree.get_by_id(cue_id)
+    if row is None or not is_source(row):
+        return []
+    found, at = [row], tree.row_number(cue_id)
+    for ranks in (range(at - 1, -1, -1), range(at + 1, len(tree))):
+        left = CONTEXT_CUES
+        for rank in ranks:
+            other = tree.at_rank(rank)
+            if is_source(other):
+                found.append(other)
+                left -= 1
+                if not left:
+                    break
+    return found
+
+
+def _observed_context(source, cue_id):
+    """An opening may observe an old translation without claiming a new edit."""
+    return _context_note(source, cue_id, OBSERVED_CONTEXT)
 
 
 def prepare_context_dependencies(project):
@@ -1318,12 +1438,17 @@ def prepare_context_dependencies(project):
     records=records_of(project)
     missing=[key for key,record in records.items() if record.get('text') and not record.get('source_context_identity')]
     if not missing:return
+    # A pending split or partial merge is not a translation request. An
+    # opening must not add a context to it behind the edit's back.
+    texts = {cue.id: cue.text for cue in project.cues}
+    missing = [key for key in missing if key in texts and status_of(records[key], texts[key]) in (DONE, MANUAL)]
+    if not missing:
+        return
     source=translation_context_source(project);container=_ensure_container(project)
     for key in missing:
         cue=source.cue(key);record=container['records'].get(key)
         if cue is None or record is None or record.get('source_sha')!=source_sha(cue.text):continue
-        container['records'][key]=dict(record,source_context_identity=context_identity(source,key,3),
-            source_context_cues=3,source_context_basis='first_observed_project_revision')
+        container['records'][key]=dict(record,**_observed_context(source, key))
 
 
 def translation_text_source(project) -> TranslationSource:
@@ -1412,7 +1537,7 @@ def plan_batches(project, cue_ids: Iterable[str] | None, *, max_items: int = 40,
     source = _as_source(project)
     max_items, context_cues = max(1, int(max_items)), max(0, int(context_cues))
     wanted = None if cue_ids is None else {str(item) for item in cue_ids}
-    targets = [cue for cue in source.cues if wanted is None or cue.id in wanted]
+    targets = [cue for cue in source.cues if cue.id not in source.locked_ids and (wanted is None or cue.id in wanted)]
     groups: list[list[SourceCue]] = []
     chars = 0
     for cue in targets:
@@ -1431,6 +1556,8 @@ def plan_batches(project, cue_ids: Iterable[str] | None, *, max_items: int = 40,
         lines, previous = [], None
         for index in sorted(indexes):
             cue = source.cues[index]
+            if cue.id in source.locked_ids:
+                continue
             is_target = index in target_index
             lines.append(BatchLine(
                 id=cue.id, text=cue.text, speaker=_speaker_label(cue), translate=is_target,
@@ -1651,8 +1778,8 @@ def build_messages(batch: TranslationBatch, *, target: str = DEFAULT_TARGET, gam
     system += ('\nPreserve speaker identity, referents, negation, intention, actions, tone and established names. '
                'Context lines are read-only evidence for understanding; never copy their extra facts into an output line. '
                'Do not reinterpret a name or intentional self-correction as filler or silently remove a meaningful repetition.')
-    from .translation_fidelity import source_quantities
-    if any(source_quantities(row["text"], source_language) for row in lines if row["translate"]):
+    from .translation_fidelity import stated
+    if any(stated(row["text"], source_language) for row in lines if row["translate"]):
         system += ('\nPreserve the exact value, sign, percentage and specified currency for each output ID. '
                    'Equivalent localized numeral units are allowed (100億 = 100亿 = 10 billion); do not convert '
                    'currencies or borrow quantities from context. An independent number still needs a string translation.')
@@ -1725,30 +1852,96 @@ def _nontechnical_latin_letters(output: str, allowed: set[str]) -> int:
     return max(0, total - exempt)
 
 
+def check_numbers(source_text: str, text: str, target: str = DEFAULT_TARGET, source_language: str = "", *, terms=()):
+    """The amounts of both texts compared by meaning (``translation_fidelity.Verdict``), library names left out."""
+    from .translation_fidelity import compare
+    source, output = normalize_source(source_text), clean_translation(text)
+    for row in terms:                       # 三月七, "Studio 54": a number inside a name was settled by the term check
+        for surface in (row["source"], *(row.get("aliases") or ())):
+            if len(surface) > 1:
+                source = source.replace(surface, " ")
+        for surface in (row["target"], *(row.get("target_aliases") or ())):
+            if len(surface) > 1:
+                output = output.replace(surface, " ")
+    return compare(source, output, source_language_of(source_language) if source_language else "",
+                   TARGET_LANGUAGE.get(normalize_target(target), "zh"))
+
+
+def number_detail(source_text: str, text: str, target: str = DEFAULT_TARGET, source_language: str = "", *, terms=()) -> dict:
+    """``{source, output, why}`` of the first amount that contradicts the source, {} when none does."""
+    from .translation_fidelity import CHANGED
+    verdict = check_numbers(source_text, text, target, source_language, terms=terms) if str(text or '').strip() else None
+    return verdict.detail if verdict is not None and verdict.status == CHANGED else {}
+
+
+def number_doubts(source_text: str, text: str, target: str = DEFAULT_TARGET, source_language: str = "", *, terms=()) -> list[dict]:
+    """What a person should look at in a written translation: ``[{source, output, why}]``, [] when the numbers agree."""
+    from .translation_fidelity import UNSURE
+    verdict = check_numbers(source_text, text, target, source_language, terms=terms)
+    return [row.as_dict() for row in verdict.differences[:3]] if verdict.status == UNSURE else []
+
+
+def kept_candidate(source_text: str, rejected: Mapping | None, target: str, source_language: str = "", *,
+                   terms=(), math: bool = False, names=()) -> str:
+    """A refused answer that passes today's rules, ready to be written, or ''.
+
+    Only an answer that was made for exactly this text and that a check refused. A misplaced, repeated or
+    malformed answer was never known to belong to the caption.
+    """
+    candidate = (rejected or {}).get('rejected_translation')
+    if (not isinstance(candidate, str) or not candidate.strip() or rejected.get('source_sha') != source_sha(source_text)
+            or kind_of(rejected.get('reason')) in (REQUEST, MISSING)):
+        return ''
+    from .math_text import has_placeholders, mask_formulas, unmask_formulas
+    shown, formulas = mask_formulas(source_text) if math or has_placeholders(candidate) else (source_text, ())
+    if validate_translation(shown, candidate, target, source_language, terms=terms, names=names) is not None:
+        return ''
+    value = clean_translation(candidate)
+    if formulas or has_placeholders(value):
+        value = unmask_formulas(value, formulas) or ''
+    return value
+
+
 def validate_translation(source_text: str, text: str, target: str = DEFAULT_TARGET,
-                         source_language: str = "", *, terms=()) -> str | None:
-    """Reason a single translation is unusable, or None when acceptable."""
+                         source_language: str = "", *, terms=(), names=()) -> str | None:
+    """Reason a single translation is unusable, or None when acceptable. ``names``: translation_language.known_names.
+
+    The order is copied text, language, names, numbers, so the reason names the first thing to repair.
+    A number that cannot be judged is no reason: see ``check_numbers``.
+    """
     output = clean_translation(text)
     if not output:
         return "empty"
     if _TIMESTAMP.search(output):
         return "timestamp"
+    source = normalize_source(source_text)
+    target_language = TARGET_LANGUAGE.get(normalize_target(target), "zh")
+    issue = _validate_language(source, output, target_language, source_language, terms, names)
+    if issue:
+        return issue
     from ..glossary.translation_terms import validation_issues
     missing = validation_issues(source_text, output, terms)
     if missing:
         return 'terminology_mismatch:' + '; '.join(f"{row['source']} → {row['target']}" for row in missing)
-    source = normalize_source(source_text)
-    target_language = TARGET_LANGUAGE.get(normalize_target(target), "zh")
     if (target_language=='zh' and source.casefold().strip(' .!?') in {'no','not','never','non','mai'}
             and script_counts(output)['han'] and not re.search(r'不|没|否|无|未|非|别|勿|假|错',output)):
         return 'negation_mismatch'
-    from .translation_fidelity import equivalent_standalone, quantity_mismatch
-    numeric_source_language = source_language_of(source_language) if source_language else ""
-    if quantity_mismatch(source, output, numeric_source_language, target_language):
+    from .translation_fidelity import CHANGED
+    if check_numbers(source, output, target, source_language, terms=terms).status == CHANGED:
         return 'number_mismatch'
-    # Some subtitle rows are only one number. A valid equivalent does not
-    # need target-script letters (e.g. 100億 -> 10000000000).
-    if equivalent_standalone(source, output, numeric_source_language, target_language):
+    return None
+
+
+def _validate_language(source: str, output: str, target_language: str, source_language: str, terms=(), names=()) -> str | None:
+    """Copied or untranslated text, or None."""
+    from .translation_fidelity import only_amounts
+    from .translation_language import fold, interjection
+    content = fold(output)
+    if any(content == fold(row["target"]) for row in terms) and content:
+        return None                          # the library asks for exactly this word
+    # A line that is only a number, a date or a share needs no letters of the target language.
+    if only_amounts(output, target_language) and (only_amounts(source, source_language_of(source_language) if source_language else "")
+                                                  or len(fold(source)) <= 8):
         return None
     if target_language != "zh":
         issue = _validate_foreign(source, output, target_language, source_language_of(source_language))
@@ -1766,10 +1959,10 @@ def validate_translation(source_text: str, text: str, target: str = DEFAULT_TARG
     if _letters(source)["hangul"]:
         # Korean -> Chinese (2026-10-19): Hangul must not come back.
         out = _letters(output)
-        if _content(output) == _content(source):
+        if content == fold(source):
             return "echo_source"
         if not out["han"]:
-            return "korean_output" if out["hangul"] else "no_chinese"
+            return "korean_output" if out["hangul"] else None if _kept_tokens(source, output) else "no_chinese"
         return "korean_output" if out["hangul"] > out["han"] else None
     src = script_counts(source)
     src_kana = src["hiragana"] + src["katakana"]
@@ -1781,7 +1974,7 @@ def validate_translation(source_text: str, text: str, target: str = DEFAULT_TARG
         latin = letters["latin"] + letters["cyrillic"]
         if latin < 12 or len(source.split()) < 3:
             technical, _ = _source_technical_latin_tokens(source)
-            if _content(output)==_content(source) and latin:
+            if content == fold(source) and latin:
                 tokens=re.findall(r'[^\W\d_]+',source,re.UNICODE)
                 ordinary={'ciao','grazie','buongiorno','buonasera','salve','ragazzi','non','si','sì',
                           'hello','thanks','thank','you','yes','no','please','bueno','bonjour','merci'}
@@ -1797,30 +1990,51 @@ def validate_translation(source_text: str, text: str, target: str = DEFAULT_TARG
         technical, has_identifier = _source_technical_latin_tokens(source)
         residual_latin = _nontechnical_latin_letters(output, technical)
         if not out["han"]:
-            if (has_identifier and not residual_latin and len(source.split()) <= 8
-                    and _content(output) == _content(source)):
+            if content == fold(source) and has_identifier and not residual_latin and len(source.split()) <= 8:
                 return None
-            return "echo_source" if _content(output) == _content(source) else "no_chinese"
+            return "echo_source" if content == fold(source) else "no_chinese"
         if residual_latin > 2 * out["han"] and residual_latin >= 12:
             return "english_output"
         return None
+    # Japanese (or Chinese characters whose language is unknown) -> Chinese.
+    from .translation_language import untranslated_loanword, without_kept
     katakana_name = src["katakana"] > 0 and not src["hiragana"] and not src["han"]
     # A kanji-only word is often the same word in Chinese (期待, 反省, 注意).
     kanji_word = src["han"] > 0 and not src_kana
     out = script_counts(output)
     out_kana = out["hiragana"] + out["katakana"]
-    source_content, output_content = _content(source), _content(output)
-    if output_content == source_content:
-        return None if katakana_name or kanji_word else "echo_source"
-    if src_kana and len(source_content) >= 4 and source_content in output_content:
+    source_content = fold(source)
+    if content == source_content:
+        return None if katakana_name or kanji_word or interjection(source) else "echo_source"
+    if not content:
+        return None if interjection(source) else "no_chinese"        # え？ -> ？
+    # What is left without the names both texts share. A name alone does not make a translation.
+    left = script_counts(without_kept(source, output, terms, names))
+    left_kana = left["hiragana"] + left["katakana"]
+    if src_kana and len(source_content) >= 4 and source_content in content and (left_kana or not left["han"]):
         return "echo_source"
     if not out["han"]:
-        if katakana_name and not out["hiragana"]:
+        if katakana_name and not out["hiragana"] or not out_kana and _kept_tokens(source, output):
             return None
         return "japanese_output" if out_kana else "no_chinese"
-    if out["hiragana"] >= 2 or out_kana / max(1, out_kana + out["han"]) > 0.5:
+    if left["han"] < 2 and not katakana_name:
+        left_kana, left = out_kana, out              # レアアイテムゲット了 is not translated
+    if left["hiragana"] >= 2 or left_kana / max(1, left_kana + left["han"]) > 0.5:
+        return "japanese_output"
+    if left["hiragana"] and not {char for char in output if _is_han(ord(char))} - set(source):
+        return "japanese_output"                     # 東京行う for 東京行こう: nothing in it is Chinese
+    if not katakana_name and untranslated_loanword(source, output, terms, names):
         return "japanese_output"
     return None
+
+
+def _kept_tokens(source: str, output: str) -> bool:
+    """はい、OK -> OK: a short line whose answer is only a word that was already written in Latin letters."""
+    tokens = [token.casefold() for token in re.findall(r"[A-Za-z][A-Za-z0-9]*|\d+", unicodedata.normalize("NFKC", output))]
+    known = {token.casefold() for token in re.findall(r"[A-Za-z][A-Za-z0-9]*|\d+", unicodedata.normalize("NFKC", source))}
+    letters = _letters(source)
+    rest = letters["hiragana"] + letters["katakana"] + letters["han"] + letters["hangul"]
+    return bool(tokens) and set(tokens) <= known and rest <= 4
 
 
 def _validate_foreign(source: str, output: str, target_language: str, source_language: str) -> str | None:
@@ -1828,13 +2042,14 @@ def _validate_foreign(source: str, output: str, target_language: str, source_lan
     src, out = _letters(source), _letters(output)
     src_cjk = src["han"] + src["hiragana"] + src["katakana"] + src["hangul"]
     # Chinese/Japanese -> English grows about three times in characters.
+    from .translation_language import fold, kept_phrase
     factor = 8 if target_language in ("en", *EUROPEAN) and src_cjk else 4
     if len(output) > factor * len(source) + 30:
         return "too_long"
     out_kana = out["hiragana"] + out["katakana"]
     # A short Latin token (GG, OK, a name) may stay as it is.
     latin_token = not src_cjk and (src["latin"] + src["cyrillic"] < 12 or len(source.split()) < 3)
-    if _content(output) == _content(source):
+    if fold(output) == fold(source):
         if latin_token:
             return None
         # A short kanji word is often the same word in Japanese (注意, 期待).
@@ -1844,6 +2059,8 @@ def _validate_foreign(source: str, output: str, target_language: str, source_lan
     if target_language == "en":
         # A kept name (I love 原神) is fine; untranslated phrases are not.
         cjk = out["han"] + out_kana + out["hangul"]
+        if (name := kept_phrase(source, output)) and out["latin"] >= 1.5 * name:
+            cjk -= name
         if cjk > out["latin"] or (cjk >= 3 and cjk >= 0.3 * (cjk + out["latin"])):
             return "not_english"
         return None
@@ -1863,6 +2080,8 @@ def _validate_foreign(source: str, output: str, target_language: str, source_lan
         return None
     if target_language in EUROPEAN:
         cjk = out["han"] + out_kana + out["hangul"]
+        if (name := kept_phrase(source, output)) and out["latin"] >= 1.5 * name:
+            cjk -= name
         if cjk > out["latin"] or (cjk >= 3 and cjk >= 0.3 * (cjk + out["latin"])) or out["cyrillic"] > out["latin"]:
             return f"not_{LANGUAGE_NAMES[target_language].lower()}"
         return None
@@ -1895,20 +2114,53 @@ def _strip_fences(text: str) -> str:
     return value
 
 
+_LINE_BREAKS = dict.fromkeys(map(ord, '\x85\u2028\u2029'), '\n')
+_UNPRINTABLE = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff\ufeff\ufffd-\uffff]')
+
+
+def _readable(value: Any) -> Any:
+    """The answer without what no file, subtitle or project can hold: half of an emoji, a NUL, control codes."""
+    if isinstance(value, str):
+        return _UNPRINTABLE.sub('', value.translate(_LINE_BREAKS))
+    if isinstance(value, Mapping):
+        return {_readable(key): _readable(item) for key, item in value.items()}
+    return [_readable(item) for item in value] if isinstance(value, list) else value
+
+
 def _payload_items(payload: Any) -> list | None:
+    items = _raw_items(payload)
+    if items is None:
+        return None
+    # Never clean a malformed ID into somebody else's ID. Text cleanup
+    # applies to values, not to field names or ownership evidence.
+    rows, ambiguous = [], set()
+    for row in items:
+        if not isinstance(row, Mapping):
+            continue
+        key = row.get("id")
+        if type(key) not in (int, str) or str(key).strip() != str(key) or _readable(key) != key:
+            continue
+        if "cue_id" in row and row["cue_id"] != key:
+            ambiguous.add(str(key))
+            continue
+        rows.append({field: _readable(value) for field, value in row.items()})
+    return [row for row in rows if str(row["id"]) not in ambiguous]
+
+
+def _raw_items(payload: Any) -> list | None:
     if isinstance(payload, (str, bytes)):
         try:
-            payload = json.loads(_strip_fences(payload.decode("utf-8") if isinstance(payload, bytes) else payload))
-        except (ValueError, UnicodeDecodeError):
+            from ..providers import response_json
+            payload = response_json.loads(_strip_fences(payload.decode("utf-8") if isinstance(payload, bytes) else payload))
+        except (ValueError, UnicodeDecodeError, RecursionError):
             return None
     if isinstance(payload, list):
         return payload
     if not isinstance(payload, Mapping):
         return None
-    for key in ("items", "translations", "results"):
-        value = payload.get(key)
-        if isinstance(value, list):
-            return value
+    envelopes = [payload[key] for key in ("items", "translations", "results") if key in payload]
+    if envelopes:
+        return envelopes[0] if len(envelopes) == 1 and isinstance(envelopes[0], list) else None
     if payload and all(isinstance(value, str) for value in payload.values()):
         return [{"id": key, "translation": value} for key, value in payload.items()]
     return None
@@ -1927,7 +2179,7 @@ def answer_heads(batch: TranslationBatch, payload: Any, *, math=False) -> dict[s
 
 def validate_response(batch: TranslationBatch, payload: Any, target: str = DEFAULT_TARGET,
                       source_language: str = "", *, terminology=None, math=False, merged=False,
-                      doubt=False) -> tuple[dict[str, str], dict[str, str]]:
+                      doubt=False, names=()) -> tuple[dict[str, str], dict[str, str]]:
     """``(accepted {id: text}, problems {id: reason})`` for one batch.
 
     Unknown ids are reported under their own id; batch-level notes (order,
@@ -1953,13 +2205,15 @@ def validate_response(batch: TranslationBatch, payload: Any, target: str = DEFAU
         identifier=raw.get('id')
         cue_id=str(identifier).strip() if identifier is not None and not isinstance(identifier,bool) else ''
         value = raw.get("translation", raw.get("text"))
-        if isinstance(value,(dict,list,bool)):
-            problems[cue_id]='malformed_translation_type'
-            continue
-        text = "" if value is None else str(value)
         if cue_id not in expected_set:
             problems[cue_id or "?"] = "unknown_id"
             continue
+        if cue_id in problems or isinstance(value, (dict, list, bool)):
+            if cue_id in seen or cue_id in problems:
+                conflicts.add(cue_id)
+            problems[cue_id] = "malformed_translation_type"
+            continue
+        text = "" if value is None else str(value)
         if cue_id in seen:
             if clean_translation(seen[cue_id]) != clean_translation(text):
                 conflicts.add(cue_id)
@@ -1981,7 +2235,7 @@ def validate_response(batch: TranslationBatch, payload: Any, target: str = DEFAU
                 from .math_text import mask_formulas
                 source_text = mask_formulas(source_text)[0]
                 terms = relevant(terminology, source_language, target, source_text)
-            reason = validate_translation(source_text, seen[cue_id], target, source_language, terms=terms)
+            reason = validate_translation(source_text, seen[cue_id], target, source_language, terms=terms, names=names)
             if reason:
                 problems[cue_id] = reason
             else:
@@ -2003,7 +2257,7 @@ def validate_response(batch: TranslationBatch, payload: Any, target: str = DEFAU
 def cache_key(source_text: str, context_texts: Sequence[str], *, target: str, model: str, provider: str,
               glossary_digest: str = "", prompt_version: str = PROMPT_VERSION, extra: str = "",
               validation_version: str | None = None) -> str:
-    """sha256 over every input that can change a translation."""
+    """sha256 over every input that can change a translation. The check rules are none: see CACHE_VALIDATION."""
     parts = {
         "source": normalize_source(source_text),
         "context": [normalize_source(text) for text in context_texts],
@@ -2011,7 +2265,7 @@ def cache_key(source_text: str, context_texts: Sequence[str], *, target: str, mo
         "model": str(model or ""),
         "provider": str(provider or ""),
         "prompt_version": str(prompt_version or ""),
-        "validation_version": VALIDATION_VERSION if validation_version is None else str(validation_version),
+        "validation_version": CACHE_VALIDATION if validation_version is None else str(validation_version),
         "glossary": str(glossary_digest or ""),
         "extra": str(extra or ""),
     }
@@ -2025,7 +2279,8 @@ def context_texts(source: TranslationSource, cue_id: str, context_cues: int = 3)
         return []
     before = source.cues[max(0, cue.index - context_cues):cue.index]
     after = source.cues[cue.index + 1:cue.index + 1 + context_cues]
-    return [item.text for item in before] + ["␞"] + [item.text for item in after]
+    return ([item.text for item in before if item.id not in source.locked_ids] + ["␞"] +
+            [item.text for item in after if item.id not in source.locked_ids])
 
 
 def context_identity(source: TranslationSource,cue_id: str,context_cues: int=3):
@@ -2037,11 +2292,28 @@ def context_identity(source: TranslationSource,cue_id: str,context_cues: int=3):
         'lines':[(c.id,c.text,c.speaker_id,c.speaker_name,c.start_ms,c.end_ms) for c in window]})
 
 
-def _cache_extra(source: TranslationSource, cue_id: str, game_context: str, context_cues: int=3) -> str:
+def _context_note(source: TranslationSource, cue_id: str, basis: str) -> dict:
+    """What a record keeps about the lines around it when it is written."""
+    from .translation_neighbours import noted
+    return dict(source_context_identity=context_identity(source,cue_id,CONTEXT_CUES), source_context_cues=CONTEXT_CUES,
+                source_context_basis=basis, source_neighbours=noted(source, cue_id))
+
+
+def _said_around(source: TranslationSource, cue_id: str, context_cues: int=3) -> str:
+    """As ``context_identity``, of what a request really says: who said what around the caption, not when."""
+    cue = source.cue(cue_id)
+    if cue is None:
+        return ''
+    window = source.cues[max(0, cue.index-context_cues):cue.index+context_cues+1]
+    return _digest({'version': 'said-around-v1', 'source_language': source.language, 'source_locale': getattr(source, 'source_locale', ''),
+                    'at': min(cue.index, context_cues), 'lines': [(c.text, c.speaker_id, c.speaker_name) for c in window]})
+
+
+def _cache_extra(source: TranslationSource, cue_id: str, game_context: str, context_cues: int=3, *, timed: bool=True) -> str:
     references = [[item.get("source_text", ""), item.get("translation", "")]
                   for item in source.references.get(cue_id, ())]
     return _digest({"game_context": str(game_context or "").strip(), "reference": references,
-                    "context_identity":context_identity(source,cue_id,context_cues)})
+                    "context_identity":(context_identity if timed else _said_around)(source,cue_id,context_cues)})
 
 
 def cache_lookup(cache: Mapping | None, key: str) -> str:
@@ -2079,7 +2351,9 @@ class TranslationResult:
     inline_pairs_at_start: tuple | None = None
     request_pairs: tuple = ()
     source_language_at_start: str | None = None
+    source_locale_at_start: str | None = None
     terminology_warnings: dict[str, list] = field(default_factory=dict)
+    number_reviews: dict[str, list] = field(default_factory=dict)     # written, but nobody could judge the numbers
     overwrite_manual: bool = False
     overwrite_legacy: bool = False
     requested: tuple[str, ...] = ()
@@ -2100,14 +2374,15 @@ class TranslationResult:
     content_revisions: dict[str, int] = field(default_factory=dict)
     revisions: dict[str, int] = field(default_factory=dict)
     baseline_records: dict | None = None
-    source_bounds: dict[str, tuple] = field(default_factory=dict)
     context_identities: dict[str,str] = field(default_factory=dict)
+    neighbours: dict[str, dict] = field(default_factory=dict)        # translation_neighbours.noted at the request
     context_cues: int = 3
     target_at_start: str | None = None
     discarded: dict[str, str] = field(default_factory=dict)
     diagnostic: Any = field(default=None, repr=False)
     mode: str = "single"          # 2026-12-09: "refined" = 直译 → 反思 → 润色
     refine: Any = None             # refined_translation.RefineReport when mode is refined
+    project_owner: str = field(default="", repr=False)
 
     @property
     def succeeded(self) -> tuple[str, ...]:
@@ -2167,6 +2442,159 @@ def _call_provider(provider, messages, *, max_tokens: int, timeout: float, cance
                              **kwargs)
 
 
+def _uncertain_dispatch(error: BaseException, provider, job) -> bool:
+    """A reported model length limit is distinct from a connection lost mid-answer."""
+    from ..providers.provider_input_budget import failure_category
+    from ..providers.provider_service import AIClient
+    from .translation_jobs import _uncertain_failure
+
+    if getattr(provider, "provider_id", "") == "local" or (job is None and not isinstance(provider, AIClient)):
+        return False
+    category = failure_category(error)
+    if category in _TRUNCATED_CATEGORIES:
+        seen = set()
+        while error is not None and id(error) not in seen:
+            seen.add(id(error))
+            info = getattr(error, "diagnostics", None)
+            if isinstance(info, Mapping) and (info.get("stream") or info.get("finish_reason")):
+                return info.get("finish_reason") not in ("length", "max_tokens")
+            error = error.__cause__
+        return True
+    return _uncertain_failure(category) or category in {
+        "reasoning_only", "empty_response", "provider_no_body", "response_too_large", "ambiguous_response",
+    }
+
+
+def _finished_items(error: BaseException | None) -> list | None:
+    """A cut answer may contain whole rows. None means the envelope is ambiguous.
+
+    Recover only a single root list, or direct children of its named item list.
+    Searching every opening brace would also promote examples and tool arguments.
+    """
+    from ..providers import response_json
+
+    text, seen = '', set()
+    while error is not None and not text and id(error) not in seen:
+        if getattr(error, 'category', '') == 'ambiguous_response':
+            return None
+        seen.add(id(error))
+        text, error = str(getattr(error, 'partial', '') or ''), error.__cause__
+    if not text:
+        return []
+    start = re.search(r'[\[{]', text)
+    if start is None:
+        return None
+    decoder = response_json.decoder()
+    try:
+        value, end = decoder.raw_decode(text, start.start())
+    except (response_json.AmbiguousResponse, RecursionError):
+        return None
+    except ValueError:
+        pass  # A cut or a broken quotation mark; check each direct row below.
+    else:
+        if re.search(r'[\[\]{}]', text[end:]):
+            return None
+        return _raw_items(value) or None
+
+    opening = re.compile(r'(?:\{\s*"(?:items|translations|results)"\s*:\s*)?\[\s*').match(text, start.start())
+    if not opening:
+        return None
+    at, rows = opening.end(), []
+    while at < len(text) and text[at] == '{':
+        try:
+            row, end = decoder.raw_decode(text, at)
+        except (response_json.AmbiguousResponse, RecursionError):
+            return None
+        except ValueError:
+            # A truncated last row is not an answer. A broken final quoted
+            # field in a flat row can be skipped without losing its siblings.
+            close = text.find('}', at + 1)
+            if close < 0:
+                return (rows or None) if not re.search(r'[\[{]', text[at + 1:]) else None
+            broken = text[at:close + 1]
+            field = re.search(r'"translation"\s*:\s*"[^{}\[\],:]*"\s*\}$', broken)
+            if field is None:
+                return None
+            try:
+                damaged = response_json.loads(broken[:field.start()] + '"translation":""}')
+            except (ValueError, RecursionError):
+                return None
+            if not isinstance(damaged, dict) or not isinstance(damaged.get('id'), str):
+                return None
+            row, end = None, close + 1
+        if row is not None:
+            if not isinstance(row, dict) or 'id' not in row:
+                return None
+            rows.append(row)
+        at = end
+        while at < len(text) and text[at].isspace():
+            at += 1
+        if at == len(text):
+            break
+        if text[at] == ']':
+            tail = text[at + 1:].lstrip()
+            if text[start.start()] == '{' and tail.startswith('}'):
+                tail = tail[1:]
+            return None if re.search(r'[\[\]{}:,]', tail) else rows or None
+        if text[at] != ',':
+            return None
+        at += 1
+        while at < len(text) and text[at].isspace():
+            at += 1
+    return (rows or None) if at == len(text) else None
+
+
+class _Stopped(Exception):
+    category = 'cancelled'
+
+
+def _ask_for(ask: Callable[[Callable[[], bool]], Any], stopped: Callable[[], bool], arrived: Callable[[Any, Exception | None], None],
+             late: Callable[[Any, Exception | None], None], ended: Callable[[], None], *, free: bool) -> Any:
+    """One request, in a thread of its own. Stopping ends the waiting for a paid one, not the request.
+
+    ``arrived(answer, error)`` runs before anybody uses the answer, ``late(answer, error)`` when nobody waits for it any
+    more, ``ended()`` when there is nothing left to do for the request."""
+    import contextvars
+    found: dict[str, Any] = {}
+    over, turn = threading.Event(), threading.Lock()
+
+    def work() -> None:
+        answer = error = None
+        try:
+            answer = ask(stopped if free else lambda: False)
+        except Exception as exc:  # noqa: BLE001 - raised again where it was asked
+            error = exc
+        try:
+            arrived(answer, error)
+        finally:
+            with turn:
+                found.update(answer=answer, error=error)
+                if 'left' not in found:
+                    ended()
+                over.set()
+            if 'left' in found:
+                try:
+                    late(answer, error)
+                finally:
+                    ended()
+
+    context = contextvars.copy_context()
+    try:
+        threading.Thread(target=lambda: context.run(work), name='translation-request', daemon=True).start()
+    except RuntimeError:                                # no thread to be had: nothing was sent
+        ended()
+        raise
+    while not over.wait(.05):
+        if not free and stopped():
+            with turn:
+                if not over.is_set():
+                    found['left'] = True
+                    raise _Stopped('stopped')
+    if found['error'] is not None:
+        raise found['error']
+    return found['answer']
+
+
 def _knowledge_context(game_context: str, media: str) -> list[str]:
     from pathlib import Path
     from ..glossary.knowledge_base import context_strings
@@ -2185,7 +2613,8 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
               retry_wait: Callable[[float], bool] | None = None,
               event: Callable[[dict], None] | None = None, workers: int = 1, entrypoint: str = "translate",
               style_prompt: str = "", official_terms: bool = True, knowledge: bool = True,
-              mode: str = "single") -> TranslationResult:
+              mode: str = "single", job=None, cache_only: bool = False,
+              before_request: Callable[[Sequence[str]], None] | None = None) -> TranslationResult:
     """Translate cues in timeline-ordered batches; never mutates the project.
 
     ``workers`` > 1 sends that many first-round batches at once (2026-10-22:
@@ -2202,11 +2631,20 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
     batch are kept even when siblings fail. Cancellation keeps finished items.
     At most four first-round batches are admitted; no whole-task future queue
     is created. Each worker owns a client facade and its diagnostic receipt.
+    ``job`` (translation_jobs.TranslationJob) keeps every answer on disk as it
+    arrives, and first gives back those of an earlier run that no project shows.
     """
     from ..providers.provider_input_budget import (DETERMINISTIC_FAILURES, InputBudgetError, failure_category,
                                         prepare_input, retry_delay, wait_retry)
 
     source = _as_source(project)
+    if job is not None:
+        from .translation_jobs import TranslationJob
+        if isinstance(job, TranslationJob) and (
+                job.project_id != source.project_id or
+                (job.project_instance and (job.project_instance != source.project_instance
+                                           or job.owner != source.project_owner))):
+            raise ValueError("翻译快照与当前工程不一致，未读取回覆或发送请求。")
     math = bool(getattr(source, "math_formulas", False))
     target = normalize_target(target)
     source_language = str(getattr(source, "language", "") or "")
@@ -2244,8 +2682,10 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
     model = str(getattr(provider, "model", "") or "")
     provider_id = str(getattr(provider, "provider_id", "") or "")
     speaker_names = {cue.speaker_id: cue.speaker_name for cue in source.cues if cue.speaker_name}
+    from .translation_language import known_names
+    names = known_names([cue.text for cue in source.cues], speaker_names.values())
     wanted = None if cue_ids is None else {str(item) for item in cue_ids}
-    requested = [cue.id for cue in source.cues if wanted is None or cue.id in wanted]
+    requested = [cue.id for cue in source.cues if cue.id not in source.locked_ids and (wanted is None or cue.id in wanted)]
     result = TranslationResult(target=target, model=model, provider=provider_id, glossary_digest=digest,
                                prompt_version=prompt_version,
                                overwrite_manual=bool(overwrite_manual), overwrite_legacy=bool(overwrite_legacy),
@@ -2255,23 +2695,39 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
     result.terms_bound = True
     result.diagnostic = event
     result.source_language_at_start = source.language
+    result.source_locale_at_start = source.source_locale
     result.sources = {cue_id: source.cue(cue_id).text for cue_id in requested}
     result.project_id = source.project_id
     result.project_instance = source.project_instance
+    result.project_owner = source.project_owner
     result.content_revisions = dict(source.content_revisions)
     result.revisions = dict(source.revisions)
     result.baseline_records = _json_copy(dict(source.records))
-    result.source_bounds = {cue.id: (cue.start_ms, cue.end_ms, cue.speaker_id) for cue in source.cues}
     result.context_cues=context_cues
     result.context_identities={cue_id:context_identity(source,cue_id,context_cues) for cue_id in requested}
+    from .translation_neighbours import noted
+    result.neighbours={cue_id:noted(source,cue_id) for cue_id in requested}
     result.target_at_start = source.target_at_start
+    # A deliberate empty record is not a missing answer or a style sample.
+    # Only the explicit, single-caption command can ask for it again.
+    explicit = (requested[0] if entrypoint == "studio_single_retranslate" and overwrite_manual
+                and wanted is not None and len(wanted) == len(requested) == 1 else None)
+    cleared = {cid for cid, row in source.records.items()
+               if isinstance(row, Mapping) and row.get("origin") == ORIGIN_MANUAL
+               and row.get("cleared") and cid != explicit}
+    # Omit these lines even from outgoing read-only context. Keep the original
+    # snapshot for local verification of a previously paid, multi-line reply.
+    outgoing = replace(source, locked_ids=source.locked_ids | cleared) if cleared else source
     protected = [cue_id for cue_id in requested
-                 if _protected(source.records.get(cue_id), overwrite_manual, overwrite_legacy)]
+                 if cue_id in cleared or _protected(source.records.get(cue_id), overwrite_manual, overwrite_legacy)]
     result.skipped_manual = tuple(protected)
     protected_set = set(protected)
-    work = [cue_id for cue_id in requested if cue_id not in protected_set or suggest_for_manual]
+    work = [cue_id for cue_id in requested if cue_id not in protected_set or
+            (suggest_for_manual and not source.records[cue_id].get('cleared'))]
     total = len(work)
     keys: dict[str, str] = {}
+    rules: dict[str, str] = {}       # as ``keys``, without the lines around the caption
+    moved: dict[str, str] = {}       # as ``keys``, without the times: a film that was cut or trimmed asks nothing new
     contexts: dict[str, str] = {}
     fresh: dict[str, str] = {}
     lock = threading.RLock()
@@ -2314,6 +2770,11 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
                 done = len(result.translations) + len(result.suggestions) + len(result.failed)
                 progress(done, total, message)
 
+    def remember(cue_id: str, text: str) -> None:
+        if cache is not None:
+            cache[keys[cue_id]] = cache[moved[cue_id]] = {"text": text, "target": target, "model": model, "provider": provider_id,
+                                                          "prompt_version": prompt_version, "at": _now()}
+
     def succeed(cue_id: str, text: str, cached: bool) -> None:
         item = TranslatedItem(cue_id, text, result.sources[cue_id], source_sha(result.sources[cue_id]),
                               contexts[cue_id], cached)
@@ -2326,44 +2787,149 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
             fresh[cue_id] = text
             if cached:
                 result.cache_hits.append(cue_id)
-            elif cache is not None:
-                cache[keys[cue_id]] = {"text": text, "target": target, "model": model, "provider": provider_id,
-                                       "prompt_version": prompt_version, "at": _now()}
+            else:
+                remember(cue_id, text)
 
-    for cue_id in work:
-        window = context_texts(source, cue_id, context_cues)
-        contexts[cue_id] = _digest(window)
-        term_context = result.sources[cue_id]
-        result.term_versions[cue_id] = rule_version(terminology, pairs, source_language, target, term_context)
-        key_inputs=dict(target=target,model=model,provider=provider_id,glossary_digest=result.term_versions[cue_id],
-                        prompt_version=prompt_version,extra=_digest([_cache_extra(source,cue_id,game_context,context_cues),request_policy]
-                                                                    + ([{'style': style_key}] if style_key else [])
-                                                                    + ([{'official': official_key}] if official_key else [])
-                                                                    + ([{'knowledge': knowledge_key}] if knowledge_key else [])))
-        keys[cue_id] = cache_key(result.sources[cue_id],window,**key_inputs)
-        previous=source.records.get(cue_id,{})
-        rejected=previous.get('rejected_response') or {}
-        candidate=rejected.get('rejected_translation')
-        if (rejected.get('validation_version')!=VALIDATION_VERSION and isinstance(candidate,str) and candidate
-                and rejected.get('source_sha')==source_sha(result.sources[cue_id])
-                and rejected.get('request_key')==cache_key(result.sources[cue_id],window,**key_inputs,
-                    validation_version=str(rejected.get('validation_version') or ''))
-                and validate_translation(result.sources[cue_id],candidate,target,source_language,
-                    terms=relevant(terminology, source_language, target, result.sources[cue_id])) is None):
-            succeed(cue_id,clean_translation(candidate),True)
-            emit('recovered_rejected_response',id=cue_id,previous_rule_version=rejected.get('validation_version'),
-                 rule_version=VALIDATION_VERSION)
-            continue
-        hit = cache_lookup(cache, keys[cue_id])
-        if (hit and validate_translation(result.sources[cue_id], hit, target, source_language) is None
-                and not validation_issues(result.sources[cue_id], hit, relevant(terminology, source_language, target, result.sources[cue_id]))):
-            succeed(cue_id, clean_translation(hit), True)
-    if result.cache_hits:
-        report(f"缓存命中 {len(result.cache_hits)} 条")
-        emit("cache", count=len(result.cache_hits))
+    def masked(*texts) -> tuple[str, ...]:
+        """The texts as they are judged: a formula is compared by its placeholder, not by the digits in it."""
+        if not math:
+            return texts
+        from .math_text import mask_formulas
+        return tuple(mask_formulas(text)[0] for text in texts)
 
     def resolved(cue_id: str) -> bool:
         return cue_id in result.translations or cue_id in result.suggestions or cue_id in result.failed
+
+    def facts_of(cue_id: str) -> dict:
+        """What an answer to this caption belongs to, for the job file: its words, the rules and the surroundings."""
+        return dict(sha=source_sha(result.sources[cue_id]), key=rules[cue_id], full=keys[cue_id], context=contexts[cue_id],
+                    identity=result.context_identities.get(cue_id, ''), near=result.neighbours.get(cue_id) or {})
+
+    def answer_of(cue_id: str, text: str) -> dict:
+        return dict(facts_of(cue_id), text=text)
+
+    def still_beside(facts: Mapping) -> bool:
+        """Half of a sentence whose other half reads differently now would need an update at once."""
+        return all((other := source.cue(key)) is None or source_sha(other.text) == sha
+                   for key, sha in (facts.get('near') or {}).items())
+
+    def again_written(cue_id: str, kept: Mapping) -> None:
+        """The record and the cache keep the surroundings the answer was made in, not those of today."""
+        keys[cue_id] = str(kept.get('full') or keys[cue_id])
+        contexts[cue_id] = str(kept.get('context') or '')
+        result.context_identities[cue_id] = str(kept.get('identity') or '')
+        result.neighbours[cue_id] = dict(kept.get('near') or {})
+        text = clean_translation(kept['text'])
+        remember(cue_id, text)
+        succeed(cue_id, text, True)
+
+    def judge(batch: TranslationBatch, payload: Any, careful: bool, again: bool) -> tuple[dict, dict]:
+        accepted, problems = validate_response(batch, payload, target, source_language, terminology=terminology,
+                                               math=math, merged=careful, doubt=careful and not again, names=names)
+        if math:
+            accepted, problems = _restore_formulas(source, accepted, problems)
+        for cue_id, text in list(accepted.items()):
+            original = source.cue(cue_id).text
+            missing = validation_issues(original, text,
+                relevant(terminology, source_language, target, original))
+            if missing:
+                emit('terminology_conflict', id=cue_id, offered=text, required=missing)
+                problems[cue_id] = 'terminology_mismatch:' + '; '.join(f"{r['source']} → {r['target']}" for r in missing)
+                accepted.pop(cue_id)
+        return accepted, problems
+
+    def receipt_rule(text, version):
+        return cache_key(text, (), target=target, model=model, provider=provider_id, glossary_digest=version,
+                         prompt_version=prompt_version, extra=_digest(
+                             [str(game_context or '').strip(), source_language, style_key, official_key, knowledge_key]))
+
+    key_under: dict[str, Callable[[Any], str]] = {}
+    for cue_id in work:
+        window = context_texts(outgoing, cue_id, context_cues)
+        contexts[cue_id] = _digest(window)
+        term_context = result.sources[cue_id]
+        result.term_versions[cue_id] = rule_version(terminology, pairs, source_language, target, term_context)
+        def extra(timed):
+            return _digest([_cache_extra(source,cue_id,game_context,context_cues,timed=timed),request_policy]
+                           + ([{'style': style_key}] if style_key else [])
+                           + ([{'official': official_key}] if official_key else [])
+                           + ([{'knowledge': knowledge_key}] if knowledge_key else []))
+        key_inputs=dict(target=target,model=model,provider=provider_id,glossary_digest=result.term_versions[cue_id],
+                        prompt_version=prompt_version,extra=extra(True))
+        moved[cue_id] = cache_key(result.sources[cue_id], window, **{**key_inputs, 'extra': extra(False)})
+        key_under[cue_id] = lambda version, words=result.sources[cue_id], window=window, key_inputs=key_inputs: cache_key(
+            words, window, **key_inputs, validation_version=version)
+        keys[cue_id] = key_under[cue_id](None)
+        rules[cue_id] = receipt_rule(term_context, result.term_versions[cue_id])
+    asked = {cue_id: (source_sha(result.sources[cue_id]), rules[cue_id]) for cue_id in work}
+    attempted: set[str] = set()
+    if job is not None:
+        job.join_earlier(asked, check)
+        if cache is not None:
+            job.fill(cache)
+    for cue_id in work:
+        if job is not None and job.owner and provider_id != 'local' and job.needs_review(cue_id, *asked[cue_id]):
+            # A content-only cache cannot resolve a pending or foreign receipt.
+            # The owner-checked raw/verified replies below still get their turn.
+            continue
+        line_terms = relevant(terminology, source_language, target, result.sources[cue_id])
+        rejected=source.records.get(cue_id,{}).get('rejected_response') or {}
+        if rejected.get('request_key') and rejected['request_key'] in (
+                keys[cue_id], key_under[cue_id](str(rejected.get('validation_version') or ''))):
+            candidate = kept_candidate(result.sources[cue_id], rejected, target, source_language, terms=line_terms, math=math, names=names)
+            if candidate:
+                succeed(cue_id,candidate,True)
+                emit('recovered_rejected_response',id=cue_id,previous_rule_version=rejected.get('validation_version'),
+                     rule_version=VALIDATION_VERSION)
+                continue
+        for version in (None, 'moved', *EARLIER_CACHE_VALIDATIONS) if cache else ():
+            hit = cache_lookup(cache, keys[cue_id] if version is None else moved[cue_id] if version == 'moved' else key_under[cue_id](version))
+            if hit and validate_translation(*masked(result.sources[cue_id], hit), target, source_language, terms=line_terms, names=names) is None:
+                # Older releases only kept the time-dependent address. On
+                # a validated exact hit, preserve its provenance and make it
+                # available after a move. Never replace a newer independent
+                # answer or promote an earlier validation policy implicitly.
+                if version is None and moved[cue_id] not in cache:
+                    record = cache[keys[cue_id]]
+                    cache.setdefault(moved[cue_id], dict(record) if isinstance(record, Mapping) else record)
+                succeed(cue_id, clean_translation(hit), True)
+                break
+    if job is not None:
+        # Without a cache the caption is wanted in other words: what it says now is no answer to that.
+        shown = None if cache is not None else {cue_id: str(source.records.get(cue_id, {}).get('text') or '') for cue_id in work}
+        wanted_now = {cue_id: asked[cue_id] for cue_id in work if not resolved(cue_id)}
+        # Check all original siblings of a raw reply, even when only one
+        # line is selected now. Never request or apply those extra lines.
+        verify = dict(wanted_now)
+        for previous in job.earlier:
+            for request in previous['unchecked'].values():
+                if request['payload'] is None or not wanted_now.keys() & request['of'].keys():
+                    continue
+                for sibling in request['of']:
+                    if sibling in verify or sibling in source.locked_ids:
+                        continue
+                    cue = source.cue(sibling)
+                    if cue is None:
+                        continue
+                    rule = rule_version(terminology, pairs, source_language, target, cue.text)
+                    verify[sibling] = (source_sha(cue.text), receipt_rule(cue.text, rule))
+        kept, unchecked = job.kept(verify, shown)
+        for cue_id, facts in kept.items():
+            if cue_id in wanted_now and still_beside(facts) and validate_translation(
+                    *masked(result.sources[cue_id], facts['text']), target, source_language, names=names,
+                    terms=relevant(terminology, source_language, target, result.sources[cue_id])) is None:
+                again_written(cue_id, facts)
+        job.begin(captions={cue_id: source_sha(result.sources[cue_id]) for cue_id in work}, target=target,
+                  source_language=source_language, model=model, provider=provider_id, prompt=prompt_version, mode=mode)
+        for facts, payload in unchecked:
+            batch = TranslationBatch(tuple(BatchLine(cid, source.cue(cid).text, "", True) for cid in facts))
+            for cue_id, text in judge(batch, payload, not plain, False)[0].items():
+                if cue_id in wanted_now and still_beside(facts[cue_id]) and (shown is None or shown[cue_id] != text):
+                    again_written(cue_id, dict(facts[cue_id], text=text))
+        job.had({cue_id: answer_of(cue_id, fresh[cue_id]) for cue_id in result.cache_hits})
+    if result.cache_hits:
+        report(f"缓存命中 {len(result.cache_hits)} 条")
+        emit("cache", count=len(result.cache_hits))
 
     def note(batch_no: int, problems: Mapping[str, str]) -> None:
         with lock:
@@ -2409,20 +2975,25 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
                     repair_source = mask_formulas(repair_source)[0]
                 hint.update(source=repair_source, required_terms=required)
         if repair_hints:
-            from .translation_fidelity import source_quantities
+            from .translation_fidelity import stated
             for hint in repair_hints:
                 if hint['reason']=='number_mismatch':
                     repair_source = result.sources[hint['id']]
                     if math:
                         from .math_text import mask_formulas
                         repair_source = mask_formulas(repair_source)[0]
-                    hint['preserve_quantities']=[{'kind':kind,'value':str(value),'count':count}
-                        for (kind,value),count in source_quantities(repair_source, source_language).items()]
+                    hint['preserve_quantities']=stated(repair_source, source_language)
+                    found = number_detail(repair_source, hint['rejected_translation'], target, source_language,
+                                          terms=hint.get('required_terms') or ())
+                    if found:
+                        hint['number_difference']={'expected':found['source'],'found':found['output'],'problem':found['why']}
             body=json.loads(messages[-1]['content'])
             body['validation_repairs']={'instruction':'只修复这些ID的校验错误，保留原文归属；勿重复相同无效译文。',
                                         'items':repair_hints}
+            if any(kind_of(hint['reason']) in (ECHO, LANGUAGE) for hint in repair_hints):
+                body['validation_repairs']['language_instruction']=f'reason 为 echo_source 或 *_output / not_* / no_* 的条目没有译成{TARGET_LABELS[target]}：整句译成{TARGET_LABELS[target]}，只有人名、作品名和术语可以保留原文写法。'
             if any('preserve_quantities' in hint for hint in repair_hints):
-                body['validation_repairs']['quantity_instruction']='逐条保留原文同一ID的数值、百分比和明确货币，不换算货币，不从邻句挪数字。允许等值数字单位（如100億→100亿）；独立数字同样返回字符串。'
+                body['validation_repairs']['quantity_instruction']='逐条保留原文同一ID的数值、百分比和明确货币，不换算货币，不从邻句挪数字。允许等值数字单位（如100億→100亿）；独立数字同样返回字符串。number_difference 写的是被退回译文里对不上的那一处：expected 是原文的说法，found 是译文的说法（空 = 没有写出来）。'
             messages=[*messages[:-1],{**messages[-1],'content':json.dumps(body,ensure_ascii=False,separators=(',',':'))}]
         max_tokens = request_policy["max_output_tokens"]
         try:
@@ -2433,7 +3004,6 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
         with lock:
             batch_counter[0] += 1
             batch_no = batch_counter[0]
-            result.requests += 1
         report(f"第 {batch_no} 批：请求翻译 {len(ids)} 条，等待模型返回…")
         emit("request", batch=batch_no, ids=ids, max_tokens=max_tokens,
              timeout=timeout, messages=messages, schema=RESPONSE_SCHEMA, glossary_digest=digest,
@@ -2441,9 +3011,76 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
         started = time.monotonic()
         retry_output_floor = output_floor
         delay = None
+
+        uncertain_charge = False
+
+        def look(payload, *, uncertain=False) -> tuple[dict, dict, dict]:
+            """The answer checked as the whole it was asked as, by the rules of this run; also one that came too late."""
+            accepted, problems = judge(batch, payload, recheck[0] > 0 and not plain, again)     # Hy-MT answers have no source_head
+            offered = {str(row.get('id')): str(row.get('translation', row.get('text', ''))) for row in (_payload_items(payload) or ())
+                       if isinstance(row, Mapping)}
+            if job is not None:
+                prefix = 'charge_unknown:' if uncertain else ''
+                job.checked(number, {cue_id: answer_of(cue_id, text) for cue_id, text in accepted.items()},
+                            {cue_id: dict(why=prefix + problems[cue_id], text=offered.get(cue_id, ''))
+                             for cue_id in ids if cue_id in problems})
+            return accepted, problems, offered
+
+        partial = []
+
+        def arrived(payload, error) -> None:
+            nonlocal partial
+            if error is None:
+                job.back(number, payload)
+                return
+            partial = _finished_items(error)
+            if partial:
+                job.back(number, {'items': partial})
+            else:
+                # Keep an unresolved intent in the existing journal. An
+                # ambiguous response is not permission to repeat the call.
+                unknown = partial is None or _uncertain_dispatch(error, owner, job)
+                job.failed(number, ids, 'charge_unknown' if unknown else failure_category(error))
+
+        def late(payload, error) -> None:
+            if error is None or partial:
+                look(payload if error is None else {'items': partial},
+                     uncertain=error is not None and _uncertain_dispatch(error, owner, job))
+
+        owner = client()
+        # Progress, diagnostics and durable intent can all yield to cancellation.
+        # After dispatch an in-flight paid reply still belongs in the journal.
+        if request_cancelled():
+            result.cancelled = result.cancelled or check()
+            return
+        if before_request is not None:
+            with lock:
+                if request_cancelled():
+                    result.cancelled = result.cancelled or check()
+                    return
+                try:
+                    before_request(tuple(ids))
+                except Exception:  # the intent was not confirmed, so never call the service
+                    result.fatal_error = "provider_error:checkpoint_failed: 翻译检查点写入失败，已暂停发送。"
+                    emit("checkpoint_failed", batch=batch_no, ids=ids)
+                    return
+        number = job.sent({cue_id: facts_of(cue_id) for cue_id in ids}) if job is not None else 0
+
+        def ask(stopped):
+            with lock:
+                if request_cancelled():
+                    raise _Stopped('not dispatched')
+                attempted.update(ids)
+                result.requests += 1
+            reply = _call_provider(owner, messages, max_tokens=max_tokens, timeout=timeout,
+                                   cancel_check=stopped, batch_id=batch_no)
+            if _raw_items(reply) is None:
+                from ..providers.ai_providers import AIProviderError
+                raise AIProviderError("译文列表缺失或不唯一。", category="ambiguous_response")
+            return reply
         try:
-            payload = _call_provider(client(), messages, max_tokens=max_tokens, timeout=timeout,
-                                     cancel_check=request_cancelled, batch_id=batch_no)
+            payload = ask(request_cancelled) if job is None else _ask_for(
+                ask, request_cancelled, arrived, late, lambda: job.over(number), free=provider_id == 'local')
         except Exception as exc:  # noqa: BLE001 - classified below, reported per cue
             category = failure_category(exc)
             emit("error", batch=batch_no, category=category, error=str(exc),
@@ -2454,6 +3091,14 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
                 return
             from ..providers.provider_diagnostics import redact_diagnostics
             reason = f"provider_error:{category}: {str(redact_diagnostics(str(exc)))[:600]}"
+            uncertain_charge = _uncertain_dispatch(exc, owner, job)
+            whole = _finished_items(exc) if job is None else partial
+            if whole is None:
+                refused = dict.fromkeys(ids, "provider_error:charge_unknown: 回复归属不明，可能已计费，请核对后再决定是否重试。")
+                with lock:
+                    result.failed.update(refused)
+                note(batch_no, refused)
+                return
             if category in _SPLIT_CATEGORIES and len(ids) > 1:
                 with lock:     # 2026-12-20: learned once, not refused again by every later batch
                     fitting[0] = min(fitting[0] or len(ids), max(1, len(ids) // 2))
@@ -2467,41 +3112,45 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
                 result.failed[ids[0]] = reason
                 note(batch_no, {ids[0]: reason})
                 return
-            if category in DETERMINISTIC_FAILURES:
+            if category in DETERMINISTIC_FAILURES or category == "request_rejected":
                 result.fatal_error = reason
                 for cue_id in ids:
                     result.failed[cue_id] = reason
                 note(batch_no, {cue_id: reason for cue_id in ids})
                 return
             accepted, problems = {}, {cue_id: reason for cue_id in ids}
+            if job is not None and job.owner and provider_id != 'local' and any(
+                    job.needs_review(cid, *asked[cid]) for cid in ids):
+                for cid in ids:
+                    result.failed[cid] = "provider_error:charge_unknown: 服务可能已计费，请先核对服务记录，暂勿重发。"
+                return
             delay = retry_delay(exc, 1)
             if category in _TRUNCATED_CATEGORIES:
                 # Keep the user's output ceiling; retry fewer affected cues.
                 # A retry never silently increases or shrinks that ceiling.
                 retry_output_floor = max_tokens
                 delay = None
+            if whole:
+                uncertain = uncertain_charge or (job is not None and job.uncertain(category))
+                accepted, found, _offered = look({'items': whole}, uncertain=uncertain)
+                if uncertain:
+                    for cid in ids:
+                        if cid not in accepted:
+                            result.failed[cid] = "provider_error:charge_unknown: 回复不完整，费用待核对，暂勿重发。"
+                problems = {cue_id: reason if found.get(cue_id, 'missing') == 'missing' else found[cue_id]
+                            for cue_id in ids if cue_id not in accepted}
         else:
             emit("response", batch=batch_no, output=payload,
                  elapsed_seconds=round(time.monotonic() - started, 3), **evidence())
             validation_started = time.monotonic()
-            careful = recheck[0] > 0 and not plain      # Hy-MT answers numbered lines, without source_head
-            accepted, problems = validate_response(batch, payload, target, source_language, terminology=terminology,
-                                                   math=math, merged=careful, doubt=careful and not again)
+            accepted, problems, candidates = look(payload)
+            if job is not None and check():
+                result.cancelled = True
+                return
             heads = list(answer_heads(batch, payload, math=math).values())
-            if math:
-                accepted, problems = _restore_formulas(source, accepted, problems)
-            for cue_id, text in list(accepted.items()):
-                missing = validation_issues(result.sources[cue_id], text,
-                    relevant(terminology, source_language, target, result.sources[cue_id]))
-                if missing:
-                    emit('terminology_conflict', id=cue_id, offered=text, required=missing)
-                    problems[cue_id] = 'terminology_mismatch:' + '; '.join(f"{r['source']} → {r['target']}" for r in missing)
-                    accepted.pop(cue_id)
             emit("validated", batch=batch_no, accepted=len(accepted), problems=problems,
                  heads={state: heads.count(state) for state in (OWN, OTHER, UNKNOWN)},
                  validation_seconds=time.monotonic()-validation_started)
-            candidates={str(row.get('id')):str(row.get('translation',row.get('text',''))) for row in (_payload_items(payload) or ())
-                        if isinstance(row,Mapping)}
             for cue_id, reason in problems.items():
                 if reason.startswith('terminology_mismatch:'):
                     emit('terminology_conflict', id=cue_id, offered=candidates.get(cue_id,''),
@@ -2513,8 +3162,12 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
                     stray=problems[cue_id]==MISALIGNED      # its text is another line's: nothing to repair or keep
                     hint={'reason':problems[cue_id],'rejected_translation':'' if stray else candidates.get(cue_id,'')}
                     result.rejected_responses[cue_id]={**hint,'source_sha':source_sha(result.sources[cue_id]),
-                        'validation_version':VALIDATION_VERSION,'request_key':keys[cue_id],
+                        'validation_version':VALIDATION_VERSION,'request_key':keys[cue_id],'target':target,
                         'response_scope':'final_translation_only; no_private_reasoning'}
+                    if hint['reason']=='number_mismatch':
+                        result.rejected_responses[cue_id]['number_detail']=number_detail(
+                            *masked(result.sources[cue_id]),hint['rejected_translation'],target,source_language,
+                            terms=relevant(terminology, source_language, target, result.sources[cue_id]))
                     if stray:
                         validation_repairs.pop(cue_id,None)
                     elif validation_repairs.get(cue_id)==hint:
@@ -2526,6 +3179,12 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
         remaining = [cue_id for cue_id in ids if cue_id not in accepted and cue_id not in result.failed]
         report(f"已完成 {len(result.translations) + len(result.suggestions)}/{total} 条")
         if not remaining:
+            return
+        if uncertain_charge:
+            with lock:
+                for cid in remaining:
+                    result.failed[cid] = "provider_error:charge_unknown: 服务可能已计费，请核对服务记录，暂勿重发。"
+            emit("charge_unknown", batch=batch_no, ids=remaining)
             return
         # Out of step: the same lines in shorter requests, down to one line, without using up the
         # retry that repairs a wrong number or name.
@@ -2542,7 +3201,7 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
             size = 1 if plain else max(1, len(ids) // 2)      # a line alone is what it does best
             with lock:
                 known = dict(fresh)
-            for sub in plan_batches(source, remaining, max_items=size, max_chars=max_chars,
+            for sub in plan_batches(outgoing, remaining, max_items=size, max_chars=max_chars,
                                     context_cues=context_cues, known_translations=known):
                 if moved:
                     with lock:
@@ -2562,13 +3221,35 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
         with lock:
             known = dict(fresh)
         size = max(1, len(ids) // 2)
-        for sub in plan_batches(source, ids, max_items=min(size, fitting[0] or size), max_chars=max_chars,
+        for sub in plan_batches(outgoing, ids, max_items=min(size, fitting[0] or size), max_chars=max_chars,
                                 context_cues=context_cues, known_translations=known):
             run(sub, retries_left)
 
+    def run_alone(batch: TranslationBatch, retries_left: int) -> None:
+        """A batch that breaks in a way nobody foresaw fails by itself: the answers of the others are paid for."""
+        try:
+            run(batch, retries_left)
+        except Exception as exc:  # noqa: BLE001 - reported per caption
+            from ..providers.provider_diagnostics import redact_diagnostics
+            why = f"{type(exc).__name__}: {str(redact_diagnostics(str(exc)))[:300]}"
+            emit("error", batch=batch_counter[0], category="internal", error=why)
+            with lock:
+                for cue_id in batch.target_ids:
+                    if not resolved(cue_id):
+                        result.failed[cue_id] = 'provider_error:internal: ' + why
+
+    if job is not None and job.owner and provider_id != 'local':
+        for cid, (sha, key) in asked.items():
+            if not resolved(cid) and job.needs_review(cid, sha, key):
+                result.failed[cid] = "provider_error:charge_unknown: 上次请求的结果或归属待核对，已阻止重复发送。请先检查原工程。"
+    if cache_only:
+        from .recognition_translation import UNCONFIRMED
+        for cid in work:
+            if not resolved(cid):
+                result.failed[cid] = UNCONFIRMED
     pending = [cue_id for cue_id in work if not resolved(cue_id)]
     report(f"共 {total} 条，待请求 {len(pending)} 条")
-    batches = iter(plan_batches(source, pending, max_items=max_items, max_chars=max_chars,
+    batches = iter(plan_batches(outgoing, pending, max_items=max_items, max_chars=max_chars,
                                context_cues=context_cues))
     workers = max(1, min(32, int(workers or 1)))
     emit('scheduling', workers=workers)
@@ -2576,7 +3257,7 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
         for batch in batches:
             if result.cancelled or result.fatal_error:
                 break
-            run(batch, 1)
+            run_alone(batch, 1)
     else:
         from concurrent.futures import wait, FIRST_COMPLETED
         from ..recognition.run_context import ContextExecutor as ThreadPoolExecutor
@@ -2589,7 +3270,7 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
                     if batch is None:
                         exhausted = True
                     else:
-                        active.add(pool.submit(run, batch, 1))
+                        active.add(pool.submit(run_alone, batch, 1))
                 if not active:
                     break
                 finished, active = wait(active, return_when=FIRST_COMPLETED)
@@ -2600,20 +3281,57 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
             if check():
                 result.cancelled = True
     # 2026-12-09 精翻: reflect on and polish the finished lines (literal lines stay on any failure).
-    if (mode == "refined" and not math and not result.fatal_error and not result.cancelled
+    result.cancelled = result.cancelled or check()
+    if (mode == "refined" and not cache_only and not math and not result.fatal_error and not result.cancelled
             and (result.translations or result.suggestions)):
         from .refined_translation import refine_result
         result.mode = "refined"
+
+        later = None if job is None else job.following(cache)
+
+        def paid_step(key, ids, ask):
+            """One request of the second or third step. Its answer is on disk before it is used, also after a stop."""
+            if job.await_step(key, check):
+                job.fill(later.inner)
+                if key in later:
+                    return later[key]['answer']
+            if check():
+                raise _Stopped('stopped')
+            job.steps[key] = ids
+
+            def arrived(answer, error):
+                if error is None:
+                    job.step(key, dict(answer=answer, ids=ids))
+            answer = _ask_for(ask, check, arrived, lambda _answer, _error: None, lambda: job.over(key), free=provider_id == 'local')
+            later.inner[key] = dict(answer=answer, ids=ids)
+            job.taken.add(key)
+            return answer
         result.refine = refine_result(
-            result, client, target=target, source_language=source_language, keys=keys, cache=cache,
+            result, client, target=target, source_language=source_language, keys=keys,
+            cache=cache if job is None else later,
             cancel_check=check, progress=progress, emit=emit,
             terms=lambda cue_id: relevant(terminology, source_language, target, result.sources[cue_id]),
-            style_prompt=style_prompt, knowledge=knowledge_block, workers=workers, timeout=timeout)
+            style_prompt=style_prompt, knowledge=knowledge_block, workers=workers, timeout=timeout, names=names,
+            paid=None if job is None else paid_step, groups=() if job is None else job.groups())
         result.cancelled = result.cancelled or result.refine.cancelled
     # Completion order must never change the public timeline order.
     result.translations = {i:result.translations[i] for i in requested if i in result.translations}
     result.suggestions = {i:result.suggestions[i] for i in requested if i in result.suggestions}
+    # Judged on the final wording: cached, recovered and polished lines alike.
+    for cue_id, item in result.translations.items():
+        doubts = number_doubts(*masked(item.source_text, item.text), target, source_language,
+                               terms=relevant(terminology, source_language, target, item.source_text))
+        if doubts:
+            result.number_reviews[cue_id] = doubts
+    if result.number_reviews:
+        emit('number_review', items=result.number_reviews)
     leftover = [cue_id for cue_id in work if not resolved(cue_id)]
+    if entrypoint == "recognition_auto" and (
+            result.cancelled or result.fatal_error.startswith("provider_error:checkpoint_failed:")):
+        from .recognition_translation import UNSENT, UNCONFIRMED
+        for cue_id in leftover:
+            result.failed[cue_id] = UNCONFIRMED if cue_id in attempted else UNSENT
+        leftover = []
     if result.fatal_error and not result.cancelled:
         for cue_id in leftover:
             result.failed[cue_id] = result.fatal_error
@@ -2629,19 +3347,25 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
 
 
 def _discard_stale(project, result, *, current_source=None):
-    """A response owns one project instance and one revision of each cue.
+    """Drop the answers that no longer fit: another project or language, a caption that is gone or reads differently.
 
-    Selection changes are harmless. Edit/undo/delete/merge-and-undo are not:
-    even identical text restored by undo has a newer content revision.
+    An answer that was paid for belongs to a caption and its words. Moving captions, cutting the film, naming
+    a speaker or changing a style while the request is out touches neither, and one speaker name used to throw
+    a whole run away (2026-12-24). When a line beside a caption was rewritten meanwhile, the answer is written
+    and ``statuses`` asks for an update, as it does for a translation that arrived just before that edit.
     """
-    from ..projects.studio_runtime_state import state_for
-    revisions = state_for(project).content_revisions if result.project_instance else {}
     cues = {cue.id: cue for cue in project.cues}
+    from .translation_jobs import _owner
+    from ..projects.studio_runtime_state import state_for
+    content_revisions = state_for(project).content_revisions if result.project_instance else {}
     wrong_project = ((result.project_id and result.project_id != str(getattr(project, 'project_id', '')))
-                     or (result.project_instance and result.project_instance != id(project)))
+                     or (result.project_instance and result.project_instance != id(project))
+                     or (result.project_owner and result.project_owner != _owner(project)))
     wrong_language = (result.source_language_at_start is not None
                       and result.source_language_at_start != _translation_language(project))
     current_source=(current_source or translation_source(project)) if result.context_identities else None
+    if current_source is not None and result.source_locale_at_start not in (None, current_source.source_locale):
+        wrong_language = True
     for cue_id in set(result.translations) | set(result.suggestions) | set(result.failed):
         item = result.translations.get(cue_id) or result.suggestions.get(cue_id)
         source = item.source_text if item is not None else result.sources.get(cue_id, '')
@@ -2649,8 +3373,9 @@ def _discard_stale(project, result, *, current_source=None):
         reason = ('project_changed' if wrong_project else 'source_language_changed' if wrong_language else 'cue_removed' if cue is None else
                   'source_changed' if source_sha(cue.text) != source_sha(source) else
                   'revision_changed' if result.project_instance and
-                  revisions.get(cue_id, 0) != result.content_revisions.get(cue_id, 0) else
-                  'context_changed' if current_source is not None and result.context_identities.get(cue_id)!=context_identity(current_source,cue_id,result.context_cues) else '')
+                  content_revisions.get(cue_id, 0) != result.content_revisions.get(cue_id, 0) else
+                  # moved to a track in another language
+                  'source_language_changed' if current_source is not None and current_source.cue(cue_id) is None else '')
         if reason:
             result.discarded[cue_id] = reason
             result.translations.pop(cue_id, None)
@@ -2668,9 +3393,7 @@ def _discard_translation_edits(project, result):
         return {key: value for key, value in record.items() if key != "updated_at"} if isinstance(record, Mapping) else record
     for cue_id in set(result.translations) | set(result.suggestions) | set(result.failed):
         cue = cues.get(cue_id)
-        bounds = result.source_bounds.get(cue_id)
         reason = ("target_changed" if result.target_at_start is not None and result.target_at_start != container_target(project) else
-                  "timing_changed" if cue is not None and bounds is not None and bounds != (cue.start_ms, cue.end_ms, cue.speaker_id) else
                   "translation_revision_changed" if result.baseline_records is not None and revisions.get(cue_id, 0) != result.revisions.get(cue_id, 0) else
                   "translation_record_changed" if result.baseline_records is not None and content(records.get(cue_id)) != content(result.baseline_records.get(cue_id)) else "")
         if reason:
@@ -2681,6 +3404,7 @@ def _discard_translation_edits(project, result):
             # content-revision gate already discards stale committed UI work.
             if (item is not None and reason in {"translation_revision_changed", "translation_record_changed"}
                     and records.get(cue_id, {}).get("origin") == ORIGIN_MANUAL
+                    and not records[cue_id].get("cleared")
                     and cue is not None and source_sha(cue.text) == item.source_sha):
                 result.suggestions.setdefault(cue_id, item)
             else:
@@ -2706,19 +3430,46 @@ def _discard_terminology_changes(project, result, *, current_source=None):
                 result.failed.pop(cue_id, None)
 
 
-def apply_translation_result(project, result: TranslationResult, *, commit=True) -> tuple[dict, dict]:
+def locked_cue_ids(project, tracks=(), *, layer='translation') -> set[str]:
+    """Captions whose text in ``layer`` nothing may write: on a locked track, or locked one by one.
+
+    A locked translation track locks every translation. ``tracks`` adds locks the workbench knows about.
+    """
+    state = getattr(project, 'studio_state', None) or {}
+    tracks = set(tracks) | set(state.get('locked_speakers') or ())
+    single = set(state.get('locked_cue_ids') or ())
+    if not tracks and not single:
+        return set()
+    every = layer == 'translation' and 'translation' in tracks
+    return {cue.id for cue in project.cues if every or cue.speaker_id in tracks or cue.id in single}
+
+
+def _discard_locked(project, result, locked=()):
+    """A track can be locked while the request is out: what comes back for it is not written, good or bad."""
+    for cue_id in (locked_cue_ids(project) | set(locked)) & (
+            set(result.translations) | set(result.suggestions) | set(result.failed)):
+        result.discarded[cue_id] = 'locked'
+        for answers in (result.translations, result.suggestions, result.failed):
+            answers.pop(cue_id, None)
+
+
+def apply_translation_result(project, result: TranslationResult, *, commit=True, locked=()) -> tuple[dict, dict]:
     """Write a run's results into records + render view; returns (before, after).
 
     Records that became manual while the run was in flight are not replaced;
     their AI text is moved to ``result.suggestions``. A failed retranslation of
     a cue that still has a current translation keeps it (``last_error`` only).
+    Captions on a locked track, and the ids in ``locked``, stay as they are.
     """
     before = snapshot(project)
+    _discard_locked(project, result, locked)
     current_source=translation_source(project) if result.terms_bound or result.context_identities else None
     _discard_terminology_changes(project, result,current_source=current_source)
     _discard_stale(project, result,current_source=current_source)
     _discard_translation_edits(project, result)
-    if result.discarded and not (result.translations or result.failed):
+    # A stopped run, a stale handoff and an unaccepted suggestion own no
+    # metadata change. Do not switch language, migrate or push an empty undo.
+    if not (result.translations or result.failed):
         if result.diagnostic is not None:
             try:
                 result.diagnostic(dict(event='writeback', glossary_digest=result.glossary_digest,
@@ -2729,8 +3480,7 @@ def apply_translation_result(project, result: TranslationResult, *, commit=True)
     if not commit:
         # Check live project/instance/content revisions first, then prepare only
         # independent metadata. The GUI command owns the eventual transaction.
-        from types import SimpleNamespace
-        project = SimpleNamespace(generation_metadata=_json_copy(_metadata(project)), cues=project.cues)
+        project = draft(project)
     container = _ensure_container(project)
     records = container["records"]
     container["target"] = result.target
@@ -2746,11 +3496,14 @@ def apply_translation_result(project, result: TranslationResult, *, commit=True)
         records[cue_id] = _record(item.text, item.source_text, origin=ORIGIN_AI, context_sha=item.context_sha,
                                   previous=_pushed_previous(old),
                                   source_context_identity=result.context_identities.get(cue_id,''),
-                                  source_context_cues=result.context_cues,source_context_basis='request_snapshot', **meta_common)
+                                  source_context_cues=result.context_cues,source_context_basis='request_snapshot',
+                                  source_neighbours=result.neighbours.get(cue_id), **meta_common)
         if result.terms_bound:
             records[cue_id]['terminology_version'] = result.term_versions.get(cue_id, '')
             if result.terminology_warnings.get(cue_id):
                 records[cue_id]['terminology_warnings'] = copy.deepcopy(result.terminology_warnings[cue_id])
+        if result.number_reviews.get(cue_id):
+            records[cue_id]['number_review'] = copy.deepcopy(result.number_reviews[cue_id])
         applied += 1
     for cue_id, reason in list(result.failed.items()):
         old = records.get(cue_id)
@@ -2786,43 +3539,51 @@ def apply_translation_result(project, result: TranslationResult, *, commit=True)
     return before, snapshot(project)
 
 
-def accept_suggestions(project, result: TranslationResult, cue_ids: Iterable[str] | None = None
-                       ) -> tuple[dict, dict]:
+def accept_suggestions(project, result: TranslationResult, cue_ids: Iterable[str] | None = None, *, locked=(),
+                       commit=True) -> tuple[dict, dict]:
     """The person accepts AI suggestions for protected (manual) cues.
 
     Explicit user action: the chosen suggestions replace the manual records
-    (old text kept in ``previous``). Returns (before, after).
+    (old text kept in ``previous``). Those on a locked track wait in
+    ``result.suggestions``. Returns (before, after); ``commit=False`` as in ``set_manual``.
     """
     chosen = None if cue_ids is None else {str(item) for item in cue_ids}
+    locked = locked_cue_ids(project) | set(locked)
     before = snapshot(project)
     current_source=translation_source(project) if result.terms_bound or result.context_identities else None
     _discard_terminology_changes(project, result,current_source=current_source)
     _discard_stale(project, result,current_source=current_source)
     _discard_translation_edits(project, result)
-    container = _ensure_container(project)
+    if result.target != container_target(project) or not any(
+            cid not in locked and (chosen is None or cid in chosen) for cid in result.suggestions):
+        return before, before
+    into = project if commit else draft(project)
+    container = _ensure_container(into)
     records = container["records"]
     meta_common = dict(target=result.target, model=result.model, provider=result.provider,
                        prompt_version=result.prompt_version, glossary=result.glossary_digest)
     accepted = 0
     for cue_id, item in result.suggestions.items():
-        if chosen is not None and cue_id not in chosen:
+        if cue_id in locked or chosen is not None and cue_id not in chosen:
             continue
         cue = next((cue for cue in project.cues if cue.id == cue_id), None)
-        if cue is None or cue.text != item.source_text or result.target != container_target(project):
+        if cue is None or cue.text != item.source_text or result.target != container_target(into):
             continue
         old = records.get(cue_id)
         records[cue_id] = _record(item.text, item.source_text, origin=ORIGIN_MANUAL, context_sha=item.context_sha,
                                   previous=_pushed_previous(old),
                                   source_context_identity=result.context_identities.get(cue_id,''),
-                                  source_context_cues=result.context_cues,source_context_basis='request_snapshot', **meta_common)
+                                  source_context_cues=result.context_cues,source_context_basis='request_snapshot',
+                                  source_neighbours=result.neighbours.get(cue_id), **meta_common)
         if result.terms_bound:
             records[cue_id]['terminology_version'] = result.term_versions.get(cue_id, '')
-        mark_manual_intent(project, cue_id)
+        if commit:
+            mark_manual_intent(project, cue_id)
         accepted += 1
     if accepted:
         _append_history(container, {"kind": "accept_suggestions", "accepted": accepted})
-    _rebuild_view(project)
-    return before, snapshot(project)
+    _rebuild_view(into)
+    return before, snapshot(into)
 
 
 __all__ = [

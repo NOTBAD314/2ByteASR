@@ -31,6 +31,18 @@ def bare():
         page.close_page(); page.close(); page.deleteLater(); app.processEvents()
 
 
+@pytest.fixture(scope='module')
+def looked_at():
+    """The same workbench for the tests that only look at the bar: building it costs seconds."""
+    from twobyteasr.studio.studio_ui import SubtitleStudioPage
+    app = QApplication.instance() or QApplication([])
+    page = SubtitleStudioPage()
+    try:
+        yield app, page
+    finally:
+        page.close_page(); page.close(); page.deleteLater(); app.processEvents()
+
+
 def _open(tmp_path, monkeypatch):
     from tests.test_review_replay_and_window_bounds import _page
     return _page(tmp_path, monkeypatch, [StudioCue('a', 10000, 13000, '甲'), StudioCue('b', 14000, 16000, '乙')])
@@ -45,11 +57,11 @@ def _selectors(sheet):
     return [part.strip() for head in re.findall(r'(?m)^([^{}\n][^{}]*)\{', sheet) for part in head.split(',')]
 
 
-def test_one_row_of_three_parts_each_group_in_the_same_capsule(bare):
+def test_one_row_of_three_parts_each_group_in_the_same_capsule(looked_at):
     from twobyteasr.design.tray_colours import tray_colours
     from twobyteasr.design.ui_theme import theme_definition
     from twobyteasr.studio.preview_foot_bar import foot_qss
-    app, page = bare
+    app, page = looked_at
     bar = page._timeline_command_bar
     bar.resize(2600, bar.height())                  # room for every word (a page not shown is 640 px wide)
     bar.refit()
@@ -87,7 +99,7 @@ def test_one_row_of_three_parts_each_group_in_the_same_capsule(bare):
         assert tray.capsule in frame and f'1px solid {tray.capsule_line}' in frame and f'border-bottom: 3px solid {tray.lip}' in frame
         assert all(f'commandGroup="{role}"' in sheet for role in ROLES)
         assert tray.accent in sheet and tray.on_accent in sheet and tray.accent_deep in sheet
-        assert tray.picture in foot_qss(theme)
+        assert theme.shell in foot_qss(theme) and tray.picture not in foot_qss(theme)      # 2026-12-23: no black strip
         # A button's menu is its child: every rule names the bar's own controls, so no menu takes these colours.
         assert all(selector.startswith('QWidget#studioTimelineCommandBar') for selector in _selectors(sheet))
         assert all(selector.startswith('QFrame#previewFootBar') for selector in _selectors(foot_qss(theme)))
@@ -381,14 +393,24 @@ def test_a_narrow_window_gives_way_in_order_and_nothing_overlaps_or_is_cut(bare)
         shell.close(); shell.deleteLater()
 
 
-def test_the_tool_in_use_is_filled_and_its_icon_reads_on_the_fill(bare):
-    app, page = bare
+def test_the_tool_in_use_is_filled_and_its_icon_reads_on_the_fill(looked_at):
+    app, page = looked_at
     tools = [page.selection_tool_button, page.track_forward_tool_button, page.razor_tool_button, page.merge_tool_button]
     for button in tools:
         button.setChecked(True)
         assert button.property('_themed_icon')[1] == 'on_accent'
         others = [other for other in tools if other is not button and other.isCheckable() and not other.isChecked()]
         assert all(other.property('_themed_icon')[1] == 'primary' for other in others)
+    # The mask tool shows the shape a drag makes, turned on and then told its shape as mask editing does (2026-12-23: its
+    # icon was dark on the wine fill, and a theme change drew the first shape again).
+    from twobyteasr.studio import object_mask_tool as masks
+    mask = page.object_mask_tool_button
+    masks.sync_buttons(page, True)
+    for shape in masks.SHAPES:
+        masks.reflect_shape(page, shape)
+        assert tuple(mask.property('_themed_icon')) == (masks.SHAPE_ICONS[shape], 'on_accent')
+    masks.sync_buttons(page, False)
+    assert tuple(mask.property('_themed_icon')) == (masks.SHAPE_ICONS['pen'], 'primary')
     centre = page.selection_center_toggle
     centre.setChecked(True)
     assert centre.property('_themed_icon')[1] == 'on_accent' and centre.property('barToggle')
@@ -396,3 +418,59 @@ def test_the_tool_in_use_is_filled_and_its_icon_reads_on_the_fill(bare):
     assert centre.property('_themed_icon')[1] == 'primary'
     assert ':checked' in jia.bar_qss() and isinstance(centre, QToolButton)
     assert not [label for label in page._timeline_command_bar.findChildren(QLabel) if label.text() == '时间轴']
+
+
+def test_choosing_a_clip_never_moves_the_timeline_for_one_paint(bare):
+    """「已选 1 个片段」 joins a row that is exactly full. The bar must give way before anything is drawn: it wrapped
+    for one paint, and the timeline was resized and drawn twice on every selection and undo."""
+    from PySide6.QtCore import QEvent, QObject
+
+    app, page = bare
+    shell, bar = _shell(app, page, 1920)
+    fit = page._timeline_bar_fit
+    try:
+        shell.resize(fit.row_width(0) + jia.SLACK + 1, 420)
+        app.processEvents(); app.processEvents()
+        assert fit.level == 0 and page.clip_selection_count.isHidden()
+        seen = []
+
+        class Watch(QObject):
+            def eventFilter(self, watched, event):
+                if event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
+                    seen.append((watched.objectName(), event.type()))
+                return False
+        watch = Watch()
+        height = bar.height()
+        for widget in (bar, page.timeline):
+            widget.installEventFilter(watch)
+        for count in (1, 3, 0, 2, 0):
+            page.timeline.selection_count_changed.emit(count)
+            # Already in its final place, with no turn of the event loop between.
+            assert page.clip_selection_count.isHidden() == (not count)
+            assert bar.height() == height and fit.level == bool(count)
+            app.processEvents(); app.processEvents()
+            assert bar.height() == height
+            groups = [group.geometry() for group in page._timeline_group_widgets]
+            assert all(a.right() < b.left() for a, b in zip(groups, groups[1:]))
+        assert not seen
+        assert page.clip_selection_count.text() == ''
+
+        # Every control takes its new place in one step, not by way of the group's old width.
+        sizes = []
+
+        class Steps(QObject):
+            def eventFilter(self, watched, event):
+                if event.type() == QEvent.Type.Resize and not watched.isHidden():
+                    sizes.append(watched)
+                return False
+        steps = Steps()
+        for group in page._timeline_group_widgets:
+            for widget in (group, *group.findChildren(QWidget)):
+                widget.installEventFilter(steps)
+        page.timeline.selection_count_changed.emit(2)
+        settled = [group.geometry() for group in page._timeline_group_widgets]
+        app.processEvents(); app.processEvents()
+        assert settled == [group.geometry() for group in page._timeline_group_widgets]
+        assert sizes and len(sizes) == len(set(map(id, sizes)))
+    finally:
+        shell.close(); shell.deleteLater()

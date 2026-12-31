@@ -9,7 +9,6 @@ Nothing here owns keyframes; the panel writes them through its undoable commands
 """
 from __future__ import annotations
 
-import json
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
@@ -179,8 +178,9 @@ def load_custom_presets():
     path = _preset_path()
     if str(path) in _CACHE:
         return list(_CACHE[str(path)])
+    from ..storage import kept_copy
     try:
-        data = json.loads(path.read_text(encoding='utf-8'))
+        data = kept_copy.load(path)
     except (OSError, ValueError):
         data = {}
     result = []
@@ -192,13 +192,11 @@ def load_custom_presets():
 
 
 def save_custom_presets(items):
+    from ..storage import kept_copy
     path = _preset_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
     items = list(items)[:CUSTOM_LIMIT]
     payload = {'schema_version': 1, 'presets': [{'name': name, 'curve': curve} for name, curve in items]}
-    temp = path.with_suffix('.tmp')
-    temp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding='utf-8')
-    temp.replace(path)
+    kept_copy.write_json(path, payload, indent=1)
     _CACHE[str(path)] = items
 
 

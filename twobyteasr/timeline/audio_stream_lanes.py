@@ -58,10 +58,23 @@ def stream_time_mapping(project, source_path: str, audio_stream: int = 0) -> dic
     mapping = dict(getattr(project, "studio_state", {}).get("media_time_mapping", {}) or {})
     if int(audio_stream or 0) <= 0:
         return mapping
-    try:
-        wanted = str(Path(source_path).resolve())
-        asset = next(a for a in project.media_pool if str(Path(a.canonical_source).resolve()) == wanted)
-    except (StopIteration, OSError, ValueError):
+    # This is called as the GUI queues a waveform. Resolving every source
+    # here can wait on an unrelated offline volume. Use the project's names
+    # and the aliases already verified by the reader.
+    from ..projects.studio_project import _normalized_media_source
+    wanted = _normalized_media_source(source_path)
+    asset = next((a for a in project.media_pool
+                  if _normalized_media_source(a.canonical_source) == wanted), None)
+    if asset is None:
+        health = getattr(project, '_media_availability', {})
+        for candidate in project.media_pool:
+            row = health.get(candidate.canonical_source, {})
+            identity = row.get('identity') or {}
+            if (row.get('status') == 'available' and identity.get('source_path')
+                    and _normalized_media_source(identity['source_path']) == wanted):
+                asset = candidate
+                break
+    if asset is None:
         return mapping
     first, row = stream_by_ordinal(asset, 0), stream_by_ordinal(asset, audio_stream)
     if not row:

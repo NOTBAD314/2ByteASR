@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout,
 from ..i18n import tr
 from ..playback.video_effects_catalog import CATALOG, search, sample_parameters
 from ..timeline.studio_transitions import KEY, set_transition
-from .studio_transition_ui import _push, targets
+from .studio_transition_ui import _push, push_transitions, targets
 
 MIME = 'application/x-2byteasr-video-fx'
 CARD_FRAME_MS = 80          # the cards' loops: about 12 pictures a second
@@ -177,6 +177,61 @@ def apply_preset(page, preset, target, params=None, duration_ms=None):
     return identity
 
 
+# A parameter may also have keys in the clip's own time (``source_keys``): the fades of the AI's effects and the
+# keyframe rows of the timeline write them, and the picture is drawn by them instead of ``params`` and ``keyframes``.
+
+def _moment(clip, phase):
+    """The clip's own time at a phase of it, as the keyframe rows count it."""
+    length = clip.source_out_ms - clip.source_in_ms
+    return min(clip.source_out_ms - 1, clip.source_in_ms + round(min(1., max(0., phase)) * length))
+
+
+def _strongest(keys):
+    return max((key[1] for key in keys), key=abs)
+
+
+def _set_source_keys(clip, entry, field, value, at):
+    """The slider moves the strongest point and everything else with it, so that a fade keeps its times and shape;
+    a key at the playhead is one more point."""
+    keys = [list(key) for key in entry['source_keys'][field.key]]
+    if at is not None:
+        stamp = _moment(clip, at)
+        keys = [key for key in keys if abs(key[0] - stamp) > 1]
+        if value is not None:
+            keys = sorted([*keys, [stamp, field.clean(value), 'linear']], key=lambda key: key[0])
+    else:
+        entry['params'][field.key] = value
+        if field.control in ('slider', 'integer'):
+            top, aim = _strongest(keys), value or 1e-12     # draws nothing, and the fade can still be brought back from it
+            keys = [[ms, field.clean(float(f'{old * aim / top:.9g}') if top else value), curve] for ms, old, curve in keys]
+    curves = {name: curve for name, curve in entry['source_keys'].items() if name != field.key}
+    entry['source_keys'] = {**curves, **({field.key: keys} if keys else {})}
+
+
+def _drawn(preset, entry, phase, clip=None):
+    """The parameters the picture is drawn with at a phase of the clip or transition."""
+    if clip is not None and entry.get('source_keys'):
+        from ..timeline.video_keyframes import FX, sampled_effects
+        whole = {name: value for name, value in entry.items() if name not in ('start_ms', 'end_ms')}
+        entry, = sampled_effects({FX: [whole]}, _moment(clip, phase))[FX]
+    return sample_parameters(preset, entry['params'], entry['keyframes'], round(phase, 6))
+
+
+def _numbers(preset, entry, phase, clip=None):
+    """``_drawn``, but a number with keys in the clip's own time as strong as it gets: that is what its slider moves."""
+    keys = entry.get('source_keys') or {}
+    return {**_drawn(preset, entry, phase, clip), **{
+        field.key: round(_strongest(keys[field.key]), 6) for field in preset.parameters
+        if keys.get(field.key) and field.control in ('slider', 'integer')}}
+
+
+def _keyed(entry, key, phase, clip=None):
+    keys = (entry.get('source_keys') or {}).get(key)
+    if keys and clip is not None:
+        return any(abs(point[0] - _moment(clip, phase)) <= 1 for point in keys)
+    return any(abs(stamp - round(phase, 6)) < .000001 for stamp, _ in entry['keyframes'].get(key, []))
+
+
 def edit_entry(page, target, identity, key=None, value=None, *, at=None, remove=False):
     def mutate(working):
         track, clip = editable(working, target)
@@ -189,7 +244,9 @@ def edit_entry(page, target, identity, key=None, value=None, *, at=None, remove=
             if not field:
                 raise ValueError('效果参数名无效')
             value_clean = field.clean(value) if value is not None or at is None else None
-            if at is None:
+            if (entry.get('source_keys') or {}).get(key):
+                _set_source_keys(clip, entry, field, value_clean, at)
+            elif at is None:
                 entry['params'][key] = value_clean
             else:
                 stamp = round(min(1., max(0., at)), 6)
@@ -335,7 +392,7 @@ def set_seam_duration(page, target, milliseconds):
     def mutate(working):
         editable(working, target)
         set_transition(working, 'video', target.track, target.clip, target.right, 'seam', int(milliseconds))
-    return _push(page, mutate, '调整过渡时长')
+    return push_transitions(page, mutate, '调整过渡时长')
 
 
 def apply_to_all_seams(page, target):
@@ -354,7 +411,7 @@ def apply_to_all_seams(page, target):
             count += 1
         if not count:
             raise ValueError('没有别的剪接点')
-    return count if _push(page, mutate, '过渡加到全部剪接点') else 0
+    return count if push_transitions(page, mutate, '过渡加到全部剪接点') else 0
 
 
 def focus_target(page, target, identity=None):
@@ -914,7 +971,7 @@ class EffectsLibrary(QWidget):
         if entry and entry.get('id') in CATALOG:
             preset = CATALOG[entry['id']]
             try:
-                values = sample_parameters(preset, entry['params'], entry['keyframes'], round(self.phase(), 6))
+                values = _drawn(preset, entry, self.phase(), self._clip_of(self.target))
             except (ValueError, KeyError, StopIteration):
                 values = dict(entry.get('params') or {})
             self.preview_id, self.preview_values, self._trying = preset.id, values, False
@@ -1337,9 +1394,9 @@ class EffectsLibrary(QWidget):
         if field is None:
             row.middle.addStretch(1)
             return
-        bound = (self.target, entry['instance'])
+        bound, clip = (self.target, entry['instance']), self._clip_of(self.target)
         try:
-            values = sample_parameters(preset, entry['params'], entry['keyframes'], round(self._phase_of(bound), 6))
+            values = _numbers(preset, entry, self._phase_of(bound), clip)
         except (ValueError, KeyError, StopIteration):
             values = dict(entry['params'])
         slider, read = self._slider(field, values[field.key])
@@ -1357,8 +1414,7 @@ class EffectsLibrary(QWidget):
         slider.sliderReleased.connect(lambda: self._commit(bound, field.key, read(slider.value()), values[field.key]))
         row.middle.addWidget(slider, 1)
         row.middle.addWidget(number)
-        phase = round(self._phase_of(bound), 6)
-        keyed = any(abs(stamp - phase) < .000001 for stamp, _ in entry['keyframes'].get(field.key, []))
+        keyed = _keyed(entry, field.key, self._phase_of(bound), clip)
         pin = QPushButton('◆' if keyed else '◇')
         pin.setProperty('fxPin', True)
         pin.setProperty('keyed', keyed)
@@ -1366,12 +1422,23 @@ class EffectsLibrary(QWidget):
         pin.setFixedSize(22, 26)
         pin.setAccessibleName(tr(field.label) + tr('关键帧'))
         pin.setToolTip(tr('在播放头这里给「{name}」打关键帧；右键删除', name=tr(field.label)))
-        pin.clicked.connect(lambda: edit_entry(self.page, bound[0], bound[1], field.key, read(slider.value()),
-                                               at=self._phase_of(bound)) if bound[0] == self.target else None)
+        untouched = slider.value() if (entry.get('source_keys') or {}).get(field.key) else None
+        pin.clicked.connect(lambda: edit_entry(
+            self.page, bound[0], bound[1], field.key, self._seen_now(bound, field.key) if slider.value() == untouched else
+            read(slider.value()), at=self._phase_of(bound)) if bound[0] == self.target else None)
         pin.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         pin.customContextMenuRequested.connect(lambda _: edit_entry(self.page, bound[0], bound[1], field.key, None,
                                                                     at=self._phase_of(bound)) if bound[0] == self.target else None)
         row.tail.addWidget(pin)
+
+    def _clip_of(self, target):
+        """The clip an effect is on; None for a transition."""
+        return clip_for(self.page.project, target)[1] if target and not (target.right or target.edge) else None
+
+    def _seen_now(self, bound, key):
+        """A parameter as it is at the playhead: the key button holds it there when no other number was given."""
+        entry = next(entry for entry in entries(self.page.project, bound[0]) if entry.get('instance') == bound[1])
+        return _drawn(CATALOG[entry['id']], entry, self._phase_of(bound), self._clip_of(bound[0]))[key]
 
     def _commit(self, bound, key, value, initial):
         if value != initial and bound[0] == self.target:
@@ -1421,8 +1488,8 @@ class EffectsLibrary(QWidget):
                 self.rest()
             return
         preset = CATALOG[entry['id']]
-        phase = round(self.phase(), 6)
-        values = sample_parameters(preset, entry['params'], entry['keyframes'], phase)
+        phase, clip = self.phase(), self._clip_of(target)
+        values = _numbers(preset, entry, phase, clip)
         bound = (self.target, self.identity)
         for field in preset.parameters:
             key = field.key
@@ -1460,7 +1527,7 @@ class EffectsLibrary(QWidget):
             editor.setObjectName('fxParam_' + key)
             editor.editingFinished.connect(lambda key=key, read=read, initial=values[key], bound=bound:
                 self.change(bound, key, read()) if read() != initial else None)
-            keyed = any(abs(stamp-phase) < .000001 for stamp, _ in entry['keyframes'].get(key, []))
+            keyed = _keyed(entry, key, phase, clip)
             button = QPushButton('◆' if keyed else '◇')
             button.setProperty('fxPin', True)
             button.setProperty('keyed', keyed)
@@ -1469,7 +1536,9 @@ class EffectsLibrary(QWidget):
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             button.setFixedWidth(26)
             button.setToolTip(tr('添加或替换播放头位置的关键帧；右键删除'))
-            button.clicked.connect(lambda _, key=key, read=read, bound=bound: self.change(bound, key, read(), keyed=True))
+            untouched = read() if (entry.get('source_keys') or {}).get(key) else None
+            button.clicked.connect(lambda _, key=key, read=read, bound=bound, untouched=untouched: self.change(
+                bound, key, self._seen_now(bound, key) if read() == untouched else read(), keyed=True))
             button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             button.customContextMenuRequested.connect(lambda _, key=key, bound=bound: self.change(bound, key, None, keyed=True))
             line.addWidget(button)
@@ -1539,7 +1608,7 @@ class EffectsLibrary(QWidget):
         def mutate(working):
             editable(working, target)
             working.studio_state[KEY] = [row for row in working.studio_state.get(KEY, []) if row.get('id') != identity]
-        _push(self.page, mutate, '移除过渡')
+        push_transitions(self.page, mutate, '移除过渡')
 
     def live_value(self, name, values, key, value):
         self.preview_id = name

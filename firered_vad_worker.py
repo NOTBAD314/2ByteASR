@@ -41,8 +41,11 @@ def scored_regions(result, probabilities, *, offset=0.0, bounds=None, statistics
     return regions
 
 
-def detect_chunks(model, wav_path, *, chunk_seconds=30, progress=lambda **values: None):
-    """Read PCM before feature extraction, owning one bounded chunk at a time."""
+def detect_chunks(model, wav_path, *, chunk_seconds=30, gain_db=0.0, progress=lambda **values: None):
+    """Read PCM before feature extraction, owning one bounded chunk at a time.
+
+    ``gain_db`` lifts a very quiet recording for the detector only (2026-12-26).
+    """
     import gc
     import math
     import wave
@@ -67,6 +70,8 @@ def detect_chunks(model, wav_path, *, chunk_seconds=30, progress=lambda **values
                 lo, hi = max(0, position-8000), min(total, end+8000)
                 wav.setpos(lo)
                 audio = np.frombuffer(wav.readframes(hi-lo), dtype='<i2')
+                if gain_db:
+                    audio = np.clip(np.rint(audio * 10.0**(gain_db/20)), -32768, 32767).astype('<i2')
                 try:
                     with torch.inference_mode():
                         detected, probabilities = model.detect(audio)
@@ -92,7 +97,7 @@ def detect_chunks(model, wav_path, *, chunk_seconds=30, progress=lambda **values
             progress(processed_seconds=position/rate, total_seconds=total/rate,
                 chunks=chunks, memory_retries=retries, chunk_seconds=step/rate, stage='voice_activity')
     return regions, dict(samples=total, sample_rate=rate, chunks=chunks, memory_retries=retries,
-                         chunk_seconds=step/rate, context_samples=8000)
+                         chunk_seconds=step/rate, context_samples=8000, **({'gain_db': gain_db} if gain_db else {}))
 
 
 def _atomic_write(path: Path, payload: object) -> None:
@@ -118,6 +123,7 @@ def main() -> None:
     parser.add_argument('--progress-file')
     parser.add_argument('--chunk-seconds', type=float, default=30)
     parser.add_argument('--speech-padding-frames', type=int, default=8)
+    parser.add_argument('--gain-db', type=float, default=0.0)
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
     if root.name == "workers":
@@ -152,7 +158,8 @@ def main() -> None:
             _atomic_write(Path(args.progress_file), values)
         print('[2BYTEASR_FIRERED_VAD] '+json.dumps(dict(event='progress', **values)), flush=True)
     model = FireRedVad.from_pretrained(args.model_dir, config)
-    regions, details = detect_chunks(model, args.wav, chunk_seconds=args.chunk_seconds, progress=progress)
+    regions, details = detect_chunks(model, args.wav, chunk_seconds=args.chunk_seconds, gain_db=args.gain_db,
+                                     progress=progress)
     details['device'] = 'cpu'
     execution = receipt('firered_vad', 'firered_vad', details['samples']/16000, **details)
     execution['status'] = 'complete' if regions else 'no_speech'

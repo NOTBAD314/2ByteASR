@@ -464,7 +464,7 @@ def _reject_looping_text_layers(document: "WebThemeDocument") -> None:
         if is_text:
             raise WebThemeValidationError(
                 "字幕文字层（.wt-text/.wt-w）动画不得 infinite——入场/出场/逐字都"
-                "是一次性动画；持续氛围放在场景物件（灯珠/筹码/帽子…）上"
+                "是一次性动画；持续氛围放在场景物件上"
             )
         for decl in re.finditer(r"animation\s*:[^;]*infinite[^;]*", block):
             duration = re.search(r"([\d.]+)s", decl.group(0))
@@ -606,8 +606,8 @@ def _reject_unfulfilled_promises(document: "WebThemeDocument") -> None:
     promised = _CONCEPT_CLASS_RE.findall(concept)
     if not promised:
         raise WebThemeValidationError(
-            "CONCEPT 必须给每个点名物件标注实现它的类名（例：老虎机三格卷轴 .reel；"
-            "红黑筹码堆 .chips）——类名会与 HTML 对照核验"
+            "CONCEPT 必须给每个点名物件标注实现它的类名（例：飘落的叶子 .leaf；"
+            "起伏的水纹 .ripple）——类名会与 HTML 对照核验"
         )
     html_all = f"{document.stage_html} {document.cue_html}"
     css_all = f"{document.stage_css} {document.cue_css}"
@@ -1221,23 +1221,6 @@ def builtin_web_themes() -> dict[str, WebThemeDocument]:
     return {key: builder() for key, builder in _BUILTIN_THEME_BUILDERS.items()}
 
 
-def fallback_web_theme(instruction: str = "") -> WebThemeDocument:
-    """Deterministic offline fallback picked from the user instruction."""
-    text = str(instruction or "").casefold()
-    for token, key in (
-        ("小丑", "balatro-joker"), ("balatro", "balatro-joker"),
-        ("赌", "balatro-joker"), ("卡牌", "balatro-joker"), ("joker", "balatro-joker"),
-        ("doom", "doom95"), ("像素", "doom95"), ("pixel", "doom95"),
-        ("复古", "doom95"), ("retro", "doom95"), ("fps", "doom95"),
-        ("死亡搁浅", "strand-timefall"), ("death stranding", "strand-timefall"),
-        ("手印", "strand-timefall"), ("chiral", "strand-timefall"), ("搁浅", "strand-timefall"),
-        ("strand", "strand-timefall"), ("时雨", "strand-timefall"), ("timefall", "strand-timefall"),
-    ):
-        if token in text:
-            return builtin_web_themes()[key]
-    return builtin_web_themes()["clean-glass"]
-
-
 _SECTION_MARKER_RE = re.compile(r"^\s*={2,}\s*([A-Za-z_]+)\s*={2,}\s*$")
 _SECTION_KEYS = {
     "NAME": "name",
@@ -1737,7 +1720,6 @@ __all__ = [
     "WebThemeDocument",
     "WebThemeValidationError",
     "builtin_web_themes",
-    "fallback_web_theme",
     "parse_web_theme_sections",
     "sanitize_css",
     "sanitize_html",

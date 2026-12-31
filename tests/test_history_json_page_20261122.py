@@ -163,6 +163,8 @@ def test_home_header_has_a_history_button_left_of_the_workshop_in_one_slot():
     workshop = source.index("pair_row.addWidget(self.model_workshop_button)")
     back = source.index("slot.addWidget(self.return_recognition_button)")
     assert history < workshop < back
-    assert 'install_themed_icon(self.recognition_history_button, "fa5s.history", "accent")' in source
+    assert 'self.recognition_history_button = place("识别记录", "fa5s.history")' in source
+    assert 'install_themed_icon(button, icon)' in source[source.index('def place(text, icon'):history]
+    assert 'self.recognition_history_button.clicked.connect(lambda _checked=False: self._open_recognition_history())' in source
     assert "self.header_nav_stack.setCurrentWidget(self.return_recognition_button if workspace else self.header_nav_pair)" in source
     assert '(self.recognition_history_button, "识别记录")' in source

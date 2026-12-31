@@ -9,6 +9,7 @@ def _clock(seconds):
 
 
 def _pending(page):
+    from ..projects.document_read import read_cues
     from ..recognition.language_recovery_project import project_review_ranges as project_pending
     project = getattr(page, 'project', None)
     runtime = getattr(getattr(page, 'session', None), 'runtime', None)
@@ -23,7 +24,7 @@ def _pending(page):
         report_key = (report.st_size, report.st_mtime_ns) if report else None
     except OSError:
         report_key = None
-    key = (id(project), revision, len(project.cues) if project else 0,
+    key = (id(project), revision, len(read_cues(project)),
            str(metadata.get('language')), metadata.get('job_id'),
            str(getattr(project, 'report_path', '')), report_key)
     old = getattr(page, '_language_recovery_pending_cache', None)
@@ -57,7 +58,8 @@ def open_recovery(page, region=None):
 def add_actions(page, menu):
     pending = _pending(page)
     project=getattr(page,'project',None)
-    if not pending and project is not None and (project.cues or (project.generation_metadata.get('transcript_acceptance') or {}).get('candidate_rows')):
+    from ..projects.document_read import read_cues
+    if not pending and project is not None and (read_cues(project) or (project.generation_metadata.get('transcript_acceptance') or {}).get('candidate_rows')):
         action=menu.addAction(tr('核对源语言与转写…'),lambda _checked=False:open_recovery(page))
         action.setObjectName('languageReviewAction')
         action.setEnabled(not getattr(page,'_recognition_running',False))

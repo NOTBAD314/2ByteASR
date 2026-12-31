@@ -237,14 +237,16 @@ def normalize_delivered_cue_text(cues, legacy=None):
     same text.  Only format whitespace changes
     (``text_rules.normalize_format_whitespace``); content characters never
     move, and project word alignment is content-indexed.  Idempotent.
+
+    2026-12-25: every cue, whoever chose its boundaries.  Cues cut by AI were
+    skipped to keep their boundaries fixed, but a boundary lives in
+    ``source_spans``, which this never touches.
     """
     from ..subtitle_rules.text_rules import normalize_format_whitespace
     changed = []
     for cue in cues:
         text = getattr(cue, "text", None)
-        if not isinstance(text, str) or getattr(cue, 'grouping_origin', '') in {
-                'ai_accepted', 'ai_targeted_correction', 'unresolved', 'source_unchanged_short', 'local_phrase_alignment',
-                'source_retained_after_local_rejection', 'local_measured_pause_fallback'}:
+        if not isinstance(text, str):
             continue
         cleaned = normalize_format_whitespace(text)
         if cleaned != text and cleaned.strip():
@@ -624,6 +626,18 @@ def complete_media_run(
         from .background_lyrics import pending_request
         from uuid import uuid4
         background_lyrics = dict(request=uuid4().hex,status='pending') if cues and pending_request(runtime_context) else {}
+        from .recording_foreground import delivery_lines
+        local_lines = (delivery_lines(cues, getattr(runtime_context, 'speech_coverage', None),
+                                      legacy=legacy, segments=segments)
+                       if str(getattr(runtime_context, "task_language", "")).split("-")[0] == "zh" else [])
+        from ..glossary.adaptive_delivery import classify_lines
+        local_lines = classify_lines(cues, local_lines, runtime_context)
+        if local_lines:
+            from .background_lyrics import SPEAKER_ID
+            background_lyrics.update(lines=local_lines, speaker_id=SPEAKER_ID, local_policy='foreground-v2')
+            legacy.add_review_item(local_lines[0]['start_ms']/1000, '疑似背景歌声已分轨',
+                f'{len(local_lines)} 行根据录音证据或已确认的标记放在隐藏的背景歌词轨，可在说话人管理中恢复。',
+                priority=2, severity='warning')
     lyrics = {(row["start_ms"], row["end_ms"], row["text"]) for row in background_lyrics.get("lines", ())}
     display_cues = [cue for cue in cues if (round(cue.start*1000), round(cue.end*1000), cue.text) not in lyrics]
     def finish_display():
@@ -640,8 +654,10 @@ def complete_media_run(
     from ..subtitle_rules.timing import refresh_final_cue_reviews
     optional(lambda: refresh_final_cue_reviews(cues, segments, legacy=legacy, audio_seconds=audio_seconds),
              cues, legacy, step='final_reviews')
-    review_items = legacy.print_review_summary()
-    save_delivery_checkpoint(runtime_context, legacy, delivery_arguments)
+    prepared = getattr(runtime_context, "translation_ready", None)
+    resuming_delivery = isinstance(prepared, dict) and prepared.get("delivery_resume", False)
+    if not resuming_delivery:
+        save_delivery_checkpoint(runtime_context, legacy, delivery_arguments)
     output_details = {}
     # Only files explicitly requested in this home task's snapshot count.
     # Older output switches and stale files beside the source are ignored.
@@ -656,16 +672,32 @@ def complete_media_run(
     try:
         from twobyteasr.subtitle_rules.recognition_translation import translate_runtime_cues
         if cues:
-            prepared = getattr(runtime_context,'translation_ready',None)
-            if isinstance(prepared,dict):
+            if isinstance(prepared, dict):
                 from .translation_overlap import binding
-                current = binding(cues,runtime_context)
-                if current == prepared.get('binding'):
-                    translation_metadata=prepared['metadata']
-                    legacy.record_run_event('translation_ready_reused', cues=len(cues), time_only_changes_allowed=True)
-                else:
+                from ..subtitle_rules.recognition_translation import resume_translation
+                same_input = binding(cues, runtime_context) == prepared.get("binding")
+                from .translation_overlap import stored_binding
+                previous = prepared.get("metadata")
+                recorded = prepared.get("recorded")
+                changed = bool(recorded and recorded != stored_binding(cues, runtime_context))
+                if changed or not same_input:
                     legacy.record_run_event('translation_late_result_rejected', reason='stable_text_or_identity_changed')
-                    translation_metadata=translate_runtime_cues(cues,runtime_context,legacy)
+                rows = ((previous or {}).get("translation_records") or {}).get("records") or {}
+                # Only a completed, machine-only response proves the previous
+                # request ended. Cancellation and uncertain receipts retain
+                # the per-cue recovery policy even with a new prompt.
+                if (changed and prepared.get("same_owner") and prepared.get("complete") and rows
+                        and all(row.get("origin") == "ai" and row.get("status") == "done"
+                                and not row.get("cleared") and not row.get("error")
+                                and row.get("text") == previous.get("translations", {}).get(key)
+                                for key, row in rows.items())):
+                    translation_metadata = translate_runtime_cues(cues, runtime_context, legacy)
+                else:
+                    translation_metadata = resume_translation(
+                        cues, runtime_context, legacy, previous if same_input or resuming_delivery else None,
+                        lambda held: save_delivery_checkpoint(runtime_context, legacy, delivery_arguments,
+                                                              translation=held),
+                        verified=not resuming_delivery or bool(recorded and not changed and prepared.get("same_owner")))
             else:
                 translation_metadata = translate_runtime_cues(cues, runtime_context, legacy)
     except CancelledError:
@@ -677,11 +709,20 @@ def complete_media_run(
         legacy.record_run_event("subtitle_translation_failed", error=f"{type(exc).__name__}: {exc}"[:300])
 
     from ..subtitle_rules.recognition_translation import metadata_complete
-    save_delivery_checkpoint(runtime_context, legacy, delivery_arguments,
-        translation=translation_metadata if translation_committed and metadata_complete(translation_metadata) else None)
+    incomplete_translation = not translation_committed or not metadata_complete(translation_metadata, cues, runtime_context)
+    cancelled = getattr(getattr(runtime_context, "cancellation_token", None), "is_cancelled", False)
+    if incomplete_translation and not cancelled and not any(
+            row.get("category") in {"翻译未完成", "翻译未全部完成"} for row in runtime_context.review_items):
+        legacy.add_review_item(0., "翻译未全部完成", "仍有字幕没有可确认的译文，请在双语面板逐项核对。",
+                               priority=2, severity="warning")
+    review_items = legacy.print_review_summary()
+    if translation_committed:
+        save_delivery_checkpoint(runtime_context, legacy, delivery_arguments, translation=translation_metadata)
 
     lyric_inputs = []
     def write_studio_project():
+        from ..glossary.adaptive_delivery import Delivery
+        memory = Delivery(runtime_context, segments)
         try:
             from twobyteasr.projects.studio_project import create_studio_outputs
 
@@ -760,8 +801,13 @@ def complete_media_run(
                         ),
                         recognition_snapshot=getattr(runtime_context, "recognition_snapshot", None),
                         decoded_audio_seconds=audio_seconds, on_committed=committed_projects.append,
+                        adaptive_delivery=memory,
                     )
                 )
+                memory.finish(bool(committed_projects and output_details.get("project")
+                                   and not output_details.get("project_error")))
+                if memory.failed:
+                    legacy.record_run_event("adaptive_memory_unavailable", count=len(memory.changed))
                 if output_details.get('project_error'):
                     legacy.record_run_event('studio_project_failed', error=output_details['project_error'],
                         cue_count=len(cues), recovery_project=output_details.get('recovery_project',''),
@@ -773,9 +819,13 @@ def complete_media_run(
                 runtime_context.committed_result_ref = __import__("json").loads(output_details.get("result_ref_json") or "{}")
                 print(f"   [Subtitle Studio] {output_details['project']}")
                 provisional = list(getattr(runtime_context, "asr_provisional_cues", ()) or ())
-                if committed_projects and background_lyrics.get('status')=='pending':
+                if memory.reused:
+                    # Never re-send a previously committed, possibly personalized result.
+                    return
+                if committed_projects and not snapshot.get("range_ms") and background_lyrics.get('status')=='pending':
                     from .recognition_result import cue_identity
-                    lyric_inputs.extend(cue_identity(committed_projects[0]))
+                    lyric_inputs.extend(row for row in cue_identity(committed_projects[0])
+                                        if memory.remote_allowed(row))
                 if provisional and committed_projects:
                     completed_project = committed_projects[0]
                     legacy.record_run_event(
@@ -791,7 +841,7 @@ def complete_media_run(
                                 "id": cue.id,
                                 "start_ms": cue.start_ms,
                                 "end_ms": cue.end_ms,
-                                "text": cue.text,
+                                "text": memory.changed.get(cue.id, cue.text),
                                 "speaker_id": cue.speaker_id,
                                 "style_id": cue.style_id,
                                 "state": "final",
@@ -803,6 +853,7 @@ def complete_media_run(
                         ),
                     )
         except Exception as exc:
+            memory.finish(False)
             token = getattr(runtime_context, "cancellation_token", None)
             if token is not None:
                 token.raise_if_cancelled()
@@ -843,7 +894,7 @@ def complete_media_run(
         deliver_outputs,
     )
     elapsed = time.perf_counter() - started
-    degraded = bool(output_details.get('project_error') or output_details.get("subtitle_export_error")) or any(
+    degraded = incomplete_translation or bool(output_details.get('project_error') or output_details.get("subtitle_export_error")) or any(
         legacy.review_item_severity(item) in {"error", "warning"}
         for item in review_items
         if isinstance(item, dict)

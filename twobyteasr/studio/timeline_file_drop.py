@@ -128,13 +128,15 @@ def sound_only(path, future) -> bool:
 
 
 def length_of(path, future) -> int:
-    """The probed length (ms), a picture's standard length, or a stand-in while probing."""
-    from ..media.animated_gif import STILL_IMAGE_DURATION_MS, is_still_image
+    """The length it will get (ms): the probed one, a picture's (``still_length``), or a stand-in while probing."""
+    from ..media.animated_gif import is_still_image
+    from ..timeline.still_length import default_still_ms
     result = probed_result(future)
     if result is not None and not result.error and result.duration_ms > 0:
-        return int(result.duration_ms)
+        from .studio_media_drop import placed_length
+        return placed_length(result)
     if is_still_image(path):
-        return STILL_IMAGE_DURATION_MS
+        return default_still_ms()
     return 5000
 
 
@@ -150,7 +152,7 @@ def timeline_plan(page, point, media, other, modifiers=Qt.KeyboardModifier.NoMod
     Pictures and videos one after another from the drop time on one lane; sound files from the same
     time on A lanes of their own (``PlacedMediaDropCommand``)."""
     from ..timeline.source_selection import _lane_free
-    from ..timeline.studio_media_pool import free_sound_lane
+    from ..timeline.studio_media_pool import free_sound_lane, linked_sound_locked
     from .source_timeline_drop import drop_start
     timeline, project = page.timeline, page.project
     if not media:
@@ -171,7 +173,9 @@ def timeline_plan(page, point, media, other, modifiers=Qt.KeyboardModifier.NoMod
         else:
             plan.update(lane=lanes.LaneTarget('track', track_id=lane.id), label=tr('放到 {name}', name=lane.id))
         return plan
-    lane = lanes.drop_target(timeline, point, lambda track: _lane_free(track, start, start + visual))
+    heard = any(getattr(probed_result(f), 'has_audio', False) for _p, f in pictures)
+    lane = lanes.drop_target(timeline, point, lambda track: _lane_free(track, start, start + visual)
+                             and not (heard and linked_sound_locked(project, track.id)))
     if lane.kind == 'track':
         plan['track_id'] = lane.track_id                # taken by the drop after all: beside it
         plan['new_index'] = lane.index
@@ -214,9 +218,14 @@ def commit(page, media, start, *, track_id='', new_index=None, transform=None, s
     """Probe (already started), then put the files in as one undo step."""
     project = page.project
     futures = [probe(p, project.project_id) for p in media]
+    waiting = page.__dict__.setdefault('_drops_being_read', [])
+    ticket = (project, object())
+    waiting.append(ticket)
 
     def finish():
-        if page.project is not project:
+        wanted = any(one is ticket for one in waiting)
+        waiting[:] = [one for one in waiting if one is not ticket]
+        if not wanted or page.project is not project:
             return
         results = []
         for path, future in zip(media, futures):
@@ -248,6 +257,18 @@ def commit(page, media, start, *, track_id='', new_index=None, transform=None, s
         _say(page, alpha_notices(results) or text)          # a lost transparency matters more than the count
 
     when_probed(page, futures, finish)
+
+
+def withdraw(page) -> bool:
+    """Undo pressed while dropped files are still being read: the last drop is not wanted any more."""
+    beside = getattr(page, '_withdraw_media_drop', None)          # let go outside the timeline and the picture
+    if beside is not None and beside():
+        return True
+    waiting = page.__dict__.get('_drops_being_read') or []
+    if not waiting or waiting[-1][0] is not page.project:
+        return False
+    waiting.pop()
+    return True
 
 
 def _refresh_after(page, command, results):

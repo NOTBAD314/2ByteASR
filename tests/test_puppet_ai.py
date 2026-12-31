@@ -23,7 +23,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QLabel
 
 from tests.puppet_fakes import installed, quiet_hooks  # noqa: F401
-from tests.studio_layers import opened
+from tests.studio_layers import planted, opened
 from tests.test_puppet_entry import _clip_menu, _notices, _wait
 from tests.test_puppet_make import Still, engine, picture_of, saved, staged  # noqa: F401
 from tests.test_puppet_timeline_edit import library  # noqa: F401
@@ -516,13 +516,16 @@ def test_pins_stay_with_bones_and_the_window_says_that_they_go_with_layers(page,
     page.undo_stack.push(set_puppet_command(page.project, 'V2', picture_of(page.project).id, record, '图钉'))
     dialog = window(page, monkeypatch)
     assert '图钉' in dialog.findChild(QLabel, 'puppetDecomposeLost').text()
+    closed = []
+    dialog.finished.connect(closed.append)
     dialog.whole.click()
-    _wait(lambda: page.undo_stack.count() == 3)
+    _wait(lambda: closed)                           # the same rig again: the writer keeps no step for it
     kept = picture_of(page.project).effects['puppet']
     assert store.get_document(kept['doc'])['pins'] == document['pins'] and kept['keys'] == record['keys']
     _notices(monkeypatch)
+    steps = page.undo_stack.count()
     window(page, monkeypatch).go.click()
-    _wait(lambda: page.undo_stack.count() == 4)
+    _wait(lambda: page.undo_stack.count() == steps+1)
     assert picture_of(page.project).effects['puppet']['keys'] == {'root.y': [[0, 5, 'linear']]}
 
 
@@ -744,6 +747,7 @@ def test_missing_binding_cannot_be_replaced(page, monkeypatch):
     puppet_decompose.open_dialog(page, clip.id, auto_rig=True)
     assert messages and not getattr(page, puppet_decompose.OPEN, None)
     assert clip.effects['puppet']['doc'] == '0'*64 and not page.undo_stack.count()
+    planted(page)
 
 
 def test_split_allows_pins_but_refuses_warp_or_animated_opacity():

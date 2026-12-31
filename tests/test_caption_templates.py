@@ -10,7 +10,7 @@ import pytest
 from twobyteasr.caption_design.authored_generation import generate_staged
 from twobyteasr.caption_design.caption_components import capability_text, compose
 from twobyteasr.caption_design.caption_creative_pipeline import ThemeLedger
-from twobyteasr.caption_design.caption_templates import INTENSITIES, normalize, template_ids, validate_template
+from twobyteasr.caption_design.caption_templates import _DESC, INTENSITIES, normalize, template_ids, validate_template
 from twobyteasr.caption_design.theme_motion import validate_motion_spec
 from twobyteasr.caption_design.web_theme import WebThemeDocument, theme_archive_html
 
@@ -96,11 +96,11 @@ def test_animated_scene_detection_counts_templates():
     assert animated_caption(SimpleNamespace(snapshot=snapshot, web=True))
 
 
-def test_the_model_is_steered_to_templates_first():
-    text = capability_text(None)
-    assert text.index('version=12') < text.index('version=11')
-    assert all(template + '：' in text for template in template_ids())
-    assert '至少两个用动态模板' in text and '蓝青色' in text
+def test_the_model_is_told_what_each_template_looks_like():
+    text = capability_text()
+    assert all('- ' + template + '：' + _DESC[template] in text for template in template_ids())
+    assert 'version:12' in text and '|'.join(INTENSITIES) in text
+    assert '地位相同' in text and '至少两个用动态模板' not in text
     assert set(INTENSITIES) == {'calm', 'normal', 'heavy'}
 
 
@@ -128,7 +128,7 @@ def test_one_request_yields_template_designs(tmp_path):
     result = generate_staged(ThemeLedger(tmp_path, '游戏实况特效字幕'), client, SimpleNamespace(provider='fixture', model='local'), 'unused',
                              {'models': dict(ai_design_wait_mode='long30', ai_design_candidate_count=3, ai_design_mode='drafts')},
                              request_id='fixture', client_factory=lambda: client)
-    assert len(client.calls) == 1 and 'version=12' in client.calls[0]
+    assert len(client.calls) == 1 and 'version:12' in client.calls[0]
     assert [c.get('technical_status') for c in result.concepts] == [None, None, None]
     ids = [c['authored_theme']['motionSpec']['template']['id'] for c in result.concepts]
     assert ids == ['vhs-signal', 'hud-lock', 'vhs-signal']

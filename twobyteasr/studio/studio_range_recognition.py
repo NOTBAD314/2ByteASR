@@ -20,10 +20,11 @@ from ..i18n import bind_text, tr
 
 def _has_protected_captions(page, project, cue_ids):
     from ..timeline.studio_caption_timeline import locked_caption_speakers
+    from ..projects.document_read import read_cues
     from .studio_reasr import protected_reasr_ids
 
     wanted = set(cue_ids)
-    affected = [cue for cue in project.cues if cue.id in wanted]
+    affected = [cue for cue in read_cues(project) if cue.id in wanted]
     return bool(protected_reasr_ids(project, affected, locked_caption_speakers(project, page),
                                    keep_manual_text=False))
 
@@ -86,8 +87,30 @@ def ask_replace_edited(page) -> bool:
     return box.clickedButton() is replace
 
 
-def _note(page, text: str) -> None:
+def finish_range_task(task, status, message, output_ids=()):
+    if task is None or task.kind != '局部重新识别' or task.ended is not None:
+        return
+    row = task.rows['source']
+    selected = set(output_ids)
+    cues = getattr(task.project, 'cues', ())
+    if selected:
+        final = [cue.text for cue in cues if cue.id in selected]
+    else:
+        final = [cue.text for cue in cues if cue.end_ms > row['start_ms'] and cue.start_ms < row['end_ms']]
+    if status == 'done' and (row.get('issues') or row.get('error')):
+        status = 'review'
+    error = '' if status == 'done' else message
+    if status == 'review' and selected:
+        error = row.get('error') or '部分识别结果需要复核'
+    task.update(dict(range_id='source', status=status, phase=message,
+                     validated_texts=row.get('validated_texts', []), final_texts=final,
+                     output_ids=list(output_ids), error=error))
+    task.finish(cancelled=status == 'cancelled')
+
+
+def _note(page, text: str, status='failed', output_ids=()) -> None:
     """Final line of the recognition chip in the caption list."""
+    finish_range_task(getattr(page, '_recognition_subtitle_task', None), status, text, output_ids)
     parts = page._recognition_chip_parts()
     page._recognition_status_sticky = str(text)
     if parts is not None:
@@ -138,8 +161,9 @@ def apply_range_result(page, result_path, snapshot) -> bool:
         return False
     info = (result.generation_metadata.get("timeline_recognition") or {}).get("range") or {}
     from ..recognition.transcript_acceptance import pending_ranges
-    if pending_ranges(result.generation_metadata.get('transcript_acceptance')):
-        _note(page,tr('替代识别仍有未恢复范围；原工程和正常字幕保持，请检查模型或音轨后明确重试'))
+    pending = pending_ranges(result.generation_metadata.get('transcript_acceptance'))
+    if pending and not info:
+        _note(page, tr('替代识别仍有未恢复范围；原工程和正常字幕保持，请检查模型或音轨后明确重试'), 'review')
         return False
     if not info:
         _note(page, tr("这一段的识别结果不完整，没有替换"))
@@ -157,14 +181,20 @@ def apply_range_result(page, result_path, snapshot) -> bool:
             or list(info.get('window_ms') or ()) != list(snapshot.get('range_ms') or ())):
         _note(page, tr('这一段的识别结果与请求的工程、区间或版本不匹配，没有替换'))
         return False
+    payload = payload_from_result(result, info, include_coverage=project.generation_metadata.get('speech_coverage') is None)
+    task = getattr(page, '_recognition_subtitle_task', None)
+    if task is not None and task.kind == '局部重新识别':
+        task.update(dict(range_id='source', validated_texts=[cue.text for cue in payload.cues]))
+    if pending:
+        _note(page, tr('替代识别仍有未恢复范围；原工程和正常字幕保持，请检查模型或音轨后明确重试'), 'review')
+        return False
     if not result.cues:
         from ..recognition.speech_recovery_project import failed_range_attempt
         if failed_range_attempt(project, snapshot.get('range_ms'), 'no_usable_captions'):
             page._changed()
         _note(page, tr('这一段没有生成可用字幕，已保留原字幕和人工修改'))
         return False
-    payload = payload_from_result(result, info)
-    plan = splice_range(project, info["window_ms"], payload, foreign_speakers=False)
+    plan = splice_range(project, info["window_ms"], payload, foreign_speakers=False, borrow_unchanged=True)
     if not plan.inserted_ids:
         _note(page, tr('这一段没有生成可用字幕，已保留原字幕和人工修改'))
         return False
@@ -185,7 +215,7 @@ def apply_range_result(page, result_path, snapshot) -> bool:
     baseline_translations = _translation_signature(baseline_metadata, plan.removed_ids)
     if current_signature != (info.get("replaced_signature") or {}) or translations != baseline_translations:
         if not ask_replace_edited(page):
-            _note(page, kept_by_choice())
+            _note(page, kept_by_choice(), 'cancelled')
             return False
         # Modal confirmation runs a nested event loop. Preserve edits and
         # translations completed elsewhere while the question was visible.
@@ -221,5 +251,5 @@ def apply_range_result(page, result_path, snapshot) -> bool:
     if plan.inserted_ids:
         page.select_cue(plan.inserted_ids[0])
     _note(page, tr("这一段识别完成 · {old} 条换成 {new} 条（可撤销）",
-                   old=len(plan.removed_ids), new=len(plan.inserted_ids)))
+                   old=len(plan.removed_ids), new=len(plan.inserted_ids)), 'done', plan.inserted_ids)
     return True

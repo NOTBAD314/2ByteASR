@@ -87,3 +87,65 @@ def test_a_remove_for_another_player_is_dropped(player, tmp_path):
     player.commands.clear()
     queue.run()
     assert player.commands == []
+
+
+class LatestWins:
+    """The player's queue as it is: what waits under a name goes when something newer of that name comes."""
+
+    def __init__(self):
+        self.waiting = []
+
+    def post(self, callback, *, coalesce_key='', on_discard=None, **_order):
+        for item in [item for item in self.waiting if coalesce_key and item[0] == coalesce_key]:
+            self.waiting.remove(item)
+            if item[2] is not None:
+                item[2]()
+        self.waiting.append((coalesce_key, callback, on_discard))
+        return True
+
+    def run(self):
+        while self.waiting:
+            self.waiting.pop(0)[1]()
+
+
+@pytest.fixture
+def busy(player):
+    """The player with one picture on the video slot, and its real queue."""
+    player.controller._actor = LatestWins()
+    player.controller.post_raw_overlay(0, 'first.bgra', **GEOMETRY)
+    player.controller._actor.run()
+    assert player.shown == {0: 'first.bgra'}
+    return player
+
+
+def test_a_frame_that_came_too_late_does_not_take_the_place_of_the_remove(busy):
+    """2026-12-23: a frame of an effect was being written while the effect ended. Its command took the place of the
+    waiting remove and was then out of date itself: the blur stood over the film until the next effect."""
+    controller, told = busy.controller, []
+    controller.post_remove_overlay(0)
+    controller.post_raw_overlay(0, 'late.bgra', **GEOMETRY, valid_when=lambda: False, on_applied=told.append)
+    controller._actor.run()
+    assert busy.shown == {} and told == [False]
+    before = len(busy.commands)
+    controller.post_raw_overlay(0, 'later.bgra', **GEOMETRY, valid_when=lambda: False)
+    controller._actor.run()
+    assert len(busy.commands) == before                                 # it was owed once
+
+
+def test_a_late_frame_and_the_next_film_leave_the_slot_empty(busy):
+    controller, told = busy.controller, []
+    controller.post_remove_overlay(0)
+    controller.post_raw_overlay(0, 'late.bgra', **GEOMETRY, valid_when=lambda: True, on_applied=told.append)
+    controller._begin_subtitle_media('next.mp4')
+    controller._actor.run()
+    assert busy.shown == {} and told == [False]
+
+
+def test_a_new_picture_in_the_place_of_the_remove_stays(busy):
+    controller = busy.controller
+    controller.post_remove_overlay(0)
+    controller.post_raw_overlay(0, 'new.bgra', **GEOMETRY, valid_when=lambda: True)
+    controller._actor.run()
+    controller.post_raw_overlay(0, 'late.bgra', **GEOMETRY, valid_when=lambda: False)
+    controller._actor.run()
+    assert busy.shown == {0: 'new.bgra'} and controller.overlay_may_show(0)

@@ -353,9 +353,13 @@ def test_selection_commit_has_no_persistence_autosave_or_timeline_reindex(tmp_pa
     monkeypatch.setattr(page.timeline, "reindex_project", counted_reindex)
     persisted_before = copy.deepcopy(project.edit_sequence)
     before = page.session.runtime.commit_count
+    revision = page.session.runtime.revision
+    playback = page.session.runtime.playback_revision
     page.select_cue("b")
 
     assert page.session.runtime.commit_count == before + 1
+    assert page.session.runtime.revision == page.session.runtime.last_delta.revision == revision
+    assert page.session.runtime.playback_revision == playback
     assert page.session.runtime.last_delta.dirty & DirtyDomain.CUE_SELECTION
     assert not page.session.runtime.last_delta.dirty & DirtyDomain.AUTOSAVE
     assert project.edit_sequence == persisted_before

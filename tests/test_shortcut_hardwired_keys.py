@@ -108,7 +108,8 @@ def test_studio_hints_read_as_before_with_default_keys(qapp, store):
     finally:
         _close(qapp, page)
     assert tips == {
-        "save": "保存项目 (Ctrl+S)", "undo": "撤销 (Ctrl+Z)", "redo": "重做 (Ctrl+Y)",
+        # With the Rust writer the button also offers a copy that older versions can open.
+        "save": "保存项目 (Ctrl+S)" + ("，右键另存兼容副本" if os.environ.get("TWOBYTE_UNIFIED_STUDIO") == "1" else ""), "undo": "撤销 (Ctrl+Z)", "redo": "重做 (Ctrl+Y)",
         "review": "R 进入 / 退出审核模式", "find": "查找并替换字幕文字 (Ctrl+F / Ctrl+H)",
         "track": "新建字幕轨 · 按 T 在此轨添加字幕", "add": "添加字幕 (T) · 在播放头创建字幕块",
         "selection": "选择工具 (V)", "forward": "轨道向前选择 (A) · Shift 单轨",

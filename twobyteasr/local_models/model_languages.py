@@ -106,6 +106,23 @@ _MOSS = {
 }
 
 LANGUAGE_SUPPORT: dict[str, dict] = {
+    # Language availability on the recorded model, not an accuracy estimate.
+    # Fun treats Cantonese as a Chinese dialect rather than a separate hint.
+    "seed_standard": {
+        "tiers": _tiers("zh:strong yue:strong dialects:strong en:strong ja:strong ko:strong" + _EU_STRONG),
+        "more": 98, "summary": "多语言",
+        "source": "https://docs.byteplus.com/en/docs/byteplusvoice/asraudiofilesubmittask",
+    },
+    "fun_flash": {
+        "tiers": _tiers("zh:strong yue:strong dialects:strong en:strong ja:strong ko:strong" + _EU_STRONG),
+        "more": 26, "summary": "30 种语言 · 多种方言",
+        "source": "https://help.aliyun.com/zh/model-studio/fun-asr-flash",
+    },
+    "scribe_v3": {
+        "tiers": _tiers("zh:strong yue:strong en:strong ja:strong ko:strong" + _EU_STRONG),
+        "more": "90+", "summary": "多语言",
+        "source": "https://elevenlabs.io/docs/overview/capabilities/speech-to-text",
+    },
     # README: "supports 50+ languages", no list; evaluated on Mandarin
     # meetings, podcasts and mainly Chinese/English films (some ja/ko/yue).
     "moss": _MOSS,
@@ -119,6 +136,11 @@ LANGUAGE_SUPPORT: dict[str, dict] = {
     "qwen_aligner": _QWEN3_ALIGNER,
     "qwen_ultra_aligner": _QWEN3_ALIGNER,
     "qwen_ultra_head": _QWEN3_ALIGNER,
+    "qwen_audio_4": {
+        "tiers": _tiers("zh:strong yue:strong dialects:strong en:strong ja:strong ko:strong" + _EU_STRONG),
+        "more": 149, "summary": "153 种语言 · 多种方言",
+        "source": "https://help.aliyun.com/zh/model-studio/qwen-audio-4-asr",
+    },
     # Qwen-Audio-3.1: 30 languages + dialects; Qwen3-ASR-Flash lists 26.
     "qwen_cloud_filetrans": {
         "tiers": _tiers("zh:strong yue:strong dialects:strong en:strong ja:strong ko:strong" + _EU_STRONG),
@@ -232,10 +254,13 @@ def language_support(key: str, codes: tuple[str, ...] = BADGE_LANGUAGES) -> dict
     ``WORKSHOP_LANGUAGES``.
     """
     from ..recognition.asr_capabilities import LOCAL, CLOUD
+    from ..providers.recording_catalog import SERVICES
     capability = LOCAL.get({'whisper': 'whisper_turbo', 'mlx_qwen3_asr_0_6b': 'mlx_qwen3_asr'}.get(key, key))
     if capability is None:
-        capability = CLOUD.get({'qwen31_filetrans': 'qwen-audio-3.1-asr-flash-filetrans',
+        capability = CLOUD.get(SERVICES[key].model if key in SERVICES else {
+                                'qwen31_filetrans': 'qwen-audio-3.1-asr-flash-filetrans',
                                 'qwen_cloud_filetrans': 'qwen-audio-3.1-asr-flash-filetrans',
+                                'qwen_audio_4': 'qwen-audio-4-asr',
                                 'groq_api': 'whisper-large-v3-turbo', 'openai_api': 'gpt-transcribe',
                                 'mai_latest': 'microsoft/mai-transcribe-2.5',
                                 'mosi_moss_pro': 'moss-transcribe-diarize-pro'}.get(key, key))

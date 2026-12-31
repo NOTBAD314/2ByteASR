@@ -6,6 +6,7 @@ from collections import Counter
 from difflib import SequenceMatcher
 from functools import lru_cache
 
+from .quantity_display import _arabic_integer_to_chinese
 from subtitle_core import *  # noqa: F401,F403
 from twobyteasr.recognition.run_context import get_runtime_context
 from twobyteasr.subtitle_rules.text_similarity import phonetic_text
@@ -373,57 +374,6 @@ def format_arabic_quantity(value_text, source_token=""):
     return str(value)
 
 
-def _arabic_integer_to_chinese(value):
-    """Convert a non-negative integer to ordinary simplified Chinese numerals."""
-    try:
-        number = int(str(value))
-    except (TypeError, ValueError):
-        return str(value)
-    if number == 0:
-        return "零"
-    if number < 0 or number >= 10**12:
-        return str(value)
-
-    digits = "零一二三四五六七八九"
-    small_units = ("", "十", "百", "千")
-    large_units = ("", "万", "亿")
-
-    def section_text(section):
-        result = ""
-        pending_zero = False
-        for position in range(3, -1, -1):
-            divisor = 10**position
-            digit, section = divmod(section, divisor)
-            if digit:
-                if pending_zero and result:
-                    result += "零"
-                result += digits[digit] + small_units[position]
-                pending_zero = False
-            elif result and section:
-                pending_zero = True
-        return result
-
-    sections = []
-    while number:
-        sections.append(number % 10000)
-        number //= 10000
-    result = ""
-    need_zero = False
-    for index in range(len(sections) - 1, -1, -1):
-        section = sections[index]
-        if not section:
-            if result:
-                need_zero = True
-            continue
-        if result and (need_zero or section < 1000):
-            result += "零"
-        result += section_text(section) + large_units[index]
-        need_zero = False
-    if result.startswith("一十"):
-        result = result[1:]
-    return result
-
-
 def normalize_numeric_style(text):
     """Compatibility entry; never apply the retired aggressive UI-stat rules."""
     return normalize_chinese_numbers(text)
@@ -700,6 +650,11 @@ def apply_editorial_segment_rules(segments, *, preserve_source_ids=False):
     from twobyteasr.subtitle_rules.language_rules import is_english, is_european, is_japanese, is_korean
     japanese = is_japanese()
     english = is_english() or is_korean() or is_european()
+    names = None
+    if not (japanese or english):
+        from ..glossary.terminology import runtime_snapshot
+        from .number_fidelity import film_names
+        names = film_names([segment.text for segment in segments], runtime_snapshot().numeral_names[1])
     for segment in segments:
         original = clean_subtitle_text(segment.text)
         if english:
@@ -731,7 +686,7 @@ def apply_editorial_segment_rules(segments, *, preserve_source_ids=False):
                 canonical_applied[(source, target)] += count
         segment.text = normalize_output_text(original)
         from .number_fidelity import format_segment
-        format_segment(segment)
+        format_segment(segment, names=names)
         if not content_only(segment.text):
             dropped_count += 1
             continue
@@ -822,11 +777,20 @@ def _emoji_joiner(text, index):
             and unicodedata.category(after) == "So")
 
 
+def _spelling_joiner(text, index):
+    """U+200C/U+200D inside a word of an Arabic or Indic script is a letter form, not junk."""
+    import unicodedata
+    return 0 < index < len(text) - 1 and all(
+        "\u0600" <= char <= "\u0dff" and unicodedata.category(char)[0] in "LM"
+        for char in (text[index - 1], text[index + 1]))
+
+
 def normalize_format_whitespace(text):
     """Remove format-only whitespace junk from one cue; keep meaningful spaces.
 
     Removed: zero-width characters (U+200B/U+200C/U+200D/U+2060/U+FEFF; an
-    emoji ZWJ sequence keeps its joiner), leading/trailing whitespace of each
+    emoji ZWJ sequence keeps its joiner, and so does the inside of an Arabic or
+    Indic word, where it is spelling), leading/trailing whitespace of each
     line (half-width, U+3000, NBSP, tabs), a space touching full-width
     punctuation (replacement/merge residue), and every other horizontal
     whitespace run collapses to one U+0020.  Kept: each single inner space —
@@ -840,7 +804,8 @@ def normalize_format_whitespace(text):
     if any(char in FORMAT_INVISIBLE_CHARACTERS for char in text):
         text = "".join(char for index, char in enumerate(text)
                        if char not in FORMAT_INVISIBLE_CHARACTERS
-                       or (char == "\u200d" and _emoji_joiner(text, index)))
+                       or (char == "\u200d" and _emoji_joiner(text, index))
+                       or (char in "\u200c\u200d" and _spelling_joiner(text, index)))
     lines = []
     for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         line = strip_format_space(line)

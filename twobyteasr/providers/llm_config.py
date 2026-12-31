@@ -333,7 +333,7 @@ def _write_encrypted_secrets(payload: dict) -> Path:
     from ..storage import kept_copy
     plaintext = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     # Saving one key rewrites all of them: never over a store that could not be read.
-    kept_copy.write(path, _dpapi("protect", plaintext), _decrypt)
+    kept_copy.write(path, _dpapi("protect", plaintext), _decrypt, private=True)
     try:
         legacy_secrets_path().unlink()
     except OSError:
@@ -388,10 +388,11 @@ def _read_secret_file(path: Path) -> dict:
         try:
             stat = path.stat()
         except FileNotFoundError:
-            stat = None
+            from ..storage import kept_copy
+            stat = kept_copy.good_path(path).is_file() or None      # vanished: ``load`` puts the copy back
         if stat is not None:
             global _DECRYPTED_SECRETS
-            key = (str(path), stat.st_mtime_ns, stat.st_size)
+            key = stat is not True and (str(path), stat.st_mtime_ns, stat.st_size)
             cached = _DECRYPTED_SECRETS
             if cached is not None and cached[0] == key:
                 return copy.deepcopy(cached[1])
@@ -405,8 +406,8 @@ def _read_secret_file(path: Path) -> dict:
         old_path = old_project_secrets_path()
         if old_path.is_file():
             # 项目改名（QwenASR -> 2ByteASR）后的密钥迁移；DPAPI 为当前用户级加密，可直接复制。
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(old_path.read_bytes())
+            from ..storage.atomic_files import write_bytes_atomic
+            write_bytes_atomic(path, old_path.read_bytes())
             payload = _decode_payload(_dpapi("unprotect", path.read_bytes()))
             try:
                 old_path.unlink()
@@ -519,7 +520,19 @@ def read_asr_api_key(provider: str, base_url: str = "") -> tuple[str, str]:
     if provider=='spark_asr_v2':
         values=read_spark_credentials(base_url)
         return (values['api_key'] if all(values.values()) else ''),'Spark scoped credentials'
+    if provider == 'qwen_audio_4':
+        # A key of the same company and region works for each of its recognizers; it is read where it was saved.
+        from .qwen4_asr import key_scopes
+        for service, host in key_scopes(base_url):
+            value, source = read_secret_value(f'API__{service}__{host}')
+            if value:
+                return value, source
+        return '', 'not configured'
     value, source = read_api_key(str(provider or "qwen31_filetrans"), str(base_url or ""))
+    if not value and provider == 'fun_flash':
+        from .recording_catalog import SERVICES
+        if base_url == SERVICES[provider].url:
+            return read_asr_api_key('qwen31_filetrans', 'https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription')
     if value or provider != 'qwen31_filetrans': return value, source
     # Preserve same-family, same-endpoint credentials during preset retirement;
     # do not copy secrets, change their owner, or look in other providers.
@@ -551,6 +564,8 @@ def qwen_asr_endpoint_from_settings(settings: dict) -> dict:
         # provider.options.azure.modelOptions.transcribeStyle；本地门控语气词省略。
         "style": str(models.get("api_transcribe_style", "clean") or "clean").strip(),
     }
+    from .recording_catalog import options
+    endpoint.update(options(endpoint['provider'], models))
     if endpoint['protocol']=='spark_wss':
         endpoint.update(read_spark_credentials(endpoint['url']))
     return endpoint
@@ -585,6 +600,11 @@ def validate_qwen_asr_endpoint(endpoint: dict, *, require_key: bool = True) -> N
         raise RuntimeError('百炼录音文件识别必须使用异步 Filetrans 协议。')
     if is_filetrans_model(model) and '/compatible-mode/' in str(endpoint.get('url') or ''):
         raise RuntimeError('录音文件识别不能使用聊天接口的 /compatible-mode/v1 地址；请贴入控制台的 API Host。')
+    from .qwen31_asr import QWEN4
+    if model == QWEN4:
+        from .qwen4_asr import endpoint_url
+        if str(endpoint.get('url') or '').rstrip('/') != endpoint_url(endpoint.get('url')):
+            raise RuntimeError('Qwen-Audio-4-ASR 的服务地址不完整，请在“申请与设置 API”里重新保存一次。')
     from .mosi_asr import MODEL as MOSI_MODEL, PROTOCOL as MOSI_PROTOCOL
     if (model == MOSI_MODEL) != (endpoint.get('protocol') == MOSI_PROTOCOL):
         raise RuntimeError('MOSS-Transcribe-Diarize Pro 云端必须使用 MOSI 转写协议。')
@@ -595,7 +615,10 @@ def validate_qwen_asr_endpoint(endpoint: dict, *, require_key: bool = True) -> N
         if require_key and not all(endpoint.get(key) for key in ('app_id','api_key','api_secret')):
             raise RuntimeError('Spark-ASR V2 需要 AppID、APIKey 和 APISecret。')
         return
+    from .recording_catalog import SERVICES, validate
+    validate(endpoint)
     if endpoint.get("protocol", "dashscope_multimodal") not in {
+        *SERVICES,
         "dashscope_multimodal", "openai_transcription", "azure_transcription",
         "openrouter_verbose_json", "dashscope_filetrans", "dashscope_asr_flash",
         "mosi_transcriptions", "azure_speech_transcribe", "vercel_gateway_transcription",
@@ -643,9 +666,22 @@ def normalize_base_url(value: str) -> str:
     return base
 
 
+def _compatible_route_base(value: str) -> str:
+    """A pasted local /v1/models URL names discovery, not a chat mount."""
+    base = normalize_base_url(value)
+    if base.endswith("/v1/models"):
+        try:
+            parts = urlsplit(base)
+        except ValueError:
+            return base
+        if parts.scheme in ("http", "https") and parts.path.endswith("/v1/models") and _is_loopback_host(parts.hostname):
+            return normalize_base_url(base[:-len("/models")])
+    return base
+
+
 def chat_completion_url(base_url: str) -> str:
     """Build the one canonical chat-completion URL from a Base URL."""
-    base = normalize_base_url(base_url)
+    base = _compatible_route_base(base_url)
     return f"{base}/chat/completions" if base else ""
 
 
@@ -703,7 +739,7 @@ def models_url(base_url: str) -> str:
     ``…/audio/transcriptions/v1/models``（用户实录 MAI 测试连接 404）。先剥掉
     已知端点后缀还原挂载点，再走原有判定。
     """
-    base = normalize_base_url(base_url)
+    base = _compatible_route_base(base_url)
     if not base:
         return ""
     for suffix in (

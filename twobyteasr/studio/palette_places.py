@@ -66,6 +66,20 @@ def _film_at_playhead(page):
     return str(tr('没有选中视频，现在打开的是播放头处的「{name}」', name=name))
 
 
+def open_clip_retime(page):
+    """Reveal the inspector without replacing the user's selection by the playhead."""
+    from ..i18n import tr
+    from .tool_panel_pages import show_tool_panel
+    show_tool_panel(page, 'video')
+    card = page.clip_speed_card
+    page._sync_video_tab_selection()
+    _card(page, card)
+    card.refresh()
+    t = page.timeline
+    if not (t.selected_segment_ids or t.selected_video_clip_id or t.selected_audio_clip_ids):
+        page._show_studio_hint(str(tr('请在时间轴选择视频或音频片段，再调整片段速度与音高。')))
+
+
 def _green_screen(page):
     _video_card(page, lambda page: getattr(page, 'video_chroma_card', None), clip=True)
 
@@ -104,8 +118,12 @@ def _call(module, name, *args, **how):
     return run
 
 
+def _picture_tools(page):
+    QTimer.singleShot(0, page, lambda: page.picture_bar_layout.show_tools())        # once the search is gone
+
+
 PAGE_NOTES = {'ai': 'AI 按画面和台词设计字幕', 'style': '字幕的字体、颜色、描边和位置', 'motion': '字幕动效、画面效果和过渡',
-              'video': '变换、裁剪、蒙版、绿幕抠像', 'highlight': '文稿粗剪和选片', 'media': '工程里的媒体',
+              'video': '变换、裁剪、蒙版、绿幕抠像', 'highlight': '剪掉停顿和废话，找精彩片段', 'media': '工程里的媒体',
               'library': '本机的素材文件夹', 'color': '基础校正、色轮、曲线、HSL 和 LUT'}
 PAGE_TILES = {'ai': 'fa5s.magic', 'style': 'fa5s.font', 'motion': 'fa5s.film', 'video': 'fa5s.video', 'highlight': 'fa5s.cut',
               'media': 'fa5s.photo-video', 'library': 'fa5s.folder-open', 'color': 'fa5s.adjust'}
@@ -116,16 +134,19 @@ PLACES: tuple[Place, ...] = (
       for item in CONTEXT_TAB_IDS if item not in RETIRED_PAGES | WITHDRAWN_PAGES),
     Place('green_screen', '绿幕抠像', '把绿色或蓝色背景变透明 · 视频页', 'fa5s.eraser', _green_screen),
     Place('mask', '对象蒙版', '框出对象来打码、模糊或压字 · 视频页', 'fa5s.mask', _page('mask')),
+    Place('clip_retime', '片段变速与音高', '改变选中片段和成片的时长或音高 · 视频页', 'fa5s.tachometer-alt', open_clip_retime),
     Place('transform', '变换', '位置、缩放、旋转、不透明度 · 视频页', 'fa5s.arrows-alt', _transform),
     Place('crop', '裁剪', '裁掉画面的边 · 视频页', 'fa5s.crop-alt', _crop),
     Place('keyframes', '蒙版与效果关键帧', '视频页', 'fa5s.key', _page('keyframes')),
     Place('captions_motion', '字幕动效', '动效页', 'fa5s.closed-captioning', _motion(0)),
     Place('effects', '画面效果', '动效页', 'fa5s.magic', _motion(1)),
     Place('transitions', '过渡', '动效页', 'fa5s.random', _motion(2)),
+    Place('picture_tools', '画面工具', '画质、播放音量、标尺、3D 视图、截图，也可以换位置', 'fa5s.image', _picture_tools),
     Place('looks', 'Looks 工作室', '给选中的片段调一套风格', 'fa5s.palette', _call('looks_studio_dialog', 'open_looks_studio')),
     Place('background', '画布背景', '画面没铺满时后面放什么', 'fa5s.image', _call('canvas_background_ui', 'open_canvas_background')),
     Place('loudness', '工程音量 / 响度', '把整部片调到平台建议的响度', 'fa5s.volume-up', _call('project_loudness_panel', 'show_project_loudness')),
     Place('vocals', '人声分离', '人声和背景声分成两条音轨', 'fa5s.microphone', _call('vocal_separation_ui', 'open_panel', 0)),
+    Place('mix_quality', '混音检查', '查找人声被盖住、削波和静音，试听后采用智能混音', 'fa5s.headphones', _call('vocal_separation_ui', 'open_panel', 2)),
     Place('ducking', 'BGM 自动闪避与关键帧', '有人说话时自动压低音乐', 'fa5s.music', _call('vocal_separation_ui', 'open_panel', 1)),
     Place('dubbing', 'AI 配音', '把字幕读出来', 'fa5s.headphones', _call('dubbing_ui', 'open_dubbing')),
     Place('onscreen_text', '画面文字（花字）', '识别画面里已有的字', 'fa5s.font', _call('onscreen_text_ui', 'open_onscreen_text')),

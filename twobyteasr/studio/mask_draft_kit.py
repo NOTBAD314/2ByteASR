@@ -32,6 +32,8 @@ class Pal:
         self.card = theme.surface_elevated if not light else theme.surface
         self.white = theme.surface_elevated if light else mix(theme.surface_elevated, theme.text, .07)
         self.mute = mix(self.card, theme.text, .07) if light else mix(self.card, '#000000', .34)
+        self.tone = mix(mix(self.card, theme.accent_soft, .34), theme.text, .035) if light else mix(self.card, theme.text, .09)
+        self.tone_lip = mix(self.tone, theme.border_strong, .55)
         self.groove = mix(self.card, theme.text, .13)
         self.bd, self.bd2 = theme.border, theme.border_strong
         self.tx, self.tx2, self.tx3 = theme.text, theme.text_secondary, theme.text_muted
@@ -109,6 +111,12 @@ ICONS = {
     'key': '<path d="M12 4l6.500 8-6.500 8-6.500-8z"/>',
     'edge': '<path d="M12 4a8 8 0 0 0 0 16"/><path d="M12 4a8 8 0 0 1 0 16" stroke-dasharray="2.200 3.200"/>',
     'scope': f'<rect x="3.500" y="5.500" width="17" height="13" rx="2.200"/><circle cx="12" cy="12" r="3.200" {_F}/>',
+    # what a mask is used for, on the picture's panel
+    'blur': '<path d="M12 3.600s6 6.500 6 10.700a6 6 0 0 1-12 0c0-4.200 6-10.700 6-10.700z"/><path d="M9.300 14.300a2.800 2.800 0 0 0 2.200 2.700"/>',
+    'grade': f'<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" {_F}/>',
+    'cover': f'<rect x="4" y="7.500" width="16" height="9" rx="2" {_F}/>',
+    'palette': f'<path d="M12 4a8 8 0 1 0 0 16c1.500 0 1.900-1 1.500-2-.6-1.300.1-2.500 1.600-2.500h2.200A2.700 2.700 0 0 0 20 12.800C20 7.700 16.400 4 12 4z"/><circle cx="8" cy="11" r="1.200" {_F}/><circle cx="11" cy="7.800" r="1.200" {_F}/><circle cx="15.200" cy="9" r="1.200" {_F}/>',
+    'behind': f'<path d="M5 8V5.500h14V8M12 5.500V11"/><circle cx="12" cy="14" r="2.500" {_F}/><path d="M6.500 20.500a5.500 5.500 0 0 1 11 0z" {_F}/>',
     'clock': '<circle cx="12" cy="12" r="8.200"/><path d="M12 7.500V12l3.200 2"/>',
 }
 _ICON_CACHE = {}
@@ -178,7 +186,7 @@ class Btn(QAbstractButton):
     A checkable button shows ``on_kind`` while it is checked.
     """
 
-    KINDS = ('plain', 'pri', 'soft', 'warn', 'ghost', 'dash', 'dark', 'white', 'bare', 'pill', 'ondark')
+    KINDS = ('plain', 'pri', 'soft', 'warn', 'ghost', 'dash', 'dark', 'white', 'bare', 'pill', 'ondark', 'tone')
 
     def __init__(self, parent=None, text='', kind='plain', *, height=34, size=13.5, radius=9, icon=None, icon_after=None,
                  icon_size=None, bold=None, pad=13, on_kind='pri', corners='all', scale=S, align=Qt.AlignCenter,
@@ -276,6 +284,8 @@ class Btn(QAbstractButton):
             return DarkPal.white, None, DarkPal.ink
         if kind == 'pill':
             return c.white, c.bd2, c.tx
+        if kind == 'tone':                                      # a raised piece of the card itself, no frame
+            return c.tone, None, c.tx
         return c.white, c.bd2, c.tx
 
     def paintEvent(self, event):
@@ -303,6 +313,11 @@ class Btn(QAbstractButton):
             if self.isDown():
                 fill = fill.darker(108)
             painter.fillPath(shape, fill)
+            if kind == 'tone' and not self.isDown():            # its lower lip, between the round corners
+                round_by = self.p(self.radius)*.7
+                painter.setPen(QPen(QColor(c.tone_lip), 1.2, Qt.SolidLine, Qt.RoundCap))
+                painter.drawLine(QPointF(box.left()+(0 if self.corners == 'right' else round_by), box.bottom()-.5),
+                                 QPointF(box.right()-(0 if self.corners == 'left' else round_by), box.bottom()-.5))
             if kind == 'pri':                                   # the draft's inner highlight
                 painter.save()
                 painter.setClipPath(shape)
@@ -312,8 +327,9 @@ class Btn(QAbstractButton):
         elif hover:
             painter.fillPath(shape, QColor(255, 255, 255, 34) if (not c.light or kind == 'ondark') else QColor(0, 0, 0, 16))
         if self.divider:                                        # the ▾ part of a split button
-            painter.setPen(QPen(QColor(255, 255, 255, 77), 1))
-            painter.drawLine(QPointF(.5, 1), QPointF(.5, self.height()-1))
+            painter.setPen(QPen(QColor(c.tone_lip) if kind == 'tone' else QColor(255, 255, 255, 77), 1))
+            inset = self.height()/4 if kind == 'tone' else 1
+            painter.drawLine(QPointF(.5, inset), QPointF(.5, self.height()-inset))
         if edge is not None:
             pen = QPen(QColor(c.g if (hover and kind in ('plain', 'pill')) else edge), 1.5 if kind == 'dash' else 1)
             if kind == 'dash':

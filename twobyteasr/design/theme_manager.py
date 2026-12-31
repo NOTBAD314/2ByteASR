@@ -196,7 +196,8 @@ def _settings() -> QSettings:
 # opened the settings store (the registry on Windows). One answer now serves
 # a short window; save_theme_key forgets it at once, and the window bounds how
 # long a write by another process or settings object can go unseen.
-THEME_KEY_REUSE_S = 0.25
+# 2026-12-26: 0.25 -> 30 s. Where the settings are a file (a trial copy), a busy disk held the window for up to 3 s at an ask.
+THEME_KEY_REUSE_S = 30.
 _theme_key_memo: tuple = (None, 0.0, "")
 _decoration_memo: tuple = (None, 0.0, True)
 
@@ -279,7 +280,7 @@ def _palette(theme: ThemeDefinition) -> QPalette:
         QPalette.ColorRole.Base: theme.input_surface,
         QPalette.ColorRole.AlternateBase: theme.panel,
         QPalette.ColorRole.Button: theme.surface,
-        QPalette.ColorRole.ToolTipBase: theme.surface_elevated,
+        QPalette.ColorRole.ToolTipBase: theme.bg_popup,
         QPalette.ColorRole.WindowText: theme.text,
         QPalette.ColorRole.Text: theme.text,
         QPalette.ColorRole.ButtonText: theme.text,
@@ -323,7 +324,7 @@ QLabel#dropOverlayHint {{ color: {theme.text_muted}; }}
 QFrame#settingTile[checked="true"], QFrame#settingTile:checked {{
     background: {theme.surface}; border: 1px solid {theme.border_strong};
 }}
-QFrame#settingTile:hover {{ background: {theme.surface_elevated}; border-color: {theme.border_strong}; }}
+QFrame#settingTile:hover {{ background: {theme.control_background}; border-color: {theme.border_strong}; }}
 QLabel#contentHeroTitle, QLabel#sectionTitle, QLabel#pageSubtitle, QLabel#termLibraryTitle,
 QLabel#termGameTitle, QLabel#smartDialogTitle, QLabel#headerSubtitle, QLabel#settingTileTitle,
 QLabel#settingTileSummary {{ color: {theme.text}; }}
@@ -333,7 +334,7 @@ QLabel#brand {{ color: {theme.accent}; background: transparent; }}
 QLabel#headerStatus {{ padding: 0; min-width: 0; min-height: 0; background: transparent; }}
 QPushButton, QToolButton {{ color: {theme.text}; border-color: {theme.border}; }}
 QPushButton#outline, QPushButton#softAction {{
-    background: {theme.surface_elevated}; color: {theme.text};
+    background: {theme.control_background}; color: {theme.text};
     border: 1px solid {theme.border_strong}; border-radius: 8px;
     padding: 8px 16px; font-weight: 650;
 }}
@@ -351,12 +352,12 @@ QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QSpinBox, QDoubleSpinBox {{
     background: {theme.input_surface}; color: {theme.text}; border-color: {theme.border};
     selection-background-color: {theme.accent}; selection-color: {theme.text_on_accent};
 }}
-QComboBox QAbstractItemView, QAbstractItemView {{
+QAbstractItemView {{
     background: {theme.input_surface}; color: {theme.text}; border-color: {theme.border};
     selection-background-color: {theme.selected}; selection-color: {theme.text};
 }}
-QMenu, QMessageBox, QDialog {{ background: {theme.surface}; color: {theme.text}; border-color: {theme.border}; }}
-QMenu::item:selected, QAbstractItemView::item:selected {{ background: {theme.selected}; color: {theme.text}; }}
+QMessageBox, QDialog {{ background: {theme.surface}; color: {theme.text}; border-color: {theme.border}; }}
+QAbstractItemView::item:selected {{ background: {theme.selected}; color: {theme.text}; }}
 QScrollBar:vertical, QScrollBar:horizontal {{ background: {theme.panel}; }}
 QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{ background: {theme.border_strong}; }}
 /* Window controls: explicit bright tokens instead of remapped warm literals.
@@ -376,7 +377,7 @@ QDialog, QMessageBox {{ background: {theme.surface}; color: {theme.text}; border
 /* Completion-page hierarchy: a solid elevated secondary CTA and readable
    soft action pills replace transparent outlines that vanish on dark themes. */
 QPushButton#secondaryCTA {{
-    background: {theme.surface_elevated}; color: {theme.text};
+    background: {theme.control_background}; color: {theme.text};
     border: 1px solid {theme.border_strong}; border-radius: 8px;
     padding: 8px 16px; font-weight: 700;
 }}
@@ -402,7 +403,8 @@ def apply_application_theme(app: QApplication | None = None, key: str | None = N
     normalized = save_theme_key(key or theme_key())
     theme = theme_definition(normalized)
     from .popup_corners import install_rounded_popups
-    install_rounded_popups(app, theme.border_strong)
+    from .control_tokens import popup_tokens
+    install_rounded_popups(app, popup_tokens(theme).edge)     # the native edge and the drawn one are one line
     decorated = theme_decorated()
     if (getattr(app, "_applied_theme_key", None) == normalized and getattr(app, "_applied_decoration", decorated) == decorated
             and getattr(app, "_theme_root_filter", None) is not None):

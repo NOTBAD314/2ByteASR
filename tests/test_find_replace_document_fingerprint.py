@@ -44,6 +44,20 @@ def test_fingerprint_follows_content_and_leaves_the_project_untouched():
     assert PreviewBinding._document_fingerprint(project) == first
 
 
+def test_text_review_ignores_duration_refresh_but_not_media_or_timing():
+    project = _project()
+    key = _TextReviewBinding._document_fingerprint
+    original, strict = key(project), PreviewBinding._document_fingerprint(project)
+    project.media.duration_ms += 101
+    assert key(project) == original
+    assert PreviewBinding._document_fingerprint(project) != strict
+    project.cues[0].end_ms -= 10
+    assert key(project) != original
+    project.cues[0].end_ms += 10
+    project.media.path = 'replacement.mp4'
+    assert key(project) != original
+
+
 def test_keystrokes_trust_hashed_rows_and_apply_rereads_them():
     project = _project()
     revision = state_for(project).revision

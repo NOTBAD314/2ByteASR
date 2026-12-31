@@ -1,10 +1,11 @@
 """Immutable save capture, asynchronous requests and legacy synchronous helper.
 
-Only the GUI captures mutable project data. The writer sees a frozen revision;
-materialization, JSON serialization, backup and fsync all run on its thread.
+The GUI pins immutable fields and the Rust head. The writer handles projection,
+materialization, JSON serialization, backup and fsync on its own thread.
 """
 from __future__ import annotations
 
+import errno
 import threading
 from contextlib import contextmanager
 from dataclasses import replace
@@ -22,14 +23,111 @@ from .studio_revisions import (
 from ..diagnostics.text_work import TextWork, measured
 
 
+def install_compatible_copy(page):
+    from PySide6.QtGui import QAction
+    action = QAction(tr('保存并另存旧版兼容副本…'), page.save_button)
+    action.setObjectName('studioCompatibleCopy')
+    action.triggered.connect(lambda: _request_compatible_copy(page, action))
+    page.save_button.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
+    page.save_button.addAction(action)
+
+
+def _request_compatible_copy(page, action):
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+    from ..design.studio_theme import studio_message_box
+    from .project_disk import check_version, write_lock
+    from .studio_project import require_private_output
+    from .unified_storage import save_compatible_copy
+
+    def report(error):
+        if error:
+            studio_message_box(page, QMessageBox.Icon.Warning, tr('没有另存兼容副本'), str(error))
+        else:
+            studio_message_box(page, QMessageBox.Icon.Information, tr('已另存兼容副本'),
+                               tr('已写入本次保存的版本。后续编辑仍保留在当前项目。') + '\n' + str(target))
+
+    project, source = page.project, page.session.project_path
+    if project is None or not source:
+        report(tr('请先保存当前工程。'))
+        return
+    source = Path(source)
+    from ..system.studio_mode import daily
+    title = tr('保存并另存旧版兼容副本') if daily() else tr('保存并另存旧版兼容副本（请选择试用目录中的新文件）')
+    name, _ = QFileDialog.getSaveFileName(page, title,
+        str(source.with_name(source.stem + ' · 兼容副本.2byteproj')), '2ByteASR Project (*.2byteproj)')
+    if not name:
+        return
+    target = Path(name).with_suffix('.2byteproj')
+    try:
+        require_private_output(target)
+        if target.exists():
+            raise FileExistsError(tr('请为兼容副本选择新文件名。'))
+        if page.project is not project:
+            raise ValueError(tr('工程已经切换，请重试。'))
+    except (OSError, ValueError) as exc:
+        report(exc)
+        return
+
+    def saved(path, error):
+        if error or not path or page.project is not project:
+            report(error or tr('工程已经切换，请重试。'))
+            return
+        version = project._studio_disk_version
+        action.setEnabled(False)
+        result = []
+        def work():
+            try:
+                with write_lock(path):
+                    check_version(path, version)
+                    save_compatible_copy(path, target)
+                result.append(None)
+            except Exception as exc:
+                result.append(exc)
+        timer = QTimer(page)
+        def done():
+            if result:
+                timer.stop()
+                timer.deleteLater()
+                action.setEnabled(True)
+                report(result[0])
+        timer.timeout.connect(done)
+        thread = threading.Thread(target=work, name='studio-compatible-copy', daemon=False)
+        try:
+            thread.start()
+        except RuntimeError as exc:
+            result.append(exc)
+        timer.start(40)
+    page.save(on_finished=saved)
+
+
 @measured('save_snapshot')
 def capture_manual_save(page, project, generation):
-    """Freeze the exact committed state, including legacy direct assignments."""
+    from .unified_document import pin
+    return pin(project, _capture_projection(page, project, generation))
+
+
+def _check_capture(page, project):
     if getattr(page, '_caption_split_session', None) is not None:
         raise RuntimeError('请先确认或取消当前字幕切割草稿')
+    if getattr(page, '_scrub_active', False) and getattr(getattr(page, 'style_controller', None), '_scrub_stamp', None):
+        raise RuntimeError('请先结束样式拖动，再保存工程')
+    # A compatibility macro can yield between two commands. Its runtime transaction
+    # has ended, but Rust can still refuse the whole edit when the macro closes.
+    stack = getattr(page, 'undo_stack', None)
+    if stack is None:
+        stack = getattr(getattr(page, 'session', None), 'undo_stack', None)
+    if stack is None and (reference := vars(project).get('_studio_history_ref')):
+        stack = reference()
+    if getattr(stack, '_staged', None) is not None and getattr(stack, 'recording', False):
+        raise RuntimeError("不能在编辑事务提交前保存工程或创建恢复点")
     runtime = getattr(project, "_studio_state_runtime", None)
     if runtime is not None and runtime._active is not None:
         raise RuntimeError("不能在媒体编辑事务提交前保存工程")
+
+
+def _capture_projection(page, project, generation):
+    """Freeze the exact committed state, including legacy direct assignments."""
+    _check_capture(page, project)
     # Full project.validate() deep-copies all ASR and caption metadata.
     # Validate the detached snapshot on the writer, never the GUI-owned tree.
     store = getattr(page, "_revision_store", None)
@@ -190,8 +288,32 @@ def _reload_disk(controller, token):
             page.save_state.setToolTip(str(error))
 
 
-def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finished=None, interactive=True):
-    """Capture the requested version on GUI, then acknowledge durable completion."""
+def show_save_conflict(page):
+    from ..i18n import bind_text
+    bind_text(page.save_state, '保存冲突 Ctrl+S')
+    detail = tr('磁盘文件已更改，按 Ctrl+S 另存副本或重新加载')
+    if getattr(page, '_recovered_autosave_pending', False):
+        detail = f"{tr('已恢复自动保存（尚未保存）')}\n{detail}"
+    page.save_state.setToolTip(detail)
+
+
+def _why_not_saved(error):
+    from ..storage.durable import CannotSave
+    code = getattr(error, 'winerror', None)
+    if code in (39, 112) or getattr(error, 'errno', None) == errno.ENOSPC:
+        return '磁盘已满，没有保存。修改仍在内存中，清出空间后按 Ctrl+S'
+    if code in (32, 33) or (isinstance(error, CannotSave) and error.reason == 'busy'):
+        return '文件占用，未保存。稍后按 Ctrl+S 重试'
+    if isinstance(error, PermissionError):
+        return '这个文件夹不能写入，没有保存。修改仍在内存中，可按 Ctrl+S 重试'
+    return '保存失败，修改仍在内存中，可按 Ctrl+S 重试'
+
+
+def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finished=None, interactive=True,
+                        destination=None):
+    """Capture the requested version on GUI, then acknowledge durable completion.
+
+    ``destination``: a new file the user chose. The project goes on in it once it is written."""
     from ..diagnostics.save_trace import SaveTrace
     from ..playback.playback_gc_budget import gui_collection_window
     from ..studio.text_edit_submission import save_operation_ids, record_text_save
@@ -202,8 +324,9 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
     project = controller.session.project
     if project is None or getattr(page, '_save_capture_in_progress', False):
         return None
-    target = controller.session.project_path
-    conflict = getattr(page, '_save_conflict', None) == (id(project), controller.session.generation)
+    target = destination or controller.session.project_path
+    choosing_path = destination is not None or target is None
+    conflict = not choosing_path and getattr(page, '_save_conflict', None) == (id(project), controller.session.generation)
     if target is None or conflict:
         if not interactive:
             return None
@@ -218,10 +341,14 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                 if choice != "copy" or reload_token != _reload_token(controller):
                     return None
             suggested = str(Path(target).with_name(Path(target).stem + ' - 副本.2byteproj')) if conflict else ''
+            selected = _reload_token(controller)
             name, _ = QFileDialog.getSaveFileName(page, tr('另存工程副本' if conflict else '保存 Subtitle Project'), suggested, '2ByteASR Project (*.2byteproj)')
         finally:
             page._save_capture_in_progress = False
         if not name:
+            return None
+        if selected != _reload_token(controller):
+            bind_text(page.save_state, '工程状态已变化，请稍后重新选择保存方式')
             return None
         target = Path(name)
         if target.suffix.lower() != '.2byteproj':
@@ -229,9 +356,21 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
         if conflict and target.resolve() == Path(controller.session.project_path).resolve():
             bind_text(page.save_state, '请为副本选择其他文件名，原工程已被更改')
             return None
-        if conflict and target.exists():
+        from .unified_document import attached
+        if (conflict or attached(project) is not None) and target.exists():
             bind_text(page.save_state, '请使用尚未占用的副本文件名')
             return None
+    from .unified_document import check_destination
+    try:
+        check_destination(target)
+    except PermissionError as exc:
+        page.save_state.setText(str(exc))
+        if on_finished is not None:
+            on_finished(None,exc)
+        elif interactive:
+            from .save_refused import OldProject, offer_copy, waiting_navigation
+            offer_copy(controller, OldProject(str(exc)), waiting_navigation(page))
+        return None
     trace = SaveTrace()
     trace.start_gc()
     page._save_capture_in_progress = True
@@ -251,6 +390,9 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                 panel = getattr(page, 'caption_transform_panel', None)
                 if panel is not None:
                     panel.flush_commit()      # a move still waiting for its turn is part of this save
+                settle = getattr(page, '_settle_panels', None)
+                if settle is not None:
+                    settle()                  # so is a colour the hand has just let go of
                 if getattr(page, '_canvas_editor', None) is not None:
                     if getattr(page, '_caption_following', False):
                         token = page._commit_caption_for_manual_save()
@@ -275,14 +417,15 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
         operation_ids = save_operation_ids(page, project, revision_id)
         watcher = observe_save_edits(runtime)
         new_edits = watcher.__enter__()
+        from .unified_background import BackgroundRevision, capture_background
         with trace.activate(), trace.span('gui.snapshot'), gui_collection_window('save_capture', max_seconds=1):
-            revision = capture_manual_save(page, project, revision_id)
+            revision = capture_background(page, project, revision_id, storage=save_project_fn is save_project)
         from ..diagnostics.editor_diagnostics import record
         record('MANUAL_SAVE_SNAPSHOT', save_id=trace.save_id,
                duration_ms=trace.events[-1]['duration_ms'], revision=revision_id)
         bind_text(page.save_state, '正在后台保存工程…')
         request = SaveRequest('formal', revision, Path(target), trace,
-                              exclusive=conflict,
+                              exclusive=conflict or (choosing_path and isinstance(revision, BackgroundRevision)),
                               writer=save_project_fn if save_project_fn is not save_project else None)
 
         def complete(outcome):
@@ -297,17 +440,23 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                 return
             error = outcome.error
             if error is not None:
+                from .unified_background import UnpublishedMedia
+                if isinstance(error, UnpublishedMedia):
+                    controller.session.undo_stack.resetClean()
                 page._formal_save_error = (id(project), session_generation, str(error))
-                page._navigation_after_manual_save = None
+                from .save_refused import offer_copy, waiting_navigation
+                leave = waiting_navigation(page)
                 page._schedule_autosave()
                 from .persistence_queue import SaveConflictError
-                if isinstance(error, SaveConflictError):
+                if isinstance(error, SaveConflictError) and not choosing_path:
                     page._save_conflict = (id(project), session_generation)
-                    bind_text(page.save_state, '保存冲突 Ctrl+S')
-                    page.save_state.setToolTip(tr('磁盘文件已更改，按 Ctrl+S 另存副本或重新加载'))
+                    # Undoing to the old clean index cannot restore another writer's disk version.
+                    controller.session.undo_stack.resetClean()
+                    show_save_conflict(page)
                 else:
-                    bind_text(page.save_state, '保存失败，修改仍在内存中，可按 Ctrl+S 重试')
-                    page.save_state.setToolTip(str(error))
+                    reason = _why_not_saved(error)
+                    bind_text(page.save_state, reason)
+                    page.save_state.setToolTip(f'{tr(reason)}\n{error}')
                 record_text_save(operation_ids, kind='formal', revision=revision_id, generation=edit_generation, error=error)
                 if token:
                     page._finish_caption_manual_save(token, error=error)
@@ -315,7 +464,14 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                 if message_box_fn is not None and message_box_fn is not studio_message_box:
                     from PySide6.QtWidgets import QMessageBox
                     message_box_fn(page, QMessageBox.Icon.Critical, '保存失败', str(error))
+                elif interactive and on_finished is None and (leave is not None or not isinstance(error, SaveConflictError)):
+                    offer_copy(controller, error, leave)    # the line above may be off the screen (Home, narrow bar)
             else:
+                if conflict or destination is not None:
+                    # This work is in the copy now. Its recovery point would come back over what the
+                    # other program saved, the next time the original is opened.
+                    from .project_dirty_guard import ProjectDirtyGuard
+                    ProjectDirtyGuard(page)._discard_autosaves()
                 controller.session.project_path = Path(outcome.path)
                 project._studio_disk_version = outcome.disk_version
                 from .project_disk import track_open
@@ -337,10 +493,12 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                 readiness = getattr(page, '_readiness', None)
                 if readiness is not None and readiness.ready:
                     readiness.path = str(Path(outcome.path).resolve())
-                    readiness.loaded_file_identity = outcome.disk_version[1:]
+                    readiness.loaded_file_identity = outcome.disk_version[1:5]
                 owner = vars(project).get('_formal_owner')
                 exposed_after_capture = False
-                if getattr(revision,'content_token',None) is not None and owner is not None:
+                if isinstance(revision, BackgroundRevision):
+                    exposed_after_capture = not revision.current(project)
+                elif getattr(revision,'content_token',None) is not None and owner is not None:
                     exposed_after_capture = owner.legacy or (owner.studio_bound and owner.pin(project).content_token is not revision.content_token)
                 newer = (controller.session.undo_stack.index() != undo_index or exposed_after_capture
                     or getattr(page, '_autosave_generation', 0) != edit_generation or new_edits[0])
@@ -369,6 +527,11 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                     page._recovered_autosave_pending = False
                     page._autosave_deadline.mark_succeeded()
                     page._autosave_timer.stop()
+                    try:                                    # its translations are safe in the file now
+                        from ..subtitle_rules.translation_jobs import project_saved
+                        project_saved(project)
+                    except Exception:
+                        pass
                     draft = getattr(page, '_draft_recovery', None)
                     if draft is not None and draft.snapshot() is not None:
                         bind_text(page.save_state, '已保存工程，编辑草稿尚未确认')
@@ -401,6 +564,9 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
         page.save_state.setToolTip(str(error))
         if on_finished is not None:
             on_finished(None, error)
+        elif interactive:
+            from .save_refused import offer_copy, waiting_navigation
+            offer_copy(controller, error, waiting_navigation(page))
         return None
     finally:
         page._save_capture_in_progress = False

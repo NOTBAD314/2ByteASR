@@ -8,7 +8,7 @@ from twobyteasr.subtitle_rules.number_fidelity import format_numbers, format_seg
 
 @pytest.mark.parametrize('source,expected', [
     ('一个 两个办法 一会儿 一起 一技能 二技能', '一个 两个办法 一会儿 一起 一技能 二技能'),
-    ('只有一个 一共九个 三抽 第二局', '只有一个 一共九个 三抽 第二局'),
+    ('只有一个 一共九个 三抽 第二局', '只有一个 一共9个 3抽 第二局'),
     ('十个 二十 二十 十二秒', '10个 20 20 12秒'),
     ('零点五秒 零点八九 百分之二 二比三', '0.5秒 0.89 2% 2比3'),
     ('十有八九 一心一意 十全十美 三十六计', '十有八九 一心一意 十全十美 三十六计'),
@@ -168,7 +168,7 @@ def test_ai_small_integer_proposal_is_restored_before_final_pipeline(monkeypatch
         segments = legacy.apply_editorial_segment_rules([segment])
         cues = legacy.group_subtitles(segments, use_ai=False)
         cues = finalize_cues(cues, segments, [], [], 3, 30, legacy)
-    assert ''.join(c.text.replace(' ', '') for c in cues) == '一个一个1个编号2020'
+    assert ''.join(c.text.replace(' ', '') for c in cues) == '一个一个1个编号二十20'
     assert segment.final_text == segment.text
 
 

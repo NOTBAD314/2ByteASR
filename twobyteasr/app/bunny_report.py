@@ -393,7 +393,11 @@ def _polish(payload, analysis: Analysis):
                                          '确定'))
     else:
         note = f'；中途有 {retried} 条第一次返回格式不对，自动重试后都好了' if retried else ''
-        analysis.findings.append(Finding('AI 校对', 'ok', '校对都完成了', f'{done} 条都校对过{note}', (), '确定'))
+        checked = f'{done} 条都校对过'
+        if summary.get('scope') == 'doubtful':
+            checked = (f'设置里开着「只校对有疑点的行」：有疑点的 {done} 条校对过，'
+                       f'其余 {int(summary.get("not_sent_cues") or 0)} 条没有送 AI')
+        analysis.findings.append(Finding('AI 校对', 'ok', '校对都完成了', f'{checked}{note}', (), '确定'))
 
 
 def _grouping(payload, analysis: Analysis):

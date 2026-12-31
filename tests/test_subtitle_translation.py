@@ -231,7 +231,8 @@ def test_manual_clear_makes_cue_untranslated():
     project = make_project()
     apply_all(project)
     st.set_manual(project, "c3", "")
-    assert st.cue_status(project, "c3") == "untranslated"
+    assert st.cue_status(project, "c3") == "manual"
+    assert st.records_of(project)["c3"]["cleared"] is True
     assert "c3" not in project.generation_metadata["translations"]
     assert st.records_of(project)["c3"]["previous"][0]["text"] == "真的假的"
 
@@ -455,7 +456,7 @@ def test_cache_hit_and_each_key_part_misses():
     cache = {}
     first = FakeProvider()
     run(project, first, cache=cache)
-    assert len(cache) == len(JA) and first.calls
+    assert len(cache) == 2 * len(JA) and first.calls         # each under its times, and without them
     again = FakeProvider()
     result = run(project, again, cache=cache)
     assert again.calls == [] and sorted(result.cache_hits) == sorted(item.id for item in project.cues)

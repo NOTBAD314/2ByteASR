@@ -146,7 +146,7 @@ def build_ai_menu(page, menu) -> None:
         project = getattr(page, "project", None)
         has_project = project is not None
         selected = bool(has_project and page.selected_cue_ids())
-        current = bool(has_project and getattr(page, "selected_cue_id", None))
+        current = bool(has_project and page.cue_controller.current_cue_id())
         for action in (page.ai_refine_project_action, page.ai_translate_project_action, page.ai_lively_marks_action,
                        page.ai_visual_ocr_action, page.ai_visual_nex_action, page.ai_visual_search_action):
             action.setEnabled(has_project)

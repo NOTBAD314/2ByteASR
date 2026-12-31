@@ -64,4 +64,5 @@ def test_segment_caption_time_enters_next_event_at_exact_centisecond():
     from twobyteasr.exports.native_frame_windows import _caption_clock
     # The third sample in this segment is at the 1.25 second event boundary.
     # The previous float expression truncated 13/12 to a tick below its grid.
-    assert _caption_clock(Fraction(13,12),Fraction(12)) == 'settb=1/12,setpts=N*1+13'
+    # One tick of this time base past the exact 13/12 s, so that libass's truncation cannot fall below an edge.
+    assert _caption_clock(Fraction(13,12),Fraction(12)) == 'settb=1/1000008,setpts=N*83334+1083343'

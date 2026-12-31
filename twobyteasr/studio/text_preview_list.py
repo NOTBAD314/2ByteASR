@@ -110,6 +110,9 @@ class TextPreviewList(QListView):
     def item(self,row):
         return self._items.items[row] if 0 <= row < self.count() else None
 
+    def row(self,item):
+        return item._row
+
     def replace_items(self,items):
         self._items.replace(items)
 

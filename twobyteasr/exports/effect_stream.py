@@ -3,13 +3,13 @@ from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
 from fractions import Fraction
-import math
 from pathlib import Path
 from functools import lru_cache
 from time import monotonic
 from threading import Event
 from uuid import uuid4
 
+from .cut_frames import frame_index, painted_by_cut, without_slivers
 from .native_video_effects import native_mask
 
 
@@ -43,8 +43,8 @@ def split_effects(graph, start, fps, count, captions):
     spans = []
     shield = False
     def add(lo, hi):
-        a = max(0, math.ceil((lo/1000-start)*fps))
-        b = min(count, math.ceil((hi/1000-start)*fps))
+        a = max(0, frame_index(lo, start, fps))
+        b = min(count, frame_index(hi, start, fps))
         if a < b:
             spans.append((a,b))
     assets = {a['asset_id']:a for a in graph['media_pool']}
@@ -134,23 +134,6 @@ def _with_chapter_bar(graph, count, split):
     return clean, merged, shield
 
 
-# PyAV 17 ties a frame whose side data has been read (``display_bgra`` reads its display matrix) to the side-data
-# container it keeps, so only the cycle collector frees the picture. Pictures on their way to the painters outlive a few
-# young collections and reach the oldest generation, which Python seldom collects: a 4K export decoded on the CPU grew
-# past 16 GB, and a hardware decoder ran out of surfaces (2026-12-13). Collect after so many decoded bytes instead.
-_UNCOLLECTED_BYTES = 1 << 30
-_uncollected = 0
-
-
-def _count_decoded(picture):
-    global _uncollected
-    _uncollected += picture.width * picture.height * 2
-    if _uncollected >= _UNCOLLECTED_BYTES:
-        _uncollected = 0
-        import gc
-        gc.collect()
-
-
 class WindowDecoder:
     """Seek to the preceding keyframe, then keep one current and one future PTS."""
     def __init__(self, path, cancelled, backend="cpu"):
@@ -162,7 +145,11 @@ class WindowDecoder:
         self.path=path
 
     def close(self):
-        self.container.close()
+        box, self.container = self.container, None
+        # The decoder closes with its last reference, not with the file, and every picture it made is one.
+        self.stream = self.frames = self.current = self.future = self.cursor = None
+        if box is not None:
+            box.close()
 
     def read(self, seconds, *, context):
         from ..playback.video_decode_worker import display_bgra, decode_skipping_damaged
@@ -196,7 +183,6 @@ class WindowDecoder:
         if picture is None:
             raise ValueError(f"无法读取视频帧 {float(seconds):.6f}s")
         self.current = picture
-        _count_decoded(picture)
         opaque = not picture.format.has_palette and not any(c.is_alpha for c in picture.format.components)
         pixels=display_bgra(picture,float(self.stream.sample_aspect_ratio or 1),
                             (16*picture.width,16*picture.height),copy=False)
@@ -312,7 +298,7 @@ def _untagged_color(path, size, mtime):
 
 
 @contextmanager
-def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ranged=None, resolve_clean=False):
+def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ranged=None, resolve_clean=False, include_seam=False):
     from .timeline_media import export_range_graph, resolve_video_graph
     from .video_export import _video_frame_clock, _composition_plan, _STREAMS
     from .studio_render import STAGE_COMPOSE_VIDEO, export_progress
@@ -323,10 +309,12 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
     graph = ranged if ranged is not None else export_range_graph(job.video_graph, job.start_seconds, job.duration_seconds)
     job = replace(job, video_graph=graph, settings=portrait_output_settings(job.settings, graph),
                   export_context=dict(job.export_context or {}, effects_prepared=True))
-    if not has_video_effects(graph):
+    if not include_seam and not has_video_effects(graph):
         yield replace(job,export_context=dict(job.export_context,effects_prepared=False))
         return
     fps, start, _, count = _video_frame_clock(Path(ffmpeg),job)
+    graph = without_slivers(graph, Fraction(str(start)), Fraction(str(fps)))
+    job = replace(job, video_graph=graph)
     clean, spans, shield = _with_chapter_bar(graph, count, lambda bare: split_effects(
         bare,Fraction(str(start)),Fraction(str(fps)),count,bool(job.ass_path or advanced)))
     if job.export_context.get('damage_recovery'):
@@ -358,7 +346,7 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
         indexes = preflight_video_job(ffmpeg, indexed_job, cancelled=cancelled, progress=progress)
     else:
         indexes = {}
-    plan = _composition_plan(Path(ffmpeg), indexed_job, indexes=indexes)
+    plan = painted_by_cut(_composition_plan(Path(ffmpeg), indexed_job, indexes=indexes), resolved)
     backend = job.export_context.get('decode_backend')
     # A short painter window pays the hardware download and decoder setup
     # without amortising either. Preserve an explicit decode preference.

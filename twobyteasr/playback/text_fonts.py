@@ -341,6 +341,17 @@ def prepare(fonts, done=None) -> bool:
     return True
 
 
+def read_ahead(effects) -> bool:
+    """Read the fonts of a film's titles (every clip's ``effects``) on a worker before the first one is due. The first
+    look at any font lists all the shipped ones, half a second: the first title used to hold up what was playing.
+    True when a worker was started."""
+    from ..timeline.content_text import fonts_of, layer_of
+    fonts = {_name(font): font for each in effects if (layer := layer_of(each)) is not None for font in fonts_of(layer)}
+    with _lock:
+        wanted = [font for name, font in fonts.items() if name not in _ready and name not in _reading]
+    return bool(wanted) and prepare(wanted)
+
+
 def ready(layer) -> bool:
     from ..timeline.content_text import fonts_of
     return all(_name(font) in _ready for font in fonts_of(layer))

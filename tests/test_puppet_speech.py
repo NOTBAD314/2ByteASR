@@ -12,7 +12,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from tests.layer_parity import FPS, SIZE, pattern  # noqa: E402
 from tests.puppet_fakes import quiet_hooks  # noqa: E402,F401
-from tests.studio_layers import opened, select  # noqa: E402
+from tests.studio_layers import planted, opened, select  # noqa: E402
 from tests.test_puppet_engine_parity import pack  # noqa: E402,F401
 from tests.test_puppet_project import _png, data_root  # noqa: E402,F401
 from tests.test_w2e_object_mask_and_tracking import await_gui  # noqa: E402
@@ -282,6 +282,7 @@ def test_a_clip_moved_meanwhile_is_not_written_to(page, monkeypatch):
     await_gui(lambda: page.said, seconds=20)
     assert page.said == ['片段在这期间改动过，请再生成一次']
     assert 'speech' not in binding(page.project.video_tracks[1].clips[0].effects)
+    planted(page)
 
 
 # ---------------------------------------------------------------- the picture, drawn by the real engine

@@ -123,7 +123,7 @@ def test_segment_and_frozen_revision_keep_acoustic_clock(app):
     # A cut after all speech must retain the visible full line.
     later = compile_ass(_native_segment_project(p, 3300, 3500))
     assert r'\alpha&HFF&' not in later
-    assert 'world!' in later
+    assert 'world' in later  # the punctuation setting hides the closing ! in every export
 
 
 def test_advanced_excerpt_and_type_size_match_preview(app):

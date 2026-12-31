@@ -14,6 +14,7 @@ import json
 import io
 import os
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -68,6 +69,22 @@ def stable_digest(value):
         separators=(",", ":"),
     ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def settled(question):
+    """What a step was asked, without the moment its rows were compared.
+
+    2026-12-25: ``caption_arbitration.arbitrate`` notes when it ran. Inside a key that moment made every new run
+    of the same film a new question, and proofreading, punctuation and line breaks were paid for again.
+    """
+    def row(value):
+        decision = value.get("caption_arbitration") if isinstance(value, dict) else None
+        if not isinstance(decision, dict) or "timestamp" not in decision:
+            return value
+        return dict(value, caption_arbitration={key: item for key, item in decision.items() if key != "timestamp"})
+    if not isinstance(question, dict):
+        return question
+    return {key: [row(item) for item in value] if isinstance(value, list) else value for key, value in question.items()}
 
 
 def file_digest(path):
@@ -305,16 +322,21 @@ def media_cache_context(media_path):
     from .recognition_result import media_identity_for_task
     context = get_runtime_context()
     identity = media_identity_for_task(media_path, context if context.identity_task_active else None)
-    cache_key = stable_digest(identity)[:24]
-    cache_dir = os.path.join(CACHE_ROOT, cache_key)
-    os.makedirs(cache_dir, exist_ok=True)
+    # A renamed or moved film goes on in the folder it already has (film_cache).
+    from .film_cache import open_folder
+    opened = open_folder(CACHE_ROOT, identity, Path(media_path).stem)
+    cache_dir, identity, film = opened['cache_dir'], opened['identity'], opened['film']
+    if film['continued_from']:
+        print('   [缓存] 这部影片以前识别过，只是改了名字、位置或修改时间；接着用原来的结果，付过费的不重新付。')
+        record_run_event('film_cache_continued', cache_dir=cache_dir, earlier_path=film['continued_from'],
+                         path=film['identity']['path'])
     if getattr(context, 'task_journal', None) is not None:
         record_run_event('task_cache_prepared', cache_dir=cache_dir, identity=identity)
     from .audio_stream_choice import active_choice
     stream = active_choice(media_path, context) if context.identity_task_active else {}
     # The picked audio stream travels with its cache (2026-10-24); the
     # identity above already names it, so the directory is its own.
-    return {"identity": identity, "cache_dir": cache_dir, **({"audio_stream": stream} if stream else {})}
+    return {"identity": identity, "cache_dir": cache_dir, "film": film, **({"audio_stream": stream} if stream else {})}
 
 
 # ffmpeg 解码 watchdog（P1-6）：duration-aware absolute 上限。
@@ -547,7 +569,22 @@ def load_shared_audio(media_path, cache_context):
         return audio
 
 
-def cache_stage_signature(stage, extra=None, provider_snapshot=None):
+def _background_identity():
+    """What the proofreader is told about the film besides its rows; empty when there is nothing.
+
+    2026-12-25: the moment inside every row (see ``settled``) used to make each run a new question and hid that the
+    user's background notes and the installed official dictionaries were missing here.
+    """
+    from ..glossary import knowledge_base, official_dictionary
+    notes = knowledge_base.block_identity(knowledge_base.background_block())
+    try:
+        names = official_dictionary.identity(official_dictionary.active(official_dictionary._context_games()))
+    except (sqlite3.Error, OSError, official_dictionary.DictionaryError):
+        names = ""
+    return {**({"background_notes": notes} if notes else {}), **({"official_dictionaries": names} if names else {})}
+
+
+def cache_stage_signature(stage, extra=None, provider_snapshot=None, *, whole_film=False):
     runtime_context = get_runtime_context()
     version = CACHE_STAGE_VERSIONS.get(stage)
     if stage=='diarizen_v2':version=1
@@ -596,6 +633,7 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
         from ..subtitle_rules.language_rules import qwen_language_name
         actual_language = runtime_context.task_language or runtime_context.requested_language
         base['request_language'] = qwen_language_name(actual_language)
+        base['prompt_echo'] = 1  # 2026-12-25: answers kept before this may hold the prompt itself
         policy = (runtime_context.recognition_snapshot or {}).get('language_recovery_policy') or {}
         if policy.get('explicit_local_range'):
             base['local_range_contract'] = 'local-language-range-v3-measured-window-timing'
@@ -609,6 +647,12 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
         if stage=='grouped':
             from ..subtitle_rules.grouping_request import grouping_prompt_key
             base['effective_grouping_prompt']=grouping_prompt_key(tag)
+    if stage in {'pause_marks', 'grouped_local'}:
+        # The line length the user asked for; the AI line breaking has it in its prompt key.
+        from ..subtitle_rules.segmentation_profiles import current_profile, profile_for, task_language_tag
+        own = current_profile()
+        if own != profile_for(task_language_tag()):
+            base['line_length'] = [own.hard_max, own.intact_max]
     if stage == 'primary_api' or stage in {'firered_primary', 'polished', 'grouped', 'grouped_local', 'final_timing'}:
         from .transcript_fidelity import RULE_VERSION
         base['transcript_fidelity'] = RULE_VERSION
@@ -679,6 +723,9 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
             review_policy=review_policy, glossary_snapshot_digest=vocabulary_snapshot.digest,
             terminology_retrieval_rules=TERM_RETRIEVAL_VERSION, correction_protocol=POLISH_PROMPT_VERSION,
             number_rules=NUMBER_RULE_VERSION, prefer_arabic_numbers=preference())
+        from ..subtitle_rules import proofread_scope
+        if proofread_scope.doubtful_only() and not whole_film:  # the whole-film result keeps the key it always had
+            base['proofread_scope'] = proofread_scope.RULE_VERSION
         base.update(
             {
                 "provider": endpoint["provider"],
@@ -696,6 +743,7 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
                 ),
                 "logic": POLISH_LOGIC_VERSION,
                 "runtime_profile": runtime_content_profile_signature(),
+                **_background_identity(),
                 "verified_terms": (
                     vocabulary_snapshot.digest if frozen_vocabulary else file_digest(GAME_PROFILES_PATH)
                     if runtime_context.enable_domain_terms
@@ -710,7 +758,9 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
         )
     elif stage == "grouped_local":
         from ..subtitle_rules.grouping_contract import CONTRACT_VERSION
+        from ..subtitle_rules.grouping_quality import CLOCK_RULE
         base["source_contract_version"] = CONTRACT_VERSION
+        base["clock_rule"] = CLOCK_RULE
         base.update(max_chars=MAX_SUBTITLE_CHARS, preferred_chars=PREFERRED_MAX_SUBTITLE_CHARS,
                     max_seconds=MAX_SUBTITLE_SECONDS, logic=GROUP_LOGIC_VERSION,
                     runtime_profile=runtime_content_profile_signature())
@@ -754,7 +804,11 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
     elif stage == "firered_llm":
         base.update({"logic": file_digest(__file__)})
     if extra is not None:
-        base["dependency"] = stable_digest(extra)
+        base["dependency"] = stable_digest(settled(extra))
+    from ..glossary.adaptive_delivery import input_signature
+    personalized = input_signature(stage, runtime_context, extra)
+    if personalized:
+        base["adaptive_input"] = personalized
     return stable_digest(base)
 
 
@@ -765,11 +819,52 @@ def atomic_write_json(path, payload):
     write_text_atomic(path, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
 
 
-def _stage_cache_path(stage, cache_context, signature):
+def _prompt_family(extra):
+    # Same audio, adapter, language and VAD, regardless of the glossary.
+    plain = {key: value for key, value in extra.items() if key != 'prompt_hotwords'}
+    return cache_stage_signature('primary_api', plain)
+
+
+def _confirm_changed_prompt(stage, cache_context, extra, owner):
+    if stage != 'primary_api' or not isinstance(extra, dict):
+        return
+    if not extra.get('prompt_hotwords') and extra.get('api_protocol') not in {
+            'dashscope_multimodal', 'openai_transcription', 'azure_transcription', 'openai_chat'}:
+        return
+    policy = (owner.recognition_snapshot or {}).get('language_recovery_policy') or {}
+    if policy.get('force_cloud') or policy.get('reuse_candidates'):
+        return
+    if (owner.asr_settings_snapshot or {}).get('models', {}).get('cloud_resubmit_confirmed') is True:
+        return
+    # Old primary_api.json files do not tell us which terms were used. Never
+    # assume a match or charge for a replacement without the existing retry dialog.
+    root = Path(cache_context['cache_dir'])
+    family = _prompt_family(extra)
+    if not any(root.glob(f'primary_api-hints-{family[:16]}-*.json')):
+        if not extra.get('prompt_hotwords'):
+            return
+        try:
+            old = json.loads((root / 'primary_api.json').read_text('utf-8'))
+        except (OSError, ValueError):
+            return
+        if not isinstance(old, dict) or old.get('identity') != cache_context['identity'] or old.get('signature') != family:
+            return
+    from ..providers.cloud_api_worker import ERROR_MARKER, RESUBMIT_ACTION
+    message = '已有云端识别稿，但无法确认与当前热词一致。已保留原稿，未重新上传。'
+    problem = dict(category='resubmit_needed', code='hotwords_changed', message=message,
+                   action=RESUBMIT_ACTION, link='', resubmit=True)
+    error = RuntimeError(message + RESUBMIT_ACTION + '\n' + ERROR_MARKER + json.dumps(problem, ensure_ascii=False))
+    error.problem = problem
+    raise error
+
+
+def _stage_cache_path(stage, cache_context, signature, extra=None):
     # Legacy grouped.json is retained verbatim. New identities never replace it.
     policy = (get_runtime_context().recognition_snapshot or {}).get('language_recovery_policy') or {}
     if str(stage).startswith('primary_') and (policy.get('force_cloud') or policy.get('reuse_candidates')):
         return os.path.join(cache_context['cache_dir'], f'{stage}-{signature}.json')
+    if stage == 'primary_api' and isinstance(extra, dict) and extra.get('prompt_hotwords'):
+        return os.path.join(cache_context['cache_dir'], f'primary_api-hints-{_prompt_family(extra)[:16]}-{signature}.json')
     name = (f"moss-full-context-{signature}.json" if stage == "moss" else
             f"grouped-snapshot-{signature}.json" if stage == "grouped" else f"{stage}.json")
     return os.path.join(cache_context["cache_dir"], name)
@@ -830,8 +925,12 @@ def run_cached_stage(
             raise CancelledError('阶段缓存任务已取消，拒绝迟到结果。')
     require_current()
     signature = cache_stage_signature(stage, extra_signature)
-    cache_path = _stage_cache_path(stage, cache_context, signature)
-    dependency_hash = stable_digest(extra_signature) if extra_signature is not None else ""
+    accepted = {signature}
+    if stage == 'polished':
+        # The whole film proofread answers for its doubtful lines too: asking for less must not cost more.
+        accepted.add(cache_stage_signature(stage, extra_signature, whole_film=True))
+    cache_path = _stage_cache_path(stage, cache_context, signature, extra_signature)
+    dependency_hash = stable_digest(settled(extra_signature)) if extra_signature is not None else ""
     rejected_reason = "missing_artifact"
     try:
         with open(cache_path, "r", encoding="utf-8") as file:
@@ -841,7 +940,7 @@ def run_cached_stage(
             reasons.append("schema_mismatch")
         if payload.get("identity") != cache_context["identity"]:
             reasons.append("fingerprint_mismatch")
-        if payload.get("signature") != signature:
+        if payload.get("signature") not in accepted:
             reasons.append("model_hash_or_settings_mismatch")
         if dependency_hash and payload.get("dependency_hash") != dependency_hash:
             reasons.append("upstream_hash_mismatch" if payload.get("dependency_hash") else "missing_dependency")
@@ -853,11 +952,17 @@ def run_cached_stage(
                 reasons.append('untrusted_alignment_evidence')
         if stage == "grouped" and (payload.get("producer") not in _VALIDATED_GROUP_PRODUCERS or payload.get("validation") != "source_contract_v1"):
             reasons.append("legacy_or_unvalidated_grouped")
-        if stage in {"grouped", "grouped_local"} and not reasons and not _grouped_stage_text_valid(decoder(payload.get("data")), extra_signature):
-            reasons.append("text_mismatch")
         if not reasons:
             require_current()
             decoded = decoder(payload.get("data"))
+            if stage in {"grouped", "grouped_local"} and not _grouped_stage_text_valid(decoded, extra_signature):
+                reasons.append("text_mismatch")
+        if not reasons:
+            if stage == "grouped" and isinstance(extra_signature, dict):
+                from ..subtitle_rules.grouping import recheck_grouped_clocks
+                recheck_grouped_clocks(decoded, extra_signature.get("segments", ()),
+                    extra_signature.get("firered_tokens", ()), extra_signature.get("speech_regions", ()))
+            require_current()
             if stage=='polished':
                 owner.polishing_summary=dict(payload.get('polishing_summary') or {})
                 # Legacy nested search state does not prove a search ran in
@@ -885,6 +990,7 @@ def run_cached_stage(
     except (OSError, ValueError, TypeError):
         record_run_event("CACHE_REJECTED", stage=stage, path=cache_path, reason=rejected_reason)
 
+    _confirm_changed_prompt(stage, cache_context, extra_signature, owner)
     with capture_review_items() as stage_review_items:
         value = runner()
     require_current()
@@ -989,28 +1095,46 @@ def run_cached_api_batch(
     if strict_group and provider_snapshot is None:
         provider_snapshot = task_provider_snapshot("group")
     signature = cache_stage_signature(stage, provider_snapshot=provider_snapshot)
+    if stage == "polished":
+        from ..glossary.adaptive_delivery import input_signature
+        hint = input_signature(stage, owner, dependency)
+        if hint:
+            signature = stable_digest([signature, hint])
+    as_given, dependency = dependency, settled(dependency)
     batch_id = (diagnostics or {}).get("batch_id", stable_digest(dependency)[:12])
-    batch_key = stable_digest(
-        {
-            "identity": cache_context["identity"],
-            "stage_signature": signature,
-            "dependency": dependency,
-        }
-    )
+    def key_of(asked):
+        return stable_digest(
+            {
+                "identity": cache_context["identity"],
+                "stage_signature": signature,
+                "dependency": asked,
+            }
+        )
+    batch_key = key_of(dependency)
     batch_dir = os.path.join(cache_context["cache_dir"], "api_batches", stage)
     cache_path = os.path.join(batch_dir, f"{batch_key}.json")
+    saved_path, asked = cache_path, dependency
+    if not os.path.isfile(cache_path):
+        # The request names the film: the same question asked under an earlier name was paid for as well.
+        # A task begun before 2026-12-25 resumes with its rows, and its keys hold their moments.
+        from .film_cache import earlier_wordings
+        for earlier in ([as_given] if as_given != dependency else []) + earlier_wordings(dependency, cache_context):
+            path = os.path.join(batch_dir, f"{key_of(earlier)}.json")
+            if os.path.isfile(path):
+                saved_path, asked = path, earlier
+                break
     if diagnostics is not None:
         diagnostics.update(cache_key=batch_key, cache_version=GROUP_CACHE_VERSION, cache_hit=False)
     cached_partial = None
     if not api_stage_force_refresh(stage):
         try:
-            with open(cache_path, "r", encoding="utf-8") as file:
+            with open(saved_path, "r", encoding="utf-8") as file:
                 payload = json.load(file)
             if (
                 payload.get("schema") == CACHE_SCHEMA_VERSION
                 and payload.get("identity") == cache_context["identity"]
                 and payload.get("signature") == signature
-                and payload.get("dependency_hash") == stable_digest(dependency)
+                and payload.get("dependency_hash") == stable_digest(asked)
                 and (not strict_group or (
                     payload.get("provider_fingerprint") == provider_snapshot.fingerprint
                     and payload.get("producer") == "ai"
@@ -1025,17 +1149,22 @@ def run_cached_api_batch(
                 if not partial:
                     extend_review_items(payload.get("review_items", []))
                 print(f"      [逐批缓存命中] {stage} batch={batch_id} status={payload.get('result_status', 'legacy')}")
-                record_run_event("CACHE_ACCEPTED", stage=f"{stage}_batch", batch_id=batch_id, path=cache_path, reason="fingerprint_match,model_hash_match,upstream_hash_match,schema_match")
-                record_run_event("cache_hit", stage=f"{stage}_batch", batch_id=batch_id, path=cache_path)
+                record_run_event("CACHE_ACCEPTED", stage=f"{stage}_batch", batch_id=batch_id, path=saved_path, reason="fingerprint_match,model_hash_match,upstream_hash_match,schema_match")
+                record_run_event("cache_hit", stage=f"{stage}_batch", batch_id=batch_id, path=saved_path)
                 if diagnostics is not None:
                     diagnostics["cache_hit"] = True
                 if grouped_data:
                     return GroupedBatchResult(decoded, origin=payload.get("producer", "local"),
                         validated=strict_group or payload.get("producer") == "local_fast",
                         cache_hit=True, data_validated=True, result_status=payload.get("result_status"))
+                # A new recognition asks again for what failed in an earlier one: the key or the balance may be in order now.
+                another_run = partial and payload.get("job_id") != owner.job_id
                 if partial and resume is not None:
                     cached_partial = decoded
-                else:
+                    cached_partial.another_run = another_run
+                elif not another_run:
+                    if partial:
+                        extend_review_items(payload.get("review_items", []))
                     return decoded
             if cached_partial is None:
                 record_run_event("CACHE_REJECTED", stage=f"{stage}_batch", batch_id=batch_id, path=cache_path, reason="signature_or_dependency_mismatch")
@@ -1048,6 +1177,10 @@ def run_cached_api_batch(
 
     with capture_review_items() as batch_review_items:
         value = resume(cached_partial) if cached_partial is not None else runner()
+        if cached_partial is not None and value is cached_partial:
+            # No replacement was requested. Keep the failed range visible on
+            # cold reopen, and let a later successful repair remove the warning.
+            extend_review_items(payload.get("review_items", []))
     require_current()
     if grouped_data and (validator is None or not validator(value)):
         from ..subtitle_rules.grouping_contract import GroupingContractError
@@ -1077,7 +1210,8 @@ def run_cached_api_batch(
                 "signature": signature,
                 "dependency_hash": stable_digest(dependency),
                 **({'result_state': 'partial' if value.failures else 'validated',
-                    'retained_ids': sorted(value.failures), 'succeeded_ids': sorted(value.succeeded)}
+                    'retained_ids': sorted(value.failures), 'succeeded_ids': sorted(value.succeeded),
+                    'job_id': owner.job_id}
                    if persist_polish_state else {}),
                 **({"provider_fingerprint": provider_snapshot.fingerprint,
                     "cache_version": GROUP_CACHE_VERSION, "producer": "ai", "result_status":getattr(value,"result_status",None),
@@ -1105,8 +1239,8 @@ def run_cached_api_batch(
 def cached_stage_is_valid(stage, cache_context, extra_signature=None):
     """只检查缓存签名，供批量模型预热跳过已完成文件。"""
     signature = cache_stage_signature(stage, extra_signature)
-    dependency_hash = stable_digest(extra_signature) if extra_signature is not None else ""
-    cache_path = _stage_cache_path(stage, cache_context, signature)
+    dependency_hash = stable_digest(settled(extra_signature)) if extra_signature is not None else ""
+    cache_path = _stage_cache_path(stage, cache_context, signature, extra_signature)
     try:
         with open(cache_path, "r", encoding="utf-8") as file:
             payload = json.load(file)
@@ -1141,7 +1275,7 @@ def store_cached_stage_value(
     Also used by the cloud stage when VAD ran beside it (2026-10-22): its
     entry is written once the VAD key is known; ``review_items`` replay on a hit.
     """
-    cache_path = _stage_cache_path(stage, cache_context, cache_stage_signature(stage, extra_signature))
+    cache_path = _stage_cache_path(stage, cache_context, cache_stage_signature(stage, extra_signature), extra_signature)
     atomic_write_json(
         cache_path,
         {
@@ -1149,7 +1283,7 @@ def store_cached_stage_value(
             "created_at": time.time(),
             "identity": cache_context["identity"],
             "signature": cache_stage_signature(stage, extra_signature),
-            "dependency_hash": stable_digest(extra_signature) if extra_signature is not None else "",
+            "dependency_hash": stable_digest(settled(extra_signature)) if extra_signature is not None else "",
             "model_identity": (extra_signature.get("model_identity") if isinstance(extra_signature, dict) else ""),
             "runtime_version": (extra_signature.get("runtime_version") if isinstance(extra_signature, dict) else "") or PIPELINE_BUILD_ID,
             "upstream_artifact_hashes": (extra_signature.get("upstream_artifact_hashes") if isinstance(extra_signature, dict) else {}),

@@ -45,25 +45,33 @@ def canonical(project):
 
 
 def test_mixed_cleanup_publishes_one_complete_revision_and_round_trips(page, tmp_path):
+    from dataclasses import asdict
+    from twobyteasr.projects.studio_revisions import EDIT_JOURNAL_KEY
     from twobyteasr.projects.studio_project import save_project, load_project
     from twobyteasr.recognition.cue_word_alignment import cue_words
     dialog = prepared(page)
     state = state_for(page.project)
-    before = canonical(page.project)
+    before = asdict(page.project)
+    assert EDIT_JOURNAL_KEY not in before['studio_state']
     revision = state.revision
     observed = []
     state.subscribe(lambda delta: observed.append((delta.revision, [c.text for c in page.project.cues])))
     try:
         QTest.mouseClick(dialog.all_button, Qt.LeftButton)
-        after = canonical(page.project)
+        after = asdict(page.project)
+        branch = after['studio_state'][EDIT_JOURNAL_KEY]
+        assert len(branch['nodes']) == 1 and branch['head'] in branch['nodes']
         assert state.revision == revision + 1 and len(observed) == 1
         assert all("[Music]" not in text for text in observed[0][1])
         assert any("favourite" in text for text in observed[0][1])
         assert page.undo_stack.count() == 1
         page.undo_stack.undo()
-        assert canonical(page.project) == before
+        undone = asdict(page.project)
+        history = undone['studio_state'].pop(EDIT_JOURNAL_KEY)
+        assert history == dict(branch, head='root') and page.undo_stack.canRedo()
+        assert undone == before
         page.undo_stack.redo()
-        assert canonical(page.project) == after and len(observed) == 3
+        assert asdict(page.project) == after and len(observed) == 3
         saved = save_project(page.project, tmp_path / "cleaned.2byteproj")
         reopened = load_project(saved)
         assert [c.text for c in reopened.cues] == [c.text for c in page.project.cues]

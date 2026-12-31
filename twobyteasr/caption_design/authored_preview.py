@@ -83,7 +83,9 @@ def render_candidate_preview(concept,folder,text,*,cancel_check=lambda:False,pro
         stamps=[('start',0),('entrance',160),('focal',560),('hero',1500),('hold',3500),('exit',5850),('last',5999),('end',6000),('after',6100)]
         precision=(theme.get('motionSpec') or {}).get('version') in (3,4) and 'mg-scene' in theme.get('cueHtml','')
         if precision:
+            from .precision_review import review_moments
             stamps=sorted(stamps+[('readA',1800),('readB',4600),('release',5490)],key=lambda s:s[1])
+            stamps=[(label,round(1000*t)) for (label,_),t in zip(stamps,review_moments(theme,[ms/1000 for _,ms in stamps]))]
         for label,ms in stamps:
             if cancel_check():raise InterruptedError('候选预览已取消')
             path=folder/(label+'.png');path.write_bytes(service.live_pause(cue_ms=ms,stage_ms=ms));frames.append(path)

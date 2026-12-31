@@ -47,3 +47,25 @@ def committed_cue_count(outputs,fallback):
         value=json.loads(outputs.get('result_ref_json') or '{}').get('cue_count')
         return value if type(value) is int and value>=0 else fallback
     except (TypeError,ValueError,AttributeError):return fallback
+
+
+def caption_sources(project, cue, spans):
+    """Both directions, using explicit ownership only. Never infer from time or similar words."""
+    from collections.abc import Mapping
+    from .document_read import read_cues
+
+    def refs(row):
+        record = spans.get(row.id)
+        parts = record.get('parts') if isinstance(record, Mapping) else None
+        if isinstance(parts, (list, tuple)):
+            for part in parts:
+                if isinstance(part, Mapping) and type(part.get('source_id')) in (str, int):
+                    yield 'segment:' + str(part['source_id'])
+        yield from (ref for ref in row.evidence_refs if isinstance(ref, str) and ref)
+
+    result = {ref: [] for ref in refs(cue)}
+    if result:
+        for other in read_cues(project):
+            for ref in set(refs(other)).intersection(result):
+                result[ref].append(other.id)
+    return result

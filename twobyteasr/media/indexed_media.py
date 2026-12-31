@@ -13,11 +13,14 @@ import subprocess
 import shutil
 import threading
 import time
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from queue import Queue
 from itertools import islice
 
+from ..system.cache_identity import file_revision
+from ..system.cache_receipt import read_receipt, write_receipt
 from ..system.processes import popen_hidden_subprocess, run_hidden_subprocess
 from ..diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
 
@@ -42,6 +45,46 @@ class GenerationLockTimeout(TimeoutError):
         self.waited = waited
 
 
+# Tokens of the generation locks that this process holds now.
+_HELD_LOCKS: set[str] = set()
+
+
+def _delete_lock(lock: Path, record) -> bool:
+    """Delete the lock file if it still says ``record``. False: not possible just now."""
+    try:
+        if json.loads(lock.read_text(encoding="utf-8")) == record:
+            lock.unlink(missing_ok=True)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def _let_go(record, pid: int) -> bool:
+    """Whether the owner is done with a lock file it could not delete."""
+    token = record.get("token")
+    return bool(record.get("released") or token and int(record["pid"]) == pid and token not in _HELD_LOCKS)
+
+
+def _release_lock(lock: Path, owner) -> None:
+    """Windows refuses to delete a file while somebody reads it: the next one in line, or a virus scanner.
+
+    A file left behind would look held for as long as this program runs, and every later wait for this film
+    would last until its limit. So try again for 0.6 s, then write into the file that it is free."""
+    try:
+        for attempt in range(7):
+            if _delete_lock(lock, owner):
+                return
+            if attempt < 6:
+                time.sleep(.01 * 2 ** attempt)
+        lock.write_text(json.dumps({**owner, "released": True}), encoding="utf-8")
+    except OSError:
+        pass        # the threads of this process go by the token
+    finally:
+        _HELD_LOCKS.discard(owner["token"])     # last: until then nobody else may take the file over
+
+
 class IndexedMediaCache:
     def __init__(self, root=None):
         configured = root or os.environ.get('TWOBYTEASR_SEEK_CACHE_ROOT')
@@ -53,7 +96,7 @@ class IndexedMediaCache:
         self._ready = {}
         self._ready_durations = {}
         self._requested = set()
-        self._queue: Queue[str] = Queue()
+        self._queue: Queue[tuple[str, int]] = Queue()
         self._lock = threading.Lock()
         self._transport_scans = {}
         self._thread = None
@@ -67,9 +110,9 @@ class IndexedMediaCache:
         # 2026-09-18 P0 残余：构建产物未过时长门的源，一次会话内不再重试
         # （否则 map 命中→排期→构建→拒用→再排期 无限循环）。
         self._proxy_failures: set[str] = set()
-        self._sync_scan_done: set[str] = set()
+        self._sync_scan_failed: dict[str, Path] = {}
         self._media_touched: dict[str, float] = {}
-        self._ready_identities: dict[str, tuple[int, int]] = {}
+        self._ready_identities: dict[str, tuple[str, str]] = {}
         # source -> (checked_at, {"path","offset_ms"} | None)
         self._audio_seek: dict[str, tuple[float, dict | None]] = {}
         self._audio_seek_builds: set[str] = set()
@@ -89,7 +132,18 @@ class IndexedMediaCache:
         key=(operation,str(source));now=time.monotonic()
         with self._lock:
             known=self._gui_reads.get(key)
-            if known is not None and now-known[0]<15.:return known[1]
+            # File selections are short leases, not the long-lived metadata
+            # cache. Never hand out an expired path while a refresh is queued.
+            selection = operation == 'playback_source' or (
+                isinstance(operation, tuple) and operation[0] == 'resolve')
+            if known is not None:
+                age = now - known[0]
+                if age < (.075 if selection else 15.):
+                    return known[1]
+                # Refresh before expiry while a paused surface keeps polling.
+                # A busy reader must never extend the lifetime of a path.
+                if selection and age >= .18:
+                    known = None
             generation=self._gui_read_generations.get(str(source),0)
             if self._gui_active_keys.get(key)==generation:
                 return known[1] if known is not None else default
@@ -116,13 +170,39 @@ class IndexedMediaCache:
         threading.Thread(target=work,name='studio-media-cache-read',daemon=True).start()
         return known[1] if known is not None else default
 
+    def renew_preview(self, source):
+        # A new project or transport boundary cannot inherit another
+        # view's selection. Only retire in-memory observations here.
+        source = str(source)
+        with self._lock:
+            self._retire_reads_locked(source)
+
+    def preview_generation(self, source):
+        with self._lock:
+            return self._gui_read_generations.get(str(source), 0)
+
+    def _retire_reads_locked(self, source):
+        self._gui_read_generations[source] = self._gui_read_generations.get(source, 0) + 1
+        self._gui_read_queues.pop(source, None)
+        for key in list(self._gui_reads):
+            if key[1] == source:
+                self._gui_reads.pop(key, None)
+
     def invalidate_source(self, source):
         with self._lock:
             source=str(source)
-            self._gui_read_generations[source]=self._gui_read_generations.get(source,0)+1
-            self._gui_read_queues.pop(source,None)
-            for key in list(self._gui_reads):
-                if key[1]==source:self._gui_reads.pop(key,None)
+            self._retire_reads_locked(source)
+            for prefix in ("", "audio-seek:", "proxy:"):
+                event = self._cancel_events.get(prefix + source)
+                if event is not None:
+                    event.set()
+            self._requested.discard(source)
+            self._status.pop(source, None)
+            self.errors.pop(source, None)
+            self._sync_scan_failed.pop(source, None)
+            self._legacy_map_checked.discard(source)
+            self._proxy_failures.discard(source)
+            self._audio_seek_failures.discard(source)
             self._audio_seek.pop(source,None)
             self._ready.pop(source,None)
             self._ready_durations.pop(source,None)
@@ -148,36 +228,39 @@ class IndexedMediaCache:
         if not reason:
             with self._lock:
                 missing = source not in self._ready
+                epoch = self._gui_read_generations.get(source, 0)
             if missing:
                 cached = self._restored_optimized(source)
                 if cached is not None:
                     path, identity, duration_ms = cached
                     with self._lock:
-                        if source not in self._ready:
+                        if source not in self._ready and epoch == self._gui_read_generations.get(source, 0):
                             self._ready[source] = str(path)
                             self._ready_identities[source] = identity
                             self._ready_durations[source] = duration_ms
         with self._lock:
             ready = self._ready.get(source)
-            changed = False
-            if ready and source in self._ready_identities and Path(source).is_file():
-                stat = Path(source).stat()
-                changed = self._ready_identities[source] != (stat.st_size, stat.st_mtime_ns)
-            if ready and (changed or not Path(ready).is_file()):
+            identity = self._ready_identities.get(source)
+        changed = ready and not self._current_copy(source, ready, identity)
+        with self._lock:
+            if ready != self._ready.get(source) or identity != self._ready_identities.get(source):
+                return self._ready.get(source, source)
+            if changed:
+                self._retire_reads_locked(source)
                 self._ready.pop(source, None)
                 self._ready_durations.pop(source, None)
                 self._ready_identities.pop(source, None)
+                self._status.pop(source, None)
                 self._requested.discard(source)
                 self.errors.pop(source, None)
-                self._sync_scan_done.discard(source)
+                self._sync_scan_failed.pop(source, None)
                 self._proxy_failures.discard(source)
             if not reason:
                 current = self._ready.get(source, source)
                 if current == source and not Path(source).is_file():
-                    recovered = self._recover_missing_source(source)
-                    if recovered:
-                        self._ready[source] = str(recovered)
-                        return str(recovered)
+                    # Protect any unique copy, but a path alone cannot tell
+                    # which previous recording is the one the user meant.
+                    self._protect_missing_source(source)
                 return current
             if self._status.get(source, {}).get('state') == 'CANCELLED':
                 self._requested.discard(source)
@@ -186,14 +269,14 @@ class IndexedMediaCache:
                 self._requested.add(source)
                 self._status[source] = dict(self._status.get(source) or {},
                                             state="PENDING", progress=0.0, reason=str(reason))
-                self._queue.put(source)
+                self._queue.put((source, self._gui_read_generations.get(source, 0)))
                 if self._thread is None:
                     self._thread = threading.Thread(target=self._run, name="studio-seek-index", daemon=True)
                     self._thread.start()
             return self._ready.get(source, source)
 
-    def _recover_missing_source(self, source: str) -> Path | None:
-        """A validated cache may be the only remaining playable copy."""
+    def _protect_missing_source(self, source: str) -> None:
+        """Register recoverable copies for explicit relink. Never delete one."""
         from ..storage.storage_service import safe_path
         for manifest in islice(self.root.glob('v2/*/ready.json'),64):
             try:
@@ -206,8 +289,7 @@ class IndexedMediaCache:
                 target = manifest.parent / f'optimized.{container}'
                 if safe_path(target, (self.root,)) and target.is_file():
                     self._register_media(target, source, 'compatibility-stream-copy')
-                    return target
-            except (OSError, ValueError, TypeError):
+            except (OSError, ValueError, TypeError, AttributeError):
                 continue
         for manifest in islice(self.root.glob('v2/*/origin.json'),64):
             try:
@@ -217,10 +299,8 @@ class IndexedMediaCache:
                 target = manifest.parent / 'continuous.mkv'
                 if safe_path(target, (self.root,)) and target.is_file() and (manifest.parent/'continuous.json').is_file():
                     self._register_media(target, source, 'timestamp-gap-folding')
-                    return target
-            except (OSError, ValueError, TypeError):
+            except (OSError, ValueError, TypeError, AttributeError):
                 continue
-        return None
 
     def status(self, source: str) -> dict:
         with self._lock:
@@ -231,11 +311,31 @@ class IndexedMediaCache:
             state = {"state": "IDLE", "progress": 0.0}
         return state
 
+    @staticmethod
+    def _current_copy(source, target, identity):
+        try:
+            return identity == (file_revision(source), file_revision(target))
+        except OSError:
+            return False
+
     def optimized_target(self, source: str) -> Path | None:
+        source = str(source)
         with self._lock:
-            target = self._ready.get(str(source))
-        if target and target != str(source):
-            return Path(target)
+            target = self._ready.get(source)
+            identity = self._ready_identities.get(source)
+        if target and target != source:
+            valid = self._current_copy(source, target, identity)
+            with self._lock:
+                if self._ready.get(source) != target or self._ready_identities.get(source) != identity:
+                    return None
+                if valid:
+                    return Path(target)
+                self._retire_reads_locked(source)
+                self._ready.pop(source, None)
+                self._ready_identities.pop(source, None)
+                self._ready_durations.pop(source, None)
+                self._requested.discard(source)
+                self._status.pop(source, None)
         return None
 
     def verified_duration_ms(self, source: str) -> int:
@@ -243,41 +343,51 @@ class IndexedMediaCache:
         with self._lock:
             return self._ready_durations.get(str(source), 0)
 
-    def _cache_folder(self, source: str) -> Path | None:
+    def _cache_folder(self, source: str, *, create_remux=False) -> Path | None:
         target = self.optimized_target(source)
         if target is not None:
             return target.parent
         try:
             stat = Path(source).stat()
+            revision = file_revision(source)
         except OSError:
             return None
+        # Keep the original first-write location for a compatibility copy.
+        # An occupied slot is never repurposed for another revision, even if
+        # its manifest is missing. Maps and seek audio share that ownership.
         key = hashlib.sha256(
             f"optimize-v2|{source}|{stat.st_size}|{stat.st_mtime_ns}".encode()
         ).hexdigest()[:32]
+        folder = self.root / "v2" / key
+        from ..storage.storage_service import safe_path
+        if create_remux and not folder.exists():
+            return folder
+        marker = folder / "ready.json"
+        if safe_path(marker, (self.root,)) and read_receipt(marker, "remux-3").get("revision") == revision:
+            return folder
+        key = hashlib.sha256(f"optimize-v3|{source}|{revision}".encode()).hexdigest()[:32]
         return self.root / "v2" / key
 
-    def _restored_optimized(self, source: str):
+    def _restored_optimized(self, source: str, folder=None):
         """Reuse a validated stream copy from a previous Studio process."""
         from ..storage.storage_service import safe_path
 
-        folder = self._cache_folder(source)
+        folder = folder or self._cache_folder(source)
         if folder is None:
             return None
         try:
             manifest = folder / "ready.json"
             if not safe_path(manifest, (self.root,)):
                 return None
-            payload = json.loads(manifest.read_text(encoding="utf-8"))
-            stat = Path(source).stat()
+            payload = read_receipt(manifest, "remux-3")
             container = payload.get("container")
-            identity = stat.st_size, stat.st_mtime_ns
-            if (payload.get("source") != source or container not in {"mp4", "mkv"}
-                    or (payload.get("size"), payload.get("mtime_ns")) != identity):
+            if payload.get("source") != source or container not in {"mp4", "mkv"}:
                 return None
+            identity = payload.get("revision"), payload.get("copy")
             target = folder / f"optimized.{container}"
-            if safe_path(target, (self.root,)) and target.is_file():
-                return target, identity, max(0, int(payload.get('duration_ms') or 0))
-        except (OSError, ValueError, AttributeError):
+            if safe_path(target, (self.root,)) and self._current_copy(source, target, identity):
+                return target, identity, max(0, int(payload.get("duration_ms") or 0))
+        except (OSError, ValueError, TypeError, AttributeError):
             return None
         return None
 
@@ -308,6 +418,8 @@ class IndexedMediaCache:
             # verify in the background that stream 0 really was the video.
             self._verify_legacy_sync_map(source, folder)
         if cached is not None:
+            with self._lock:
+                self._sync_scan_failed.pop(source, None)
             # 2026-09-18 P0 残余：map 命中即早退，坏代理被采用门删除后
             # 永远无人重建（用户 6.4GB 工程实测：336s 塌缩产物删了就没了，
             # 长洞 FLV 的连续代理功能一次性丢失）。缓存命中也要排期重建。
@@ -315,7 +427,7 @@ class IndexedMediaCache:
                 self._schedule_continuous_proxy(source, target or Path(source), cached, folder)
             return cached
         with self._lock:
-            if source in self._sync_scan_done:
+            if self._sync_scan_failed.get(source) == folder:
                 return None
             scanning = self._sync_scans.setdefault(source, False)
             should_scan = not scanning
@@ -352,7 +464,7 @@ class IndexedMediaCache:
                 for name in ("sync-map.json", "continuous.mkv", "continuous.json"):
                     (Path(folder) / name).unlink(missing_ok=True)
                 with self._lock:
-                    self._sync_scan_done.discard(source)
+                    self._sync_scan_failed.pop(source, None)
                 GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {"source": source, "stage": "legacy_sync_map_dropped",
                                                             "video_index": video, "audio_index": audio})
             except Exception as exc:
@@ -375,44 +487,9 @@ class IndexedMediaCache:
         target = self.optimized_target(source)
         folder = self._cache_folder(source)
         if folder is not None:
-            from ..playback.avsync import (
-                continuous_proxy_marker, continuous_proxy_ready,
-                validate_continuous_proxy, write_continuous_proxy_marker,
-            )
+            from ..playback.avsync import continuous_proxy_ready
             proxy = continuous_proxy_ready(folder)
             if proxy is not None:
-                # §20 采用门：只有带 v2 标记（或一次性通过时长验证的旧
-                # 产物）才可投用；验证失败即删除并回退 optimized。
-                if not continuous_proxy_marker(folder).is_file():
-                    from ..playback.avsync import load_sync_map
-                    cached = load_sync_map(folder)
-                    expected = int(
-                        (cached.content_duration_ms or 0)
-                        if cached is not None else 0
-                    )
-                    ok, reason = validate_continuous_proxy(
-                        folder, self._ffprobe_path(),
-                        expected_duration_ms=expected,
-                    )
-                    if not ok:
-                        try:
-                            proxy.unlink(missing_ok=True)
-                        except OSError:
-                            pass
-                        GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
-                            "source": source,
-                            "stage": "continuous_proxy_rejected",
-                            "reason": reason,
-                            "at": "adoption",
-                        })
-                        self.sync_map(source)
-                        return (target, "optimized") if target else (None, "original")
-                    write_continuous_proxy_marker(
-                        folder,
-                        expected_duration_ms=expected,
-                        folded_gaps=len(cached.gaps) if cached is not None else 0,
-                        folded_ms=cached.total_gap_ms if cached is not None else 0,
-                    )
                 self._register_media(proxy, source, "timestamp-gap-folding")
                 return proxy, "proxy"
             # No proxy yet: make sure the timestamp scan (and, for gappy
@@ -488,8 +565,8 @@ class IndexedMediaCache:
         now = time.monotonic()
         with self._lock:
             known = self._audio_seek.get(source)
-        if known is not None and (known[1] is not None or now - known[0] < 2.0):
-            return known[1]
+        if known is not None and known[1] is None and now - known[0] < 2.0:
+            return None
         result = None
         try:
             folder = self._cache_folder(source)
@@ -600,6 +677,8 @@ class IndexedMediaCache:
                 if scan.scanned_packets == 0 or scan.negative_jumps:
                     raise RuntimeError("素材时间戳无法可靠映射，已停止任务：" + source)
                 sync = scan.map
+                if folder != self._cache_folder(source):
+                    raise OSError("检查时间戳期间素材发生变化")
                 save_sync_map(folder, sync)
             receipt['sync_map'] = sync.to_dict()
             if sync.gaps:
@@ -634,14 +713,25 @@ class IndexedMediaCache:
 
     def _scan_sync_map(self, source: str, target: Path, folder: Path | None = None) -> None:
         from ..playback.avsync import scan_timestamp_gaps, save_sync_map
+        folder = folder or target.parent
+        with self._lock:
+            epoch = self._gui_read_generations.get(source, 0)
+        published = False
         try:
             from ..playback.audio_engine import studio_ffmpeg_path
             ffprobe = studio_ffmpeg_path().with_name(
                 "ffprobe.exe" if os.name == "nt" else "ffprobe"
             )
+            revision = file_revision(target)
             result = scan_timestamp_gaps(target, ffprobe)
-            folder = folder or target.parent
+            if (folder != self._cache_folder(source) or file_revision(target) != revision
+                    or not result.scanned_packets or result.negative_jumps):
+                return
+            with self._lock:
+                if epoch != self._gui_read_generations.get(source, 0):
+                    return
             save_sync_map(folder, result.map)
+            published = True
             GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
                 "source": source, "stage": "av_sync_scan",
                 "status": result.status, "events": result.event_count,
@@ -657,7 +747,10 @@ class IndexedMediaCache:
         finally:
             with self._lock:
                 self._sync_scans.pop(source, None)
-                self._sync_scan_done.add(source)
+                # A verified map is its own completion record. Memoizing
+                # success by pathname blocked recovery after a cache eviction.
+                if not published and epoch == self._gui_read_generations.get(source, 0):
+                    self._sync_scan_failed[source] = folder
 
     def _schedule_continuous_proxy(self, source: str, target: Path, sync_map, folder: Path | None = None) -> None:
         """Fold the joint gaps into a packet-identical continuous preview copy."""
@@ -710,6 +803,7 @@ class IndexedMediaCache:
             folder = folder or target.parent
             folder.mkdir(parents=True, exist_ok=True)
             self._check_space(target, folder, copies=2)
+            revision = file_revision(target)
             proxy = build_continuous_proxy(target, sync_map, folder / "continuous.mkv", cancelled=cancel.is_set)
             expected_ms = int(sync_map.content_duration_ms or 0)
             ok, reason = validate_continuous_proxy(
@@ -730,6 +824,11 @@ class IndexedMediaCache:
                     "expected_duration_ms": expected_ms,
                 })
                 return
+            from ..playback.avsync import load_sync_map
+            current = load_sync_map(folder)
+            if (cancel.is_set() or self._cache_folder(source) != folder
+                    or file_revision(target) != revision or current is None or current.to_dict() != sync_map.to_dict()):
+                raise InterruptedError("生成连续时间轴期间素材或时间映射发生变化")
             write_continuous_proxy_marker(
                 folder,
                 expected_duration_ms=expected_ms,
@@ -774,7 +873,7 @@ class IndexedMediaCache:
         media keeps its source path.
         """
         source = str(source)
-        current = self.resolve(source, reason="compatibility-stream-copy")
+        current = self._resolve_blocking(source, reason="compatibility-stream-copy")
         if not source.lower().endswith(".flv"):
             return source
         deadline = time.monotonic() + float(timeout) if timeout else None
@@ -788,8 +887,10 @@ class IndexedMediaCache:
                         self._cancelled_sources.add(source)
                 return current
             with self._lock:
+                if source not in self._requested:
+                    return source
                 done = source in self._ready or source in self.errors
-                current = self._ready.get(source, current)
+                current = self._ready.get(source, source)
                 state = dict(self._status.get(source) or {})
             if done:
                 if on_status is not None:
@@ -821,40 +922,42 @@ class IndexedMediaCache:
 
     def _run(self):
         while True:
-            source = self._queue.get()
+            source, epoch = self._queue.get()
             cancel_event = threading.Event()
             with self._lock:
+                if epoch != self._gui_read_generations.get(source, 0):
+                    self._queue.task_done()
+                    continue
                 self._cancel_events[source] = cancel_event
                 self._status[source] = dict(self._status.get(source) or {}, state="RUNNING")
                 if source in self._cancelled_sources:
                     cancel_event.set()
             try:
+                revision = file_revision(source)
                 target = self._prepare(Path(source), cancel_event)
-                try:
-                    stat = Path(source).stat()
-                    source_identity = (stat.st_size, stat.st_mtime_ns)
-                except OSError:
-                    source_identity = None  # Keep the now-unique validated copy.
-                duration_ms = 0
-                try:
-                    receipt = json.loads((target.parent / 'ready.json').read_text('utf-8'))
-                    if (receipt.get('size'), receipt.get('mtime_ns')) == source_identity:
-                        duration_ms = max(0, int(receipt.get('duration_ms') or 0))
-                except (OSError, ValueError, TypeError):
-                    pass
+                identity = (revision, file_revision(target))
+                if revision != file_revision(source) or cancel_event.is_set():
+                    raise InterruptedError("生成期间素材已改变或取消")
+                receipt = read_receipt(target.parent / "ready.json", "remux-3")
+                if receipt and (receipt.get("revision"), receipt.get("copy")) != identity:
+                    raise InterruptedError("生成期间中间媒体已改变")
+                duration_ms = max(0, int(receipt.get("duration_ms") or 0))
                 with self._lock:
+                    if epoch != self._gui_read_generations.get(source, 0):
+                        continue
                     self._ready[source] = str(target)
                     self._ready_durations[source] = duration_ms
-                    if source_identity is not None:
-                        self._ready_identities[source] = source_identity
+                    self._ready_identities[source] = identity
                     self._status[source] = {
                         "state": "READY", "progress": 1.0,
                         "container": target.suffix.lstrip(".").lower(),
                         "target": str(target),
                     }
             except Exception as exc:
-                self.errors[source] = str(exc)
                 with self._lock:
+                    if epoch != self._gui_read_generations.get(source, 0):
+                        continue
+                    self.errors[source] = str(exc)
                     self._status[source] = {
                         "state": "CANCELLED" if isinstance(exc, InterruptedError) else "FAILED",
                         "progress": 0.0, "error": str(exc),
@@ -910,9 +1013,9 @@ class IndexedMediaCache:
         import psutil
         lock = folder / "generation.lock"
         process = psutil.Process()
-        owner = {"pid": process.pid, "create_time": process.create_time()}
+        owner = {"pid": process.pid, "create_time": process.create_time(), "token": uuid.uuid4().hex}
         started = time.monotonic()
-        reported = 0
+        reported = refused = 0
         while True:
             if cancel_event.is_set():
                 raise InterruptedError("optimized media cancelled")
@@ -924,14 +1027,16 @@ class IndexedMediaCache:
                 waiting(waited)
             try:
                 descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                _HELD_LOCKS.add(owner["token"])
                 with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
                     json.dump(owner, stream)
                 break
             except FileExistsError:
                 try:
                     previous = json.loads(lock.read_text(encoding="utf-8"))
-                    alive = abs(psutil.Process(int(previous["pid"])).create_time()
-                                - float(previous["create_time"])) < .01
+                    alive = (abs(psutil.Process(int(previous["pid"])).create_time()
+                                 - float(previous["create_time"])) < .01
+                             and not _let_go(previous, process.pid))
                 except psutil.NoSuchProcess:
                     alive = False
                 except FileNotFoundError:
@@ -943,20 +1048,20 @@ class IndexedMediaCache:
                         raise RuntimeError('无法确认中间媒体生成锁归属，请查看存储详情')
                     alive = True
                 if not alive:
-                    lock.unlink(missing_ok=True)
-                    continue
+                    if _delete_lock(lock, previous):
+                        continue
+                    refused += 1
+                    if refused > 100:                   # about 5 s: not somebody reading it, so say what is wrong
+                        lock.unlink(missing_ok=True)
                 cancel_event.wait(.05)
         try:
             yield
         finally:
-            try:
-                if json.loads(lock.read_text(encoding="utf-8")) == owner:
-                    lock.unlink(missing_ok=True)
-            except (OSError, ValueError):
-                pass
+            _release_lock(lock, owner)
 
     def _prepare(self, source: Path, cancel_event: threading.Event) -> Path:
-        folder = self._cache_folder(str(source))
+        revision = file_revision(source)
+        folder = self._cache_folder(str(source), create_remux=True)
         if folder is None:
             raise FileNotFoundError(source)
         from ..storage.storage_service import safe_path
@@ -964,47 +1069,23 @@ class IndexedMediaCache:
             raise OSError('中间媒体目录包含越界链接，无法生成缓存')
         folder.mkdir(parents=True, exist_ok=True)
         with self._generation_lock(folder, cancel_event):
-            return self._prepare_locked(source, cancel_event)
+            if revision != file_revision(source):
+                raise InterruptedError("素材已改变")
+            return self._prepare_locked(source, cancel_event, folder, revision)
 
-    def _prepare_locked(self, source: Path, cancel_event: threading.Event) -> Path:
+    def _prepare_locked(self, source, cancel_event, folder, revision):
         from ..playback.audio_engine import studio_ffmpeg_path
         ffmpeg = studio_ffmpeg_path()
         ffprobe = ffmpeg.with_name("ffprobe.exe" if os.name == "nt" else "ffprobe")
         stat = source.stat()
-        key = hashlib.sha256(
-            f"optimize-v2|{source}|{stat.st_size}|{stat.st_mtime_ns}".encode()
-        ).hexdigest()[:32]
-        folder = self.root / "v2" / key
         manifest = folder / "ready.json"
-
-        # Legacy v1 cache (MKV, round 51) stays fully valid — reuse it.
-        legacy_key = hashlib.sha256(
-            f"seek-v1|{source}|{stat.st_size}|{stat.st_mtime_ns}".encode()
-        ).hexdigest()[:32]
-        legacy = self.root / legacy_key / "indexed.mkv"
-        legacy_manifest = self.root / legacy_key / "ready.json"
-        if legacy.is_file() and legacy_manifest.is_file():
-            GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
-                "source": str(source), "cache_hit": "legacy-v1", "target": str(legacy),
-                "container": "mkv",
-            })
-            self._register_media(legacy, str(source), "compatibility-stream-copy")
-            return legacy
-
-        # Warm v2 cache: skip the (expensive, multi-second on long FLV) probe.
-        if manifest.is_file():
-            try:
-                payload = json.loads(manifest.read_text(encoding="utf-8"))
-                warm = folder / f"optimized.{payload.get('container', 'mkv')}"
-                if warm.is_file():
-                    GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
-                        "source": str(source), "cache_hit": True, "target": str(warm),
-                        "container": payload.get('container', 'mkv'),
-                    })
-                    self._register_media(warm, str(source), "compatibility-stream-copy")
-                    return warm
-            except (OSError, ValueError):
-                pass
+        warm = self._restored_optimized(str(source), folder)
+        if warm is not None:
+            self._register_media(warm[0], str(source), "compatibility-stream-copy")
+            return warm[0]
+        prior = read_receipt(manifest, "remux-3")
+        if prior and prior.get("revision") != revision:
+            raise InterruptedError("另一代素材已占用该缓存目录")
 
         def probe(path):
             result = run_hidden_subprocess(
@@ -1056,8 +1137,11 @@ class IndexedMediaCache:
                     raise InterruptedError("optimized media cancelled")
                 indexed = probe(partial)
                 self._validate(original, indexed, source=source, target=partial)
+                if cancel_event.is_set() or file_revision(source) != revision:
+                    raise InterruptedError("生成中间媒体期间素材发生变化")
                 os.replace(partial, target)
-                manifest.write_text(json.dumps({
+                write_receipt(manifest, "remux-3", {
+                    'revision': revision, 'copy': file_revision(target),
                     'source': str(source), 'size': stat.st_size,
                     'mtime_ns': stat.st_mtime_ns, 'container': container,
                     'duration_ms': round(duration_s * 1000),
@@ -1067,7 +1151,7 @@ class IndexedMediaCache:
                     'created_at': time.time(),
                     'parameters': {'copyts': True, 'start_at_zero': True,
                                    'video': '0:v:0?', 'audio': '0:a?', 'codec': 'copy'},
-                }), encoding="utf-8")
+                })
                 self._register_media(target, str(source), "compatibility-stream-copy")
                 GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
                     "source": str(source),
@@ -1211,7 +1295,7 @@ class IndexedMediaCache:
 AUDIO_SEEK_COPY_NAME = "audio-seek.mka"
 AUDIO_SEEK_MARKER_NAME = "audio-seek.json"
 # Bump when the copy or its time mapping changes; older copies are rebuilt.
-AUDIO_SEEK_COPY_VERSION = 1
+AUDIO_SEEK_COPY_VERSION = 2
 # The copy file must grow at least once in this window, and the whole copy
 # must finish within audio_seek_copy_time_limit (a stream copy reads the file
 # once; 4 MB/s is a slow USB hard disk).
@@ -1225,10 +1309,13 @@ def audio_seek_copy_time_limit(source_bytes: int) -> float:
 def audio_seek_copy_ready(folder: Path, source: str) -> dict | None:
     folder = Path(folder)
     try:
-        marker = json.loads((folder / AUDIO_SEEK_MARKER_NAME).read_text(encoding="utf-8"))
+        marker = read_receipt(folder / AUDIO_SEEK_MARKER_NAME, "audio-seek-2")
         stat = Path(source).stat()
         copy = folder / AUDIO_SEEK_COPY_NAME
         if (int(marker.get("generator_version") or 0) != AUDIO_SEEK_COPY_VERSION
+                or marker.get("source") != str(Path(source))
+                or marker.get("revision") != file_revision(source)
+                or marker.get("copy") != file_revision(copy)
                 or int(marker.get("source_size") or -1) != stat.st_size
                 or int(marker.get("source_mtime_ns") or -1) != stat.st_mtime_ns
                 or copy.stat().st_size != int(marker.get("size_bytes") or -1)):
@@ -1267,6 +1354,7 @@ def build_audio_seek_copy(source: str, folder: Path, ffmpeg: Path, ffprobe: Path
     """
     folder = Path(folder)
     source_path = Path(source)
+    revision = file_revision(source_path)
     stat = source_path.stat()
     required = stat.st_size // 10 + 64 * 1024 * 1024
     if shutil.disk_usage(folder).free < required:
@@ -1326,8 +1414,11 @@ def build_audio_seek_copy(source: str, folder: Path, ffmpeg: Path, ffprobe: Path
             if abs(copy_end - source_end) > 1500.0:
                 raise ValueError(f"audio seek copy ends at {copy_end} vs source {source_end}")
         target = folder / AUDIO_SEEK_COPY_NAME
+        if file_revision(source_path) != revision or (cancelled and cancelled()):
+            raise InterruptedError("生成音频副本期间素材发生变化或已取消")
         os.replace(partial, target)
         marker = {
+            "revision": revision, "copy": file_revision(target),
             "generator_version": AUDIO_SEEK_COPY_VERSION,
             "source": str(source_path), "source_size": stat.st_size, "source_mtime_ns": stat.st_mtime_ns,
             "container_start_ms": round(original["start_ms"], 3),
@@ -1337,9 +1428,7 @@ def build_audio_seek_copy(source: str, folder: Path, ffmpeg: Path, ffprobe: Path
             "size_bytes": target.stat().st_size, "created_at": time.time(),
             "parameters": {"codec": "copy", "copyts": True, "stream": "0:a:0"},
         }
-        temporary = folder / f".{AUDIO_SEEK_MARKER_NAME}.tmp"
-        temporary.write_text(json.dumps(marker, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        os.replace(temporary, folder / AUDIO_SEEK_MARKER_NAME)
+        write_receipt(folder / AUDIO_SEEK_MARKER_NAME, "audio-seek-2", marker)
         return marker
     finally:
         for leftover in (partial, errors):

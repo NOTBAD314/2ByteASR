@@ -9,7 +9,6 @@ import os
 import re
 import shutil
 import subprocess
-import tempfile
 import threading
 import time
 from copy import deepcopy
@@ -188,7 +187,8 @@ def _ffmpeg_filter_path(path: str | os.PathLike[str]) -> str:
 
 
 def _native_segment_project(project: SubtitleProject, start_ms: int, end_ms: int) -> SubtitleProject:
-    native, _advanced = split_renderer_cues(project)
+    native, advanced = split_renderer_cues(project)
+    from ..caption_style.onscreen_plate import plate_only_copies
     segment = deepcopy(project)
     segment.cues = []
     segment._caption_clock_ms = getattr(project, '_caption_clock_ms', 0)+start_ms     # parents keep project time
@@ -203,7 +203,8 @@ def _native_segment_project(project: SubtitleProject, start_ms: int, end_ms: int
     # 三十八轮：隐藏的说话人轨不进高保真预览（与导出/压制一致）。
     hidden = getattr(project, "hidden_speaker_ids", None)
     hidden_ids = hidden() if callable(hidden) else frozenset()
-    for source in native:
+    # The advanced renderers draw words only. The plate under them is burned in here, below every overlay.
+    for source in [*native, *plate_only_copies(advanced)]:
         if source.speaker_id in hidden_ids:
             continue
         if source.end_ms <= start_ms or source.start_ms >= end_ms:
@@ -227,6 +228,15 @@ def _native_segment_project(project: SubtitleProject, start_ms: int, end_ms: int
     return segment
 
 
+def native_captions(project: SubtitleProject, start_ms: int, end_ms: int) -> SubtitleProject:
+    """The captions libass draws in this range: whole, and in project time, where the burn-in sets its clock.
+
+    A caption cut to the range would start its fade, movement and keyframes over on the first frame."""
+    film = _native_segment_project(project, 0, max((cue.end_ms for cue in project.cues), default=0))
+    film.cues = [cue for cue in film.cues if cue.end_ms > start_ms and cue.start_ms < end_ms]
+    return film
+
+
 def _run_streaming_process(command: list[str], *, cwd: Path | None = None,
                            on_line: Callable[[str], None] | None = None,
                            cancelled: Callable[[], bool] | None = None,
@@ -238,6 +248,11 @@ def _run_streaming_process(command: list[str], *, cwd: Path | None = None,
         with renderer_temporary_environment(renderer_child_environment()) as child_env:
             return _run_streaming_process_impl(command, cwd=cwd, on_line=on_line,
                 cancelled=cancelled, stall_timeout=stall_timeout, purpose=purpose, child_env=child_env)
+    if os.name == 'nt' and command and Path(command[0]).stem.lower().startswith('ffmpeg'):
+        from ..exports.smart_render import bounded_command
+        with bounded_command(command) as compact:
+            return _run_streaming_process_impl(compact, cwd=cwd, on_line=on_line,
+                cancelled=cancelled, stall_timeout=stall_timeout, purpose=purpose, stdin_feeder=stdin_feeder)
     return _run_streaming_process_impl(command, cwd=cwd, on_line=on_line,
         cancelled=cancelled, stall_timeout=stall_timeout, purpose=purpose, stdin_feeder=stdin_feeder)
 
@@ -252,6 +267,7 @@ def _run_streaming_process_impl(command, *, cwd=None, on_line=None, cancelled=No
     already exited or was cancelled is left to the child's own result.
     """
     import queue
+    from ..exports.cuda_drain import DrainTimeout, defer_release
     from ..exports.export_failure import ErrorEvidence, ProcessEvidence
     separate = Path(str(command[0])).stem.lower().startswith('ffmpeg')
     evidence = ErrorEvidence()
@@ -356,18 +372,39 @@ def _run_streaming_process_impl(command, *, cwd=None, on_line=None, cancelled=No
     watchdog.start()
     feeder = None
     if stdin_feeder:
+        def pipe_broke(error):          # PyAV writes the pipe through a callback and has its own name for a write that failed there
+            return isinstance(error, OSError) or type(error).__name__ == 'PyAVCallbackError'
+
+        def gone():                     # the pipe breaks a moment before the child has ended
+            try:
+                process.wait(timeout=.5)
+            except subprocess.TimeoutExpired:
+                return False
+            return True
+
         def feed() -> None:
             stdin = process.stdin.buffer if hasattr(process.stdin, 'buffer') else process.stdin
             try:
                 stdin_feeder(stdin)
                 stdin.close()
             except BaseException as exc:
-                if not (isinstance(exc, OSError) and process.poll() is not None) and not isinstance(exc, InterruptedError):
+                if not (pipe_broke(exc) and gone()) and not isinstance(exc, InterruptedError):
                     state['feeder_error'] = exc
                 try:
                     cleanup()
                 except BaseException:
                     pass
+                # A retained traceback keeps the Popen and pipe alive. Stop the
+                # consumer before flushing; only the writer owns this handle.
+                if isinstance(exc, DrainTimeout) and exc.reclaimer is not None:
+                    # The shared NUT mux still owns the pipe. Even closing the
+                    # buffered writer can hang on its write lock during abort.
+                    defer_release([exc.reclaimer], process.stdin.close)
+                elif cleanup_done:
+                    try:
+                        stdin.close()
+                    except OSError:
+                        pass  # preserve the original write/decode failure
         feeder = threading.Thread(target=feed, daemon=True, name='streaming-process-stdin')
         feeder.start()
     try:
@@ -425,7 +462,14 @@ def _run_streaming_process_impl(command, *, cwd=None, on_line=None, cancelled=No
             if separate and not readers[1].is_alive():
                 process.stderr.close()
             if feeder is not None:
+                stop = getattr(stdin_feeder, 'stop_requested', None)
+                if isinstance(stop, threading.Event):
+                    stop.set()  # release bounded packet preparation before joining
                 feeder.join(timeout=10)
+                if feeder.is_alive():
+                    raise TimeoutError('视频包生产线程未按时退出，已禁止发布和重试')
+    if isinstance(state.get('feeder_error'), DrainTimeout):
+        raise state['feeder_error']
     if state['cancelled'] or (cancelled and cancelled()):
         raise InterruptedError("render cancelled")
     if 'stuck' in state:
@@ -1310,10 +1354,22 @@ class AdvancedRendererBackend:
             graph = job.video_graph if job.export_context.get('effects_prepared') else export_range_graph(job.video_graph, start, duration)
             from ..exports.effect_stream import has_video_effects, prepared_effect_job
             if not job.export_context.get('effects_prepared') and has_video_effects(graph):
-                with prepared_effect_job(ffmpeg_path, job, cancelled=cancelled, progress=progress, advanced=True, ranged=graph, resolve_clean=True) as prepared:
-                    return self.render(project, ffmpeg_path, prepared, progress=progress, cancelled=cancelled, trace=trace)
-            job = replace(job, video_graph=resolve_video_graph(graph, ffmpeg_path, cancelled=cancelled,
-                seekable=not job.export_context.get('effects_prepared')))
+                from ..system.processes import CommandLineTooLong
+
+                def composed(job):
+                    with prepared_effect_job(ffmpeg_path, job, cancelled=cancelled, progress=progress, advanced=True, ranged=graph, resolve_clean=True) as prepared:
+                        return self.render(project, ffmpeg_path, prepared, progress=progress, cancelled=cancelled, trace=trace)
+                try:
+                    return composed(job)
+                except CommandLineTooLong:
+                    if job.export_context.get('damage_recovery'):
+                        raise
+                    # The compositor then draws every frame and FFmpeg opens no clip of its own.
+                    return composed(replace(job, export_context=dict(job.export_context, damage_recovery=True)))
+            from ..exports.export_performance import export_phase
+            with export_phase('advanced_source_lookup'):
+                job = replace(job, video_graph=resolve_video_graph(graph, ffmpeg_path, cancelled=cancelled,
+                    seekable=not job.export_context.get('effects_prepared')))
         # Overlay layers stay on the damage-tolerant compositor here: this route
         # has no raster retry when FFmpeg's strict decode meets a bad packet.
         from ..exports.export_filtergraph import direct_video_layout
@@ -1326,14 +1382,30 @@ class AdvancedRendererBackend:
                 result = _run_probe([str(Path(ffmpeg_path).with_name('ffprobe.exe' if os.name == 'nt' else 'ffprobe')),
                     '-v','error','-select_streams','v:0','-show_entries','stream=avg_frame_rate','-of','json',job.media_path])
                 source_fps = float(Fraction(json.loads(result.stdout)['streams'][0]['avg_frame_rate']))
-            job = replace(job, direct_video_graph=job.video_graph, video_graph=None, edit_segments=(),
-                          duration_seconds=duration, settings=replace(job.settings, fps=float(source_fps)))
-            note_export('export_route', dict(route='advanced_direct_filtergraph',
-                reason='supported video clock/geometry, subtitle renderer independent',
-                timestamp_index='not_required', intermediate_video=False))
-        if not job.video_graph and not job.edit_segments and static_graph_project(project):
+            direct = replace(job, direct_video_graph=job.video_graph, video_graph=None, edit_segments=(),
+                             duration_seconds=duration, settings=replace(job.settings, fps=float(source_fps)))
+            from ..exports.command_budget import fitted_job, overflows
+            if overflows(ffmpeg_path, direct):
+                with fitted_job(ffmpeg_path, direct, cancelled=cancelled, progress=progress) as fitted:
+                    if not fitted.export_context['_split_command']:
+                        return self.render(project, ffmpeg_path, fitted, progress=progress, cancelled=cancelled, trace=trace)
+                if job.export_context.get('effects_prepared'):
+                    from ..system.processes import CommandLineTooLong
+                    raise CommandLineTooLong()
+                # Too many clips for one FFmpeg process: the frame compositor below opens them one by one.
+                note_export('export_route', dict(route='raster_compositor', reason='too many clips for one command line'))
+            else:
+                job = direct
+                note_export('export_route', dict(route='advanced_direct_filtergraph',
+                    reason='supported video clock/geometry, subtitle renderer independent',
+                    timestamp_index='not_required', intermediate_video=False))
+        static = static_graph_project(project)
+        if static and not job.video_graph and not job.edit_segments:
             return render_static_graph(project, ffmpeg_path, job, progress=progress, cancelled=cancelled, trace=trace)
-        self.require_available()
+        # Still captions never open the browser once the picture is resolved. Resolving also
+        # drops the edit list; a graph that needs no resolving comes back here with its list.
+        if not static or not job.video_graph:
+            self.require_available()
         if job.video_graph:
             from ..exports.video_export import prepared_video_job
             with prepared_video_job(ffmpeg_path, job, cancelled=cancelled, progress=progress, stream=True) as prepared:
@@ -1409,9 +1481,10 @@ class AdvancedRendererBackend:
             return [w for w in windows if w not in native], native
         output = Path(job.output_path).resolve()
         output.parent.mkdir(parents=True, exist_ok=True)
+        from ..exports.export_scratch import scratch_folder
         if trace:
             trace("advanced_window", {"start": overlay_start, "duration": overlay_duration, "job_start": start, "job_duration": duration})
-        with tempfile.TemporaryDirectory(prefix="2byteasr-advanced-", dir=str(output.parent)) as temp_name:
+        with scratch_folder('2byteasr-advanced-', output.parent) as temp_name:
             temp = Path(temp_name)
             props_path = temp / "recipe.json"
             props_path.write_text(json.dumps(props, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -1506,7 +1579,7 @@ class AdvancedRendererBackend:
                     static_bounds=sparse['bounds'] if sparse else None, moving_bounds=regions,
                     canvas=[width,height], global_and_large_layers='full canvas'))
             start_ms, end_ms = round(start * 1000), round((start + duration) * 1000)
-            native_project = _native_segment_project(project, start_ms, end_ms)
+            native_project = native_captions(project, start_ms, end_ms)
             if native_project.cues:
                 native_ass.write_text(compile_ass(native_project), encoding="utf-8-sig")
             partial = Path(temp_name) / f"output.partial{output.suffix}"
@@ -1514,7 +1587,15 @@ class AdvancedRendererBackend:
             slices = [(float(a), float(b)) for a, b in (getattr(job, "edit_segments", ()) or ())]
             scale_chain = f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
             if native_ass.is_file():
-                scale_chain += f",ass=filename={_ffmpeg_filter_path(native_ass)}"
+                from ..exports.studio_render import CAPTION_PICTURE
+                native_filter = f"{CAPTION_PICTURE},ass=filename={_ffmpeg_filter_path(native_ass)}"
+                burn = native_filter
+                if start > 0 and not slices:        # to project time and back; the slices below have ``ass_origin``
+                    origin = f"round({start:.9f}/TB)"
+                    burn = f"setpts=PTS+{origin},{burn},setpts=PTS-{origin}"
+                scale_chain += f",{burn}"
+            else:
+                native_filter = None
             delay = max(0.0, overlay_start - start)
             audio_map = "0:a?"
             if slices:
@@ -1588,7 +1669,6 @@ class AdvancedRendererBackend:
             pix = job.settings.pixel_format or "yuv420p"
             if job.direct_video_graph:
                 from ..exports.export_filtergraph import compile_video_filtergraph
-                native_filter = f'ass=filename={_ffmpeg_filter_path(native_ass)}' if native_ass.is_file() else None
                 composite.extend(compile_video_filtergraph(ffmpeg_path, job, 'null',
                     caption_filter=native_filter, caption_overlays=[sparse] if sparse else (), video_overlays=overlay_inputs))
             else:
@@ -1601,7 +1681,8 @@ class AdvancedRendererBackend:
                 composite.extend(media_args)
                 if not slices:
                     audio_map = default_audio
-                composite.extend(["-t", f"{duration:.9f}", "-filter_complex", filter_graph, "-map", f"[{prev_label}]"])
+                from ..exports.caption_composite_region import exact_graph
+                composite.extend(["-t", f"{duration:.9f}", "-filter_complex", exact_graph(filter_graph), "-map", f"[{prev_label}]"])
                 if audio_map:
                     composite.extend(["-map", audio_map])
             graph_at = composite.index("-filter_complex")
@@ -1668,6 +1749,11 @@ class AdvancedRendererBackend:
                 static=(sparse or {}).get('asset_cache',{}))
             metadata['renderer_preparation']=dict(browser_stages=timings.get('browser_stages',[]),
                 remotion_seconds=timings.get('remotion',0),encode_and_mux_seconds=timings.get('ffmpeg_composite',0))
+            # Asset windows use inclusive endpoints relative to the moving
+            # composition. Preserve them before any ffconcat gap padding.
+            offset = round(delay*fps)
+            metadata['moving_caption_intervals'] = [
+                (offset+a, offset+b+1) for a,b in (windows or [(0,total_frames-1)])]
             if trace:
                 trace("validated_output", metadata)
             publish_output(partial, output, job, metadata, cancelled=cancelled)

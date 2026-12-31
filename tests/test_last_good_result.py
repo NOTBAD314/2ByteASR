@@ -34,7 +34,10 @@ def _run(tmp_path, monkeypatch, language='zh'):
 
 def _same_words(project, spoken):
     words = lambda text: ''.join(c for c in text if c.isalnum())
-    assert words(''.join(c.text for c in project.cues)) == words(spoken)
+    from twobyteasr.subtitle_rules.number_fidelity import format_numbers
+    delivered = words(''.join(c.text for c in project.cues))
+    # Every spoken word is there; Chinese amounts are delivered as digits (2026-12-23).
+    assert delivered in (words(spoken), words(format_numbers(spoken)[0]))
     assert all(0 <= c.start_ms < c.end_ms for c in project.cues)
 
 

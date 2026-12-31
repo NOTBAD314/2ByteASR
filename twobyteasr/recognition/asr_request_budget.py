@@ -7,7 +7,25 @@ class Exhausted(RuntimeError):
 
 
 class SubmissionUncertain(Exhausted):
-    """A POST timed out without proof that the server rejected it."""
+    """A dispatched request has no unambiguous terminal receipt."""
+
+    category = "submission_uncertain"
+
+
+class ResponseUnusable(SubmissionUncertain):
+    """HTTP 200 arrived, so it is billed, but this program could not read it.
+
+    Not a lost connection. Like every uncertain request it is never sent again by itself."""
+
+    category = "response_unusable"
+
+    def __init__(self, reason, where=""):
+        self.reason, self.where = str(reason)[:160], str(where)
+        super().__init__(f"服务端已返回结果，但其中的内容无法使用（{self.reason}），不自动重发")
+
+    @property
+    def remote_detail(self):
+        return f"{self.where + '：' if self.where else ''}{self.reason}。"
 
 
 class AccountRefused(RuntimeError):
@@ -19,6 +37,12 @@ class AccountRefused(RuntimeError):
 
 
 class RequestBudget:
+    @classmethod
+    def mai(cls):
+        # One original range plus at most two levels of quiet-point splits
+        # (seven nodes), with room for definite rejections and credit holds.
+        return cls(seconds=600, posts=14)
+
     @classmethod
     def recovery(cls):
         # A late range may start recovery long after its initial deadline.

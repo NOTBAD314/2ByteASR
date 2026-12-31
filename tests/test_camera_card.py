@@ -4,7 +4,7 @@ import pytest
 from twobyteasr.studio import space_ui
 from twobyteasr.timeline import camera3d, space_commands
 
-from .studio_layers import studio
+from .studio_layers import planted, studio
 
 
 @pytest.fixture
@@ -103,6 +103,7 @@ def test_a_locked_track_cannot_be_changed(page):
     track.locked = True
     card.refresh()
     assert not card.focal.isEnabled() and not card.mode.isEnabled() and not card.focal_key.isEnabled()
+    planted(page)
 
 
 def test_edits_at_the_playhead_keep_the_resting_values(page):
@@ -125,3 +126,28 @@ def test_edits_at_the_playhead_keep_the_resting_values(page):
     value = stored(page, made)
     assert value['keys'] == {'poi_x': [[0., .5, 'linear'], [300., .7, 'linear']]}
     assert value['point_of_interest'] == [.5, .6, .1]                   # the keyed axis keeps its resting value
+
+
+def test_leaving_a_box_unchanged_writes_nothing_and_the_numbers_follow_the_playhead(page):
+    from PySide6.QtWidgets import QApplication
+    card, made = page.camera_card, space_ui.new_camera(page)
+    card.focal_key.click()
+    page.timeline.playhead_ms = 800
+    card.refresh()
+    card.focal.setValue(100.)
+    card.focal.editingFinished.emit()
+    page.timeline.playhead_ms = 400
+    card.refresh()
+    before, count = stored(page, made), page.undo_stack.count()
+    page.timeline.playhead_ms = 600
+    for spin in (card.focal, *card.point, card.near, card.far):
+        spin.editingFinished.emit()                              # the caret leaves; nothing was typed
+        assert page.undo_stack.count() == count and stored(page, made) == before
+    card.focal_key.click()                                       # the key takes the value of now, not the one still shown
+    assert [key[:2] for key in stored(page, made)['keys']['focal_length']] == [[0., 50.], [600., pytest.approx(87.5)], [800., 100.]]
+    page.undo_stack.undo()
+    QApplication.processEvents()
+    page.timeline.playhead_ms = 200
+    card.card.isVisible = lambda: True
+    card.follow()
+    assert card.focal.value() == pytest.approx(62.5)

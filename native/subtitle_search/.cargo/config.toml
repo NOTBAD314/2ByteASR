@@ -1,0 +1,4 @@
+# The program is started by itself, not loaded into Python, so it cannot use the C runtime that the app's package brings
+# along beside other files. With it inside, `subsearch.exe` also starts on a Windows without the Visual C++ runtime.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

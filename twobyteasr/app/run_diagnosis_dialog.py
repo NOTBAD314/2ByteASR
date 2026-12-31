@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, Q
 from ..design.main_ui_dialogs import SpringDialog
 from ..i18n import bind_text, current_language, tr, translate
 from ..i18n_widgets import user_text
+from ..recognition.worded import localized
 from ..recognition.diagnosis_catalog import ACTION_LABELS
 from ..recognition.run_diagnosis import CONFIDENCE_LABELS, SEVERITY_LABELS
 from ..design.typography import emphasis_qss
@@ -594,7 +595,7 @@ class RunDiagnosisDialog(SpringDialog):
             tone = ("danger" if outcome.core_status == "failed" else
                     "muted" if outcome.core_status == "cancelled" else
                     "warn" if outcome.core_status in {"partial", "unknown"} or outcome.has_review else "ok")
-            status_row.addWidget(_pill(outcome.title, tone))
+            status_row.addWidget(_pill(localized(outcome.title, current_language()), tone))
         stats = _label(tr("{cues} 条字幕 · 有效音频 {minutes} 分钟", cues=facts.cue_count,
                           minutes=f"{facts.audio_seconds / 60:.1f}"), "diagMuted", wrap=False)
         status_row.addWidget(stats)

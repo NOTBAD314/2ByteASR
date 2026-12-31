@@ -132,3 +132,25 @@ def test_borrowed_export_canvas_is_not_warmed_as_a_studio_preview(monkeypatch):
     preview.request_warm();assert not preview._warm_timer.isActive()
     preview._warm_ids=['c1'];preview._warm_next()
     assert not built and preview._warm_ids==[]
+
+
+def test_typing_replaces_pending_neighbours_without_rebuilding_their_styles(monkeypatch):
+    preview, built = _preview(monkeypatch, 3)
+    page = preview.page
+    page._close_requested = False
+    page.timeline._timeline_cue_by_id = {c.id: c for c in page.project.cues}
+    page.timeline._cues_intersecting = lambda *args: []
+    page.timeline.selected_ids = set()
+    page.selected_cue_id = 'c0'
+    preview._warm_ids = ['c0']
+    page._last_editor_input = module.perf_counter()
+    preview._warm_next()
+    preview._warm()
+    assert not built and preview._warm_timer.isActive()
+    preview._warm_timer.stop()
+    page.selected_cue_id = 'c1'
+    page._last_editor_input -= 1.
+    preview._cache["c1:v1"] = (_Pixmap(), _Snapshot("c1"), None)
+    preview._warm()
+    assert built == ['c1']
+    preview.release()

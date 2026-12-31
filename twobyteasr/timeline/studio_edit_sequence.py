@@ -14,10 +14,13 @@ import copy
 import math
 import uuid
 from dataclasses import asdict, dataclass, field
+from itertools import accumulate
+from operator import attrgetter
 from typing import Any, Generic, Iterable, Mapping, Sequence, TypeVar
 
 from ..projects.studio_project import StudioCue, StudioMedia, SubtitleProject
 from ..projects.field_flags import flag
+from .sequence_history import Ancestors
 
 
 EDIT_SEQUENCE_VERSION = 1
@@ -492,12 +495,19 @@ class EditSequence:
             return 0 if self.empty_timeline else int(self.source_duration_ms)
         return int(self.segments[-1].timeline_out_ms)
 
+    def _original_source(self, segment):
+        if not segment.source_path or not self.source_path or segment.source_path == self.source_path:
+            return True
+        from ..projects.studio_project import _normalized_media_source
+        return _normalized_media_source(segment.source_path) == _normalized_media_source(self.source_path)
+
     def is_identity(self) -> bool:
         if len(self.segments) != 1:
             return False
         segment = self.segments[0]
         return (
-            segment.source_in_ms == 0
+            self._original_source(segment)
+            and segment.source_in_ms == 0
             and segment.timeline_in_ms == 0
             and segment.source_out_ms == self.source_duration_ms
             and segment.timeline_out_ms == self.source_duration_ms
@@ -510,13 +520,22 @@ class EditSequence:
         expected_source = 0
         expected_timeline = 0
         for segment in self.segments:
-            if segment.source_in_ms != expected_source:
+            if not self._original_source(segment) or segment.source_in_ms != expected_source:
                 return False
             if segment.timeline_in_ms != expected_timeline:
+                return False
+            # A retime can keep every source frame, even the original total.
+            # Identity must hold at *every* cut or decoder positions need mapping.
+            if segment.source_out_ms != segment.timeline_out_ms:
                 return False
             expected_source = segment.source_out_ms
             expected_timeline = segment.timeline_out_ms
         return expected_source == self.source_duration_ms
+
+    def lineage_records(self, *, borrow=False):
+        # Neither persisted documents nor marshal proofs can expose shared nodes.
+        return {k: list(v) if isinstance(v, Ancestors) else v if borrow else copy.deepcopy(v)
+                for k, v in self.segment_lineage.items()}
 
     def to_dict(self, *, borrow_lineage=False) -> dict[str, Any]:
         self.validate()
@@ -533,7 +552,7 @@ class EditSequence:
             "selected_segment_id": self.selected_segment_id,
             "danmaku_path": self.danmaku_path,
             "empty_timeline": self.empty_timeline,
-            "segment_lineage": self.segment_lineage if borrow_lineage else copy.deepcopy(self.segment_lineage),
+            "segment_lineage": self.lineage_records(borrow=borrow_lineage),
         }
 
     @classmethod
@@ -609,6 +628,48 @@ def identity_sequence(media: StudioMedia) -> EditSequence:
     return sequence
 
 
+class _SegmentColumns:
+    """Half-open segment index without a pair of temporary tuples per clip.
+
+    Native receipts arrive in timeline order. Source intervals may overlap
+    and repeat, so their two stable sorts retain timeline order for ties.
+    A cut publishes both sets of clocks immediately. Only a reverse lookup
+    needs the secondary ordering, which belongs to this revision alone.
+    """
+
+    def __init__(self, segments, *, source):
+        if source:
+            start, end = attrgetter("source_in_ms"), attrgetter("source_out_ms")
+        else:
+            start, end = attrgetter("timeline_in_ms"), attrgetter("timeline_out_ms")
+        self.rows = tuple(segments)
+        self.starts = tuple(map(start, self.rows))
+        self.ends = tuple(map(end, self.rows))
+        self.prefix = None if source else self.ends
+        self._source_order = None
+
+    def query(self, start_ms, end_ms):
+        start = int(start_ms)
+        end = max(start + 1, int(end_ms))
+        if self.prefix is not None:
+            left = bisect.bisect_right(self.prefix, start)
+            right = bisect.bisect_left(self.starts, end)
+            return self.rows[left:right]
+        if self._source_order is None:
+            order = sorted(range(len(self.rows)), key=self.ends.__getitem__)
+            order.sort(key=self.starts.__getitem__)
+            starts = tuple(map(self.starts.__getitem__, order))
+            prefix = tuple(accumulate(map(self.ends.__getitem__, order), max))
+            self._source_order = order, starts, prefix
+        order, starts, prefix = self._source_order
+        left = bisect.bisect_right(prefix, start)
+        right = bisect.bisect_left(starts, end)
+        return tuple(self.rows[order[i]] for i in range(left, right) if self.ends[order[i]] > start)
+
+    def __len__(self):
+        return len(self.rows)
+
+
 class EditSequenceRuntime:
     """Project-lifetime canonical sequence plus indexes for frequent reads."""
 
@@ -619,8 +680,8 @@ class EditSequenceRuntime:
         self.candidate_by_id: dict[str, HighlightCandidate] = {}
         self.marker_by_id: dict[str, TimelineMarker] = {}
         self._segment_starts: tuple[int, ...] = ()
-        self._segment_index: TemporalIntervalIndex[VideoSegment] = TemporalIntervalIndex()
-        self._source_segment_index: TemporalIntervalIndex[VideoSegment] = TemporalIntervalIndex()
+        self._segment_index: TemporalIntervalIndex[VideoSegment] | _SegmentColumns = TemporalIntervalIndex()
+        self._source_segment_index: TemporalIntervalIndex[VideoSegment] | _SegmentColumns = TemporalIntervalIndex()
         self._segment_order_by_id: dict[str, int] = {}
         self._candidate_index: TemporalIntervalIndex[HighlightCandidate] = TemporalIntervalIndex()
         self._marker_index: TemporalIntervalIndex[TimelineMarker] = TemporalIntervalIndex()
@@ -635,6 +696,29 @@ class EditSequenceRuntime:
     def replace(self, sequence: EditSequence, *, validate: bool = True) -> None:
         self.sequence = sequence
         self.reindex(validate=validate)
+
+    def replace_native(self, sequence: EditSequence) -> None:
+        """Index a committed primary lane. Complex candidate mapping stays shared."""
+        segments = sequence.segments
+        if sequence.clip_candidates or self.candidate_by_id:
+            return self.replace(sequence, validate=False)
+        previous = 0
+        for row in segments:
+            if (row.timeline_in_ms < previous or row.timeline_in_ms >= row.timeline_out_ms
+                    or row.source_in_ms >= row.source_out_ms):
+                return self.replace(sequence, validate=False)
+            previous = row.timeline_out_ms
+        timeline = _SegmentColumns(segments, source=False)
+        source = _SegmentColumns(timeline.rows, source=True)
+        self.segment_by_id = {row.id: row for row in segments}
+        self._segment_order_by_id = {row.id: i for i, row in enumerate(segments)}
+        self._segment_starts = timeline.starts
+        self._segment_index, self._source_segment_index = timeline, source
+        if sequence.markers is not self.sequence.markers:
+            self.marker_by_id = {item.id: item for item in sequence.markers}
+            self._marker_index = TemporalIntervalIndex((item.time_ms, item.time_ms + 1, item) for item in sequence.markers)
+        self.sequence = sequence
+        self.revision += 1
 
     def reindex(self, *, validate: bool = True) -> None:
         if validate:
@@ -745,11 +829,13 @@ def runtime_of(project: SubtitleProject) -> EditSequenceRuntime:
         # A brand-new or legacy project has no persisted edit sequence yet.
         # Materialize the same full-source identity sequence as the migration
         # boundary instead of treating the empty mapping as an empty timeline.
-        sequence = identity_sequence(media)
-        if isinstance(payload, Mapping) and "video_track_locked" in payload:
-            from ..projects.field_flags import flag
-
-            sequence.video_track_locked = flag(payload["video_track_locked"])
+        # A pre-track project can still have markers, clip candidates and
+        # range selections. Only its missing footage needs an identity cut.
+        if isinstance(payload, Mapping) and payload:
+            sequence = EditSequence.from_dict(payload, media=media)
+            sequence.video_track_locked = flag(payload.get("video_track_locked"), default=False)
+        else:
+            sequence = identity_sequence(media)
         from .studio_media_pool import primary_video_track_id
         primary = next((t for t in project.video_tracks if t.id == primary_video_track_id(project)), None)
         if primary is not None and primary.clips:
@@ -811,6 +897,9 @@ def replace_runtime_sequence(
 ) -> EditSequence:
     runtime = runtime_of(project)
     runtime.replace(sequence, validate=validate)
+    owner = getattr(project, "__dict__", {}).get("_formal_owner")
+    if owner is not None:
+        owner.exposed.add("edit_sequence")      # the next save looks at it, also when a read put it in
     return runtime.sequence
 
 
@@ -983,6 +1072,9 @@ def projected_cues(
     """
     from ..recognition.recognition_input import project_recognized_cues
     if project.render_settings.get('_cue_domain') == 'timeline':
+        if (domain == 'source' and getattr(project, '_source_projection_for_result', None)
+                and project._source_projection_for_result == project.project_id):
+            return project_recognized_cues(project, domain=domain) or []
         return [] if domain == 'source' else read_cues(project)
     recognized = project_recognized_cues(project, domain=domain)
     if recognized is not None:
@@ -1134,8 +1226,7 @@ def split_at_playhead(sequence: EditSequence, playhead_ms: int, *, validate: boo
     left.source_out_ms = source_cut
     left.timeline_out_ms = time
     right.id = f"seg-{uuid.uuid4().hex[:10]}"
-    result.segment_lineage[right.id] = list(dict.fromkeys(
-        [segment.id, *result.segment_lineage.get(segment.id, [])]))
+    result.segment_lineage[right.id] = Ancestors.child(result.segment_lineage, segment.id)
     right.source_in_ms = left.source_out_ms
     right.timeline_in_ms = time
     index = result.segments.index(segment)

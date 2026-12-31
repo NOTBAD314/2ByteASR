@@ -533,6 +533,10 @@ def reconcile_editorial_handoffs(project, cue_ids=(), previous_cues=None, *, app
             return set() if apply else {}
     before={c.id:(c.end_ms,copy(c.transform)) for c in local}
     local=[copy(c) for c in local]
+    for cue in local:
+        # A new handoff adds a note even if the cue did not previously
+        # have one. The dry run must not write through to the original.
+        cue.transform = dict(cue.transform)
     receipts=project.studio_state.get('caption_timeline',{}).get('instances',{})
     for cue in local:
         tail=cue.transform.get('display_handoff',{})

@@ -129,12 +129,13 @@ def test_interior_partition_preserves_reference_pixels_with_b_frames_and_49ms_vi
     # If a device worker fails, the retry takes the very same sequence of
     # MP4 samples on the CPU. Compare every plane to a decoder-only trim.
     from twobyteasr.exports.native_frame_windows import _stream_shape
+    from twobyteasr.exports.cut_frames import GUARD
     from twobyteasr.exports.transition_cuda import Cut
 
     stat = path.stat()
     grid = _stream_shape(str(path), stat.st_size, stat.st_mtime_ns, recording=True)[7]
     clip = job.direct_video_graph['video_tracks'][0]['clips'][0]
-    cut = Cut(0, 240, str(path), grid.nearest(origin), grid)
+    cut = Cut(0, 240, str(path), grid.on_screen(origin, GUARD, Fraction(60), 240), grid)
     packet_hashes = run_hidden_subprocess(
         [str(f), '-v', 'error', '-i', str(path), '-map', '0:v',
          '-vf', f'trim=start_frame={cut.source}:end_frame={cut.source + 240},settb=1/60,setpts=N',
@@ -150,21 +151,22 @@ def test_interior_partition_preserves_reference_pixels_with_b_frames_and_49ms_vi
 
 
 def test_recording_razor_and_seam_follow_one_continuous_display_index():
+    from twobyteasr.exports.cut_frames import GUARD
     from twobyteasr.exports.static_caption_clock import Presentation
     from twobyteasr.exports.transition_cuda import Unsupported, anchor
 
     grid = Presentation(16000, [0, 272, 528, 800, 1072, 1344], Fraction(49, 1000), 0)
-    start = grid.first + Fraction(135, 16000)
-    first = anchor(None, 0, 2, 'a', start, grid)
-    # The origin falls just before a half-frame, then just after one.
-    second = anchor(first, 2, 4, 'a', start + Fraction(2, 60), grid)
-    assert grid.nearest(start + Fraction(2, 60)) == 3
-    assert second.source == 2
-    assert first.stamp(1) == second.stamp(1) == grid.stamp(1)
-    assert first.stamp(2) == second.stamp(2) == grid.stamp(2)
-    assert [second.stamp(i) for i in range(2, 4)] == [grid.stamp(2), grid.stamp(3)]
+    start, rate = grid.first + Fraction(39, 40*60), Fraction(60)
+    first = anchor(None, 0, 3, 'a', start, GUARD, grid, rate)
+    # Judged anew, the second slice would open on the picture before: its stamps lie later than those of the first.
+    second = anchor(first, 3, 5, 'a', start + 3/rate, GUARD, grid, rate)
+    assert grid.on_screen(start + 3/rate, GUARD, rate, 2) == 3
+    assert (first.source, second.source) == (1, 4)
+    assert first.stamp(2) == second.stamp(2) == grid.stamp(3)
+    assert first.stamp(3) == second.stamp(3) == grid.stamp(4)
+    assert [second.stamp(i) for i in range(3, 5)] == [grid.stamp(4), grid.stamp(5)]
     with pytest.raises(Unsupported):
-        first.stamp(-1)
+        first.stamp(-2)
     with pytest.raises(Unsupported):
         second.stamp(6)
 

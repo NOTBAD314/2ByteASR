@@ -7,7 +7,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
@@ -290,17 +290,9 @@ def test_proofread_empty_and_context_only_then_add_and_match(libraries, tmp_path
         QTest.mouseClick(page.scope_add, Qt.LeftButton)
         assert page.term_input.hasFocus()
         page.resize(960, 800)
-        until(lambda: page.sidebar_button.isVisible())
-        focused = []
-
-        def check_sidebar():
-            dialog = APP.activeModalWidget()
-            focused.append(page.term_input.hasFocus() and page.term_input.isVisibleTo(dialog))
-            dialog.accept()
-
-        QTimer.singleShot(180, check_sidebar)
+        page.show_library(False, remember=False)
         QTest.mouseClick(page.scope_add, Qt.LeftButton)
-        assert focused == [True]
+        assert page.left_panel.isVisible() and page.term_input.isVisible() and page.term_input.hasFocus()
         page.resize(1440, 900)
         page.ai_stand_in = ai
         QTest.mouseClick(page.ai_button, Qt.LeftButton)

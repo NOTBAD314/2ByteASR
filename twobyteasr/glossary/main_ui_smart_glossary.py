@@ -27,8 +27,10 @@ from PySide6.QtWidgets import (
 from ..i18n import apply_ui_language, current_language, translate
 from ..providers.llm_config import validate_endpoint
 from ..app.main_ui_branding import _icon
+from ..design.control_tokens import notice_qss
 from ..design.main_ui_popup import FramelessPopupCombo
-from ..design.ui_theme import AMBER, SURFACE
+from ..design.theme_manager import theme_key
+from ..design.ui_theme import AMBER, SURFACE, theme_definition
 from ..design.ui_widgets import AnimatedButton, SwitchControl
 
 from ..i18n import bind_text
@@ -603,7 +605,7 @@ class SmartGlossaryDialog(QWidget):
         try:
             t = QLabel(text, self)
             t.setObjectName("smartToast")
-            t.setStyleSheet("background:#fffefa; color:#292a27; border:1px solid #e6e0d4; border-radius:10px; padding:8px 12px;")
+            t.setStyleSheet(notice_qss(theme_definition(theme_key())))
             t.setWordWrap(True)
             t.adjustSize()
             pr = self.rect()
@@ -846,7 +848,7 @@ class SmartGlossaryDialog(QWidget):
     def _show_inline_toast(self, text: str, ms: int = 1400):
         t = QLabel(text, self)
         t.setObjectName("smartToast")
-        t.setStyleSheet("background:#fffefa; color:#292a27; border:1px solid #e6e0d4; border-radius:10px; padding:8px 12px;")
+        t.setStyleSheet(notice_qss(theme_definition(theme_key())))
         t.setWordWrap(True)
         t.adjustSize()
         pr = self.rect()

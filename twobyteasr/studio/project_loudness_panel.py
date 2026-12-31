@@ -11,7 +11,7 @@ undo and cache logic is unchanged.
 """
 import copy
 import math
-from PySide6.QtCore import Qt, QThread, QTimer, Signal, QRectF, QPointF, QSize
+from PySide6.QtCore import Qt, QThread, QTimer, Signal, QRectF, QPointF, QSize, QSignalBlocker
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPainterPath
 from PySide6.QtWidgets import (QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QDoubleSpinBox, QProgressBar, QSlider, QAbstractButton,
                                QWidget, QGridLayout, QToolButton, QScrollArea, QSizePolicy, QFrame)
@@ -442,6 +442,8 @@ class ProjectLoudnessPanel(SpringDialog):
         self.monitor_label = QLabel(f'{self.monitor.value()}%'); self.monitor_label.setMinimumWidth(40)
         self.monitor_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter); monitor_row.addWidget(self.monitor_label)
         self.monitor.valueChanged.connect(page.volume_slider.setValue)
+        if getattr(page, 'play_volume', None) is not None:
+            page.play_volume.follow(self.monitor)
         self.monitor.valueChanged.connect(lambda value: self.monitor_label.setText(f'{value}%'))
         body.addWidget(card)
         body.addStretch(1)
@@ -457,6 +459,8 @@ class ProjectLoudnessPanel(SpringDialog):
         self.result = self.cache.get(self.identity)
         self.analyzing = False
         self.timer = QTimer(self); self.timer.setInterval(500); self.timer.timeout.connect(self.check_state); self.timer.start()
+        if hasattr(page.undo_stack, 'documentIndexChanged'):
+            page.undo_stack.documentIndexChanged.connect(self._restore_target)
         self._sync_destinations()
         self.refresh_values()
         if not self.result: QTimer.singleShot(0, self.start)
@@ -505,13 +509,31 @@ class ProjectLoudnessPanel(SpringDialog):
         for card in self.destinations:
             card.setChecked(card.key == chosen and abs(card.target - target) < .05)
 
-    def choose_destination(self, card):
-        self.project.studio_state[DESTINATION_KEY] = card.key
-        self.target.setValue(card.target)   # target_changed stores it and refreshes
+    def _restore_target(self, *_):
+        if not self.current():
+            return
+        value = loudness_target(self.project)
+        if self.target.value() != value:
+            with QSignalBlocker(self.target):
+                self.target.setValue(value)
         self._sync_destinations()
+        self.refresh_values()
+
+    def choose_destination(self, card):
+        if not self.current():
+            return
+        from .project_defaults import submit_defaults
+        self.flash = None
+        submit_defaults(self.page, {DESTINATION_KEY: card.key, TARGET_KEY: card.target}, '设置发布平台和目标响度')
+        self._restore_target()
 
     def target_changed(self, value):
-        self.project.studio_state[TARGET_KEY] = round(float(value), 1)
+        if not self.current():
+            return
+        from .project_defaults import submit_defaults
+        if not submit_defaults(self.page, {TARGET_KEY: round(float(value), 1)}, '设置目标响度'):
+            self._restore_target()
+            return
         self.flash = None
         self._sync_destinations(); self.refresh_values()
 

@@ -160,3 +160,20 @@ def test_real_polish_execution_calls_only_mapped_current_unit(context,monkeypatc
 
 
 from tests.test_stage9_cache_and_budget import context
+
+
+@pytest.mark.parametrize('stage,track,blocked',[('polish','own',True),('translation','own',True),('translation','translation',True),('polish','translation',False)])
+def test_a_retry_of_a_locked_caption_track_is_not_sent(context,monkeypatch,stage,track,blocked):
+    from twobyteasr.recognition.service import RunOptions,CancellationToken
+    from twobyteasr.app import stage_retry
+    p,r=fixture();unit=dict(recover_units(p,r)[0],stage=stage)
+    ids=set(unit['cue_ids'])
+    p.studio_state['locked_speakers']=[next(c.speaker_id for c in p.cues if c.id in ids) if track=='own' else track]
+    class Sent(Exception):pass
+    def settings(*_a):raise Sent
+    monkeypatch.setattr(stage_retry,'_settings',settings)
+    if blocked:
+        answer=stage_retry.execute_unit(p,r,RunOptions(),unit,CancellationToken())
+        assert answer['status']=='blocked' and '锁定' in answer['reason']
+    else:
+        with pytest.raises(Sent):stage_retry.execute_unit(p,r,RunOptions(),unit,CancellationToken())

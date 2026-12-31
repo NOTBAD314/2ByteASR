@@ -265,13 +265,37 @@ def translation_font_fields(family):
     return dict(font_family=family, font_style_name='', font_weight=0, font_file='', font_face_index=0)
 
 
-def _translation_appearance(cue, shown):
+def _drawn_translation_marks(cue, translations):
+    """The translation's own marks, on the text drawn for it.
+
+    They are stored by position in the translation as written; the punctuation style and
+    trimming the ends move them. The shared translation of a split cue is not in
+    ``translations``: it was styled together with its cue, marks included.
+    """
+    marks = (cue.appearance_override.get('translation') or {}).get('text_marks') or []
+    if not marks or translations is None or (cue.appearance_override.get('translation_group') or {}).get('text'):
+        return copy.deepcopy(marks)
+    from ..timeline.studio_edit_sequence import source_cue_id_of
+    key = cue.id if cue.id in translations else source_cue_id_of(cue.id)
+    text = str(translations.get(key) or '')
+    if hasattr(translations, 'shown_marks'):
+        marks = translations.shown_marks(key, marks)
+    lead = len(text) - len(text.lstrip())
+    if lead:
+        from .text_marks import normalize_marks
+        marks = [dict(mark, start=max(0, mark['start'] - lead), end=mark['end'] - lead)
+                 for mark in normalize_marks(text, marks) if mark['end'] > lead]
+    return copy.deepcopy(marks)
+
+
+def _translation_appearance(cue, shown, translations=None):
+    """``shown`` with the translation's look; its marks as stored without the drawn ``translations``."""
     layer = cue.appearance_override.get('translation', {})
     shown.appearance_override = copy.deepcopy(shown.appearance_override)
     shown.appearance_override.pop('text_marks', None)
     shown.appearance_override.pop('translation', None)
     shown.appearance_override.update(copy.deepcopy(layer.get('style', {})))
-    shown.appearance_override['text_marks'] = copy.deepcopy(layer.get('text_marks', []))
+    shown.appearance_override['text_marks'] = _drawn_translation_marks(cue, translations)
     shown.appearance_override['_translation_display'] = True
     if layer.get('recipe'): shown.appearance_override['_recipe_patch'] = copy.deepcopy(layer['recipe'])
     if 'recipe_base' in layer: shown.appearance_override['_recipe_base'] = copy.deepcopy(layer['recipe_base'])
@@ -358,7 +382,7 @@ def _anchored_line(probe, language, *, settings, styles, speakers, memo) -> bool
     return (row_index == 0 and language != upper) or (row_index == 2 and language == upper)
 
 
-def _stacking_key(probe, text, language, *, settings, styles, speakers, style_recipes, effects,
+def _stacking_key(probe, text, language, *, marks, settings, styles, speakers, style_recipes, effects,
                   play_res_x, play_res_y, memo) -> bytes:
     """Everything the stacking offset of ``probe`` depends on (its layer positions are stripped).
 
@@ -388,7 +412,7 @@ def _stacking_key(probe, text, language, *, settings, styles, speakers, style_re
                                                           recipe_payload_for_style(recipes, probe.style_id)))),
              tuple(once('effect', name, lambda name=name: repr((effects or {}).get(name)))
                    for name in (probe.effect_id, motion)),
-             _fingerprint(probe.appearance_override), _fingerprint(probe.transform))
+             _fingerprint(probe.appearance_override), _fingerprint(probe.transform), _fingerprint(marks))
     return hashlib.blake2b(_fingerprint(parts), digest_size=16).digest()
 
 
@@ -442,7 +466,7 @@ def _single_language_row(row, cue, language, *, translations, settings, styles, 
                                   for name, values in layers.items() if isinstance(values, Mapping)}
     common = dict(settings=settings, styles=styles, speakers=speakers, style_recipes=style_recipes,
                   play_res_x=play_res_x, play_res_y=play_res_y, effects=effects)
-    key = _stacking_key(probe, text, language, memo=memo, **common)
+    key = _stacking_key(probe, text, language, marks=_drawn_translation_marks(cue, translations), memo=memo, **common)
     offset = _STACKING.get(key, _MISSING)
     if offset is _MISSING:
         offset = _stacking_offset(probe, language, translations=translations, metrics=metrics, **common)
@@ -515,7 +539,7 @@ def _display_cues(cues: Iterable[Any], *, translations: Mapping[str, str], setti
             font = _translation_font(settings, text, base)
             if font:
                 shown.appearance_override = dict(shown.appearance_override or {}, **translation_font_fields(font))
-            _translation_appearance(cue, shown)
+            _translation_appearance(cue, shown, translations)
             shown=motion_layout_layer(shown,'translation',effects)
             out.append(_single_language_row(materialize_layer(shown,'translation'), cue, 'translation', **alone))
             continue
@@ -540,7 +564,7 @@ def _display_cues(cues: Iterable[Any], *, translations: Mapping[str, str], setti
         font = _translation_font(settings, text, base)
         if font:
             companion.appearance_override = dict(cue.appearance_override or {}, **translation_font_fields(font))
-        _translation_appearance(cue, companion)
+        _translation_appearance(cue, companion, translations)
         companion=motion_layout_layer(layout_layer(companion,'translation'),'translation',effects)
         companion_caption = resolve_caption_style(styles, speakers, companion, style_recipes, play_res_x, play_res_y)
         x, y = _anchor(original_caption.style, play_res_x, play_res_y)
@@ -647,6 +671,9 @@ def materialize_display_project(project):
     same cues, including translated text and font/position overrides. The copy
     is worker-local; its original mode prevents a later ASS pass adding a
     second companion or applying the font scale twice.
+
+    2026-12-23: only what draws is copied. The whole document, its edit history and
+    recognition evidence included, took half a minute here on a long edit.
     """
     from .speaker_names import enabled
     names = enabled(project.studio_state)
@@ -656,8 +683,11 @@ def materialize_display_project(project):
     if not translations_of(project.generation_metadata) and not names and not layers:
         return project
     from ..subtitle_rules.punctuation_style import mark_cues_styled
-    result = copy.deepcopy(project)
+    result = copy.copy(project)
     result.__dict__.pop("_studio_state_runtime", None)
+    result.studio_state = dict(project.studio_state)
+    for name in ('cues', 'styles', 'speakers', 'style_recipes', 'render_settings', 'effects'):
+        setattr(result, name, copy.deepcopy(getattr(project, name)))
     result.cues = project_display_cues(result)
     mark_cues_styled(result)
     result.studio_state["bilingual"] = {"mode": "original"}

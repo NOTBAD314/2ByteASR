@@ -74,6 +74,27 @@ def test_the_rectangle_is_the_union_of_what_libass_draws(monkeypatch):
     assert 'scale=1920:1080' in graph and 's=16x16' in ' '.join(command)      # tiny frames until one is selected
 
 
+@pytest.mark.parametrize('count', [1, 50, 51, 101, 1500])
+def test_a_film_with_more_than_a_hundred_captions_is_still_one_expression(count):
+    """FFmpeg 9 refuses a sum of more than a hundred terms, so these films never got their captions on the card."""
+    terms = [f'eq(n,{7 * number})' for number in range(count)]
+    text = strip.any_of(terms)
+    assert text.replace('(eq', 'eq').count('eq(n,') == count
+    asked = lambda n: eval(text, dict(eq=lambda a, b: a == b, n=n))         # noqa: S307 - our own text
+    assert [n for n in range(7 * min(count, 60) + 3) if asked(n)] == [7 * number for number in range(min(count, 60) + (count > 60))]
+    deepest = level = 0
+    for sign in text:
+        level += (sign == '(') - (sign == ')')
+        deepest = max(deepest, level)
+    assert deepest <= 8 and max(len(part.split('+')) for part in text.replace(')+(', '|').split('|')) <= 50
+    ffmpeg = Path(__file__).resolve().parents[1] / 'tools/ffmpeg/bin/ffmpeg.exe'
+    if ffmpeg.is_file():
+        import subprocess
+        done = subprocess.run([str(ffmpeg), '-v', 'error', '-f', 'lavfi', '-i', f'color=s=16x16:r=60:d={(7 * count + 9) / 60:.3f}', '-vf', f"select='{text}'", '-fps_mode', 'passthrough',
+                               '-f', 'framemd5', '-'], capture_output=True, text=True, timeout=60)
+        assert not done.returncode and len([line for line in done.stdout.splitlines() if line[:1] != '#']) == count
+
+
 @pytest.mark.parametrize('text, samples, code', [
     ('', (None, None), 0),                                                    # no caption in the range
     ('x1:0 x2:1919 y1:100 y2:900', (0,), 0),                                  # most of the picture
@@ -110,7 +131,9 @@ def test_planning_never_raises_and_remembers_a_failed_start(tmp_path, monkeypatc
     assert strip.planned(job_with(tmp_path), spec, BURN) is None and len(calls) == 1
     monkeypatch.setattr(strip, '_filters_present', lambda path, mtime: True)
     strip.remember_failure(binary)
-    assert strip.planned(job_with(tmp_path), spec, BURN) is None and len(calls) == 1
+    assert strip.planned(job_with(tmp_path), spec, BURN) and len(calls) == 2
+    strip.remember_failure(binary)
+    assert strip.planned(job_with(tmp_path), spec, BURN) is None and len(calls) == 2
 
 
 def test_the_window_keeps_the_picture_on_the_card_and_moves_only_the_rectangle(tmp_path):
@@ -119,13 +142,13 @@ def test_the_window_keeps_the_picture_on_the_card_and_moves_only_the_rectangle(t
     command = compile_windows('ffmpeg', job, graph, BURN)
     text = command[command.index('-filter_complex') + 1]
     assert command[:len(strip.INPUT)] == strip.INPUT
-    assert ('[0:v:0]trim=end_frame=120,settb=1/60,setpts=N*1+0,split=3[cs0main][cs0seed][cs0full];'
+    assert ('[0:v:0]trim=end_frame=120,settb=1/1000020,setpts=N*16667+1,split=3[cs0main][cs0seed][cs0full];'
             '[cs0seed]scale_cuda=836:94:interp_algo=nearest[cs0blank];'
             '[cs0blank][cs0full]overlay_cuda=x=-546:y=-962,hwdownload,format=nv12,pad=1920:1080:546:962,'
             f'{BURN},crop=836:94:546:962,hwupload_cuda[cs0strip];'
             # A frame of the exact size and rate, uploaded once: without it the file comes out 1088 rows high.
             'color=black:s=1920x1080:r=60,format=nv12,hwupload_cuda,loop=loop=-1:size=1:start=0,'
-            'trim=end_frame=120,settb=1/60,setpts=N*1+0[cs0canvas];'
+            'trim=end_frame=120,settb=1/1000020,setpts=N*16667+1[cs0canvas];'
             '[cs0canvas][cs0main]overlay_cuda=x=0:y=0[cs0base];'
             '[cs0base][cs0strip]overlay_cuda=x=546:y=962,setpts=PTS-STARTPTS,setpts=PTS-STARTPTS[win0]') == text
     assert text.count(BURN) == 1 and 'yuv420p' not in text and 'setparams' not in text
@@ -146,7 +169,7 @@ def test_without_a_rectangle_the_command_is_the_previous_one(tmp_path):
     command = compile_windows('ffmpeg', job, graph, BURN)
     assert '-hwaccel' not in command
     assert command[command.index('-filter_complex') + 1] == (
-        f'[0:v:0]trim=end_frame=120,settb=1/60,setpts=N*1+0,{BURN},setpts=PTS-STARTPTS,format=yuv420p,'
+        f'[0:v:0]trim=end_frame=120,settb=1/1000020,setpts=N*16667+1,{BURN},setpts=PTS-STARTPTS,format=yuv420p,'
         'setparams=range=1,setpts=PTS-STARTPTS[win0]')
 
 
@@ -193,4 +216,4 @@ def test_a_failed_start_is_retried_once_on_the_previous_route(tmp_path, monkeypa
     job = replace(job_with(tmp_path), video_graph=dict(video_tracks=[]))
     assert inner('ffmpeg', job) == Path(job.output_path)
     assert seen == [(546, 962, 836, 94), None]
-    assert strip._failed                                  # the next exports skip the route for a while
+    assert strip._failed                                  # another one skips the route for a while

@@ -11,7 +11,7 @@ def same_source(first, second):
     return bool(first and second) and os.path.normcase(os.path.abspath(str(first))) == os.path.normcase(os.path.abspath(str(second)))
 
 
-def owned_audio_sample(payload, request, *, generation, session, source, paused, rate):
+def owned_audio_sample(payload, request, *, generation, session, source, paused, rate, waiting=False):
     """Reject stale PCM, unrelated/mixed sources and unavailable endpoints."""
     if not isinstance(payload, Mapping) or not isinstance(request, Mapping):
         return False
@@ -28,10 +28,15 @@ def owned_audio_sample(payload, request, *, generation, session, source, paused,
         return False
     state = str(payload.get('state') or '').upper()
     sink = str(payload.get('sink_state') or '')
-    if state not in ({'PAUSED', 'BUFFERED'} if paused else {'PLAYING', 'SYNCED', 'DRAINING'}):
-        return False
-    if sink not in ({'SuspendedState', 'StoppedState', 'ActiveState', 'IdleState'} if paused else {'ActiveState', 'IdleState'}):
-        return False
+    if waiting:
+        if (paused or request.get('paused') or state!='VIDEO_WAIT'
+                or sink not in {'SuspendedState','ActiveState','IdleState'}):
+            return False
+    else:
+        if state not in ({'PAUSED', 'BUFFERED'} if paused else {'PLAYING', 'SYNCED', 'DRAINING'}):
+            return False
+        if sink not in ({'SuspendedState', 'StoppedState', 'ActiveState', 'IdleState'} if paused else {'ActiveState', 'IdleState'}):
+            return False
     if payload.get('sink_error') not in (None, 'NoError') or not payload.get('output_device_id'):
         return False
     try:

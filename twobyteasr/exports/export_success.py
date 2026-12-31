@@ -173,6 +173,7 @@ class ExportSuccessPanel(QWidget):
         body.installEventFilter(self)   # the scrolled body covers the whole page
         root = QVBoxLayout(body); root.setContentsMargins(32, 22, 32, 24); root.setSpacing(18)
         self.body = body
+        self.scroll.viewport().installEventFilter(self)
 
         header = QHBoxLayout(); header.setSpacing(16)
         self.back = QPushButton('返回剪辑'); self.back.setObjectName('exportSuccessNav'); self.back.clicked.connect(back)
@@ -264,7 +265,12 @@ class ExportSuccessPanel(QWidget):
         narrow = self.width() < 1000
         self.content.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
         margins = self.card.layout().contentsMargins()
-        inner = self.card.width() - margins.left() - margins.right()
+        # A fixed poster from the previous fit can keep the scrolled body
+        # wider than the new viewport after the result text wraps.
+        outer = self.body.layout().contentsMargins()
+        available = self.scroll.viewport().width() - outer.left() - outer.right()
+        inner = max(0, min(self.card.width(), available) - 2 * self.card.frameWidth()
+                    - margins.left() - margins.right())
         if narrow:
             self.info.setMinimumWidth(0); self.info.setMaximumWidth(16777215)
             self.info.setMinimumHeight(0); self.info.setMaximumHeight(16777215)
@@ -281,7 +287,7 @@ class ExportSuccessPanel(QWidget):
         self.preview.set_poster_width(poster)
         # Bottom edges meet: the facts column is exactly as tall as the
         # poster unless its own content needs more.
-        needed = self.info.layout().minimumSize().height()
+        needed = max(self.info.layout().minimumSize().height(), self.info.layout().heightForWidth(info))
         self.info.setFixedHeight(max(round(poster * 9 / 16), needed))
 
     def call_after_paint(self, callback, fallback_ms=500):
@@ -297,7 +303,10 @@ class ExportSuccessPanel(QWidget):
             callback()
 
     def eventFilter(self, watched, event):
-        if event.type() == QEvent.Type.Paint:
+        if event.type() == QEvent.Type.Resize and watched is self.scroll.viewport():
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, self, self._fit)
+        if event.type() == QEvent.Type.Paint and watched is self.body:
             self.painted = True   # completion diagnostics (report_unpainted_success)
             if getattr(self, '_after_paint', None) is not None:
                 from PySide6.QtCore import QTimer

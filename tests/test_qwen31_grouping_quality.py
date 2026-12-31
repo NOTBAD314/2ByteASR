@@ -8,6 +8,7 @@ import pytest
 import subtitle_core as core
 from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
 from twobyteasr.subtitle_rules.language_rules import language_scope
+from twobyteasr.acceptance.line_answers import answer as line_answer
 from twobyteasr.subtitle_rules import grouping
 from twobyteasr.subtitle_rules.grouping_quality import (BoundaryQuality, SourceIndex,
     quality_for_segments, cues_from_quality)
@@ -35,9 +36,10 @@ def provider(monkeypatch, response):
     def complete(messages, **kwargs):
         body = json.loads(messages[1]["content"])
         calls.append((body,kwargs))
-        if callable(response):
-            return response(body,kwargs)
-        return response
+        answer = response(body,kwargs) if callable(response) else response
+        if "text" in body and answer.startswith('{"boundaries"'):
+            return line_answer(body, json.loads(answer)["boundaries"])      # recorded before the lines request
+        return answer
     monkeypatch.setattr(grouping,"provider_for_stage",lambda *a,**k:SimpleNamespace(complete=complete))
     monkeypatch.setattr(grouping,"GROUPING_API_RETRIES",1)
     snapshot = resolve_provider_snapshot({"models":{"ai_service":"custom","provider_profiles":{
@@ -112,7 +114,10 @@ def test_unrepresentable_index_is_reviewable_through_the_full_stage(monkeypatch)
     snapshot,calls=provider(monkeypatch,'{"boundaries":[3]}')
     rows=[core.SpeechSegment(1,0,2,"İ字幕",.9,[])]
     result=grouping.group_subtitles(rows,use_ai=True,provider_snapshot=snapshot,max_workers=1)
-    assert not calls and not result.validated and result.result_status=="local_review"
+    assert not calls and not result.validated and result.result_status=="unresolved"
+    assert result.data_validated and len(result.pending_ranges) == 1
+    assert result.pending_ranges[0]["source_segment_ids"] == [1]
+    assert (result[0].start, result[0].end) == (0,2)
     assert "".join(c.text for c in result)=="İ字幕"
     finalized=finalize_cues(result,rows,[],[],2.,30,core)
     assert "".join(c.text for c in finalized)=="İ字幕"
@@ -125,7 +130,7 @@ def test_numbers_units_english_and_indivisible_names_are_not_hard_cut(word,monke
     q = BoundaryQuality(word)
     cuts, issues = q.repair([len(q.index.content)])
     assert cuts == [len(q.index.content)]
-    assert bool(issues) == (len(q.index.content)>14)
+    assert not issues          # the 15 characters of the last one are allowed: no cut inside helps
 
 
 def test_connector_ownership_is_contextual_and_nominal_result_stays_intact():
@@ -171,10 +176,27 @@ def test_normal_batch_is_one_remote_request(monkeypatch):
 
 def test_locally_resolved_bad_sample_does_not_spend_correction_budget(monkeypatch):
     f,rows=sample()
+    # Current policy never substitutes a local split for a bad provider
+    # answer. Send an already valid answer and separately verify the old
+    # bad one is rejected below.
+    quality=quality_for_segments(rows,f["acoustic_tokens"])
+    clean,_=quality.repair(f["model_boundaries"])
+    from twobyteasr.subtitle_rules.ai_boundary_policy import inspect, select_model_boundary_domain
+    select_model_boundary_domain(quality)
+    for issue in inspect(quality,clean):
+        at=issue["start"]
+        if at not in clean[:-1]:continue
+        i=clean.index(at)
+        for new in quality.allowed:
+            if not (clean[i-1] if i else 0)<new<clean[i+1]:continue
+            candidate=clean[:i]+[new]+clean[i+1:]
+            if len(inspect(quality,candidate))<len(inspect(quality,clean)):
+                clean=candidate
+                break
+    assert not inspect(quality,clean)
     def response(body,kwargs):
-        if body.get("failed_constraints"):
-            return '{"boundaries":[1]}'
-        return json.dumps({"boundaries":f["model_boundaries"]})
+        assert "windows" not in body
+        return json.dumps({"boundaries":clean})
     snapshot,calls=provider(monkeypatch,response)
     result=grouping.call_grouping_api(rows,provider_snapshot=snapshot,firered_tokens=f["acoustic_tokens"])
     assert len(calls) == 1
@@ -192,29 +214,61 @@ def test_equal_quality_AI_correction_retains_the_local_baseline(monkeypatch):
     local,_=quality.repair(f["model_boundaries"])
     changed=[]
     def response(body,kwargs):
-        if not body.get("failed_constraints"):
-            return json.dumps({"boundaries":f["model_boundaries"]})
+        if "windows" not in body:
+            return json.dumps({"boundaries":local})
+        return json.dumps({"windows":[dict(id=w["id"],boundaries=alternate(w)) for w in body["windows"]]})
+    from twobyteasr.subtitle_rules.ai_boundary_policy import select_model_boundary_domain,answer_score
+    select_model_boundary_domain(quality)
+    def alternate(body):
         left,right=body["body_range"]
         for old in body["current_boundaries"][:-1]:
             if old in body["required_boundaries"]:
                 continue
             for new in body["allowed_boundaries"]:
                 proposed=sorted((set(local)-{left+old})|{left+new})
-                if new!=old and left < left+new < right and not quality.inspect(proposed):
+                if (new!=old and left < left+new < right and len(proposed)==len(local)
+                        and answer_score(quality,proposed,left,right)==answer_score(quality,local,left,right)):
                     changed.append((left+old,left+new))
-                    return json.dumps({"boundaries":[cut-left for cut in proposed if left < cut <= right]})
-        return json.dumps({"boundaries":body["current_boundaries"]})
+                    return [cut-left for cut in proposed if left < cut <= right]
+        return body["current_boundaries"]
     snapshot,calls=provider(monkeypatch,response)
     events=[]
     monkeypatch.setattr(grouping,"record_run_event",lambda name,**data:events.append(dict(event=name,**data)))
     result=grouping.call_grouping_api(rows,provider_snapshot=snapshot,firered_tokens=f["acoustic_tokens"])
     assert result.validated
-    assert [core.display_length(c.text) for c in result] == [b-a for a,b in zip([0,*local],local)]
+    # 2026-12-23: the baseline's own weak cuts still get repaired afterwards;
+    # none of the equal alternatives the AI proposed may appear.
+    from twobyteasr.subtitle_rules.boundary_refine import refine_boundaries
+    kept=refine_boundaries(quality,local)
+    kept=kept[0] if isinstance(kept,tuple) else kept
+    assert [core.display_length(c.text) for c in result] == [b-a for a,b in zip([0,*kept],kept)]
+    assert not {new for _,new in changed} & (set(kept)-set(local))
     assert "".join(c.text for c in result)==f["source_text"]
     retries=[e for e in events if e['event']=='grouping_quality_retry']
-    assert not retries and len(calls) == 1
-    assert all(e['outcome'] in {'unchanged','rejected'} for e in retries)
-    assert all(not e['accepted'] or e['outcome']=='unchanged' for e in retries)
+    assert retries and len(calls) > 1
+    assert all(e['outcome'] in {'unchanged','rejected','unchanged_with_violations'} for e in retries)
+    assert not any(e["accepted"] for e in retries)
+    # The real fixture may have no other legal, equal-score split. Exercise
+    # an actual tie separately, with two legal alternatives and a retry.
+    text="本次赛季更新小报"
+    rows=[core.SpeechSegment(1,0,3,text,.9,[],speaker="A")]
+    quality=quality_for_segments(rows)
+    select_model_boundary_domain(quality)
+    local=[2,6,8]
+    assert answer_score(quality,local)==answer_score(quality,[4,6,8])
+    def tie(body,kw):
+        if "windows" not in body:
+            return json.dumps({"boundaries":local})
+        assert len(body["windows"])==1
+        return json.dumps({"windows":[{"id":body["windows"][0]["id"],"boundaries":[4,6,8]}]})
+    snapshot,calls=provider(monkeypatch,tie)
+    events.clear()
+    tied=grouping.call_grouping_api(rows,provider_snapshot=snapshot)
+    retries=[e for e in events if e["event"]=="grouping_quality_retry"]
+    assert any(e["candidate_boundaries"] == [4,6,8] and not e["accepted"] for e in retries)
+    # 本次 and 小报 are pieces of one phrase; the later repair joins them (2026-12-23).
+    assert [c.text for c in tied]==["本次赛季更新小报"] and refine_boundaries(quality,local)==[8]
+    assert not any(e["accepted"] for e in retries)
 
 
 def test_local_correction_input_budget_is_distinct_and_never_dispatched(monkeypatch):
@@ -231,34 +285,47 @@ def test_local_correction_input_budget_is_distinct_and_never_dispatched(monkeypa
     events=[]
     monkeypatch.setattr(grouping,"record_run_event",lambda name,**data:events.append(dict(event=name,**data)))
     result=grouping.call_grouping_api(rows,provider_snapshot=snapshot)
+    assert len(calls)==1 and not any(e["event"]=="grouping_quality_retry" for e in events)
+    assert result.validated and [c.text for c in result]==[text]
+    # A single Latin identifier fits the weighted budget. A splittable,
+    # over-limit Chinese clause must really exercise the rejected request.
+    text="今天我们先看左边的商店然后继续向右移动"
+    rows=[core.SpeechSegment(1,0,4,text,.9,[],speaker="A")]
+    snapshot,calls=provider(monkeypatch,json.dumps({"boundaries":[len(text)]}))
+    events.clear()
+    result=grouping.call_grouping_api(rows,provider_snapshot=snapshot)
     attempts=[e for e in events if e["event"]=="grouping_quality_retry"]
     assert len(calls)==1 and attempts
     assert all(e["reason"]=="input_budget_conflict" and not e["request_dispatched"] for e in attempts)
-    # 2026-11-22: an unsplittable unit over the limit is the correct final
-    # answer, not an unfinished range; the windows are still never dispatched.
-    assert result.validated and "".join(c.text for c in result)==text
+    assert "".join(c.text for c in result)==text
+    assert any((c.grouping_boundary_receipt or {}).get("requires_review") for c in result)
 
 
 def test_true_oversized_single_source_still_reaches_multiple_ai_requests(monkeypatch):
     from twobyteasr.providers.provider_input_budget import prepare_input,InputBudgetError
-    text="先看左边然后继续向右移动"*350
+    text="先看左边然后继续向右移动"*1000
     rows=[core.SpeechSegment(77,0,len(text)*.13,text,.9,[],speaker="A")]
     def response(body,kwargs):
-        q=BoundaryQuality(body["source_text"])
-        cuts,_=q.repair([len(q.index.content)])
-        return json.dumps({"boundaries":cuts})
+        return json.dumps({"lines":[body["text"][n:n+12] for n in range(0,len(body["text"]),12)]},ensure_ascii=False)
     snapshot,calls=provider(monkeypatch,response)
+    contracts=[]
+    monkeypatch.setattr(grouping,"record_run_event",
+                        lambda name,**data:contracts.append(data["request_body"]) if name=="grouping_request_contract" else None)
     messages=grouping.call_grouping_api(rows,provider_snapshot=snapshot,_messages_only=True)
+    # The answer repeats the text, so the budget counts it twice.
     with pytest.raises(InputBudgetError):
-        prepare_input(messages,schema=grouping.GROUPING_SCHEMA,max_tokens=snapshot.max_output_tokens,operation="group")
+        prepare_input([*messages,dict(role="assistant",content=text)],schema=grouping.GROUPING_SCHEMA,
+                      max_tokens=snapshot.max_output_tokens,operation="group")
     original=copy.deepcopy(rows)
     result=grouping.call_grouping_api(rows,provider_snapshot=snapshot,_quality_budget=QualityRetryBudget(requests=0),
                                      _source_offsets={77:123})
     assert len(calls)>1
-    assert all(body["segments"][0]["source_mapping"]["source_id"]==77 for body,kw in calls)
-    assert calls[0][0]["segments"][0]["global_content_start"]==123
-    assert calls[-1][0]["segments"][0]["source_mapping"]["global_content_end"]==123+len(text)
-    assert "".join(body["source_text"] for body,kw in calls)==text
+    parts=[body for body in contracts if "source_mapping" in body["segments"][0] and body["segments"][0]["source_mapping"]]
+    assert len(parts)==len(calls) and all(body["segments"][0]["source_mapping"]["source_id"]==77 for body in parts)
+    assert parts[0]["segments"][0]["global_content_start"]==123
+    assert parts[-1]["segments"][0]["source_mapping"]["global_content_end"]==123+len(text)
+    assert "".join(body["text"] for body,kw in calls)==text
+    assert all(len(body["text"]) < snapshot.max_output_tokens for body,kw in calls)
     assert all(body["read_only_context"] for body,kw in calls)
     assert "".join(c.text for c in result)==text
     assert rows==original
@@ -267,9 +334,13 @@ def test_true_oversized_single_source_still_reaches_multiple_ai_requests(monkeyp
 def test_coordinator_uses_file_global_character_spans_in_requests(monkeypatch):
     snapshot,calls=provider(monkeypatch,'{"boundaries":[4,8]}')
     rows=[core.SpeechSegment(4,0,1,"先看左边",.9,[]),core.SpeechSegment(9,1,2,"再看右边",.9,[])]
+    contracts=[]
+    monkeypatch.setattr(grouping,"record_run_event",
+                        lambda name,**data:contracts.append(data["request_body"]) if name=="grouping_request_contract" else None)
     result=grouping.group_subtitles(rows,use_ai=True,provider_snapshot=snapshot,max_workers=1)
     assert result.validated and len(calls)==1
-    assert [(s["id"],s["global_content_start"],s["global_content_end"]) for s in calls[0][0]["segments"]]==[
+    assert calls[0][0]["text"].replace("\n","").replace("／","")=="先看左边再看右边"
+    assert [(s["id"],s["global_content_start"],s["global_content_end"]) for s in contracts[0]["segments"]]==[
         (4,0,4),(9,4,8)]
 
 

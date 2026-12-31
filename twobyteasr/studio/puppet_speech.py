@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 from PySide6.QtCore import QObject, Qt, QTimer
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget, QWidgetAction
 from ..design.soft_widgets import soft_label
 from ..i18n import bind_text, current_language, tr, user_text
 from ..playback.puppet_layer import KEY
+from ..timeline.ai_review import Locked
 from . import puppet_card_widgets as pw, puppet_stage_widgets as sw
 from .shape_card_widgets import Toggle
 
@@ -85,9 +87,9 @@ def remember(session, speaker: str, settings: dict) -> None:
         session.page.__dict__.setdefault(_LAST, {})[clip.id] = speaker, dict(settings)
 
 
-def generate(session, speaker: str, settings: dict) -> bool:
+def generate(session, speaker: str, settings: dict, write=nullcontext) -> bool:
     """Make the keys from the subtitles as they are now, on a thread, one at a time on a page. False when it did not
-    begin; why not is said to the user."""
+    begin; why not is said to the user. ``write``: as for ``puppet_import.import_file``."""
     from ..puppet import speech_motion
     from . import puppet_bake as bake
     page, clip, document = session.page, session.clip(), session.document()
@@ -105,7 +107,7 @@ def generate(session, speaker: str, settings: dict) -> bool:
         session.say(str(error))
         return False
     remember(session, speaker, settings)
-    _Speaking(session, clip, document, heard, dict(settings))
+    _Speaking(session, clip, document, heard, dict(settings), write)
     return True
 
 
@@ -151,7 +153,7 @@ class _Speech(QWidget):
         self._soon = QTimer(self, interval=250, singleShot=True)
         self._soon.timeout.connect(lambda: self.refresh(subtitles=True))
         stack_of_undo = self.page.undo_stack
-        getattr(stack_of_undo, 'inspectorIndexChanged', stack_of_undo.indexChanged).connect(self._subtitles_may_differ)
+        getattr(stack_of_undo, 'captionsIndexChanged', stack_of_undo.indexChanged).connect(self._subtitles_may_differ)
         self.session.changed.connect(self.refresh)
         self.refresh()
 
@@ -492,12 +494,12 @@ def _work(document, heard, settings, stopped, outcome) -> None:
 class _Speaking(QObject):
     """One making: the thread, the progress window that shows itself when it takes long, and the undo step."""
 
-    def __init__(self, session, clip, document, heard, settings):
+    def __init__(self, session, clip, document, heard, settings, write=nullcontext):
         page = session.page
         super().__init__(page)
         from ..app.busy_dialog import BusyDialog
         self.session, self.page, self.project = session, page, page.project
-        self.clip_id, self.heard, self.settings = clip.id, heard, settings
+        self.clip_id, self.heard, self.settings, self.write = clip.id, heard, settings, write
         self.before = self._stands(clip)
         setattr(page, _RUNNING, True)
         self.stopped, self.outcome = threading.Event(), {}
@@ -542,7 +544,7 @@ class _Speaking(QObject):
         from ..puppet import speech_motion
         from ..puppet.clip_binding import binding
         from . import puppet_bake as bake
-        from .puppet_commands import set_puppet_command
+        from .puppet_commands import LOCKED, set_puppet_command
         if 'keys' not in self.outcome:
             self.session.say(bake.DEFECT)
             return
@@ -556,6 +558,11 @@ class _Speaking(QObject):
         except speech_motion.SpeechError as error:
             self.session.say(str(error))
             return
-        self.page.undo_stack.push(set_puppet_command(self.project, track.id, clip.id, record, tr('木偶跟着说话')))
+        try:
+            with self.write():
+                self.page.undo_stack.push(set_puppet_command(self.project, track.id, clip.id, record, tr('木偶跟着说话')))
+        except Locked:
+            self.session.say(LOCKED)
+            return
         self.page._sync_video_compositor(int(self.page.timeline.playhead_ms))
         self.session.refresh()

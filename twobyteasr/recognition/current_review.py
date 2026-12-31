@@ -3,9 +3,13 @@ import hashlib
 import json
 from collections import defaultdict
 
+from ..projects.document_read import read_fields
+
 DECISIONS_KEY = 'recognition_review_decisions'
 TEXT_CATEGORIES = {'多模型争议', '术语候选', '术语候选待确认', '术语召回缺口'}
 WARNINGS = {'校对回退', '断句回退'}
+# Missing speech names a time, not a caption; it used to be filed as history.
+SPEECH_GAPS = {'语音缺口待恢复', '语音处理失败'}
 # 2026-12-12: a step of the whole task that did not finish, in plain words. These
 # rows name no caption, so they used to be filed as history and the page said
 # 「完成」 as if nothing had happened.
@@ -100,6 +104,7 @@ def current_review(project, report, *, units=None):
         from .processing_recovery import recover_units
         units = recover_units(project, report)
     with_units = {unit.get('stage') for unit in units or ()}
+    gaps_open = None
     for source in sources:
         row = dict(source)
         category = str(row.get('category') or '')
@@ -123,6 +128,14 @@ def current_review(project, report, *, units=None):
             continue
         if category in WARNINGS:
             warnings.append(row)
+            continue
+        if category in SPEECH_GAPS:
+            if gaps_open is None:
+                from .speech_recovery_project import project_ranges
+                gaps_open = {g['id'] for g in project_ranges(project)
+                             if g.get('classification') in ('supported_speech_gap', 'processing_failure')}
+            # Reports saved before 2026-12-23 do not say which gap a note is about.
+            (warnings if (row['gap_id'] in gaps_open if row.get('gap_id') else gaps_open) else historical).append(row)
             continue
         if row.get('severity') in ('info', 'debug'):
             historical.append(row)
@@ -171,7 +184,7 @@ def current_review(project, report, *, units=None):
             if all(manual.get(c) == cues[c].text for c in ids):
                 historical.append(row)
                 continue
-        statuses = project.studio_state.get('cue_statuses') or {}
+        statuses = read_fields(project, 'studio_state').get('cue_statuses') or {}
         if ids and all(statuses.get(c) == 'done' and c in (project.studio_state.get('review_confirmations') or {}) for c in ids):
             historical.append(row)
             continue

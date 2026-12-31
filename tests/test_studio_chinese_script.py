@@ -256,19 +256,29 @@ def test_glossary_preview_proposes_traditional_spellings(monkeypatch):
     assert {h.replacement for h in hits} <= {"乌灵"}
 
 
-def test_ai_answer_in_simplified_becomes_traditional(monkeypatch):
+@pytest.mark.parametrize(('reply','expected'),[
+    ('头发乾了，之后再读', '頭髮乾了，之後再讀'),
+    # An unsupported insertion is not a spelling proposal (proofread-content-v4).
+    ('头发乾了，之后再说吧', '頭髮乾了，之後再說吧'),
+])
+def test_ai_answer_in_simplified_becomes_traditional(monkeypatch,reply,expected):
     import twobyteasr.providers.asr_provider_snapshot as provider
     import twobyteasr.subtitle_rules.polishing as polish
     from twobyteasr.glossary.studio_glossary_service import preview_glossary_correction
     monkeypatch.setattr(provider, "resolve_provider_snapshot", lambda *_a, **_kw: SimpleNamespace(
         public_identity=lambda: {"provider": "test", "model": "test"}, timeout_policy=SimpleNamespace(total=10)))
     monkeypatch.setattr(polish, "call_correction_api", lambda rows, *a, **kw: polish.PolishBatchResult(
-        {row.segment_id: "头发乾了，之后再说吧" for row in rows}))
+        {row.segment_id: reply for row in rows}))
     project = make_project(["頭髮乾了，之後再說"], script=TRADITIONAL)
     from twobyteasr.studio.studio_text_tools import values_from_occurrences
     result = preview_glossary_correction(project, ["c0"], _snapshot(), {})
     # Only the model's own edit, in 繁體; 乾 stays as the caption wrote it.
-    assert values_from_occurrences(project, list(result.hits)) == {"c0": "頭髮乾了，之後再說吧"}
+    assert result.receipt['segments'][0]['ai_model_text'] == expected
+    assert result.receipt['segments'][0]['ai_draft'] == expected
+    # The model's converted draft is distinct from admissible glossary edits.
+    if reply.endswith('吧'):
+        assert values_from_occurrences(project, list(result.hits)) == {}
+    assert project.cues[0].text == '頭髮乾了，之後再說'
 
 
 def test_proofread_page_index_conflicts_and_readings_follow_the_script():

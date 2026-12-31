@@ -5,6 +5,8 @@ from uuid import uuid4
 
 from PySide6.QtGui import QUndoCommand
 
+from . import rust_edit
+from .sequence_history import Ancestors
 from ..projects.studio_runtime_state import DirtyDomain as D, media_state_for
 from .studio_edit_sequence import replace_runtime_sequence, sequence_of
 
@@ -22,6 +24,7 @@ class RazorSplice(QUndoCommand):
 
     @classmethod
     def prepare_many(cls, project, targets, point, page):
+        from .grade_cut import has_keys
         from .studio_media_pool import primary_video_track_id
         seq = sequence_of(project)
         if (not targets or len({t.id for t, _ in targets}) != len(targets)
@@ -29,11 +32,12 @@ class RazorSplice(QUndoCommand):
                 or project.studio_state.get('link_imports') or project.studio_state.get('clip_transitions')
                 or getattr(vars(project).get('_studio_state_runtime'), '_active', None) is not None):
             return None
+        from .clip_speed import grade_goes_on
         primary = primary_video_track_id(project)
         bounds = ('timeline_in_ms', 'timeline_out_ms', 'source_in_ms', 'source_out_ms')
-        parts, families = [], []
+        parts, families, native = [], [], None
         for track, clip in targets:
-            if (track.locked or not clip.timeline_in_ms < point < clip.timeline_out_ms or clip.playback_rate != 1
+            if (track.locked or has_keys(clip) or not clip.timeline_in_ms < point < clip.timeline_out_ms or clip.playback_rate != 1
                     or clip.source_out_ms-clip.source_in_ms != clip.timeline_out_ms-clip.timeline_in_ms):
                 return None
             i = track.clips.index(clip)
@@ -51,34 +55,58 @@ class RazorSplice(QUndoCommand):
                         or any(getattr(seg,k) != getattr(clip,k) for k in bounds)):
                     return None
                 rows.append((['edit_sequence','segments'], '', i, seg))
+            # The project mirrors secondary streams on validation, but the writer only
+            # sees this command's journal. Include their two halves in the same splice.
+            linked = []
             for group in project.av_track_groups:
                 if not group.linked or group.video_track_id != track.id:
                     continue
                 audio = next((a for a in project.audio_tracks if a.id == group.audio_track_id), None)
                 if audio is None or audio.stream_ordinal >= 0 or audio.locked:
                     return None
+                linked.append((audio, group.id))
+            for audio in project.audio_tracks:
+                if audio.stream_ordinal >= 0 and audio.linked_video_track_id == track.id:
+                    if audio.locked:
+                        return None
+                    linked.append((audio, ""))
+            for audio, group_id in linked:
                 sounds = [(j, a) for j, a in enumerate(audio.clips) if a.linked_video_clip_id == clip.id]
                 if len(sounds) != 1:
                     return None
                 j, sound = sounds[0]
-                if (sound.asset_id != clip.asset_id or sound.link_group_id != group.id or sound.playback_rate != 1
+                # Other sound may overlap: then the halves need not lie next to each other in the lane's order of time.
+                if (j and (audio.clips[j-1].timeline_in_ms, audio.clips[j-1].timeline_out_ms) >= (sound.timeline_in_ms, point)
+                        or j+1 < len(audio.clips) and audio.clips[j+1].timeline_in_ms <= point):
+                    return None
+                if (sound.asset_id != clip.asset_id or sound.link_group_id != group_id or sound.playback_rate != 1
+                        or (audio.stream_ordinal >= 0 and sound.stream_index != audio.stream_ordinal)
                         or any(getattr(sound,k) != getattr(clip,k) for k in bounds)):
                     return None
                 rows.append((['audio_tracks', project.audio_tracks.index(audio), 'clips'], audio.id, j, sound))
             child = 'clip-' + uuid4().hex
-            families.append((track.id, clip.id, child, list(dict.fromkeys([clip.id, *seq.segment_lineage.get(clip.id, ())]))))
-            source = clip.source_in_ms + point - clip.timeline_in_ms
+            families.append((track.id, clip.id, child, Ancestors.child(seq.segment_lineage, clip.id)))
+            source = None
+            if len(targets) == 1:
+                native, source = rust_edit.split(track, clip, point, child)
+            if source is None:
+                source = clip.source_in_ms + point - clip.timeline_in_ms
             for path, lane_id, index, row in rows:
                 left, right = deepcopy(row), deepcopy(row)
                 left.source_out_ms, left.timeline_out_ms = source, point
                 right.id, right.source_in_ms, right.timeline_in_ms = child, source, point
                 if path[0] == 'audio_tracks':
-                    right.id = 'audio-' + uuid4().hex
+                    ordinal = project.audio_tracks[path[1]].stream_ordinal
+                    right.id = f"audio-{child}-a{ordinal}" if ordinal >= 0 else 'audio-' + uuid4().hex
                     right.linked_video_clip_id = child
+                elif path[0] == 'video_tracks':
+                    grade_goes_on(right, point - row.timeline_in_ms)
                 left.validate()
                 right.validate()
                 parts.append((path, lane_id, index, (deepcopy(row),), (left, right)))
-        return cls(project, page, point, parts, families)
+        command = cls(project, page, point, parts, families)
+        command._rust_edit = native
+        return command
 
     def __init__(self, project, page, point, parts, families):
         super().__init__('拆分视频片段')
@@ -92,7 +120,7 @@ class RazorSplice(QUndoCommand):
         from ..projects.studio_project import borrowed_record
         result = [[path, [borrowed_record(r) for r in old], [borrowed_record(r) for r in new], index]
                   for path, _, index, old, new in self.parts]
-        result.extend([['edit_sequence', 'segment_lineage', child], [], [ancestors]]
+        result.extend([['edit_sequence', 'segment_lineage', child], [], [list(ancestors)]]
                       for _, _, child, ancestors in self.families)
         return result
 
@@ -117,7 +145,7 @@ class RazorSplice(QUndoCommand):
                 tracks[path[0]][path[1]] = replace(lane, clips=_splice(lane.clips, index, expected, insert))
         for _, _, child, ancestors in self.families:
             if forward:
-                seq.segment_lineage[child] = list(ancestors)
+                seq.segment_lineage[child] = ancestors
             else:
                 seq.segment_lineage.pop(child, None)
         ids = tuple(k for _, parent, child, _ in self.families for k in (parent, child))
@@ -137,18 +165,27 @@ class RazorSplice(QUndoCommand):
                 _, _, i, old, new = self.parts[0]
                 txn.retained_playback_plan = old_plan.splice_linked_razor(i, live_removed,
                     project.video_tracks[0], project.audio_tracks[0], 2 if forward else 1)
-        page = self.page
-        if page is not None and page.project is project:
-            for key, value in self.selection.items():
+        rust_edit.travel(self, forward)
+        if (show := self.on_screen()) is not None:
+            show(not forward)
+
+    def on_screen(self):
+        page, project, selection, families = self.page, self.project, self.selection, self.families
+
+        def show(_undone):
+            if page.project is not project:
+                return
+            for key, value in selection.items():
                 setattr(page.timeline, key, deepcopy(value))
             page.timeline.selected_gap = None
-            track, parent, child, _ = next((f for f in self.families
-                if f[0] == getattr(page, '_active_video_preview_track_id', '')), self.families[0])
+            track, parent, child, _ = next((f for f in families
+                if f[0] == getattr(page, '_active_video_preview_track_id', '')), families[0])
             publish = getattr(page, '_sync_retained_video_partition', None)
             if publish:
                 publish(page.timeline.playhead_ms, track, (parent, child))
             else:
                 page._sync_multitrack_preview_at(page.timeline.playhead_ms)
+        return show if page is not None else None
 
     def redo(self):
         self._apply(True)

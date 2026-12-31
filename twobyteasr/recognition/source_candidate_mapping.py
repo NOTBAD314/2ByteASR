@@ -6,6 +6,7 @@ text anchors and competing source context must agree before a patch is offered.
 """
 from collections import defaultdict
 from difflib import SequenceMatcher
+from operator import is_
 
 from .caption_arbitration import content
 
@@ -39,11 +40,14 @@ def associations(project, *, refresh=False):
     from ..subtitle_rules.studio_qc import _EvidenceTimeIndex
     from ..subtitle_rules.current_issues import digest
     evidence = project.asr_evidence
-    runtime=getattr(project,'_studio_state_runtime',None)
-    key = (id(evidence), len(evidence), POLICY, getattr(runtime,'qc_revision',None))
-    cached = getattr(project, '_overlap_candidate_mapping', None)
-    if not refresh and cached is not None and cached[0] == key:
-        return cached[1]
+    # A reading view is made for each revision; what was found belongs to the document.
+    document = vars(project).get('project', project)
+    cached = getattr(document, '_overlap_candidate_mapping', None)
+    # Editing adds or replaces rows and never changes one in place, so the same rows give the same answer.
+    # After each edit the whole recognition used to be compared again when the next caption was opened.
+    if (not refresh and cached is not None and cached[0] == POLICY and len(cached[1]) == len(evidence)
+            and all(map(is_, evidence.values(), map(cached[1].get, evidence)))):
+        return cached[2]
     index = _EvidenceTimeIndex(evidence)
     assigned, suppressed = defaultdict(list), set()
     for ref, row in evidence.items():
@@ -106,7 +110,7 @@ def associations(project, *, refresh=False):
             for target, _ in peers:
                 assigned[target].append(dict(payload))
     result = (dict(assigned), suppressed)
-    project._overlap_candidate_mapping = (key, result)
+    document._overlap_candidate_mapping = (POLICY, dict(evidence), result)
     return result
 
 

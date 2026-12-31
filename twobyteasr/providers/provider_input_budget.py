@@ -42,7 +42,7 @@ POLICIES={
     # 2026-11-17: she looks at the screen (look_screen) and at pictures the user pastes — a pasted one
     # and a screenshot can ride in one request. Before this the 0-image limit refused every picture.
     # 2026-11-17 (user): several pictures and long text files go with one question (up to 6 + a screenshot).
-    'bunny_chat':InputPolicy(98304,16384,131072,8,1600,500_000,8_000_000),
+    'bunny_chat':InputPolicy(102400,16384,131072,8,1600,500_000,8_000_000),
     # 2026-11-18: polish/group windows 32768 -> 65536 so a thinking retry's 32768-token output
     # budget fits beside its input (the input allocation stays 20000; a model's smaller reported
     # context still wins).
@@ -302,6 +302,21 @@ def failure_category(error):
     if isinstance(error, SSLError):
         return 'tls_error'
     return str(getattr(error, 'category', 'request_error'))
+
+
+def caption_delivery_uncertain(error):
+    """A server/transport failure can arrive after accepting a chargeable text request."""
+    from requests.exceptions import ConnectionError, Timeout, ConnectTimeout, ChunkedEncodingError, ContentDecodingError
+    category = failure_category(error).casefold()
+    if category in {'connect_timeout', 'queue_timeout', 'provider_busy'} or isinstance(error, ConnectTimeout):
+        return False
+    status = http_status(error)
+    return (category in {'submission_uncertain', 'request_in_progress', 'transient', 'server_error',
+                         'transport_error', 'connection', 'connection_error', 'connection_reset'}
+            or 'timeout' in category or isinstance(error, (
+                ConnectionError, Timeout, TimeoutError, ConnectionResetError, ConnectionAbortedError,
+                ChunkedEncodingError, ContentDecodingError, BrokenPipeError))
+            or isinstance(status, int) and (status == 408 or 500 <= status < 600))
 
 
 def retry_delay(error, attempt):

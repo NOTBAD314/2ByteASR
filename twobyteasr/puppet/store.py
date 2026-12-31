@@ -32,6 +32,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from ..storage.atomic_files import write_bytes_atomic
+from ..storage.project_folder import project_folder_for
 from .document import SHA256, canonical_bytes, digest, validate
 
 DOC_SUFFIX = '.2bpuppet.json'
@@ -42,7 +43,6 @@ _USED_REFRESH_SECONDS = 86400
 _HEX_RUN = re.compile(r'(?<![0-9a-fA-F])[0-9a-f]{64}(?![0-9a-fA-F])')
 # Recovery point names: projects.studio_project._autosave_path_for_identity / autosave_path (24 hex),
 # with session_autosave_path's ".<session>" (the Studio's is uuid4().hex).
-_RECOVERY_POINT = re.compile(r'[0-9a-f]{24}(\.[A-Za-z0-9]+)?\.2byteproj')
 _log = logging.getLogger(__name__)
 
 
@@ -249,20 +249,6 @@ def texture_path(texture_sha: str, *, project_folder: Path | None = None) -> Pat
     if damaged is not None:
         raise PuppetStoreError('corrupt', f'木偶贴图 {texture_sha} 已损坏：内容与文件名里的校验值不符（{damaged}）')
     raise PuppetStoreError('missing', f'找不到木偶贴图 {texture_sha!r}：工程文件夹和木偶文档库里都没有')
-
-
-def project_folder_for(project_path: Path | str | None) -> Path | None:
-    """The folder whose ``puppets/`` belongs to a project file; backups and the project's own
-    ``autosave/`` recovery points share their project's (a user's project that merely sits in a
-    folder named ``autosave`` keeps that folder)."""
-    if project_path is None:
-        return None
-    path = Path(project_path)
-    if path.parent.name == 'backup' and path.name.endswith('.previous.2byteproj'):
-        return path.parent.parent
-    if path.parent.name == 'autosave' and _RECOVERY_POINT.fullmatch(path.name):
-        return path.parent.parent
-    return path.parent
 
 
 def _export(sha: str, target: Path) -> None:

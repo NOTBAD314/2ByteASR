@@ -51,6 +51,16 @@ class BulkStylePreparation(QObject):
         if getattr(page,'_style_deferred_geometry_preview',False):
             page._style_deferred_geometry_preview=False;page._caption_transform_preview={}
 
+    def withdraw(self):
+        """Undo pressed while the style is still being prepared: that is the step it means."""
+        page=self.controller.page
+        if not getattr(page,'_style_application_busy',False):
+            return False
+        self.cancel()
+        self.controller._application=None       # not put on other captions later either
+        page._load_style_inspector()
+        return True
+
     def submit(self,action,scope,geometry):
         page=self.controller.page
         self.serial+=1
@@ -104,6 +114,10 @@ class BulkStylePreparation(QObject):
         threading.Thread(target=work,name='caption-style-prepare',daemon=True).start()
 
     def _receive(self,token,result):
+        try:self._publish(token,result)
+        finally:self.controller._edit_written()
+
+    def _publish(self,token,result):
         if token==self.running_token:self.running=False
         if token!=self.serial:
             if self.pending is not None and not self.running:self._start()
@@ -159,6 +173,7 @@ class BulkStylePreparation(QObject):
                 page._load_style_inspector()
                 return
             page.ensure_active_subtitle_renderer(reason='prepared_style_application')
+        self.controller._application_written()
         if getattr(page,'_style_deferred_geometry_preview',False):
             page._style_deferred_geometry_preview=False;page._caption_transform_preview={}
             page._caption_transform_preview_serial=getattr(page,'_caption_transform_preview_serial',0)+1

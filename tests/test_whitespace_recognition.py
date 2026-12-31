@@ -35,15 +35,20 @@ BATCH13_SOURCE = "他会不会直接切到化蝶呢无所谓这里怎么办 我�
 BATCH13_CUES = ["他会不会直接切到化蝶呢", "无所谓", "这里怎么办 ", "我们还能挠三下"]
 
 
-def test_restore_source_text_gives_the_boundary_space_to_neither_cue():
+def test_a_delivered_cue_never_keeps_the_boundary_space():
+    # Restoring leaves lines alone whose words are already right; the last
+    # cleanup before the project is built takes the space off the edge.
+    from twobyteasr.recognition.pipeline_runtime import normalize_delivered_cue_text
     cues = rows(*BATCH13_CUES)
     assert restore_source_text(rows(BATCH13_SOURCE), cues)
+    normalize_delivered_cue_text(cues)
     assert [cue.text for cue in cues] == ["他会不会直接切到化蝶呢", "无所谓", "这里怎么办", "我们还能挠三下"]
     # The boundary may also be offered on the right-hand side or with
     # full-width / NBSP / zero-width junk around it.
     for junk in (" ", "\u3000", "\u00a0", "\u200b", "  \u200b "):
         cues = rows("这里怎么办", junk + "我们还能挠三下")
         assert restore_source_text(rows("这里怎么办" + junk + "我们还能挠三下"), cues)
+        normalize_delivered_cue_text(cues)
         assert [cue.text for cue in cues] == ["这里怎么办", "我们还能挠三下"]
 
 
@@ -95,6 +100,9 @@ CASES = [
     ("Team Liquid 赢了 2:1", "Team Liquid 赢了 2:1"),       # names / number formats
     ("第一行\n 第二行 ", "第一行\n第二行"),                 # user line break kept
     ("🧑\u200d🤝\u200d🧑 好", "🧑\u200d🤝\u200d🧑 好"),       # emoji ZWJ sequence is content
+    ("\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"),  # Persian spelling
+    ("\u0930\u094d\u200d\u092f \u200d", "\u0930\u094d\u200d\u092f"),  # Hindi: inside the word stays, at the edge goes
+    ("好\u200c的", "好的"),                                # the same character between Chinese words is junk
 ]
 
 
@@ -111,8 +119,10 @@ def test_studio_qc_uses_the_same_whitespace_rules(raw, expected):
 
 
 def test_invisible_character_sets_agree():
+    from twobyteasr.projects import source_span_repair
     from twobyteasr.subtitle_rules import studio_qc
-    assert set(FORMAT_INVISIBLE_CHARACTERS) == set(_BOUNDARY_INVISIBLE) == set(studio_qc._FORMAT_INVISIBLE)
+    assert (set(FORMAT_INVISIBLE_CHARACTERS) == set(_BOUNDARY_INVISIBLE) == set(studio_qc._FORMAT_INVISIBLE)
+            == set(source_span_repair._INVISIBLE))
 
 
 def test_delivery_normalization_runs_once_and_is_idempotent():
@@ -126,6 +136,39 @@ def test_delivery_normalization_runs_once_and_is_idempotent():
     assert [row["cue_id"] for row in changed] == [1, 3]
     assert events and events[0][0] == "cue_format_whitespace_normalized" and events[0][1]["count"] == 2
     assert normalize_delivered_cue_text(cues, legacy) == []
+
+
+AI_SOURCE = "我们先看一下这里怎么办 \u200b我们还能挠三下对的  对的没事 开一把就知道了"
+AI_LINES = ["我们先看一下这里怎么办", "我们还能挠三下", "对的 对的没事 开一把就知道了"]
+
+
+@pytest.mark.parametrize("origin", ["ai_accepted", "ai_targeted_correction", "unresolved", "source_unchanged_short",
+                                    "local_phrase_alignment", "source_retained_after_local_rejection",
+                                    "local_measured_pause_fallback", ""])
+def test_the_cleanup_does_not_depend_on_who_chose_the_line_breaks(origin):
+    """2026-12-25: lines cut by AI kept a zero-width character at the cut and doubled spaces."""
+    from twobyteasr.recognition.pipeline_runtime import normalize_delivered_cue_text
+    from twobyteasr.subtitle_rules.grouping_contract import attach_grouping_spans
+    source = [SimpleNamespace(segment_id=1, start=0.0, end=6.0, text=AI_SOURCE, speaker="S01", words=())]
+    cues = [SimpleNamespace(cue_id=n, start=n * 2.0, end=n * 2.0 + 2, text=text, speaker="S01", grouping_origin=origin)
+            for n, text in enumerate(("我们先看一下这里怎么办 ", "\u200b我们还能挠三下", "对的  对的没事 开一把就知道了"))]
+    attach_grouping_spans(source, cues)
+    spans = [[dict(part) for part in cue.source_spans] for cue in cues]
+    normalize_delivered_cue_text(cues)
+    assert [cue.text for cue in cues] == AI_LINES
+    # Where each line comes from in the recognized text is not moved by it.
+    assert [cue.source_spans for cue in cues] == spans
+    assert "".join(part["raw_text"] for cue in cues for part in cue.source_spans) == AI_SOURCE
+
+
+def test_a_cleaned_line_still_matches_the_words_it_came_from():
+    from twobyteasr.projects.recognition_evidence_store import _legacy_spans
+    from twobyteasr.recognition.recording_foreground import _spelling
+    heard, shown = "对的\u200b  对的", "对的 对的"
+    spans = {"cues": {"1": {"parts": [{"source_id": 1, "raw_text": heard}]}}}
+    assert not _legacy_spans(spans, [{"id": "1", "text": shown}])
+    assert _legacy_spans(spans, [{"id": "1", "text": "对的 错的"}])
+    assert _spelling(heard) == _spelling(shown) != _spelling("对的，对的")
 
 
 class _RunLegacy:
@@ -161,7 +204,8 @@ class _RunLegacy:
         return f"{seconds:.0f}s"
 
 
-def test_saved_project_reference_reopen_and_export_agree(tmp_path, monkeypatch):
+@pytest.mark.parametrize("origin", ["", "ai_accepted"])
+def test_saved_project_reference_reopen_and_export_agree(tmp_path, monkeypatch, origin):
     """The delivery digest is taken after normalization: no
     "工程字幕数量或文本时间摘要与已保存结果不一致" on open/reopen."""
     import twobyteasr.projects.studio_project as storage
@@ -191,6 +235,8 @@ def test_saved_project_reference_reopen_and_export_agree(tmp_path, monkeypatch):
     cues = [SubtitleCue(1, 0.1, 0.9, "这里怎么办 ", speaker="S01"),
             SubtitleCue(2, 0.9, 1.6, "我们还能挠三下", speaker="S01"),
             SubtitleCue(3, 1.7, 2.6, "\u3000没事  开一把就知道了\u200b", speaker="S01")]
+    for cue in cues:
+        cue.grouping_origin = origin
     legacy = _RunLegacy(tmp_path)
     complete_media_run(cues=cues, segments=[], file_index=1, file_total=1, started=time.perf_counter(),
                        audio_seconds=3.0, txt_path="", srt_path="", stage_index=1, stage_total=1,

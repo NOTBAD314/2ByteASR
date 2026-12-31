@@ -13,9 +13,7 @@ LAYERS=[dict(kind='filigree',r=165,width=94,ink='accent',mirror=True,angle=42),
 
 
 def test_packaged_contract_and_semantic_admission():
-    from twobyteasr.caption_design.precision_language import GEOMETRY,LETTERING,MOTION,art_skill,validate_layers
-    assert all(k in GEOMETRY for k in ('filigree','branch','ray','compound','matrix','clip'))
-    assert 'finish' in LETTERING and 'trace' in MOTION
+    from twobyteasr.caption_design.precision_language import art_skill,validate_layers
     assert '轮廓' in art_skill() and '---' not in art_skill()
     validate_layers(LAYERS[:2])
     validate_layers([dict(kind='matrix',bits=['10001','11011','10101','10001','10001'],pitch=22,ink='metal')])

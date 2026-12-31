@@ -217,7 +217,8 @@ class StreamingAudio:
             if self.process.returncode:
                 raise RuntimeError('FFmpeg 音频准备失败：'+b''.join(stderr).decode('utf8','replace')[-1200:])
             if not count:raise RuntimeError('音轨没有可用样本。')
-            initial=self.cache['identity'];stat=self.media.stat()
+            # The file of today: its results may carry the identity it had before it was renamed or copied.
+            initial=(self.cache.get('film') or self.cache)['identity'];stat=self.media.stat()
             if (initial.get('size') is not None and stat.st_size!=initial['size']
                     or initial.get('mtime_ns') is not None and stat.st_mtime_ns!=initial['mtime_ns']):
                 raise RuntimeError('准备过程中源媒体已变化，拒绝发布旧输入。')

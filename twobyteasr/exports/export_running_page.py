@@ -915,8 +915,8 @@ class RunningPage(QWidget):
         roll_layout.setSpacing(0)
         roll_head = QHBoxLayout()
         roll_head.setContentsMargins(16, 0, 16, 0)
-        title = QLabel()
-        bind_text(title, "正在压入字幕")
+        title = self.roll_title = QLabel()
+        bind_text(title, "要压入的字幕")
         title.setObjectName("exportRollTitle")
         roll_head.addWidget(title)
         roll_head.addStretch(1)
@@ -986,19 +986,27 @@ class RunningPage(QWidget):
         for cell in w.render_stage_labels:
             cell.reset()
         self.speed.reset()
-        settings = getattr(getattr(w, "_last_job", None), "settings", None)
-        width = getattr(settings, "width", 0) or getattr(w.project.media, "width", 0)
-        height = getattr(settings, "height", 0) or getattr(w.project.media, "height", 0)
-        self.body.set_aspect(width / height if width > 0 and height > 0 else 16 / 9)
+        self.fit_picture(getattr(getattr(w, "_last_job", None), "settings", None))
         cues = [] if audio else list(getattr(getattr(w, "_export_project", None), "cues", None) or ())
         self.roll.set_cues(cues)
         self.total_time.setText(_clock(self._range_start_ms + self._range_ms))
         w.eta_label.setText("")
-        self.set_position(self._range_start_ms)
+        self.position_rail.setValue(0)
+        self.roll.set_position(self._range_start_ms)
+        bind_text(self.roll_title, "要压入的字幕")      # nothing is burned in before the first encoded picture
+        bind_text(self.roll_count, "共 {count} 条", count=self.roll.count())
         self._sync_lower()
+
+    def fit_picture(self, settings) -> None:
+        """The picture box in the shape of the finished film."""
+        media = self._workspace.project.media
+        width = getattr(settings, "width", 0) or getattr(media, "width", 0)
+        height = getattr(settings, "height", 0) or getattr(media, "height", 0)
+        self.body.set_aspect(width / height if width > 0 and height > 0 else 16 / 9)
 
     def set_position(self, milliseconds: int) -> None:
         """Where the encoder is on the project timeline."""
+        bind_text(self.roll_title, "正在压入字幕")
         done = (int(milliseconds) - self._range_start_ms) / self._range_ms
         self.position_rail.setValue(max(0, min(1000, round(done * 1000))))
         self.roll.set_position(int(milliseconds))

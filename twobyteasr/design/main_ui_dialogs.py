@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from ..i18n import apply_ui_language, current_language
 from .main_ui_theme import APP_QSS
+from .motion_tokens import SCRIM_ALPHA
 from .qss_retheme import retheme_qss
 from .studio_theme import build_secondary_surface_qss
 from .theme_manager import theme_key
@@ -153,7 +154,7 @@ class _FadingBackdrop(QFrame):
     (2026-11-19; it used to appear at full strength and vanish at once, so closing a dialog showed
     a bright Home between the dialog and its shrinking picture)."""
 
-    ALPHA = 140
+    ALPHA = SCRIM_ALPHA
 
     def __init__(self, host, color):
         super().__init__(host)
@@ -187,8 +188,10 @@ class _FadingBackdrop(QFrame):
     def retire(self) -> None:
         if self.shade is not None:
             if hasattr(self.shade, 'play'):
+                from shiboken6 import isValid
                 self.shade.release()
-                self.shade.deleteLater()
+                if isValid(self.shade):            # it goes with the dialog it covered
+                    self.shade.deleteLater()
             elif hasattr(self.shade,'release'):
                 self.shade.release()
                 if self.shade is not getattr(self.shade.cover,'_idle_scrim',None):
@@ -490,16 +493,20 @@ class SpringDialog(QDialog):
             backdrop.mouseReleaseEvent = _release_backdrop
             from . import motion_tokens as tokens
             from .dialog_surface_motion import DialogSurfaceMotion
-            from .transitions import flying, handles, stage_cover
+            from .transitions import flying, handles, stage_cover, together
             self._modal_backdrop = backdrop
             # 2026-12-08 (user: opening the AI settings, only the bands above and below darkened,
             # then everything): the page stack is a native child window, and a dim inside the main
             # window is drawn under it, so only the title area and the bottom bar went dark (and
             # the rectangle of the dialog's own window, which paints the dim itself). Every dim is
             # now drawn in the kept cover over the whole window, as the settings' already was.
-            from .window_scrim import acquire, acquire_over
+            from .window_scrim import acquire, acquire_over, dimmed_by
             cover = stage_cover(host)
-            backdrop.shade = acquire_over(backdrop, host)
+            backdrop.shade = acquire_over(backdrop, host, self)
+            card = getattr(host, '_modal_host', None)
+            if backdrop.shade is None and (dimmed_by(host, self) is not None
+                                           or isinstance(card, QWidget) and card.isVisible()):
+                backdrop.ALPHA = 0                     # the window is dimmed already: once is enough
             if backdrop.shade is not None:
                 backdrop.setUpdatesEnabled(False)      # it only takes clicks: do not draw the page under it again
             elif cover is not None:
@@ -514,8 +521,13 @@ class SpringDialog(QDialog):
             # curve and length, made the dim jump between the two and repainted it twice a frame.
             surface_owned = isinstance(self.graphicsEffect(), DialogSurfaceMotion)
             if not backdrop.flight_owned and not surface_owned:
-                backdrop.fade_to(_FadingBackdrop.ALPHA,
-                                 tokens.SETTINGS_TRANSITION if self.UNIFIED_TRANSITION else tokens.SCRIM_IN)
+                def dim():
+                    if self._modal_backdrop is backdrop:
+                        backdrop.fade_to(backdrop.ALPHA, tokens.SCRIM_IN)
+                if hasattr(backdrop.shade, 'play'):
+                    together(self, dim)                # with the panel's first frame
+                else:
+                    dim()
         self._apply_native_window_style()
         super().showEvent(event)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
@@ -585,8 +597,7 @@ class SpringDialog(QDialog):
                     pass  # The dialog flight releases the shade on its last frame.
                 elif not QApplication.closingDown():
                     from . import motion_tokens as tokens
-                    backdrop.fade_to(0.0, tokens.SETTINGS_TRANSITION if self.UNIFIED_TRANSITION else tokens.SCRIM_OUT,
-                                     then=backdrop.retire)
+                    backdrop.fade_to(0.0, tokens.SCRIM_OUT, then=backdrop.retire)
                 else:
                     backdrop.retire()
             except Exception:

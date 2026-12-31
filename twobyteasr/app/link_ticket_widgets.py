@@ -103,61 +103,6 @@ QLabel#linkBubbleNote {{ color: {t.text_secondary}; font-size: 14px; }}
 """
 
 
-class ClampLabel(QLabel):
-    """Wrapped text cut to a few lines with an ellipsis; ``text()`` and the
-    tooltip keep the whole string, so a very long video title stays two lines
-    instead of pushing the ticket taller."""
-
-    def __init__(self, text="", parent=None, *, lines=2):
-        super().__init__(parent)
-        self._full = ""
-        self._lines = int(lines)
-        self.setTextFormat(Qt.TextFormat.PlainText)
-        self.setWordWrap(True)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.setText(text)
-
-    def text(self) -> str:
-        return self._full
-
-    def setText(self, text):  # noqa: N802 - Qt override
-        self._full = str(text or "")
-        self.setToolTip(self._full)
-        self._clamp()
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._clamp()
-
-    def changeEvent(self, event):
-        super().changeEvent(event)
-        from PySide6.QtCore import QEvent
-        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
-            self._clamp()
-
-    def _clamp(self):
-        from PySide6.QtGui import QTextLayout
-        width = max(40, self.contentsRect().width())
-        layout = QTextLayout(self._full, self.font())
-        layout.beginLayout()
-        ends = []
-        while True:
-            line = layout.createLine()
-            if not line.isValid():
-                break
-            line.setLineWidth(width)
-            ends.append(line.textStart() + line.textLength())
-        layout.endLayout()
-        if len(ends) <= self._lines:
-            shown = self._full
-        else:
-            start = ends[self._lines - 2] if self._lines > 1 else 0
-            tail = self.fontMetrics().elidedText(self._full[start:], Qt.TextElideMode.ElideRight, width)
-            shown = self._full[:start] + tail
-        if shown != super().text():
-            super().setText(shown)
-
-
 class RowLabel(QWidget):
     """A ticket row's name with its pale icon square."""
 

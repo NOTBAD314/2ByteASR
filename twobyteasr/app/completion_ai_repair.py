@@ -23,14 +23,16 @@ import json
 import math
 import os
 import re
+import shutil
 import tempfile
 import time
 import unicodedata
 import uuid
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 RECORD_KEY = 'completion_ai_repair'
 DECISION_SOURCE = 'completion_ai_repair'
@@ -40,21 +42,30 @@ CATEGORIES = {
     'stage': ('AI 校对没跑完', '只重跑没完成的批次，思考调高一级', 'fa5s.puzzle-piece', '段'),
     'speech': ('疑似有人说话但没有字幕', '换另一个模型再听一次，AI 判断是不是台词', 'fa5s.microphone', '处'),
     'boundary': ('句子开头或结尾可能没切准', '只让 AI 重挑这几条的断点，不改字', 'fa5s.cut', '条'),
-    'short': ('字幕显示时间太短', '本机用前后的空档延长，不用 AI', 'fa5s.stopwatch', '条'),
-    'fast': ('字幕太快，来不及读', '本机用前后的空档延长显示，不用 AI', 'fa5s.tachometer-alt', '条'),
-    'text': ('几个模型听到的不一样', '对照几个模型的文字和词库挑一个', 'fa5s.balance-scale', '条'),
-    'rejected': ('保护规则拒绝的 AI 建议', '带上被拒的原因请 AI 再看一次，有第二个来源支持才改', 'fa5s.shield-alt', '处'),
+    'short': ('字幕显示时间太短', '先用空档延长，不够就向旁边借一点或合成一行，不用 AI', 'fa5s.stopwatch', '条'),
+    'fast': ('字幕太快，来不及读', '先用空档延长，不够就向旁边借一点或合成一行，不用 AI', 'fa5s.tachometer-alt', '条'),
+    'text': ('几个模型听到的不一样', '再听一次，和几个模型的文字、词库一起对照', 'fa5s.balance-scale', '条'),
+    'rejected': ('保护规则拒绝的 AI 建议', '再听一次，有第二个来源支持才改', 'fa5s.shield-alt', '处'),
     'speaker': ('说话人需要确认', 'AI 不猜是谁说的，留给你', 'fa5s.user-tag', '项'),
     'other': ('其他要你看一眼的', '兔白不会改这些，留给你', 'fa5s.eye', '项'),
 }
 STAGE_LABELS = {'grouping': 'AI 断句没跑完', 'translation': '翻译没跑完'}
 ORDER = ('stage', 'speech', 'boundary', 'short', 'fast', 'text', 'rejected', 'speaker', 'other')
+# The words first, then the time on screen: a line made of two captions can no longer be compared
+# with what the models heard in each of them.
+RUN_ORDER = ('stage', 'speech', 'boundary', 'text', 'rejected', 'short', 'fast', 'speaker', 'other')
 MANUAL = frozenset({'speaker', 'other'})
 LOCAL = frozenset({'short', 'fast'})
 # Per-kind limits for one run; over the limit the first N are done and named.
-LIMITS = dict(stage=40, speech=40, boundary=60, text=60, rejected=60)
+# 2026-12-24: high enough for a film of two hours; a run says what it left out.
+LIMITS = dict(stage=40, speech=160, boundary=160, text=300, rejected=200)
+# 2026-12-24: what 兔白 already tried and could not settle (studio_state). It is counted as the
+# user's from then on, until the models change or the caption does.
+SEEN_KEY = 'completion_ai_repair_seen'
 # 2026-11-22: rejected AI suggestions 兔白 has looked at again (studio_state).
 REJECTED_KEY = 'completion_ai_repair_rejected'
+# What the user locked, confirmed or wrote stays as it is, as the rest of the program treats it.
+KEPT = '你锁住、确认过或自己写的，兔白不动'
 # A rejection that left nothing to apply (the AI quoted text that is not there,
 # or its edit changed nothing) is not offered again.
 REJECTED_SKIP = frozenset({'invalid_or_no_effect', 'source_quote_not_found'})
@@ -66,22 +77,29 @@ REJECTED_REASONS = {
     'phonetic_distance': '读音差太远',
     'protected_pronoun_or_colloquial_deletion': '删掉了口语或人称',
 }
-SPEECH_AUDIO_LIMIT = 600.0
+SPEECH_AUDIO_LIMIT = 900.0
 CATEGORY_OF = {
-    '边界待看': 'boundary', '断句约束待复核': 'boundary',
+    '边界待看': 'boundary', '断句约束待复核': 'boundary', '断句待复核': 'boundary', '断句索引待复核': 'boundary',
+    '重叠来源断句待审': 'boundary', '超长字幕待重新断句': 'boundary', 'MAI 长句待确认': 'boundary',
     '显示过短': 'short', '阅读较快': 'fast',
     '多模型争议': 'text', '多模型文本冲突': 'text', '术语候选': 'text', '术语候选待确认': 'text',
+    'ASR分歧': 'text', '新增疑似词待确认': 'text', 'FireRed 补字待试听': 'text', '识别占位待核对': 'text',
     '说话人需要确认': 'speaker',
 }
 TEXT_BATCH = 20
 SPEECH_BATCH = 20
 GAP_MS = 40          # kept between captions when a time is extended
+BORROW_MS = 250      # most a neighbour gives up; more would show it away from its own words
+JOIN_GAP_MS = 500    # two captions further apart are not one line
 SPEECH_PAD_MS = 200
-SPEECH_MERGE_MS = 1500
-SPEECH_WINDOW_MS = 25_000
+# The name a listening model has among the recognition evidence.
+HEARD_LABEL = {'local': 'Qwen', 'api': 'Qwen', 'firered_llm': 'FireRedASR2-LLM', 'whisper_turbo': 'Whisper',
+               'sensevoice': 'SenseVoice', 'funasr_nano': 'FunASR Nano'}
 # A heard-again stretch with only these is a recognizer's habit, not speech.
 HALLUCINATIONS = ('谢谢观看', '谢谢大家', '感谢观看', '字幕由', '请不吝点赞', '点赞订阅', '订阅', '转发', '打赏',
                   '明镜与点点', 'thank you for watching', 'subscribe')
+# What Whisper answers to noise in a film that is not in English.
+PHANTOM_ENGLISH = {'you', 'thankyou', 'thankyouverymuch', 'thanks', 'thanksforwatching', 'bye', 'byebye'}
 
 
 class RepairCancelled(Exception):
@@ -97,6 +115,7 @@ class Category:
     audio_seconds: float = 0.0
     backend: str = ''
     capped: int = 0                                 # rows left out by the limit
+    seen: int = 0                                   # already tried; the user's now
 
     @property
     def label(self):
@@ -119,7 +138,7 @@ class Category:
     def count(self): return len(self.rows)
 
     @property
-    def automatic(self): return self.key not in MANUAL and not self.blocked
+    def automatic(self): return bool(self.rows) and self.key not in MANUAL and not self.blocked
 
 
 @dataclass
@@ -131,6 +150,7 @@ class Estimate:
     currency: str = 'USD'
     minutes: tuple[int, int] = (1, 2)
     priced: bool = True
+    cloud: bool = False                             # sound goes to a paid recognizer, by the second
 
     def cost_text(self):
         if self.requests == 0 and not self.audio_seconds:
@@ -139,12 +159,21 @@ class Estimate:
             return '云端重听的音频按服务商计费'
         if self.requests == 0:
             return '本机重听，不花钱'
+        if self.cloud:
+            return '文字 AI 的花费，再加云端重听的音频，都按服务商计费'
         if self.cost_high is None or not self.priced:
             return '没有这个模型的价目，花多少以服务商账单为准'
         symbol = '$' if self.currency == 'USD' else '¥'
         if self.cost_high < 0.01:
             return f'大概不到 {symbol}0.01'
         return f'大概 {symbol}{self.cost_low:.2f}–{self.cost_high:.2f}'
+
+    @property
+    def small(self):
+        """Known, and a few cents at most: the button on the page may start right away."""
+        limit = .05 if self.currency == 'USD' else .35
+        return not self.cloud and (self.priced or not self.requests and not self.audio_seconds) and (
+            self.requests == 0 or self.cost_high is not None and self.cost_high <= limit)
 
     def time_text(self):
         low, high = self.minutes
@@ -158,6 +187,7 @@ class RepairPlan:
     project_path: str
     settings: dict
     file_identity: dict
+    record: dict | None = None       # her last run on this film, still in the file
 
     def category(self, key):
         return next((item for item in self.categories if item.key == key), None)
@@ -168,7 +198,11 @@ class RepairPlan:
 
     @property
     def manual(self):
-        return sum(item.count for item in self.categories if not item.automatic)
+        return sum(item.count for item in self.categories if not item.automatic) + self.seen
+
+    @property
+    def seen(self):
+        return sum(item.seen for item in self.categories)
 
     def estimate(self, selected=None):
         chosen = [item for item in self.categories if item.automatic
@@ -224,6 +258,7 @@ class RepairResult:
     started_at: str = ''
     elapsed: float = 0.0
     models: dict = field(default_factory=dict)
+    seen: dict = field(default_factory=dict)       # key -> the state it was tried in
 
     @property
     def fixed(self):
@@ -259,28 +294,60 @@ def text_ai_ready(settings, stage='polish'):
         return False
 
 
-def speech_backend(settings):
-    """(backend for transcribe_qwen_reference, plain name) of a ready model other
-    than the primary one, local first (D3), or ('', why not)."""
+def speech_backends(settings):
+    """[(backend for transcribe_qwen_reference, plain name)]: the ready models other than the
+    primary one, local first (D3).
+
+    One that has not heard this film yet comes first: a third opinion settles
+    more than the second one repeated (2026-12-24)."""
     models = dict((settings or {}).get('models') or {})
     primary = str(models.get('primary_asr_backend') or '')
     review = str(models.get('qwen_asr_backend') or 'off')
-    local_ready = False
-    try:
-        from ..recognition.asr import resolve_qwen_asr_local_source
-        from ..system.runtime_registry import resolve_runtime_python
-        local_ready = bool(resolve_qwen_asr_local_source() and resolve_runtime_python('main', register=False))
-    except Exception:  # noqa: BLE001 - not installed or not importable
-        local_ready = False
     names = dict(local='本机 Qwen3-ASR', api='云端 Qwen3-ASR', firered_llm='本机 FireRedASR2-LLM',
                  whisper_turbo='本机 Whisper', sensevoice='本机 SenseVoice', funasr_nano='本机 Fun-ASR-Nano')
-    if review in {'firered_llm', 'whisper_turbo', 'sensevoice', 'funasr_nano'} and review != primary:
-        return review, names[review]
-    if local_ready and primary != 'qwen_local':
-        return 'local', names['local']
-    if review == 'api' and primary != 'api':
-        return 'api', names['api']
-    return '', '没有和主力转写不同、已经就绪的识别模型（可在模型工坊装一个本机 Qwen3-ASR）'
+    ready = {review} & {'firered_llm', 'whisper_turbo', 'sensevoice', 'funasr_nano'}
+    try:
+        from ..recognition.asr import (resolve_funasr_local_source, resolve_qwen_asr_local_source,
+                                       resolve_whisper_local_source)
+        from ..system.runtime_registry import resolve_runtime_python
+        if resolve_runtime_python('main', register=False):
+            ready |= {key for key, found in (('local', resolve_qwen_asr_local_source()),
+                                             ('funasr_nano', resolve_funasr_local_source('funasr_nano')),
+                                             ('sensevoice', resolve_funasr_local_source('sensevoice')),
+                                             ('whisper_turbo', resolve_whisper_local_source())) if found}
+    except Exception:  # noqa: BLE001 - not installed or not importable
+        pass
+    ready.discard('local' if primary == 'qwen_local' else primary)
+    order = ('local', 'funasr_nano', 'firered_llm', 'sensevoice', 'whisper_turbo')
+    found = [(key, names[key]) for key in sorted(ready, key=lambda key: (key == review, order.index(key)))]
+    if not found and review == 'api' and primary != 'api':
+        found = [('api', names['api'])]
+    return found
+
+
+def speech_backend(settings):
+    """The first of them, or ('', why not)."""
+    return next(iter(speech_backends(settings)),
+                ('', '没有和主力转写不同、已经就绪的识别模型（可在模型工坊装一个本机 Qwen3-ASR）'))
+
+
+def engine_of(settings):
+    """Which models a run would use; what they could not settle is worth another try with others."""
+    try:
+        from ..providers.llm_config import endpoint_from_settings
+        model = str(endpoint_from_settings(settings, 'polish').get('model') or '')
+    except Exception:  # noqa: BLE001 - only a label
+        model = ''
+    return f'{model}|{speech_backend(settings)[0]}'
+
+
+def _seen_key(kind, row):
+    """(what was tried, the state it was in) of one open item."""
+    if kind == 'speech':
+        return 'gap:{}:{}:{}'.format(*_gap_key(row)[1:]), 'open'
+    if kind == 'rejected':
+        return 'edit:' + str(row['key']), str(row.get('text') or '')
+    return 'issue:' + str(row.get('issue_id')), str(row.get('input_version') or '')
 
 
 def _open_speech_rows(project, rows):
@@ -302,20 +369,6 @@ def _open_speech_rows(project, rows):
         for start, end in subtract([(low, high)], occupied, minimum=300):
             yield dict(row, timeline_start_ms=int(start), timeline_end_ms=int(end),
                        context_start_ms=context_start, context_end_ms=context_end)
-
-
-def _speech_windows(ranges):
-    """Merge nearby pending speech ranges into a few clips (timeline ms)."""
-    windows = []
-    for row in sorted(ranges, key=lambda r: (r['timeline_start_ms'], r['timeline_end_ms'])):
-        start, end = int(row['timeline_start_ms']), int(row['timeline_end_ms'])
-        if (windows and start - windows[-1]['end'] <= SPEECH_MERGE_MS
-                and max(end, windows[-1]['end']) - windows[-1]['start'] <= SPEECH_WINDOW_MS):
-            windows[-1]['end'] = max(windows[-1]['end'], end)
-            windows[-1]['ranges'].append(row)
-        else:
-            windows.append(dict(start=start, end=end, ranges=[row]))
-    return windows
 
 
 def _unit_requests(unit):
@@ -352,22 +405,42 @@ def plan_repair(project, report, project_path, *, settings=None):
     group_ready = text_ai_ready(settings, 'group')
     no_key = '还没设置文字 AI 的密钥（AI 模型与密钥）'
     stage = groups['stage']
+    groups['rejected'].rows.extend(rejected_rows(project, report))
+    tried = (project.studio_state or {}).get(SEEN_KEY) or {}
+    if isinstance(tried, dict) and tried.get('items') and tried.get('engine') == engine_of(settings):
+        for key in ('speech', 'boundary', 'short', 'fast', 'text', 'rejected'):
+            rows = groups[key].rows
+            groups[key].rows = [row for row in rows if tried['items'].get(_seen_key(key, row)[0]) != _seen_key(key, row)[1]]
+            groups[key].seen = len(rows) - len(groups[key].rows)
+    kept, untimed = _kept(project), _kept(project, text=False)
+    for key in ('boundary', 'short', 'fast', 'text', 'rejected'):
+        yours, rows = untimed if key in LOCAL else kept, groups[key].rows
+        groups[key].rows = [row for row in rows if not yours.issuperset(
+            map(str, row.get('cue_ids') or [row.get('cue_id')]))]
+        groups[key].seen += len(rows) - len(groups[key].rows)
+    cuts = [unit for unit in stage.rows if unit.get('stage') != 'translation' and unit.get('cue_ids')
+            and kept.issuperset(map(str, unit['cue_ids']))]
+    stage.rows, stage.seen = [unit for unit in stage.rows if unit not in cuts], len(cuts)
     if stage.rows:
         calls = sum(1 for unit in stage.rows if unit.get('status') != 'proposals_pending')
         needs = {unit.get('stage') for unit in stage.rows if unit.get('status') != 'proposals_pending'}
         if calls and not (polish_ready if 'grouping' not in needs else polish_ready and group_ready):
             stage.blocked = no_key
         stage.requests = sum(_unit_requests(unit) for unit in stage.rows[:LIMITS['stage']])
+    backend, name = speech_backend(settings) if any(groups[k].rows for k in ('speech', 'text', 'rejected')) else ('', '')
+    spoken = {str(cue.id): (cue.end_ms - cue.start_ms + 2 * SPEECH_PAD_MS) / 1000 for cue in project.cues}
+    from .completion_ai_listen import CLOUD_GAP
+    between = CLOUD_GAP if backend == 'api' else 0.      # billed too
     speech = groups['speech']
     if speech.rows:
-        backend, name = speech_backend(settings)
         speech.backend = name
         if not backend:
             speech.blocked = name
-        windows = _speech_windows(speech.rows)[:LIMITS['speech']]
-        speech.audio_seconds = min(SPEECH_AUDIO_LIMIT, sum((w['end'] - w['start']) / 1000 for w in windows))
-        speech.requests = math.ceil(len(windows) / SPEECH_BATCH) if polish_ready else 0
-        speech.capped = max(0, len(speech.rows) - sum(len(w['ranges']) for w in windows))
+        rows = speech.rows[:LIMITS['speech']]
+        speech.audio_seconds = min(SPEECH_AUDIO_LIMIT, sum(
+            (r['timeline_end_ms'] - r['timeline_start_ms'] + 2 * SPEECH_PAD_MS) / 1000 + between for r in rows))
+        speech.requests = math.ceil(len(rows) / SPEECH_BATCH) if polish_ready else 0
+        speech.capped = len(speech.rows) - len(rows)
     boundary = groups['boundary']
     if boundary.rows:
         if not group_ready:
@@ -377,17 +450,23 @@ def plan_repair(project, report, project_path, *, settings=None):
     if text.rows:
         if not polish_ready:
             text.blocked = no_key
-        text.requests = math.ceil(min(len(text.rows), LIMITS['text']) / TEXT_BATCH)
+        asked = {str(key) for row in text.rows[:LIMITS['text']] for key in row.get('cue_ids') or ()}
+        text.requests = math.ceil(max(1, len(asked)) / TEXT_BATCH)
     rejected = groups['rejected']
-    rejected.rows.extend(rejected_rows(project, report))
     if rejected.rows:
         if not polish_ready:
             rejected.blocked = no_key
         rejected.requests = math.ceil(min(len(rejected.rows), LIMITS['rejected']) / TEXT_BATCH)
+    room = max(0., SPEECH_AUDIO_LIMIT - speech.audio_seconds)
+    for item in (text, rejected) if backend else ():      # these captions are heard once more too
+        ids = {str(key) for row in item.rows[:LIMITS[item.key]] for key in row.get('cue_ids') or [row.get('cue_id')]}
+        item.backend, item.audio_seconds = name, min(room, sum(spoken[key] + between for key in ids if key in spoken))
+        room -= item.audio_seconds
     for key in ('stage', 'boundary', 'text', 'rejected'):
         groups[key].capped = max(groups[key].capped, len(groups[key].rows) - LIMITS[key])
-    categories = [groups[key] for key in ORDER if groups[key].rows]
-    return RepairPlan(categories, report, str(project_path), settings, file_identity(project_path))
+    categories = [groups[key] for key in ORDER if groups[key].rows or groups[key].seen]
+    return RepairPlan(categories, report, str(project_path), settings, file_identity(project_path),
+                      read_record(project_path, project))
 
 
 def _rejected_edits(report):
@@ -455,11 +534,10 @@ def estimate_cost(categories, settings):
     audio = sum(item.audio_seconds for item in categories)
     characters = sum(len(str(row.get('text') or '')) for item in categories for row in item.rows
                      if isinstance(row, dict))
-    estimate = Estimate(requests=requests, audio_seconds=audio)
+    cloud_audio = any(item.audio_seconds and item.backend.startswith('云端') for item in categories)
+    estimate = Estimate(requests=requests, audio_seconds=audio, cloud=cloud_audio)
     low_minutes = max(1, round((requests * 12 + audio * .25) / 60))
     estimate.minutes = (low_minutes, max(low_minutes + 1, round((requests * 30 + audio * .6) / 60)))
-    speech = next((item for item in categories if item.key == 'speech'), None)
-    cloud_audio = bool(audio and speech is not None and speech.backend.startswith('云端'))
     if not requests:
         estimate.cost_low = estimate.cost_high = 0.0
         estimate.priced = not cloud_audio
@@ -493,6 +571,36 @@ def estimate_cost(categories, settings):
 
 def _cue_row(cue):
     return asdict(cue)
+
+
+def _kept(project, *, text=True):
+    """Captions on a locked track, confirmed or timed by hand; with ``text`` also the hand-written ones."""
+    from ..studio.studio_reasr import protected_reasr_ids
+    return protected_reasr_ids(project, project.cues, (), keep_manual_text=text)
+
+
+def _translations(project, ids):
+    """What each caption is translated as: {(where, id): value}; None where there is nothing."""
+    metadata = project.generation_metadata
+    stores = dict(translation=metadata.get('translations') or {},
+                  translation_record=(metadata.get('translation_records') or {}).get('records') or {})
+    return {(where, key): copy.deepcopy(store.get(key)) for where, store in stores.items() for key in ids}
+
+
+def _translation_paths(before, after):
+    return [dict(where=where, id=key, before=before.get((where, key)), after=after.get((where, key)))
+            for where, key in sorted(before.keys() | after.keys()) if before.get((where, key)) != after.get((where, key))]
+
+
+def _worded(value):
+    return str((value.get('text') if isinstance(value, dict) else value) or '')
+
+
+def _translated_since(project, paths, side):
+    """Whether somebody wrote another translation after the change (or its undo) was saved."""
+    rows = [row for row in paths if row['where'] in {'translation', 'translation_record'}]
+    now = _translations(project, {row['id'] for row in rows})
+    return any(_worded(now.get((row['where'], row['id']))) != _worded(row[side]) for row in rows)
 
 
 def _find(project, cue_id):
@@ -570,6 +678,12 @@ class _Runner:
         self.requests = 0
         self.resolved = set()
         self.models = {}
+        self.seen = {}                    # items tried and not settled
+        self.kept, self.untimed = _kept(project), _kept(project, text=False)
+        self.joined = {}                  # caption id -> the caption it became part of
+        self.open_rows = []               # missing-speech pieces, in the clock the captions use
+        self.heard, self.unheard = {}, {}
+        self.heard_by = self.heard_reason = ''
 
     def check(self):
         if self.cancelled():
@@ -584,8 +698,64 @@ class _Runner:
         self.requests += 1
         return _parse_json(self.ask(system, payload, stage=stage, max_tokens=max_tokens, cancelled=self.cancelled))
 
-    def change(self, result, key, before, after, *, note='', meta=None):
-        at = min([row['start_ms'] for row in (*before, *after)] or [0])
+    def ask_all(self, key, system, items, size, phase):
+        """({id: answer}, {id: why it failed}) for all items, three requests at a time.
+
+        Fields named ``cue`` stay here; one failed request leaves the others."""
+        from contextvars import copy_context
+        from concurrent.futures import ThreadPoolExecutor
+        batches = [items[start:start + size] for start in range(0, len(items), size)]
+        answers, failed, done = {}, {}, 0
+        if not batches:
+            return answers, failed
+        self.emit(key, 0, len(items), phase)
+
+        def one(batch):
+            return self.ask_json(system, dict(items=[{k: v for k, v in item.items() if k != 'cue'} for item in batch]))
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            waiting = [pool.submit(copy_context().run, one, batch) for batch in batches]
+            for batch, future in zip(batches, waiting):
+                try:
+                    own, twice = {item['id'] for item in batch}, set()
+                    for row in future.result():
+                        name = str(row.get('id'))
+                        if name in own and answers.setdefault(name, row) != row:
+                            twice.add(name)         # two answers for one item are none
+                    for name in twice:
+                        answers.pop(name)
+                except RepairCancelled:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - this batch stays for a person
+                    self.check()
+                    failed.update((item['id'], _short(exc)) for item in batch)
+                done += len(batch)
+                self.emit(key, done, len(items), phase)
+        return answers, failed
+
+    def heard_text(self, key, near=''):
+        """What the other model heard there, written like the film; '' nothing, None not heard again."""
+        text = self.heard.get(key)
+        return _in_style(text, self.project, self.plan.settings, near) if text else text
+
+    def unsettled(self):
+        """Captions whose words, break or speaker somebody still has to look at.
+
+        One line made of two would take the question off the list without an answer."""
+        from ..recognition.current_review import current_review
+        rows = [row for row in current_review(self.project, self.plan.report).get('items') or ()
+                if CATEGORY_OF.get(str(row.get('category') or ''), 'other') not in LOCAL
+                and row.get('issue_id') not in self.resolved]
+        return ({str(key) for row in rows for key in row.get('cue_ids') or ()}
+                | {str(row['cue_id']) for row in rejected_rows(self.project, self.plan.report)})
+
+    def leave_seen(self, result, kind, row, reason):
+        """Left after a real try: not offered again as something 兔白 can fix."""
+        result.leave(1, reason)
+        key, state = _seen_key(kind, row)
+        self.seen[key] = state
+
+    def change(self, result, key, before, after, *, note='', meta=None, at=0):
+        at = min([row['start_ms'] for row in (*before, *after)] or [at])
         result.changes.append(Change(uuid.uuid4().hex[:12], key, copy.deepcopy(before), copy.deepcopy(after),
                                      int(at), note, meta or {}))
 
@@ -638,7 +808,7 @@ def _fix_stage(runner, category, result):
             touched = []
             for row in executed.get('proposals') or ():
                 cue = _find(project, str(row.get('cue_id')))
-                if cue is None or cue.text != row.get('original'):
+                if cue is None or cue.text != row.get('original') or cue.id in runner.kept:
                     continue
                 cue.text = str(row.get('replacement') or cue.text)
                 touched.append(cue.id)
@@ -672,14 +842,30 @@ def _apply_stage(runner, result, executed, apply_unit):
     Only the captions that were cut: a kept caption on the 「before」 side alone
     read as deleted text, asked for an approval and made 撤回 refuse (2026-12-12)."""
     project, key = runner.project, executed['key']
-    before = {cue.id: _cue_row(cue) for cue in project.cues if cue.id in (executed.get('replacements') or {})}
+    # What the user wrote, confirmed or timed stays in one piece.
+    executed['replacements'] = {cue_id: rows for cue_id, rows in (executed.get('replacements') or {}).items()
+                                if cue_id not in runner.kept}
+    before = {cue.id: _cue_row(cue) for cue in project.cues if cue.id in executed['replacements']}
     previous = _stage_unit(project, key)
-    _, replacements, _translation = apply_unit(project, executed)
+    touched = {cue_id: {cue_id, *(row['id'] for row in rows)} for cue_id, rows in executed['replacements'].items()}
+    everyone = {str(cue_id) for cue_id in executed.get('cue_ids') or ()}.union(*touched.values())
+    said = _translations(project, everyone)
+    _, replacements, translation = apply_unit(project, executed)
+    now = _translations(project, everyone)
+    unit = _meta('stage_unit', key, previous, _stage_unit(project, key))['paths']
+
+    def reworded(ids):
+        return _translation_paths(*({at: value for at, value in side.items() if at[1] in ids} for side in (said, now)))
     for cue_id, rows in replacements.items():
         after = [_cue_row(_find(project, row['id'])) for row in rows]
         # Undoing the only cut offers the range again; undoing one of several is a choice about that caption.
-        meta = _meta('stage_unit', key, previous, _stage_unit(project, key)) if len(replacements) == 1 else None
-        runner.change(result, 'stage', [before[cue_id]], after, note='AI 断句重跑结果', meta=meta)
+        runner.change(result, 'stage', [before[cue_id]], after, note='AI 断句重跑结果',
+                      meta={'paths': reworded(touched[cue_id]) + (unit if len(replacements) == 1 else [])})
+    if translation is not None and not replacements:
+        paths = reworded(everyone)
+        if paths:
+            first = min((cue.start_ms for cue in project.cues if cue.id in {row['id'] for row in paths}), default=0)
+            runner.change(result, 'stage', [], [], note='补上了没翻完的译文', meta={'paths': paths + unit}, at=first)
 
 
 def _stage_unit(project, key):
@@ -698,6 +884,12 @@ def _meta_set(project, where, key, value):
             'processing_recovery', {'version': 1, 'units': {}}).setdefault('units', {})
     elif where == 'rejected_edit':
         target = project.studio_state.setdefault(REJECTED_KEY, {})
+    elif where == 'translation':
+        target = project.generation_metadata.setdefault('translations', {})
+    elif where == 'translation_record':
+        target = (project.generation_metadata.get('translation_records') or {}).get('records')
+        if target is None:
+            return
     else:
         state = project.generation_metadata.get(KEY)
         if not isinstance(state, dict):
@@ -719,45 +911,164 @@ def _short(exc):
     return (text[:70] + '…') if len(text) > 70 else (text or type(exc).__name__)
 
 
+def _usual_length(project, measure):
+    """How long a caption of this film normally gets; joining two never makes a longer one."""
+    lengths = sorted(measure(cue.text) for cue in project.cues)
+    return min(26, max(12, lengths[min(len(lengths) - 1, int(len(lengths) * .9))])) if lengths else 12
+
+
+def _overlapping(project, start_ms, end_ms, skip=()):
+    return {cue.id for cue in project.cues if cue.id not in skip and cue.start_ms < end_ms and start_ms < cue.end_ms}
+
+
+def _touching(project, cue):
+    """The captions right before and after this one, when nothing else is on screen with it."""
+    if _overlapping(project, cue.start_ms, cue.end_ms, (cue.id,)):
+        return None, None
+    previous = max((c for c in project.cues if c.id != cue.id and c.end_ms <= cue.start_ms),
+                   key=lambda c: c.end_ms, default=None)
+    following = min((c for c in project.cues if c.id != cue.id and c.start_ms >= cue.end_ms),
+                    key=lambda c: c.start_ms, default=None)
+    return previous, following
+
+
+def _borrow(project, cue, span, need, comfortable, kept=()):
+    """Take the missing time from a neighbour that has more than it needs.
+
+    ``comfortable(cue)`` is the shortest time the neighbour may keep. Returns the
+    neighbours that changed (the caption itself is set too), or None."""
+    start, end = span
+    previous, following = _touching(project, cue)
+    moves = []
+    for near, side in ((following, 'end'), (previous, 'start')):
+        if near is None or need <= 0 or near.id in kept:
+            continue
+        gap = near.start_ms - end if side == 'end' else start - near.end_ms
+        take = min(need, BORROW_MS, near.end_ms - near.start_ms - comfortable(near))
+        if gap > GAP_MS + 5 or take <= 0:
+            continue
+        taken = (near.start_ms, near.start_ms + take) if side == 'end' else (near.end_ms - take, near.end_ms)
+        if _overlapping(project, *taken, (cue.id, near.id)):
+            continue                     # somebody else speaks over that part of the neighbour
+        moves.append((near, side, take))
+        need -= take
+    if need > 0:
+        return None
+    before = [_cue_row(near) for near, _side, _take in moves]
+    for near, side, take in moves:
+        if side == 'end':
+            near.start_ms, end = near.start_ms + take, end + take
+        else:
+            near.end_ms, start = near.end_ms - take, start - take
+    cue.start_ms, cue.end_ms = int(start), int(end)
+    return before, [near for near, _side, _take in moves]
+
+
+def _join(project, cue, measure, fast_limit, kept=()):
+    """Put the caption into the neighbouring one of the same speaker when the line stays readable.
+
+    Returns (rows before, merged caption) or None. Every word is kept."""
+    from ..subtitle_rules.language_rules import project_language
+    from ..timeline.studio_commands import merge_cues_command
+    if (project.generation_metadata.get('translations') or project.generation_metadata.get('translation_records')):
+        return None                      # each line has its own translation
+    if cue.id in kept:
+        return None
+    limit, choices = _usual_length(project, measure), []
+    for near in _touching(project, cue):
+        if near is None or near.id in kept or near.speaker_id != cue.speaker_id or near.style_id != cue.style_id:
+            continue
+        first, second = sorted((near, cue), key=lambda c: c.start_ms)
+        gap = second.start_ms - first.end_ms
+        length = measure(first.text) + measure(second.text)
+        if (gap > JOIN_GAP_MS or length > limit or '\n' in first.text + second.text
+                or re.search(r'[。！？!?…]["”’」』]?\s*$', first.text)
+                or length / max(.001, (second.end_ms - first.start_ms) / 1000) > fast_limit):
+            continue
+        same_sentence = bool(set(first.evidence_refs) & set(second.evidence_refs))
+        choices.append((not same_sentence, gap, first, second))
+    if not choices:
+        return None
+    _apart, _gap, first, second = min(choices, key=lambda row: row[:2])
+    before, texts = [_cue_row(first), _cue_row(second)], (first.text.strip(), second.text.strip())
+    merge_cues_command(project, (first.id, second.id)).redo()
+    merged = _find(project, first.id)
+    if merged is None:
+        return None
+    if project_language(project) in ('zh', 'ja', 'yue', '') and not re.search(r'[，、；：,]$', texts[0]):
+        merged.text = ' '.join(texts)    # two breaths on one line, as recognition writes them
+    return before, merged
+
+
 def _fix_timing(runner, category, result, *, fast):
+    """More time on screen: free room first, then a neighbour's spare time, then one line of both."""
     from ..recognition.current_review import SHORT_SECONDS, reading_limits
     project = runner.project
-    text_length, fast_limit = reading_limits(project)
+    measure, fast_limit = reading_limits(project)
     media_end = _media_end(project)
     rows = category.rows
+    alone = runner.kept | runner.unsettled()
+
+    def least(cue):
+        """The shortest time in which this caption is not a problem."""
+        if not fast:
+            return round(SHORT_SECONDS * 1000) + 20
+        return max(round(SHORT_SECONDS * 1000) + 20, math.ceil(measure(cue.text) / max(.1, fast_limit) * 1000) + 10)
+
+    def comfortable(cue):
+        return max(900, math.ceil(measure(cue.text) / max(.1, fast_limit * .85) * 1000))
+
     for index, row in enumerate(rows, 1):
         runner.check()
         runner.emit(category.key, index - 1, len(rows), '用前后的空档延长')
-        ids = [key for key in row.get('cue_ids') or () if _find(project, key) is not None]
-        if len(ids) != 1:
-            result.leave(1, '字幕已经变了，找不到原来那条')
+        ids = list(row.get('cue_ids') or ())
+        cue = _find(project, ids[0]) if len(ids) == 1 else None
+        if cue is None:
+            if ids and ids[0] in runner.joined:
+                result.fixed += 1        # it already went into the line beside it
+            else:
+                result.leave(1, '字幕已经变了，找不到原来那条')
             continue
-        cue = _find(project, ids[0])
-        duration = cue.end_ms - cue.start_ms
-        if fast:
-            length = text_length(cue.text)
-            wanted = math.ceil(length / max(.1, fast_limit) * 1000) + 60
-        else:
-            wanted = max(round(SHORT_SECONDS * 1000) + 150, 600)
-        if duration >= wanted:
+        if cue.id in runner.untimed:
+            result.leave(1, KEPT)
+            continue
+        duration, minimum = cue.end_ms - cue.start_ms, least(cue)
+        wanted = max(minimum, 600) if not fast else minimum + 50
+        if duration >= minimum:
             result.fixed += 1
             continue
         low, high = _free_span(project, cue, media_end)
         before = _cue_row(cue)
-        need = wanted - duration
-        end = min(high, cue.end_ms + need)
-        start = max(low, cue.start_ms - max(0, need - (end - cue.end_ms)))
-        minimum_ok = (end - start) / 1000 >= SHORT_SECONDS if not fast else (
-            text_length(cue.text) / max(.001, (end - start) / 1000) <= fast_limit)
-        if (start, end) == (cue.start_ms, cue.end_ms) or not minimum_ok:
-            result.leave(1, '前后都贴着别的字幕，没有空档可以延长；要你决定合并还是拆开' if not fast else
-                         '前后没有足够的空档放慢；要你决定删字还是拆开')
+        end = min(high, cue.end_ms + wanted - duration)
+        start = max(low, cue.start_ms - max(0, wanted - (end - cue.start_ms)))
+        note = '显示 {:.2f} 秒 → {:.2f} 秒'
+        if end - start >= minimum:
+            cue.start_ms, cue.end_ms = int(start), int(end)
+            cue.validate()
+            runner.change(result, category.key, [before], [_cue_row(cue)],
+                          note=note.format(duration / 1000, (end - start) / 1000))
+            result.fixed += 1
             continue
-        cue.start_ms, cue.end_ms = int(start), int(end)
-        cue.validate()
-        runner.change(result, category.key, [before], [_cue_row(cue)],
-                      note=f'显示 {duration / 1000:.2f} 秒 → {(end - start) / 1000:.2f} 秒')
-        result.fixed += 1
+        borrowed = (_borrow(project, cue, (start, end), wanted - (end - start), comfortable, runner.kept)
+                    or _borrow(project, cue, (start, end), minimum - (end - start), comfortable, runner.kept))
+        if borrowed is not None:
+            others, moved = borrowed
+            for item in (cue, *moved):
+                item.validate()
+            runner.change(result, category.key, [before, *others], [_cue_row(cue), *map(_cue_row, moved)],
+                          note=note.format(duration / 1000, (cue.end_ms - cue.start_ms) / 1000) + '，向旁边那条借了一点')
+            result.fixed += 1
+            continue
+        joined = _join(project, cue, measure, fast_limit, alone)
+        if joined is not None:
+            both, merged = joined
+            merged.validate()
+            runner.joined.update({item['id']: merged.id for item in both if item['id'] != merged.id})
+            runner.change(result, category.key, both, [_cue_row(merged)], note='和旁边那条合成一行，字没少')
+            result.fixed += 1
+            continue
+        runner.leave_seen(result, category.key, row, '话说得就这么快，前后也没有多的时间' if fast else
+                          '前后贴着别人的话或很长的字幕，延不长也合不了')
     _sort(project)
     runner.emit(category.key, len(rows), len(rows))
 
@@ -803,6 +1114,8 @@ def _fix_boundary(runner, category, result):
         if action.action == 'keep':
             handled |= ids
             continue
+        if ids & runner.kept:
+            continue
         try:
             replacement = build_range_replacement(unit, action, project, used)
         except Exception:  # noqa: BLE001 - this range keeps its captions
@@ -816,9 +1129,12 @@ def _fix_boundary(runner, category, result):
         changes.append(([_cue_row(c) for c in originals], [_cue_row(c) for c in replacement]))
         handled |= ids
     if replacements:
+        touched = [{row['id'] for row in (*before, *after)} for before, after in changes]
+        said = [_translations(project, ids) for ids in touched]
         RefineCuesCommand(project, replacements).redo()
-        for before, after in changes:
-            runner.change(result, 'boundary', before, after, note='AI 重挑断点（字没改）')
+        for (before, after), ids, was in zip(changes, touched, said):
+            runner.change(result, 'boundary', before, after, note='AI 重挑断点（字没改）',
+                          meta={'paths': _translation_paths(was, _translations(project, ids))})
     for row in rows:
         ids = [key for key in row.get('cue_ids') or () if key in order]
         if not ids:
@@ -827,15 +1143,18 @@ def _fix_boundary(runner, category, result):
             result.fixed += 1
             runner.resolved.add(row.get('issue_id'))
         else:
-            result.leave(1, 'AI 这几条的断点没通过校验（没对上字的时间），保留原样')
+            runner.leave_seen(result, 'boundary', row, KEPT if runner.kept.intersection(ids) else
+                              'AI 这几条的断点没通过校验（没对上字的时间），保留原样')
     runner.emit('boundary', len(rows), len(rows))
 
 
 TEXT_SYSTEM = (
     '你在帮忙检查游戏实况字幕。每一项是一条字幕：current 是现在的文字，candidates 是几个识别模型听到的写法，'
-    'before/after 是前后字幕，terms 是词库里的写法。为每一项选出最可能是实际说出的那个写法：'
-    '只能选 candidates 里的一项（按 index），或 choice=-1 表示保留 current；拿不准就 choice=-2。'
-    '不要自己编新的写法。只返回 JSON：{"results":[{"id":"…","choice":0,"reason":"一句话"}]}')
+    'heard_again 是刚才换一个模型单独再听这一句的结果（可能没有），before/after 是前后字幕，terms 是词库里的写法。'
+    '为每一项找出最可能是实际说出的那句话，看读音、前后文和词库：choice=-1 表示保留 current；'
+    'choice=编号 表示整句用那个候选；几个写法各对一部分时用 choice=-3，并在 text 写出拼好的整句，'
+    '只能用 current、candidates、heard_again、terms 里出现过的字，不要自己编。实在分不出就 choice=-2。'
+    '标点和数字写法不同不算错。只返回 JSON：{"results":[{"id":"…","choice":0,"text":"","reason":"一句话"}]}')
 
 SPEECH_SYSTEM = (
     '你在帮忙检查游戏实况字幕里没字幕的片段。每一项是另一个识别模型重新听到的文字 heard，'
@@ -844,77 +1163,238 @@ SPEECH_SYSTEM = (
     '只是重复前后字幕）或 "unsure"。speech 时给出 text：只能删去 heard 里明显的重复或幻觉字，不要改写或补字。'
     '只返回 JSON：{"results":[{"id":"…","verdict":"speech","text":"…","reason":"一句话"}]}')
 
+_MARKS = '，。！？、；：…,!?;'
+
+
+def _in_style(text, project, settings, near=''):
+    """Another model's words as this film writes them: script, digits, with or without punctuation."""
+    from ..subtitle_rules.chinese_script import for_project
+    from ..subtitle_rules.language_rules import project_language
+    from ..subtitle_rules.number_fidelity import format_numbers
+    text = ' '.join(for_project(str(text or ''), project).split())
+    if project_language(project) not in ('zh', 'yue', ''):
+        return text
+    text = format_numbers(text, enabled=bool((settings.get('switches') or {}).get('prefer_arabic_numbers', True)))[0]
+    marked = [cue for cue in project.cues if any(mark in cue.text for mark in _MARKS)]
+    if not any(mark in near for mark in _MARKS) and len(marked) * 5 < len(project.cues):
+        text = ' '.join(re.sub(r'(?<!\d)[,]|[,](?!\d)|[，。！？、；：…!?;]+', ' ', text).split())
+    elif not re.search(r'[，。！？、；：…,!?;]$', near):
+        text = re.sub(r'[，。、；：…,;]+$', '', text)
+    return text
+
+
+def _words(text):
+    """What was said: without punctuation, spacing, letter case and the way a number is written."""
+    from ..subtitle_rules.chinese_script import to_simplified
+    from ..subtitle_rules.number_fidelity import format_numbers
+    return _norm(format_numbers(to_simplified(str(text or '')))[0])
+
+
+def _made_of(new, current, readings, terms=()):
+    """True when every changed place of ``new`` stands in a reading beside the same words, or is a glossary name.
+
+    Where words are only taken away, the reading has to go on over the gap; at the start or the end of
+    the caption it has to start or end there as well (2026-12-24: 不要过去 lost its 不 to any 「要」)."""
+    from difflib import SequenceMatcher
+    a, b, sources, names = _words(current), _words(new), [_words(r) for r in readings], [_words(t) for t in terms]
+    if not b:
+        return False
+    for tag, _i1, _i2, j1, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag == 'equal' or (j2 > j1 and any(b[j1:j2] in name and name in b for name in names)):
+            continue
+        if j1 == j2:
+            around = b[max(0, j1 - 2):j1 + 2]
+            found = [source for source in sources if (source.startswith(around) if j1 == 0 else
+                     source.endswith(around) if j1 == len(b) else around in source)]
+        else:
+            around = b[max(0, j1 - 1):j2 + 1]
+            found = [source for source in sources if around in source]
+        if not found:
+            return False
+    return True
+
+
+def _too_much(text, milliseconds):
+    """More words than anybody says in that time: a recognizer made them up, or they are the neighbours'."""
+    words = _norm(text)
+    wide = sum(ord(character) > 0x2e80 for character in words)
+    return (wide / 14 + (len(words) - wide) / 32) * 1000 > milliseconds
+
+
+def _spills(text, cue, *near):
+    """A whole sentence that brings along what the caption beside it already says."""
+    words, now = _words(text), _words(cue.text)
+    beside = [_words(item.text) for item in near if item is not None]
+    return any(len(other) >= 3 and other in words and other not in now for other in beside)
+
+
+_NOT = re.compile(r"[不没沒別别未无無莫]|\b(?:not?|never|cannot|(?:do|does|did|is|are|was|were|wo|ca|could|should|would|have"
+                  r"|has|had|must|ai)n['’]?t)\b|な[いくか]|ません|[ずぬ](?![ぁ-ん])", re.I)
+
+
+def _denies(text):
+    text = ' '.join(str(text or '').casefold().split())
+    for word in HALLUCINATIONS:
+        text = text.replace(word, ' ')
+    return bool(_NOT.search(text))
+
+
+def _trimmed(final, heard):
+    """Whether ``final`` is what was heard without a repeat or something made up at an end.
+
+    Words may go, but not any word: 我们不要去 without its 不 says the opposite."""
+    from difflib import SequenceMatcher
+    a, b = _words(heard), _words(final)
+    made_up = [_norm(word) for word in HALLUCINATIONS]
+    if a == b:
+        return True
+    if _denies(final) != _denies(heard):
+        return False
+    if len(b) * 2 < len(a) and not any(word in a for word in made_up):
+        return False
+    for tag, i1, i2, _j1, _j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag == 'equal':
+            continue
+        gone, size = a[i1:i2], i2 - i1
+        if tag != 'delete':
+            return False
+        if a[max(0, i1 - size):i1] == gone or a[i2:i2 + size] == gone or any(word and word in gone for word in made_up):
+            continue
+        if size < 3 or i1 != 0 and i2 != len(a) or set(gone) & set('不没沒别別未无無莫'):
+            return False
+    return True
+
+
+def _said(answer):
+    """The wording an AI answer proposes; anything but text is no answer."""
+    text = answer.get('text')
+    return text if isinstance(text, str) else ''
+
+
+def _readings(project, cue, settings):
+    """([(text, who heard it)] whose words differ from the caption, True when a model heard the caption itself)."""
+    from ..subtitle_rules.studio_qc import review_candidates
+    now, found, confirmed = _words(cue.text), {}, False
+    for item in review_candidates(project, cue):
+        models = {str(s) for s in item.sources if str(s).casefold() != 'current'}
+        if item.context_only or not item.text or not models:
+            continue
+        words = _words(item.text)
+        if words == now:
+            confirmed = True
+        elif words:
+            text, who = found.setdefault(words, (_in_style(item.text, project, settings, cue.text), set()))
+            who.update(models)
+    return [(text, sorted(who)) for text, who in found.values()], confirmed
+
+
+def _glossary(project):
+    from ..subtitle_rules.studio_qc import terminology_from_project
+    try:
+        return terminology_from_project(project)
+    except Exception:  # noqa: BLE001 - glossary is help, not a requirement
+        return ()
+
 
 def _fix_text(runner, category, result):
-    from ..subtitle_rules.studio_qc import review_candidates, terminology_from_project
-    project = runner.project
+    """One caption at a time: a recognizer's sentence may have become several captions."""
+    project, settings = runner.project, runner.plan.settings
     rows = category.rows[:LIMITS['text']]
     if category.capped:
         result.leave(category.capped, f'超过一次最多处理 {LIMITS["text"]} 条，先做了前 {LIMITS["text"]} 条')
-    try:
-        terms = terminology_from_project(project)
-    except Exception:  # noqa: BLE001 - glossary is help, not a requirement
-        terms = ()
-    items, lookup = [], {}
-    for index, row in enumerate(rows):
-        ids = [key for key in row.get('cue_ids') or () if _find(project, key) is not None]
-        if len(ids) != 1:
-            result.leave(1, '这一项跨了几条字幕，兔白不敢拼，留给你')
-            continue
-        cue = _find(project, ids[0])
-        candidates = [item.text for item in review_candidates(project, cue)
-                      if not item.context_only and item.text and item.text != cue.text]
-        if not candidates:
-            result.leave(1, '没有别的模型写法可以对照')
-            continue
-        previous, following = _neighbours(project, cue.start_ms, cue.end_ms)
-        joined = ' '.join([cue.text, *candidates])
-        hints = []
-        for term in terms:
-            names = [str(term.canonical or ''), *(str(a) for a in term.wrong_forms or ())]
-            if any(name and name in joined for name in names):
-                hints.append(names[0])
-        key = f'i{index}'
-        lookup[key] = (row, cue, candidates)
-        items.append(dict(id=key, current=cue.text, candidates=[dict(index=i, text=t) for i, t in enumerate(candidates)],
-                          before=previous.text if previous else '', after=following.text if following else '',
-                          terms=hints[:8], category=row.get('category')))
-    for start in range(0, len(items), TEXT_BATCH):
-        batch = items[start:start + TEXT_BATCH]
-        runner.emit('text', start, len(items), '请 AI 对照几个模型的写法')
-        try:
-            answers = {str(row.get('id')): row for row in runner.ask_json(TEXT_SYSTEM, dict(items=batch))}
-        except RepairCancelled:
-            raise
-        except Exception as exc:  # noqa: BLE001 - this batch stays for a person
-            runner.check()
-            result.leave(len(batch), 'AI 这一批没回好：' + _short(exc))
-            continue
-        for item in batch:
-            row, cue, candidates = lookup[item['id']]
-            answer = answers.get(item['id']) or {}
-            try:
-                choice = int(answer.get('choice'))
-            except (TypeError, ValueError):
-                choice = -2
-            if choice == -1:
-                result.fixed += 1
-                runner.resolved.add(row.get('issue_id'))
-            elif 0 <= choice < len(candidates) and _find(project, cue.id) is cue:
-                before = _cue_row(cue)
-                cue.text = candidates[choice]
-                runner.change(result, 'text', [before], [_cue_row(cue)],
-                              note=str(answer.get('reason') or '对照几个模型后改用这个写法')[:80])
-                result.fixed += 1
-                runner.resolved.add(row.get('issue_id'))
+    terms = _glossary(project)
+    verdicts, items, about = {}, [], {}     # caption id -> '' settled, or why not
+    owners = []
+    for row in rows:
+        ids = [key for key in dict.fromkeys(row.get('cue_ids') or ()) if _find(project, key) is not None]
+        owners.append((row, ids))
+        for key in ids:
+            if key in verdicts or key in about:
+                continue
+            if key in runner.kept:
+                verdicts[key] = KEPT
+                continue
+            cue = _find(project, key)
+            readings, confirmed = _readings(project, cue, settings)
+            heard = runner.heard_text(('cue', key), near=cue.text)
+            names = []
+            for term in terms:
+                forms = [str(term.canonical or ''), *(str(a) for a in term.wrong_forms or ())]
+                if any(form and form in ' '.join([cue.text, heard or '', *(text for text, _who in readings)]) for form in forms):
+                    names.append(forms[0])
+            same = bool(heard) and _words(heard) == _words(cue.text)
+            if not readings and (confirmed or same):
+                verdicts[key] = ''                       # they only wrote the same words differently
+                continue
+            if same and all(name in cue.text for name in names):
+                verdicts[key] = ''                       # a further model hears what the caption says
+                continue
+            if heard and not same and _words(heard) not in {_words(text) for text, _who in readings}:
+                extra = [heard]
             else:
-                result.leave(1, 'AI 也拿不准，留给你听')
-    runner.emit('text', len(items), len(items))
+                extra = []
+            if not readings and not extra:
+                verdicts[key] = '没有别的模型写法可以对照' if not runner.heard_reason else runner.heard_reason
+                continue
+            previous, following = _neighbours(project, cue.start_ms, cue.end_ms)
+            name = f'i{len(items)}'
+            about[key] = (cue, readings, heard, extra, names)
+            items.append(dict(id=name, cue=key, current=cue.text,
+                              candidates=[dict(index=i, text=text, models=len(who)) for i, (text, who) in enumerate(readings)],
+                              heard_again=heard or '', before=previous.text if previous else '',
+                              after=following.text if following else '', terms=names[:8],
+                              category=row.get('category')))
+    answers, failed = runner.ask_all('text', TEXT_SYSTEM, items, TEXT_BATCH, '请 AI 对照几个模型的写法')
+    for item in items:
+        key, answer = item['cue'], answers.get(item['id']) or {}
+        cue, readings, heard, extra, names = about[key]
+        if item['id'] in failed:
+            verdicts[key] = 'AI 这一批没回好：' + failed[item['id']]
+            continue
+        try:
+            choice = int(answer.get('choice'))
+        except (TypeError, ValueError, OverflowError):
+            choice = -2
+        reason = str(answer.get('reason') or '')
+        text = ''
+        if 0 <= choice < len(readings):
+            text = readings[choice][0]
+        elif choice == -3:
+            text = _in_style(_said(answer), project, settings, cue.text)
+            if not _made_of(text, cue.text, [*(t for t, _who in readings), *extra], names):
+                text = ''
+        elif choice != -1 and heard:
+            # The AI cannot tell, but two recognizers heard the same thing on their own.
+            agreed = [t for t, who in readings if _words(t) == _words(heard) and set(who) - {runner.heard_by}]
+            text = agreed[0] if agreed else ''
+            reason = '两个模型分别都听到这句' if text else ''
+        if text and (_too_much(text, cue.end_ms - cue.start_ms + 2 * SPEECH_PAD_MS)
+                     or _spills(text, cue, *_neighbours(project, cue.start_ms, cue.end_ms))):
+            text = ''
+        if choice == -1 or text and _words(text) == _words(cue.text):
+            verdicts[key] = ''
+        elif text:
+            before = _cue_row(cue)
+            cue.text = text
+            runner.change(result, 'text', [before], [_cue_row(cue)], note=(reason or '对照几个模型后改用这个写法')[:80])
+            verdicts[key] = ''
+        else:
+            verdicts[key] = 'AI 也拿不准，留给你听'
+    for row, ids in owners:
+        reasons = [verdicts[key] for key in ids if verdicts.get(key)]
+        if not ids:
+            result.leave(1, '字幕已经变了，找不到原来那条')
+        elif reasons:
+            runner.leave_seen(result, 'text', row, reasons[0])
+        else:
+            result.fixed += 1
+            runner.resolved.add(row.get('issue_id'))
 
 
 REJECTED_SYSTEM = (
     '你在帮忙复查游戏实况字幕。每一项是一条字幕 current，以及之前 AI 提出、但被保护规则拦下的改法：'
     '把 source 改成 target；reason 是被拦下的原因，ai_reason 是当时 AI 的理由。candidates 是几个识别模型听到的写法，'
+    'heard_again 是刚才换一个模型单独再听这一句的结果（可能没有），'
     'terms 是词库里的写法，before/after 是前后字幕。判断这个改法对不对：decision 只能是 "apply"（确实该改）、'
     '"keep"（保留 current）或 "unsure"。只能判断这个改法本身，不要提出别的改法。'
     '只返回 JSON：{"results":[{"id":"…","decision":"keep","reason":"一句话"}]}')
@@ -925,31 +1405,31 @@ def _fix_rejected(runner, category, result):
 
     The rule that refused most of them asks for two independent sources. The
     text AI is asked again with the reason; an "apply" is written only when a
-    recognizer's reading or the glossary also has the target wording."""
-    from ..subtitle_rules.studio_qc import review_candidates, terminology_from_project
-    project = runner.project
+    recognizer (also the one that just heard the caption again) or the glossary
+    has the target wording too."""
+    project, settings = runner.project, runner.plan.settings
     rows = category.rows[:LIMITS['rejected']]
     if category.capped:
         result.leave(category.capped, f'超过一次最多处理 {LIMITS["rejected"]} 处，先做了前 {LIMITS["rejected"]} 处')
-    try:
-        terms = terminology_from_project(project)
-    except Exception:  # noqa: BLE001 - glossary is help, not a requirement
-        terms = ()
+    terms = _glossary(project)
     handled = project.studio_state.setdefault(REJECTED_KEY, {})
-    items, lookup = [], {}
+    items, lookup, open_rows = [], {}, []
     for index, row in enumerate(rows):
         cue = _find(project, row['cue_id'])
         if cue is None or cue.text.count(row['source']) != 1:
             result.leave(1, '字幕已经变了，找不到原来那条')
             continue
-        readings = [item.text for item in review_candidates(project, cue)
-                    if item.text and item.sources and 'Current' not in item.sources and not item.context_only]
+        if cue.id in runner.kept:
+            result.leave(1, KEPT)
+            continue
+        readings = [text for text, _who in _readings(project, cue, settings)[0]]
+        heard = runner.heard_text(('cue', row['cue_id']), near=cue.text)
         names = [term.canonical for term in terms if term.canonical == row['target']]
         previous, following = _neighbours(project, cue.start_ms, cue.end_ms)
         key = f'r{index}'
-        lookup[key] = (row, cue, readings, names)
+        lookup[key] = (row, cue, readings, heard, names)
         items.append(dict(id=key, current=cue.text, source=row['source'], target=row['target'], reason=row['reason'],
-                          ai_reason=row['ai_reason'], candidates=readings[:5], terms=names[:5],
+                          ai_reason=row['ai_reason'], candidates=readings[:5], heard_again=heard or '', terms=names[:5],
                           before=previous.text if previous else '', after=following.text if following else ''))
 
     def decide(row, cue, status, note):
@@ -958,49 +1438,55 @@ def _fix_rejected(runner, category, result):
                                    at=datetime.now().isoformat(timespec='seconds'))
         return _meta('rejected_edit', row['key'], previous, handled[row['key']])
 
-    for start in range(0, len(items), TEXT_BATCH):
-        batch = items[start:start + TEXT_BATCH]
-        runner.emit('rejected', start, len(items), '请 AI 再看一次被拦下的改法')
-        try:
-            answers = {str(row.get('id')): row for row in runner.ask_json(REJECTED_SYSTEM, dict(items=batch))}
-        except RepairCancelled:
-            raise
-        except Exception as exc:  # noqa: BLE001 - this batch stays for a person
-            runner.check()
-            result.leave(len(batch), 'AI 这一批没回好：' + _short(exc))
+    def keep(row, cue, reason):
+        meta = decide(row, cue, 'kept', reason)
+        result.changes.append(Change(uuid.uuid4().hex[:12], 'rejected', [], [], cue.start_ms,
+                                     f'保留「{row["source"]}」：' + reason, meta))
+        result.fixed += 1
+
+    answers, failed = runner.ask_all('rejected', REJECTED_SYSTEM, items, TEXT_BATCH, '请 AI 再看一次被拦下的改法')
+    for item in items:
+        row, cue, readings, heard, names = lookup[item['id']]
+        if item['id'] in failed:
+            result.leave(1, 'AI 这一批没回好：' + failed[item['id']])
             continue
-        for item in batch:
-            row, cue, readings, names = lookup[item['id']]
-            answer = answers.get(item['id']) or {}
-            decision = str(answer.get('decision') or 'unsure')
-            reason = str(answer.get('reason') or '')
-            if decision == 'keep':
-                meta = decide(row, cue, 'kept', reason or 'AI 复查后保留原文')
-                result.changes.append(Change(uuid.uuid4().hex[:12], 'rejected', [], [], cue.start_ms,
-                                             f'保留「{row["source"]}」：' + (reason or 'AI 复查后觉得原文对'), meta))
-                result.fixed += 1
-            elif decision == 'apply':
-                supported = any(row['target'] in reading for reading in readings) or bool(names)
-                if not supported:
-                    result.leave(1, '只有 AI 一个来源支持这个改法，留给你听')
-                    continue
-                if cue.text.count(row['source']) != 1:
-                    result.leave(1, '同一条字幕的另一处已经改过，这处要你看')
-                    continue
-                before = _cue_row(cue)
-                cue.text = cue.text.replace(row['source'], row['target'], 1)
-                meta = decide(row, cue, 'applied', reason or '有第二个来源支持')
-                runner.change(result, 'rejected', [before], [_cue_row(cue)],
-                              note=(reason or '复查后改用') + '（另有模型或词库支持）', meta=meta)
-                result.fixed += 1
-            else:
-                result.leave(1, 'AI 也拿不准，留给你听')
+        answer = answers.get(item['id']) or {}
+        decision, reason = str(answer.get('decision') or 'unsure'), str(answer.get('reason') or '')
+        # What a model heard speaks for the edit when it has the new words where the old ones stood. The
+        # words alone say nothing: 可以 is also in 不可以, and an edit of punctuation is in everything.
+        edited = cue.text.replace(row['source'], row['target'], 1)
+        differs = _words(edited) != _words(cue.text)
+        speaks = lambda text, wanted, other: differs and bool(_words(text)) and _made_of(wanted, other, [text])
+        ear = ''
+        if heard and speaks(heard, edited, cue.text) != speaks(heard, cue.text, edited):
+            ear = 'target' if speaks(heard, edited, cue.text) else 'source'
+        read = any(speaks(text, edited, cue.text) for text in readings)
+        if decision == 'keep':
+            keep(row, cue, reason or 'AI 复查后觉得原文对')
+        elif ear == 'source' and not read:
+            keep(row, cue, '再听一次，还是这几个字')
+        elif decision == 'apply' and ear != 'source' and (read or ear == 'target' or names) or decision == 'unsure' and read and ear == 'target':
+            if cue.text.count(row['source']) != 1:
+                result.leave(1, '同一条字幕的另一处已经改过，这处要你看')
+                continue
+            before = _cue_row(cue)
+            cue.text = cue.text.replace(row['source'], row['target'], 1)
+            meta = decide(row, cue, 'applied', reason or '有第二个来源支持')
+            runner.change(result, 'rejected', [before], [_cue_row(cue)],
+                          note=(reason or '复查后改用') + ('（再听一次也是这样）' if ear == 'target' else '（另有模型或词库支持）'), meta=meta)
+            result.fixed += 1
+        else:
+            open_rows.append((row, cue))
+            runner.leave_seen(result, 'rejected', row, '只有 AI 一个来源支持这个改法，留给你听' if decision == 'apply'
+                              else 'AI 也拿不准，留给你听')
+    for row, cue in open_rows:       # another edit may have changed the same caption since
+        runner.seen[_seen_key('rejected', row)[0]] = cue.text
     runner.emit('rejected', len(items), len(items))
 
 
-def _clip(runner, project, start_ms, end_ms, path):
+def _clip(runner, project, start_ms, end_ms, path, speaker_id=None):
     from ..system.processes import run_hidden_subprocess
-    from ..studio.studio_reasr import build_clip_command
+    from ..studio.studio_reasr import build_clip_command, speaker_stream
     media = Path(project.media.path)
     duration = (end_ms - start_ms) / 1000
     if project.render_settings.get('_cue_domain') == 'timeline':
@@ -1017,11 +1503,115 @@ def _clip(runner, project, start_ms, end_ms, path):
     else:
         if not media.is_file():
             raise FileNotFoundError(media)
-        command = build_clip_command(runner.ffmpeg, media, path, start_ms, end_ms)
+        command = build_clip_command(runner.ffmpeg, media, path, start_ms, end_ms,
+                                     speaker_stream(project, speaker_id, media))
     completed = run_hidden_subprocess(command, purpose='ffmpeg completion repair clip', capture_output=True,
                                       text=True, encoding='utf-8', errors='replace', timeout=60)
     if completed.returncode != 0 or not path.is_file() or path.stat().st_size <= 44:
         raise RuntimeError('取这段音频失败：' + str(completed.stderr or '')[-200:])
+
+
+class _Stop:
+    """「停下」 as the recognizers ask for it: they look between two stretches, not after all of them."""
+
+    def __init__(self, cancelled):
+        self._cancelled = cancelled
+
+    @property
+    def is_cancelled(self):
+        return bool(self._cancelled())
+
+    def raise_if_cancelled(self):
+        if self._cancelled():
+            raise RepairCancelled()
+
+
+@contextmanager
+def _spoken_language(project, settings, cancelled):
+    """The listening model is told the film's language instead of guessing it from two seconds of sound."""
+    from dataclasses import replace
+    from ..recognition.run_context import get_runtime_context, local_runtime_context
+    from ..subtitle_rules.language_rules import normalize_language
+    from ..subtitle_rules.segmentation_profiles import project_language_tag
+    context = get_runtime_context()
+    language = normalize_language(context.requested_language)
+    if language == 'auto':
+        language = normalize_language(project_language_tag(project))
+    with local_runtime_context(replace(context, requested_language=language, cancellation_token=_Stop(cancelled),
+                                       asr_settings_snapshot=context.asr_settings_snapshot or settings)):
+        yield
+
+
+def _gap_key(row):
+    return 'gap', str(row.get('id')), int(row['timeline_start_ms']), int(row['timeline_end_ms'])
+
+
+def _hear(runner, chosen):
+    """Listen to everything the chosen kinds need, once, before anything is changed.
+
+    A gap needs a second model to say whether there are words; a disputed
+    caption is easier to settle when a model hears that one sentence alone."""
+    from ..projects.studio_project import studio_data_root
+    from ..timeline.studio_caption_timeline import ensure_independent_captions, independent_captions
+    from ..timeline.studio_edit_sequence import sequence_of
+    from .completion_ai_listen import listen
+    project = runner.project
+    backend, name = speech_backend(runner.plan.settings)
+    kinds = {item.key: item for item in chosen}
+    spans, speakers = [], {}
+    if 'speech' in kinds:
+        runner.open_rows = list(_open_speech_rows(project, kinds['speech'].rows))
+        if runner.open_rows and not independent_captions(project) and not sequence_of(project).is_identity():
+            # Old source-clock projects may have since been cut or reordered. Use
+            # the same project-clock conversion as Studio range recognition before
+            # extracting audio or authoring cues against the projected intervals.
+            ensure_independent_captions(project)
+        spans += [(_gap_key(row), row['timeline_start_ms'], row['timeline_end_ms'])
+                  for row in runner.open_rows[:LIMITS['speech']]]
+    wanted = [key for kind in ('text', 'rejected') if kind in kinds for row in kinds[kind].rows[:LIMITS[kind]]
+              for key in (row.get('cue_ids') or [row.get('cue_id')])]
+    for key in dict.fromkeys(wanted):
+        cue = _find(project, key)
+        if cue is not None:
+            speakers['cue', key] = cue.speaker_id
+            spans.append((('cue', key), cue.start_ms, cue.end_ms))
+    if not spans:
+        return
+    if not backend:
+        runner.heard_reason = '没有别的识别模型可以再听一次'
+        return
+    media_end, seconds, kept = _media_end(project), 0.0, []
+    for key, start, end in spans:
+        start = max(0, start - SPEECH_PAD_MS)
+        end = min(media_end or end + SPEECH_PAD_MS, end + SPEECH_PAD_MS)
+        if seconds + (end - start) / 1000 > SPEECH_AUDIO_LIMIT:
+            continue
+        seconds += (end - start) / 1000
+        kept.append((key, int(start), int(end)))
+    owner = {(start, end): speakers.get(key) for key, start, end in kept}
+    stage = 'speech' if 'speech' in kinds else 'text' if 'text' in kinds else 'rejected'
+    folder = studio_data_root() / 'reasr'
+    folder.mkdir(parents=True, exist_ok=True)
+    # A model can be on the disk and still not start; the next local one takes over then.
+    others = [item for item in speech_backends(runner.plan.settings)
+              if item[0] not in {backend, 'api'}] if backend != 'api' else []
+    for backend, name in [(backend, name), *others]:
+        runner.models['speech'], runner.heard_by = name, HEARD_LABEL.get(backend, '')
+        phase = f'用{name}再听一次'
+        runner.emit(stage, 0, len(kept), phase)
+        try:
+            with _spoken_language(project, runner.plan.settings, runner.cancelled):
+                runner.heard, runner.unheard = listen(
+                    kept, cut=lambda start, end, path: _clip(runner, project, start, end, path, owner.get((start, end))),
+                    transcribe=runner.transcribe, backend=backend, folder=str(folder), check=runner.check,
+                    progress=lambda done, phase=phase: runner.emit(stage, done, len(kept), phase))
+            runner.heard_reason = ''
+            return
+        except RepairCancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001 - what needs no second hearing still runs
+            runner.check()
+            runner.heard_reason = runner.heard_reason or f'{name}没能再听一次：' + _short(exc)
 
 
 def _overlap_contains(text, overlapping):
@@ -1032,14 +1622,15 @@ def _overlap_contains(text, overlapping):
     return bool(compact) and any(compact in ''.join(parts) for parts in by_speaker.values())
 
 
-def _speech_local_verdict(heard, previous, following, overlapping=()):
+def _speech_local_verdict(heard, previous, following, overlapping=(), *, english=False):
     """'not_speech' for what needs no AI, else ''."""
     compact = _norm(heard)
     if _overlap_contains(heard, overlapping):
         return 'covered', '重听内容已有字幕'
     if not compact:
         return 'not_speech', '另一个模型也没听到字'
-    if any(_norm(word) and _norm(word) in compact and len(compact) <= len(_norm(word)) + 4 for word in HALLUCINATIONS):
+    if (not english and compact in PHANTOM_ENGLISH
+            or any(_norm(word) and _norm(word) in compact and len(compact) <= len(_norm(word)) + 4 for word in HALLUCINATIONS)):
         return 'not_speech', '只听到识别器常见的幻觉字（像「谢谢观看」）'
     if len(compact) >= 4 and len(set(compact)) <= 2:
         return 'not_speech', '只是同一个字一直重复'
@@ -1050,154 +1641,115 @@ def _speech_local_verdict(heard, previous, following, overlapping=()):
 
 
 def _fix_speech(runner, category, result):
-    import tempfile
-    from ..projects.studio_project import StudioCue, studio_data_root
+    from ..projects.studio_project import StudioCue
     from ..recognition.speech_coverage import KEY
     from ..recognition.speech_recovery_project import audio_version, merge_project_range, overlapping_cues
-    from ..subtitle_rules.chinese_script import for_project
-    project = runner.project
-    backend, name = speech_backend(runner.plan.settings)
-    runner.models['speech'] = name
-    from ..timeline.studio_edit_sequence import sequence_of
-    from ..timeline.studio_caption_timeline import independent_captions, ensure_independent_captions
-    open_rows = list(_open_speech_rows(project, category.rows))
-    if not open_rows:
+    project, settings = runner.project, runner.plan.settings
+    name = runner.models.get('speech', '')
+    rows = runner.open_rows
+    if not rows:
         result.leave(category.count, '已有字幕覆盖，跳过补录')
         return
-    # Old source-clock projects may have since been cut or reordered. Use
-    # the same project-clock conversion as Studio range recognition before
-    # extracting audio or authoring cues against the projected intervals.
-    if not independent_captions(project) and not sequence_of(project).is_identity():
-        ensure_independent_captions(project)
-    windows = _speech_windows(open_rows)
-    kept, seconds = [], 0.0
-    for window in windows:
-        length = (window['end'] - window['start']) / 1000
-        if len(kept) >= LIMITS['speech'] or seconds + length > SPEECH_AUDIO_LIMIT:
-            break
-        kept.append(window)
-        seconds += length
-    skipped = sum(len(w['ranges']) for w in windows[len(kept):])
-    if skipped:
-        result.leave(skipped, f'超过一次最多重听 {LIMITS["speech"]} 段 / {int(SPEECH_AUDIO_LIMIT // 60)} 分钟，先做了前面的')
-    media_end = _media_end(project)
-    heard = []       # (range row, text)
-    cache = studio_data_root() / 'reasr'
-    cache.mkdir(parents=True, exist_ok=True)
-    for index, window in enumerate(kept, 1):
-        runner.check()
-        runner.emit('speech', index - 1, len(kept), f'用{name}再听一次')
-        start = max(0, window['start'] - SPEECH_PAD_MS)
-        end = min(media_end or window['end'] + SPEECH_PAD_MS, window['end'] + SPEECH_PAD_MS)
-        descriptor, temporary = tempfile.mkstemp(prefix='repair-', suffix='.wav', dir=str(cache))
-        os.close(descriptor)
-        clip = Path(temporary)
-        try:
-            _clip(runner, project, start, end, clip)
-            regions = [dict(start=max(0.0, (r['timeline_start_ms'] - start) / 1000),
-                            end=max(0.05, (r['timeline_end_ms'] - start) / 1000)) for r in window['ranges']]
-            rows = runner.transcribe(str(clip), regions, backend) or []
-        except RepairCancelled:
-            raise
-        except Exception as exc:  # noqa: BLE001 - this window stays for a person
-            runner.check()
-            result.leave(len(window['ranges']), '再听一次没成功：' + _short(exc))
-            continue
-        finally:
-            try:
-                clip.unlink()
-            except OSError:
-                pass
-        if not rows or any(not isinstance(row, dict) or not isinstance(row.get('text'), str) for row in rows):
-            result.leave(len(window['ranges']), '复听没有返回可核对的结果，保留待试听')
-            continue
-        texts = [row['text'].strip() for row in rows]
-        if len(texts) == len(window['ranges']):
-            pairs = list(zip(window['ranges'], texts))
-        elif len(window['ranges']) == 1:
-            pairs = [(window['ranges'][0], ''.join(texts))]
-        else:
-            result.leave(len(window['ranges']), '复听结果无法对应到每个范围，保留待试听')
-            continue
-        heard.extend((r, for_project(t, project)) for r, t in pairs)
-    runner.emit('speech', len(kept), len(kept), '判断是不是台词')
     state = project.generation_metadata.get(KEY) or {}
     version = audio_version(project, state) if state else ''
+    pieces, quiet = {}, {}
+    for row in rows:
+        pieces.setdefault(row['id'], []).append(row)
 
-    def no_speech(row, reason):
-        if (row['timeline_start_ms'], row['timeline_end_ms']) != (row['context_start_ms'], row['context_end_ms']):
-            result.leave(1, reason)
-            return  # this verdict cannot dismiss the whole parent gap
+    def settle(row, reason):
+        """Nothing to add here. The gap leaves the list once every open piece of it says so."""
+        quiet.setdefault(row['id'], []).append(reason)
+        if len(quiet[row['id']]) < len(pieces[row['id']]):
+            return
         decisions = state.setdefault('decisions', {})
         previous = copy.deepcopy(decisions.get(row['id']))
+        reason = quiet[row['id']][0]
         decisions[row['id']] = dict(status='non_speech', audio_version=version, source_identity=state.get('identity'),
                                     start=row['start'], end=row['end'], decided_by=DECISION_SOURCE, reason=reason)
         project.generation_metadata[KEY] = state
-        result.changes.append(Change(uuid.uuid4().hex[:12], 'speech', [], [], int(row['timeline_start_ms']),
-                                     '记为没有人声：' + reason,
+        result.changes.append(Change(uuid.uuid4().hex[:12], 'speech', [], [], int(pieces[row['id']][0]['timeline_start_ms']),
+                                     '不用补：' + reason,
                                      _meta('speech_decision', row['id'], previous, decisions[row['id']])))
-        result.fixed += 1
+        result.fixed += len(pieces[row['id']])
 
-    ask = []
-    for row, text in heard:
+    from ..subtitle_rules.language_rules import project_language
+    english = project_language(project) == 'en'
+    ask, items = [], []
+    for row in rows:
+        key = _gap_key(row)
+        heard = runner.heard_text(key)
+        if heard is None:
+            if key in runner.unheard:
+                result.leave(1, '再听一次没成功：' + runner.unheard[key][:70])
+            elif runner.heard_reason:
+                result.leave(1, runner.heard_reason)
+            elif key in runner.heard:
+                runner.leave_seen(result, 'speech', row, '复听没有返回可核对的结果，保留待试听')
+            else:
+                result.leave(1, f'超过一次最多重听 {int(SPEECH_AUDIO_LIMIT // 60)} 分钟，先做了前面的')
+            continue
         previous, following = _neighbours(project, row['timeline_start_ms'], row['timeline_end_ms'])
         overlapping = overlapping_cues(project.cues, row['context_start_ms'], row['context_end_ms'])
-        verdict, reason = _speech_local_verdict(text, previous, following, overlapping)
-        if verdict == 'covered':
-            result.leave(1, reason)
-        elif verdict:
-            no_speech(row, reason)
-        else:
-            ask.append((row, text, previous, following, overlapping))
-    if ask and not text_ai_ready(runner.plan.settings, 'polish'):
-        result.leave(len(ask), '听到了字，但没设置文字 AI，没法判断是不是台词')
-        ask = []
-    inserted = {}
-    for start_index in range(0, len(ask), SPEECH_BATCH):
-        batch = ask[start_index:start_index + SPEECH_BATCH]
-        payload = [dict(id=f's{start_index + i}', heard=text, before=prev.text if prev else '',
-                        after=nxt.text if nxt else '', overlapping=[c.text for c in overlap])
-                   for i, (row, text, prev, nxt, overlap) in enumerate(batch)]
-        try:
-            answers = {str(r.get('id')): r for r in runner.ask_json(SPEECH_SYSTEM, dict(items=payload))}
-        except RepairCancelled:
-            raise
-        except Exception as exc:  # noqa: BLE001
-            runner.check()
-            result.leave(len(batch), 'AI 这一批没回好：' + _short(exc))
+        verdict, reason = _speech_local_verdict(heard, previous, following, overlapping, english=english)
+        if verdict:
+            settle(row, reason)
             continue
-        for i, (row, text, previous, following, overlap) in enumerate(batch):
-            answer = answers.get(f's{start_index + i}') or {}
-            verdict = str(answer.get('verdict') or 'unsure')
-            if verdict == 'not_speech':
-                no_speech(row, str(answer.get('reason') or 'AI 判断不是台词')[:60])
+        ask.append((row, heard, previous, following, overlapping))
+        items.append(dict(id=f's{len(items)}', heard=heard, before=previous.text if previous else '',
+                          after=following.text if following else '', overlapping=[c.text for c in overlapping]))
+    if items and not text_ai_ready(settings, 'polish'):
+        result.leave(len(items), '听到了字，但没设置文字 AI，没法判断是不是台词')
+        ask, items = [], []
+    answers, failed = runner.ask_all('speech', SPEECH_SYSTEM, items, SPEECH_BATCH, '判断是不是台词')
+    from ..timeline.studio_caption_timeline import locked_caption_speakers
+    inserted, locked = {}, locked_caption_speakers(project)
+    for item, (row, text, previous, following, overlap) in zip(items, ask):
+        if item['id'] in failed:
+            result.leave(1, 'AI 这一批没回好：' + failed[item['id']])
+            continue
+        answer = answers.get(item['id']) or {}
+        verdict = str(answer.get('verdict') or 'unsure')
+        if verdict == 'speech':
+            alike = {(at['timeline_start_ms'], at['timeline_end_ms']) for at, other, *_rest in ask
+                     if _words(other) == _words(text)}
+            if len(alike) > 2 and len(_words(text)) > 5:      # a shout may come back, a sentence does not
+                runner.leave_seen(result, 'speech', row, '好几处都听成同一句话，不像真的台词，留给你听')
                 continue
-            if verdict != 'speech':
-                result.leave(1, 'AI 也拿不准是不是人声，留给你听')
+            if _too_much(text, row['timeline_end_ms'] - row['timeline_start_ms'] + 2 * SPEECH_PAD_MS):
+                runner.leave_seen(result, 'speech', row, '这么短的声音说不完听到的那些字，留给你听')
                 continue
-            final = str(answer.get('text') or text).strip()
-            # Only deletions of the heard text are accepted; never invented words.
-            if _norm(final) and not _subsequence(_norm(final), _norm(text)):
-                final = text
-            low = max(int(row['timeline_start_ms']), (previous.end_ms + GAP_MS) if previous else 0)
-            high = min(int(row['timeline_end_ms']), (following.start_ms - GAP_MS) if following else 10 ** 12)
-            if not _norm(final) or _overlap_contains(final, overlap):
-                result.leave(1, '没有可新增的字幕文字')
-                continue
-            if high - low < 300:
-                result.leave(1, '这段夹在两条字幕之间太窄，放不下新字幕')
-                continue
-            neighbour = previous or following
-            cue = StudioCue(id='ai-' + uuid.uuid4().hex[:10], start_ms=low, end_ms=high, text=final,
-                            speaker_id=neighbour.speaker_id if neighbour else (project.speakers[0].id if project.speakers else 'S00'),
-                            style_id=neighbour.style_id if neighbour else 'default', original_text=final)
-            cue.validate()
-            if any(other.start_ms < cue.end_ms and cue.start_ms < other.end_ms for other in project.cues):
-                result.leave(1, '已有字幕覆盖，跳过补录')
-                continue
-            project.cues.append(cue)
-            inserted.setdefault(row['id'], []).append(cue)
-            result.fixed += 1
+        if verdict == 'not_speech':
+            settle(row, str(answer.get('reason') or 'AI 判断不是台词')[:60])
+            continue
+        if verdict != 'speech':
+            runner.leave_seen(result, 'speech', row, 'AI 也拿不准是不是人声，留给你听')
+            continue
+        final = _in_style(_said(answer) or text, project, settings)
+        # Only a repeat or made-up words may go from what was heard; nothing is ever added.
+        if not _trimmed(final, text):
+            final = text
+        low = max(int(row['timeline_start_ms']), (previous.end_ms + GAP_MS) if previous else 0)
+        high = min(int(row['timeline_end_ms']), (following.start_ms - GAP_MS) if following else 10 ** 12)
+        if not _norm(final) or _overlap_contains(final, overlap):
+            settle(row, '重听内容已有字幕')
+            continue
+        if high - low < 300:
+            runner.leave_seen(result, 'speech', row, '这段夹在两条字幕之间太窄，放不下新字幕')
+            continue
+        neighbour = previous or following
+        if neighbour is not None and neighbour.speaker_id in locked:
+            runner.leave_seen(result, 'speech', row, KEPT)
+            continue
+        cue = StudioCue(id='ai-' + uuid.uuid4().hex[:10], start_ms=low, end_ms=high, text=final,
+                        speaker_id=neighbour.speaker_id if neighbour else (project.speakers[0].id if project.speakers else 'S00'),
+                        style_id=neighbour.style_id if neighbour else 'default', original_text=final)
+        cue.validate()
+        if any(other.start_ms < cue.end_ms and cue.start_ms < other.end_ms for other in project.cues):
+            result.leave(1, '已有字幕覆盖，跳过补录')
+            continue
+        project.cues.append(cue)
+        inserted.setdefault(row['id'], []).append(cue)
+        result.fixed += 1
     if inserted:
         _sort(project)
         from types import SimpleNamespace
@@ -1211,17 +1763,11 @@ def _fix_speech(runner, category, result):
                      for key, value in gaps().items() if value != before[key]]
             runner.change(result, 'speech', [], [_cue_row(c) for c in cues],
                           note=f'AI 补录（{name} 听到）', meta={'paths': paths})
-    runner.emit('speech', len(kept), len(kept))
-
-
-def _subsequence(short, long):
-    position = 0
-    for character in short:
-        position = long.find(character, position)
-        if position < 0:
-            return False
-        position += 1
-    return True
+    # A piece that was quiet beside one that was not: the gap itself stays open.
+    for key, reasons in quiet.items():
+        if len(reasons) < len(pieces[key]):
+            result.leave(len(reasons), reasons[0])
+    runner.emit('speech', len(rows), len(rows))
 
 
 def _default_transcribe(clip, regions, backend):
@@ -1238,15 +1784,7 @@ def _default_refine(cues, project, cancelled):
 def _default_stage_execute(project, report, unit, cancelled):
     from .stage_retry import execute_unit
 
-    class _Token:
-        @property
-        def is_cancelled(self):
-            return cancelled()
-
-        def raise_if_cancelled(self):
-            if cancelled():
-                raise RepairCancelled()
-    return execute_unit(project, report, None, unit, _Token())
+    return execute_unit(project, report, None, unit, _Stop(cancelled))
 
 
 def run_repair(plan, selected, *, cancelled=lambda: False, progress=None, ask=None, transcribe=None,
@@ -1257,12 +1795,20 @@ def run_repair(plan, selected, *, cancelled=lambda: False, progress=None, ask=No
     if file_identity(plan.project_path) != plan.file_identity:
         raise ValueError('工程在你打开兔白之后被改过；请关掉再点一次「交给兔白」')
     project = load_project(plan.project_path)
+    if project.generation_metadata.get('translations'):
+        # An old project notes which wording was translated only now: a changed line then says so.
+        from ..subtitle_rules.subtitle_translation import migrate
+        migrate(project)
     runner = _Runner(plan, project, cancelled=cancelled, progress=progress, ask=ask or _default_ask,
                      transcribe=transcribe or _default_transcribe, refine=refine or _default_refine,
                      stage_execute=stage_execute or _default_stage_execute, ffmpeg=ffmpeg or _default_ffmpeg())
-    results = {}
-    for category in plan.categories:
-        result = results[category.key] = CategoryResult(category.key, total=category.count)
+    results = {item.key: CategoryResult(item.key, total=item.count) for item in plan.categories}
+    _hear(runner, [item for item in plan.categories if item.automatic and item.key in selected])
+    for category in sorted(plan.categories, key=lambda item: RUN_ORDER.index(item.key)):
+        result = results[category.key]
+        if not category.rows:
+            result.status = 'skipped'      # everything here was tried before
+            continue
         if category.key in MANUAL:
             result.status = 'skipped'
             result.leave(category.count, '说话人是谁要你来定' if category.key == 'speaker' else '兔白不会改这类，留给你')
@@ -1296,6 +1842,7 @@ def run_repair(plan, selected, *, cancelled=lambda: False, progress=None, ask=No
             runner.check()
             result.status = 'failed'
             result.error = _short(exc)
+            result.fixed = max(result.fixed, min(len(result.changes), category.count))
             done = result.fixed + result.left
             result.leave(max(0, category.count - done), '这一类出错停下了：' + result.error)
             continue
@@ -1307,7 +1854,7 @@ def run_repair(plan, selected, *, cancelled=lambda: False, progress=None, ask=No
     for cue in project.cues:
         cue.validate()
     return RepairResult(project, results, set(filter(None, runner.resolved)), runner.requests,
-                        started, time.monotonic() - clock, runner.models)
+                        started, time.monotonic() - clock, runner.models, runner.seen)
 
 
 # ---------------------------------------------------------------- saving
@@ -1332,29 +1879,43 @@ def _resolve_decisions(project, report, issue_ids):
 def _write_atomic(path, data):
     target = Path(path)
     temporary = target.with_name(target.name + f'.{uuid.uuid4().hex[:6]}.tmp')
-    temporary.write_bytes(data)
-    os.replace(temporary, target)
+    try:
+        temporary.write_bytes(data)
+        os.replace(temporary, target)
+    except OSError:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
-def text_change_ids(result):
-    """Sentence splits can stay automatic when they conserve the exact text."""
-    return {change.change_id for change in result.changes if
-            ''.join(row['text'] for row in change.before) != ''.join(row['text'] for row in change.after)}
+def _remember_seen(project, plan, seen):
+    """What was tried and stays open, with the state each item is saved in."""
+    from ..recognition.current_review import current_review
+    if not seen:
+        return
+    engine = engine_of(plan.settings)
+    kept = project.studio_state.get(SEEN_KEY) or {}
+    items = dict(kept.get('items') or {}) if kept.get('engine') == engine else {}
+    versions = {'issue:' + str(row.get('issue_id')): str(row.get('input_version') or '')
+                for row in current_review(project, plan.report).get('items') or ()}
+    items.update((key, versions.get(key, state)) for key, state in seen.items())
+    project.studio_state[SEEN_KEY] = dict(engine=engine, items=items)
 
 
-def commit_repair(plan, result, *, approved_text_ids=()):
-    """Back up the original bytes, then save the repaired copy. Returns the record."""
+def commit_repair(plan, result):
+    """Back up the original bytes, then save the repaired copy. Returns the record.
+
+    2026-12-24: written at once again, as the user decided on 2026-11-21 (D2): every
+    change is listed, can be undone on its own, and the whole run can be taken back."""
     from ..projects.recognition_evidence_store import publish_staged
     from ..projects.studio_project import PROJECT_SUFFIX, save_project
-    required = text_change_ids(result)
-    if required != set(approved_text_ids):
-        raise ValueError('請先採用這次列出的文字建議')
+    from ..storage.atomic_files import replace_atomic
     path = Path(plan.project_path)
     original = path.read_bytes()
     if dict(size=len(original), sha256=hashlib.sha256(original).hexdigest()) != plan.file_identity:
         raise ValueError('兔白处理期间工程被改过，结果没有写入；可以再交给兔白一次')
     project = result.project
     _resolve_decisions(project, plan.report, result.resolved_issue_ids)
+    _remember_seen(project, plan, result.seen)
     stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
     folder = backup_root() / str(project.project_id) / (stamp + '-' + uuid.uuid4().hex)
     folder.mkdir(parents=True)
@@ -1363,7 +1924,6 @@ def commit_repair(plan, result, *, approved_text_ids=()):
     record = dict(version=1, at=result.started_at, project_path=str(path), project_id=str(project.project_id),
                   backup=str(backup), backup_sha256=plan.file_identity['sha256'], backup_size=plan.file_identity['size'],
                   requests=result.requests, elapsed_seconds=round(result.elapsed, 1), models=result.models,
-                  text_approval={'actor': 'user', 'proposal_ids': sorted(required)} if required else None,
                   categories={key: dict(total=item.total, fixed=item.fixed, left=item.left, status=item.status,
                                         error=item.error, reasons=[list(r) for r in item.reasons])
                               for key, item in result.categories.items()},
@@ -1372,14 +1932,22 @@ def commit_repair(plan, result, *, approved_text_ids=()):
         fixed=result.fixed, left=result.left, changes=len(result.changes))
     # Prepare the exact bytes and the matching undo record before publishing
     # a project that points at that record. The rename stays on one volume.
-    with tempfile.TemporaryDirectory(prefix='.ai-repair-', dir=path.parent) as staging:
-        staged = save_project(project, Path(staging) / path.name)
-        record['saved_sha256'] = file_identity(staged)['sha256']
-        _write_record(folder / 'record.json', record)
-        if file_identity(path) != plan.file_identity:
-            raise ValueError('兔白保存前工程被改过，结果没有写入')
-        publish_staged(staging, path)     # first: the project refers to these files
-        os.replace(staged, path)
+    try:
+        with tempfile.TemporaryDirectory(prefix='.ai-repair-', dir=path.parent) as staging:
+            from ..projects.durable_proposal import checkpoint_source,save_detached
+            staged = (save_detached(project,path,Path(staging)/path.name)
+                      if checkpoint_source(path,project) else save_project(project, Path(staging) / path.name))
+            record['saved_sha256'] = file_identity(staged)['sha256']
+            _write_record(folder / 'record.json', record)
+            if file_identity(path) != plan.file_identity:
+                raise ValueError('兔白保存前工程被改过，结果没有写入')
+            publish_staged(staging, path)     # first: the project refers to these files
+            from ..projects import before_upgrade
+            before_upgrade.keep(path)
+            replace_atomic(staged, path)
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)       # it can be tried again
+        raise
     _log('completion.ai_repair.saved', project, record)
     return record
 
@@ -1398,11 +1966,11 @@ def _log(event, project, record):
         pass
 
 
-def read_record(project_path):
+def read_record(project_path, project=None):
     """The latest 兔白处理 record of this project file, if its backup still exists."""
     from ..projects.studio_project import load_project
     try:
-        project = load_project(project_path)
+        project = project if project is not None else load_project(project_path)
     except (OSError, ValueError, TypeError):
         return None
     pointer = project.generation_metadata.get(RECORD_KEY) or {}
@@ -1417,6 +1985,19 @@ def read_record(project_path):
     return record
 
 
+def result_of(record):
+    """A finished run read back from its record: the list and the way back outlive the window and the program."""
+    kinds = {key: CategoryResult(key, int(row.get('total') or 0), int(row.get('fixed') or 0), int(row.get('left') or 0),
+                                 [tuple(reason) for reason in row.get('reasons') or ()], [],
+                                 str(row.get('status') or 'done'), str(row.get('error') or ''))
+             for key, row in (record.get('categories') or {}).items() if key in CATEGORIES}
+    for row in record.get('changes') or ():
+        if row.get('category') in kinds:
+            kinds[row['category']].changes.append(Change(**row))
+    return RepairResult(None, kinds, requests=int(record.get('requests') or 0), started_at=str(record.get('at') or ''),
+                        elapsed=float(record.get('elapsed_seconds') or 0), models=record.get('models') or {})
+
+
 def edited_since(record):
     """Was the project file changed after the last 兔白 save (by Studio, proofreading…)?"""
     try:
@@ -1424,6 +2005,14 @@ def edited_since(record):
                 or file_identity(record['project_path'])['sha256'] != record.get('saved_sha256'))
     except OSError:
         return True
+
+
+def changed_since(plan):
+    """Was the project file written after this plan was made?"""
+    try:
+        return file_identity(plan.project_path) != plan.file_identity
+    except OSError:
+        return False
 
 
 def restore_before_repair(record):
@@ -1462,19 +2051,39 @@ def set_change_undone(record, change_id, undone):
     if change is None or bool(change.get('undone')) == bool(undone):
         return False
     path = record['project_path']
-    before_save = file_identity(path)
+    original = Path(path).read_bytes()
+    before_save = dict(size=len(original), sha256=hashlib.sha256(original).hexdigest())
     project = load_project(path)
     remove, insert = (change['after'], change['before']) if undone else (change['before'], change['after'])
+    paths = (change.get('meta') or {}).get('paths', ())
+    if _translated_since(project, paths, 'after' if undone else 'before'):
+        return False
     if (remove or insert) and not _swap(project, remove, insert):
         return False
-    for row in (change.get('meta') or {}).get('paths', ()):
+    for row in paths:
         _meta_set(project, row['where'], row['id'], row['before'] if undone else row['after'])
     if file_identity(path) != before_save:
         return False
-    later_edits = record.get('later_edits', False) or before_save['sha256'] != record.get('saved_sha256')
+    noted = {key: record.get(key) for key in ('later_edits', 'saved_sha256')}
     save_project(project, path)
     change['undone'] = bool(undone)
-    record['later_edits'] = later_edits
+    record['later_edits'] = bool(noted['later_edits']) or before_save['sha256'] != noted['saved_sha256']
     record['saved_sha256'] = file_identity(path)['sha256']
-    _write_record(record['_path'], {k: v for k, v in record.items() if not k.startswith('_')})
+    try:
+        _write_record(record['_path'], {k: v for k, v in record.items() if not k.startswith('_')})
+    except OSError:
+        # The list would go on offering what is already undone.
+        change['undone'] = not undone
+        record.update(noted)
+        _write_atomic(path, original)
+        raise
     return True
+
+
+def changed_again(record, change_id):
+    """The latest change of hers that touched the same captions after this one and still stands."""
+    rows = record['changes']
+    index = next((at for at, row in enumerate(rows) if row['change_id'] == change_id), len(rows))
+    ids = lambda row: {cue['id'] for cue in (*row['before'], *row['after'])}
+    mine = ids(rows[index]) if index < len(rows) else set()
+    return next((row for row in reversed(rows[index + 1:]) if not row.get('undone') and ids(row) & mine), None)

@@ -197,14 +197,24 @@ def export_source_slices(
     return slices
 
 
+# Millisecond edits round a source PTS by up to 0.5 ms. The measured mpv
+# EDL boundary tolerance is 0.05 ms. Leave one more tolerance for rounding.
+EDL_EDGE_MS = .05
+EARLY_MS = .5 + 2 * EDL_EDGE_MS
+
+
 def write_mpv_edl(sequence: EditSequence, dest: str | Path) -> Path:
-    """Write mpv EDL v0. The length escape counts UTF-8 bytes, even on Windows."""
+    """Write mpv EDL v0. The length escape counts UTF-8 bytes, even on Windows.
+
+    Move both read boundaries together, preserving the exact duration even at
+    source zero. Clipping a negative preroll to zero would extend the other
+    edge into the next frame. This affects the video list only."""
     target = Path(dest)
     target.parent.mkdir(parents=True, exist_ok=True)
     lines = ["# mpv EDL v0"]
     for segment in sequence.segments:
         length = max(0.001, segment.duration_ms / 1000.0)
-        start = segment.source_in_ms / 1000.0
+        start = (segment.source_in_ms - EARLY_MS) / 1000.0
         path = Path(segment.source_path or sequence.source_path).resolve().as_posix()
         lines.append(f"%{len(path.encode('utf-8'))}%{path},{start:.6f},{length:.6f}")
     # CRLF in the signature makes the Windows mpv demuxer reject the file.

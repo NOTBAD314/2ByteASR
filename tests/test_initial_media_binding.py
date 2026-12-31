@@ -31,6 +31,15 @@ def initial_binding(tmp_path, monkeypatch):
     controller.applied_seek_state = MethodType(MpvController.applied_seek_state, controller)
     controller.post_load_at = MethodType(MpvController.post_load_at, controller)
     controller.post_seek = MethodType(MpvController.post_seek, controller)
+    from twobyteasr.playback.player_commands import PlayerCommands
+    controller.transport=PlayerCommands('initial-binding')
+    controller._desired_lock=threading.Lock()
+    controller._desired_commands={}
+    controller._actor = None
+    controller._load_accepted = lambda reply: None
+    controller._send_ticket = MethodType(MpvController._send_ticket, controller)
+    controller._load_output_options=MethodType(MpvController._load_output_options,controller)
+    controller._subtitle_media_ready=True
     controller._post = lambda callback, **kw: pending.append(callback) or True
     controller.set_paused = lambda value: None
     controller.post_set_speed = lambda value: True
@@ -105,6 +114,8 @@ def initial_binding(tmp_path, monkeypatch):
         _apply_active_video_track_volume=lambda track: None,
         _maybe_apply_av_sync_map=lambda: None)
     page._activate_multitrack_preview = MethodType(StudioVideoFlowMixin._activate_multitrack_preview, page)
+    page._resolve_multitrack_preview=MethodType(StudioVideoFlowMixin._resolve_multitrack_preview,page)
+    page._sync_decoder_cut_stop=MethodType(StudioVideoFlowMixin._sync_decoder_cut_stop,page)
     page.sync = MethodType(StudioVideoFlowMixin._sync_multitrack_preview_at, page)
     page._readiness = SimpleNamespace(generation=12, active=True)
     monkeypatch.setattr(canvas, '_studio_page', lambda: page)

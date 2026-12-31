@@ -10,7 +10,7 @@ import pytest
 
 import subtitle_core as legacy  # noqa: F401  (loads the core before the timing helpers)
 from twobyteasr.recognition.transcript_data import SpeechSegment, WordUnit
-from twobyteasr.subtitle_rules.number_fidelity import format_segment
+from twobyteasr.subtitle_rules.number_fidelity import apply_number_format, format_segment, numeric_event_values
 from twobyteasr.subtitle_rules.segmentation_alignment import segment_content_timeline
 from twobyteasr.subtitle_rules.text_rules import content_only, display_length
 from twobyteasr.subtitle_rules.timing import build_local_source_cues
@@ -32,12 +32,18 @@ def _segment(text, step=0.1):
     return SpeechSegment(1, 1.0, time, text, 0.9, words, speaker='S01')
 
 
-# Line 3's only number was 十分 "enough". Since the 十分 adverb rule (also
-# 2026-10-16) it is not formatted, so only lines 1-2 take the mapped path.
+# Replay the second line's old numeric mapping explicitly. Today's conservative
+# formatter leaves 六千って unchanged, but older jobs still have those timings.
 @pytest.mark.parametrize('text', USER_LINES[:2])
 def test_formatted_japanese_line_keeps_one_time_per_character(text):
     segment = _segment(text)
     format_segment(segment, source_text=text, protected_terms=())
+    if text == USER_LINES[1]:
+        assert segment.text == text and not segment.caption_arbitration.get('numeric_formatting')
+        index = text.index('六千')
+        apply_number_format(segment, text.replace('六千', '6000'), [
+            dict(start=index, end=index+2, source='六千', value='6000', kind='integer',
+                 output_start=index, output_end=index+4)])
     assert segment.caption_arbitration.get('numeric_formatting')  # the mapped path is taken
     units = segment_content_timeline(segment, ())
     assert len(units) == display_length(segment.text)
@@ -104,5 +110,6 @@ def test_chinese_proofreading_finish_still_formats_numbers(context, monkeypatch)
     _, ctx, _ = context
     ctx.task_language = 'zh'
     row = _polish_unchanged(monkeypatch, _segment('花了三百块一万金币'))
-    assert row.text == '花了300块10000金币'
+    assert row.text == '花了300块1万金币'
+    assert numeric_event_values(row.text) == ('300', '10000')
     assert row.caption_arbitration.get('numeric_formatting')

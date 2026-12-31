@@ -177,6 +177,7 @@ def test_influence_sliders_drag_into_one_undo_step_and_alt_moves_both(keyed_pane
     assert [point[1] for point in clip.effects['video_keyframes']['scale_x']] == [1., 1.5, 1.2]  # values untouched
     page.undo_stack.undo()
     assert _curves(clip)[1] == 'linear'
+    await_gui(lambda: panel.lane.points[1][2] == 'linear' and out.value() == 0)  # the panel follows an undo a moment later
     # Alt: both sides together. 入 of the key at 500 is the segment that starts at 100.
     with monkeypatch.context() as alt:
         alt.setattr(QApplication, 'keyboardModifiers', staticmethod(lambda: Qt.AltModifier))

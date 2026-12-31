@@ -373,9 +373,76 @@ def test_sheet_names_the_stretch_and_confirms_edited_captions(tmp_path, monkeypa
     page.close_page()
 
 
+@pytest.mark.parametrize('status', ['done', 'review', 'failed', 'cancelled'])
+def test_range_task_follows_writeback_and_retries_original_window(tmp_path, monkeypatch, status):
+    from types import SimpleNamespace
+    from twobyteasr.app.ui import MainWindow
+
+    page = _page(tmp_path, monkeypatch)
+    try:
+        snapshot, result, _ = _plan_from_result(page.project, tmp_path)
+        path = save_project(result, tmp_path / 'studio' / 'recognition-results' / 'job' / '识别结果.2byteproj')
+        start, end = snapshot['range_ms']
+        originals = [cue.text for cue in page.project.cues if cue.start_ms < end and cue.end_ms > start]
+        page._recognition_range = snapshot['range_ms']
+        page._recognition_running = True
+        page._recognition_show_status('识别中')
+        task = page._recognition_subtitle_task
+        row = task.rows['source']
+        assert task.kind == '局部重新识别'
+        assert [row['start_ms'], row['end_ms']] == [start, end]
+        assert row['original_cue_count'] == len(originals)
+        assert row['input_text'] == '\n'.join(originals)
+        page.finish_recognition_runtime()
+        assert task.ended is None and task.rows['source']['status'] == 'running'
+        if status == 'failed':
+            page.project.studio_state['review_confirmations'] = {page.project.cues[1].id: True}
+        elif status == 'cancelled':
+            page.project.cues[1].text = '手改保留'
+            monkeypatch.setattr('twobyteasr.studio.studio_range_recognition.ask_replace_edited', lambda *args: False)
+        context = {'snapshot': snapshot, 'range_review': status == 'review'}
+        window = SimpleNamespace(_studio_recognition_context=context, studio_page=page)
+        MainWindow._finish_studio_recognition(window, str(path))
+        row = task.rows['source']
+        assert task.ended is not None and row['status'] == status
+        assert row['input_text'] == '\n'.join(originals)
+        written = status in {'done', 'review'}
+        final = [cue for cue in page.project.cues if cue.start_ms < end and cue.end_ms > start]
+        assert row['final_texts'] == [cue.text for cue in final]
+        assert row['output_ids'] == ([cue.id for cue in final] if written else [])
+        if written or status == 'cancelled':
+            assert row['validated_texts'] == ['改好了一', '改好了二', '最后一句']
+        if status in {'review', 'failed'}:
+            assert row['error']
+        panel = page._subtitle_task_panel()
+        panel.show()
+        panel.refresh(force=True)
+        panel.table.selectRow(panel._row_indexes['source'])
+
+        def lines(card):
+            return [label.text() for label in card.findChildren(type(panel.next_lead))
+                    if label.objectName() == 'taskSegment']
+
+        assert lines(panel.input_card) == originals
+        assert lines(panel.final_card) == row['final_texts']
+        assert lines(panel.validated_card) == row['validated_texts']
+        assert panel.retry_button.isEnabled() is (status != 'done')
+        if status != 'done':
+            opened = []
+            monkeypatch.setattr(page, '_open_recognition_sheet', lambda range_ms: opened.append(range_ms))
+            panel.retry_button.click()
+            assert opened == [[start, end]]
+    finally:
+        page.close_page()
+
+
 def test_finished_range_replaces_the_stretch_as_one_undo_step(tmp_path, monkeypatch):
     page = _page(tmp_path, monkeypatch)
     page.project.cues[1].transform.update(display_break=True, no_display_extension=True)
+    from twobyteasr.projects.unified_document import attached, bind, release
+    if attached(page.project) is not None:      # that line went behind the writer
+        release(page.project)
+        bind(page.project)
     snapshot, result, _plan = _plan_from_result(page.project, tmp_path)
     path = save_project(result, tmp_path / "studio" / "recognition-results" / "job" / "识别结果.2byteproj")
     before = [cue.text for cue in page.project.cues]
@@ -428,7 +495,8 @@ def test_stretch_edited_meanwhile_is_asked_and_moved_edit_is_refused(tmp_path, m
     page = _page(tmp_path, monkeypatch)
     snapshot, result, _plan = _plan_from_result(page.project, tmp_path)
     path = save_project(result, tmp_path / "studio" / "recognition-results" / "job" / "识别结果.2byteproj")
-    page.project.cues[1].text = "识别期间改的"
+    from twobyteasr.timeline.studio_commands import SetCueFieldsCommand
+    page.undo_stack.push(SetCueFieldsCommand(page.project, page.project.cues[1].id, {"text": "识别期间改的"}, "typed"))
     answers = []
     monkeypatch.setattr(studio_range_recognition, "ask_replace_edited", lambda _page: answers.append(1) or False)
     assert not page.apply_range_recognition_result(str(path), snapshot)

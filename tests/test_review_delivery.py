@@ -115,8 +115,8 @@ def test_inline_draft_survives_late_results_and_cache_rebinds_hits(page):
     w._show_result(preview(list(texts)), p, True, texts)
     APP.processEvents()
     w.list.grab()
-    visible_checks = [owner for _, action, owner, _ in w.list._hit_boxes if action == 'check']
-    assert len(set(visible_checks)) >= 2
+    marked = [owner for _, action, owner, _ in w.list._hit_boxes if action == 'mark']
+    assert len(set(marked)) >= 2
     w.list.ensure_visible('50')
     w.list.current = '50'
     w.list.start_edit('50', '输入中的文字')

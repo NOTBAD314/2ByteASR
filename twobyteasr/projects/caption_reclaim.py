@@ -17,8 +17,10 @@ from operator import is_
 from sys import getrefcount
 
 from .document_read import EDIT_JOURNAL_KEY, FieldDirectory
+from .edit_journal import compact_graph
 from .save_ownership import MUTABLE_FIELDS
 
+SMALLEST = 64               # fewer captions: copying them all costs nothing worth a second thread
 WATCH_LIMIT = 1500          # more captions still in use elsewhere: not at rest
 LIVE_VALUE_BYTES = 64_000   # a larger setting is compared by the owner of its command, as a save does
 _BANKS = ('studio_state', 'generation_metadata')
@@ -40,7 +42,7 @@ def wanted(project):
     owner, runtime = attrs.get('_formal_owner'), attrs.get('_studio_state_runtime')
     return bool(owner is not None and owner.legacy and owner.studio_bound and runtime is not None
                 and runtime._active is None and not attrs.get('_caption_preview_active')
-                and attrs.get('render_settings', {}).get('_cue_domain') == 'timeline' and len(project.cues) >= 64)
+                and attrs.get('render_settings', {}).get('_cue_domain') == 'timeline' and len(project.cues) >= SMALLEST)
 
 
 def prepare(project, revision):
@@ -48,7 +50,7 @@ def prepare(project, revision):
     from ..timeline.caption_revision import CaptionRevision
     cues = project.cues
     try:
-        root = CaptionRevision.capture(project)
+        root = CaptionRevision.capture(project, journal_blob=False)     # ``take`` hands the history over
         if root is None:
             return None
         ordered = sorted(cues, key=lambda cue: cue.start_ms)         # the table's order, document order on a tie
@@ -72,12 +74,15 @@ def discard(prepared):
     prepared.leftover.clear()
     while stack:
         item, allowed = stack.pop()
-        if isinstance(item, (dict, list)) and len(item) > 400 and getrefcount(item) <= allowed:
+        # A FieldDirectory can still own a released evidence bank. Calling
+        # its public popitem() would decode files and mutate aliased data.
+        # Only dismantle plain containers. Drop wrappers by reference.
+        if type(item) in (dict, list) and len(item) > 400 and getrefcount(item) <= allowed:
             while item:
                 for _ in range(min(200, len(item))):
                     item.popitem() if isinstance(item, dict) else item.pop()
                 time.sleep(.001)
-        elif isinstance(item, dict) and getrefcount(item) <= allowed:
+        elif type(item) is dict and getrefcount(item) <= allowed:
             while item:
                 stack.append((item.popitem()[1], 2))
         del item
@@ -125,6 +130,8 @@ def take(project, prepared, store, rebind):
     owner.legacy, owner.banks = False, {}
     for name, values in plain.items():
         bank = owner.banks[name] = FieldDirectory(root, name, owner)
+        if name == 'studio_state' and EDIT_JOURNAL_KEY in values:
+            bank[EDIT_JOURNAL_KEY] = compact_graph(values[EDIT_JOURNAL_KEY])
         blobs = bank.blobs
         for key, value in values.items():
             # The object itself stays the live value: a panel may hold it.

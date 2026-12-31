@@ -54,6 +54,12 @@ class PlaybackClock:
     # adopted as the truth anchor instead.
     SEEK_ACK_TIMEOUT_MS = 2500.0
     MAX_RATE_CORRECTION_RATIO = 0.12
+    # A picture this far behind for this long is no late sample.
+    FAR_BEHIND_MS = 2000.0
+    FAR_BEHIND_S = 1.5
+    # Only extrapolate a small delivery gap beyond an observed video sample.
+    # Repeated heartbeats for the same PTS must never buy another interval.
+    VIDEO_LEAD_MS = 80.0
     TRACE_LIMIT = 8192
 
     def __init__(self, *, now: float | None = None) -> None:
@@ -70,12 +76,14 @@ class PlaybackClock:
         self._playback_rate = 1.0
         self._rate_correction = 0.0
         self._paused = True
+        self._video_ceiling = None
         self._presentation_held = False
         self._seeking = False
         self._exact_seek_pending = False
         self._seek_target_ms: float | None = None
         self._seek_started_ts: float | None = None
         self._pause_target: bool | None = None
+        self._far_behind_since: float | None = None
         self._last_source_interval_ms = 75.0
         self._source = "reset"
         self._trace: deque[tuple[PlaybackPositionSnapshot, str, bool, str]] = deque(maxlen=self.TRACE_LIMIT)
@@ -204,11 +212,21 @@ class PlaybackClock:
             else max(0.0, current - self._presentation_anchor_ts)
         )
         effective_rate = max(0.0, self._playback_rate + self._rate_correction)
-        return max(0.0, self._presentation_anchor_ms + elapsed * 1000.0 * effective_rate)
+        estimate=max(0.0, self._presentation_anchor_ms + elapsed * 1000.0 * effective_rate)
+        if self._video_ceiling is not None:
+            estimate=min(estimate,self._video_ceiling)
+        return estimate
 
     def precise_presentation_ms(self):
         """Same presentation anchor and rate at sub-tick resolution on Windows Python 3.10."""
         return self.presentation_position_ms(elapsed_ms=(time.perf_counter()-self._presentation_anchor_perf)*1000)
+
+    @property
+    def waiting_for_video(self):
+        """A decoder-owned presentation reached its last permitted sample."""
+        return (self._video_ceiling is not None and not self._paused and
+                not self._exact_seek_pending and not self._presentation_held and
+                self._snapshot.presentation_media_ms>=self._video_ceiling-.001)
 
     def set_presentation_hold(self, held: bool) -> None:
         """Hold an acknowledged frame while its physical transport resumes.
@@ -253,7 +271,11 @@ class PlaybackClock:
         reason: str = "explicit_discontinuity",
     ) -> PlaybackPositionSnapshot:
         current = time.monotonic() if now is None else float(now)
+        if reason!='transport_hold':
+            self._video_ceiling=None
         target = max(0.0, float(media_ms))
+        if self._video_ceiling is not None:
+            target=min(target,self._video_ceiling)
         previous = self._snapshot.presentation_media_ms
         if paused is not None:
             self._paused = bool(paused)
@@ -279,6 +301,11 @@ class PlaybackClock:
         now: float | None = None,
         reason: str,
     ) -> PlaybackPositionSnapshot:
+        # A pause, rate change or resume after an IPC hold is not a new
+        # decoded sample. Retain the last video frontier across the ACK.
+        frontier=self._video_ceiling
+        if frontier is not None:
+            presentation_ms=min(presentation_ms,frontier)
         snapshot = self.force_position(
             presentation_ms,
             paused=paused,
@@ -286,12 +313,33 @@ class PlaybackClock:
             now=now,
             reason=reason,
         )
+        self._video_ceiling=frontier
         if paused is not None:
             # Keep the optimistic UI state authoritative until mpv confirms
             # the matching pause value. A time-pos event already in the actor
             # queue may still carry the previous pause property.
             self._pause_target = bool(paused)
         return snapshot
+
+    def shift(self, delta_ms: float) -> PlaybackPositionSnapshot:
+        """The film moved under a player that plays on: the same sample has another project time.
+
+        No new epoch and no new observation. Everything measured in project
+        time moves together, so nothing looks like a jump of the decoder.
+        """
+        delta = float(delta_ms)
+        previous = self._snapshot.presentation_media_ms
+        self._observed_media_ms += delta
+        self._presentation_anchor_ms += delta
+        if self._video_ceiling is not None:
+            self._video_ceiling += delta
+        self._source = "film_moved"
+        self._snapshot = replace(
+            self._snapshot, observed_media_ms=self._observed_media_ms, source=self._source,
+            presentation_media_ms=max(0.0, previous + delta))
+        self._record("shift", accepted=True, reason="film_moved")
+        self._audit_write("film_moved", previous, self._snapshot.presentation_media_ms)
+        return self._snapshot
 
     def begin_unattached_position(self, target_ms: float, *, paused: bool) -> PlaybackPositionSnapshot:
         """A timeline gap has no decoder acknowledgement to wait for."""
@@ -310,6 +358,8 @@ class PlaybackClock:
         current = time.monotonic() if now is None else float(now)
         previous = self._snapshot.presentation_media_ms
         self._generation += 1
+        self._video_ceiling=None
+        self._far_behind_since = None
         self._seek_target_ms = max(0.0, float(target_ms))
         self._seek_started_ts = current
         self._exact_seek_pending = True
@@ -342,6 +392,7 @@ class PlaybackClock:
         align_forward: bool = False,
         observed_perf_counter_ts: float | None = None,
         seek_completed: bool = False,
+        decoder_owned: bool = False,
     ) -> tuple[PlaybackPositionSnapshot, bool, str]:
         current_ts = time.monotonic() if now is None else float(now)
         previous_snapshot_ms = self._snapshot.presentation_media_ms
@@ -474,6 +525,10 @@ class PlaybackClock:
                 )
                 frame_now=observed+max(0.,observation_age)*1000*self._playback_rate
                 anchor = max(current_position, frame_now) if align_forward else current_position
+                if drift_ms >= -self.FAR_BEHIND_MS:
+                    self._far_behind_since = None
+                elif self._far_behind_since is None:
+                    self._far_behind_since = current_ts
                 settle_horizon_s = max(0.35, self._last_source_interval_ms * 4.0 / 1000.0)
                 desired_correction = drift_ms / 1000.0 / settle_horizon_s
                 correction_limit = self._playback_rate * self.MAX_RATE_CORRECTION_RATIO
@@ -486,12 +541,33 @@ class PlaybackClock:
                     if drift_ms < -self.SEEK_ACK_TOLERANCE_MS
                     else "drift_absorbed"
                 )
-                if align_forward and frame_now > current_position:
+                if self._far_behind_since is not None and current_ts - self._far_behind_since >= self.FAR_BEHIND_S:
+                    # No late sample: the picture really plays there, and no
+                    # correction of the rate would ever bring the two together.
+                    self._far_behind_since = None
+                    anchor = observed
+                    self._rate_correction = 0.0
+                    reason = 'seek_ack_missed'
+                elif align_forward and frame_now > current_position:
                     self._rate_correction = 0.0
                     reason = 'forward_frame_anchor'
 
         if pause_acknowledged:
             reason = "pause_acknowledged"
+
+        self._video_ceiling=None
+        if (align_forward or decoder_owned) and not self._seeking:
+            # Only an accepted epoch can move this frontier. Keep a frame
+            # already displayed, but discard unpresented wall-time estimates.
+            floor=observed if discontinuity or reason.startswith('seek_ack') else previous_snapshot_ms
+            self._video_ceiling=max(floor,observed+self.VIDEO_LEAD_MS)
+            if decoder_owned and not self._paused and anchor<observed:
+                anchor=observed
+                self._rate_correction=0.0
+                reason='forward_frame_anchor'
+            if anchor>self._video_ceiling:
+                anchor=self._video_ceiling
+                reason='decoder_lead_limited'
 
         self._presentation_anchor_ms = max(0.0, anchor)
         self._presentation_anchor_ts = current_ts
@@ -500,6 +576,12 @@ class PlaybackClock:
         self._record("observation", accepted=True, reason=reason)
         self._audit_write(source, previous_snapshot_ms, self._presentation_anchor_ms)
         return self._snapshot, True, reason
+
+
+    def seek_not_sent_yet(self) -> None:
+        """The player has not been given this seek: its answer is not overdue, and nothing it shows is one."""
+        if self._exact_seek_pending:
+            self._seek_started_ts = time.monotonic()
 
 
 __all__ = ["PlaybackClock", "PlaybackPositionSnapshot", "backward_replay_windows"]

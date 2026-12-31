@@ -92,9 +92,9 @@ def paint_command(project,cue_ids,fields,*,layer='original',changed=None):
     if any(not isinstance(value,str) or not QColor(value).isValid() for value in fields.values()):
         raise ValueError('无效的字幕颜色')
     wanted=frozenset(cue_ids);entries={};inherited={}
-    translations=project.generation_metadata.get('translations',{})
-    for cue in project.cues:
-        if cue.id not in wanted:continue
+    from ..projects.document_read import read_fields, read_selected
+    translations=read_fields(project,'generation_metadata').get('translations',{}) if 'outline_color' in fields else {}
+    for cue in read_selected(project,wanted):
         before=cue.appearance_override;after=dict(before)
         if 'outline_color' in fields:
             from .style_resolution import recipe_for_cue

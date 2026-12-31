@@ -31,6 +31,39 @@ def _part(image, rect, dpr):
 
 
 @pytest.mark.parametrize('dpr', (1.0, 1.25, 1.75))
+def test_video_headers_are_reused_only_for_content_patches(preview, monkeypatch, dpr):
+    from twobyteasr.studio import studio_video_track
+    from twobyteasr.timeline.studio_media_pool import create_video_track
+
+    project = _project()
+    project.validate()
+    create_video_track(project, 'V2')
+    timeline = _timeline(project, (1180, 680))
+    original = studio_video_track.paint_video_track_header
+    calls = []
+
+    def draw(*args, **kwargs):
+        calls.append(kwargs['track_id'])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(studio_video_track, 'paint_video_track_header', draw)
+    try:
+        _exact(timeline, dpr)
+        assert set(calls) == {'V1', 'V2'}
+        calls.clear()
+        timeline._zoom_at(650, 0.8)
+        shown = _previewed(timeline, dpr)
+        assert calls == []
+        exact = _exact(timeline, dpr)
+        assert set(calls) == {'V1', 'V2'}
+        for row in timeline._video_track_rects().values():
+            rect = QRect(0, round(row.top()) + 2, timeline._content_right() - 1, round(row.height()) - 4)
+            assert _part(shown, rect, dpr) == _part(exact, rect, dpr)
+    finally:
+        timeline.close()
+
+
+@pytest.mark.parametrize('dpr', (1.0, 1.25, 1.75))
 @pytest.mark.parametrize('factor', (0.8, 1.25))
 def test_zoom_preview_keeps_headers_ruler_and_new_time_exact(preview, dpr, factor):
     timeline = _timeline(_project())
@@ -71,6 +104,38 @@ def test_steps_stretch_the_same_exact_picture_and_rest_redraws_it(preview):
         assert timeline._static_timeline_cache[3][1] == timeline.visible_duration_ms
         settled = timeline._static_timeline_cache[1].toImage().copy()
         assert settled == _exact(timeline)
+    finally:
+        timeline.close()
+
+
+@pytest.mark.parametrize('dpr', (1.0, 1.25, 1.75))
+def test_covered_zoom_burst_uses_existing_video_until_settle(preview, monkeypatch, dpr):
+    project = _project()
+    project.validate()
+    timeline = _timeline(project, (1180, 620))
+    calls = []
+    paint = timeline._paint_video_lanes
+
+    def traced(*args, **kwargs):
+        calls.append(timeline.visible_duration_ms)
+        return paint(*args, **kwargs)
+
+    try:
+        _exact(timeline, dpr)
+        monkeypatch.setattr(timeline, '_paint_video_lanes', traced)
+        for _ in range(4):
+            timeline._zoom_at(600, .8)
+            _previewed(timeline, dpr)
+        assert calls == [19200]
+        timeline._settle_static_pan()
+        settled = _picture(timeline, dpr)
+        assert calls[-1] == timeline.visible_duration_ms
+        assert settled == _exact(timeline, dpr)
+        timeline._zoom_at(600, .8)
+        _previewed(timeline, dpr)
+        timeline._zoom_at(600, 1.6)
+        _previewed(timeline, dpr)
+        assert calls[-1] == timeline.visible_duration_ms  # uncovered edge
     finally:
         timeline.close()
 

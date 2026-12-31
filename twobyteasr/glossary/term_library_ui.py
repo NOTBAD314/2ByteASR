@@ -390,10 +390,10 @@ class TermLibraryPage(QWidget):
         if os.environ.get('TWOBYTEASR_TERMS_PRESELECT', '1') != '0' and library.game_list.currentItem() is None:
             self._select_initial()
             yield
-        for _ in self._first_view_steps(library):
+        for waiting in self._first_view_steps(library):
             if interrupted_by_visit():
                 return
-            yield
+            yield waiting
         if interrupted_by_visit():
             return
         budget = GuiSlice(12)

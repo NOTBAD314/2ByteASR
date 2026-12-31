@@ -365,7 +365,7 @@ def test_group_subtitles_use_ai_completes_with_protected_turn_count_and_reuses_q
     class Provider:
         def complete(self, messages, **kw):
             body = json.loads(messages[1]['content'])
-            return json.dumps({'boundaries': [body['total_length']]})
+            return json.dumps({'lines': body['text'].split('\n')})
 
     monkeypatch.setattr(grouping, 'provider_for_stage', lambda *a, **kw: Provider())
     snapshot = resolve_provider_snapshot({'models': {'ai_service': 'custom', 'provider_profiles': {
@@ -465,7 +465,7 @@ def test_recording_pipeline_runs_five_shards_without_four_slot_starvation(tmp_pa
             graph.close()
 
 
-def test_mai_openrouter_ssl_error_retries_up_to_four_while_http500_stays_bounded(monkeypatch):
+def test_mai_openrouter_ambiguous_ssl_eof_stops_while_http500_stays_bounded(monkeypatch):
     import numpy as np
     import requests
     from twobyteasr.recognition import asr
@@ -489,10 +489,12 @@ def test_mai_openrouter_ssl_error_retries_up_to_four_while_http500_stays_bounded
             return NS(status_code=200, reason='OK', text='{}',
                       json=lambda: {'text': '测试成功', 'segments': [], 'words': []})
 
-    monkeypatch.setattr(asr, '_ASR_API_THROTTLE', NS(acquire=lambda: None, report_success=lambda: None, report_429=lambda *a: None))
+    monkeypatch.setattr(asr, '_ASR_API_THROTTLE', NS(acquire=lambda *a: None, report_success=lambda: None, report_429=lambda *a: None))
     monkeypatch.setattr(asr.time, 'sleep', lambda *_: None)
-    res = asr.call_qwen_asr_api(np.zeros(1600, dtype=np.float32), '', endpoint=endpoint, requests_module=SSLRequests())
-    assert len(ssl_calls) == 3 and res['text'] == '测试成功'
+    from twobyteasr.recognition.asr_request_budget import SubmissionUncertain
+    with pytest.raises(SubmissionUncertain):
+        asr.call_qwen_asr_api(np.zeros(1600, dtype=np.float32), '', endpoint=endpoint, requests_module=SSLRequests())
+    assert len(ssl_calls) == 1
 
     http500_calls = []
 

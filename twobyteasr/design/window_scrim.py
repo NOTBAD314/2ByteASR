@@ -2,9 +2,9 @@
 from functools import lru_cache
 import sys
 
-from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QColor,QPainter
-from PySide6.QtWidgets import QApplication,QWidget
+from PySide6.QtWidgets import QApplication,QDialog,QWidget
 
 
 @lru_cache(maxsize=1)
@@ -89,9 +89,10 @@ class CompositorScrim(QObject):
 
     active = []                 # bottom to top
 
-    def __init__(self, host, backdrop):
+    def __init__(self, host, backdrop, dialog=None):
         super().__init__(host)
         self.host = host
+        self.dialog = dialog        # whose dim this is
         self.backdrop = backdrop
         self.color = QColor(backdrop.color)
         self.cover = None
@@ -109,11 +110,15 @@ class CompositorScrim(QObject):
         stage = compositor.Stage.acquire(hwnd, rect, above=below[-1].stage.hwnd if below else hwnd)
         if stage is None:
             raise OSError('no stage for the dim')
-        chrome = WindowPanel(self.host)._chrome()
         color = QColor(self.color)
         color.setAlpha(255)
-        if chrome is not None and chrome.margin():
-            x, y, width, height, radius = WindowPanel(self.host).shape()[:5]
+        # Only what is not dimmed yet, in its own outline. 2026-12-23 (user: popups over popups must not get
+        # darker and darker): over a card in the main window (``ModalHost``) the rest is dimmed already.
+        shape = card_shape(self.host)
+        if shape is None and isinstance(self.host, QDialog):
+            shape = WindowPanel(self.host).shape()
+        if shape is not None and shape[4] > 0:
+            x, y, width, height, radius = shape[:5]
             self.layer = stage.picture(shell(width, height, radius, color)).put(x=x, y=y)
         else:
             self.layer = stage.fill(color, rect[2], rect[3])
@@ -153,8 +158,9 @@ class CompositorScrim(QObject):
         stage, self.stage = self.stage, None
         if self in self.active:
             self.active.remove(self)
-        if isValid(self.host):
-            self.host.removeEventFilter(self)
+        host, self.host, self.dialog = self.host, None, None     # no cycle through a window that may go
+        if host is not None and isValid(host):
+            host.removeEventFilter(self)
         if stage is not None:
             stage.release()
 
@@ -163,6 +169,9 @@ class CompositorScrim(QObject):
             kind = event.type()
             if kind in (QEvent.Type.Resize, QEvent.Type.ScreenChangeInternal, QEvent.Type.Show):
                 self._rebuild()
+                # The window moves its card after this filter has run: once more with the card in its place.
+                if kind != QEvent.Type.Show and getattr(self.host, '_modal_host', None) is not None:
+                    QTimer.singleShot(0, self, lambda: self.stage is not None and self._rebuild())
             elif kind == QEvent.Type.Move:
                 from . import compositor
                 self.stage.place(compositor.window_rect(int(self.host.winId()), inside=True), keep=True)
@@ -180,13 +189,40 @@ def top_scrim(owner):
     return found[-1].stage.hwnd if found else 0
 
 
-def acquire_over(backdrop, host):
-    """The compositor's dim over ``host``, or None where it cannot be used."""
+def card_shape(window):
+    """``PanelFlight`` shape of the card shown inside ``window`` over its own dim, in the window; else None."""
+    modal = getattr(window, '_modal_host', None)
+    if not isinstance(modal, QWidget) or not modal.isVisible() or not modal.card.isVisible():
+        return None
+    from . import compositor
+    from .panel_flight import CardPanel
+    panel = CardPanel(modal.card)
+    x, y = panel.rect()[:2]
+    left, top = compositor.window_rect(panel.hwnd, inside=True)[:2]
+    _x, _y, width, height, radius = panel.shape()[:5]
+    return x - left, y - top, width, height, radius
+
+
+def dimmed_by(host, other=None):
+    """The open dialog that already dims ``host`` (the uppermost one), or None. ``other`` does not count."""
+    from shiboken6 import isValid
+    found = None
+    for dialog in getattr(QApplication.instance(), '_spring_visible_dialogs', ()):
+        if (dialog is not other and isValid(dialog) and dialog.isVisible()
+                and getattr(dialog, '_modal_backdrop', None) is not None
+                and dialog._modal_backdrop.parentWidget() is host):
+            found = dialog
+    return found
+
+
+def acquire_over(backdrop, host, dialog=None):
+    """The compositor's dim behind ``dialog`` over ``host``, or None where it cannot be used. Every surface is
+    dimmed once: with a dialog open over ``host`` already, the new dim covers that dialog and nothing else."""
     from .panel_flight import usable
     if not usable():
         return None
     try:
-        return CompositorScrim(host, backdrop)
+        return CompositorScrim(dimmed_by(host, dialog) or host, backdrop, dialog)
     except (OSError, RuntimeError):
         return None
 

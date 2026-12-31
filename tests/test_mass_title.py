@@ -1,5 +1,6 @@
 import pytest
-from twobyteasr.caption_design.art_medium import materials,drawing,timing
+from twobyteasr.caption_design.art_medium import drawing, timing
+from tests.old_drafts import materials
 from twobyteasr.caption_design.print_score import compile_print
 
 @pytest.mark.parametrize('medium,kind',[('voxel','cube'),('pop','bolt')])

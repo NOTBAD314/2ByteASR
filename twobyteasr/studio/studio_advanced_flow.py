@@ -107,7 +107,7 @@ class StudioAdvancedFlowMixin:
         if sample is not None and sample.get('presented_key') == key:
             self._sync_canvas_selection()
             return True
-        from ..rendering.caption_scene import CaptionScene, active_cues
+        from ..rendering.caption_scene import CaptionScene, active_cues, plate_needs_scene
         milliseconds = self._caption_sample_ms()
         cues = active_cues(self, milliseconds)
         scene = getattr(self, '_caption_scene', None)
@@ -117,7 +117,9 @@ class StudioAdvancedFlowMixin:
             from ..timeline.studio_caption_timeline import independent_captions
             from .project_canvas import player_fills
             if (len(cues) < 2 and not raster_only and not audio_tail and not independent_captions(self.project)
-                    and not getattr(self,'_caption_transform_preview',{}) and player_fills(self)):
+                    and not getattr(self,'_caption_transform_preview',{}) and not getattr(self, '_style_scrub_frames', None)
+                and not plate_needs_scene(self.project, cues)
+                    and player_fills(self)):
                 return False
             scene = self._caption_scene = CaptionScene(self)
         presented = scene.present(cues, milliseconds)
@@ -267,6 +269,11 @@ class StudioAdvancedFlowMixin:
         return snapshot
 
     def _prepared_caption(self, cue_id):
+        frames = getattr(self, '_style_scrub_frames', None)
+        if frames and (preview := frames.get(cue_id)) is not None:
+            stamp = self.style_controller._scrub_stamp
+            if stamp and stamp.current(self.project):
+                return preview
         cache = getattr(self, '_caption_playback_cache', None)
         store = getattr(self, '_revision_store', None)
         if cache is None or store is None: return None
@@ -2122,21 +2129,14 @@ class StudioAdvancedFlowMixin:
         project = self.project
         if project is None:
             return
+        from .subtitle_visibility import write_visibility
         speaker_id = str(speaker_id or "")
-        key = 'subtitle_track_visibility'
-        visibility = dict(project.studio_state.get(key, {}))
-        visibility[speaker_id] = bool(visible)
-        # The eye only owns one presentation map. A full metadata snapshot
-        # tries to serialize unrelated, lazily loaded recognition evidence.
-        from ..timeline.studio_commands import _commit_mutation
-        from ..projects.studio_runtime_state import DirtyDomain
-        _commit_mutation(project, action_id='字幕轨可见性',
-            dirty=DirtyDomain.PROJECT_METADATA | DirtyDomain.AUTOSAVE | DirtyDomain.CUE_STYLE |
-                DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.ADVANCED_PREVIEW | DirtyDomain.TIMELINE_PIXELS,
-            cue_ids=(), snapshot_cues=False, studio_state_keys=(key,), replace_state_keys=(key,),
-            mutate=lambda: project.studio_state.__setitem__(key, visibility),
-            changed=self._changed)
-        # Publish visual mirrors only after the document operation succeeds.
+        write_visibility(project, speaker_id, visible, self._changed)
+        self._show_subtitle_visibility(speaker_id, visible)
+
+    def _show_subtitle_visibility(self, speaker_id: str, visible: bool) -> None:
+        """The visual mirrors, once the document has the change."""
+        project = self.project
         self._subtitle_track_visibility[speaker_id] = bool(visible)
         (self.timeline.hidden_speakers.discard if visible else self.timeline.hidden_speakers.add)(speaker_id)
         clear = getattr(self.video, 'clear_caption_boundaries', None)

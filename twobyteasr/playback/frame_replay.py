@@ -10,7 +10,29 @@ class FrameReplay:
     def __init__(self):
         self.frames = OrderedDict()
         self.sources = {}
+        self.records = {}
         self.bytes = self.hits = self.misses = 0
+
+    def _mask_digest(self, records):
+        """The digest of a list of mask records, worked out once per list: an edit replaces the list.
+
+        A tracked mask holds megabytes of contours. Writing them out for the key of every picture took longer
+        than the picture and kept the window waiting for Python meanwhile (2026-12-23).
+        """
+        held = self.records.get(id(records))
+        if held is None or held[0] is not records:
+            if len(self.records) >= 16:
+                self.records.clear()
+            text = json.dumps(records, sort_keys=True, separators=(',',':'), allow_nan=False)
+            held = self.records[id(records)] = records, sha256(text.encode()).hexdigest()
+        return held[1]
+
+    def _brief(self, value):
+        """``value`` with the lists of mask records in it replaced by their digests."""
+        if not isinstance(value, dict):
+            return value
+        return {key: self._mask_digest(part) if key == 'object_masks' and isinstance(part, (list, tuple)) and part
+                else self._brief(part) if isinstance(part, dict) else part for key, part in value.items()}
 
     def key(self,state,current,stamp):
         if len(current) != len(state['layers']) or not current:
@@ -51,7 +73,8 @@ class FrameReplay:
                     links = [dict(link,transform=parenting.at(link['transform'],camera[1])) for link in camera[0]]
                     transform = dict(transform,camera=(links,camera[1]))
                 inputs.append((identity,frame.pts_ms,frame.width,frame.height,held[1].hex(),
-                               layer.get('source_w'),layer.get('source_h'),transform,effects,fx,layer.get('mask_moments'),
+                               layer.get('source_w'),layer.get('source_h'),transform,self._brief(effects),self._brief(fx),
+                               layer.get('mask_moments'),
                                layer.get('redaction_places')))
             if fast:
                 return (epoch,round(stamp*state['still_clock'][2]/1000),state['base'],tuple(state['size']),tuple(state['display_rect']),tuple(inputs))
@@ -75,6 +98,7 @@ class FrameReplay:
             self.bytes -= image.sizeInBytes()
         if not limit:
             self.sources.clear()
+            self.records.clear()
 
     def put(self,key,image,rect,limit):
         if key is None or image.sizeInBytes()>limit:

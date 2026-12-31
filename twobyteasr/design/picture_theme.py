@@ -160,6 +160,12 @@ def palette(choice: PictureChoice) -> tuple[ThemeDefinition, ThemeTraits]:
         success=reads(good, surface), warning=reads(warn, surface, warn_soft), warning_soft=warn_soft, danger=reads(bad, surface, bad_soft),
         danger_soft=bad_soft, shell=mix(surface, window, 0.35) if light else mix(window, "#000000", 0.18), shell_border=border,
         focus=reads(accent, surface, need=3.1), disabled=mix(muted, surface, 0.4))
+    if light:                                    # never a white box: the raised ground every light theme uses
+        from dataclasses import replace
+        from .control_tokens import raised_colour
+        raised = _until(raised_colour(theme), surface, lambda value: all(
+            contrast_ratio(each, value) >= READABLE for each in (theme.text_muted, theme.text_secondary)))
+        theme = replace(theme, surface_elevated=raised)
     names = ("primary", "timeline", "review"), ("studio", "ai", "content")
     return theme, ThemeTraits(collection="photo", text_on_accent=ink, log_text="#ece6ea",
                               role_colors=dict(zip(names[0], roles)), zone_colors=dict(zip(names[1], roles)))

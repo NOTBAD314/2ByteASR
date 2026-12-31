@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 
+from ..projects.project_snapshot import copy_json_value
 from .studio_commands import MutationOrigin, ReplaceCuesCommand
 
 
@@ -26,7 +27,8 @@ class ReplaceRangeCuesCommand(ReplaceCuesCommand):
         self.outcome = {"applied": False, "error": "", "ui_error": ""}
         selection = plan.inserted_ids[0]
         super().__init__(project, plan.cues, text, changed, MutationOrigin.ASR, selection_after=selection)
-        removed = [cue for cue in self.before if cue.id in set(plan.removed_ids)]
+        removed_ids = set(plan.removed_ids)
+        removed = [cue for cue in self.before if cue.id in removed_ids]
         # A re-recognized line gets no estimated piece of the old translation.
         from .caption_translation_splice import TranslationSplice
         self._translations = TranslationSplice(project, removed, [])
@@ -40,13 +42,13 @@ class ReplaceRangeCuesCommand(ReplaceCuesCommand):
             self._translations.after_view[cue_id] = record['text']
         self._translations.active = self._translations.active or bool(plan.translation_records)
         self._acceptance_before = copy.deepcopy(project.generation_metadata.get('transcript_acceptance'))
-        self._coverage_before = copy.deepcopy(project.generation_metadata.get('speech_coverage'))
+        self._coverage_before = copy_json_value(project.generation_metadata.get('speech_coverage'))
         self._coverage_after = None
         self._speaker_names_before = copy.deepcopy(project.generation_metadata.get('speaker_names'))
         self._recovery_metadata_before = {key:copy.deepcopy(project.generation_metadata.get(key))
             for key in ('speaker_recovery','asr_cue_states','superseded_asr_evidence','language')}
         self._evidence = ({key: copy.deepcopy(project.asr_evidence.get(key)) for key in plan.evidence},
-                          copy.deepcopy(plan.evidence))
+                          copy_json_value(plan.evidence))
         from .studio_caption_timeline import KEY, independent_captions
         self._caption_key = KEY
         self._caption_state_present = KEY in project.studio_state
@@ -95,16 +97,16 @@ class ReplaceRangeCuesCommand(ReplaceCuesCommand):
             if self._coverage_after is None:
                 from ..recognition.speech_recovery_project import merge_project_range
                 if self._coverage_before is None and getattr(self.plan, 'coverage', None):
-                    self.project.generation_metadata['speech_coverage'] = copy.deepcopy(self.plan.coverage)
+                    self.project.generation_metadata['speech_coverage'] = copy_json_value(self.plan.coverage)
                 else:
                     merge_project_range(self.project, self.plan)
-                self._coverage_after = copy.deepcopy(self.project.generation_metadata.get('speech_coverage'))
+                self._coverage_after = copy_json_value(self.project.generation_metadata.get('speech_coverage'))
             elif self._coverage_after:
-                self.project.generation_metadata['speech_coverage'] = copy.deepcopy(self._coverage_after)
+                self.project.generation_metadata['speech_coverage'] = copy_json_value(self._coverage_after)
         elif self._coverage_before is None:
             self.project.generation_metadata.pop('speech_coverage', None)
         else:
-            self.project.generation_metadata['speech_coverage'] = copy.deepcopy(self._coverage_before)
+            self.project.generation_metadata['speech_coverage'] = copy_json_value(self._coverage_before)
         from ..projects.range_speakers import (capture_roster, restore_roster,
                                                register_range_speakers, clean_range_speakers)
         if forward:
@@ -136,7 +138,7 @@ class ReplaceRangeCuesCommand(ReplaceCuesCommand):
             if value is None:
                 self.project.asr_evidence.pop(key, None)
             else:
-                self.project.asr_evidence[key] = copy.deepcopy(value)
+                self.project.asr_evidence[key] = copy_json_value(value)
         if self._archive_rows:
             state = self.project.studio_state.setdefault(self._caption_key, {"version": 1, "instances": {}})
             archive = [row for row in state.get("source_archive") or []

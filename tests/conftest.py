@@ -243,6 +243,10 @@ def pytest_runtest_makereport(item, call):
 def pytest_configure(config):
     if config.option.basetemp:
         _SAFE_EXECUTABLE_DIRS.append(os.path.normcase(os.path.abspath(config.option.basetemp)))
+    if os.environ.get("TWOBYTE_UNIFIED_HOME") and not Path(os.environ.get("TWOBYTE_DOCUMENT_EXE") or "").is_file():
+        # Without it 221 tests against the Rust writer are skipped, and the run still says it passed.
+        pytest.exit("scripts/unified_sandbox.py needs the Rust worker: run 'cargo build --release' in rust-document "
+                    "and set TWOBYTE_DOCUMENT_EXE to twobyte-document.exe", returncode=4)
 
 
 def pytest_report_header(config):

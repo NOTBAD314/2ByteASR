@@ -9,7 +9,7 @@ from twobyteasr.timeline.studio_media_pool import remove_video_clip
 from twobyteasr.timeline.studio_selection import ClipSelection, copy_selection_command, delete_selection_command
 from twobyteasr.timeline.studio_track_delete import DeleteTrackCommand
 
-from .studio_layers import add_adjustment, studio
+from .studio_layers import add_adjustment, studio, write
 from .test_parenting import corners, find, mask, same
 
 
@@ -60,17 +60,19 @@ def test_children_stay_where_they_are(family, remove):
 def test_other_edits_keep_their_own_command(family):
     page, _track, parent, child = family
     command = media_graph_command(page.project, '移动', lambda working: setattr(find(working, child).transform, 'position_x', .3))
+    count = page.undo_stack.count()
     page.undo_stack.push(command)
-    assert page.undo_stack.command(page.undo_stack.count()-1) is command
+    assert page.undo_stack.count() == count+1 and page.undo_stack.undoText() == '移动'
     assert find(page.project, child).effects[parenting.KEY]['clip_id'] == parent
 
 
 def test_removing_a_tracked_mask_frees_what_follows_it(tmp_path, monkeypatch):
     from twobyteasr.timeline.object_masks import mask_command
     with studio(tmp_path, monkeypatch) as page:
+        write(page, lambda working: working.video_tracks[0].clips[0].effects.update(
+            object_masks=[mask([(0, (.1, .4, .3, .6)), (400, (.5, .5, .7, .7))])]))
         project = page.project
         film = project.video_tracks[0].clips[0]
-        film.effects = dict(film.effects, object_masks=[mask([(0, (.1, .4, .3, .6)), (400, (.5, .5, .7, .7))])])
         _track, child = add_adjustment(page)
         page.undo_stack.push(media_graph_command(project, 'bind', lambda working: parenting.bind(working, child.id, film.id, 0, mask_id='m')))
         page.timeline.playhead_ms = 400

@@ -7,10 +7,17 @@ import uuid
 import weakref
 from dataclasses import dataclass, field
 
-TERMINAL = {"applied", "unchanged", "review", "failed", "cancelled", "suggestion"}
+TERMINAL = {"applied", "done", "unchanged", "review", "failed", "cancelled", "suggestion"}
 STATUS_TEXT = {"pending": "等待处理", "running": "处理中", "validated": "等待写回",
                "applied": "已写回", "unchanged": "无需调整", "review": "本地降级，需检查",
                "failed": "失败，保留原文", "cancelled": "取消，未处理", "suggestion": "建议已就绪，待采用"}
+
+
+def skipped_note(task) -> str:
+    """How many captions a task left out because they are locked, to follow its summary."""
+    from ..i18n import tr
+    count = getattr(task, 'locked_count', 0)
+    return ' · ' + tr('跳过锁定的字幕 {count} 条', count=count) if count else ''
 
 
 @dataclass
@@ -47,7 +54,7 @@ class SubtitleTask:
         if key:
             old = self.rows.get(key, {})
             # Retries can supersede provisional failures. A terminal write is immutable.
-            if old.get("status") in {"applied", "unchanged", "suggestion"}:
+            if old.get("status") in {"applied", "done", "unchanged", "suggestion"}:
                 return
             self.rows[key] = {**old, **event}
         self.phase = str(event.get("phase") or self.phase)
@@ -70,13 +77,16 @@ class SubtitleTask:
         self.phase = "已取消" if cancelled else "任务已结束"
         self.revision += 1
         stage = {"字词对齐": "alignment", "AI 断句": "grouping", "译文断句": "grouping",
-                 "批量重新识别": "re_asr", "单条重新识别": "re_asr", "工程重新识别": "recognition"}.get(self.kind)
+                 "批量重新识别": "re_asr", "单条重新识别": "re_asr",
+                 "工程重新识别": "recognition", "局部重新识别": "recognition"}.get(self.kind)
         project = self.project
         if stage and project is not None and record_history:
             from ..storage.project_stage_history import record_stage
 
             counts = self.counts()
             has_result = bool(counts["applied"] or counts["unchanged"] or counts["suggestion"])
+            if self.kind == '局部重新识别' and counts['review']:
+                has_result = True
             incomplete = bool(counts["failed"] or counts["review"] or counts["cancelled"])
             outcome = ("partial" if has_result and incomplete else "cancelled" if cancelled else
                        "failed" if incomplete else "suggestion" if counts["suggestion"] else
@@ -97,8 +107,8 @@ class SubtitleTask:
             if row.get("status") in TERMINAL and (row.get('final', True) or self.ended is not None):
                 for key in row.get("cue_ids", ()):
                     if key in self._cue_id_set:
-                        by_id[key] = row["status"]
-        counts = {status: sum(value == status for value in by_id.values()) for status in TERMINAL}
+                        by_id[key] = 'applied' if row['status'] == 'done' else row['status']
+        counts = {status: sum(value == status for value in by_id.values()) for status in TERMINAL - {'done'}}
         counts["processed"] = sum(value != "cancelled" for value in by_id.values())
         if self.kind == 'AI 断句':
             saved = getattr(self, 'saved_output_ids', set())

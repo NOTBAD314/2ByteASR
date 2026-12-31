@@ -5,6 +5,7 @@ request IDs fence preparation and paused intent fences late auto-starts.
 """
 from __future__ import annotations
 
+import copy
 import subprocess
 import time
 import weakref
@@ -22,9 +23,12 @@ class _PreviewThread(QThread):
 
     def __init__(self, request_id, plan, parent=None):
         super().__init__(parent)
-        self.request_id, self.plan = request_id, plan
+        # The decode writes the resolved layers into its plan; the caller's stays what it asked for (and
+        # with it the key under which the sound is remembered).
+        self.request_id, self.plan = request_id, copy.copy(plan)
         self._process = None
         self._cancelled = False
+        self.fail_code = ''
 
     def cancel(self):
         self._cancelled = True
@@ -65,7 +69,7 @@ class _PreviewThread(QThread):
                 collector.append(errors)
                 row['stderr'] = collector.text()
                 raise PreviewUnavailable("FFmpeg 退出码 " + str(self._process.returncode)
-                                         if self._process.returncode else "解码器没有返回声音")
+                                         if self._process.returncode else "解码器没有返回声音", 'decode_failed')
             row.update(outcome="decoded", source="original_media_graph", format="s16le", sample_rate=48000,
                        channels=2, pcm_frames=len(payload)//4, pcm_bytes=len(payload),
                        elapsed_ms=round((time.perf_counter()-started)*1000, 2))
@@ -82,6 +86,7 @@ class _PreviewThread(QThread):
                      child_pid=process.pid if process is not None else None,
                      exit_code=process.poll() if process is not None else None,
                      stderr=row.get('stderr'), error=str(exc))
+                self.fail_code = getattr(exc, 'code', '') or 'decode_failed'
                 self.failed.emit(self.request_id, f"这一句的音频无法读取：{str(exc)[:240]}")
         finally:
             process = self._process
@@ -96,6 +101,7 @@ class _PreviewThread(QThread):
 class CuePlayer(QObject):
     state_changed = Signal(str, str)  # loading | playing | paused | failed | ''
     failed = Signal(str)
+    prefetched = Signal(str)  # cache key of a clip decoded ahead of its first play
     CACHE_BYTES = 24 * 1024 * 1024
     CACHE_ENTRIES = 32
 
@@ -105,6 +111,7 @@ class CuePlayer(QObject):
         self._threads = set()
         self._pending_plan = None
         self.request_id = self.cue_id = self.state = ""
+        self.fail_code = ""     # why the last request failed, by name (see listen_clip.REFUSALS)
         self.last_plan = None
         self.volume = 1.0
         self._expected_ms = 0
@@ -119,6 +126,11 @@ class CuePlayer(QObject):
         self._drain_deadline = None
         self._drain_remaining = None
         self._device_id = None
+        self._played_ms = 0.0
+        self._prefetch = None
+        self._prefetch_key = ""
+        self._prefetch_next = None
+        self._awaits_prefetch = ""
         self._end_timer = QTimer(self)
         self._end_timer.setInterval(20)
         self._end_timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -140,7 +152,7 @@ class CuePlayer(QObject):
             plan = plan_cue_preview(project, cue_id)
             self._key = preview_cache_key(plan)
         except Exception as exc:
-            self._fail(str(exc))
+            self._fail(str(exc), getattr(exc, 'code', ''))
             return
         self._project_ref = weakref.ref(project)
         self._begin_plan(plan, cue_id)
@@ -154,7 +166,7 @@ class CuePlayer(QObject):
         try:
             self._key = preview_cache_key(plan)
         except Exception as exc:
-            self._fail(str(exc))
+            self._fail(str(exc), getattr(exc, 'code', '') or 'unreadable')
             return
         self._begin_plan(plan, key)
 
@@ -165,10 +177,16 @@ class CuePlayer(QObject):
         self._wants_play = True
         self._state("loading")
         payload = self._cache.get(self._key)
-        self._trace("proofread_preview_click", cache_hit=payload is not None, **plan.diagnostic())
+        # Which files and seconds is written once, by the row of the decode.
+        self._trace("proofread_preview_click", cache_hit=payload is not None, clock=plan.clock,
+                    play_range_ms=list(plan.play_range_ms))
         if payload is not None:
             self._cache.move_to_end(self._key)
             self._start(self.request_id, payload)
+            return
+        if self._prefetch is not None and self._prefetch_key == self._key:
+            # The decode ahead is this very clip: take its sound, do not start a second decoder.
+            self._awaits_prefetch = self.request_id
             return
         if self._thread is not None and self._thread.isRunning():
             self._pending_plan = (plan, key)
@@ -197,8 +215,9 @@ class CuePlayer(QObject):
         if pending is not None and pending[0].request_id == self.request_id:
             self._decode_plan(pending[0])
 
-    def _fail(self, message):
-        self._trace("proofread_preview_failed", error=message)
+    def _fail(self, message, code=''):
+        self.fail_code = code
+        self._trace("proofread_preview_failed", error=message, code=code)
         self._wants_play = False
         self.request_id = ""
         self._end_timer.stop()
@@ -208,7 +227,7 @@ class CuePlayer(QObject):
 
     def _decode_failed(self, request_id, message):
         if request_id == self.request_id:
-            self._fail(message)
+            self._fail(message, getattr(self._thread, "fail_code", "") or "decode_failed")
 
     def _still_current(self):
         if self._project_ref is None:
@@ -219,12 +238,83 @@ class CuePlayer(QObject):
         except Exception:
             return False
 
+    def _remember(self, key, payload):
+        if not key or len(payload) > self.CACHE_BYTES:
+            return
+        previous = self._cache.pop(key, None)
+        self._cache_bytes -= len(previous) if previous is not None else 0
+        self._cache[key] = payload
+        self._cache_bytes += len(payload)
+        while len(self._cache) > self.CACHE_ENTRIES or self._cache_bytes > self.CACHE_BYTES:
+            _, old = self._cache.popitem(last=False)
+            self._cache_bytes -= len(old)
+
+    def cached(self, plan):
+        """The decoded PCM of this plan when the bounded cache still has it, else None."""
+        try:
+            return self._cache.get(preview_cache_key(plan))
+        except Exception:
+            return None
+
+    def position_ms(self):
+        """Milliseconds of the current clip the device has taken; None when nothing is playing."""
+        if not self.cue_id or self._buffer is None or self.state not in ("playing", "paused"):
+            return None
+        return max(0.0, min(float(self._played_ms), float(self._expected_ms)))
+
+    def prefetch(self, plan):
+        """Decode a clip ahead into the same bounded cache. At most one such decode runs; the
+        current request is never cancelled, delayed or restarted by it. A plan that comes while
+        one decodes waits its turn; only the newest one waits."""
+        try:
+            key = preview_cache_key(plan)
+        except Exception:
+            return False
+        if key in self._cache or key == self._prefetch_key:
+            return False
+        if self._prefetch is not None:
+            self._prefetch_next = plan
+            return True
+        thread = _PreviewThread(plan.request_id, plan, self)
+        self._prefetch, self._prefetch_key = thread, key
+        thread.decoded.connect(lambda _request, payload, key=key: self._prefetch_decoded(key, payload))
+        thread.finished.connect(lambda done=thread: self._prefetch_finished(done))
+        self._threads.add(thread)
+        thread.start()
+        return True
+
+    def _prefetch_decoded(self, key, payload):
+        self._remember(key, payload)
+        self.prefetched.emit(key)
+        waiting, self._awaits_prefetch = self._awaits_prefetch, ""
+        if waiting and waiting == self.request_id and key == self._key:
+            self._start(waiting, payload)
+
+    def _prefetch_finished(self, thread):
+        self._threads.discard(thread)
+        if self._prefetch is not thread:
+            thread.deleteLater()
+            return
+        self._prefetch, self._prefetch_key = None, ""
+        thread.deleteLater()
+        later, self._prefetch_next = self._prefetch_next, None
+        if later is not None:
+            self.prefetch(later)
+        waiting, self._awaits_prefetch = self._awaits_prefetch, ""
+        if waiting and waiting == self.request_id and self.last_plan is not None:
+            # The decode ahead failed or was cancelled: this request decodes for itself.
+            if self._thread is not None and self._thread.isRunning():
+                self._pending_plan = (self.last_plan, self.cue_id)
+                self._thread.cancel()
+            else:
+                self._decode_plan(self.last_plan)
+
     def _ensure_sink(self):
         from PySide6.QtMultimedia import QAudioFormat, QMediaDevices
         from .audio_output_worker import AudioOutputSink
         device = QMediaDevices.defaultAudioOutput()
         if device.isNull():
-            raise PreviewUnavailable("没有可用的音频输出设备，请检查耳机或扬声器连接")
+            raise PreviewUnavailable("没有可用的音频输出设备，请检查耳机或扬声器连接", 'no_device')
         if self._sink is not None and (device.id() != self._device_id or getattr(self._sink,"closed",False)):
             self._reset_output()
             self._sink.shutdown()
@@ -236,7 +326,7 @@ class CuePlayer(QObject):
             fmt.setChannelCount(2)
             fmt.setSampleFormat(QAudioFormat.SampleFormat.Int16)
             if not device.isFormatSupported(fmt):
-                raise PreviewUnavailable("当前音频设备不支持 48kHz 双声道试听，请选择其他输出设备")
+                raise PreviewUnavailable("当前音频设备不支持 48kHz 双声道试听，请选择其他输出设备", 'device_format')
             self._sink = AudioOutputSink(device, fmt, self)
             self._device_id = device.id()
             # A short device queue bounds pause/cancel tails. reset() discards
@@ -250,14 +340,7 @@ class CuePlayer(QObject):
             self._fail("字幕时间或素材已改变，请重新点击试听")
             return
         self._payload = payload
-        if self._key and len(payload) <= self.CACHE_BYTES:
-            previous = self._cache.pop(self._key, None)
-            self._cache_bytes -= len(previous) if previous is not None else 0
-            self._cache[self._key] = payload
-            self._cache_bytes += len(payload)
-            while len(self._cache) > self.CACHE_ENTRIES or self._cache_bytes > self.CACHE_BYTES:
-                _, old = self._cache.popitem(last=False)
-                self._cache_bytes -= len(old)
+        self._remember(self._key, payload)
         self._trace("proofread_preview_ready", pcm_bytes=len(payload), wants_play=self._wants_play)
         if not self._wants_play:
             self._state("paused")
@@ -273,6 +356,7 @@ class CuePlayer(QObject):
                 previous.deleteLater()
             sink.setVolume(float(self.volume))
             self._expected_ms = len(payload) / 192
+            self._played_ms = 0.0
             self._output_started = False
             self._drain_deadline = None
             self._started_at = time.perf_counter()
@@ -280,7 +364,7 @@ class CuePlayer(QObject):
             self._trace("proofread_preview_sink_start", buffer_bytes=sink.bufferSize())
             self._end_timer.start()
         except Exception as exc:
-            self._fail(f"无法打开音频输出：{exc}")
+            self._fail(f"无法打开音频输出：{exc}", getattr(exc, 'code', '') or 'output_failed')
 
     def _check_finished(self):
         if not self.cue_id or self._sink is None or self.state == "paused":
@@ -289,10 +373,11 @@ class CuePlayer(QObject):
         sink = self._sink
         snapshot = sink.output_snapshot() if hasattr(sink, 'output_snapshot') else None
         played = (snapshot[0] if snapshot else sink.processedUSecs())/1000
+        self._played_ms = played
         state = snapshot[1] if snapshot else sink.state() if hasattr(sink, "state") else None
         error = snapshot[2] if snapshot else sink.error() if hasattr(sink, "error") else QAudio.Error.NoError
         if error not in (QAudio.Error.NoError, QAudio.Error.UnderrunError):
-            self._fail(f"音频输出失败（{error.name}），请检查默认输出设备")
+            self._fail(f"音频输出失败（{error.name}），请检查默认输出设备", 'output_failed')
             return
         if played > 0 and not self._output_started:
             self._output_started = True
@@ -316,7 +401,7 @@ class CuePlayer(QObject):
             else:
                 self._finish_naturally()
         elif not self._output_started and time.perf_counter()-self._started_at > 3:
-            self._fail("音频设备已打开但没有开始输出，请检查系统输出设备后重试")
+            self._fail("音频设备已打开但没有开始输出，请检查系统输出设备后重试", 'output_silent')
         elif not self._end_timer.isActive():
             self._end_timer.start()
 
@@ -377,6 +462,7 @@ class CuePlayer(QObject):
         self._drain_deadline = self._drain_remaining = None
         self.request_id = ""  # fence before cancelling any asynchronous work
         self._pending_plan = None
+        self._awaits_prefetch = ""
         self._end_timer.stop()
         if self._thread is not None:
             self._thread.cancel()
@@ -393,6 +479,7 @@ class CuePlayer(QObject):
 
     def shutdown(self):
         self.stop()
+        self._prefetch_next = None
         for thread in list(self._threads):
             thread.cancel()
         for thread in list(self._threads):

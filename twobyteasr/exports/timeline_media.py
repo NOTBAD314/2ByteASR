@@ -6,6 +6,9 @@ coordinates remain canonical, instance-owned, half-open content milliseconds.
 from __future__ import annotations
 
 import copy
+from pathlib import Path
+
+from .cut_frames import in_slices
 
 TIME_CONTRACT = "timeline-content-v2"
 
@@ -19,7 +22,8 @@ def export_range_graph(graph, start_seconds=0, duration_seconds=None):
     from ..timeline.studio_transitions import transition_windows
     from fractions import Fraction
     from .effect_range import reduce_clip
-    graph = copy.deepcopy(graph)
+    from ..projects.project_snapshot import copy_json_value
+    graph = copy_json_value(graph)
     start = Fraction(str(start_seconds or 0)) * 1000
     end = start + Fraction(str(duration_seconds))*1000 if duration_seconds else float('inf')
     windows = transition_windows(graph, 'video')
@@ -47,7 +51,7 @@ def export_range_graph(graph, start_seconds=0, duration_seconds=None):
         if not track.get('enabled', True):
             continue
         clips = []
-        for clip in track.get('clips', []):
+        for clip in in_slices(track.get('clips', [])):      # before the beginning of a take is left out
             span = windows.get((track['id'], clip['id']), windows.get(clip['id'], clip))
             if (clip.get('enabled', True) and span['timeline_in_ms'] < end
                     and span['timeline_out_ms'] > start and reduce_clip(clip, span, start, end)):
@@ -112,17 +116,51 @@ def resolve_audio_layers(layers, ffmpeg, *, cancelled=None, cache=None, waiting=
     return resolved, receipts
 
 
+def _resolved_identities(paths):
+    """Keep JSON-safe receipts on disposable export graphs only."""
+    from .parallel_video_export import SourceChanged
+    result = {}
+    for path in paths:
+        try:
+            stat = Path(path).stat()
+        except FileNotFoundError:
+            # Leave a missing input to its normal media diagnostic. Its
+            # appearance during resolution is still a change of identity.
+            result[path] = None
+        except OSError as exc:
+            raise SourceChanged('无法核对导出素材，已停止发布') from exc
+        else:
+            result[path] = [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns]
+    return result
+
+
+def _check_resolved_sources(original):
+    if original and _resolved_identities(original) != original:
+        from .parallel_video_export import SourceChanged
+        raise SourceChanged('建立定位副本期间或之后素材已改变，已停止发布')
+
+
 def resolve_video_graph(graph, ffmpeg, *, cancelled=None, cache=None, seekable=False):
     if graph.get('media_time_contract') == TIME_CONTRACT:
+        _check_resolved_sources(graph.get('_resolved_source_identities'))
         return graph
     if cache is None:
         from ..media.indexed_media import GLOBAL_INDEXED_MEDIA
         cache = GLOBAL_INDEXED_MEDIA
     graph = copy.deepcopy(graph)
-    audio, receipts = resolve_audio_layers(graph.get('audio_mix', []), ffmpeg,
-                                          cancelled=cancelled, cache=cache)
     active_assets = {c['asset_id'] for t in graph.get('video_tracks', []) if t.get('enabled', True)
                      for c in t.get('clips', []) if c.get('enabled', True)}
+    def paths():
+        used = {a.get(key) for a in graph.get('media_pool', ()) if a['asset_id'] in active_assets
+                for key in ('canonical_source', 'original_source_path')}
+        used.update(row.get(key) for row in graph.get('audio_mix') or ()
+                    for key in ('source_path', 'original_source_path'))
+        return {str(Path(p).absolute()) for p in used if p}
+    # The native and advanced entry points already resolve before raster
+    # preflight. Freeze originals here, before even the first audio proxy.
+    original = _resolved_identities(paths())
+    audio, receipts = resolve_audio_layers(graph.get('audio_mix', []), ffmpeg,
+                                          cancelled=cancelled, cache=cache)
     for asset in graph.get('media_pool', []):
         if asset['asset_id'] not in active_assets:
             continue
@@ -155,4 +193,6 @@ def resolve_video_graph(graph, ffmpeg, *, cancelled=None, cache=None, seekable=F
             if receipt['path'] in replacements:
                 receipt.update(path=replacements[receipt['path']], seekable_copy=True)
     graph.update(audio_mix=audio, media_time_contract=TIME_CONTRACT, media_timebases=receipts)
+    _check_resolved_sources(original)
+    graph['_resolved_source_identities'] = original | _resolved_identities(paths() - original.keys())
     return graph

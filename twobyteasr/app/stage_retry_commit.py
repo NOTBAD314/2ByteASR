@@ -30,6 +30,10 @@ def commit_unit_result(studio,report,unit):
     if unit.get('input') and not input_matches(project,unit['input']):raise ValueError('重试范围或译文已被编辑；未覆盖新修改')
     path=getattr(studio,'project_path',None) or getattr(studio.session,'project_path',None)
     if path is None:raise ValueError('当前工程没有保存路径，不能清除失败状态')
+    from ..projects.unified_document import attached
+    if attached(project):
+        from ..projects.durable_proposal import commit_retry
+        return commit_retry(studio,project,path,unit,report,apply_unit)
     from ..projects.studio_project import SubtitleProject
     from ..projects.project_disk import save_candidate
     candidate=SubtitleProject.from_dict(copy.deepcopy(project.to_dict()))
@@ -80,10 +84,11 @@ def apply_unit(candidate,unit):
         # The captured input/translation version was checked on the live
         # project above. The target clone is the transaction's own instance.
         translation.project_instance=id(candidate);translation.project_id=str(candidate.project_id)
-        translation.content_revisions={};translation.revisions={}
+        translation.revisions={}
         apply_translation_result(candidate,translation)
         if translation.discarded or translation.suggestions:
-            result.update(status='failed',reason='译文在重试期间已编辑；AI结果未覆盖人工译文')
+            result.update(status='failed',reason='字幕轨道已锁定；AI结果没有写入，解锁后可以重试'
+                if 'locked' in translation.discarded.values() else '译文在重试期间已编辑；AI结果未覆盖人工译文')
     ledger=candidate.generation_metadata.setdefault(KEY,{'version':1,'units':{}})
     ledger.setdefault('units',{})[result['key']]=result
     return result,replacements,translation

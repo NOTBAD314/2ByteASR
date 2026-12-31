@@ -122,6 +122,11 @@ class InlineListField(QPlainTextEdit):
                     break
                 line.setLineWidth(width)
                 lines += 1
+                if lines == self.MAX_LINES:
+                    # The editor is scrollable past this height. A long paste
+                    # need not lay out the rest of the manuscript twice.
+                    layout.endLayout()
+                    return lines
             layout.endLayout()
         return max(1, min(self.MAX_LINES, lines))
 
@@ -192,7 +197,9 @@ class CueListInlineEditor(QFrame):
     # ------------------------------------------------------------ state
     @property
     def is_open(self) -> bool:
-        return bool(self.cue_id) and self.isVisible()
+        # A hidden *parent* can be a temporarily folded panel. Its draft is
+        # still live for Save and for the unsaved-changes check.
+        return bool(self.cue_id) and not self.isHidden()
 
     def visible_fields(self) -> list[InlineListField]:
         return [self.fields[layer] for layer in LAYERS if layer in self._targets]
@@ -246,6 +253,8 @@ class CueListInlineEditor(QFrame):
                 return False
         layers = self.layers_for(cue, layer)
         layer = layer if layer in layers else layers[-1]
+        if page.cue_controller.keeps_locked(cue):
+            return False
         locked = page.timeline.locked_speakers
         from ..subtitle_rules.punctuation_style import add_mode_editing, editor_text
         styled = not add_mode_editing(project)
@@ -359,13 +368,15 @@ class CueListInlineEditor(QFrame):
         shown = 0
         for field in self.visible_fields():
             field_h = field.height_for_width(inner)
-            field.setFixedHeight(field_h)
+            if field.minimumHeight() != field_h or field.maximumHeight() != field_h:
+                field.setFixedHeight(field_h)
             height += field_h
             shown += 1
         self.hint_label.setVisible(hint)
         for label in (self.error_label, self.hint_label):
             if not label.isHidden():
-                label.setFixedWidth(inner)
+                if label.minimumWidth() != inner or label.maximumWidth() != inner:
+                    label.setFixedWidth(inner)
                 height += label.heightForWidth(inner) if label.wordWrap() else label.sizeHint().height()
                 shown += 1
         return height + self.layout().spacing() * max(0, shown - 1)
@@ -422,6 +433,8 @@ class CueListInlineEditor(QFrame):
     def _focus_changed(self, _old, new) -> None:
         if not self.is_open or self._closing or self._busy:
             return
+        if not self.isVisible() or self.page.panel_layout.view.changing:
+            return
         if new is not None and (new is self or self.isAncestorOf(new)):
             if isinstance(new, InlineListField):
                 self.focus_layer = new.layer
@@ -444,7 +457,7 @@ class CueListInlineEditor(QFrame):
             self._focus(self.focus_layer)
 
     def _commit_after_focus_left(self) -> None:
-        if not self.is_open or self._busy:
+        if not self.is_open or self._busy or not self.isVisible() or self.page.panel_layout.view.changing:
             return
         focus = QApplication.focusWidget()
         if focus is not None and (focus is self or self.isAncestorOf(focus)):
@@ -503,6 +516,8 @@ class CueListInlineEditor(QFrame):
                     value = clean_translation(value)
                 if cue.speaker_id in locked or (layer == 'translation' and 'translation' in locked):
                     return self._reject('当前字幕轨道已锁定，输入已保留；解锁后可直接重试')
+                if page.cue_controller.keeps_locked(cue):
+                    return self._reject('字幕已锁定，请先解锁')
                 stored, end_mark = value, None
                 if layer == 'original' and value != entry.opening:
                     from ..subtitle_rules.punctuation_style import add_mode_editing, editor_value
@@ -526,11 +541,10 @@ class CueListInlineEditor(QFrame):
         page = self.page
         project = page.project
         stack = page.undo_stack
-        macro = len(plan) > 1
+        from contextlib import nullcontext
+        from .rehearsal import one_step
         ok = True
-        if macro:
-            stack.beginMacro(tr('编辑字幕与译文'))
-        try:
+        with one_step(stack, project, tr('编辑字幕与译文')) if len(plan) > 1 else nullcontext():
             for layer, entry, value, end_mark in plan:
                 if layer == 'translation':
                     done = page.cue_controller.set_translation(entry.target.cue_id, value,
@@ -539,9 +553,6 @@ class CueListInlineEditor(QFrame):
                     done = page.cue_controller.set_text(
                         entry.target.cue_id, value, **({} if end_mark is None else {'end_mark': end_mark}))
                 ok = bool(done) and ok
-        finally:
-            if macro:
-                stack.endMacro()
         if any(entry.target.read(project) != value for _layer, entry, value, _mark in plan):
             ok = False
         if ok:

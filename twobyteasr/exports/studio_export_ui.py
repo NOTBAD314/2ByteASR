@@ -35,6 +35,53 @@ from PySide6.QtWidgets import (
 
 from ..projects.studio_project import SubtitleProject
 from ..system.platform_media import ffmpeg_tool
+from .export_request import ExportRequest
+
+
+def _preview_volume(controller) -> float:
+    """What the preview was last asked for. Asking a busy player would hold the page."""
+    requested = getattr(controller, 'requested_volume', None)
+    if callable(requested):
+        value = requested()
+        return 100.0 if value is None else value
+    return float(controller.get_property("volume", 100.0) or 0.0)
+
+
+def _post_preview_volume(controller, value: float) -> None:
+    post = getattr(controller, 'post_set_volume', None)
+    (post if callable(post) else controller.set_volume)(value)
+
+
+@dataclass
+class _StudioExportRequest(ExportRequest):
+    """Keep the route and one-job visual consent with the detached request."""
+    accept_soft_shadow_ass: bool = False
+    shared_snapshot: bool = False
+
+    def build(self, *, cancelled=None):
+        if self.shared_snapshot:
+            # output_canvas mutates the design. A queued job must never
+            # reflow the source used by the next job or another retry.
+            from .render_snapshot import render_snapshot
+            source = copy.copy(self.project)
+            vars(source).pop('_edit_sequence_runtime', None)
+            self.project = render_snapshot(source, cues=source.cues, video_only=True)
+            self.shared_snapshot = False
+        return super().build(cancelled=cancelled)
+
+    def _choose_route(self, job, ranged):
+        import hashlib
+        from .smart_render import display_requires_advanced
+        super()._choose_route(job, ranged)
+        display_advanced = display_requires_advanced(self.project)
+        self.advanced = self.advanced or display_advanced
+        job.export_context.update(
+            studio_engine_v2=True, advanced_display=display_advanced,
+            queue_progress_plan=dict(raster=bool(self.composes), advanced=bool(self.advanced),
+                                     static_advanced=bool(self.static_captions)),
+            accept_soft_shadow_ass=self.accept_soft_shadow_ass,
+            ass_sha256=hashlib.sha256(Path(job.ass_path).read_bytes()).hexdigest() if job.ass_path else '',
+        )
 
 
 class ProcessedFrameView(QLabel):
@@ -92,7 +139,6 @@ from .studio_subtitle_export import SubtitleExportOptions, export_subtitle_artif
 from .subtitle_text_options import SubtitleTextOptions, punctuation_override
 from ..design.controls import StyledCheckBox, StyledRadio
 from ..timeline.studio_edit_sequence import sequence_of, timeline_duration_ms
-from ..timeline.studio_sequence_mapper import export_source_slices
 from ..rendering.advanced_renderer import AdvancedRendererBackend, project_requires_advanced
 from .studio_render import (
     RenderJob, RenderSettings, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX, STAGE_VALIDATE,
@@ -194,7 +240,7 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         QFrame#exportRunningHeader {{ background: {theme.panel}; border: 1px solid {theme.border}; border-radius: 12px; }}
         QLabel#exportPercentBadge {{
             color: {theme.text}; background: {theme.selected}; border: 1px solid {theme.border_strong};
-            border-radius: 18px; font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums;
+            border-radius: 18px; font-size: 26px; font-weight: 800;
         }}
         QLabel[exportStage="true"] {{ background: transparent; border: 0; border-radius: 0; padding: 0 2px;
             font-size: 13px; font-weight: 500; }}
@@ -217,7 +263,7 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         QWidget#exportRollHead {{ background: transparent; border-bottom: 1px solid {theme.hairline}; }}
         QLabel#exportRollTitle {{ color: {theme.text_muted}; font-size: 13px; background: transparent; }}
         QLabel#exportRollCount {{ color: {theme.text}; font-size: 15px; font-weight: 700; background: transparent; }}
-        QLabel#exportProcessingInfo {{ color: {theme.text_muted}; font-size: 12px; font-variant-numeric: tabular-nums; }}
+        QLabel#exportProcessingInfo {{ color: {theme.text_muted}; font-size: 12px; }}
         QToolButton#exportRunningDetails {{
             background: {theme.surface}; color: {theme.text}; border: 1px solid {theme.border};
             border-radius: 8px; padding: 6px 10px;
@@ -245,7 +291,7 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
             image: url({_EXPORT_DOT_ICON});
         }}
         QLabel#exportSuccessIcon {{ color: {theme.success}; background: {theme.surface}; border-radius: 8px; font-size:22px; }}
-        QLabel#exportSuccessMeta {{ color: {theme.text_muted}; font-variant-numeric: tabular-nums; }}
+        QLabel#exportSuccessMeta {{ color: {theme.text_muted}; }}
         QFrame#exportResultCard {{
             background: {theme.surface}; border: 1px solid {theme.border};
             border-radius: 14px;
@@ -642,7 +688,7 @@ class SubtitleExportDialog(QDialog):
         formats = self._selected_formats()
         layers = self._selected_layers()
         mode = self.selected_speaker_mode()
-        self.text_options.refresh(self.project, formats, mode)
+        self.text_options.refresh(self.project, formats, mode, layers=layers)
         try:
             directory, _reason = self.selected_destination()
         except (ValueError, PermissionError):
@@ -736,7 +782,7 @@ class SubtitleExportDialog(QDialog):
         self._subtitle_poll = QTimer(self)
         self._subtitle_poll.setInterval(30)
         self._subtitle_poll.timeout.connect(self._poll_subtitle_export)
-        self.destroyed.connect(self._subtitle_task.cancel.set)
+        self.destroyed.connect(lambda *_, cancel=self._subtitle_task.cancel: cancel.set())
         self._subtitle_task.start()
         self._subtitle_poll.start()
 
@@ -852,20 +898,29 @@ class StudioExportWorkspace(QWidget):
     trace_line = Signal(str)
     renderer_install_finished = Signal(bool, str)
     run_event = Signal(int, str, object)
+    export_queued = Signal(str, int, str, object)
     encoder_scan_ready = Signal(object)
 
     def __init__(self, project: SubtitleProject, ass_path: str, project_path: str | Path | None = None,
                  parent=None, preview_widget: QWidget | None = None):
         super().__init__(parent)
         self.project, self.ass_path = project, str(ass_path)
+        self._version_page = parent
+        from ..projects.unified_document import attached
+        self._preflight = None
+        if attached(project) is not None:
+            from .unified_preflight import Preflight
+            self._preflight = Preflight(self)
         self.project_path = Path(project_path).resolve() if project_path else None
         self.ffmpeg = ffmpeg_tool()
         self._capabilities = load_encoder_capabilities(self.ffmpeg)
         self._product_presets = visible_product_presets(self.ffmpeg, self._capabilities)
         if (choices := encoder_choices_from_snapshot(self._capabilities, 'h264')) is None or 'h264_nvenc' in choices:
             # The CUDA effect route starts on a thread while the settings are chosen (first export).
-            from .cuda_effect_route import prewarm
-            prewarm(self.ffmpeg, project)
+            if self._preflight is not None:
+                QTimer.singleShot(60, self, self._warm_video)
+            else:
+                self._warm_video()
         self._user_presets = load_user_presets()
         self._updating_export_controls = False
         self._settings = QSettings("2ByteASR", "2ByteASR")
@@ -897,6 +952,8 @@ class StudioExportWorkspace(QWidget):
             else None
         )
         self.setObjectName("studioExportWorkspace")
+        self._queue_worker = None
+        self._after_leaving = None        # what goes on once a film still being prepared is in the background
         self._compact_layout = None
         # The workspace sheet goes on before the controls exist, so each is styled once as it is
         # first shown. 2026-11-19 (user: dialogs stutter when they open): set after the build it
@@ -918,6 +975,9 @@ class StudioExportWorkspace(QWidget):
         self.trace_line.connect(self._append_running_log)
         self.renderer_install_finished.connect(self._renderer_install_done)
         self.run_event.connect(self._receive_run_event)
+        self.export_queued.connect(self._export_was_queued)
+        from .delivery_feedback import PlanPreview
+        self._plan_preview = PlanPreview(self)
         self.encoder_scan_ready.connect(self._refresh_encoders, Qt.ConnectionType.QueuedConnection)
         if self._capabilities is None:
             from .studio_render import start_encoder_capability_scan
@@ -933,6 +993,11 @@ class StudioExportWorkspace(QWidget):
         self._preview_lock = threading.Lock()
         self._pending_export_preview = None
         self._advanced_route = False
+
+    def _warm_video(self):
+        if not getattr(self, '_released', False):
+            from .cuda_effect_route import prewarm
+            prewarm(self.ffmpeg, self.project)
 
     def _apply_workspace_theme(self) -> None:
         """One token-driven sheet for the whole export surface (never warm)."""
@@ -954,7 +1019,7 @@ class StudioExportWorkspace(QWidget):
 
     def refresh_theme_palette(self) -> None:
         self._apply_workspace_theme()
-        if hasattr(self, "page"):
+        if hasattr(self, "page") and self.page.subtitles is not None:
             self.page.subtitles.repaint_text()
 
     def resizeEvent(self, event) -> None:
@@ -1005,13 +1070,20 @@ class StudioExportWorkspace(QWidget):
         self.pages = ExportPages()
         self.pages.currentChanged.connect(self.pages.updateGeometry)
         root.addWidget(self.pages)
+        setup_started = time.perf_counter()
         self.setup_page = self._setup_page()
-        self.exporting_page = self._exporting_page()
+        self._setup_ms = round((time.perf_counter()-setup_started)*1000, 2)
         self._success_slot = QWidget()
         self._success_panel = None
-        self.failure_page = self._failure_page()
-        for page in (self.setup_page, self.exporting_page, self._success_slot, self.failure_page):
-            self.pages.addWidget(page)
+        self._pending_run_lines = []
+        self.pages.addWidget(self.setup_page)
+        self.pages.addWidget(self._success_slot)
+        if self._preflight is None:
+            self._prepare_run_pages()
+        else:
+            # The launch controls stay disabled until the pinned revision is
+            # ready. Defer hidden pages until the settings have had a paint.
+            QTimer.singleShot(120, self, self._prepare_run_pages)
         # The Studio's 设置入点 / 设置出点 keys, rebinds included (2026-10-17: were I / O literals).
         from ..projects.project_range import text_input_focused
         from ..studio import shortcut_registry
@@ -1027,7 +1099,8 @@ class StudioExportWorkspace(QWidget):
         self._last_subtitle_artifacts = ()
         self.audio_delivery.hide()
         page.show_kind("video")
-        self._subtitle_destination_changed(self._selected_subtitle_destination_mode(), persist=False)
+        if page.subtitles is not None:
+            self._subtitle_destination_changed(self._selected_subtitle_destination_mode(), persist=False)
         QTimer.singleShot(0, self, self._restore_export_preferences)
         return page
 
@@ -1041,7 +1114,7 @@ class StudioExportWorkspace(QWidget):
         return len(read_records_only(self.project))
 
     def _refresh_subtitle_summary(self, *_args) -> None:
-        if hasattr(self, "page") and hasattr(self, "subtitle_destination_modes"):
+        if hasattr(self, "page") and self.page.subtitles is not None:
             self.page.subtitles.refresh()
 
     def _subtitle_folder(self) -> tuple[Path | None, str]:
@@ -1086,6 +1159,8 @@ class StudioExportWorkspace(QWidget):
 
     def _export_subtitles(self) -> None:
         if getattr(self, '_subtitle_task', None) is not None:
+            return
+        if self._preflight and not self._preflight.authorize(self._render_settings(commit=False)):
             return
         formats = frozenset(
             format_name
@@ -1142,7 +1217,7 @@ class StudioExportWorkspace(QWidget):
         self._subtitle_poll = QTimer(self)
         self._subtitle_poll.setInterval(30)
         self._subtitle_poll.timeout.connect(self._poll_workspace_subtitle)
-        self.destroyed.connect(self._subtitle_task.cancel.set)
+        self.destroyed.connect(lambda *_, cancel=self._subtitle_task.cancel: cancel.set())
         self._subtitle_task.start()
         self._subtitle_poll.start()
 
@@ -1208,6 +1283,19 @@ class StudioExportWorkspace(QWidget):
         )
         bind_text(self.subtitle_export_status, '已复制 {value0} 个字幕路径', value0=len(self._last_subtitle_artifacts))
 
+    def _prepare_run_pages(self):
+        if self._released or hasattr(self, 'exporting_page'):
+            return
+        started = time.perf_counter()
+        self.exporting_page = self._exporting_page()
+        self.failure_page = self._failure_page()
+        self.pages.insertWidget(1, self.exporting_page)
+        self.pages.addWidget(self.failure_page)
+        for line in self._pending_run_lines:
+            self._append_running_log(line)
+        self._pending_run_lines.clear()
+        self._run_pages_ms = round((time.perf_counter()-started)*1000, 2)
+
     def _exporting_page(self) -> QWidget:
         from .export_running_page import RunningPage
         page = RunningPage(self, ProcessedFrameView)
@@ -1215,6 +1303,9 @@ class StudioExportWorkspace(QWidget):
         return page
 
     def _append_running_log(self, text):
+        if not hasattr(self, 'running_log'):
+            self._pending_run_lines.append(text)
+            return
         bar = self.running_log.verticalScrollBar()
         position = bar.value()
         follow = position >= bar.maximum()-2
@@ -1243,6 +1334,19 @@ class StudioExportWorkspace(QWidget):
         page, layout = QWidget(), QVBoxLayout(); page.setLayout(layout); page.setObjectName("exportFailurePage"); layout.setContentsMargins(60, 60, 60, 60); layout.addStretch(1)
         title = self.failure_title = QLabel("导出失败"); title.setAlignment(Qt.AlignmentFlag.AlignCenter); title.setObjectName("exportFailureTitle"); title.setStyleSheet(emphasis_qss("font-size:29px;font-weight:800")); layout.addWidget(title)
         self.failure_reason = QLabel(); self.failure_reason.setObjectName('exportFailureReason'); self.failure_reason.setAlignment(Qt.AlignmentFlag.AlignCenter); self.failure_reason.setWordWrap(True); layout.addWidget(self.failure_reason)
+        self.delivery_choices = QWidget()
+        choices = QHBoxLayout(self.delivery_choices)
+        choices.addStretch()
+        for label, mode in (('智能渲染（精确剪切）', 'smart'), ('完整重新编码', 'full')):
+            button = QPushButton(label)
+            button.clicked.connect(lambda checked=False, value=mode: self._choose_delivery(value))
+            choices.addWidget(button)
+        self.snap_export_range = QPushButton()
+        self.snap_export_range.clicked.connect(self._apply_inward_range)
+        choices.addWidget(self.snap_export_range)
+        choices.addStretch()
+        self.delivery_choices.hide()
+        layout.addWidget(self.delivery_choices)
         row = QHBoxLayout(); row.addStretch(1)
         back, self.retry_button, self.install_renderer_button, self.details_button = QPushButton("返回设置"), QPushButton("重试"), QPushButton("安装渲染环境"), QToolButton()
         back.clicked.connect(self._return_to_settings); self.retry_button.clicked.connect(self._retry); self.retry_button.setProperty("studioPrimary", True)
@@ -1314,6 +1418,101 @@ class StudioExportWorkspace(QWidget):
     def _set_out(self) -> None:
         if self._running or self.pages.currentWidget() is not self.setup_page: return
         self.project_range_bar.mark(1)
+
+    def open_outputs(self):
+        from .output_collection import Collection
+        from .output_collection_ui import OutputPanel
+        from .output_delivery import StudioDelivery
+        from ..projects.project_range import validated_range
+        from ..projects.project_snapshot import document_snapshot
+        from ..projects.unified_background import capture_background
+        from ..projects.unified_document import attached
+
+        try:
+            validated_range(self.project)
+            if not self.project_path or not self.directory.text().strip():
+                raise ValueError("请先保存工程并选择交付目录")
+            page = self._version_page
+            if attached(self.project) is None:
+                project = document_snapshot(self.project)
+            else:
+                revision = capture_background(page, self.project,
+                    getattr(getattr(self.project, "_studio_state_runtime", None), "revision", 0))
+                project = SubtitleProject.from_dict(revision.resolve().to_payload(), owned=True)
+            sidecar = self.project_path.with_name(self.project_path.name + ".outputs.json")
+            book = Collection(project, sidecar, follow_revision=True)
+            folder = Path(self.directory.text().strip()).expanduser().resolve()
+            settings = self._render_settings(commit=False)
+            if settings.output_kind != "video":
+                raise ValueError("请先切换到视频导出")
+            book.initial_settings = dict(bitrate=settings.bitrate_kbps, audio=settings.audio_codec!="none",
+                                         width=settings.width or project.media.width or 1920,
+                                         height=settings.height or project.media.height or 1080)
+            delivery = StudioDelivery(self.project_path, self.ffmpeg, settings,
+                                      int(self.parallel_segments.currentData() or 0),
+                                      self.delivery_mode.currentData(), self._requires_encoding())
+            # A cold capability scan may resolve Auto differently on the next
+            # opening. Keep the user's request separate from execution details.
+            selector = getattr(self, "encoder", None)
+            if (selector is not None and selector.currentData() == "auto" and settings.codec == "h264"
+                    and settings.quality_mode in ("cq", "crf")):
+                delivery.auto_quality_request = (
+                    settings.encoder, settings.quality_mode, settings.quality, settings.preset,
+                    int(self.quality_value.value()), str(self.encoder_preset.currentData() or "balanced"))
+            panel = OutputPanel(book, self.ffmpeg, folder, delivery, page=page)
+            panel.initial_range = self.in_ms, min(self.out_ms, project.media.duration_ms)
+            from .output_review_ui import revision
+            panel.review_revision = revision(page)
+            panel.review_requested.connect(self._open_output_review)
+            panel.setObjectName("studioOutputCollection")
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(panel)
+            back = QPushButton(tr("返回导出设置"))
+            def leave():
+                self._close_output_review()
+                if panel.worker or panel._dirty() or panel.text.text():
+                    panel.note.setText(tr("请先完成交付或处理未应用修改"))
+                    return
+                self.pages.setCurrentWidget(self.setup_page)
+                self.pages.removeWidget(scroll)
+                self.outputs_panel = None
+                scroll.deleteLater()
+            back.clicked.connect(leave)
+            panel.layout().insertWidget(0, back)
+            panel.return_button = back
+            self.outputs_panel = panel
+            self.pages.addWidget(scroll)
+            self.pages.setCurrentWidget(scroll)
+            return panel
+        except Exception as exc:
+            self._show_failure(str(exc))
+
+    def _open_output_review(self):
+        from .output_review_ui import OutputReview
+        panel = self.outputs_panel
+        if panel.worker or not panel.book.active or getattr(self, "_output_review", None) is not None:
+            return
+        preview = self._preview_widget
+        if preview is not None:
+            preview.set_paused(True)
+        self._output_return_page = self.pages.currentWidget()
+        self._output_review = view = OutputReview(self, panel)
+        view.setObjectName("studioOutputReview")
+        view.returned.connect(self._close_output_review)
+        self.pages.addWidget(view)
+        self.pages.setCurrentWidget(view)
+
+    def _close_output_review(self):
+        view = getattr(self, "_output_review", None)
+        if view is None:
+            return
+        self._output_review = None
+        view.release()
+        self.pages.setCurrentWidget(self._output_return_page)
+        self.pages.removeWidget(view)
+        self._output_return_page = None
+        view.deleteLater()
 
     def _clear_range(self) -> None:
         from ..projects.project_range import set_range
@@ -1414,7 +1613,7 @@ class StudioExportWorkspace(QWidget):
             return
         encoder = self._resolved_encoder()
         friendly = encoder_label(encoder)
-        bind_text(self.actual_encoder_hint, '当前将使用：{friendly}', friendly=friendly)
+        bind_text(self.actual_encoder_hint, '完整编码时使用 {friendly}', friendly=friendly)
         previous = str(self.rate_control.currentData() or "")
         self.rate_control.blockSignals(True)
         self.rate_control.clear()
@@ -1681,6 +1880,13 @@ class StudioExportWorkspace(QWidget):
         from .export_issues_ui import show_export_issues
         page = self.parentWidget()
         if page is None or not hasattr(page, 'session'): return
+        if self._preflight and not isinstance(error, Exception):
+            if self._preflight.pending:
+                return
+            error = self._preflight.error
+            if not error and self._preflight_issues:
+                from .export_issues import ExportPreflightError
+                error = ExportPreflightError(self._preflight_issues)
         show_export_issues(page, error=error if isinstance(error, Exception) else None,
             scope=dict(start_ms=self.in_ms, end_ms=self.out_ms),
             continue_callback=lambda: page._open_render_dialog(skip_preflight=True))
@@ -1690,6 +1896,18 @@ class StudioExportWorkspace(QWidget):
             return
         if not hasattr(self, "status"): return
         self.status.setText(str(self.export_target().full_path))
+        checked = effective = None
+        if self._preflight is not None:
+            if not hasattr(self, '_plan_preview'):
+                return  # Setup still assembling controls. _update_range follows.
+            effective = self._render_settings(commit=False)
+            checked = self._preflight.select(effective)
+            if checked is None:
+                return
+            from .export_setup_page import tell_issues
+            if self.page.subtitles is not None:
+                tell_issues(self.page.subtitles.issues, len(checked.issues))
+            tell_issues(self.subtitle_issues_button, len(checked.issues))
         duration = self.out_ms - self.in_ms if self.export_range.currentData() == "in_out" else self._duration_ms()
         from .audio_export_ui import is_audio
         if is_audio(self):
@@ -1705,20 +1923,20 @@ class StudioExportWorkspace(QWidget):
         if resolution[0] < 0: resolution = (self.custom_resolution_width.value(), self.custom_resolution_height.value())
         resolution_text = f"{resolution[0]} × {resolution[1]}" if resolution[0] > 0 else (f"{self.project.media.width} × {self.project.media.height}" if self.project.media.width else "跟随源视频")
         fps_text = f"{self.custom_fps.value()} fps" if float(self.fps.currentData() or 0.0) < 0 else self.fps.currentText()
-        effective = self._render_settings(commit=False)
+        effective = effective or self._render_settings(commit=False)
         self._effective_export_settings = effective
-        from .export_timeline import export_project_snapshot
-        from .export_issues import export_issues
-        self._preflight_issues = export_issues(self.project, start_ms=self.in_ms, end_ms=self.out_ms)
-        if hasattr(self, 'subtitle_issues_button'):
+        if effective.quality_mode == 'cq':
+            if self.quality_value.value() != effective.quality:
+                bind_text(self.quality_value_label, '折算后 CQ {value}', value=effective.quality)
+            else:
+                bind_text(self.quality_value_label, '{name}，越小越清晰', name='CQ')
+        if checked:
+            frozen = checked.preview
+        else:
+            frozen, self._preflight_issues = self._layout_of(effective)
+        if not checked and hasattr(self, 'subtitle_issues_button'):
             from .export_setup_page import tell_issues
             tell_issues(self.subtitle_issues_button, len(self._preflight_issues))
-        # Settings/layout previews are read-only; validation remains mandatory
-        # on _start/_job and every production snapshot.
-        frozen = export_project_snapshot(self.project, check_integrity=False, start_ms=self.in_ms, end_ms=self.out_ms,
-                                         punctuation_mode=punctuation_override(self.project, self.burn_plain.isChecked()),
-                                         width=effective.width or self.project.media.width,
-                                         height=effective.height or self.project.media.height)
         self._output_layout_project = frozen
         if hasattr(self, 'output_layout_preview'):
             canvas = getattr(frozen, '_output_canvas', {})
@@ -1728,7 +1946,7 @@ class StudioExportWorkspace(QWidget):
                 self.output_layout_preview.set_project(frozen, width, height, self.preview_scrub.value())
             else:
                 self.output_layout_preview.clear_view()
-        advanced = project_requires_advanced(frozen)
+        advanced = checked.advanced if checked else project_requires_advanced(frozen)
         subtitle_text = tr('烧录 {count} 条字幕', count=len(frozen.cues)) if frozen.cues else tr('不烧录字幕')
         route = ("字幕样式：合成烧录" if advanced else "普通字幕：直接烧录") if frozen.cues else tr('无字幕处理')
         self.renderer_badge.setProperty("rendererKind", "advanced" if advanced else "native")
@@ -1748,10 +1966,69 @@ class StudioExportWorkspace(QWidget):
             size = max(1, round((effective.bitrate_kbps + audio_rate) * duration / 8000000))
             bind_text(self.estimated_size, '约 {size} MB', size=size)
             bind_text(self.estimated_size, '预计文件大小：~{value0} MB（十进制，音频复制及封装另计）', property='toolTip', value0=size)
+        # Estimates are arithmetic only. The worker checks the real volumes before encoding.
+        from .export_delivery_status import capacity, estimate
+        from .export_checkpoints import unavailable_reason
+        draft = RenderJob("", "", "", effective, duration_seconds=duration/1000,
+                          direct_video_graph={"width": self.project.media.width, "height": self.project.media.height},
+                          export_context={"delivery_mode": self.delivery_mode.currentData()})
+        output_bytes, cache_bytes = estimate(draft)
+        estimate_text = tr("预留约 {amount}", amount=capacity(output_bytes+cache_bytes))
+        detail = tr("输出和临时文件约 {size}", size=capacity(output_bytes))
+        if cache_bytes:
+            detail += tr("，另需断点缓存约 {size}", size=capacity(cache_bytes))
+        reason = unavailable_reason(draft) if effective.incremental else ""
+        initial = self.estimated_size.text()
+        self.estimated_size.setText(estimate_text + " · " + initial)
+        self.estimated_size.setToolTip("\n".join(filter(None, (detail, initial, reason))))
+        bind_text(self.incremental, ('不能续算 · ' + reason) if reason else '断点续算与增量重导出 · 复用已验证的段')
         hints = {"recommended":"推荐：适合普通上传", "high":"高质量：更高码率，文件较大", "very_high":"极高质量：适合存档", "size":"体积优先：更小文件", "custom":"自定义：使用高级参数"}
         bind_text(self.quality_hint, hints.get(str(self.quality.currentData()), ""), property="toolTip")
-        if not self.page.subtitles.isHidden():
+        if checked and not self._preflight.ready:
+            bind_text(self.delivery_summary, '请先处理导出问题')
+        elif hasattr(self, '_plan_preview'):
+            self._plan_preview.schedule(frozen, effective)
+        if self.delivery_mode.currentData() == 'rescue':
+            bind_text(self.delivery_mode, '另开救援窗口，只读已保存工程，使用救援窗口所示的固定参数。', property='toolTip')
+        elif self.delivery_mode.currentData() == 'rust':
+            bind_text(self.delivery_mode, '只用快速引擎，无法保留效果或参数时停止并说明原因。', property='toolTip')
+        elif self.delivery_mode.currentData() != 'full':
+            if frozen.cues:
+                hint = '完整编码 · 烧录字幕'
+            elif self._requires_encoding() or effective.codec not in ('h264', 'hevc') or effective.container not in ('mp4', 'mkv'):
+                hint = '完整编码 · 输出参数'
+            else:
+                hint = '优先复制视频 · 开始时核验剪切点与音轨'
+            bind_text(self.delivery_mode, hint, property='toolTip')
+        else:
+            bind_text(self.delivery_mode, '按所选参数编码完整视频', property='toolTip')
+        if self.page.subtitles is not None and not self.page.subtitles.isHidden():
             self.page.subtitles.refresh()           # the same name, and the same problems
+
+    def _layout_of(self, effective):
+        """The captions laid out for these settings, and what is wrong with them.
+
+        For looking only: ``_start`` and ``_job`` always read the project again and check it. A file
+        name, a codec or a bit rate changes neither, so typing them must not read the project.
+        """
+        from ..projects.studio_runtime_state import state_for
+        from .export_issues import export_issues
+        from .export_timeline import export_project_snapshot
+        state = state_for(self.project)
+        attrs = vars(self.project)
+        key = (id(self.project), state.revision, state.commit_count, id(attrs.get('_caption_revision')),
+               id(attrs.get('_edit_sequence_runtime')), self.in_ms, self.out_ms, self.burn_captions.isChecked(),
+               punctuation_override(self.project, self.burn_plain.isChecked()),
+               effective.width or self.project.media.width, effective.height or self.project.media.height)
+        held = getattr(self, '_layout_held', None)
+        if held is not None and held[0] == key:
+            return held[1:]
+        issues = export_issues(self.project, start_ms=self.in_ms, end_ms=self.out_ms)
+        frozen = export_project_snapshot(self.project, check_integrity=False, start_ms=self.in_ms, end_ms=self.out_ms,
+                                         render_only=True, burn=self.burn_captions.isChecked(),
+                                         punctuation_mode=key[-3], width=key[-2], height=key[-1])
+        self._layout_held = key, frozen, issues
+        return frozen, issues
 
     def export_target(self) -> ExportTarget:
         directory = Path(self.directory.text().strip() or self.project.media.path).expanduser()
@@ -1868,8 +2145,10 @@ class StudioExportWorkspace(QWidget):
         width, height = (self.custom_resolution_width.value(), self.custom_resolution_height.value()) if resolution[0] < 0 else resolution
         fps_value = float(self.custom_fps.value()) if float(self.fps.currentData() or 0.0) < 0 else float(self.fps.currentData() or 0.0)
         speed = str(self.encoder_preset.currentData() or "balanced")
+        if speed == "turbo" and not encoder.endswith("_nvenc"):
+            speed = "fast"
         if encoder.endswith("_nvenc"):
-            encoder_preset = {"fastest":"p1", "fast":"p3", "balanced":"p4", "quality":"p6", "best":"p7"}[speed]
+            encoder_preset = {"fastest":"p1", "turbo":"p2", "fast":"p3", "balanced":"p4", "quality":"p6", "best":"p7"}[speed]
         elif encoder.endswith("_amf"):
             encoder_preset = {"fastest":"speed", "fast":"speed", "balanced":"balanced", "quality":"quality", "best":"quality"}[speed]
         elif encoder == "libaom-av1":
@@ -1882,9 +2161,10 @@ class StudioExportWorkspace(QWidget):
             quality_mode=rate_mode, quality=quality,
             bitrate_kbps=self.bitrate.value(), max_bitrate_kbps=self.max_bitrate.value(),
             width=int(width), height=int(height), fps=max(0.0, fps_value),
-            audio_codec=("opus" if self.extension.currentData()=="webm" and self.audio.currentData()!="none" else str(self.audio.currentData())), audio_bitrate_kbps=int(self.audio_bitrate.currentData() or 192),
+            audio_codec=("opus" if self.extension.currentData()=="webm" and self.audio.currentData()!="none" else "copy" if self.audio.currentData()=="separate" else str(self.audio.currentData())), audio_bitrate_kbps=int(self.audio_bitrate.currentData() or 192),
             preset=encoder_preset, profile=str(self.profile.currentData()), level=str(self.level.currentData()),
-            pixel_format=str(self.pixel_format.currentData()), gop=self.gop.value())
+            pixel_format=str(self.pixel_format.currentData()), gop=self.gop.value(),
+            incremental=self.delivery_mode.currentData() == 'full' and self.incremental.isChecked())
 
     def _range_seconds(self) -> tuple[float | None, float | None, float]:
         from ..projects.project_range import validated_range
@@ -1892,110 +2172,111 @@ class StudioExportWorkspace(QWidget):
         duration = (end-start)/1000.0
         return start/1000.0,duration,duration
 
-    def _job(self, output: Path, settings=None) -> RenderJob:
-        from .audio_export_ui import is_audio, audio_job
-        if is_audio(self): return audio_job(self, output, settings)
-        from .video_export import capture_video_graph
+    def _requires_encoding(self):
+        if (self.preset.currentData() == 'fast' and self.quality_value.value() == 23
+                and self.encoder.currentData() == 'auto' and self.encoder_preset.currentData() == 'fast'
+                and self.rate_control.currentData() in ('cq', 'crf')):
+            return False
+        return (self.quality_value.value() != 20 or self.quality.currentData() != 'recommended'
+                or self.encoder.currentData() != 'auto' or self.encoder_preset.currentData() != 'balanced'
+                or self.rate_control.currentData() not in ('cq', 'crf') or self.preset.currentData() not in ('recommended', 'custom'))
+
+    def _request(self, output: Path, settings=None):
+        """What an export needs from this window and its project, taken now. The rest is worker's work."""
+        from .export_timeline import export_project_snapshot
+        started = time.perf_counter()
         start, duration, effective = self._range_seconds()
-        sequence = sequence_of(self.project)
-        slices = ()
-        if not sequence.is_linear_source():
-            start_ms = None if start is None else round(float(start) * 1000)
-            duration_ms = None if duration is None else round(float(effective) * 1000)
-            slices = tuple(export_source_slices(sequence, start_ms, duration_ms))
-        from ..projects.studio_project import studio_data_root, detached_snapshot_payload
-        import uuid
-        cover_dir = studio_data_root()/'cache/export-completion'
-        cover_dir.mkdir(parents=True, exist_ok=True)
-        from .export_timeline import write_export_ass
-        from dataclasses import asdict, replace
-        import hashlib
-        settings = replace(settings or self._render_settings())
-        if not (settings.width or settings.height) and 0 < self.project.media.width < self.project.media.height:
-            from .timeline_media import export_range_graph
-            from ..playback.video_effects_engine import portrait_output_settings
-            settings = portrait_output_settings(settings, export_range_graph(capture_video_graph(self.project), start, effective))
-        export_ass = cover_dir / (uuid.uuid4().hex + '.ass')
-        self._export_project = write_export_ass(self.project, export_ass, fps=settings.fps or None,
-            punctuation_mode=punctuation_override(self.project, self.burn_plain.isChecked()),
-            skip_empty=True, start_ms=round((start or 0)*1000), end_ms=round(((start or 0)+effective)*1000),
-            width=settings.width or self.project.media.width, height=settings.height or self.project.media.height,
-            require_layout_fit=True)
-        project_data = detached_snapshot_payload(self._export_project)  # worker-owned snapshot: one plain copy, no GUI-thread deepcopy walk
-        revision = hashlib.sha256(json.dumps(project_data, ensure_ascii=False, sort_keys=True,
-            separators=(',', ':')).encode('utf-8')).hexdigest()
-        return RenderJob(
-            self._export_project.media.path, str(export_ass) if self._export_project.cues else '', str(output), settings,
-            start_seconds=start, duration_seconds=effective, edit_segments=slices,
-            video_graph=capture_video_graph(self._export_project),
-            export_project_data=project_data,
-            export_context=dict(job_id=uuid.uuid4().hex, project_revision='sha256:' + revision,
-                parallel_segments=int(self.parallel_segments.currentData() or 0),
-                caption_canvas=getattr(self._export_project, '_output_canvas', {}),
-                project_path=str(self.project_path or ''), requested_encoder=str(self.encoder.currentData() or 'auto'),
-                requested_settings=asdict(settings)),
-            completion_preview_path=str(cover_dir/(uuid.uuid4().hex+'.jpg')),
-            preview_callback=self._receive_export_preview,
-        )
+        settings = settings or self._render_settings()
+        if self._preflight:
+            if not self._preflight.authorize(settings):
+                raise RuntimeError('当前工程与导出设置尚未通过预检')
+            snapshot = self._preflight.checked.source
+        else:
+            snapshot = export_project_snapshot(self.project, start_ms=round((start or 0)*1000),
+                                               render_only=True, burn=self.burn_captions.isChecked(),
+                                               end_ms=round(((start or 0)+effective)*1000),
+                                               punctuation_mode=punctuation_override(self.project, self.burn_plain.isChecked()))
+        return _StudioExportRequest(
+            ffmpeg=str(self.ffmpeg), shared_snapshot=self._preflight is not None,
+            accept_soft_shadow_ass=self.shadow_compat.isChecked(),
+            project=snapshot, output=Path(output), settings=settings, start=start, duration=duration, effective=effective,
+            delivery=self.delivery_mode.currentData(), separate_audio=self.audio.currentData() == 'separate',
+            needs_encoding=self._requires_encoding(), parallel=int(self.parallel_segments.currentData() or 0),
+            project_path=str(self.project_path or ''), encoder=str(self.encoder.currentData() or 'auto'),
+            availability=dict(getattr(self.project, '_media_availability', {}) or {}), preview=self._receive_export_preview,
+            snapshot_seconds=time.perf_counter()-started)
+
+    def _job(self, output: Path, settings=None) -> RenderJob:
+        """The finished job at once, for callers without a worker of their own."""
+        from .audio_export_ui import is_audio, audio_job
+        if is_audio(self):
+            if self._preflight and not self._preflight.authorize(settings or self._render_settings(commit=False)):
+                raise RuntimeError('当前工程与导出设置尚未通过预检')
+            return audio_job(self, output, settings)
+        request = self._request(output, settings)
+        job = request.build()
+        self._export_project = request.project
+        return job
+
+    def _check_target(self, target, effective_duration):
+        """Reasons this window can give at once; the worker checks the media itself."""
+        output = target.full_path
+        if not self.ffmpeg.is_file(): raise FileNotFoundError(f"FFmpeg 不存在：{self.ffmpeg}")
+        target.directory.mkdir(parents=True, exist_ok=True)
+        if not target.directory.is_dir(): raise NotADirectoryError(f"输出目录无效：{target.directory}")
+        if output.exists(): raise FileExistsError(f"输出文件已存在：{output}\n请修改文件名，或移走现有文件后重试。")
+        from .studio_render_queue import existing_render_queue, ACTIVE_STATUSES
+        queue = existing_render_queue()
+        if queue and any(row["status"] in ACTIVE_STATUSES and Path(row["output_path"]) == output
+                         for row in queue.summaries()):
+            raise FileExistsError(tr('队列里已有同名的输出：{path}', path=output))
+        if effective_duration <= 0: raise ValueError("导出范围为空，请重新设置入点和出点。")
+        return output
+
+    def _open_rescue(self):
+        from .smart_render import open_rescue
+        try:
+            open_rescue()
+            bind_text(self.status, '已打开救援窗口。只读取已保存的工程，请在新窗口确认素材与参数。')
+        except (OSError, RuntimeError) as exc:
+            self.status.setText(str(exc))
 
     def _start(self) -> None:
-        if self._released:
+        if self._released or self._running:
             return
         requested_started = time.monotonic()
         from .audio_export_ui import is_audio, start_audio
+        if self._preflight:
+            self._commit_export_fields()
+            if not self._preflight.authorize(self._render_settings(commit=False),
+                    final=is_audio(self) or self.delivery_mode.currentData() == 'rescue'):
+                return
+        self._prepare_run_pages()
         if is_audio(self): return start_audio(self)
+        if self.delivery_mode.currentData() == 'rescue' and not self._running:
+            return self._open_rescue()
+        from ..projects.version_service import snapshot
+        snapshot(self._version_page, "正式导出", kind="导出")
         self._export_trace("button_clicked")
         self._export_trace("EXPORT_CLICK")
-        if self._running:
-            return
         self.pages.setCurrentWidget(self.exporting_page)
         self.exporting_page.repaint()
         self._last_job = None
         self._export_notice = ''
-        self._progress_payload = export_progress(STAGE_PREPARE_PROJECT)
+        self._plan_preview.stop()
+        self._delivery_fallback = False
+        self._leave_when_ready, self._after_leaving = False, None
+        self._progress_payload = export_progress(STAGE_PREPARE_PROJECT, step='capture', stage_label='读取工程')
         try:
-            target = self.export_target(); output = target.full_path
-            media = Path(self.project.media.path)
-            ass = Path(self.ass_path)
-            start, duration, effective_duration = self._range_seconds()
-            # The worker performs bounded filesystem/decode checks immediately
-            # before rendering; cached offline state can explain the failure now.
-            from ..media.media_availability import export_sources, require_available
-            from .video_export import capture_video_graph
-            sources = export_sources(capture_video_graph(self.project), (start or 0) * 1000,
-                                     ((start or 0) + effective_duration) * 1000)
-            health = getattr(self.project, '_media_availability', {})
-            require_available({p: health[p] for p in sources if p in health})
-            # Preview generations are disposable and may already have been
-            # removed after a text/style edit. _job writes its own frozen ASS.
-            if not self.ffmpeg.is_file(): raise FileNotFoundError(f"FFmpeg 不存在：{self.ffmpeg}")
-            target.directory.mkdir(parents=True, exist_ok=True)
-            if not target.directory.is_dir(): raise NotADirectoryError(f"输出目录无效：{target.directory}")
-            if output.exists(): raise FileExistsError(f"输出文件已存在：{output}\n请修改文件名，或移走现有文件后重试。")
-            if effective_duration <= 0: raise ValueError("导出范围为空，请重新设置入点和出点。")
-            settings = self._render_settings()
-            sequence = sequence_of(self.project)
-            slices = ()
-            if not sequence.is_linear_source():
-                start_ms = None if start is None else round(float(start) * 1000)
-                duration_ms = None if duration is None else round(float(effective_duration) * 1000)
-                slices = tuple(export_source_slices(sequence, start_ms, duration_ms))
-            job = self._job(output, settings=settings)
-            settings = job.settings
-            validate_export_config(job)
-            self._advanced_route = project_requires_advanced(self._export_project,
-                start_ms=round((start or 0)*1000), end_ms=round(((start or 0)+effective_duration)*1000))
-            self._export_trace(
-                "EXPORT_CONFIG", START=start, END=(start or 0.0) + effective_duration,
-                DURATION=effective_duration, FPS=settings.fps, WIDTH=settings.width,
-                HEIGHT=settings.height, CRF=settings.quality if settings.quality_mode == "crf" else None,
-                CQ=settings.quality if settings.quality_mode == "cq" else None,
-                BITRATE=settings.bitrate_kbps if settings.quality_mode not in {"crf", "cq"} else None,
-                PRESET=settings.preset, ENCODER=settings.encoder, RATE_CONTROL=settings.quality_mode,
-                OUTPUT_PATH=str(output), RENDER_ROUTE="advanced" if self._advanced_route else "native",
-            )
+            target = self.export_target()
+            start, _duration, effective_duration = self._range_seconds()
+            output = self._check_target(target, effective_duration)
+            request = self._request(output, self._render_settings())
         except Exception as exc:
             from .export_issues import ExportPreflightError
+            if self._preflight and self._preflight.pending:
+                self.pages.setCurrentWidget(self.setup_page)
+                return
             if isinstance(exc, ExportPreflightError) or getattr(exc, 'result', None) is not None:
                 self.pages.setCurrentWidget(self.setup_page)
                 self._open_subtitle_issues(exc)
@@ -2004,29 +2285,13 @@ class StudioExportWorkspace(QWidget):
             self._export_trace("target_validated", False, reason=str(exc), traceback=stack)
             self._show_failure(f"{exc}\n\n{stack}")
             return
-        self._export_trace(
-            "target_validated", True, media_path=str(media), project_path=str(self.project_path or ""),
-            ass_path=str(ass), output_path=str(output), range_start=start or 0.0,
-            range_end=(start or 0.0) + effective_duration, codec=settings.codec, encoder=settings.encoder,
-        )
-        self._last_job, self._running, self._started_at = job, True, requested_started
+        self.shadow_compat.setChecked(False)
+        self._export_project = request.project
+        self._running, self._started_at = True, requested_started
         self._completion_notified = False
-        job.completion_metadata.clear()
-        job.completion_metadata['requested_started_monotonic'] = self._started_at
-        self._has_composition_stage = False
-        from .export_filtergraph import simple_video_clips
+        self._advanced_route = self._has_composition_stage = False
         from .export_progress import ExportProgress
-        from .export_media import identity_video_graph
-        from .static_caption_export import static_graph_project
-        from .timeline_media import export_range_graph
-        active_graph=export_range_graph(job.video_graph, start, effective_duration) if job.video_graph else None
-        static_advanced=bool(self._advanced_route and static_graph_project(self._export_project,
-            start_ms=(start or 0)*1000, end_ms=((start or 0)+effective_duration)*1000))
-        direct=bool(active_graph and simple_video_clips(active_graph) is not None)
-        self._has_composition_stage = bool(active_graph and not direct
-            and not identity_video_graph(active_graph, job.media_path))
-        self._work_progress = ExportProgress(effective_duration, raster=self._has_composition_stage,
-            advanced=self._advanced_route, static_advanced=static_advanced)
+        self._work_progress = ExportProgress(effective_duration)
         with self._preview_lock:
             self._pending_export_preview = None
         self.render_preview.clear()
@@ -2037,27 +2302,36 @@ class StudioExportWorkspace(QWidget):
         self._last_preview_sync_ms = -10_000
         bind_text(self.processing_output, '输出：{output}', output=output)
         self._progress_target = 0; self._progress_display = 0.0; self._progress_indeterminate = True
-        self._show_advanced_stage(bool(self._advanced_route))
+        self._show_advanced_stage(False)
         self.exporting_page.begin_run()
         self._apply_progress(-1, export_progress(
-            STAGE_PREPARE_PROJECT, message="正在解析工程并检查输入文件…"
-        ))
+            STAGE_PREPARE_PROJECT, message="已读取 {count} 条字幕，正在后台准备…".format(count=len(request.project.cues)),
+            step='capture', stage_label='读取工程'))
         self._move_preview_to_render(); self.pages.setCurrentWidget(self.exporting_page)
         if self._preview_widget and callable(getattr(self._preview_widget, "set_paused", None)): self._preview_widget.set_paused(True)
-        self._confirm_export_preferences()
         self._export_preview_visible = self.isVisible() and not self.window().isMinimized()
-        submitted_project=self._export_project
-        submitted_job=job
-        submitted_advanced=self._advanced_route
         # 转到后台 (2026-12-09): once the queue holds this run, its events go there instead.
-        route = self._run_route = {'handle': None, 'finished': False, 'lock': threading.Lock()}
+        route = self._run_route = {'handle': None, 'finished': False, 'lock': threading.Lock(), 'request': None, 'job': None}
+        from ..diagnostics.export_activity import ExportActivity
+        from .export_steps import ExportSteps, export_steps
+        from .export_watch import ExportWatch
+        from .render_lifecycle import RenderRun
+        from .studio_render_queue import install_render_shutdown, track_page_worker
+        install_render_shutdown(QApplication.instance())
+        owner = route["owner"] = RenderRun(cancellation)
+        activity = route["activity"] = ExportActivity(len(request.project.cues), effective_duration, run=owner)
         def deliver(kind, payload=None):
+            if kind == "progress":
+                if owner.state not in {"Running", "Background"}:
+                    return
+                activity.progress(payload)
             with route['lock']:
                 handle = route['handle']
-                if kind != 'progress':
+                if kind not in ('progress', 'prepared', 'step'):
                     route['finished'] = True
             if handle is not None:
-                handle.deliver(kind, payload)
+                if kind not in ('prepared', 'step'):
+                    handle.deliver(kind, payload)
                 return
             # Only the UI thread consumes run state. This worker owns its event
             # even if another export has started or its QWidget was destroyed.
@@ -2067,36 +2341,119 @@ class StudioExportWorkspace(QWidget):
                 self.run_event.emit(generation, kind, payload)
             except RuntimeError:
                 pass
+        steps = activity.live = ExportSteps(lambda data: deliver('progress', data),
+                                             log=lambda step, seconds: deliver('step', (step, seconds)))
+        def prepare():
+            job = request.build(cancelled=owner)
+            validate_export_config(job)
+            settings = job.settings
+            job.completion_metadata.clear()
+            job.completion_metadata['requested_started_monotonic'] = requested_started
+            self._export_trace(
+                "EXPORT_CONFIG", START=start, END=(start or 0.0) + effective_duration,
+                DURATION=effective_duration, FPS=settings.fps, WIDTH=settings.width,
+                HEIGHT=settings.height, CRF=settings.quality if settings.quality_mode == "crf" else None,
+                CQ=settings.quality if settings.quality_mode == "cq" else None,
+                BITRATE=settings.bitrate_kbps if settings.quality_mode not in {"crf", "cq"} else None,
+                PRESET=settings.preset, ENCODER=settings.encoder, RATE_CONTROL=settings.quality_mode,
+                OUTPUT_PATH=str(output), RENDER_ROUTE="advanced" if request.advanced else "native",
+            )
+            self._export_trace(
+                "target_validated", True, media_path=job.media_path, project_path=request.project_path,
+                ass_path=job.ass_path, output_path=str(output), range_start=start or 0.0,
+                range_end=(start or 0.0) + effective_duration, codec=settings.codec, encoder=settings.encoder,
+            )
+            with route['lock']:
+                route['request'], route['job'] = request, job
+            deliver('prepared', (request, job))
+            return job
+        def work():
+            job = prepare()
+            tell = lambda data: deliver('progress', steps.observe(data))
+            from .export_running_note import noted_run
+            from .smart_render import render_studio_job
+            from functools import partial
+            runner = partial(AdvancedRendererBackend().render, request.project) if request.advanced else run_render_job
+            def keep_failed(failed, reason):
+                if not owner() and get_render_queue(self.ffmpeg, start=False).retain_failure(failed, reason):
+                    failed.export_context['listed_failure'] = True
+            with noted_run(job, on_failure=keep_failed, interrupted=lambda: owner.interrupted):
+                return render_studio_job(self.ffmpeg, job, runner, advanced=request.advanced,
+                                         progress=tell, cancelled=owner, trace=self._export_trace)
         def worker():
+            owner.start()
+            watch = ExportWatch(steps, threading.current_thread(), output, run=owner,
+                                note=lambda record: self._export_trace("export_standstill", record)).start()
             try:
-                if submitted_advanced:
-                    result = AdvancedRendererBackend().render(
-                        submitted_project, self.ffmpeg, submitted_job, progress=lambda data: deliver('progress', data),
-                        cancelled=cancellation.is_set, trace=self._export_trace,
-                    )
-                else:
-                    result = run_render_job(
-                        self.ffmpeg, submitted_job, progress=lambda data: deliver('progress', data),
-                        cancelled=cancellation.is_set, trace=self._export_trace,
-                    )
-                deliver('success', str(result))
-            except InterruptedError: deliver('cancelled')
+                with export_steps(steps):
+                    result = work()
             except Exception as exc:
+                from .export_issues import ExportPreflightError
                 stack = traceback.format_exc()
-                self._export_trace("EXPORT_FAILURE", reason=str(exc), traceback=stack)
-                deliver('failure', f"{exc}\n\n{stack}")
+                from .cuda_drain import DrainTimeout
+                if cancellation.is_set() and not isinstance(exc, DrainTimeout):
+                    outcome, payload = 'cancelled', None
+                elif route['job'] is None and (isinstance(exc, ExportPreflightError) or getattr(exc, 'result', None) is not None):
+                    outcome, payload = 'issues', exc
+                else:
+                    outcome, payload = 'failure', f"{exc}\n\n{stack}"
+                    try:
+                        if route['job'] is None:
+                            self._export_trace("target_validated", False, reason=str(exc), traceback=stack)
+                        self._export_trace("EXPORT_FAILURE", reason=str(exc), traceback=stack)
+                    except Exception:
+                        pass  # Diagnostics must not lose the terminal queue signal.
+            else:
+                outcome, payload = 'success', str(result)
+            finally:
+                watch.close()
+            try:
+                owner.reclaim()
+                deliver(outcome, payload)
+            finally:
+                owner.finish({'success': 'Completed', 'cancelled': 'Cancelled'}.get(outcome, 'Failed'))
+                activity.finish()
+                track_page_worker(owner, False)
         self._worker = threading.Thread(target=worker, daemon=True, name="studio-export")
+        owner.worker = self._worker
         self._export_trace("worker_started", {"name": self._worker.name})
+        track_page_worker(owner)
         try:
             self._worker.start()
         except Exception as exc:
+            track_page_worker(owner, False)
+            owner.finish("Failed")
+            activity.finish()
             self._show_failure(str(exc))
+
+    def _run_prepared(self, request, job) -> None:
+        """The worker's preparation is done: this window learns what the film goes through."""
+        from .export_progress import ExportProgress
+        self._last_job, self._export_project = job, request.project
+        self._advanced_route, self._has_composition_stage = request.advanced, request.composes
+        self._work_progress = ExportProgress(request.effective, raster=request.composes, advanced=request.advanced,
+                                             static_advanced=request.static_captions)
+        self._show_advanced_stage(bool(request.advanced))
+        self.exporting_page.fit_picture(job.settings)
+        self._confirm_export_preferences()
+        if self._leave_when_ready:
+            self._leave_when_ready = False
+            self._send_to_background()
 
     def _receive_run_event(self, generation: int, kind: str, payload: object) -> None:
         if self._released or generation != self._run_generation or not self._running:
             return
         if kind == 'progress':
             self._progress(payload)
+        elif kind == 'step':
+            from .export_steps import STEPS
+            self._append_running_log(tr('{step} · {seconds} 秒', step=tr(STEPS[payload[0]][0]), seconds=f'{payload[1]:.1f}'))
+        elif kind == 'prepared':
+            self._run_prepared(*payload)
+        elif kind == 'issues':
+            self._finish_run()
+            self.pages.setCurrentWidget(self.setup_page)
+            self._open_subtitle_issues(payload)
         elif kind == 'success':
             if self._last_job is not None and self._last_job.settings.output_kind == 'video':
                 self.video_export_succeeded.emit(str(payload))
@@ -2134,6 +2491,10 @@ class StudioExportWorkspace(QWidget):
         data = {str(key): str(value) for key, value in dict(payload or {}).items()}
         if data.get('notice'):
             self._export_notice = data['notice']
+            if data.get('fallback') and ('完整重新编码' in data['notice'] or
+                    getattr(self._last_job, 'export_context', {}).get('packet_fallback')):
+                self._delivery_fallback = True
+                self._progress_payload = export_progress(STAGE_ENCODE, stage_label='完整重新编码')
             self._append_running_log(data['notice'])
             if self._progress_payload:
                 self._paint_progress_copy(self._progress_payload)
@@ -2176,9 +2537,14 @@ class StudioExportWorkspace(QWidget):
         if self.progress.maximum() != 100:
             self.progress.setRange(0, 100)
         self._progress_display = float(self._progress_target)
+        from .export_steps import BEFORE_ENCODING
         shown = int(self._progress_target)
-        self.progress.setValue(shown)
-        self.render_percent.setText(f"{shown}%")
+        waiting = str(self._progress_payload.get('step') or '') in BEFORE_ENCODING
+        self.progress.setValue(0 if waiting else shown)
+        if waiting:
+            bind_text(self.render_percent, '准备中')
+        else:
+            self.render_percent.setText(f"{shown}%")
         if self._started_at:
             seconds = max(0, time.monotonic()-self._started_at)
             stale = max(0, time.monotonic()-self._work_progress.last_update)
@@ -2208,11 +2574,18 @@ class StudioExportWorkspace(QWidget):
         self._update_range()
         if self._running and self._progress_payload:
             self._paint_progress_copy(self._progress_payload)
-        elif self.pages.currentWidget() is self.failure_page:
+        elif self.pages.currentWidget() is getattr(self, 'failure_page', None):
             self._show_failure(self._last_failure)
 
     def _paint_progress_copy(self, payload: dict) -> None:
         stage = str(payload.get("stage") or STAGE_PREPARE_PROJECT)
+        if getattr(getattr(self._last_job, 'settings', None), 'output_kind', '') == 'audio':
+            bind_text(self.processing_title, '正在导出工程音频')
+        elif getattr(self, '_delivery_fallback', False):
+            bind_text(self.processing_title, '已回退 · 完整重新编码')
+        else:
+            bind_text(self.processing_title, payload.get('packet_title') or
+                      ('正在导出视频' if not getattr(self._last_job, 'ass_path', '') else '正在压制字幕视频'))
         if stage == STAGE_COMPOSE_VIDEO:
             self._has_composition_stage = True
         label = str(payload.get("stage_label") or {
@@ -2223,7 +2596,8 @@ class StudioExportWorkspace(QWidget):
             STAGE_MUX: "封装收尾", STAGE_VALIDATE: "检查成片",
         }.get(stage, "准备工程"))
         label = tr(label)
-        message = tr(str(payload.get("message") or ""))
+        from .export_steps import NOTHING_ENCODED, describe_step
+        message = describe_step(payload) or tr(str(payload.get("message") or ""))
         specs = self._visible_stage_specs()
         keys = [item[0] for item in specs]
         active_index = keys.index(stage) if stage in keys else 0
@@ -2250,7 +2624,7 @@ class StudioExportWorkspace(QWidget):
                 size = f"{Path(self._last_job.output_path).stat().st_size / 1048576:.1f} MB"
         except OSError:
             pass
-        if stage == STAGE_ENCODE and str(payload.get("indeterminate")) != "1":
+        if stage == STAGE_ENCODE and str(payload.get("indeterminate")) != "1" and payload.get('step') not in NOTHING_ENCODED:
             fps_text = str(payload.get("fps") or "--")
             if speed:
                 bind_text(self.eta_label, '剩余约 {time}', time=_clock(round(eta * 1000)))
@@ -2259,8 +2633,8 @@ class StudioExportWorkspace(QWidget):
             self.exporting_page.set_position(round(((self._range_seconds()[0] or 0) + elapsed) * 1000))
             # Speed, frames per second, frame count and written size are on the speed card; the text line
             # under the stages stays free for stage messages and warnings.
-            self.exporting_page.set_speed(speed, fps_text, str(payload.get('frame') or ''), size)
-            self.processing_info.setText('')
+            self.exporting_page.set_speed(speed, fps_text, str(payload.get('frame') or ''), payload.get('copied_size') or size)
+            self.processing_info.setText(message if payload.get('packet_title') else '')
             self.render_percent.setToolTip(
                 f"{int(self._progress_target)}% · {_clock(round(elapsed*1000))} / {_clock(round(total*1000))} · {fps_text} FPS · ETA {_clock(round(eta*1000)) if speed else '--'}"
             )
@@ -2268,11 +2642,17 @@ class StudioExportWorkspace(QWidget):
             self.eta_label.setText(label)
             if stage in {STAGE_MUX, STAGE_VALIDATE}:
                 self.exporting_page.finish_position()
-            bind_text(self.processing_info, message) if message else bind_text(self.processing_info, '当前步骤：{label}。编码尚未开始，因此不显示 0% 进度。', label=label)
+            bind_text(self.processing_info, message) if message else bind_text(self.processing_info, '当前步骤：{label}。编码还没开始。', label=label)
         stage_percent = getattr(self, '_stage_percent', None)
         self.exporting_page.set_stage_percent(stage_percent)
-        if message and stage != STAGE_ENCODE:
+        if message and (stage != STAGE_ENCODE or payload.get('step') in NOTHING_ENCODED):
             self.processing_info.setText(message + (f' · {payload["fps"]} FPS' if payload.get('fps') else ''))
+        if payload.get('total_segments') and stage == STAGE_ENCODE:
+            self.processing_info.setText(tr('已保存 {done}/{total} 段 · 复用 {used} 段 · {encoder}',
+                done=payload.get('completed_segments', '0'), total=payload['total_segments'],
+                used=payload.get('reused_segments', '0'), encoder=payload.get('encoder', '')))
+        if payload.get('space_warning'):
+            self.processing_info.setText(payload['space_warning'])
         if getattr(self, '_export_notice', ''):
             self.processing_info.setText('\n'.join(part for part in (self.processing_info.text(), self._export_notice) if part))
         # QLabel.heightForWidth never returns less than the label's own minimum height, so the
@@ -2303,58 +2683,139 @@ class StudioExportWorkspace(QWidget):
             widget.note_state(state)
         bind_text(self.current_stage_title, '当前步骤  ·  {active} · 运行中', active=active)
 
-    def _enqueue(self) -> bool:
-        target = self.export_target()
+    def _enqueue(self, then=None) -> bool:
+        """Hand this export to the queue. ``then`` runs here once it is in it.
+
+        2026-12-23: laying out and writing the captions took a second or two of this window's time
+        (19 s on a long edit). The window reads the project; a worker makes the job and queues it,
+        also when the page has been left by then.
+        """
+        if self._queue_worker is not None and self._queue_worker.is_alive():
+            return False
+        if self._preflight:
+            self._commit_export_fields()
+            if not self._preflight.authorize(self._render_settings(commit=False), final=False):
+                return False
+        from .audio_export_ui import is_audio
+        if not is_audio(self) and self.delivery_mode.currentData() == 'rescue':
+            bind_text(self.status, '救援窗口独立运行，请点「开始导出」打开。')
+            return False
         try:
-            output = target.full_path
+            output = self.export_target().full_path
             if output.exists(): raise FileExistsError(f"输出文件已存在：{output}\n请修改文件名，或移走现有文件后重试。")
-            job = self._job(output)
-            job.preview_callback = None
-            validate_export_config(job)
+            from ..projects.version_service import snapshot
+            snapshot(self._version_page, "队列导出", kind="导出")
             queue = get_render_queue(self.ffmpeg)
             same = os.path.normcase(str(output))
-            if any(os.path.normcase(row['output_path']) == same and row['status'] in {'Queued', 'Rendering'}
+            if any(os.path.normcase(row['output_path']) == same and row['status'] in {'Queued', 'Rendering', 'Cancelling', 'Pausing'}
                    for row in queue.summaries()):
                 raise FileExistsError(tr('队列里已有同名的输出：{path}\n请修改文件名后再加入。', path=output))
-            completion = self.on_queued_video_success if job.settings.output_kind == 'video' else None
-            queued = queue.enqueue(job, on_success=completion)
-            self._confirm_export_preferences()
-            bind_text(self.status, '已加入队列（第 {position} 个）：{value0}',
-                      position=max(1, queue.position(queued.id)), value0=output)
-            from .background_exports_ui import QueueWatch
-            QueueWatch.instance().refresh()
-            return True
+            if is_audio(self):
+                job = self._job(output)
+                build, completion = (lambda: job), None
+            else:
+                build, completion = self._request(output).build, self.on_queued_video_success
+                self.shadow_compat.setChecked(False)
         except Exception as exc:
             self.status.setText(str(exc))
             return False
 
+        def work():
+            error, position = '', 0
+            try:
+                job = build()
+                job.preview_callback = None
+                validate_export_config(job)
+                queued = (queue.enqueue_id(job, on_success=completion) if hasattr(queue, 'enqueue_id')
+                          else queue.enqueue(job, on_success=completion).id)
+                position = max(1, queue.position(queued))
+            except Exception as exc:
+                error = str(exc) or type(exc).__name__
+            for signal, said in ((self.export_queued, (error, position, str(output), then)),
+                                 (watch.entry_ended, (entry, error))):
+                try:
+                    signal.emit(*said)
+                except RuntimeError:
+                    pass  # the page is gone; the job is in the queue all the same
+
+        from .background_exports_ui import QueueWatch
+        watch = QueueWatch.instance()
+        entry = watch.prepare_entry(lambda: not self._released)
+        for button in (self.queue_button, self.export_button):
+            button.setEnabled(False)
+        bind_text(self.status, '正在准备这次导出，准备好就进队列…')
+        self._queue_worker = threading.Thread(target=work, daemon=True, name='studio-export-queue-entry')
+        self._queue_worker.start()
+        return True
+
+    def _export_was_queued(self, error, position, output, then) -> None:
+        if self._released:
+            return
+        if self._preflight:
+            self._queue_worker = None
+        self._update_range()                    # the buttons come back, unless the range is wrong
+        if error:
+            self.status.setText(error)
+            return
+        self._confirm_export_preferences()
+        bind_text(self.status, '已加入队列（第 {position} 个）：{value0}', position=position, value0=output)
+        from .background_exports_ui import QueueWatch
+        QueueWatch.instance().refresh()
+        if then is not None:
+            then()
+
     def _export_in_background(self) -> None:
         """后台导出: add to the queue and go back to editing; the queue button shows how it goes."""
-        if self._running or not self._enqueue():
-            return
-        from .background_exports_ui import QueueWatch
-        QueueWatch.instance().announce('已在后台导出，可以继续编辑或打开下一个工程')
-        self._back()
+        def leave():
+            from .background_exports_ui import QueueWatch
+            QueueWatch.instance().announce('已在后台导出，可以继续编辑或打开下一个工程')
+            self._back()
+        if not self._running:
+            self._enqueue(leave)
 
     def _send_to_background(self) -> None:
+        then, self._after_leaving = self._after_leaving, None
         if self._adopt_foreground():
             self._back()
+            if then is not None:
+                then()
 
     def _adopt_foreground(self) -> bool:
         """Transfer the running worker and its cancellation flag without navigating."""
-        route, job = getattr(self, '_run_route', None), self._last_job
-        if not self._running or route is None or job is None:
+        route = getattr(self, '_run_route', None)
+        if not self._running or route is None:
+            return False
+        with route['lock']:
+            request, job = route.get('request'), route.get('job') or self._last_job
+        if job is None:
+            # Still reading the project for this film: a second or two. It goes as soon as it is ready.
+            self._leave_when_ready = True
+            bind_text(self.processing_info, '准备好以后就转到后台…')
             return False
         from .background_exports_ui import QueueWatch
         _start, _duration, effective = self._range_seconds()
-        queue = get_render_queue(self.ffmpeg, start=False)
+        try:
+            queue = get_render_queue(self.ffmpeg, start=False)
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            self.processing_info.setText(tr("转到后台失败，压制继续在当前窗口运行。{error}", error=str(exc)))
+            return False
         completion = self.on_queued_video_success if job.settings.output_kind == 'video' else None
         with route['lock']:
-            if route['finished']:
+            if route['finished'] or route['handle'] is not None:
                 return False  # it ended while the click travelled; this page shows the result
-            handle = queue.adopt(job, self._cancelled, duration_seconds=effective,
-                                 raster=bool(self._has_composition_stage), advanced=bool(self._advanced_route),
-                                 progress=self._progress_payload, on_success=completion)
+            activity = route.get("activity")
+            if activity:
+                activity.handoff()
+            try:
+                handle = queue.adopt(job, self._cancelled, duration_seconds=effective,
+                                     raster=bool(request.composes if request else self._has_composition_stage),
+                                     advanced=bool(request.advanced if request else self._advanced_route),
+                                     progress=self._progress_payload, on_success=completion, run=route.get("owner"))
+            except (OSError, RuntimeError, ValueError, TypeError) as exc:
+                self.processing_info.setText(tr("转到后台失败，压制继续在当前窗口运行。{error}", error=str(exc)))
+                return False
+            if activity:
+                activity.background()
             route['handle'] = handle
         job.preview_callback = None
         self._export_trace('moved_to_background', job_id=handle.id)
@@ -2430,14 +2891,27 @@ class StudioExportWorkspace(QWidget):
             mode = str(receipt.get('actual_rate_control') or getattr(getattr(job, 'settings', None), 'quality_mode', ''))
             bind_text(self.success_meta, '压制耗时 {elapsed}\n请求视频码率 {requested} kbps · 实测平均视频码率 {actual} · 实际模式 {mode}',
                 elapsed=elapsed_display, requested=f'{request / 1000:g}', actual=actual, mode=mode)
+        from . import export_bottleneck
         from .cuda_effect_route import route_text as effects_text
         from .gpu_caption_layers import route_text
         routes = [] if audio_output else [line for line in (effects_text(receipt.get('effects_route')),
-                                                            route_text(receipt.get('caption_route'))) if line]
+                                                            route_text(receipt.get('caption_route')),
+                                                            export_bottleneck.text(receipt.get('export_bottleneck'))) if line]
         if not audio_output:
             from .picture_notices import frame_count, warning_lines
             routes.extend(warning_lines(frame_count(receipt.get('picture_fallback_frames')), receipt.get('hdr_sources'),
                                         frame_count(receipt.get('puppet_fallback_frames'))))
+        if not audio_output and receipt and getattr(job, 'export_context', {}).get('delivery_mode'):
+            from .delivery_feedback import summary
+            routes.insert(0, summary(job, receipt))
+            if receipt.get('studio_route', {}).get('engine') == 'rust':
+                if receipt['studio_route'].get('status') == 'accepted_soft_shadow_ass':
+                    routes.insert(0, '高速相容导出 · 本次使用 ASS 字影，未保留原有柔化')
+                else:
+                    routes.insert(0, '快速引擎 · 已按所选参数验证成片')
+            bind_text(panel.title, '视频导出完成')
+        if receipt.get('delta'):
+            routes.insert(0, receipt['delta']['summary'])
         if routes:
             # Where the picture and the captions were made: on the card (CUDA), or why not.
             from ..i18n import TranslatedText, join_text
@@ -2465,6 +2939,8 @@ class StudioExportWorkspace(QWidget):
                          audio_files=int(bool(audio_output)), video_files=int(not audio_output))
         panel.painted = False   # ExportSuccessPanel.paintEvent sets it
         self.pages.setCurrentWidget(self.success_page)
+        panel._fit()
+        panel.body.layout().activate()
         panel.play.setFocus()
         self._export_trace("success_page_shown", {"output": str(output)})
         if not getattr(self, "_completion_notified", False):
@@ -2510,12 +2986,32 @@ class StudioExportWorkspace(QWidget):
         if not reveal_file(output):
             bind_text(self.success_page.error, '无法打开资源管理器；可复制输出位置后手动打开。');self.success_page.error.show()
 
+    def _apply_inward_range(self):
+        from ..projects.project_range import set_range
+        plan = self._last_job.export_context.get('inward_range')
+        if plan:
+            set_range(self.project, plan[0], plan[1], getattr(self.parentWidget(), 'undo_stack', None))
+            self._update_range()
+        self._return_to_settings()
+
+    def _choose_delivery(self, mode):
+        self._return_to_settings()
+        self.delivery_mode.setCurrentIndex(self.delivery_mode.findData(mode))
+
     def _show_failure(self, message: str) -> None:
         if self._released:
             return
+        self._prepare_run_pages()
         self._finish_run()
         self._last_failure = str(message)
+        blocked_copy = self.delivery_mode.currentData() == 'lossless' and '无损' in str(message)
+        self.delivery_choices.setVisible(blocked_copy)
+        self.retry_button.setVisible(not blocked_copy)
         context = getattr(getattr(self, '_last_job', None), 'export_context', {}) or {}
+        offer = context.get('inward_range') if blocked_copy else None
+        self.snap_export_range.setVisible(bool(offer))
+        if offer:
+            self.snap_export_range.setText(f'吸附导出范围到 IDR（入点 {offer[2]:+d} ms，出点 {offer[3]:+d} ms）')
         failure = context.get('failure') or {}
         from .studio_render import STAGE_LABELS, parse_ffmpeg_out_time_seconds
         phase = STAGE_LABELS.get(failure.get('stage')) or str(getattr(self,'_progress_payload',{}).get('stage_label') or '准备工程')
@@ -2541,6 +3037,8 @@ class StudioExportWorkspace(QWidget):
         if video_time is not None:
             lines.append(tr('视频进度：{seconds} 秒', seconds=f'{float(video_time):.3f}'))
         lines.append(failure.get('suggestion') or tr('请查看完整诊断日志，修正后重试。'))
+        if context.get('listed_failure'):
+            lines.append(tr('任务已保留在导出队列。处理问题后可从那里继续，已完成段会重新校验。'))
         self.failure_reason.setText('\n'.join(lines))
         self.cpu_retry_button.setVisible(bool(failure.get('retry_cpu')))
         self.install_renderer_button.setVisible("高级字幕渲染环境尚未安装" in str(message))
@@ -2601,12 +3099,19 @@ class StudioExportWorkspace(QWidget):
         self.pages.setCurrentWidget(self.setup_page)
 
     def _cancel_export(self) -> None:
-        if self._running: self._cancelled.set(); bind_text(self.processing_info, '正在取消导出…')
+        if self._running:
+            owner = (getattr(self, '_run_route', None) or {}).get('owner')
+            if owner is None:
+                self._cancelled.set()
+            elif not owner.cancel():
+                return
+            bind_text(self.processing_info, '正在取消导出…')
 
     def _retry(self) -> None:
         if not self._running: self.pages.setCurrentWidget(self.setup_page); self._start()
 
     def _return_to_settings(self) -> None:
+        self._layout_held = None
         self._move_preview_to_setup(); self.pages.setCurrentWidget(self.setup_page); self._target_changed()
 
     def _toggle_details(self, expanded: bool) -> None:
@@ -2619,8 +3124,8 @@ class StudioExportWorkspace(QWidget):
         controller = getattr(self._preview_widget, "controller", None)
         if controller is not None:
             try:
-                self._preview_volume_before_export = float(controller.get_property("volume", 100.0) or 0.0)
-                controller.set_volume(0.0)
+                self._preview_volume_before_export = _preview_volume(controller)
+                _post_preview_volume(controller, 0.0)
                 self._export_trace("preview_muted", {"volume_before": self._preview_volume_before_export, "volume": 0.0})
             except (RuntimeError, TypeError, ValueError):
                 self._preview_volume_before_export = None
@@ -2636,7 +3141,7 @@ class StudioExportWorkspace(QWidget):
         self.preview_host_layout.addWidget(self._preview_widget); self._preview_widget.show()
         controller = getattr(self._preview_widget, "controller", None)
         if controller is not None and self._preview_volume_before_export is not None:
-            try: controller.set_volume(self._preview_volume_before_export)
+            try: _post_preview_volume(controller, self._preview_volume_before_export)
             except RuntimeError: pass
         self._preview_volume_before_export = None
 
@@ -2656,6 +3161,7 @@ class StudioExportWorkspace(QWidget):
         self._preview_signals_connected = True
 
     def release_preview(self) -> None:
+        self._close_output_review()
         task = getattr(self, '_subtitle_task', None)
         if task is not None:
             task.cancel.set()
@@ -2665,8 +3171,16 @@ class StudioExportWorkspace(QWidget):
         if self._released:
             return
         self._released = True
+        if self._preflight:
+            self._preflight.stop()
+        if hasattr(self, '_plan_preview'):
+            self._plan_preview.stop()
         self._run_generation += 1
-        self._cancelled.set()
+        owner = (getattr(self, '_run_route', None) or {}).get('owner')
+        if owner is not None and owner.event is self._cancelled:
+            owner.cancel()
+        else:
+            self._cancelled.set()
         if hasattr(self, '_progress_clock'):
             self._progress_clock.stop()
         if hasattr(self, 'filename_prefix'):
@@ -2681,7 +3195,7 @@ class StudioExportWorkspace(QWidget):
             except RuntimeError: pass
         controller = getattr(preview, 'controller', None)
         if controller is not None and self._preview_volume_before_export is not None:
-            try: controller.set_volume(self._preview_volume_before_export)
+            try: _post_preview_volume(controller, self._preview_volume_before_export)
             except RuntimeError: pass
         self._preview_volume_before_export = None
         for signal, callback in ((preview.position_changed, self._preview_position_changed),
@@ -2715,6 +3229,12 @@ class StudioExportWorkspace(QWidget):
         preview.show()
 
     def _back(self) -> None:
+        if getattr(self, "_output_review", None) is not None:
+            self._close_output_review()
+            return
+        if getattr(self, "outputs_panel", None) is not None:
+            self.outputs_panel.return_button.click()
+            return
         from .foreground_export_leave import prepare_to_leave
         if not prepare_to_leave(self):
             return

@@ -69,19 +69,6 @@ ACCENT_RED = "#9A4D47"
 SECONDARY_SURFACE_QSS = f"""
 QDialog, QMessageBox {{ background: {SURFACE_APP}; color: {TEXT_PRIMARY}; }}
 QDialog QLabel, QMessageBox QLabel {{ color: {INK}; background: transparent; }}
-QMenu {{
-    background: {SURFACE}; color: {INK}; border: 1px solid {BORDER};
-    border-radius: 6px; padding: 5px;
-}}
-QMenu::item {{ min-height: 28px; padding: 2px 30px 2px 10px; border-radius: 4px; }}
-QMenu::item:selected {{ background: #e2ecdf; color: #213027; }}
-QMenu::item:disabled {{ color: #9a978f; background: transparent; }}
-QMenu::separator {{ height: 1px; background: #e8e1d6; margin: 5px 7px; }}
-QMenu::indicator {{ width: 16px; height: 16px; }}
-QToolTip {{
-    background: #fffdf8; color: {INK}; border: 1px solid #cfc5b7;
-    border-radius: 4px; padding: 5px 7px;
-}}
 QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QKeySequenceEdit {{
     background: {SURFACE_INPUT}; color: {TEXT_PRIMARY}; border: 1px solid #d5d1c8;
     border-radius: 6px; min-height: 32px; padding: 0 8px;
@@ -191,24 +178,24 @@ def _secondary_theme_override(theme: ThemeDefinition) -> str:
 QWidget#stylePresetManager, QWidget#stylePresetManager QLabel {{ color: {theme.text}; }}
 QWidget#stylePresetManager QLabel#studioSaveState {{ color: {theme.text_muted}; }}
 QTreeWidget#stylePresetTree, QTreeWidget#stylePresetTree::item {{ color: {theme.text}; }}
-QDialog, QMessageBox, QMenu {{ background: {theme.surface}; color: {theme.text}; border-color: {theme.border}; }}
-QDialog QLabel, QMessageBox QLabel, QMenu::item {{ color: {theme.text}; }}
+QDialog, QMessageBox {{ background: {theme.surface}; color: {theme.text}; border-color: {theme.border}; }}
+QDialog QLabel, QMessageBox QLabel {{ color: {theme.text}; }}
 QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QKeySequenceEdit,
 QTextEdit, QPlainTextEdit {{ background: {theme.input_surface}; color: {theme.text}; border-color: {theme.border}; }}
 QAbstractItemView {{ background: {theme.input_surface}; color: {theme.text}; border-color: {theme.border}; }}
 QAbstractItemView::item {{ color: {theme.text}; }}
-QAbstractItemView::item:hover {{ background: {theme.surface_elevated}; color: {theme.text}; }}
-QAbstractItemView::item:selected, QMenu::item:selected {{ background: {theme.selected}; color: {theme.text}; }}
+QAbstractItemView::item:hover {{ background: {theme.control_background}; color: {theme.text}; }}
+QAbstractItemView::item:selected {{ background: {theme.selected}; color: {theme.text}; }}
 QAbstractItemView::item:disabled {{ background: transparent; color: {theme.disabled}; }}
 QScrollBar:vertical, QScrollBar:horizontal {{ background: {theme.panel}; }}
 QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{ background: {theme.border_strong}; }}
 QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover {{ background: {theme.text_muted}; }}
-QPushButton {{ background: {theme.surface_elevated}; color: {theme.text}; border-color: {theme.border}; }}
+QPushButton {{ background: {theme.control_background}; color: {theme.text}; border-color: {theme.border}; }}
 QPushButton:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
 QPushButton[studioPrimary="true"] {{ background: {theme.accent}; color: {theme.text_on_accent}; border-color: {theme.accent}; }}
 QDialog#toolDialog {{ background: {theme.surface}; color: {theme.text}; border-radius: 4px; }}
 QDialog#toolDialog QGroupBox, QDialog#toolDialog QFrame#findResultFrame {{
-    background: {theme.surface_elevated}; color: {theme.text};
+    background: {theme.control_background}; color: {theme.text};
     border: 1px solid {theme.border_strong}; border-radius: 4px;
 }}
 QDialog#toolDialog QLabel#findResultTitle {{ color: {theme.text}; font-weight: 750; }}
@@ -242,7 +229,7 @@ QDialog#toolDialog QLineEdit#findBigField {{
     border-radius: 10px; min-height: 42px; padding: 0 8px; font-size: 16px; }}
 QDialog#toolDialog QLineEdit#findBigField:focus {{ border-color: {theme.focus}; }}
 QDialog#toolDialog QPushButton#findSwapButton {{
-    background: {theme.surface_elevated}; border: 1px solid {theme.border}; border-radius: 18px; padding: 0; }}
+    background: {theme.control_background}; border: 1px solid {theme.border}; border-radius: 18px; padding: 0; }}
 QDialog#toolDialog QPushButton#findSwapButton:hover {{ background: {theme.selected}; border-color: {theme.border_strong}; }}
 QDialog#toolDialog QComboBox#findScopeTag {{
     background: {theme.accent_soft}; color: {theme.text}; border: 1px solid {theme.accent};
@@ -276,9 +263,9 @@ QLabel#studioVideoEmptyNote {{
     padding: 2px 6px; font-size: 12px; font-weight: 500;
 }}
 QLabel#motionLibraryTitle {{ color: {theme.text}; font-size: 18px; font-weight: 750; }}
-QFrame#motionCard {{ background: {theme.surface_elevated}; border: 1px solid {theme.border}; border-radius: 9px; }}
+QFrame#motionCard {{ background: {theme.control_background}; border: 1px solid {theme.border}; border-radius: 9px; }}
 QFrame#motionCard:hover {{ border-color: {theme.accent}; }}
-QFrame#aiDesignVariant {{ background: {theme.surface_elevated}; border: 1px solid {theme.border}; border-radius: 9px; }}
+QFrame#aiDesignVariant {{ background: {theme.control_background}; border: 1px solid {theme.border}; border-radius: 9px; }}
 QFrame#aiDesignVariant:hover {{ border-color: {theme.accent}; }}
 QFrame#aiDesignVariant[selected="true"] {{
     border: 2px solid {theme.accent}; background: {theme.accent_soft}; border-radius: 9px;
@@ -350,7 +337,7 @@ def build_secondary_surface_qss(theme: ThemeDefinition | None = None) -> str:
 
 
 def _studio_theme_override(theme: ThemeDefinition) -> str:
-    control = theme.input_surface or theme.surface_elevated
+    control = theme.input_surface or theme.control_background
     return f"""
 QWidget#subtitleStudio {{ background: {theme.app_background}; color: {theme.text}; }}
 QFrame#contextPanel {{ background: {theme.panel}; }}
@@ -454,7 +441,7 @@ QLabel#projectCardMeta, QLabel#projectListMeta {{ color: {theme.text_muted}; }}
 QLabel#projectLibraryEyebrow, QLabel#resumeProjectEyebrow {{ color: {theme.accent}; }}
 QFrame#resumeProjectCard, QFrame#projectCard,
 QToolButton#projectListRow, QFrame#projectCardMedia {{ background: {theme.surface}; border-color: {theme.border}; }}
-QToolButton#projectListRow:hover {{ background: {theme.surface_elevated}; border-color: {theme.accent}; }}
+QToolButton#projectListRow:hover {{ background: {theme.control_background}; border-color: {theme.accent}; }}
 QLabel#projectListTitle {{ color: {theme.text}; }}
 QComboBox#projectSort {{ background: {theme.input_surface}; color: {theme.text}; border-color: {theme.border_strong}; }}
 QComboBox#projectSort:hover {{ border-color: {theme.accent}; }}
@@ -824,7 +811,6 @@ QScrollBar#timelineTrackScroll:vertical {{ background: #e4dac9; width: 14px; }}
 QScrollBar#timelineTrackScroll::handle:vertical {{ background: #a6a094; min-height: 28px; border-radius: 4px; margin: 2px; }}
 QScrollBar#timelineHorizontalScroll::add-line, QScrollBar#timelineHorizontalScroll::sub-line,
 QScrollBar#timelineTrackScroll::add-line, QScrollBar#timelineTrackScroll::sub-line {{ width: 0; height: 0; }}
-QToolTip {{ background: #fffdf8; color: {INK}; border: 1px solid #cfc5b7; border-radius: 4px; padding: 5px 7px; }}
 QFrame#studioWindowControls {{ background: transparent; border: 0; }}
 QToolButton#studioWindowControl, QToolButton#studioWindowControlClose {{
     background: transparent; color: {INK}; border: 0; border-radius: 6px;

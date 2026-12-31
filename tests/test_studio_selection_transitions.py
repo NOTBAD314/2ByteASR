@@ -113,6 +113,55 @@ def test_real_qt_forward_and_marquee_match_move(app,tmp_path):
     t.close();t.deleteLater();app.processEvents()
 
 
+def test_marquee_redraws_only_box_until_selected_items_change(app, monkeypatch):
+    timeline = WaveformTimeline()
+    timeline.thumbnail_requests_enabled = False
+    timeline.resize(1200, 500)
+    timeline.set_project(project())
+    timeline.set_visible_window(0, 10000)
+    timeline.show()
+    app.processEvents()
+    try:
+        row = timeline._video_track_rect("V2")
+        start = QPoint(round(timeline._time_to_x(9550)), round(row.center().y()))
+
+        def move(position):
+            point = QPoint(round(timeline._time_to_x(position)), round(row.top() + 7))
+            QTest.mouseMove(timeline, point)
+            app.processEvents()
+
+        notices = []
+        timeline.selection_count_changed.connect(notices.append)
+        QTest.mousePress(timeline, Qt.LeftButton, pos=start)
+        move(8000)
+        assert timeline.selected_segment_ids == {"v2b"}
+        before = timeline.grab().toImage()
+        original = timeline._render_static
+        renders = []
+
+        def render(*args, **kwargs):
+            renders.append(True)
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(timeline, "_render_static", render)
+        notices.clear()
+        move(6500)
+        after = timeline.grab().toImage()
+        assert before != after
+        assert not notices and not renders
+        timeline.update()
+        assert timeline.grab().toImage() == after
+        move(4200)
+        assert notices and timeline.selected_segment_ids == {"v2a", "v2b"}
+        QTest.keyClick(timeline, Qt.Key_Escape)
+        QTest.mouseRelease(timeline, Qt.LeftButton, pos=start)
+        assert timeline._marquee_rect is None and not timeline.selected_segment_ids
+    finally:
+        timeline.close()
+        timeline.deleteLater()
+        app.processEvents()
+
+
 def test_transitions_follow_razor_terminals_and_group_move():
     from twobyteasr.timeline.studio_clip_edit import clip_edit_command
     p=project()
@@ -130,6 +179,41 @@ def test_transitions_follow_razor_terminals_and_group_move():
     records={t['id']:t for t in p.studio_state['clip_transitions']}
     assert records[seam['id']]['start_ms']==6700
     assert records[tail['id']]['end_ms']==11000
+
+
+def fade_ends(p):
+    return {(t['edge'], t.get('left_clip_id') or t.get('right_clip_id')): (t['start_ms'], t['end_ms'])
+            for t in p.studio_state['clip_transitions']}
+
+
+def razored(p, clip_id, at):
+    from twobyteasr.timeline.studio_clip_edit import clip_edit_command
+    known = {c.id for c in p.video_tracks[1].clips}
+    clip_edit_command(p, 'V2', 'split', clip_id=clip_id, time_ms=at).redo()
+    return next(c.id for c in p.video_tracks[1].clips if c.id not in known)
+
+
+def test_a_fade_stays_on_the_piece_it_is_on_when_another_is_razored():
+    p = project()
+    right = razored(p, 'v2a', 3000)                     # v2a is on 1-3 s now, the other half on 3-5 s
+    set_transition(p, 'video', 'V2', 'v2a', edge='out', duration_ms=500)
+    set_transition(p, 'video', 'V2', right_clip_id=right, edge='in', duration_ms=500)
+    set_transition(p, 'video', 'V2', right, edge='out', duration_ms=500)
+    last = razored(p, right, 4000)
+    expected = {('out', 'v2a'): (2500, 3000), ('in', right): (3000, 3500), ('out', last): (4500, 5000)}
+    assert fade_ends(p) == expected
+    for record in p.studio_state['clip_transitions']:   # as older builds saved them: what the clip showed is not in it
+        record.pop('source_ms')
+    razored(p, last, 4600)
+    assert fade_ends(p)['out', 'v2a'] == (2500, 3000) and fade_ends(p)['in', right] == (3000, 3500)
+
+
+def test_a_fade_goes_with_the_clip_it_is_on():
+    p = project()
+    right = razored(p, 'v2a', 3000)
+    set_transition(p, 'video', 'V2', 'v2a', edge='out', duration_ms=500)
+    p.video_tracks[1].clips = [c for c in p.video_tracks[1].clips if c.id != 'v2a']
+    assert right in {c.id for c in p.video_tracks[1].clips} and reconcile_transitions(p) == []
 
 
 def test_duplicate_clip_id_windows_remain_track_scoped():
@@ -222,6 +306,43 @@ def test_escape_cancels_group_before_shortcut_dispatch_and_preserves_forward_cur
     assert t._group_drag is None and not commits and state[-1] is False
     assert t.tool_mode=='track_forward' and not t.cursor().pixmap().isNull()
     t.close();t.deleteLater();app.processEvents()
+
+
+def test_group_drag_keeps_static_picture_but_moves_outline_and_cancels(app):
+    from twobyteasr.timeline.studio_selection import ClipSelection
+
+    t = WaveformTimeline()
+    t.resize(1200, 500)
+    t.thumbnail_requests_enabled = False
+    t.set_project(project())
+    t.set_visible_window(0, 10000)
+    t.set_tool_mode('selection')
+    t._publish_clip_selection(ClipSelection(video_ids={'v2a'}))
+    t.show()
+    app.processEvents()
+    try:
+        row = t._video_track_rect('V2')
+        point = QPoint(round(t._time_to_x(2000)), round(row.center().y()))
+        commits = []
+        t.group_move_committed.connect(lambda *_: commits.append(True))
+        QTest.mousePress(t, Qt.LeftButton, Qt.NoModifier, point)
+        QTest.mouseMove(t, point + QPoint(40, 0))
+        assert t._group_drag['moved']
+        first = t.grab().toImage()
+        cached = t._static_timeline_cache[1].cacheKey()
+        QTest.mouseMove(t, point + QPoint(95, 0))
+        assert t.grab().toImage() != first
+        assert t._static_timeline_cache[1].cacheKey() == cached
+        QTest.keyClick(t, Qt.Key_Escape)
+        QTest.mouseRelease(t, Qt.LeftButton, Qt.NoModifier, point + QPoint(95, 0))
+        assert not commits and t._group_drag is None
+        canceled = t.grab().toImage()
+        t.update()
+        assert t.grab().toImage() == canceled
+    finally:
+        t.close()
+        t.deleteLater()
+        app.processEvents()
 
 
 def test_linked_seam_click_hover_and_snap(app, tmp_path):

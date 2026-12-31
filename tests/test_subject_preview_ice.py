@@ -41,20 +41,13 @@ def test_ice_expands_into_valid_safe_single_clock_theme():
         assert theme.motion_spec['version']==2
 
 
-def test_material_search_and_prompt_route_preserve_user_theme():
-    from twobyteasr.caption_design.caption_reference_search import queries_for
-    from twobyteasr.caption_design.caption_reference_catalog import component_style
+def test_a_material_word_changes_no_offer():
     from twobyteasr.caption_design.caption_components import capability_text
     from twobyteasr.caption_design.design_guidance import load_design_guidance
-    assert 'animated captions' in queries_for('冰河世纪主题')[0]
-    assert component_style('冰河世纪主题') is None
-    assert component_style('冰雕字')=='ice'
-    assert 'version:7' in capability_text('ice')
-    guidance,receipt=load_design_guidance('冰河世纪主题')
-    assert not any(row['path'].endswith('material-caption.md') for row in receipt['files'])
-    guidance,receipt=load_design_guidance('字面用冰晶材质')
-    assert '仅供选用的材质参考' in guidance
-    assert any(row['path'].endswith('material-caption.md') for row in receipt['files'])
+    assert 'version:7' in capability_text() and '冰晶与磨砂玻璃分片' in capability_text()
+    guidance,_=load_design_guidance('冰河世纪主题')
+    assert guidance==load_design_guidance('字面用冰晶材质')[0]
+    assert '材质与反光' in guidance
 
 
 def test_web_never_publishes_ordinary_qt_mirror_even_when_pending():

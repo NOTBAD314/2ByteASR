@@ -101,7 +101,9 @@ def test_contract_has_motion_linkage_and_scope_words():
 
     assert "入场/出场必须与装置物理联动" in _WEB_THEME_CONTRACT_SYSTEM
     assert "禁止" in _WEB_THEME_CONTRACT_SYSTEM and "底板上移弹入" in _WEB_THEME_CONTRACT_SYSTEM
-    assert "拉杆下压" in _WEB_THEME_CONTRACT_SYSTEM
+    assert "机制要和 CONCEPT 的装置绑定" in _WEB_THEME_CONTRACT_SYSTEM
+    for work in ("Balatro", "小丑", "老虎机", "筹码", "死亡搁浅", "钢铁侠"):
+        assert work not in _WEB_THEME_CONTRACT_SYSTEM
 
 
 def test_effect_scope_combo_exists(tmp_path, monkeypatch):

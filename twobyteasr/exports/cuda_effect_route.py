@@ -8,7 +8,7 @@ How a frame is made (all of it on the card; the CPU only plans):
 
 1. PyAV decodes with NVDEC and keeps the frame in video memory.
 2. ``cuda_effect_kernels.cu`` turns it into the same BGRA picture ``display_bgra``
-   gives the CPU route (the conversion tables come from that PyAV converter),
+   gives the CPU route (the same integers, see ``conversion_integers``),
    blends the masks like ``masked_picture``, places the picture like QPainter
    (``layer_geometry`` gives the matrix; Qt's 16.16 bilinear fetch and scan
    converter are copied), converts to Y'CbCr like the CPU route's FFmpeg, lays
@@ -20,11 +20,11 @@ How a frame is made (all of it on the card; the CPU only plans):
 Every doubt before the first frame returns None (CPU route). An error during the
 export raises; ``studio_render`` then runs the same job on the CPU route.
 """
-from contextlib import contextmanager
+from contextlib import closing, contextmanager, nullcontext
 import ctypes
 from dataclasses import replace
+import errno
 from fractions import Fraction
-from functools import lru_cache
 import math
 import os
 from pathlib import Path
@@ -34,8 +34,13 @@ from uuid import uuid4
 
 import numpy as np
 
+from .export_acceleration import card_route_rests, note_card_failure
+from .export_resources import let_go
+
+from . import cuda_drain, qt_affine
+
 SWITCH = 'TWOBYTEASR_CUDA_EFFECTS'          # 0 / 1 overrides the default for a measurement
-RETRY_SECONDS = 600
+DISK = {errno.ENOSPC, errno.EACCES, errno.EROFS}    # says nothing about the card: once there is room, a retry is as fast as before
 CAPTION_BUDGET = 768 * 1024 ** 2            # caption pictures kept in video memory
 MAX_STATES = 1500
 MASK_USES = {'replace', 'cover', 'grade', 'foreground'}
@@ -61,7 +66,7 @@ def enabled(job):
 
 
 def remember_failure(ffmpeg):
-    _failed[str(Path(ffmpeg).resolve())] = time.monotonic() + RETRY_SECONDS
+    note_card_failure(_failed, ffmpeg)
 
 
 # ------------------------------------------------------------------ eligibility
@@ -71,7 +76,7 @@ def eligible(job, graph, ffmpeg):
     from .native_frame_windows import _stream_shape, _transform
     if not enabled(job):
         raise Unsupported('off')
-    if time.monotonic() < _failed.get(str(Path(ffmpeg).resolve()), 0):
+    if card_route_rests(_failed, ffmpeg):
         raise Unsupported('recent_failure')
     settings = job.settings
     fps = settings.fps or graph.get('fps')
@@ -145,58 +150,44 @@ def eligible(job, graph, ffmpeg):
         raise Unsupported('range')
     signature = shape[6]
     if signature[0] != 1 or signature[1] != 1:
-        raise Unsupported('colour')          # BT.709 limited range (the tables and coefficients here)
+        raise Unsupported('colour')          # BT.709 limited range (the coefficients here)
+    from .chroma_siting import left_of_film
+    try:
+        left = left_of_film(str(path), stat.st_size, stat.st_mtime_ns)
+    except (OSError, ValueError, StopIteration, IndexError):
+        raise Unsupported('source') from None
+    if left is None:
+        raise Unsupported('chroma')
     count = int(-(-duration * rate // 1))
     return dict(path=str(path), identity=(stat.st_size, stat.st_mtime_ns), width=width, height=height,
                 rate=rate, start=start, offset=offset, count=count, clip=clip, masks=masks, overlays=overlays,
-                color_signature=signature)
+                color_signature=signature, chroma_left=left)
 
 
-# ------------------------------------------------------------------ conversion tables
-@lru_cache(maxsize=2)
-def conversion_tables(colorspace, color_range):
-    """(R[v][y], G[u][v][y], B[u][y]) of PyAV's NV12/yuv420p -> BGRA converter, read off the converter.
+# ------------------------------------------------------------------ conversion
+# Cr to red, Cb to blue, Cb and Cr to green of libswscale's ff_yuv2rgb_coeffs, 16.16; every other tag reads as BT.601 there too
+YUV_TO_RGB = {1: (117489, 138438, 13975, 34925), 4: (104448, 132798, 24759, 53109), 7: (117579, 136230, 16907, 35559),
+              9: (110013, 140363, 12277, 42626), 10: (110013, 140363, 12277, 42626)}
 
-    One 4096x4096 frame holds every (Y, U, V): 2x2 block ``b`` has U = b % 65536 // 256,
-    V = b % 256 and luma 4 * (b // 65536) + {0, 1, 2, 3}, so the answer is a reshape.
-    """
-    import av
-    from av.video.reformatter import VideoReformatter
-    size, half = 4096, 2048
-    blocks = np.arange(half * half, dtype=np.int64).reshape(half, half)
-    quad = (4 * (blocks // 65536)).astype(np.uint8)
-    luma = np.empty((size, size), np.uint8)
-    luma[0::2, 0::2], luma[0::2, 1::2], luma[1::2, 0::2], luma[1::2, 1::2] = quad, quad + 1, quad + 2, quad + 3
-    u = (blocks % 65536 // 256).astype(np.uint8)
-    v = (blocks % 256).astype(np.uint8)
-    frame = av.VideoFrame(size, size, 'yuv420p')
-    for plane, data in zip(frame.planes, (luma, u, v)):
-        padded = np.zeros((data.shape[0], plane.line_size), np.uint8)
-        padded[:, :data.shape[1]] = data
-        plane.update(padded)
-    frame.colorspace = colorspace
-    frame.color_range = color_range
-    bgra = VideoReformatter().reformat(frame, width=size, height=size, format='bgra', threads=2).to_ndarray()
-    # [by, dy, bx, dx, c] -> [rep, u, v, dy, dx, c] -> [u, v, y = 4 rep + 2 dy + dx, c]
-    table = (bgra.reshape(half, 2, half, 2, 4).transpose(0, 2, 1, 3, 4).reshape(64, 256, 256, 2, 2, 4)
-             .transpose(1, 2, 0, 3, 4, 5).reshape(256, 256, 256, 4))
-    red, blue = table[0, :, :, 2], table[:, 0, :, 0]
-    sample = slice(None, None, 17)
-    if (not np.array_equal(table[sample, :, :, 2], np.broadcast_to(red, table[sample, :, :, 2].shape))
-            or not np.array_equal(table[:, sample, :, 0], np.broadcast_to(blue[:, None, :], table[:, sample, :, 0].shape))):
-        raise Unsupported('colour', 'the BGRA converter is not separable as expected')
-    return np.ascontiguousarray(red), np.ascontiguousarray(table[..., 1]), np.ascontiguousarray(blue)
+
+def conversion_integers(colorspace, color_range):
+    """(luma offset, luma, V to red, V to green, U to green, U to blue) as swscale's exact converter works them out."""
+    red, blue, green_u, green_v = YUV_TO_RGB.get(colorspace, (104597, 132201, 25675, 53279))
+    gain, black = (1 << 16) * 255 // 219, 16 << 9
+    if color_range == 2:
+        gain, black = 1 << 16, 0
+        red, blue, green_u, green_v = (value * 224 // 255 for value in (red, blue, green_u, green_v))
+    return black, *((value + 4) >> 3 for value in (gain, red, -green_v, -green_u, blue))
 
 
 def warm_up(spec):
-    """Start the CUDA context, load the kernels and build the tables on a thread while the export
+    """Start the CUDA context and load the kernels on a thread while the export
     starts (captions, FFmpeg); ``Pump`` joins it."""
     def build():
         try:
             from .cuda_driver import Driver
             from .cuda_effect_ptx import PTX
             Driver.shared().functions(PTX, KERNELS)
-            conversion_tables(spec['color_signature'][1], spec['color_signature'][0])
         except Exception:       # noqa: BLE001 - the export does the same steps again and reports
             pass
     thread = threading.Thread(target=build, name='cuda-effect-warm-up', daemon=True)
@@ -219,7 +210,7 @@ def _fixed_disk(path):
 
 def prewarm(ffmpeg, project):
     """The export page opened. Where this route will draw the project, start CUDA and load the kernels
-    and tables now, while the settings are chosen, so the first export starts like a later one.
+    now, while the settings are chosen, so the first export starts like a later one.
 
     The Vulkan route comes first when the NVIDIA card has a Vulkan device. Its device listing (read
     once per run, about a second) says so; it is read here too, so the export does not wait for it."""
@@ -243,7 +234,6 @@ def prewarm(ffmpeg, project):
             from .cuda_driver import Driver
             from .cuda_effect_ptx import PTX
             Driver.shared().functions(PTX, KERNELS)
-            conversion_tables(1, 1)         # BT.709 limited range: the only colour eligible() takes
         except Exception:       # noqa: BLE001 - the export does the same steps again and reports
             pass
     thread = threading.Thread(target=run, name='cuda-effect-prewarm', daemon=True)
@@ -259,6 +249,7 @@ def prewarm(ffmpeg, project):
 #   uniform scale (rotated or not):     QRasterizer::rasterizeLine (vertices floored to 26.6);
 #   anything else:                      QRasterizer::rasterize of the mapped rectangle (QScanConverter).
 # Every pixel it covers samples the picture through QSpanData::setupMatrix's inverse in 16.16.
+# Nothing below asks Qt itself: a rectangle is (x, y, width, height) and a matrix is one of ``qt_affine``.
 INT_MAX, INT_MIN = 2 ** 31 - 1, -2 ** 31
 
 
@@ -270,20 +261,16 @@ def _fuzzy_equal(a, b):
     return abs(a - b) * 1000000000000. <= min(abs(a), abs(b))
 
 
-def _uniform(matrix):
+def _uniform(matrix, kind):
     """qt_scaleForTransform: the matrix scales x and y alike (it may rotate)."""
-    from PySide6.QtGui import QTransform
-    kind = matrix.type().value
-    if kind <= QTransform.TransformationType.TxTranslate.value:
+    m11, m12, m21, m22 = matrix[:4]
+    if kind <= qt_affine.TRANSLATE:
         return True
-    if kind == QTransform.TransformationType.TxScale.value:
-        return _fuzzy_equal(abs(matrix.m11()), abs(matrix.m22()))
-    x1 = matrix.m11() * matrix.m11() + matrix.m21() * matrix.m21()
-    y1 = matrix.m12() * matrix.m12() + matrix.m22() * matrix.m22()
-    x2 = matrix.m11() * matrix.m11() + matrix.m12() * matrix.m12()
-    y2 = matrix.m21() * matrix.m21() + matrix.m22() * matrix.m22()
-    rotate = kind == QTransform.TransformationType.TxRotate.value
-    return rotate and (_fuzzy_equal(x1, y1) if abs(x1 - y1) > abs(x2 - y2) else _fuzzy_equal(x2, y2))
+    if kind == qt_affine.SCALE:
+        return _fuzzy_equal(abs(m11), abs(m22))
+    x1, y1 = m11 * m11 + m21 * m21, m12 * m12 + m22 * m22
+    x2, y2 = m11 * m11 + m12 * m12, m21 * m21 + m22 * m22
+    return kind == qt_affine.ROTATE and (_fuzzy_equal(x1, y1) if abs(x1 - y1) > abs(x2 - y2) else _fuzzy_equal(x2, y2))
 
 
 def _safe_divide(x, y):
@@ -351,12 +338,11 @@ def _snap(point):
 def _line_segments(a, b, width, w, h):
     """QRasterizer::rasterizeLine (aliased, no cap): segments (first row, last row, left 16.16,
     left step, right 16.16, right step); a row covers [max(left >> 16, 0), min(right >> 16, w - 1)]."""
-    from PySide6.QtCore import QPointF, QRectF
     if (a[0] == b[0] and a[1] == b[1]) or not width > 0:
         return []
     offs = (abs(b[1] - a[1]) * width * .5, abs(b[0] - a[0]) * width * .5)
-    clip = QRectF(QPointF(0 - offs[0], 0 - offs[1]), QPointF(w + offs[0], h + offs[1]))
-    clipped = _clip_line(a, b, clip.left(), clip.right(), clip.top(), clip.bottom())
+    left, top = 0 - offs[0], 0 - offs[1]        # QRectF keeps a width, so its right edge is rounded twice
+    clipped = _clip_line(a, b, left, left + (w + offs[0] - left), top, top + (h + offs[1] - top))
     if clipped is None:
         return []
     pa, pb = clipped
@@ -421,16 +407,15 @@ def _line_segments(a, b, width, w, h):
     return segments
 
 
-def _scan_edges(local, matrix, h):
+def _scan_edges(local, matrix, kind, h):
     """QRasterizer::rasterize(path * matrix) of the rectangle: QScanConverter lines (first row,
     last row, x of the first row 16.16, step); a row covers [min >> 16, max >> 16) within the frame."""
-    from PySide6.QtGui import QPainterPath
-    path = QPainterPath()
-    path.addRect(local)
-    mapped = matrix.map(path)
-    bounds = mapped.controlPointRect()
-    top_bound, bottom_bound = max(0, int(bounds.top() + .5)), min(h - 1, int(bounds.bottom() - .5))
-    points = [(int(mapped.elementAt(i).x * 64), int(mapped.elementAt(i).y * 64)) for i in range(mapped.elementCount())]
+    x, y, width, height = local
+    corners = [qt_affine.mapped(matrix, *corner, kind) for corner in ((x, y), (x + width, y), (x + width, y + height), (x, y + height))]
+    corners.append(corners[0])
+    highest, lowest = min(corner[1] for corner in corners), max(corner[1] for corner in corners)
+    top_bound, bottom_bound = max(0, int(highest + .5)), min(h - 1, int(highest + (lowest - highest) - .5))
+    points = [(int(corner[0] * 64), int(corner[1] * 64)) for corner in corners]
     edges = []
     for a, b in zip(points, points[1:]):
         if a[1] > b[1]:
@@ -454,48 +439,55 @@ class Placement(ctypes.Structure):
 
 
 def placement(local, matrix, width, height, picture_w, picture_h):
-    """``drawImage(local, picture)`` under ``matrix`` for the ``spans`` kernel: (Placement, fdx, fdy).
+    """``drawImage(local, picture)`` under ``matrix`` for the ``spans`` kernel: (Placement, fdx, fdy). Both may be Qt's own.
 
     Modes: 0 QScanConverter edges, 1 blit at (ox, oy), 2 nothing drawn, 3 row segments. Raises
     Unsupported where Qt would take its floating-point fetch, which the kernels do not repeat."""
-    from PySide6.QtCore import QPointF
-    from PySide6.QtGui import QTransform
+    if isinstance(matrix, tuple):
+        kind = qt_affine.kind(matrix)
+    else:
+        local, matrix, kind = local.getRect(), qt_affine.of(matrix), matrix.type().value
+    x, y, w, h = local
     result = Placement(pw=picture_w, ph=picture_h)
-    stretch = local.width() != picture_w or local.height() != picture_h
-    kind = matrix.type().value
-    if kind <= QTransform.TransformationType.TxTranslate.value and not stretch:
+    stretch = w != picture_w or h != picture_h
+    if kind <= qt_affine.TRANSLATE and not stretch:
         result.mode = 1
-        result.ox, result.oy = _qround(local.x() + matrix.dx()), _qround(local.y() + matrix.dy())
+        result.ox, result.oy = _qround(x + matrix[4]), _qround(y + matrix[5])
         return result, 65536, 0
-    full = QTransform(matrix)
-    full.translate(local.x(), local.y())
+    full = qt_affine.translated(matrix, x, y, kind)
+    how = qt_affine.kind(full, qt_affine.TRANSLATE, kind)
     if stretch:
-        full.scale(local.width() / picture_w, local.height() / picture_h)
-    inverse, invertible = (QTransform.fromTranslate(1. / 65536, 1. / 65536) * full).inverted()
-    if not invertible or not local.width() or not local.height():
+        full = qt_affine.scaled(full, w / picture_w, h / picture_h, how)
+        how = qt_affine.kind(full, qt_affine.SCALE, how)
+    full = qt_affine.after_a_nudge(full, 1. / 65536, how)
+    inverse = qt_affine.inverted(full, qt_affine.kind(full, max(how, qt_affine.TRANSLATE)))
+    if inverse is None or not w or not h:
         result.mode = 2
         return result, 0, 0
-    m11, m12, m21, m22, dx, dy = (inverse.m11(), inverse.m12(), inverse.m21(), inverse.m22(),
-                                  inverse.dx(), inverse.dy())
+    m11, m12, m21, m22, dx, dy = inverse
     f1, f2 = m11 * m11 + m21 * m21, m12 * m12 + m22 * m22
     if not (f1 < 1e4 and f2 < 1e4 and f1 > 1. / 65536 and f2 > 1. / 65536 and abs(dx) < 1e4 and abs(dy) < 1e4):
         raise Unsupported('geometry', 'Qt samples this pose in floating point')
-    result.m[:] = (m11, m12, m21, m22, dx, dy)
-    if kind == QTransform.TransformationType.TxScale.value:
-        rr = matrix.mapRect(local)
-        x1, y1 = max(_qround(rr.x()), 0), max(_qround(rr.y()), 0)
-        x2, y2 = min(_qround(rr.right()), width), min(_qround(rr.bottom()), height)
+    result.m[:] = inverse
+    if kind == qt_affine.SCALE:
+        left, top, across, down = matrix[0] * x + matrix[4], matrix[3] * y + matrix[5], matrix[0] * w, matrix[3] * h
+        if across < 0:
+            left, across = left + across, -across
+        if down < 0:
+            top, down = top + down, -down
+        x1, y1 = max(_qround(left), 0), max(_qround(top), 0)
+        x2, y2 = min(_qround(left + across), width), min(_qround(top + down), height)
         segments = [(y1, y2 - 1, x1 << 16, 0, (x2 - 1) << 16, 0)] if x2 > x1 and y2 > y1 else []
         result.mode = 3
-    elif _uniform(matrix):
-        rect = local.normalized()
-        middle = (rect.top() + rect.bottom()) * .5
-        a = matrix.map(QPointF((rect.left() + rect.left()) * .5, middle))
-        b = matrix.map(QPointF((rect.right() + rect.right()) * .5, middle))
-        segments = _line_segments((a.x(), a.y()), (b.x(), b.y()), rect.height() / rect.width(), width, height)
+    elif _uniform(matrix, kind):
+        left, across = (x + w, -w) if w < 0 else (x, w)
+        top, down = (y + h, -h) if h < 0 else (y, h)
+        middle, right = (top + (top + down)) * .5, left + across
+        a, b = qt_affine.mapped(matrix, left, middle, kind), qt_affine.mapped(matrix, right, middle, kind)
+        segments = _line_segments(a, b, down / across, width, height)
         result.mode = 3
     else:
-        segments = _scan_edges(local, matrix, height)
+        segments = _scan_edges(local, matrix, kind, height)
         result.mode = 0
     if len(segments) > 4:
         raise Unsupported('geometry', 'more edges than the kernel takes')
@@ -550,10 +542,12 @@ def qt_rows(local, matrix, width, height, picture_w, picture_h):
 
 
 def frame_pose(spec, index):
-    """(local, matrix, source seconds) of output frame ``index``, as effect_frames.paint computes them."""
-    from ..playback.video_compositor import layer_geometry
+    """(local, matrix, source seconds) of output frame ``index``, as effect_frames.paint computes them: ``layer_geometry`` in numbers.
+    A clip with parents or a camera never comes here (``eligible``)."""
+    from ..playback.video_compositor import _transform_dict
     from ..timeline import parenting
     from ..timeline.clip_time_mapper import project_to_source_exact
+    from ..timeline.layer_placement import picture_box
     from ..timeline.video_keyframes import sampled_effects, sampled_transform
     clip = spec['clip']
     clock = spec['start'] + Fraction(index) / spec['rate']
@@ -561,9 +555,12 @@ def frame_pose(spec, index):
     source_ms = source * 1000
     effects = sampled_effects(clip.get('effects') or {}, source_ms)
     transform = parenting.at(sampled_transform(clip.get('transform') or {}, effects, source_ms), clock * 1000)
-    layer = dict(clip, effects=effects, transform=transform)
-    local, matrix = layer_geometry(spec['width'], spec['height'], layer, spec['width'], spec['height'])
-    return local, matrix, source
+    transform = _transform_dict(transform)
+    width, height = float(spec['width']), float(spec['height'])
+    local = tuple(map(float, picture_box(width, height, transform, effects, spec['width'], spec['height'])))
+    matrix = qt_affine.translated(qt_affine.IDENTITY, float(transform.get('position_x', .5)) * width,
+                                  float(transform.get('position_y', .5)) * height, qt_affine.NONE)
+    return local, qt_affine.rotated(matrix, float(transform.get('rotation', 0.))), source
 
 
 # ------------------------------------------------------------------ captions
@@ -572,7 +569,8 @@ def _render444(binary, ass_filter, start, rate, unique, width, height, box, fold
     import subprocess
     from itertools import groupby
     from ..system.processes import popen_hidden_subprocess
-    from .gpu_caption_layers import colour_tags
+    from .gpu_caption_layers import colour_tags, drawn_pictures
+    from .gpu_caption_strip import any_of
     from .native_frame_windows import _caption_clock
     x, y, w, h = box
     first = unique[0]
@@ -581,7 +579,7 @@ def _render444(binary, ass_filter, start, rate, unique, width, height, box, fold
         run = [i - first for _, i in group]
         ranges.append(f'between(n,{run[0]},{run[-1]})' if len(run) > 1 else f'eq(n,{run[0]})')
     low_y, low_u, low_v = background
-    graph = (f"{_caption_clock(start + first / rate, rate)},select='{'+'.join(ranges)}',"
+    graph = (f"{_caption_clock(start + first / rate, rate)},select='{any_of(ranges)}',"
              f"scale={width}:{height}:flags=neighbor,setsar=1,format=yuv444p,lutyuv=y={low_y}:u={low_u}:v={low_v},"
              f"{colour_tags(signature)}{ass_filter},crop={w}:{h}:{x}:{y}")
     script = Path(folder) / f'cuda-captions-{low_y}.ffgraph'
@@ -592,25 +590,16 @@ def _render444(binary, ass_filter, start, rate, unique, width, height, box, fold
                '-f', 'rawvideo', '-pix_fmt', 'yuv444p', '-']
     process = popen_hidden_subprocess(command, purpose='CUDA effect caption drawing', stdout=subprocess.PIPE,
                                       stderr=subprocess.DEVNULL)
-    size = w * h * 3
-    try:
-        for _ in unique:
-            if cancelled and cancelled():
-                raise InterruptedError('已取消字幕准备')
-            data = process.stdout.read(size)
-            if len(data) < size:
-                raise OSError('libass stopped before every caption picture was drawn')
+    with closing(drawn_pictures(process, w * h * 3, len(unique), cancelled)) as drawn:
+        for data in drawn:
             yield np.frombuffer(data, np.uint8).reshape(3, h, w)
-    finally:
-        process.kill()
-        process.wait(timeout=10)
 
 
 def plan_captions(binary, job, spec, folder, cancelled):
     """{'box', 'mapping', 'pictures': {state: (dark, bright)}} or None without captions."""
     if not job.ass_path:
         return None
-    from .gpu_caption_layers import BACKGROUNDS, libass_edges
+    from .gpu_caption_layers import BACKGROUNDS
     from .gpu_caption_strip import rectangle
     from .gpu_caption_tiles import samples
     from .native_frame_windows import NativeRouteUnavailable
@@ -618,7 +607,7 @@ def plan_captions(binary, job, spec, folder, cancelled):
     start, rate, count = spec['start'], spec['rate'], spec['count']
     width, height = spec['width'], spec['height']
     try:
-        mapping = libass_edges(job.ass_path, samples(job.ass_path, start, rate, count), start, rate)
+        mapping = samples(job.ass_path, start, rate, count)
     except NativeRouteUnavailable as error:
         raise Unsupported('captions', str(error)) from None
     unique = sorted({i for i in mapping if i is not None})
@@ -635,7 +624,8 @@ def plan_captions(binary, job, spec, folder, cancelled):
     signature = spec['color_signature']
     darks = _render444(binary, ass_filter, start, rate, unique, width, height, box, folder, BACKGROUNDS[0], signature, cancelled)
     brights = _render444(binary, ass_filter, start, rate, unique, width, height, box, folder, BACKGROUNDS[1], signature, cancelled)
-    pictures = {index: (dark.copy(), bright.copy()) for index, dark, bright in zip(unique, darks, brights)}
+    with closing(darks), closing(brights):
+        pictures = {index: (dark.copy(), bright.copy()) for index, dark, bright in zip(unique, darks, brights)}
     if len(pictures) != len(unique):
         raise Unsupported('captions', 'libass drew fewer caption pictures than planned')
     return dict(box=box, mapping=mapping, pictures=pictures)
@@ -678,33 +668,58 @@ def encoder_options(job):
 
 
 # ------------------------------------------------------------------ the frame pump
+def seek_points(want, origin, time_base):
+    """Ticks to seek to, one after another, until the first picture is not shown after ``want``. The keyframe before ``want`` in the file
+    may be shown after it: with open groups of pictures (x265's default) the last pictures before a keyframe need the group before."""
+    for seconds in (0, 1, 5):
+        point = want - int(seconds / time_base)
+        if point <= origin:
+            break
+        yield point
+    yield origin
+
+
 class _Decoder:
-    """NVDEC frames in presentation order; ``at(seconds)`` keeps WindowDecoder's choice of frame."""
-    def __init__(self, path, first_seconds, cancelled):
+    """NVDEC frames in presentation order; ``at(seconds)`` keeps WindowDecoder's choice of frame. With ``driver`` it works in
+    that context, which the caller has made current, instead of the primary one."""
+    def __init__(self, path, first_seconds, cancelled, driver=None):
         import av
         from av.codec.hwaccel import HWAccel
+        options = dict(options=dict(primary_ctx='0', current_ctx='1')) if driver else {}
         self.container = av.open(path, timeout=(4., 4.), hwaccel=HWAccel('cuda', allow_software_fallback=False,
-                                                                          is_hw_owned=True))
-        self.stream = self.container.streams.video[0]
-        self.stream.codec_context.thread_count = 1
-        self.stream.codec_context.thread_type = 'SLICE'
-        self.origin = Fraction(self.container.start_time or 0, 1_000_000)
-        self.cancelled = cancelled
-        target = first_seconds + self.origin
-        self.container.seek(int(max(self.origin, target) / self.stream.time_base), stream=self.stream, backward=True)
+                                                                          is_hw_owned=True, **options))
         from queue import Queue
         self.queue = Queue(maxsize=4)
         self.stop = threading.Event()
-        self.error = None
-        self.thread = threading.Thread(target=self._run, name='cuda-effect-decode', daemon=True)
-        self.thread.start()
+        self.cancelled = cancelled
         self.eof = False
-        self.current = self.future = None
+        self.current = self.future = self.error = self.stream = None
+        try:
+            self.stream = self.container.streams.video[0]
+            self.stream.codec_context.thread_count = 1
+            self.stream.codec_context.thread_type = 'SLICE'
+            if driver:
+                driver.watch(self.stream.codec_context)
+            self.driver = driver
+            self.origin = Fraction(self.container.start_time or 0, 1_000_000)
+            self.target = first_seconds + self.origin
+            tick = self.stream.time_base
+            self.points = seek_points(int(max(self.origin, self.target) / tick), int(self.origin / tick), tick)
+            self.container.seek(next(self.points), stream=self.stream, backward=True)
+            self.thread = threading.Thread(target=self._run, name='cuda-effect-decode', daemon=True)
+            self.thread.start()
+        except BaseException:
+            self._release()
+            raise
 
     def _run(self):
+        with self.driver.current() if self.driver else nullcontext():
+            self._read()
+
+    def _read(self):
         from queue import Full
         try:
-            for frame in self.container.decode(self.stream):
+            for frame in self._pictures():
                 while not self.stop.is_set():
                     try:
                         self.queue.put(frame, timeout=.1)
@@ -722,6 +737,20 @@ class _Decoder:
                     return
                 except Full:
                     continue
+
+    def _pictures(self):
+        while True:
+            pictures = self.container.decode(self.stream)
+            first = next(pictures, None)
+            if first is None or first.pts * first.time_base <= self.target or (point := next(self.points, None)) is None:
+                break
+            del first
+            pictures.close()
+            self.container.seek(point, stream=self.stream, backward=True)
+        if first is not None:
+            yield first
+            del first           # a surface of the decoder
+            yield from pictures
 
     def _next(self):
         from queue import Empty
@@ -757,28 +786,54 @@ class _Decoder:
         return picture
 
     def close(self):
+        if self.stop.is_set():
+            return
         self.stop.set()
-        self.thread.join(5)
-        self.current = self.future = None
-        self.container.close()
+        # A full look-ahead queue may block its last producer for the whole
+        # put timeout, once per decoder. This decoder will never be read again.
+        from queue import Empty
+        pending = getattr(self, 'queue', None)
+        if pending is not None:
+            try:
+                pending.get_nowait()
+            except Empty:
+                pass
+        self.thread.join(cuda_drain.STOP_SECONDS)
+        if self.thread.is_alive():
+            cuda_drain.defer_release([self.thread], self._release)
+            raise cuda_drain.DrainTimeout('显卡解码线程')
+        self._release()
+
+    def _release(self):
+        """NVDEC closes with the last reference to the stream, and each picture is one of its surfaces."""
+        box, self.container = self.container, None
+        self.stream = self.current = self.future = self.error = None
+        try:
+            pending = getattr(self, 'queue', None)
+            while pending is not None and not pending.empty():
+                pending.get_nowait()
+        finally:
+            if box is not None:
+                box.close()
 
 
 class Pump:
-    """Device state every lane reads: conversion tables, mask alphas, foreground guards, captions."""
-    def __init__(self, spec, captions, guard_ranges, warming=None):
+    """Device state every lane reads: mask alphas, foreground guards, captions."""
+    def __init__(self, spec, captions, guard_ranges, warming=None, driver=None):
         from .cuda_driver import Buffers, Driver
         from .cuda_effect_ptx import PTX
         if warming is not None:
             warming.join()
         self.spec = spec
-        self.driver = Driver.shared()
+        self.driver = driver or Driver.shared()
         self.driver.push()
         self.buffers = Buffers(self.driver)
         self.lock = threading.Lock()
         try:
+            if 'cut_parts' in spec:
+                from .cut_caption_ptx import PTX
             self.kernels = self.driver.functions(PTX, spec.get('kernels', KERNELS))
             self.pitch = -(-spec['width'] // 256) * 256
-            self.tables = None
             self._masks(spec)
             self.captions = captions
             self.caption_memory = {}
@@ -807,16 +862,7 @@ class Pump:
                 rgb = bytes.fromhex(mask.replacement_color[1:]) if mask.use == 'replace' else bytes(3)
                 mode, colour = 0, (rgb[2], rgb[1], rgb[0])
             self.edits.append((mask, (x, y, r - x, b - y), self.buffers.upload(np.ascontiguousarray(alpha)), mode, colour))
-
-    def load_tables(self, picture):
-        with self.lock:
-            if self.tables is None:
-                if picture.format.name != 'cuda':
-                    raise RuntimeError('NVDEC returned a frame in system memory')
-                from ..playback.video_decode_worker import sdr_matrix
-                red, green, blue = conversion_tables(sdr_matrix(picture.colorspace, picture.height), picture.color_range)
-                self.tables = tuple(self.buffers.upload(table) for table in (red, green, blue))
-            return self.tables
+            self.driver.synchronize()  # the lanes have non-blocking streams
 
     def guard(self, source_ms, index):
         """Device alpha of the active foreground masks when a caption is visible, else 0."""
@@ -835,6 +881,7 @@ class Pump:
             if active not in self.guard_memory:
                 combined = np.maximum.reduce([self.guards[i][1] for i in active])
                 self.guard_memory[active] = self.buffers.upload(np.ascontiguousarray(combined))
+                self.driver.synchronize()  # the lanes have non-blocking streams
             return self.guard_memory[active]
 
     def caption(self, index):
@@ -846,11 +893,14 @@ class Pump:
             if memory is None:
                 dark, bright = self.captions['pictures'][state]
                 memory = self.caption_memory[state] = (self.buffers.upload(dark), self.buffers.upload(bright))
+                self.driver.synchronize()  # the lanes have non-blocking streams
             return memory
 
     def close(self):
-        self.buffers.close()
-        self.driver.pop()
+        try:
+            self.buffers.close()
+        finally:
+            self.driver.pop()
 
 
 class Lane:
@@ -864,13 +914,13 @@ class Lane:
         driver, buffers, spec = pump.driver, pump.buffers, pump.spec
         w, h = spec['width'], spec['height']
         from .cuda_shape_layers import Overlay
-        self.overlays = [Overlay(self, clip) for clip in spec.get('overlays', ())]
-        self.stream = driver.stream()
+        overlays = [Overlay(self, clip) for clip in spec.get('overlays', ())]
         self.bgra = buffers.alloc(w * h * 4)
         self.scratch_u = buffers.alloc(w * h)
         self.scratch_v = buffers.alloc(w * h)
         self.rows = buffers.alloc(h * 6 * 4)
         self.pool, self.free = [], []
+        self.lent = 0           # pictures the encoder has not given back
         self.lock = threading.Lock()
         self.prepared = None
         self.calls = None
@@ -882,6 +932,8 @@ class Lane:
         self.worker = None
         self.failure = []
         self.stats = dict(compose_seconds=0., encode_seconds=0.)
+        self.stream = driver.stream()   # last of what can fail: a lane that was never made whole has nobody to end its stream
+        self.overlays = overlays        # each names this lane, so only now: nobody would undo the pair either
 
     def open_decoder(self, halted):
         try:
@@ -903,6 +955,7 @@ class Lane:
     def give_back(self, pointer):
         with self.lock:
             self.free.append(pointer)
+            self.lent -= 1
 
     def submit_next(self):
         """Queue the kernels of this lane's next frame on its stream (``wait`` collects it)."""
@@ -910,6 +963,7 @@ class Lane:
         index = self.next
         local, matrix, source = self.first_pose if index == self.first else frame_pose(self.pump.spec, index)
         picture = self.decoder.at(source)
+        self.stats['decode_wait'] = self.stats.get('decode_wait', 0.) + (time.perf_counter() - began)
         self.pending = (index, self.submit(picture, index, source, local, matrix))
         self.next += 1
         self.stats['compose_seconds'] += time.perf_counter() - began
@@ -921,16 +975,19 @@ class Lane:
         self.stats['compose_seconds'] += time.perf_counter() - began
         return item
 
-    def _calls(self, tables):
+    def _calls(self, picture):
         """Every kernel of this lane with its constant arguments in place."""
         from .cuda_driver import Launch, Pointer
+        from ..playback.video_decode_worker import sdr_matrix
+        if picture.format.name != 'cuda':
+            raise RuntimeError('NVDEC returned a frame in system memory')
         pump, stream = self.pump, self.stream
         k, w, h, pitch = pump.kernels, pump.spec['width'], pump.spec['height'], pump.pitch
         call = lambda name, width, height, *args, block=(32, 8): Launch(pump.driver, k[name], width, height, args,
                                                                         block=block, stream=stream)
         return dict(
             convert=call('nv12_to_bgra', w, h, Pointer(0), Pointer(0), 0, Pointer(self.bgra), w, h,
-                         *(Pointer(t) for t in tables)),
+                         *conversion_integers(sdr_matrix(picture.colorspace, picture.height), picture.color_range), pump.spec['chroma_left']),
             edits=[call('blend_mask', rw, rh, Pointer(self.bgra), w, x, y, rw, rh, Pointer(alpha), mode, *colour)
                    for _, (x, y, rw, rh), alpha, mode, colour in pump.edits],
             spans=call('spans', h, 1, Pointer(self.rows), w, h, Placement(), block=(128, 1)),
@@ -949,11 +1006,12 @@ class Lane:
         key = (picture, edits, index if self.overlays else None)
         if self.prepared != key:
             if self.calls is None:
-                self.calls = self._calls(pump.load_tables(picture))
+                self.calls = self._calls(picture)
             convert, luma, chroma = self.calls['convert'], picture.planes[0], picture.planes[1]
             convert.set(0, Pointer(luma.buffer_ptr))
             convert.set(1, Pointer(chroma.buffer_ptr))
             convert.set(2, luma.line_size)
+            pump.driver.fence(self.stream)      # the decoder may still be writing this picture
             convert.run()
             for i in edits:
                 self.calls['edits'][i].run()
@@ -992,13 +1050,28 @@ class Lane:
 
     def _encode(self, job, target, part, halted, counter):
         import av
-        from contextlib import nullcontext
         from queue import Empty
         from av.video.frame import CudaContext
-        from .cuda_driver import device_capsule, share_frames_context
+        from .cuda_driver import lend_picture, share_frames_context
         spec, pitch = self.pump.spec, self.pump.pitch
         w, h = spec['width'], spec['height']
         shared = False
+        counter_open = False
+        sessions = spec.get('cut_counter')
+        streamed = bool((spec.get('sparse') or {}).get('stream'))
+        def mux_packet(packet):
+            if halted():
+                raise InterruptedError('已取消画面合成')
+            zero = streamed and not self.first and packet.pts == 0
+            mux.mux(packet)
+            if halted():
+                raise InterruptedError('已取消画面合成')
+            if streamed:
+                if zero and 'frame_zero_packet_seconds' not in self.stats:
+                    started = job.completion_metadata.get('started_monotonic')
+                    if started is not None:
+                        self.stats['frame_zero_packet_seconds'] = time.monotonic()-started
+                counter.add()
         cpu0 = time.thread_time()
         try:
             cuda_context = CudaContext(0, True)
@@ -1011,30 +1084,47 @@ class Lane:
                         if halted():
                             raise InterruptedError('已取消画面合成') from None
                         continue
+                    if halted():
+                        raise InterruptedError('已取消画面合成')
                     if item is None:
                         break
                     began = time.perf_counter()
                     index, out = item
-                    frame = av.VideoFrame.from_dlpack(
-                        (device_capsule(out, h, w, pitch, lambda out=out: self.give_back(out)),
-                         device_capsule(out + pitch * h, h // 2, w, pitch)),
-                        format='nv12', width=w, height=h, cuda_context=cuda_context)
+                    with self.lock:
+                        self.lent += 1
+                    frame = lend_picture(out, w, h, pitch, lambda out=out: self.give_back(out), cuda_context)
                     frame.pts = index - self.first if part and part.suffix == '.mp4' else index
+                    if index in spec.get('cut_keys', ()):
+                        frame.pict_type = av.video.frame.PictureType.I
                     if not shared:
-                        share_frames_context(self.decoder.stream.codec_context, video.codec_context, frame)
+                        share_frames_context(self.decoder.stream.codec_context, video.codec_context, frame,
+                                             own=self.pump.driver.owned)
                         shared = True
-                    for packet in video.encode(frame):
-                        mux.mux(packet)
+                    packets = video.encode(frame)
+                    if sessions is not None and not counter_open:
+                        sessions.change(1)
+                        counter_open = True
+                    if streamed and index == 0 and 'started_monotonic' in job.completion_metadata:
+                        self.stats['frame_zero_submitted_seconds'] = time.monotonic()-job.completion_metadata['started_monotonic']
+                    for packet in packets:
+                        mux_packet(packet)
                     del frame
                     self.stats['encode_seconds'] += time.perf_counter() - began
-                    counter.add()
+                    if not streamed:
+                        counter.add()
                 began = time.perf_counter()
                 for packet in video.encode(None):
-                    mux.mux(packet)
+                    mux_packet(packet)
                 self.stats['encode_seconds'] += time.perf_counter() - began
         except BaseException as error:      # noqa: BLE001 - raised again on the composing thread
             self.failure.append(error)
+            let_go(error)       # the packet in mux_packet's frame keeps the whole encoder
         finally:
+            # A propagated traceback can keep this frame alive. Drop borrowed
+            # surfaces and encoder references before the owner frees its pools.
+            if counter_open:
+                sessions.change(-1)
+            frame = packets = packet = mux = video = target = cuda_context = None
             self.stats['encode_cpu'] = time.thread_time() - cpu0
 
     def hand_over(self, item, halted):
@@ -1051,32 +1141,27 @@ class Lane:
                 if halted():
                     raise InterruptedError('已取消画面合成') from None
 
-    def finish(self, seconds):
-        """Tell the encoder there are no more frames and wait for it (bounded after an error)."""
-        from queue import Empty, Full
-        if self.worker is None:
-            return
-        deadline = time.monotonic() + seconds
-        while self.worker.is_alive() and time.monotonic() < deadline:
-            try:
-                self.ready.put(None, timeout=.2)
-                break
-            except Full:
-                if self.failure or seconds < 60:
-                    try:
-                        self.ready.get_nowait()     # stopping: the frames still queued are dropped
-                    except Empty:
-                        pass
-        while self.worker.is_alive() and time.monotonic() < deadline:
-            self.worker.join(.2)
-
     def close(self):
-        if self.decoder is not None:
-            self.decoder.close()
-            self.decoder = None
-        self.prepared = None
-        self.pump.driver.destroy_stream(self.stream)
-        self.stream = None
+        """Every step is taken, also when an earlier one fails: kernels, decoder, stream, then what still names them."""
+        from contextlib import ExitStack
+        with ExitStack() as steps:
+            steps.callback(self._forget)
+            steps.callback(self._end_stream)
+            if self.decoder is not None:
+                steps.callback(self.decoder.close)
+            if self.stream and self.calls is not None:      # an error can leave kernels that still read the picture
+                steps.callback(self.pump.driver.synchronize, self.stream)
+
+    def _end_stream(self):
+        stream, self.stream = self.stream, None
+        self.pump.driver.destroy_stream(stream)
+
+    def _forget(self):
+        self.decoder = self.prepared = self.pending = self.calls = self.first_pose = None
+        self.overlays = []
+        while not self.ready.empty():
+            self.ready.get_nowait()
+        self.failure.clear()        # lent pictures lead back here: the error must not lead on to the encoder that has them
 
 
 class _Progress:
@@ -1108,6 +1193,9 @@ class _Progress:
 
 def _video_stream(mux, job, spec):
     options = encoder_options(job)
+    if spec.get('cut_keys'):
+        options['forced-idr'] = '1'
+        options.setdefault('g', '250')
     stream = mux.add_stream(job.settings.encoder, rate=spec['rate'], options=options)
     stream.width, stream.height = spec['width'], spec['height']
     context = stream.codec_context
@@ -1121,17 +1209,23 @@ def _video_stream(mux, job, spec):
     return stream
 
 
-def lane_count(spec):
-    """Two NVENC sessions encode about twice as fast; each needs a few seconds to pay for its start."""
+def forced_lanes(spec):
+    """The lanes asked for by the environment, for a measurement, or None."""
     wanted = os.environ.get(SWITCH + '_LANES', '').strip()
     if wanted.isdigit() and 1 <= int(wanted) <= 4:
         return min(int(wanted), max(1, spec['count'] // 60))
-    return 2 if spec['count'] >= 8 * spec['rate'] else 1
+    return None
+
+
+def lane_count(spec):
+    """For the shared loop. Two NVENC sessions encode about twice as fast; each needs a few seconds to pay for its start."""
+    return forced_lanes(spec) or (2 if spec['count'] >= 8 * spec['rate'] else 1)
 
 
 def pump_frames(spec, job, captions, sink, folder, lanes=1, cancelled=None, progress=None,
                 dump=None, warming=None, *, lane_type=Lane, segment_files=None):
-    """Decode, composite and encode every output frame; packets go to ``sink`` (a writable file).
+    """The shared loop: decode, composite and encode every output frame; packets go to ``sink`` (a writable file).
+    Keyframe and mask films use it only after ``effect_lanes`` failed or was switched off.
 
     With several lanes each NVENC session encodes a consecutive run of frames; this thread
     composes for all of them in turn. The later runs are kept in NUT files in ``folder`` and
@@ -1140,7 +1234,7 @@ def pump_frames(spec, job, captions, sink, folder, lanes=1, cancelled=None, prog
     Returns seconds spent, summed over the lanes.
     """
     import av
-    import gc
+    from contextlib import ExitStack
     guard_ranges = caption_ranges(job) if any(m.use == 'foreground' for m in spec['masks']) else None
     count = spec['count']
     if segment_files is not None and (len(segment_files) != lanes or
@@ -1152,25 +1246,23 @@ def pump_frames(spec, job, captions, sink, folder, lanes=1, cancelled=None, prog
         return stop.is_set() or bool(cancelled and cancelled())
     began = time.perf_counter()
     pump = Pump(spec, captions, guard_ranges, warming)
+    pump_ready = time.perf_counter()
     runs = []
+    retained_mux = drain_error = None
     cpu0 = time.thread_time()
     try:
         for k in range(lanes):
-            runs.append(lane_type(pump, k * count // lanes, (k + 1) * count // lanes))
+            bounds = spec['cut_parts'][k] if 'cut_parts' in spec else (k * count // lanes, (k+1) * count // lanes)
+            runs.append(lane_type(pump, *bounds))
         counter = _Progress(count, progress, static=lane_type is not Lane)
-        from contextlib import nullcontext
         parts = segment_files or [None] + [Path(folder) / f'cuda-lane-{k}.nut' for k in range(1, lanes)]
-        with (nullcontext() if segment_files else av.open(sink, 'w', format='nut')) as mux:
+        with ExitStack() as mux_scope:
+            mux = None if segment_files else mux_scope.enter_context(av.open(sink, 'w', format='nut'))
             stream = None if segment_files else _video_stream(mux, job, spec)
             openers = [threading.Thread(target=lane.open_decoder, args=(halted,), daemon=True) for lane in runs]
-            for opener in openers:
-                opener.start()
-            try:
+            with cuda_drain.running_threads(openers, stop):
                 if hasattr(lane_type, 'prepare_assets'):
                     lane_type.prepare_assets(pump, halted)
-            finally:
-                for opener in openers:
-                    opener.join()
             for lane in runs:
                 if lane.failure:
                     raise lane.failure[0]
@@ -1186,31 +1278,42 @@ def pump_frames(spec, job, captions, sink, folder, lanes=1, cancelled=None, prog
             finally:
                 if not finished:
                     stop.set()
-                for lane in runs:
-                    lane.finish(3600 if finished else 10)
-            failed = next((lane.failure[0] for lane in runs if lane.failure), None)
-            if failed is not None:
-                raise failed
+                try:
+                    cuda_drain.finish_encoders(runs, halted, stop)
+                except BaseException as error:
+                    stop.set()
+                    if any(lane.worker and lane.worker.is_alive() for lane in runs):
+                        retained_mux = mux_scope.pop_all()
+                        drain_error = error
+                    raise
+            failures = [lane.failure[0] for lane in runs if lane.failure]
+            if failures:
+                raise next((e for e in failures if not isinstance(e, InterruptedError)), failures[0])
             if cancelled and cancelled():
                 raise InterruptedError('已取消画面合成')
             composed = time.perf_counter()
             if not segment_files:
                 for lane, part in zip(runs[1:], parts[1:]):
-                    _append(mux, stream, part, lane)
-        stats = dict(lanes=lanes, start_seconds=started - began, frames_seconds=composed - started,
+                    _append(mux, stream, part, lane, halted)
+        stats = dict(lanes=lanes, start_seconds=started - began, gpu_setup_seconds=pump_ready-began,
+                     decoder_setup_seconds=started-pump_ready, frames_seconds=composed - started,
                      append_seconds=time.perf_counter() - composed, compose_cpu=time.thread_time() - cpu0)
         for lane in runs:
             for key, value in lane.stats.items():
                 stats[key] = stats.get(key, 0.) + value
         return stats
+    except BaseException as error:
+        let_go(error)           # a packet or a stream left in a finished function keeps its encoder open
+        raise
     finally:
         stop.set()
-        from contextlib import ExitStack
-        with ExitStack() as cleanup:
-            cleanup.callback(pump.close)
-            cleanup.callback(gc.collect)  # release references before freeing the pools
-            for lane in reversed(runs):
-                cleanup.callback(lane.close)
+        mux = stream = failures = None
+        if retained_mux is not None:
+            reclaimer = cuda_drain.retain_until_idle(pump, runs, retained_mux)
+            if isinstance(drain_error, cuda_drain.DrainTimeout):
+                drain_error.reclaimer = reclaimer
+        else:
+            cuda_drain.release(pump, runs)
 
 
 def _compose(lanes, halted, dump):
@@ -1229,7 +1332,28 @@ def _compose(lanes, halted, dump):
         active = [lane for lane in active if lane.next < lane.last]
 
 
-def _append(mux, stream, part, lane):
+def _with_dts(packets, step):
+    """NUT keeps no decoding times, and its reader cannot tell those of the first packets, as many as pictures are out of order.
+    Left empty, the muxer guesses them from the lane before, and refuses the third lane."""
+    held = []
+    for packet in packets:
+        if not packet.size:
+            continue
+        held.append(packet)
+        if packet.dts is None:
+            continue
+        for back, earlier in enumerate(reversed(held)):
+            earlier.dts = packet.dts - round(back * step / packet.time_base)
+        yield from held
+        held = []
+    if held:                # too short for the reader to tell any
+        first = min(packet.pts for packet in held)
+        for back, packet in enumerate(reversed(held), 1):
+            packet.dts = first - round((back - 1) * step / packet.time_base)
+        yield from held
+
+
+def _append(mux, stream, part, lane, halted):
     """Copy a later lane's packets after the first lane's; same encoder settings give the same headers."""
     import av
     with av.open(str(part)) as source:
@@ -1237,11 +1361,12 @@ def _append(mux, stream, part, lane):
         if bytes(video.codec_context.extradata or b'') != bytes(stream.codec_context.extradata or b''):
             raise RuntimeError('the NVENC sessions wrote different stream headers')
         written = 0
-        for packet in source.demux(video):
-            if packet.size:
-                packet.stream = stream
-                mux.mux(packet)
-                written += 1
+        for packet in _with_dts(source.demux(video), 1 / lane.pump.spec['rate']):
+            if halted():
+                raise InterruptedError('已取消画面合成')
+            packet.stream = stream
+            mux.mux(packet)
+            written += 1
     if written != lane.last - lane.first:
         raise RuntimeError(f'lane {lane.first}-{lane.last} returned {written} packets')
 
@@ -1250,19 +1375,26 @@ def _append(mux, stream, part, lane):
 @contextmanager
 def prepared(ffmpeg, job, graph, spec, folder, cancelled=None, progress=None):
     """The job for run_render_job: its command copies the video FFmpeg receives from the feeder."""
+    from . import effect_lanes
     from .video_export import _STREAMS
     warming = warm_up(spec)
     captions = plan_captions(Path(ffmpeg).resolve(), job, spec, folder, cancelled)
     token = uuid4().hex
     errors = []
+    if 'lanes' not in spec:
+        spec.update(effect_lanes.plan(spec, job, captions) if effect_lanes.enabled() else dict(lanes=lane_count(spec), shared_loop=True))
 
     def feed(stdin):
         try:
-            info['stats'] = pump_frames(spec, job, captions, stdin, folder, lanes=spec.get('retry_lanes') or lane_count(spec),
-                                        cancelled=cancelled, progress=progress, warming=warming)
+            pump = pump_frames if spec.get('shared_loop') else effect_lanes.pump_frames
+            info['stats'] = pump(spec, job, captions, stdin, folder, lanes=spec['lanes'],
+                                 cancelled=lambda: feed.stop_requested.is_set() or bool(cancelled and cancelled()),
+                                 progress=progress, warming=warming)
         except BaseException as error:
+            error.from_card_lanes = True        # not FFmpeg behind the pipe: see card_fault
             errors.append(error)
             raise
+    feed.stop_requested = threading.Event()
     _STREAMS[token] = feed
     info = dict(token=token, width=spec['width'], height=spec['height'], fps=str(spec['rate']), frames=spec['count'],
                 errors=errors)
@@ -1270,6 +1402,7 @@ def prepared(ffmpeg, job, graph, spec, folder, cancelled=None, progress=None):
         yield replace(job, video_graph=graph, export_context=dict(job.export_context, cuda_effects_stream=info))
     finally:
         _STREAMS.pop(token, None)
+        let_go(*errors)     # also after a cancel: an error names every lane through its frames, and they name this list
 
 
 def render_command(ffmpeg_path, job):
@@ -1297,6 +1430,17 @@ def render_command(ffmpeg_path, job):
     return command
 
 
+def _fitted_sound(ffmpeg_path, job, folder, cancelled, progress):
+    """Hundreds of cut sounds outgrow one command line: sum them in groups first."""
+    from .audio_batches import grouped_layers
+    from .command_budget import HEADROOM, too_long
+    layers = job.video_graph.get('audio_mix') if job.settings.audio_codec != 'none' and job.video_graph else None
+    if not layers or not too_long(render_command(ffmpeg_path, job), headroom=HEADROOM):
+        return job
+    return replace(job, video_graph=dict(job.video_graph, audio_mix=grouped_layers(
+        ffmpeg_path, job, layers, folder, cancelled=cancelled, progress=progress)))
+
+
 def route_text(route):
     """One line for the export page when the CUDA route made the picture."""
     from ..i18n import tr
@@ -1305,9 +1449,22 @@ def route_text(route):
     return tr('画面效果：在显卡上合成（CUDA）')
 
 
+def _smaller(spec, failure, feed_errors, faults):
+    """The next attempt as (lanes, shared loop) and whether a shortage asks for it, or None. The rules are those of the static captions."""
+    from .effect_lanes import enabled
+    from .parallel_video_export import lane_step, opening_failure, session_exhausted
+    if any(isinstance(error, (Unsupported, InterruptedError)) for error in (failure, *feed_errors)):
+        return None
+    # FFmpeg's own failure breaks the pipe, and the lanes with it. What they say is news only when it names a shortage.
+    cause = failure if any(failure is error for error in feed_errors) else next(filter(session_exhausted, feed_errors), failure)
+    step = lane_step(cause, spec.get('lanes') or 1, spec, faults, own=enabled())
+    return step and (*step, opening_failure(cause))
+
+
 def attempt(ffmpeg_path, job, graph, *, progress=None, cancelled=None, trace=None):
     """Export on the CUDA route; None when this project or machine stays on the CPU route."""
-    import tempfile
+    from . import export_bottleneck
+    from .export_scratch import scratch_folder
     from .export_run_log import note_export
     from .studio_render import _run_render_attempt
     try:
@@ -1319,40 +1476,57 @@ def attempt(ffmpeg_path, job, graph, *, progress=None, cancelled=None, trace=Non
     output_dir = Path(job.output_path).resolve().parent
     output_dir.mkdir(parents=True, exist_ok=True)
     feed_errors = []
-    lanes = lane_count(spec)
+    faults = retried = 0
     source_changed = False
     try:
         while True:
             feed_errors = []
             try:
-                with tempfile.TemporaryDirectory(prefix='.cuda-effects-', dir=output_dir) as folder:
+                with scratch_folder('.cuda-effects-', output_dir) as folder:
                     with prepared(ffmpeg_path, job, graph, spec, folder, cancelled, progress) as ready:
                         feed_errors = ready.export_context['cuda_effects_stream']['errors']
+                        limited = export_bottleneck.limits(spec.get('allowed') or {}, spec.get('lanes') or 1)
+                        if progress and limited and not retried:
+                            progress({'notice': export_bottleneck.limit_text(limited, spec['lanes'])})
                         note_export('cuda_effects', dict(frames=spec['count'], masks=len(spec['masks']),
                                                          captions=bool(job.ass_path), prepare_seconds=round(time.perf_counter() - began, 3)))
+                        ready = _fitted_sound(ffmpeg_path, ready, folder, cancelled, progress)
                         result = _run_render_attempt(ffmpeg_path, ready, progress=progress, cancelled=cancelled, trace=trace)
                         stats = ready.export_context['cuda_effects_stream'].get('stats') or {}
                         note_export('cuda_effects_done', {key: round(value, 3) for key, value in stats.items()})
+                        found = export_bottleneck.of_lanes(stats, limited)
+                        if found and retried:
+                            found['retried'] = retried
+                        export_bottleneck.record(job, found)
                         job.completion_metadata['effects_route'] = dict(route='cuda')
                         if job.ass_path:
                             job.completion_metadata['caption_route'] = dict(route='card')
                         return result
             except Exception as failure:
-                from .parallel_video_export import session_exhausted
-                if (lanes <= 1 or spec['width'] * spec['height'] < 3840 * 2160
-                        or job.completion_metadata.get('published_monotonic') or (cancelled and cancelled())
-                        or isinstance(failure, (Unsupported, InterruptedError))
-                        or any(isinstance(e, (Unsupported, InterruptedError)) for e in feed_errors)
-                        or not any(session_exhausted(e) for e in [failure, *feed_errors])):
+                for error in [failure, *feed_errors]:
+                    if isinstance(error, cuda_drain.DrainTimeout):
+                        raise error
+                step = (None if job.completion_metadata.get('published_monotonic') or (cancelled and cancelled())
+                        else _smaller(spec, failure, feed_errors, faults))
+                if step is None:
                     raise
                 stat = Path(spec['path']).stat()
                 if (stat.st_size, stat.st_mtime_ns) != spec['identity']:
                     source_changed = True
                     raise RuntimeError('导出期间源媒体已改变，已停止发布') from failure
-                lanes -= 1
-                spec = dict(spec, retry_lanes=lanes)
-                note_export('parallel_retry', dict(segments=lanes, reason='CUDA device memory pressure'))
-    except InterruptedError:
+                lanes, shared, shortage = step
+                note_export('parallel_retry', dict(segments=lanes, shared_loop=shared, error=f'{type(failure).__name__}: {failure}'[:500],
+                                                   reason='CUDA device memory pressure' if shortage else 'card failure'))
+                let_go(failure, *feed_errors)       # the smaller attempt starts on a card this one has left
+                faults += not shortage
+                retried += 1
+                spec = dict(spec, lanes=lanes, shared_loop=shared)
+                job.completion_metadata.setdefault('lane_retries', []).append(dict(segments=lanes, shortage=shortage))
+                if progress:
+                    from ..i18n import tr
+                    progress({'notice': tr('显卡资源不足，改用 {count} 路重试。', count=lanes) if shortage
+                              else tr('显卡合成中断，改用 {count} 路重试。', count=lanes), 'fallback': str(lanes)})
+    except (InterruptedError, cuda_drain.DrainTimeout):
         raise
     except Unsupported as reason:
         note_export('cuda_effects_skipped', dict(reason=reason.code, detail=str(reason)[:500]))
@@ -1360,12 +1534,15 @@ def attempt(ffmpeg_path, job, graph, *, progress=None, cancelled=None, trace=Non
     except BaseException as error:          # noqa: BLE001 - every other failure: the CPU route, unchanged
         if cancelled and cancelled():
             raise InterruptedError('render cancelled') from error
-        if source_changed or isinstance(error, (KeyboardInterrupt, SystemExit)):
+        from .export_failure import can_retry_render_route
+        if source_changed or isinstance(error, (KeyboardInterrupt, SystemExit)) or not can_retry_render_route(error):
             raise
+        let_go(error, *feed_errors)
         reason = next((e for e in feed_errors if isinstance(e, Unsupported)), None)
         if reason is not None:          # a frame this route does not draw (e.g. Qt's floating-point fetch)
             note_export('cuda_effects_skipped', dict(reason=reason.code, detail=str(reason)[:500]))
             return None
-        remember_failure(ffmpeg_path)
+        if not any(isinstance(e, OSError) and e.errno in DISK for e in (error, *feed_errors)):
+            remember_failure(ffmpeg_path)
         note_export('cuda_effects_fallback', dict(reason=f'{type(error).__name__}: {error}'[:2000]))
         return None

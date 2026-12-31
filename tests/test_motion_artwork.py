@@ -30,7 +30,7 @@ def test_assembly(tmp_path):
     c=Client(True)
     events=[]
     doc=create_artwork(c,'自由主题','序曲',folder=tmp_path,progress=lambda p,data:events.append((p,data)))
-    assert doc.motion_spec['version']==3 and c.calls==['direction','geometry','repair','lettering','motion']
+    assert doc.motion_spec['version']==4 and c.calls==['direction','geometry','repair','lettering','motion']
     assert events[-1][0]=='review' and events[-1][1]['preview']['name']=='星轨'
     assert (tmp_path/'motion'/'provider-original.txt').exists()
 
@@ -53,7 +53,7 @@ def test_workbench_route(tmp_path):
     result=generate_staged(ledger,c,SimpleNamespace(provider='deepseek',model='deepseek-flash'),
         '测试',dict(models=dict(ai_design_detail='precision')),request_id='test',stage_event_callback=events.append)
     assert c.calls==['direction','geometry','lettering','motion']
-    assert result.concepts[0]['authored_theme']['motionSpec']['version']==3
+    assert result.concepts[0]['authored_theme']['motionSpec']['version']==4
     assert events[0]['stage']=='direction' and 'partial_concepts' not in events[0]
     assert {'geometry','lettering','motion','review'}.issubset({
         e['candidate_states']['A']['stage'] for e in events if e.get('candidate_states',{}).get('A')})
@@ -79,4 +79,4 @@ def test_explicit_revision_uses_one_response_and_aliases(tmp_path):
         dict(models=dict(ai_design_detail='precision',ai_design_max_repair_calls=0)),request_id='retry',
         only_candidate='A',retained=retained)
     assert len(calls)==1 and calls[0][0]['content'].startswith('[phase:repair]')
-    assert result.concepts[0]['authored_theme']['motionSpec']['version']==3
+    assert result.concepts[0]['authored_theme']['motionSpec']['version']==4

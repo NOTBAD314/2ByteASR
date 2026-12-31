@@ -179,7 +179,7 @@ def run(output, window):
 
         source = st.translation_source(p)
         pending = st.TranslationResult("zh-Hans", "offline-replay", "fake", overwrite_manual=True,
-            project_instance=source.project_instance, project_id=source.project_id, content_revisions=dict(source.content_revisions), revisions=dict(source.revisions), baseline_records=dict(source.records),
+            project_instance=source.project_instance, project_id=source.project_id, revisions=dict(source.revisions), baseline_records=dict(source.records),
             target_at_start=source.target_at_start, sources={cue_id: cue.text})
         pending.translations[cue_id] = st.TranslatedItem(cue_id, "迟到内容", cue.text, st.source_sha(cue.text), "")
         failure = copy.deepcopy(pending)

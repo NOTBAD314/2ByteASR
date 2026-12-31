@@ -235,6 +235,7 @@ def test_the_handoff_tools_are_listed():
 
 def test_mcp_style_overlay_and_lottie_are_undoable_and_checked(mcp, files):
     from twobyteasr.local_mcp.mcp_bridge import BridgeError
+    from twobyteasr.timeline import edit_ledger
     page, _bridge, call = mcp
     stack = page.undo_stack.count()
     done = call('set_caption_style', style={'font_size': 30}, theme=THEME)
@@ -253,8 +254,17 @@ def test_mcp_style_overlay_and_lottie_are_undoable_and_checked(mcp, files):
     assert placed['alpha'] == 'yes' and placed['track'] == '叠加'
     clip = next(c for t in page.project.video_tracks for c in t.clips if c.id == placed['clip_id'])
     assert (clip.transform.position_x, clip.transform.scale_x) == (0.3, 0.4)
+    assert page.undo_stack.count() == stack + 1
+    row, = edit_ledger.rows(page.project)
+    assert (row['id'], row['what'], row['clips']) == (placed['edit_id'], '叠加画面：ring', [placed['clip_id']])
     page.undo_stack.undo()
     assert not any(c.id == placed['clip_id'] for t in page.project.video_tracks for c in t.clips)
+    assert call('list_edits')['edits'] == []
     lottie = call('import_lottie', path=str(LOTTIE), start_s=0)
-    assert lottie['layers'] >= 1 and lottie['undoable']
+    assert lottie['layers'] >= 1 and lottie['undoable'] and page.undo_stack.count() == stack + 1
+    row, = edit_ledger.rows(page.project)
+    assert row['id'] == lottie['edit_id'] and set(row['clips']) == {item['clip_id'] for item in lottie['clips']}
+    assert call('withdraw_edits', ids=[row['id']])['withdrawn'] == [row['id']]
+    assert not {item['clip_id'] for item in lottie['clips']} & {c.id for t in page.project.video_tracks for c in t.clips}
+    page.undo_stack.undo()
     page.undo_stack.undo()

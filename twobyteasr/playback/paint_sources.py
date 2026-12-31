@@ -39,6 +39,7 @@ from contextlib import contextmanager
 from fractions import Fraction
 
 from ..i18n import tr
+from ..system.cache_identity import file_revision
 from ..timeline import content_paint as cp
 from .paint_store import PaintStoreError, kernel_with, put_still, still_pixels
 
@@ -68,9 +69,9 @@ _warned: set = set()
 class File:
     """A source file as it is now: ``id`` changes when the file does."""
 
-    def __init__(self, path, stat):
+    def __init__(self, path):
         self.path = path
-        self.id = hashlib.sha256(f'{os.path.normcase(os.path.abspath(path))}|{stat.st_size}|{stat.st_mtime_ns}'.encode()).hexdigest()[:24]
+        self.id = hashlib.sha256(f'{os.path.normcase(os.path.abspath(path))}|{file_revision(path)}'.encode()).hexdigest()[:24]
 
 
 class _Use:
@@ -134,6 +135,37 @@ def _waits() -> bool:
 
 # ---------------------------------------------------------------- files
 
+def bound_effects(effects, assets, *, health=None):
+    """Resolve references on a disposable graph. Project files keep their editable asset IDs.
+
+    A frozen graph must not consult the asset IDs of the last project opened.
+    The monitor already has health receipts. Only a captured graph probes files.
+    """
+    if not cp.has_paint(effects):
+        return effects
+    authored = effects[cp.KEY]
+    doc = authored.get("doc")
+    rows = doc.get("media") if isinstance(doc, dict) else None
+    if not isinstance(rows, dict) or not rows:
+        return effects
+    bound = {}
+    for name, row in rows.items():
+        if not isinstance(row, dict) or not row.get("path"):
+            return effects
+        asset = assets.get(row.get("asset"))
+        source = asset.get("canonical_source") if isinstance(asset, dict) else getattr(asset, "canonical_source", None)
+        path = str(source or row["path"])
+        if health is None:
+            try:
+                revision = file_revision(path)
+            except OSError:
+                revision = "unavailable"
+        else:
+            revision = health.get(path, {}).get("file_revision") or row.get("fingerprint", "")
+        bound[name] = dict(row, asset="", path=path, fingerprint=revision)
+    return {**effects, cp.KEY: dict(authored, doc=dict(doc, media=bound))}
+
+
 def know(media_pool) -> None:
     """Where the assets of an open project are now (``MediaAsset`` objects or their dictionaries): a document
     follows its asset, so a file linked anew needs no change in the layer (the path in it is for a project
@@ -152,26 +184,25 @@ def _find(path, asset) -> File:
         if not place:
             continue
         try:
-            stat = os.stat(place)
+            os.stat(place)
         except OSError:
             continue
         if str(place).lower().endswith('.flv'):
             # A recording with gaps: the timeline counts its content, not its time stamps, as everywhere else.
             from ..media.indexed_media import GLOBAL_INDEXED_MEDIA
             place = GLOBAL_INDEXED_MEDIA.prepare_timeline_source(str(place))['path']
-            stat = os.stat(place)
-        return File(str(place), stat)
+        return File(str(place))
     raise PaintStoreError('missing', tr('找不到仿制图章的源素材：{path}', path=path))
 
 
 def locate(row) -> File:
     """The file of a document's media row; ``PaintStoreError`` when it is gone."""
-    key, now = (row['path'], row.get('asset', '')), time.monotonic()
+    key, now = (row['path'], row.get('asset', ''), row.get('fingerprint', '')), time.monotonic()
     with _lock:
         hit = _files.get(key)
-    if hit is None or now - hit[0] > STAMP_SECONDS:
+    if hit is None or _use().exact or now - hit[0] > STAMP_SECONDS:
         try:
-            found = _find(*key)
+            found = _find(*key[:2])
         except PaintStoreError as exc:
             found = exc
         except (OSError, RuntimeError) as exc:

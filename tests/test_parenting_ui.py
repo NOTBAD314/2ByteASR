@@ -8,9 +8,10 @@ from twobyteasr.caption_style import caption_parents
 from twobyteasr.projects.studio_project import StudioCue
 from twobyteasr.timeline import parenting
 
-from .studio_layers import add_adjustment, select, studio
+from .studio_layers import planted, add_adjustment, select, studio
 from .test_caption_parents import pose
 from .test_parenting import corners, find, mask, same
+from .test_w2e_object_mask_and_tracking import await_gui
 
 
 @pytest.fixture
@@ -102,7 +103,8 @@ def test_captions_use_the_same_card(page):
     assert caption_parents.ref_of(page.project, 'cue')['clip_id'] == parent.id
     assert lane.name in card.chip.text()
     page.undo_stack.undo()
-    assert caption_parents.ref_of(page.project, 'cue') is None and card.chip.text() == '无'
+    assert caption_parents.ref_of(page.project, 'cue') is None
+    await_gui(lambda: card.chip.text() == '无', card.chip.text, seconds=2)     # the panels follow in the next turns
 
 
 def test_an_object_mask_can_be_followed(page):
@@ -117,6 +119,7 @@ def test_an_object_mask_can_be_followed(page):
     page.parent_card.sized.click()
     assert find(page.project, child.id).effects[parenting.KEY]['follow_size'] is False
     assert same(corners(page.project, child.id), place)
+    planted(page)
 
 
 def test_without_masks_the_entry_starts_the_mask_tool(page, monkeypatch):
@@ -152,6 +155,7 @@ def test_a_locked_layer_keeps_its_parent(page):
     assert not page.parent_card.chip.isEnabled() and not page.parent_card.whip.isEnabled()
     page.parent_card.bind(_parent.id)
     assert parenting.KEY not in find(page.project, child.id).effects
+    planted(page)
 
 
 # ---- the whip
@@ -215,6 +219,7 @@ def test_the_whip_picks_the_tracked_object_under_the_pointer_on_the_canvas(page)
     assert (found.clip_id, found.mask_id) == (film(page).id, '')
     QApplication.sendEvent(page.parent_card.header_whip, _escape())
     assert page.parent_card.header_whip.line is None and parenting.KEY not in find(page.project, child.id).effects
+    planted(page)
 
 
 def _escape():
@@ -342,6 +347,7 @@ def test_a_followed_object_shows_how_far_tracking_got(page, monkeypatch):
     controller.abandon_tracking()                  # the real stop: the card reads the saved keys again
     assert card.chip.shown.tail == '0.4 秒' and card.pill.text() == '跟随中' and not card.track_line.state['live']
     assert find(page.project, child.id).effects[parenting.KEY]['mask_id'] == 'm'
+    planted(page)
 
 
 def test_the_list_rows_carry_a_second_line_and_tick_the_current_parent(page):

@@ -19,7 +19,7 @@ def test_unknown_backend_combination_is_custom():
 
 
 def test_lightweight_profile_recommends_quality_or_cloud_without_gpu(tmp_path):
-    # Without a GPU the recordings go to the cloud (2026-12-20: Qwen-Audio 3.1, the cheapest).
+    # Without a GPU the recordings go to the cloud (2027-01-01: Qwen Audio 4 in the place of 3.1).
     audio = Path(tmp_path) / "sample.wav"
     audio.write_bytes(b"0" * 1024)
     profile = lightweight_media_profile([audio])
@@ -47,10 +47,10 @@ def test_each_plan_selects_the_models_the_user_named():
         "quality": (("moss", "local", "local"), ""),
         "japanese": (("moss", "qwen_aligner", "local"), ""),
         "english": (("api", "qwen_aligner", "off"), "mai"),
-        "cloud_long": (("api", "qwen_aligner", "off"), "qwen_audio"),
+        "cloud_long": (("api", "qwen_aligner", "off"), "qwen_audio_4"),
         "foreign_local": (("moss", "qwen_aligner", "local"), ""),
         "japanese_solo": (("cohere_transcribe", "qwen_aligner", "off"), ""),
-        "dialect": (("api", "local", "off"), "qwen_audio"),
+        "dialect": (("api", "local", "off"), "qwen_audio_4"),
         "moss_pro_qwen": (("api", "local", "off"), "moss_pro"),
     }
 
@@ -76,8 +76,10 @@ def test_the_cloud_service_and_its_model_tell_the_cloud_plans_apart():
     assert named("qwen_aligner", "off", provider="openrouter_word", model="microsoft/mai-transcribe-2.5") == "english"
     assert named("qwen_aligner", "off", "ja", provider="azure_speech_mai", model="MAI-Transcribe-2.5") == "english"
     assert named("qwen_aligner", "off", provider="openrouter_word", model="openai/whisper-large-v3") == "custom"
-    assert named("qwen_aligner", "off", provider="qwen31_filetrans", model="qwen-audio-3.1-asr-flash-filetrans") == "cloud_long"
-    assert named("local", "off", provider="qwen31_filetrans", model="qwen-audio-3.1-asr-flash-filetrans") == "dialect"
+    assert named("qwen_aligner", "off", provider="qwen_audio_4", model="qwen-audio-4-asr") == "cloud_long"
+    assert named("local", "off", provider="qwen_audio_4", model="qwen-audio-4-asr") == "dialect"
+    # Whoever uses 3.1 keeps it; it is a set of their own now, not the recommended one.
+    assert named("qwen_aligner", "off", provider="qwen31_filetrans", model="qwen-audio-3.1-asr-flash-filetrans") == "custom"
     assert named("qwen_aligner", "off", provider="groq") == "custom"
     assert named("off", "api") == "custom"
 

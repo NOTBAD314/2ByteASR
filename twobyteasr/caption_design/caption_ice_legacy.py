@@ -106,9 +106,3 @@ def compose(value):
         appearance=dict(fontFamily=c['fontFamily'],fontSize=c['fontSize'],fontWeight=900 if 'Heavy' in c['fontFamily'] else 500),
         palette=dict(primary=c['accent'],text=c['ink']),
         motionSpec=dict(version=2,runtime='gsap',buildMs=c['buildMs'],resolveMs=c['resolveMs'],tracks=tracks))
-
-
-def capability_text():
-    return '''冰材质组件 version:6：PARAMETERS.components；HTML/CSS/STAGE_CSS留空，由宿主一次展开普通可编辑源码。
-components:{version:6,geometry:shelf|facet,frost:rime|snow,lettering:carved|clear,motion:crystallize|lock,fontFamily:打包字体,fontSize:40..100,ink/paper/accent/edge:#RRGGBB,emphasis:[真实重点字组],buildMs:180..650,resolveMs:120..400}。
-geometry是分层冰架/大切面，frost是薄霜/积雪压边，lettering是实心冰刻/透明亮字，motion是结晶拼合/冻结锁定；这些轴独立组合。内含厚边、SVG切面和裂缝、霜化、局部screen冷光、分层结晶与退散；不添加人物。也可自创安全HTML/CSS/MotionSpec，组件不是能力上限；不得混用。'''

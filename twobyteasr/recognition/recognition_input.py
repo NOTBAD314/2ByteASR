@@ -183,7 +183,7 @@ def identify_timeline_source(source, captured, context, *, report, progress=None
             if not is_flv or not retryable:
                 raise
             if attempt == 3:
-                raise TimelineInputError("FLV 素材仍在寫入或被佔用，請等錄製結束、檔案穩定後再試。",
+                raise TimelineInputError("FLV 素材仍在写入或被占用，请等录制结束、文件稳定后再试。",
                     source=source, attempts=attempt+1, cause=type(exc).__name__,
                     source_state=getattr(exc, "diagnostics", {}), os_error=getattr(exc, "winerror", None)) from exc
             report("timeline_source_retry", source=source, attempt=attempt + 1,
@@ -287,6 +287,70 @@ def _clip_sample_count_ok(decoded, wanted_ms, sample_rate):
     return decoded > 0 and decoded * 1000 >= (wanted_ms - tolerance_ms) * sample_rate
 
 
+def _probe_audio_stream_tail_ms(ffmpeg, source_path, stream_index=0):
+    """Return (container_duration_ms, audio_end_ms) for a source, or (None, None)."""
+    from ..system.processes import run_hidden_subprocess
+
+    ffprobe = Path(ffmpeg).with_name("ffprobe.exe" if os.name == "nt" else "ffprobe")
+    if not ffprobe.is_file():
+        return None, None
+    try:
+        proc = run_hidden_subprocess(
+            [str(ffprobe), "-v", "error", "-show_entries",
+             "format=duration:stream=index,codec_type,start_time,duration",
+             "-of", "json", str(source_path)],
+            purpose="probe audio stream duration",
+            capture_output=True, text=True, timeout=15,
+        )
+        if proc.returncode != 0:
+            return None, None
+        data = json.loads(proc.stdout or "{}")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None, None
+    fmt_dur = (data.get("format") or {}).get("duration")
+    try:
+        container_ms = float(fmt_dur) * 1000.0 if fmt_dur is not None else None
+    except (TypeError, ValueError):
+        container_ms = None
+    audio_streams = [s for s in (data.get("streams") or []) if s.get("codec_type") == "audio"]
+    if not (0 <= int(stream_index) < len(audio_streams)):
+        return container_ms, None
+    stream = audio_streams[int(stream_index)]
+    try:
+        s_dur = float(stream["duration"]) * 1000.0 if stream.get("duration") is not None else None
+        s_start = float(stream.get("start_time") or 0.0) * 1000.0
+    except (TypeError, ValueError):
+        return container_ms, None
+    if s_dur is None or s_dur <= 0:
+        return container_ms, None
+    return container_ms, max(0.0, s_start) + s_dur
+
+
+def _layer_sample_count_ok(decoded, layer, range_start, range_end, sample_rate, ffmpeg):
+    """Accept full audio decode when a video container slightly outlasts its audio stream."""
+    clip_start = max(range_start, layer["timeline_in_ms"])
+    clip_end = min(range_end, layer["timeline_out_ms"])
+    wanted_ms = clip_end - clip_start
+    if _clip_sample_count_ok(decoded, wanted_ms, sample_rate):
+        return True
+    if decoded <= 0 or wanted_ms <= 0:
+        return False
+    rate = float(layer.get("playback_rate") or 1.0)
+    if rate <= 0:
+        return False
+    source_start_ms = float(layer.get("source_in_ms", 0)) + (clip_start - layer["timeline_in_ms"]) * rate
+    source_end_ms = source_start_ms + wanted_ms * rate
+    container_ms, audio_end_ms = _probe_audio_stream_tail_ms(
+        ffmpeg, layer["source_path"], int(layer.get("stream_index", 0)),
+    )
+    if container_ms is None or audio_end_ms is None:
+        return False
+    if source_end_ms > container_ms + 50.0 or audio_end_ms >= source_end_ms:
+        return False
+    available_ms = max(0.0, min(source_end_ms, audio_end_ms) - source_start_ms) / rate
+    return available_ms > 0 and _clip_sample_count_ok(decoded, available_ms, sample_rate)
+
+
 def _render_timeline_input(snapshot, root, ffmpeg, layers, range_start, range_end, token, report, verify_sources, progress):
     from ..exports.audio_export import MIX_SAMPLE_RATE, audio_mix_arguments
     from ..system.processes import popen_hidden_subprocess, stop_process_tree
@@ -376,7 +440,7 @@ def _render_timeline_input(snapshot, root, ffmpeg, layers, range_start, range_en
                              log_tail(12000 + 256 * len(layers)))}
         for index, layer in enumerate(layers):
             wanted_ms = min(range_end, layer["timeline_out_ms"]) - max(range_start, layer["timeline_in_ms"])
-            if not _clip_sample_count_ok(counts.get(index, 0), wanted_ms, MIX_SAMPLE_RATE):
+            if not _layer_sample_count_ok(counts.get(index, 0), layer, range_start, range_end, MIX_SAMPLE_RATE, ffmpeg):
                 raise failure("有时间轴片段音频未完整解码，已停止识别。",
                               layer_index=index, wanted_ms=wanted_ms, decoded_samples=counts.get(index, 0),
                               measured_sample_rate=MIX_SAMPLE_RATE)
@@ -415,6 +479,12 @@ def attach_timeline_result(result, snapshot):
     """Return an independent result project without changing source data."""
     from ..projects.studio_project import SubtitleProject
     captured = SubtitleProject.from_dict(copy.deepcopy(snapshot["project"]))
+    # A new recognition project owns a different set of caption identities.
+    # Its source still retains the complete branch graph and Rust anchor.
+    from ..projects.studio_revisions import EDIT_JOURNAL_KEY
+    if (os.environ.get('TWOBYTE_UNIFIED_STUDIO')=='1' or
+            'rust_anchor_v1' in (captured.studio_state.get(EDIT_JOURNAL_KEY) or {})):
+        captured.studio_state.pop(EDIT_JOURNAL_KEY,None)
     original = captured.to_dict()
     if not result.cues:
         captured.project_id = uuid.uuid4().hex
@@ -457,6 +527,7 @@ def attach_timeline_result(result, snapshot):
     captured.original_outputs = copy.deepcopy(result.original_outputs)
     captured.generation_metadata = {**captured.generation_metadata, **result.generation_metadata,
         "timeline_recognition": {"fingerprint": snapshot["fingerprint"],
+            "request_fingerprint": snapshot.get("request_fingerprint") or snapshot["fingerprint"],
             "media_time_contract": snapshot.get('media_time_contract', 'legacy-v1'),
             "media_timebases": copy.deepcopy(snapshot.get('media_timebases', {})),
             "source_project_id": snapshot["project_id"],
@@ -471,13 +542,11 @@ def attach_timeline_result(result, snapshot):
     from ..timeline.caption_source_receipts import initialize_recognition_receipts
     prior_domain = captured.render_settings.get('_cue_domain')
     initialize_recognition_receipts(captured, result)
-    if prior_domain != 'timeline':
-        # Retain source-domain projection for legacy consumers until the
-        # existing independent-caption migration runs at Studio open.
-        if prior_domain is None:
-            captured.render_settings.pop('_cue_domain', None)
-        else:
-            captured.render_settings['_cue_domain'] = prior_domain
+    if prior_domain != 'timeline' and not snapshot.get('audio_source'):
+        # An old caller can still request a source-clock view of this fresh
+        # result before Studio reopens it. This is a runtime capability only:
+        # the saved timeline and its word records must agree on their clock.
+        captured._source_projection_for_result = captured.project_id
     return captured
 
 
@@ -501,7 +570,7 @@ def adoptable_result_path(result_path, snapshot):
             and result.parent.parent == original.parent / "recognition-results")
 
 
-def adopt_timeline_result(result_path, snapshot, *, merge_saved=None):
+def adopt_timeline_result(result_path, snapshot, *, merge_saved=None, studio=None, delivery=None):
     """Write a full run's result back into the project it was started from.
 
     2026-12-08 (user): recognizing from an open project left two projects in
@@ -522,6 +591,11 @@ def adopt_timeline_result(result_path, snapshot, *, merge_saved=None):
     if not adoptable_result_path(result_path, snapshot):
         raise ResultAdoptionRefused("不是这次整片识别的独立结果")
     result_path, original_path = Path(result_path).resolve(), Path(snapshot["project_path"]).resolve()
+    from ..projects.studio_revisions import EDIT_JOURNAL_KEY
+    source_graph=((snapshot.get('project') or {}).get('studio_state') or {}).get(EDIT_JOURNAL_KEY) or {}
+    bound=os.environ.get('TWOBYTE_UNIFIED_STUDIO')=='1' or 'rust_anchor_v1' in source_graph
+    if bound and studio is None:
+        raise ResultAdoptionRefused('需要在已绑定的源工程中提交识别结果。独立结果已保留。')
     project = load_project(result_path)
     origin = (project.generation_metadata.get("timeline_recognition") or {})
     if origin.get("source_project_id") != snapshot.get("project_id"):
@@ -530,12 +604,27 @@ def adopt_timeline_result(result_path, snapshot, *, merge_saved=None):
     identity = copy.deepcopy(project.generation_metadata.get("media_identity") or {})
     if not stamp.get("job_id") or not identity.get("fingerprint"):
         raise ResultAdoptionRefused("识别结果缺少交付记录")
+    if bound:
+        from .recognition_result import verify_result_reference
+        # The run's own process adds what it measured in the sources and digests the input again: only the
+        # fingerprint of the request can be the one this window sent (2026-12-31, the range run did this already).
+        if (not snapshot.get('fingerprint') or not snapshot.get('project_revision')
+                or (origin.get('request_fingerprint') or origin.get('fingerprint'))!=snapshot['fingerprint']
+                or origin.get('source_project_revision')!=snapshot['project_revision']
+                or not origin.get('source_project_path')
+                or Path(origin['source_project_path']).resolve()!=original_path):
+            raise ResultAdoptionRefused('识别来源、版本或时间轴已改变')
+        if delivery is not None:
+            verify_result_reference(delivery,project=project,project_path=result_path)
+        verify_result_reference(dict(stamp,scope='delivery'),project=project,project_path=result_path)
     # Bring externally stored evidence into memory before its folder goes away.
     project.asr_evidence  # noqa: B018 - the property reads the side file once
     if merge_saved is not None:
         saved = load_project(original_path)
         if saved.project_id != snapshot["project_id"]:
             raise ResultAdoptionRefused("磁盘工程已更换")
+        # The captions go into what is on disk now, with the cuts and settings made since the run began.
+        source_graph = saved.studio_state.get(EDIT_JOURNAL_KEY) or {}
         merge_saved(saved, project)
         project = saved
     source = snapshot.get("project") or {}
@@ -550,6 +639,15 @@ def adopt_timeline_result(result_path, snapshot, *, merge_saved=None):
             project.studio_state.pop(key, None)
     project.generation_metadata["timeline_recognition"]["written_to_source_project"] = True
     stamp_result(project, original_path, job_id=stamp["job_id"], media_identity=identity)
+    if bound:
+        from ..projects.durable_proposal import adopt_result
+        reference=dict(project.generation_metadata['recognition_result'])
+        verify_result_reference(reference,project=project,project_path=original_path)
+        adopt_result(studio,original_path,project,source_graph)
+        # Keep the separate delivery until an independent reopen proves that
+        # the checkpoint and all of its attachments are portable.
+        adopt_recent_project_result(original_path,result_path,cue_count=len(project.cues))
+        return str(original_path),reference
     for folder, names in (("subtitles", ("transcript.txt", "master.srt", "analysis_transcript.txt", "analysis.srt")),
                           ("reports", ("task-report.json",))):
         for name in names:
@@ -592,10 +690,13 @@ def _attach_range_result(captured, result, snapshot):
     """
     from .range_recognition import apply_plan, cue_signature, history_entry, range_payload, splice_range
     start, end = (int(value) for value in snapshot["range_ms"])
+    # The incoming lyric receipt uses the window's clock, not the document's.
+    # The mapped rows are kept with this splice in range_recognitions.
+    kept_keys = (*_RANGE_KEPT_METADATA, "background_lyrics")
     kept = {key: copy.deepcopy(captured.generation_metadata[key])
-            for key in _RANGE_KEPT_METADATA if key in captured.generation_metadata}
+            for key in kept_keys if key in captured.generation_metadata}
     metadata = {**captured.generation_metadata, **result.generation_metadata}
-    for key in _RANGE_KEPT_METADATA:
+    for key in kept_keys:
         metadata.pop(key, None)
     metadata.update(kept)
     if 'speech_coverage' not in kept and result.generation_metadata.get('speech_coverage'):

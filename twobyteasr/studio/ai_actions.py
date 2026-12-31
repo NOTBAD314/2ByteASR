@@ -17,10 +17,13 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
+from ..i18n import tr
+
 PROJECT, SELECTED, INOUT = "project", "selected", "inout"
 SCOPES = (PROJECT, SELECTED, INOUT)
 ALL_SCOPES = frozenset(SCOPES)
-GROUPS = ("文字", "时间与识别", "画面")
+# 2026-12-23: 其他 takes what makes a document or fills the knowledge base instead of changing the subtitles.
+TEXT, TIME, PICTURE, OTHER = GROUPS = ("文字处理", "时间与识别", "画面与素材", "其他")
 RECENT_LIMIT = 3
 
 
@@ -74,8 +77,8 @@ def in_out_points(page):
 
 def scope_label(page, scope: str) -> str:
     if scope == SELECTED:
-        return f"选中 {len(selected_ids(page))} 条"
-    return {PROJECT: "整个工程", INOUT: "入点到出点"}[scope]
+        return str(tr("选中 {count} 条", count=len(selected_ids(page))))
+    return str(tr({PROJECT: "整个工程", INOUT: "入点到出点"}[scope]))
 
 
 def default_scope(page) -> str:
@@ -289,55 +292,78 @@ def _design_check(page, _scope):
 TEXT_SCOPES = frozenset({PROJECT, SELECTED})
 
 ACTIONS: tuple[AiAction, ...] = (
-    AiAction("proofread", "文字", "AI 校对", "按词库找错字和专有名词，勾选后应用", "fa5s.spell-check",
+    AiAction("proofread", TEXT, "AI 校对", "按词库找错字和专有名词，勾选后应用", "fa5s.spell-check",
              frozenset({PROJECT}), _proofread, ("校对", "错字", "专有名词", "词库", "jiaodui"),
              unsupported="对整个工程运行"),
-    AiAction("cleanup", "文字", "AI 清理", "去掉口癖、重复字和多余标点，逐条确认", "fa5s.broom",
+    AiAction("cleanup", TEXT, "AI 清理", "去掉口癖、重复字和多余标点，逐条确认", "fa5s.broom",
              TEXT_SCOPES, _cleanup, ("清理", "口癖", "口头禅", "标点", "qingli"),
              unsupported="对整个工程或选中的字幕运行"),
-    AiAction("refine", "文字", "AI 断句", "重新断成好读的句子，只改断点不改字", "fa5s.paragraph",
+    AiAction("refine", TEXT, "AI 断句", "重新断成好读的句子，只改断点不改字", "fa5s.paragraph",
              TEXT_SCOPES, _refine, ("断句", "分句", "duanju"), check=_refine_check,
              unsupported="对整个工程或选中的字幕运行"),
-    AiAction("lively", "文字", "AI 生动标记", "加粗体、重点和删除线，不改文字", "fa5s.highlighter",
+    AiAction("lively", TEXT, "AI 生动标记", "加粗体、重点和删除线，不改文字", "fa5s.highlighter",
              TEXT_SCOPES, _lively, ("生动", "标记", "粗体", "重点", "markdown"),
              unsupported="对整个工程或选中的字幕运行"),
-    AiAction("translate", "文字", "翻译…", "生成译文，可切换原文 / 译文 / 双语", "fa5s.language",
+    AiAction("translate", TEXT, "翻译…", "生成译文，可切换原文 / 译文 / 双语", "fa5s.language",
              TEXT_SCOPES, _translate, ("翻译", "译文", "双语", "fanyi", "translate"),
              unsupported="对整个工程或选中的字幕运行"),
     # 2026-12-09: living knowledge base and the stream summary table.
-    AiAction("knowledge", "文字", "提炼到知识库…", "找出这次的新名称和梗，看改动后写进主播或游戏资料",
+    AiAction("knowledge", OTHER, "提炼到知识库…", "找出这次的新名称和梗，看改动后写进主播或游戏资料",
              "fa5s.book", frozenset({PROJECT}), _knowledge, ("知识库", "提炼", "梗", "主播", "zhishiku"),
              unsupported="对整个工程运行"),
-    AiAction("highlight_summary", "文字", "选片汇总表…", "整场分段写出起止、分类、话题、摘要和高能切点",
+    AiAction("highlight_summary", OTHER, "选片汇总表…", "整场分段写出起止、分类、话题、摘要和高能切点",
              "fa5s.table", frozenset({PROJECT}), _highlight_summary,
              ("选片", "汇总", "高能", "切片", "直播", "xuanpian"), unsupported="对整个工程运行"),
-    AiAction("smart_align", "时间与识别", "智能修轴", "按声音重新对齐起止时间，保留锁定和手动时间",
+    AiAction("smart_align", TIME, "智能修轴", "按声音重新对齐起止时间，保留锁定和手动时间",
              "fa5s.wave-square", frozenset({SELECTED}), _smart_align, ("修轴", "对齐", "时间", "xiuzhou"),
              unsupported="先选中要修轴的字幕"),
-    AiAction("reasr", "时间与识别", "重新识别", "重新听这段声音，生成待采用建议", "fa5s.microphone",
+    AiAction("reasr", TIME, "重新识别", "重新听这段声音，生成待采用建议", "fa5s.microphone",
              frozenset({SELECTED, INOUT}), _reasr, ("重识别", "重听", "识别", "asr", "chongxin"),
              variants=_reasr_variants, unsupported="选中字幕，或先设入点和出点"),
-    AiAction("lyrics", "时间与识别", "对齐歌词…", "检测歌唱、对齐歌词并新增独立轨道", "fa5s.music",
+    AiAction("lyrics", TIME, "对齐歌词…", "检测歌唱、对齐歌词并新增独立轨道", "fa5s.music",
              frozenset({INOUT}), _lyrics, ("歌词", "唱歌", "lyrics", "geci"), check=_lyrics_check,
              unsupported="需要先设入点和出点"),
-    AiAction("visual_ocr", "画面", "视频 OCR 扫字", "扫描画面文字，保留时间与缩略图", "fa5s.film",
+    AiAction("visual_ocr", PICTURE, "视频 OCR 扫字", "扫描画面文字，保留时间与缩略图", "fa5s.film",
              ALL_SCOPES, lambda page, _scope: _visual(page, "ocr"), ("ocr", "扫字", "画面文字")),
-    AiAction("visual_nex", "画面", "画面语境纠错", "把关键帧发给 Nex-N2.6，查看改字建议", "fa5s.eye",
+    AiAction("visual_nex", PICTURE, "画面语境纠错", "把关键帧发给 Nex-N2.6，查看改字建议", "fa5s.eye",
              ALL_SCOPES, lambda page, _scope: _visual(page, "nex"), ("纠错", "画面", "nex", "语境")),
-    AiAction("visual_search", "画面", "按画面文字搜帧", "在本地索引里找字，双击跳到时间轴", "fa5s.search",
+    AiAction("visual_search", PICTURE, "按画面文字搜帧", "在本地索引里找字，双击跳到时间轴", "fa5s.search",
              ALL_SCOPES, lambda page, _scope: _visual(page, "search"), ("搜帧", "搜索画面", "找帧")),
     # 2026-12-13: 按配音和素材让文字 AI 写剪辑稿，预览后一步应用（ai_cut_ui）。
-    AiAction("ai_cut", "画面", "AI 剪辑…", "按配音和素材写剪辑稿，看过再一步放到时间轴", "fa5s.cut",
+    AiAction("ai_cut", PICTURE, "AI 剪辑…", "按配音和素材写剪辑稿，看过再一步放到时间轴", "fa5s.cut",
              frozenset({PROJECT}), _ai_cut, ("剪辑", "粗剪", "配画面", "按配音剪", "jianji", "edit"),
              unsupported="对整个工程运行"),
-    AiAction("design", "画面", "AI 字幕设计", "给当前字幕生成视觉与动效方案（工具面板 AI 页）", "fa5s.magic",
+    AiAction("design", PICTURE, "AI 字幕设计", "给当前字幕生成视觉与动效方案（工具面板 AI 页）", "fa5s.magic",
              ALL_SCOPES, _design, ("设计", "样式", "特效", "优化", "AI 优化"), check=_design_check),
 )
 BY_ID = {action.id: action for action in ACTIONS}
+# What a row says under its name when the row is short: the sentence of the catalog stays in the row's tooltip.
+SHORT = dict(
+    proofread="找错字和专有名词", cleanup="去口癖和重复字", refine="断成好读的句子", lively="标出粗体和重点",
+    translate="生成译文或双语", knowledge="新名称和梗存起来", highlight_summary="整场分段找高能",
+    smart_align="按声音对齐起止", reasr="重新听这段声音", lyrics="歌词对到歌声上", visual_ocr="读出画面里的字",
+    visual_nex="看着画面改错字", visual_search="按字找到那一帧", ai_cut="按配音和素材剪好", design="做字幕样式和动效")
 
 
 def grouped(actions=ACTIONS):
     return [(group, [action for action in actions if action.group == group]) for group in GROUPS]
+
+
+def columns(actions=ACTIONS):
+    """The groups side by side for the command box: three columns, 其他 under the shortest of them."""
+    by = dict(grouped(actions))
+    return [[(TEXT, by[TEXT])], [(TIME, by[TIME]), (OTHER, by[OTHER])], [(PICTURE, by[PICTURE])]]
+
+
+def busy(page, action: AiAction) -> str:
+    """What to say on the row of a job that is running now, '' otherwise."""
+    if action.id == "refine":
+        worker = getattr(page, "_refine_worker", None)
+        return "正在断句…" if worker is not None and worker.isRunning() else ""
+    if action.id == "reasr":
+        task = getattr(page, "_reasr_task", None)
+        return "正在重新识别…" if task is not None and getattr(task, "ended", 0) is None else ""
+    return ""
 
 
 def search(text: str, actions=ACTIONS) -> list[AiAction]:
@@ -361,7 +387,14 @@ def status_lines(page) -> list[tuple[str, str, Callable | None]]:
     project = getattr(page, "project", None)
     worker = getattr(page, "_refine_worker", None)
     if worker is not None and worker.isRunning():
-        rows.append(("AI 断句进行中…", "取消", lambda: page.cancel_sentence_refine()))
+        # This row can still be visible until the panel's next refresh.
+        task_id = getattr(getattr(page, "_refine_task", None), "task_id", None)
+
+        def cancel_refine():
+            if getattr(getattr(page, "_refine_task", None), "task_id", None) == task_id:
+                page.cancel_sentence_refine()
+
+        rows.append(("AI 断句进行中…", "取消", cancel_refine))
     elif project is not None:
         failed = False
         try:
@@ -377,7 +410,7 @@ def status_lines(page) -> list[tuple[str, str, Callable | None]]:
     last = getattr(page, "_ai_last_action", None)
     if last and not rows:
         title, scope, clock = last
-        rows.append((f"上次：{title} · {scope} · {clock}", "", None))
+        rows.append((str(tr("上次：{title} · {scope} · {clock}", title=str(tr(title)), scope=scope, clock=clock)), "", None))
     if project is not None:
         try:
             from ..media.vocal_enhancement import assets_present

@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tempfile
 import threading
 import queue
 from contextlib import contextmanager
@@ -437,6 +438,52 @@ def publish_files(staging: Path, destination: Path, files: Iterable[str]) -> Non
                 temporary.unlink(missing_ok=True)
 
 
+@contextmanager
+def _install_transaction(staging, destination, files, model_key, mode):
+    """Keep previous bytes on the destination volume through receipt commit."""
+    marker = destination / '.2byteasr-install-pending.json'
+    receipt = destination / '.2byteasr-source.json'
+    was_pending = marker.exists()
+    backup = Path(tempfile.mkdtemp(prefix='.install-', dir=destination))
+    saved = []
+    try:
+        if not was_pending:
+            marker.write_text(json.dumps(dict(model=model_key, source=mode, started=time.time())), 'utf-8')
+        for relative in (*files, receipt.name):
+            target = destination / relative
+            previous = None
+            if target.is_file():
+                previous = backup / str(len(saved))
+                os.replace(target, previous)
+            saved.append((target, previous))
+        yield backup / 'source.pending'
+        marker.unlink(missing_ok=True)
+    except BaseException:
+        # Never discard backups or clear the readiness guard if recovery fails.
+        try:
+            for target, previous in reversed(saved):
+                if target.is_file() and target != receipt:
+                    source = staging / target.relative_to(destination)
+                    if not source.exists():
+                        os.replace(target, source)
+                if previous is not None:
+                    os.replace(previous, target)
+                elif target.is_file():
+                    target.unlink()
+            if not was_pending:
+                marker.unlink(missing_ok=True)
+        except OSError as error:
+            raise InstallRecoveryError(f'安装恢复未完成，已保留备份：{backup}') from error
+        shutil.rmtree(backup, ignore_errors=True)
+        raise
+    else:
+        shutil.rmtree(backup, ignore_errors=True)
+
+
+class InstallRecoveryError(RuntimeError):
+    """Manual recovery is required before trying another source."""
+
+
 def download_model(
     *,
     model_key: str,
@@ -622,14 +669,32 @@ def _download_model_locked(*, model_key, spec, destination, mode, staging_root, 
             if not ok:
                 raise SourceAttemptError(reason)
             destination.mkdir(parents=True, exist_ok=True)
-            pending_marker = destination / '.2byteasr-install-pending.json'
-            pending_marker.write_text(json.dumps(dict(model=model_key, source=manifest.mode, started=time.time())), 'utf-8')
-            publish_files(staging, destination, pending_files)
-            installed_probe = SourceManifest(manifest.mode, manifest.repository, manifest.revision,
-                tuple(files), {key: value for key, value in manifest.sha256.items() if key in files})
-            ok, reason = validate_files(destination, installed_probe)
-            if not ok:
-                raise SourceAttemptError('安装后校验失败：' + reason)
+            with _install_transaction(staging, destination, pending_files, model_key, manifest.mode) as temporary:
+                publish_files(staging, destination, pending_files)
+                installed_probe = SourceManifest(manifest.mode, manifest.repository, manifest.revision,
+                    tuple(files), {key: value for key, value in manifest.sha256.items() if key in files})
+                ok, reason = validate_files(destination, installed_probe)
+                if not ok:
+                    raise SourceAttemptError('安装后校验失败：' + reason)
+                metadata = {
+                    "schema_version": 1,
+                    "source_mode": manifest.mode,
+                    "repository": manifest.repository,
+                    "revision": manifest.revision,
+                    "completed_at": time.time(),
+                    "files": [],
+                }
+                for relative in files:
+                    item = dict(file=relative, size=(destination / relative).stat().st_size,
+                        expected_sha256=manifest.sha256.get(relative), verification='locked_sha256' if manifest.sha256.get(relative) else 'size_only',
+                        reused_installed=relative in reused_installed)
+                    measurement = staging / (relative + '.download.json')
+                    if measurement.is_file():
+                        item['transfer'] = json.loads(measurement.read_text('utf-8'))
+                    metadata['files'].append(item)
+                receipt = destination / '.2byteasr-source.json'
+                temporary.write_text(json.dumps(redact(metadata), ensure_ascii=False, indent=2), encoding='utf-8')
+                os.replace(temporary, receipt)
             _emit("[2BYTEASR_SOURCE]", {
                 "mode": manifest.mode,
                 "label": SOURCE_LABELS[manifest.mode],
@@ -638,33 +703,17 @@ def _download_model_locked(*, model_key, spec, destination, mode, staging_root, 
                 "total": len(schedule),
                 "status": "selected",
             })
-            metadata = {
-                "schema_version": 1,
-                "source_mode": manifest.mode,
-                "repository": manifest.repository,
-                "revision": manifest.revision,
-                "completed_at": time.time(),
-                "files": [],
-            }
-            for relative in files:
-                item = dict(file=relative, size=(destination / relative).stat().st_size,
-                    expected_sha256=manifest.sha256.get(relative), verification='locked_sha256' if manifest.sha256.get(relative) else 'size_only',
-                    reused_installed=relative in reused_installed)
-                measurement = staging / (relative + '.download.json')
-                if measurement.is_file():
-                    item['transfer'] = json.loads(measurement.read_text('utf-8'))
-                metadata['files'].append(item)
-            receipt = destination / '.2byteasr-source.json'
-            temporary = receipt.with_suffix('.pending')
-            temporary.write_text(json.dumps(redact(metadata), ensure_ascii=False, indent=2), encoding='utf-8')
-            os.replace(temporary, receipt)
-            pending_marker.unlink(missing_ok=True)
-            write_transaction(staging, model_key=model_key, destination=destination,
-                              files=files, state='published')
-            cleanup = discard_published_staging(staging, staging_root=staging_root)
-            if cleanup['failures']:
+            # The installation and receipt are committed. A full cache volume
+            # must not start another source or report a failed installation.
+            try:
                 write_transaction(staging, model_key=model_key, destination=destination,
-                                  files=files, state='cleanup_failed', detail=str(cleanup['failures']))
+                                  files=files, state='published')
+                cleanup = discard_published_staging(staging, staging_root=staging_root)
+                if cleanup['failures']:
+                    write_transaction(staging, model_key=model_key, destination=destination,
+                                      files=files, state='cleanup_failed', detail=str(cleanup['failures']))
+            except OSError as error:
+                cleanup = dict(removed=[], logical_bytes=0, failures={str(staging): redact(str(error))})
             _emit('[2BYTEASR_STAGING_CLEANUP]', cleanup)
             return manifest.mode
         except Exception as exc:
@@ -672,8 +721,14 @@ def _download_model_locked(*, model_key, spec, destination, mode, staging_root, 
             detail = redact(str(exc)).replace("\r", " ").replace("\n", " ")
             failures.append(f"{manifest.mode}: {detail}")
             if staging.exists():
-                write_transaction(staging, model_key=model_key, destination=destination,
-                                  files=files, state='paused', detail=detail)
+                try:
+                    write_transaction(staging, model_key=model_key, destination=destination,
+                                      files=files, state='paused', detail=detail)
+                except OSError as record_error:
+                    detail += '；未能记录断点状态：' + redact(str(record_error))
+                    failures[-1] = f"{manifest.mode}: {detail}"
+                    if category(record_error) == 'disk_space':
+                        last_category = 'disk_space'
             _emit("[2BYTEASR_SOURCE]", {
                 "mode": manifest.mode,
                 "label": SOURCE_LABELS[manifest.mode],
@@ -681,10 +736,10 @@ def _download_model_locked(*, model_key, spec, destination, mode, staging_root, 
                 "attempt": attempt,
                 "total": len(schedule),
                 "status": "failed",
-                "category": category(exc),
+                "category": last_category,
                 "detail": detail[:500],
             })
-            if str(mode).upper() != "AUTO":
+            if isinstance(exc, InstallRecoveryError) or last_category == "disk_space" or str(mode).upper() != "AUTO":
                 break
             if attempt <= len(candidates) and category(exc) in TRANSIENT_CATEGORIES:
                 second_round.append(manifest)

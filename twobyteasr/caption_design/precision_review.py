@@ -72,6 +72,27 @@ def _changes(left, right, support):
     return tuple(round(float(mask.sum())/support,6) for mask in (changed,spatial))
 
 
+def review_moments(theme, moments):
+    """``moments`` of the six-second proof, in seconds, moved into this design's own entrance and exit.
+
+    They were chosen for an entrance of .64 s and an exit of .42 s. A quicker one is over before the first of them and
+    has not begun at the last: a crisp .24 s entrance was refused as having no movement at all."""
+    from .motion_ownership import phase_windows
+    spec = theme.get('motionSpec') or {}
+    if spec.get('version') not in (3,4):
+        return tuple(moments)
+    windows = phase_windows(spec,6000)[2]
+    enter = min(.64,windows['build'][1]/1e6)
+    leave = min(.42,6-windows['resolve'][0]/1e6)
+
+    def moved(t):
+        if t < .64:
+            return round(t*enter/.64,3)
+        # Before 5.94, each at a time of its own: the last frame of a 24 fps proof has to be the empty one.
+        return round(max(t,min(5.9+(t-5.58)*.1,6-(6-t)*leave/.42)),3) if 5.58 < t < 5.92 else t
+    return tuple(sorted(moved(t) for t in moments))
+
+
 def review_precision(theme, frames):
     """Return JSON-safe errors, warnings and measured observations for a v3 proof."""
     report = dict(errors=[],warnings=[],metrics={})
@@ -135,7 +156,7 @@ def review_precision(theme, frames):
     metrics.update(bridge_frames=bridge_frames,motif_pixels=motifs,title_pixels=letters,
                    contrast={k:median(row[k] for row in contrasts) for k in ('light','dark')})
     if max(motifs) < area*.00005:
-        errors.append('阅读段未见可辨的主体图形，请检查图形是否绘出或被隐藏。')
+        warnings.append('字的上方没有看到图形，图形可能在字后面或很淡。')
     elif median(motifs) < area*.00045:
         warnings.append('主体图形的实色部分很少，缩小后请确认轮廓仍能辨认。')
     if min(letters) < area*.00012:
@@ -154,7 +175,7 @@ def review_precision(theme, frames):
     if max(metrics['change']) < .008:
         errors.append('整组关键帧几乎没有画面变化，无法确认入场和退场动作。')
     elif max(metrics['spatial']) < .004:
-        errors.append('仅检测到整体透明度变化，未见图形或字形的独立动作。')
+        warnings.append('仅检测到整体透明度变化，未见图形或字形的独立动作。')
     else:
         for name, group in (('入场', changes[:times.index(hold[0])]),('退场',changes[times.index(hold[-1]):])):
             if max(c[1] for c in group) < .008:

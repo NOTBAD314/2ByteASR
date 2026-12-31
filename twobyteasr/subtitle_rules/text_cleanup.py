@@ -1,4 +1,6 @@
 """Language-aware display cleanup, also used for catalog labels before ASR loads."""
+import re
+
 from ..recognition.run_context import get_runtime_context
 
 
@@ -24,6 +26,8 @@ def clean_subtitle_text(text):
         from twobyteasr.subtitle_rules.european_text import clean as european_clean
         return european_clean(str(text).replace("\r", " ").replace("\n", " "))
     from twobyteasr.subtitle_rules.chinese_punctuation import clean as chinese_clean
+    # The punctuation layer already holds grouped amounts intact in
+    # all languages. Its private range marker is not a decimal separator.
     return chinese_clean(text, keep=_glossary_spellings_to_keep())
 
 

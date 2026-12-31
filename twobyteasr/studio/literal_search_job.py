@@ -4,7 +4,7 @@ from threading import Event, Thread
 from .studio_text_tools import match_text_entries
 
 
-def start_literal_job(entries, pattern, query, locks):
+def start_literal_job(entries, pattern, query, locks, guard=None):
     job = {'cancel': Event(), 'hits': []}
 
     def run():
@@ -13,7 +13,7 @@ def start_literal_job(entries, pattern, query, locks):
                 if job['cancel'].is_set():
                     return
                 found = match_text_entries(entries[offset:offset + 64], pattern, query[1],
-                                           regex=False, body_only=query[6], locked_ids=locks)
+                                           regex=False, body_only=query[6], locked_ids=locks, guard=guard)
                 job['hits'].extend(found)
         except Exception as exc:
             job['error'] = str(exc)[:200]

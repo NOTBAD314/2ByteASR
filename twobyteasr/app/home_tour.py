@@ -2384,6 +2384,9 @@ def tutorial_steps(window, part: str = 'all') -> list[TourStep]:
         page, item = proofread(), library_item()
         if page is None or item is None:
             return None
+        if page.library_list.isHidden() or page.left_panel.isHidden():     # the word library is a drawer
+            page.show_library(True, remember=False)
+            page.show_library_choices(True)
         page.library_list.scrollToItem(item)
         return page.library_list.viewport(), QRectF(page.library_list.visualItemRect(item))
 
@@ -2395,6 +2398,11 @@ def tutorial_steps(window, part: str = 'all') -> list[TourStep]:
         item = library_item()
         if item is not None:
             item.setCheckState(Qt.CheckState.Checked)
+
+    def close_library():
+        page = proofread()
+        if page is not None and not page.left_panel.isHidden():
+            page.show_library(False, remember=False)
 
     def busy():
         page = proofread()
@@ -2412,6 +2420,11 @@ def tutorial_steps(window, part: str = 'all') -> list[TourStep]:
 
     def fix_cue():
         return 'tutorial-2'
+
+    def show_fix_cue():     # its proposal is written out under the sentence once it is the one looked at
+        page = proofread()
+        if page is not None and page.list.current != fix_cue():
+            page.list.walk_to(fix_cue())
 
     def fix_target():
         page = proofread()
@@ -2924,11 +2937,11 @@ def tutorial_steps(window, part: str = 'all') -> list[TourStep]:
                  click=TourAction('', check_library)),
         TourStep('点 AI 校对，找出词库外的错字（教学里不联网、不收费）', proofread_part('ai_button'),
                  [TourAction('帮我做', lambda: proofread().ai_button.click())], show_next=False, interactive=True,
-                 done=ai_shown, ready=lambda: on_proofread() and not busy(), anim='gl_ai',
+                 done=ai_shown, ready=lambda: on_proofread() and not busy(), enter=close_library, anim='gl_ai',
                  patience=30000),   # the glossary match runs first (a few seconds)
         TourStep('==红字是错字==，点下面的建议改正（至东 → 至冬）。按 **Ctrl+Z** 撤销', fix_target,
                  [TourAction('帮我做', fix_it)], show_next=False, interactive=True, done=fixed,
-                 ready=lambda: on_proofread() and not busy(), anim='gl_fix', patience=30000),
+                 ready=lambda: on_proofread() and not busy(), enter=show_fix_cue, anim='gl_fix', patience=30000),
         TourStep('其余建议也可以逐条点，或一次采用全部', proofread_part('select_all'),
                  ready=on_proofread, optional=True),
         TourStep('改好了，点返回结果', proofread_part('back_button'),

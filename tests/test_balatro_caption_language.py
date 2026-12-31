@@ -8,26 +8,28 @@ import pytest
 
 from twobyteasr.caption_design.caption_card_ui import examples
 from twobyteasr.caption_design.caption_components import compose
-from twobyteasr.caption_design.caption_style_reference import (is_balatro, load_reference,
-    attach_reference, prompt_reference, validate_draft_diversity)
 
 
-@pytest.mark.parametrize('prompt', ['Balatro','BALATRO','小丑牌风','赌场纸牌风','传奇卡牌风','传奇封牌'])
-def test_style_aliases_share_reference_and_guidance(prompt):
-    from twobyteasr.caption_design.design_guidance import load_design_guidance
-    from twobyteasr.caption_design.caption_creative_pipeline import main_theme
-    guidance, receipt = load_design_guidance(prompt)
-    assert is_balatro(prompt) and main_theme(prompt)=='Balatro'
-    assert receipt['theme']=='Balatro' and '倍率封签' in guidance and '筹码压印' in guidance
-    assert '抽象概念表达 ≠ 抽象画' in guidance
-    assert load_reference(prompt)['manifest']['categories']
+def unfinished(folder,media=()):
+    """A task saved before 2026-12-31, while one work still brought its own study pictures."""
+    from twobyteasr.caption_design.caption_creative_pipeline import ThemeLedger
+    from PIL import Image
+    atlas=folder/'atlas.jpg';Image.new('RGB',(16,16),'#263B3E').save(atlas)
+    ledger=ThemeLedger(folder/'task','小丑牌',references=[*media,(atlas,'style-reference')])
+    ledger.value['style_reference']=dict(theme='Balatro',manifest=dict(categories={'panels_buttons':'x'},primary_source='somewhere',
+        observations=['浅色窗叠在厚灰框里'],transfer=['标签扣在框边']))
+    return ledger
 
 
-def test_unrelated_theme_does_not_receive_card_directive():
-    from twobyteasr.caption_design.design_guidance import load_design_guidance
-    _,receipt=load_design_guidance('冰雪主题')
-    assert not is_balatro('冰雪主题') and load_reference('冰雪主题') is None
-    assert all('balatro-caption' not in r['path'] for r in receipt['files'])
+@pytest.mark.parametrize('prompt', ['Balatro','小丑牌风','赌场纸牌风','传奇卡牌风','冰雪主题'])
+def test_no_subject_brings_pictures_or_a_fixed_trio_of_its_own(prompt,tmp_path):
+    from twobyteasr.caption_design.authored_prompt import assemble
+    from twobyteasr.caption_design.caption_creative_pipeline import ThemeLedger
+    ledger=ThemeLedger(tmp_path,prompt)
+    ledger.value.update(requested_candidates=3,component_drafts=True)
+    message,receipt=assemble(ledger)
+    assert ledger.value['theme']=='user-defined' and 'style_reference' not in receipt['components']
+    assert '倍率封签' not in message and '筹码压印' not in message
 
 
 @pytest.mark.parametrize('index',[0,1,2])
@@ -47,30 +49,11 @@ def test_v3_roundtrip_has_semantic_text_and_full_motion(index):
     assert theme_archive_html(theme,sample_text='这种就属于是点了自动战斗',duration_seconds=1.5)
 
 
-def test_axes_reject_color_only_candidates():
-    variants=examples()
-    validate_draft_diversity({'candidates':[{'components':v} for v in variants]},'Balatro')
-    variants[2]=dict(variants[0],accent='#888888')
-    with pytest.raises(ValueError,match='不同的structure'):
-        validate_draft_diversity({'candidates':[{'components':v} for v in variants]},'Balatro')
-
-
-def test_reference_tampering_stops_before_generation(tmp_path):
-    import shutil
-    root=Path(__file__).resolve().parents[1]
-    dest=tmp_path/'assets/design-references/balatro'
-    shutil.copytree(root/'assets/design-references/balatro',dest)
-    (dest/'reference-atlas.jpg').write_bytes(b'invalid')
-    with pytest.raises(ValueError,match='尚未调用模型'):
-        load_reference('Balatro',root=tmp_path)
-
-
-def test_snapshot_and_retry_preserve_image_order_and_identity(tmp_path):
-    from twobyteasr.caption_design.caption_creative_pipeline import ThemeLedger,saved_reference_images
+def test_an_unfinished_task_keeps_its_saved_pictures_in_order(tmp_path):
+    from twobyteasr.caption_design.caption_creative_pipeline import saved_reference_images
     from PIL import Image
     media=tmp_path/'media.png';Image.new('RGB',(16,16),'white').save(media)
-    ledger=ThemeLedger(tmp_path/'task','小丑牌',references=[(media,'current-media')])
-    attach_reference(ledger)
+    ledger=unfinished(tmp_path,[(media,'current-media')])
     rows=ledger.value['reference_files'];order=[rows[1]['sha256'],rows[0]['sha256']]
     ledger.value['provider_inputs']=[dict(pixels_attached=True,attached_reference_sha256=order)]
     restored=saved_reference_images(ledger)
@@ -78,21 +61,18 @@ def test_snapshot_and_retry_preserve_image_order_and_identity(tmp_path):
     assert restored[1]['image_url']['url'].startswith('data:image/png;base64,')
     import base64,hashlib
     assert [hashlib.sha256(base64.b64decode(p['image_url']['url'].split(',')[1])).hexdigest() for p in restored]==order
-    assert prompt_reference(ledger)['model_pixels_seen_confirmed'] is False
     Path(rows[1]['path']).write_bytes(b'changed')
     with pytest.raises(ValueError,match='改变'):
         saved_reference_images(ledger)
 
 
-def test_guidance_budget_keeps_three_directions_and_reference(tmp_path):
+def test_an_unfinished_task_goes_on_with_its_saved_observations(tmp_path):
     from twobyteasr.caption_design.authored_prompt import assemble
-    from twobyteasr.caption_design.caption_creative_pipeline import ThemeLedger
-    ledger=ThemeLedger(tmp_path/'task','Balatro小丑牌风格，没有角色，设计背景框字面关键词和完整进出场')
+    ledger=unfinished(tmp_path)
     ledger.value.update(requested_candidates=3,component_drafts=True,creative_context={'subtitle_text':'这种就属于是点了自动战斗'})
-    attach_reference(ledger)
     prompt,receipt=assemble(ledger)
-    assert 'candidate_strategy' in receipt['components'] and 'style_reference' in receipt['components']
-    assert 'caption-components-3' in prompt
+    assert 'candidate_strategy' in receipt['components'] and '标签扣在框边' in prompt
+    assert 'Balatro' not in prompt and 'somewhere' not in prompt
     # Keep the unchanged product input ceiling, leaving room for attached pixels.
     assert len(prompt.encode('utf8'))/3+2304<16384
 

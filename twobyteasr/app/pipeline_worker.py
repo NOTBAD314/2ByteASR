@@ -14,6 +14,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from PySide6.QtCore import QThread, Signal
 
 from ..recognition.service import run_media_queue
+from ..system import gpu_room
 
 
 class SignalTextStream:
@@ -86,6 +87,11 @@ class PipelineWorker(QThread):
             TaskJournal(options.job_id).create(self.media_paths, options)
 
     def run(self):
+        # Every recognition starts here, from Home and from Studio, on this thread.
+        with gpu_room.wanted('recognition'):
+            self._recognize()
+
+    def _recognize(self):
         if (getattr(self.legacy, '__name__', '') == 'subtitle_core'
                 and getattr(self.pipeline, '__name__', '') == 'moss_firered_pipeline'
                 and run_media_queue.__module__ == 'twobyteasr.recognition.service'):

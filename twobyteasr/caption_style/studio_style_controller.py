@@ -109,7 +109,8 @@ from ..timeline.studio_commands import (
     cue_by_id,
 )
 from .font_system import resolve_style_font
-from .style_resolution import appearance_overrides_for_style, resolve_cue_visual
+from .style_resolution import APPEARANCE_FIELDS, appearance_overrides_for_style, resolve_cue_visual
+from .scope_faces import _appearance_inputs, ScopeFaces
 from ..design.studio_theme import (
     MOTION_UI_PRESETS,
     STYLE_FIELD_HEIGHT,
@@ -360,15 +361,17 @@ def motion_refresh(page):
 class StudioStyleController:
     """Coordinate Style/Motion UI against canonical ``StudioSession`` state."""
 
-    __slots__ = ("page", "session", "_preset_apply_marker", "_edit_draft", "_motion_workflow", "_control_baseline", "_application", "_bulk_application", "_mixed_value_cache", "_color_editor", "_color_editor_warm_scheduled", "_scope_project_ref", "_scope_project_seen", "__weakref__")
+    __slots__ = ("page", "session", "_preset_apply_marker", "_edit_draft", "_scrub_stamp", "_motion_workflow", "_control_baseline", "_application", "_bulk_application", "_mixed_value_cache", "_scope_faces", "_color_editor", "_color_editor_warm_scheduled", "_scope_project_ref", "_scope_project_seen", "__weakref__")
 
     def __init__(self, page, session):
         self.page = page
         self.session = session
         self._preset_apply_marker = None
         self._edit_draft = None
+        self._scrub_stamp = None
         self._control_baseline = None
         self._mixed_value_cache = {}
+        self._scope_faces = ScopeFaces()
         self._application = None
         self._bulk_application = None
         self._color_editor = None
@@ -598,7 +601,7 @@ class StudioStyleController:
             ("完整 · 全效果 1280", "high"),
         ):
             page.advanced_preview_quality.addItem(label, value)
-        bind_text(page.advanced_preview_quality, '仅影响预览。Noita 草稿关闭火星和细纹，标准保留核心炼金层，完整显示全部；采用后后台生成透明缓存，准备好后播放自动使用。文字/样式/时间/位置变化会重新生成，原 HTML 和最终导出保留完整效果。', property='toolTip')
+        bind_text(page.advanced_preview_quality, '仅影响预览。草稿省去小颗粒和细纹，标准保留主要图层，完整显示全部；采用后后台生成透明缓存，准备好后播放自动使用。文字/样式/时间/位置变化会重新生成，原 HTML 和最终导出保留完整效果。', property='toolTip')
         page.advanced_preview_quality.currentIndexChanged.connect(page._advanced_preview_quality_changed)
         preview_controls.addWidget(page.advanced_preview_quality, 1)
         yield from _gui_slice.checkpoint()
@@ -838,6 +841,7 @@ class StudioStyleController:
         ):
             preset_menu.addAction(caption, slot)
         yield from _gui_slice.checkpoint()
+        page.creator_style_action = preset_menu.addAction("创作者记忆…", page._creator_style)
         preset_more.setMenu(preset_menu)
         preset_more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         page.style_layer = CompactLayerComboBox()
@@ -966,16 +970,16 @@ class StudioStyleController:
         page.style_outline_width.setDecimals(1)
         yield from _gui_slice.checkpoint()
         page.style_outline_width.setSingleStep(0.1)
-        page.style_shadow = ScrubDoubleSpinBox()
+        page.style_shadow = ScrubDoubleSpinBox(page)
         page.style_shadow.setRange(0.0, 20.0)
         page.style_shadow.setDecimals(1)
         yield from _gui_slice.checkpoint()
         page.style_shadow.setSingleStep(0.1)
         page.style_shadow_opacity = ScrubDoubleSpinBox(); page.style_shadow_opacity.setRange(0, 100); page.style_shadow_opacity.setDecimals(0); page.style_shadow_opacity.setValue(100)
         yield from _gui_slice.checkpoint()
-        page.style_shadow_offset_x = ScrubDoubleSpinBox(); page.style_shadow_offset_x.setRange(-100, 100); page.style_shadow_offset_x.setDecimals(2); page.style_shadow_offset_x.setValue(0)
+        page.style_shadow_offset_x = ScrubDoubleSpinBox(page); page.style_shadow_offset_x.setRange(-100, 100); page.style_shadow_offset_x.setDecimals(2); page.style_shadow_offset_x.setValue(0)
         yield from _gui_slice.checkpoint()
-        page.style_shadow_offset_y = ScrubDoubleSpinBox(); page.style_shadow_offset_y.setRange(-100, 100); page.style_shadow_offset_y.setDecimals(2); page.style_shadow_offset_y.setValue(0)
+        page.style_shadow_offset_y = ScrubDoubleSpinBox(page); page.style_shadow_offset_y.setRange(-100, 100); page.style_shadow_offset_y.setDecimals(2); page.style_shadow_offset_y.setValue(0)
         yield from _gui_slice.checkpoint()
         page.style_shadow_blur = ScrubDoubleSpinBox(); page.style_shadow_blur.setRange(0, 40); page.style_shadow_blur.setDecimals(0); page.style_shadow_blur.setValue(0)
         yield from _gui_slice.checkpoint()
@@ -1700,6 +1704,9 @@ class StudioStyleController:
             scope_card, position_card, current_card,
         ]
 
+        from .caption_check_panel import CaptionCheck
+        page.caption_check = CaptionCheck(page, panel)
+        layout.addWidget(page.caption_check)
         layout.addStretch(1)
 
         numeric_fields = {
@@ -1772,6 +1779,7 @@ class StudioStyleController:
             compact_control.setFixedHeight(STYLE_FIELD_HEIGHT)
         page.style_scope.setFixedHeight(OPTION_HEIGHT)
         yield from _gui_slice.checkpoint()
+        self.session.undo_stack.travelled.connect(self._history_travelled)
         page._style_single_shot(0, page._load_style_inspector)
         return panel
 
@@ -1789,7 +1797,7 @@ class StudioStyleController:
 
     def _queue_style_commit(self, *_args) -> None:
         page = self.page
-        if page._updating_style_ui or getattr(page, '_shadow_polar_syncing', False):
+        if page._updating_style_ui or getattr(page, '_shadow_polar_syncing', False) or not self._caption_to_style():
             return
         targets = tuple(self._style_target_ids())
 
@@ -1805,28 +1813,135 @@ class StudioStyleController:
         # commit below is only for undo/project mutation and Fidelity work.
         page._refresh_style_preview()
         if page._scrub_active:
-            page._commit_style_now()
+            if self._scrub_stamp is None:
+                page._commit_style_now()
+            elif self._scrub_stamp.current(self.session.project):
+                self._preview_scrub()
             return
         page._style_debounce_timer.start()
 
-    def _begin_style_scrub(self) -> None:
+    def _preview_scrub(self):
+        """Render just the affected on-screen rows from the proposed style, without running a command."""
+        from dataclasses import replace
+        from .scoped_style import property_patch, style_patch_command
+        from ..projects.studio_revisions import RenderCueDTO, RenderStyleDTO, freeze_json
+        from ..rendering.caption_playback_cache import PlaybackCaptionCache
+        from ..rendering.caption_scene import active_cues
+        from ..timeline.studio_edit_sequence import source_cue_id_of
+        page, draft = self.page, self._edit_draft
+        visible = active_cues(page, page._caption_sample_ms())
+        wanted = {source_cue_id_of(row.id) for row in visible}.intersection(draft['targets'])
+        if not wanted or not getattr(page, '_style_loaded_values', None):
+            return
+        source = page._selected_style_source(use_cue_style=True)
+        if source is None:
+            return
+        patch = property_patch(page._style_loaded_values, self._inspector_values(source))
+        command = style_patch_command(page.project, wanted, patch.get('fields', {}),
+                                      recipe_patch=patch.get('recipe'), layer=draft['layer'], allow_paint=False)
+        if command is None:
+            self._clear_scrub_preview()
+            return
+        revision = page._revision_store.render
+        timeline = revision.timeline_cues if revision.timeline_cues is not None else revision.cues
+        owner = getattr(timeline, '_transport_owner', None)
+        if owner is not None and (root := owner()) is not None:
+            from ..rendering.caption_window_revision import for_ids
+            revision = for_ids(revision, root, [row.id for row in visible])
+        rows = []
+        for row in visible:
+            cue = row if isinstance(row, RenderCueDTO) else RenderCueDTO.capture(row)
+            values = command.after.get(source_cue_id_of(cue.id))
+            if values is not None:
+                style, effect, preset, appearance, transform = values
+                cue = replace(cue, style_id=style, effect_id=effect, base_preset_id=preset,
+                              appearance_override=freeze_json(appearance), transform=freeze_json(transform or {}))
+            rows.append(cue)
+        cache = getattr(page, '_style_scrub_cache', None)
+        if cache is None:
+            cache = page._style_scrub_cache = PlaybackCaptionCache(page)
+            cache.ready.connect(self._scrub_ready, Qt.ConnectionType.QueuedConnection)
+        page._style_scrub_serial = getattr(page, '_style_scrub_serial', 0) + 1
+        page._style_scrub_revision = replace(revision, visual_revision=-page._style_scrub_serial,
+            cues=tuple(rows), timeline_cues=None, styles=tuple(RenderStyleDTO.capture(s) for s in command.after_styles),
+            style_recipes=freeze_json(command.after_style_recipes))
+        cache.prepare(page._style_scrub_revision, tuple(row.id for row in rows), *page._advanced_preview_size())
+
+    def _scrub_ready(self, key, ids):
+        from ..rendering.caption_playback_cache import revision_key
+        page, stamp = self.page, self._scrub_stamp
+        revision = getattr(page, '_style_scrub_revision', None)
+        if (not stamp or revision is None or not stamp.current(page.project)
+                or key != revision_key(revision, *page._advanced_preview_size())):
+            return
+        cache = page._style_scrub_cache
+        page._style_scrub_frames = {cue: cache.prepared(revision, cue, *key[-2:]) for cue in ids}
+        page._caption_transform_preview_serial += 1
+        page._present_caption_scene()
+
+    def _clear_scrub_preview(self):
         page = self.page
+        cache = getattr(page, '_style_scrub_cache', None)
+        if cache is not None:
+            page._style_scrub_cache = page._style_scrub_revision = None
+            cache.close()
+            cache.deleteLater()
+        if getattr(page, '_style_scrub_frames', None):
+            page._style_scrub_frames = {}
+            page._caption_transform_preview_serial += 1
+            page._present_caption_scene()
+
+    def _begin_style_scrub(self) -> None:
+        from ..projects.unified_background import DocumentStamp
+        from ..projects.unified_document import attached
+        page = self.page
+        if page._scrub_active:
+            return
         page._style_debounce_timer.stop()
         page._scrub_active = True
-        self.session.undo_stack.beginMacro("拖动调整样式")
+        writer = attached(self.session.project)
+        self._scrub_stamp = None
+        if writer is None:
+            self.session.undo_stack.beginMacro("拖动调整样式")
+        else:
+            # The preview reads the inspector. Keep pointer movement there
+            # until release, then propose only the final values to the writer.
+            self._scrub_stamp = DocumentStamp(writer, writer.client.revision, writer.head)
 
     def _finish_style_scrub(self) -> None:
         page = self.page
         if not page._scrub_active:
             return
         page._scrub_active = False
+        stamp, self._scrub_stamp = self._scrub_stamp, None
         try:
+            if stamp is not None and (not stamp.current(self.session.project)
+                                      or self._edit_draft and not self._edit_draft['targets']):
+                self._edit_draft = None
+                page._load_style_inspector()
+                return
             page._commit_style_now()
         finally:
-            self.session.undo_stack.endMacro()
+            if stamp is None:
+                self.session.undo_stack.endMacro()
+            else:
+                self._clear_scrub_preview()
+            self._edit_written()
+
+    def edit_open(self) -> bool:
+        """A change of the panel that is not written yet: the caption it is about stays the chosen one."""
+        return (self._edit_draft is not None or bool(getattr(self.page, '_scrub_active', False))
+                or bool(getattr(self.page, '_style_application_busy', False)))
+
+    def _edit_written(self) -> None:
+        cues = getattr(self.page, 'cue_controller', None)
+        if cues is not None:
+            cues.release_borrowed()
 
     def _commit_style_now(self) -> None:
         page = self.page
+        if self._scrub_stamp is not None:
+            return
         page._style_debounce_timer.stop()
         draft = self._edit_draft
         if page._updating_style_ui or draft is None:
@@ -1845,6 +1960,7 @@ class StudioStyleController:
         finally:
             self._edit_draft = None
         page._load_style_inspector()
+        self._edit_written()
 
     def _effect_changed(self, _index: int = -1) -> None:
         page = self.page
@@ -2049,14 +2165,25 @@ class StudioStyleController:
             text=f"应用 Motion: {preset.name}", changed=page._changed,
         ))
         page.motion_preview.play_motion(builtin_effects()[preset.preview_effect_id])
-        selected_recipe = recipes.get(mapped.get(self.session.selected_cue_id, ""))
-        if isinstance(selected_recipe, Mapping):
-            page._load_advanced_motion_controls(selected_recipe)
-        selected = self.session._cue_lookup.get(self.session.selected_cue_id)
-        payload = self.session.project.style_recipes.get(selected.style_id, {}) if selected else {}
-        if isinstance(payload, Mapping):
-            page._queue_advanced_preview(payload, force=True)
         page._load_style_inspector()
+        selected = self.session._cue_lookup.get(self.session.selected_cue_id)
+        if selected is None:
+            return
+        # Translation-only motion deliberately keeps the source style ID.
+        # Rebind the authored layer after the generic inspector has refreshed.
+        from .caption_layer_transform import layer_values
+        style_id = (layer_values(selected, "translation").get("style_id", selected.style_id)
+                    if language == "translation" else selected.style_id)
+        payload = self.session.project.style_recipes.get(style_id, {})
+        if isinstance(payload, Mapping):
+            if selected.id in mapped:
+                previous = page._updating_style_ui
+                page._updating_style_ui = True
+                try:
+                    page._load_advanced_motion_controls(payload)
+                finally:
+                    page._updating_style_ui = previous
+            page._queue_advanced_preview(payload, force=True)
 
     def _toggle_motion_advanced(self, expanded: bool) -> None:
         page = self.page
@@ -2473,6 +2600,8 @@ class StudioStyleController:
             editor.clicked.connect(lambda: page._open_fill_editor() if is_fill else page._open_style_color_dialog(editor))
         bind_text(editor, '精确颜色值', property='toolTip')
         editor.textChanged.connect(lambda value, button=swatch: page._update_color_swatch(button, value))
+        # The hidden editor still owns signal callbacks into this page.
+        editor.setParent(host)
         editor.hide()
         layout.addWidget(swatch, 1, Qt.AlignmentFlag.AlignVCenter)
         page._update_color_swatch(swatch, editor.text())
@@ -2560,7 +2689,7 @@ class StudioStyleController:
     def _apply_fill_spec(self, fill: FillSpec) -> None:
         from .scoped_style import style_patch_command
         page = self.page
-        if not self.session.project: return
+        if not self._caption_to_style(): return
         layer_control = getattr(page, 'style_layer', None)
         fields = {'primary_color': fill.color} if fill.kind == 'solid' else {}
         command = style_patch_command(self.session.project, self._style_target_ids(), fields,
@@ -2571,10 +2700,13 @@ class StudioStyleController:
 
     def _update_color_swatch(self, button: QToolButton, value: str) -> None:
         page = self.page
-        try:
-            _refresh_appearance_summaries(page)
-        except Exception:
-            pass
+        # Loading the inspector sets all five swatches. Refresh the summaries
+        # once, when every control has its final value.
+        if not getattr(page, '_loading_appearance', False):
+            try:
+                _refresh_appearance_summaries(page)
+            except Exception:
+                pass
         color = QColor(value)
         if isinstance(button, page._style_color_button_type()):
             label = "透明" if color.isValid() and color.alpha() == 0 else "白色" if color.isValid() and color.lightness() > 180 else "黑色" if color.isValid() and color.lightness() < 40 else "颜色"
@@ -2641,6 +2773,7 @@ class StudioStyleController:
             # Width zero is the disabled state. Keep its chosen color for a
             # later enable without sending an empty string to a paint command.
             from .scoped_style import style_patch_command
+            if not self._caption_to_style(): return
             layer = page.style_layer.currentData() or 'original'
             command = style_patch_command(self.session.project,self._style_target_ids(),
                 {'outline2_color':value},layer=layer,changed=page._changed)
@@ -2716,12 +2849,12 @@ class StudioStyleController:
         from .scoped_style import style_patch_command
         from ..studio.presentation_scope import capture_scope
         p = self.page
-        if not self.session.project: return
+        if not self._caption_to_style(): return
         scope = capture_scope(p)
         patch = effect_paint_patch(target, value)
         action = self._current_application()
         if action is None:
-            action = self._application = StyleApplication(context_key(p))
+            action = self._application = StyleApplication(context_key(p), place=self.session.undo_stack.here())
         action.extend(patch)
         if len(scope.cue_ids) >= 128 or getattr(p, '_style_application_busy', False):
             from .bulk_style_preparation import BulkStylePreparation
@@ -2738,6 +2871,7 @@ class StudioStyleController:
             finally: p._style_publication_owned = False
             p._style_dirty = True
             p._load_style_inspector()
+        self._application_written()
 
 
     def _apply_ai_preview(self) -> None:
@@ -3159,7 +3293,7 @@ class StudioStyleController:
 
     def _apply_saved_ai_style(self, recipe_payload, name: str) -> None:
         page = self.page
-        if not self.session.project or not self.session.selected_cue_id or not isinstance(recipe_payload, Mapping):
+        if not isinstance(recipe_payload, Mapping) or not self._caption_to_style():
             return
         recipe = StyleRecipe.from_dict(recipe_payload)
         recipe.name = name or recipe.name
@@ -3167,7 +3301,7 @@ class StudioStyleController:
 
     def _clear_advanced_style(self) -> None:
         page = self.page
-        if not self.session.project or not self.session.selected_cue_id:
+        if not self._caption_to_style():
             return
         cue = cue_by_id(self.session.project, self.session.selected_cue_id)
         recipes = dict(self.session.project.style_recipes)
@@ -3459,6 +3593,10 @@ class StudioStyleController:
         """User changed the preset combo (wheel/keyboard/popup): apply it now."""
         self._apply_user_preset(index)
 
+    def _creator_style(self):
+        from ..studio.creator_review import open_review
+        open_review(self.page, self.session.project, kind="style")
+
     def _preset_activated(self, index: int) -> None:
         """User picked a preset: apply it immediately to the current scope."""
         self._apply_user_preset(index)
@@ -3475,7 +3613,7 @@ class StudioStyleController:
         if page._updating_style_ui or index < 0:
             return
         self._edit_draft = None
-        if not self.session.project or not self.session.selected_cue_id:
+        if not self._caption_to_style():
             return
         page._apply_style(replace_preset=True)
         label = page.style_preset.itemText(index)
@@ -3504,6 +3642,8 @@ class StudioStyleController:
             return
         if page._updating_style_ui:
             return
+        published = getattr(page, '_published_style_overlay', None) if selection_refresh else None
+        page._published_style_overlay = None
         self._sync_scope_for_project()
         # The shared picker is created on explicit color editing. Rendering
         # the hidden dialog here interrupted otherwise asynchronous loading.
@@ -3524,12 +3664,14 @@ class StudioStyleController:
         if _index >= 0 and not page._updating_style_ui:
             page._style_dirty = False
             page._update_style_dirty_label()
-        style = page._selected_style_source(use_cue_style=_index < 0)
         layer = getattr(page, 'style_layer', None)
         cue = self.session._cue_lookup.get(self.session.selected_cue_id)
+        resolved_recipe = None
         if cue is not None and layer is not None:
-            from .scoped_style import effective_layer_style
+            from .scoped_style import effective_layer_style, effective_layer_recipe
             style = effective_layer_style(self.session.project, cue, layer.currentData())
+            if _index < 0:
+                resolved_recipe = effective_layer_recipe(self.session.project, cue, layer.currentData(), style=style).to_dict()
             from ..projects.document_read import read_value
             paired = bool(read_value(self.session.project,'generation_metadata','translations',{}).get(cue.id))
             for name in ('style_position_x','style_position_y','style_alignment','style_margin_l','style_margin_r','style_margin_v'):
@@ -3537,6 +3679,8 @@ class StudioStyleController:
                 if control is not None:
                     control.setEnabled(not paired or layer.currentData() == 'group')
                     if paired: bind_text(control, '双语位置与对齐：先选择「整组」', property='toolTip')
+        else:
+            style = page._selected_style_source(use_cue_style=_index < 0)
         summary = getattr(page, 'style_scope_summary', None)
         scope = None
         if summary is not None:
@@ -3547,28 +3691,37 @@ class StudioStyleController:
         if style is None:
             return
         # A selection already bound the transform overlay and motion target.
-        # For an unchanged plain style, keep the actual controls and their
+        # For an unchanged resolved style, keep the actual controls and their
         # rounded baseline. Only the target ID and preview text have changed.
         inputs = None
         if (selection_refresh and cue is not None and scope is not None and layer is not None
                 and scope.layer == 'original'
-                and not (cue.appearance_override.keys() - {'manual_punctuation_epoch', 'text_alignment', 'punctuation_no_end_mark'})
-                and not cue.transform and not self.session.project.style_recipes
+                and resolved_recipe is not None
                 and not getattr(page, '_style_application_busy', False)):
             from ..projects.studio_runtime_state import state_for
             project = self.session.project
             targets = scope.cue_ids if len(scope.cue_ids) > 1 else ()
-            inputs = (style, paired, cue.effect_id, scope.scope, targets, state_for(project).presentation_revision,
+            inputs = (style, resolved_recipe, paired, cue.effect_id, summary.text(), targets, state_for(project).presentation_revision,
                       project.render_settings.get('play_res_x'), project.render_settings.get('play_res_y'))
             baseline = self._control_baseline
             if (baseline and baseline['project'] is project and not baseline['edited_fields']
                     and baseline.get('selection_inputs') == inputs
                     and self._inspector_values(style) == page._style_loaded_values):
                 baseline['cue_id'] = cue.id
+                summary.setText(baseline['selection_summary'])
+                # The effect picker loads its own defaults before the style is
+                # resolved. Restore any recipe-authored motion over them.
+                if resolved_recipe.get('motion') or resolved_recipe.get('visualGraph'):
+                    page._updating_style_ui = True
+                    try:
+                        self._load_advanced_motion_controls(resolved_recipe)
+                    finally:
+                        page._updating_style_ui = False
                 if hasattr(page, 'style_preview'):
                     page.style_preview.set_sample_text(self._preview_cue_text())
                 return
         page._updating_style_ui = True
+        keep_overlay = False
         # Blocking the controls (not only the slot guard) prevents polar X/Y
         # synchronization and other observers from reading a half-loaded row.
         blocked = [QSignalBlocker(control) for name, control in vars(page).items()
@@ -3611,7 +3764,10 @@ class StudioStyleController:
             page.style_position_y.setValue(
                 vertical[row] if style.position_y is None else style.position_y
             )
-            if hasattr(page, "position_overlay") and not page.position_overlay._dragging:
+            # Do not overwrite a just-published keyframed layer with legacy
+            # positions and then resolve that same layer a second time.
+            keep_overlay = published and published == page.cue_controller._overlay_binding()
+            if not keep_overlay and hasattr(page, "position_overlay") and not page.position_overlay._dragging:
                 page.position_overlay.set_video_position(
                     page.style_position_x.value(),
                     page.style_position_y.value(),
@@ -3634,6 +3790,7 @@ class StudioStyleController:
                     underline=style.underline,
                     strokes=style.stroke_layers(),
                 )
+            if hasattr(page, "position_overlay") and not page.position_overlay._dragging:
                 page._sync_transform_visual_overlay()
             page.style_margin_l.setValue(style.margin_l)
             page.style_margin_r.setValue(style.margin_r)
@@ -3651,17 +3808,15 @@ class StudioStyleController:
                     page.style_outline2_fields.setVisible(bool(style.outline2_width > 0))
             # resolve_cue_visual returns the base preset's id; the rich shadow
             # belongs to the selected cue's derived/AI recipe, not that base.
-            cue = self.session._cue_lookup.get(self.session.selected_cue_id)
             recipe_id = cue.style_id if cue is not None and _index < 0 else style.id
             recipe = self.session.project.style_recipes.get(recipe_id, {}) if self.session.project else {}
-            if cue is not None and layer is not None and layer.currentData() == 'translation':
+            if resolved_recipe is not None:
+                recipe = resolved_recipe
+            elif cue is not None and layer is not None and layer.currentData() == 'translation':
                 from .bilingual_layout import _translation_appearance
                 from .style_resolution import recipe_for_cue
                 shown = _translation_appearance(cue, copy.deepcopy(cue))
                 recipe = recipe_for_cue(self.session.project.style_recipes, shown) or {}
-            if cue is not None and layer is not None and _index < 0:
-                from .scoped_style import effective_layer_recipe
-                recipe=effective_layer_recipe(self.session.project,cue,layer.currentData(),style=style).to_dict()
             supports_shadow = not (isinstance(recipe,Mapping) and bool(recipe.get('webTheme')))
             for name in ('style_shadow_distance','style_shadow_angle','style_shadow_angle_value','style_shadow_blur','style_shadow_opacity',
                          'style_shadow_offset_x','style_shadow_offset_y','style_shadow_spread'):
@@ -3722,6 +3877,7 @@ class StudioStyleController:
                 if hasattr(page, "style_glow_color"):
                     page.style_glow_color.setText(str(glow.get("color") or style.outline_color or "#FF0000"))
             page._fill_spec = FillSpec.from_value(fill if fill is not None else style.primary_color)
+            page._loading_appearance = True
             if getattr(page, "style_fill_button", None) is not None:
                 page.style_fill_button.set_fill_value(page._fill_spec)
             if hasattr(page, "style_back_button"):
@@ -3734,6 +3890,8 @@ class StudioStyleController:
                 button = host.findChild(page._style_color_button_type()) if host is not None else None
                 if editor is not None and button is not None:
                     page._update_color_swatch(button, editor.text())
+            page._loading_appearance = False
+            _sync_appearance_switches(page)
             if hasattr(page, "style_preview"):
                 set_text = getattr(page.style_preview, "set_sample_text", None)
                 if callable(set_text):
@@ -3755,6 +3913,7 @@ class StudioStyleController:
                 "project": self.session.project,
                 "cue_id": self.session.selected_cue_id,
                 "selection_inputs": inputs,
+                "source": style,
                 "style": page._style_from_controls(style),
                 "shadow": self._shadow_from_controls(),
                 "glow": self._glow_from_controls(),
@@ -3765,11 +3924,14 @@ class StudioStyleController:
                 selected_ids=selected_ids,
                 selection_scope=selection_scope,
             )
+            if inputs is not None:
+                self._control_baseline['selection_summary'] = summary.text()
             if isinstance(recipe, Mapping) and recipe:
                 self._load_advanced_motion_controls(recipe)
             if hasattr(self, "_motion_workflow"):
                 motion_refresh(page).request()
         finally:
+            page._loading_appearance = False
             for blocker in blocked:
                 blocker.unblock()
             page._updating_style_ui = False
@@ -3778,10 +3940,20 @@ class StudioStyleController:
                 if not hasattr(page,'_appearance_selection_refresh'):
                     page._appearance_selection_refresh = _VisibleRefresh(next(iter(rows.values())),lambda: _refresh_appearance_summaries(page))
                 page._appearance_selection_refresh.request()
-            if hasattr(page,'caption_transform_panel'):
+            if selection_refresh and hasattr(page, 'caption_transform_panel'):
+                # A style read can update the legacy position controls. Restore
+                # the actual canvas layer, including its language and keyframes.
+                if not keep_overlay or published != page.cue_controller._overlay_binding():
+                    page.cue_controller._sync_selection_overlay()
+            elif hasattr(page,'caption_transform_panel'):
                 panel = page.caption_transform_panel
                 panel._needs_refresh = True
-                page._sync_video_tab_selection()
+                # A hidden caption form will bind the latest scope and
+                # refresh the other video cards on show. Only a change of
+                # selection domain needs to swap the hidden forms now.
+                if not panel.isVisible() and (panel.isHidden() or not self.session.selected_cue_id
+                        or getattr(page.timeline, 'selected_video_clip_id', '')):
+                    page._sync_video_tab_selection()
                 if panel.isVisible():
                     panel.refresh()
                 else:
@@ -3803,48 +3975,55 @@ class StudioStyleController:
             return
         from ..studio.presentation_scope import capture_scope
         scope = capture_scope(page)
-        chosen = set(scope.cue_ids)
-        selected_count = len(chosen)
+        selected_count = len(scope.cue_ids)
         if selected_count < 2 and scope.layer!='group':
             return
         from .scoped_style import effective_layer_style,effective_layer_recipe
         layer_control = getattr(page, 'style_layer', None)
         layer = layer_control.currentData() if layer_control is not None else 'original'
-        # Appearance mixed markers do not need each cue's position/scale.
-        from .caption_layer_transform import LAYER_KEY, layer_values
         names = {'font_family':'字体', 'latin_font_family':'英文字体', 'font_size':'字号', 'primary_color':'颜色', 'bold':'粗体',
                  'italic':'斜体', 'underline':'下划线', 'outline_width':'描边', 'outline_color':'描边色',
                  'shadow':'阴影', 'border_style':'背景', 'back_color':'背景色', 'alignment':'对齐', 'spacing':'字距'}
         from ..projects.studio_runtime_state import state_for
         from ..projects.document_read import root_of
-        key=(id(self.session.project),state_for(self.session.project).presentation_revision,layer,scope.cue_ids,
-             root.untranslated() if layer!='original' and (root:=root_of(self.session.project)) is not None else None)
+        runtime = state_for(self.session.project)
+        root = root_of(self.session.project)
+        key=(id(self.session.project),runtime.presentation_revision,layer,scope.cue_ids,
+             runtime.language_source_revision if layer != 'original' else None)
         cached=getattr(self,'_mixed_value_cache',{})
         values_by_field=cached.get(key)
         if values_by_field is None:
             from ..projects.document_read import read_value
-            translated = read_value(self.session.project,'generation_metadata','translations') or {}
+            translated = read_value(self.session.project,'generation_metadata','translations',{}) if layer != 'original' else {}
             faces = {}
             from ..projects.document_read import read_records_only
             from ..timeline.caption_revision import editable
-            managed, looks = root_of(self.session.project) is not None, set()
-            for cue in read_records_only(self.session.project):
-                if cue.id not in chosen:continue
-                if managed:
-                    look=(cue.style_id,cue.base_preset_id,cue.speaker_id,cue.appearance_override,cue.transform,
-                          bool(translated.get(cue.id)) if layer!='original' else False)
-                    if look in looks:continue
-                    looks.add(look)
-                    cue=editable(cue)
-                for language in (('original','translation') if layer=='group' else (layer,)):
-                    if language=='translation' and not translated.get(cue.id):continue
-                    face_key=(cue.style_id,cue.base_preset_id,cue.speaker_id,
-                        json.dumps(cue.appearance_override,sort_keys=True,ensure_ascii=False) if cue.appearance_override else '',
-                        cue.transform.get('font_size'),json.dumps(layer_values(cue,language),sort_keys=True)
-                        if cue.transform.get(LAYER_KEY) else '',language)
-                    if face_key not in faces:
-                        face=effective_layer_style(self.session.project,cue,language)
-                        faces[face_key]=(face,effective_layer_recipe(self.session.project,cue,language,style=face))
+            languages = ('original', 'translation') if layer == 'group' else (layer,)
+
+            def look(row, language, face_key):
+                if face_key not in faces:
+                    cue = editable(row) if root is not None else row
+                    face = effective_layer_style(self.session.project, cue, language)
+                    faces[face_key] = (face, effective_layer_recipe(self.session.project, cue, language, style=face))
+            if root is not None and selected_count > 64:
+                # Only the selection refresh can use a proven full scope.
+                # Explicit style edits still resolve their own targets.
+                from ..studio.presentation_scope import selection_face_ids
+                selection = (self._control_baseline or {}).get('selection_inputs')
+                chosen = (selection_face_ids(page, root, scope)
+                          if selection is not None and languages == ('original',) else set(scope.cue_ids))
+                for row, language, face_key in self._scope_faces.each(
+                        root.tree, chosen, languages, translated or {}):
+                    look(row, language, face_key)
+            else:
+                chosen = set(scope.cue_ids)
+                rows = ((row for identity in scope.cue_ids if (row := root.tree.get_by_id(identity)) is not None)
+                        if root is not None else (row for row in read_records_only(self.session.project) if row.id in chosen))
+                for row in rows:
+                    for language in languages:
+                        translation = str((translated or {}).get(row.id) or '') if language == 'translation' else ''
+                        if language == 'original' or translation:
+                            look(row, language, _appearance_inputs(row, language, translation))
             styles = tuple(face for face, _ in faces.values())
             recipes = tuple(recipe for _, recipe in faces.values())
             values_by_field={field:{str(getattr(item,field)) for item in styles} for field in names}
@@ -3932,7 +4111,14 @@ class StudioStyleController:
         page = self.page
         if not self.session.project or not self.session.selected_cue_id:
             return
-        cue = cue_by_id(self.session.project, self.session.selected_cue_id)
+        from ..projects.document_read import read_cue_by_id, read_selected, published_root
+        # Read only the target DTOs. Fetching the mutable project.cues here
+        # would retire the editor's persistent tree for every later command.
+        project = self.session.project
+        if published_root(project) is None:
+            cue = cue_by_id(project, self.session.selected_cue_id)
+        else:
+            cue = read_cue_by_id(project, self.session.selected_cue_id)
         if position is None and font_size is None:
             return
         target_ids = page._style_target_ids()
@@ -3940,8 +4126,7 @@ class StudioStyleController:
             from .style_resolution import resolve_cue_visual
             from .visual_snapshot import _anchor
             from ..timeline.studio_commands import SetCuesPresentationCommand
-            wanted = set(target_ids)
-            targets = [c for c in self.session.project.cues if c.id in wanted]
+            targets = read_selected(project, target_ids)
             anchor = resolve_cue_visual(self.session.project, cue).style
             width = int(self.session.project.render_settings.get('play_res_x', 1920))
             height = int(self.session.project.render_settings.get('play_res_y', 1080))
@@ -4024,7 +4209,8 @@ class StudioStyleController:
         scope=capture_scope(page,ids=draft.get('targets') if draft else None,
                             layer=draft.get('layer') if draft else None)
         before = getattr(page, '_style_loaded_values', None)
-        source = page._selected_style_source(use_cue_style=True)
+        shown = self._control_baseline or {}
+        source = shown['source'] if shown.get('borrowed') else page._selected_style_source(use_cue_style=True)
         if before is None or source is None:
             return
         after = self._inspector_values(source)
@@ -4062,7 +4248,7 @@ class StudioStyleController:
             from .style_application import StyleApplication, context_key
             action = self._current_application()
             if action is None:
-                action = self._application = StyleApplication(context_key(page))
+                action = self._application = StyleApplication(context_key(page), place=self.session.undo_stack.here())
             action.extend(patch)
             from .paint_patch import paint_only
             if getattr(page,'_style_application_busy',False):
@@ -4088,13 +4274,39 @@ class StudioStyleController:
             try:self.session.undo_stack.push(command)
             finally:page._style_publication_owned=False
             page._load_style_inspector()
+        self._application_written()
         page._style_loaded_values = after
         if self._control_baseline:
             self._control_baseline['edited_fields'].clear()
 
+    def _caption_to_style(self) -> bool:
+        """Whether the panel has a caption to work from; with none chosen the one under the playhead becomes it.
+
+        2026-12-24: playing no longer chooses captions, so "none chosen" is the normal state after Esc,
+        and a font size typed for 全部 changed nothing without a word."""
+        page, session = self.page, self.session
+        if not session.project:
+            return False
+        if session.selected_cue_id:
+            return True
+        shown = self._control_baseline
+        cue_id = page.cue_controller.take_current_cue()
+        if not cue_id and page.style_scope.currentData() == 'all':
+            cue_id = next(iter(page._style_target_ids()), '')       # any of them: all get the same
+            if cue_id:
+                page.cue_controller.borrow(cue_id)
+        if not cue_id:
+            page._show_studio_hint(tr('先点选一条字幕'))
+            page._load_style_inspector()
+            return False
+        if shown and shown['project'] is session.project:
+            # The panel still shows what it showed. The change is read against that, not against this caption.
+            shown.update(cue_id=cue_id, borrowed=True)
+        return True
+
     def _style_control_changed(self, *_args) -> None:
         page = self.page
-        if page._updating_style_ui or not self.session.project or not self.session.selected_cue_id:
+        if page._updating_style_ui or not self._caption_to_style():
             return
         self._record_style_fields(_args)
         page._style_dirty = True
@@ -4103,6 +4315,7 @@ class StudioStyleController:
             page._update_color_swatch(page.style_back_button, page.style_back_color.text())
         page._refresh_style_preview()
         self._apply_property_changes()
+        self._edit_written()
 
     def _glow_toggled(self, enabled: bool) -> None:
         page = self.page
@@ -4124,10 +4337,39 @@ class StudioStyleController:
     def _current_application(self):
         from .style_application import context_key
         action = self._application
-        if action is not None and action.key != context_key(self.page):
+        if action is None:
+            return None
+        if action.key != context_key(self.page):
             self._application = None
             if self._bulk_application is not None:self._bulk_application.cancel()
+        elif action is not None:
+            action.follow(self.session.undo_stack)
         return self._application
+
+    def _application_written(self):
+        """The captions have the action now: it goes and comes back with this step of the history."""
+        if self._application is not None:
+            self._application.written(self.session.undo_stack.here())
+
+    def _history_travelled(self, delta):
+        """Undo and redo change the captions behind the panel: show at once what they have now.
+
+        The panel shows the selected caption, and marks what differs within the range as mixed."""
+        from ..projects.studio_runtime_state import DirtyDomain
+        from ..studio.presentation_scope import capture_scope
+        from ..timeline.studio_edit_sequence import source_cue_id_of
+        page = self.page
+        if delta is None or not delta.dirty & DirtyDomain.CUE_STYLE:
+            return
+        changed = delta.affected_cue_ids
+        if changed and source_cue_id_of(self.session.selected_cue_id) not in changed:
+            # The controls stay right; only the marks can differ. A hidden panel does that when it is shown.
+            refresh = getattr(page, '_style_selection_refresh', None)
+            if refresh is not None and any(cue_id in changed for cue_id in capture_scope(page).cue_ids):
+                refresh.request()
+            return
+        page._load_style_inspector()
+        page._update_style_dirty_label()
 
     def cancel_pending_application(self):
         if self._bulk_application is not None:self._bulk_application.cancel()
@@ -4175,7 +4417,8 @@ class StudioStyleController:
             recipe = self.session.project.style_recipes.get(source.id)
             if recipe:
                 patch['recipe'] = copy.deepcopy(recipe)
-        return StyleApplication(context_key(self.page), preset=copy.deepcopy(patch))
+        return StyleApplication(context_key(self.page), preset=copy.deepcopy(patch),
+            place=self.session.undo_stack.here())
 
     def _scope_activated(self, _index):
         if self._edit_draft is not None:
@@ -4187,11 +4430,12 @@ class StudioStyleController:
             action = self._current_application()
             if action is not None and action.preset is not None:
                 from ..studio.presentation_scope import capture_scope
+                from ..projects.document_read import read_selected, read_value
                 scope=capture_scope(self.page)
-                wanted=set(scope.cue_ids);translations=self.session.project.generation_metadata.get('translations',{})
+                wanted=set(scope.cue_ids);translations=read_value(self.session.project, 'generation_metadata', 'translations', {})
                 languages=('original','translation') if scope.layer=='group' else (scope.layer,)
                 covered=all(cue.appearance_override.get(language,{}).get('preset_id')==action.preset['id']
-                    for cue in self.session.project.cues if cue.id in wanted for language in languages
+                    for cue in read_selected(self.session.project,wanted) for language in languages
                     if language=='original' or translations.get(cue.id))
                 if covered and not getattr(self.page,'_style_application_busy',False) and len(scope.cue_ids)>=128:
                     from .style_application import StyleApplication
@@ -4209,7 +4453,7 @@ class StudioStyleController:
         scope = capture_scope(page)
         action = self._current_application()
         count = 0
-        if action is not None:
+        if action is not None and not action.empty:
             geometry=page.style_apply_geometry.isChecked()
             if action.applied==self._application_stamp(scope,geometry):
                 report_scope(page,scope,applied=0)
@@ -4229,6 +4473,7 @@ class StudioStyleController:
                 try:self.session.undo_stack.push(command)
                 finally:page._style_publication_owned=False
                 page.ensure_active_subtitle_renderer(reason='style_scope_action')
+            self._application_written()
         page._load_style_inspector()
         report_scope(page, scope, applied=count)
         self._remember_application_result(scope,page.style_apply_geometry.isChecked())
@@ -4318,8 +4563,12 @@ class StudioStyleController:
             return ""
         from ..timeline.studio_edit_sequence import source_cue_id_of
         source = source_cue_id_of(cue_id)
-        from ..projects.document_read import read_selected
-        return next((str(cue.text) for cue in read_selected(project, (source,))), "")
+        from ..projects.document_read import read_records_only
+        rows = read_records_only(project)
+        if hasattr(rows, 'get_by_id'):
+            row = rows.get_by_id(source)
+            return str(row.text) if row is not None else ""
+        return next((str(row.text) for row in rows if row.id == source), "")
 
     def _update_style_dirty_label(self) -> None:
         page = self.page
@@ -4378,7 +4627,7 @@ class StudioStyleController:
 
     def _copy_subtitle_style(self) -> None:
         page = self.page
-        if not self.session.project or not self.session.selected_cue_id:
+        if not self._caption_to_style():
             return
         # 2026-12-16: the look as it is drawn. The style record alone left out a font or a colour that
         # was changed on the line itself, and a line that names its preset did not show the paste.
@@ -4395,7 +4644,7 @@ class StudioStyleController:
     def _paste_subtitle_style(self) -> None:
         page = self.page
         payload = page._copied_style_payload
-        if not self.session.project or not payload:
+        if not payload or not self._caption_to_style():
             return
         from .caption_attributes import CopiedCaption, paste_caption_command
         cue_ids = page.selected_cue_ids()
@@ -4406,6 +4655,10 @@ class StudioStyleController:
             command = paste_caption_command(self.session.project, copied, {'font', 'look', 'motion'}, cue_ids, changed=page._changed)
         except ValueError as error:
             page._show_studio_hint(tr(str(error)))
+            return
+        from ..timeline.caption_locks import command_blocked
+        if command_blocked(self.session.project, command, page):
+            page._show_studio_hint(tr('轨道已锁定，请先解锁'))
             return
         self.session.undo_stack.push(command)
         page._show_studio_hint(tr('已粘贴样式到 {value0} 条字幕', value0=len(cue_ids)))
@@ -4444,7 +4697,7 @@ class StudioStyleController:
 
     def _apply_style(self, *, replace_preset: bool = False) -> None:
         page = self.page
-        if not self.session.project:
+        if not self._caption_to_style():
             return
         cue_ids = page._style_target_ids()
         draft = self._edit_draft

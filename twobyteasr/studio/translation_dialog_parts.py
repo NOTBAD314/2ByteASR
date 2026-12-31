@@ -10,6 +10,7 @@ from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 from ..design.typography import emphasized
+from ..i18n import bind_text
 
 STEP_SIZE = 22
 
@@ -94,11 +95,50 @@ class ScopeCard(LayoutButton):
         self.setProperty("count", int(count))
         self.number.setText(str(int(count)))
         # 方案 A: “失败 23 · 未译 0” then “需更新 0” on its own line; never break inside an item.
-        items = [item.replace(" ", "\u00a0") for item in str(detail).split(" · ")]
+        items = str(detail).split(" · ")
+        if len(items) > 1:      # a sentence wraps: unbroken, the English ones pushed 「定位」 out of the window
+            items = [item.replace(" ", "\u00a0") for item in items]
         lines = [" · ".join(items[:2]), *items[2:]] if len(items) > 2 else [" · ".join(items)]
         self.detail.setText("\n".join(lines))
         self.updateGeometry()
         self.setAccessibleName(f"{self.title.text()} {int(count)}")
+
+
+class RunNumbers(QWidget):
+    """One run in numbers: how many it was asked for, and what became of them."""
+
+    CELLS = (('total', '全部'), ('done', '成功'), ('failed', '失败'), ('manual', '人工保留'), ('rest', '没处理'))
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 2, 0, 2)
+        row.setSpacing(22)
+        self.cells = {}
+        for key, words in self.CELLS:
+            cell, number, label = QWidget(), QLabel(), QLabel()
+            cell.setObjectName('translationRunCell')
+            line = QHBoxLayout(cell)
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(6)
+            number.setObjectName('translationRunNumber')
+            number.setProperty('kind', key)
+            label.setObjectName('translationRunLabel')
+            bind_text(label, words)
+            line.addWidget(label, 0, Qt.AlignmentFlag.AlignVCenter)
+            line.addWidget(number, 0, Qt.AlignmentFlag.AlignVCenter)
+            row.addWidget(cell)
+            self.cells[key] = (cell, number)
+        row.addStretch(1)
+
+    def set_values(self, run) -> None:
+        values = dict(run, rest=run['total'] - run['done'] - run['failed'] - run['manual'])
+        for key, (cell, number) in self.cells.items():
+            number.setText(str(values[key]))
+            number.setProperty('zero', not values[key])
+            number.style().unpolish(number)
+            number.style().polish(number)
+        self.cells['rest'][0].setVisible(values['rest'] > 0)
 
 
 class StatusBar(QWidget):
@@ -114,8 +154,11 @@ class StatusBar(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._segments: list[tuple[int, QColor]] = []
         self._track = QColor("#000000")
+        self._rest = 0
 
-    def set_segments(self, segments, track) -> None:
+    def set_segments(self, segments, track, rest=0) -> None:
+        """``rest``: how many are in no state yet; their part of the bar stays empty."""
+        self._rest = int(rest)
         self._segments = [(int(count), QColor(color)) for count, color in segments if int(count) > 0]
         self._track = QColor(track)
         self.update()
@@ -125,7 +168,7 @@ class StatusBar(QWidget):
         if not counts:
             return []
         usable = max(0.0, width - self.GAP * (len(counts) - 1))
-        total = sum(counts)
+        total = sum(counts) + self._rest
         widths = [max(float(self.MIN_SEGMENT), usable * count / total) for count in counts]
         excess = sum(widths) - usable
         if excess > 0:
@@ -210,6 +253,20 @@ QLineEdit#translationContext:focus, QPlainTextEdit#translationGlossary:focus {{ 
 QLabel#translationLegend {{ color: {t.text_secondary}; font-size: 12px; }}
 QFrame#translationAlert {{ background: {t.danger_soft}; border: 0; border-radius: 16px; }}
 QDialog#translationDialog QLabel#translationAlertIcon {{ background: {t.danger}; border-radius: 16px; }}
+QFrame#translationAlert[tone="review"] {{ background: {t.warning_soft}; }}
+QDialog#translationDialog QLabel#translationAlertIcon[tone="review"] {{ background: {t.warning}; }}
+QFrame#translationAlert QPushButton#translationLink {{ padding: 0; text-align: left; }}
+QFrame#translationAlert QPushButton#translationLink[side="right"] {{ text-align: right; }}
+QLabel#translationIssuePosition {{ color: {t.text}; font-size: 13px; font-weight: 700; }}
+QListView#translationIssueList {{ background: {t.surface}; border: 0; border-radius: 12px; padding: 4px 0; outline: 0;
+    font-size: 12px; }}
+QFrame#translationIssueDetail {{ background: {t.surface}; border: 0; border-radius: 14px; }}
+QLabel#translationIssueWhere, QLabel#translationIssueField {{ color: {t.text_muted}; font-size: 12px; }}
+QLabel#translationIssueText {{ color: {t.text}; font-size: 14px; }}
+QLabel#translationIssueVerdict {{ color: {t.danger}; font-size: 13px; }}
+QLabel#translationIssueVerdict[tone="review"] {{ color: {t.warning}; }}
+QDialog#translationDialog QLabel#translationNews {{ background: {t.panel}; color: {t.text_secondary}; border-radius: 12px;
+    padding: 8px 14px; font-size: 12px; }}
 QLabel#translationAlertTitle {{ color: {t.text}; font-size: 13px; }}
 QLabel#translationAlertDetail {{ color: {t.text_muted}; font-size: 12px; }}
 QPushButton#translationPillButton, QPushButton#translationSecondary {{ background: {t.surface}; color: {t.text};
@@ -229,6 +286,13 @@ QFrame#translationResultCard {{ background: {t.panel}; border: 1px solid {t.bord
 QFrame#translationResultCard[tone="bad"] {{ background: {t.danger_soft}; border-color: {t.danger_soft}; }}
 QFrame#translationResultCard[tone="ok"] {{ background: {t.success_soft}; border-color: {t.success_soft}; }}
 QLabel#translationResultTitle {{ color: {t.text}; font-size: 16px; font-weight: 800; }}
+QLabel#translationResultTime, QLabel#translationRunLabel {{ color: {t.text_muted}; font-size: 12px; }}
+QWidget#translationRunCell {{ background: transparent; }}
+QLabel#translationRunNumber {{ color: {t.text}; font-size: 18px; font-weight: 800; }}
+QLabel#translationRunNumber[kind="done"] {{ color: {t.success}; }}
+QLabel#translationRunNumber[kind="failed"] {{ color: {t.danger}; }}
+QLabel#translationRunNumber[kind="manual"] {{ color: {t.accent_text}; }}
+QLabel#translationRunNumber[zero="true"] {{ color: {t.text_muted}; }}
 QFrame#translationResultCard[tone="bad"] QLabel#translationResultTitle {{ color: {t.danger}; }}
 QFrame#translationResultCard[tone="ok"] QLabel#translationResultTitle {{ color: {t.success}; }}
 QLabel#translationStatus {{ color: {t.text_secondary}; font-size: 13px; }}

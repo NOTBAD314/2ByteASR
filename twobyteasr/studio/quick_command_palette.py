@@ -55,7 +55,7 @@ class Catalog:
             # A caption that merely holds the word never comes before the command or effect of that name.
             ranked.append((86 if fold(words) == query else 44, Hit(
                 '字幕', words, f'{start / 1000:.3f} s · {words}',
-                lambda identity=identity, start=start: self.jump(identity, start), note=_clock(start))))
+                lambda identity=identity, start=start: self.jump(identity, start), ident='cue:' + identity, note=_clock(start))))
         if self.vault:
             for row in self.vault.search(query, limit=20):
                 path = row['path']
@@ -247,7 +247,9 @@ class RowDelegate(QStyledItemDelegate):
             painter.setPen(colors['muted'])
             painter.drawText(rect.adjusted(10, 6, -10, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, data[1])
             if data[2]:
-                painter.drawText(rect.adjusted(10, 6, -10, 0), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, data[2])
+                metrics = QFontMetrics(painter.font())
+                note = metrics.elidedText(data[2], Qt.TextElideMode.ElideRight, int(rect.width()) - 40 - metrics.horizontalAdvance(data[1]))
+                painter.drawText(rect.adjusted(10, 6, -10, 0), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, note)
             painter.restore()
             return
         hit = self.palette_.hits[data[1]]
@@ -326,7 +328,7 @@ class RowDelegate(QStyledItemDelegate):
         # Title and second line.
         left = tile.right() + (14 if best else 12)
         text_rect = QRectF(left, card.top(), max(10, right - left), card.height())
-        marked = highlight_indices(hit.title, self.palette_.query.text())
+        marked = highlight_indices(hit.title, self.palette_.query.text()) if hit.marked is None else hit.marked
         note = hit.note
         if best:
             label = f"{tr('最佳匹配')} · {tr(hit.kind)}"
@@ -458,6 +460,7 @@ class QuickPalette(QDialog):
         self.upward, self.toggle_key, self.away = upward, toggle_key, None
         self.colors = palette_colors()
         self.hits = []
+        self.more = ('', [])                     # (what was typed, groups the search engine found for it)
         self.setObjectName('quickPalette')
         self.resize((self.SMALL_WIDTH if self.small else self.WIDTH) + 2 * SHADOW,
                     (self.SMALL_HEIGHT if self.small else self.HEIGHT) + 2 * SHADOW)
@@ -556,7 +559,8 @@ class QuickPalette(QDialog):
         for hit in found[1:]:
             groups.setdefault(hit.kind, []).append(hit)
         return (found[0] if found else None,
-                [(str(tr(kind)), str(tr('当前工程')) if kind == '字幕' else '', hits) for kind, hits in groups.items()])
+                [(str(tr(kind)), str(tr('当前工程')) if kind == '字幕' else '', hits) for kind, hits in groups.items()]
+                + (self.more[1] if self.more[0] == text else []))
 
     def refresh(self, text):
         self.player.stop()
@@ -584,12 +588,12 @@ class QuickPalette(QDialog):
             height += size
             item.setSizeHint(QSize(0, size))
             self.results.addItem(item)
-        self.results.setMaximumHeight(height if self.hits else 1)
+        self.results.setMaximumHeight(height if rows else 1)
         self.results.setCurrentRow(first)
         self.results.blockSignals(False)
         if self.upward:
             self.results.scrollToBottom()
-        self.count.setText(self.acts_on if self.small else str(tr('{count} 项', count=len(self.hits))) if best else '')
+        self.count.setText(self.acts_on if self.small else str(tr('{count} 项', count=len(self.hits))) if self.hits and text.strip() else '')
         self.say('' if self.hits else str(tr('没有匹配项')))
 
     def say(self, text, *, strong=False):
@@ -603,9 +607,19 @@ class QuickPalette(QDialog):
 
     def vault_ready(self, vault):
         self.catalog.vault = vault
-        if (self.isVisible() and not QApplication.mouseButtons() and
-                self.query.text().strip() and self.current_index() <= 0):
-            self.refresh(self.query.text())
+        self._list_late(self.query.text())
+
+    def _list_late(self, text):
+        """What was found later joins the list, unless the user already went to a line, or reads why one cannot run."""
+        if (self.isVisible() and not QApplication.mouseButtons() and text.strip() and self.current_index() <= 0 and
+                not (self.hits and self.details.text())):
+            self.refresh(text)
+
+    def heard(self, text, groups):
+        """The search engine's ``groups`` for ``text`` (palette_ask): they come later and go below what is listed."""
+        self.more = (text, groups)
+        if text == self.query.text():
+            self._list_late(text)
 
     def current_index(self):
         item = self.results.currentItem()
@@ -765,12 +779,13 @@ class _Captions:
     """The project's captions as they stand now, indexed once the palette has been drawn, not before it opens."""
 
     def __init__(self, page):
-        self.page, self.index = page, None
+        self.page, self.index, self.lines = page, None, ()
 
     def prepare(self):
         if self.index is None:
             from ..timeline.studio_edit_sequence import projected_cues
-            self.index = CaptionIndex([(cue.id, cue.start_ms, cue.text) for cue in projected_cues(self.page.project)])
+            self.lines = [(cue.id, cue.start_ms, cue.end_ms, cue.text, cue.speaker_id) for cue in projected_cues(self.page.project)]
+            self.index = CaptionIndex([(identity, start, text) for identity, start, _end, text, _speaker in self.lines])
         return self.index
 
     def search(self, query, limit=20):
@@ -891,7 +906,7 @@ class _VaultOpener(QObject):
 
 def open_palette(page):
     """Open above the current material or timeline. A second invocation closes it."""
-    from . import palette_effects
+    from . import palette_ask, palette_effects
     from PySide6.QtCore import QRect
     from .palette_place import above_timeline, screen_area
     current = getattr(page, '_quick_palette', None)
@@ -915,6 +930,7 @@ def open_palette(page):
     dialog.stand(spot.rect)
     dialog.show(); dialog.raise_(); dialog.activateWindow(); dialog.query.setFocus()
     _warm(dialog, catalog.captions, catalog.hits)
+    palette_ask.attach(page, dialog, catalog.captions)
     if catalog.vault is None:
         _VaultOpener(page, dialog)
     return dialog
@@ -1036,6 +1052,8 @@ def editor_callbacks(page):
 def add_tools_menu(page, parent_menu):
     from .shortcut_registry import BY_ID
     menu = parent_menu.addMenu('剪辑与桌面工具')
+    from .palette_places import open_clip_retime
+    menu.addAction(str(tr('片段变速与音高…'))).triggered.connect(lambda: open_clip_retime(page))
     for group in (TOOL_KEYS, ('pin_frame', 'pin_frame_region', 'restore_pins', 'copy_fragment'),
                   ('add_marker', 'previous_marker', 'next_marker', 'pip_keyframes', 'pip_pop')):
         if menu.actions():

@@ -112,7 +112,10 @@ def test_default_bilingual_mode_for_translated_projects_and_single_line_for_mono
     assert bi_model.text_layer == "bilingual"
     assert bi_model.bilingual_cards is True
     assert "派蒙，那边有个宝箱" in bi_model.data(bi_model.index(0, 3))
-    assert bi_model.data(bi_model.index(0, 3), Qt.ItemDataRole.EditRole) == "派蒙，那边有个宝箱！"
+    # The default editor displays the output punctuation policy. The
+    # original translation remains available when switching the policy.
+    assert bi_model.data(bi_model.index(0, 3), Qt.ItemDataRole.EditRole) == "派蒙，那边有个宝箱"
+    assert bi_model.translation_text(bi_project.cues[0], styled=False) == "派蒙，那边有个宝箱！"
     assert "페이몬, 저기 보물 상자가 있어" in bi_model.data(bi_model.index(0, 3), CueTableModel.OriginalTextRole)
     assert bi_model.original_text(bi_project.cues[0], styled=False) == "페이몬, 저기 보물 상자가 있어!"
     # Untranslated row falls back to original on DisplayRole while keeping TranslationTextRole empty

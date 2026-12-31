@@ -94,6 +94,11 @@ def _source_id(cue_id: str, canonical: Mapping) -> str:
     return cue_id.split("#", 1)[0]
 
 
+def _same_content(one: str, other: str) -> bool:
+    from ..recognition.cue_word_alignment import normalized_content
+    return normalized_content(one) == normalized_content(other)
+
+
 def word_receipt_problem(receipt: Mapping, text: str) -> tuple[str, str] | None:
     """Cheap local safety check; never realigns text or writes to the receipt."""
     if (receipt.get("word_alignment") == "downloaded_sentence_or_segment_start"
@@ -123,8 +128,7 @@ def word_receipt_problem(receipt: Mapping, text: str) -> tuple[str, str] | None:
         # Stored AlignedWord text uses the alignment module's documented
         # punctuation/space/case/script normalization. This is not an AI
         # source-coverage rule, and the exact receipt.text equality above stays.
-        from ..recognition.cue_word_alignment import normalized_content
-        if normalized_content(text[int(lo):int(hi)]) != normalized_content(word["text"]):
+        if text[int(lo):int(hi)] != word["text"] and not _same_content(text[int(lo):int(hi)], word["text"]):
             return ("word_text_mismatch", "旧字级文字与对应位置不一致；需更新字级对齐。")
         previous_char, previous_start = hi, start
     return None
@@ -176,7 +180,14 @@ def _validate(project: Any, cues: Iterable[Any], *, stage: str, export_view: boo
     if project is None:
         return ValidationResult((ValidationIssue(
             "project_missing", "没有可检查的字幕工程。", stage=stage),))
+    if export_view and hasattr(project, "__dict__"):
+        # Looking must not take the captions off Studio's fast editing path (2026-12-23: opening the
+        # export page did, and with it unpacked the whole edit history).
+        from .document_read import evidence_view
+        project = evidence_view(project)
     canonical_rows = _get(project, "cues", ())
+    if getattr(canonical_rows, "tree", None) is not None:
+        canonical_rows = list(canonical_rows)
     if not _sequence(canonical_rows):
         return ValidationResult((ValidationIssue(
             "cues_structure_invalid", "字幕列表的结构无效；原工程未修改。", stage=stage),))
@@ -288,8 +299,11 @@ def _validate(project: Any, cues: Iterable[Any], *, stage: str, export_view: boo
         elif archive_ids:
             for parent in parents:
                 if not isinstance(parent, str) or parent not in archive_ids:
+                    # A caption typed by hand and joined to a recognised one was once noted as a source
+                    # too. The recognised one is still there, so the project opens.
                     issue("caption_source_missing", "字幕引用的原始字幕不在保存的来源快照中。",
-                          parent if isinstance(parent, str) else "")
+                          parent if isinstance(parent, str) else "",
+                          warning=isinstance(parent, str) and not archive_ids.isdisjoint(parents))
         elif parents:
             issue("source_archive_unavailable", "旧工程未保存来源快照；无法核对原始字幕归属。",
                   warning=True)

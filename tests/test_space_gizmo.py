@@ -10,7 +10,7 @@ from twobyteasr.playback.space_gizmo import MOVE, TURN, Hit
 from twobyteasr.studio import space_ui
 from twobyteasr.timeline import layer3d, space_commands, space_math
 
-from .studio_layers import studio
+from .studio_layers import planted, studio
 
 SIZE = (640, 360)
 
@@ -152,6 +152,7 @@ def test_a_locked_track_refuses_and_says_so(page):
     space_ui.commit_space(page, page.project.video_tracks[0].id, clip.id, dict(position_z=.5))
     assert page.undo_stack.count() == count and stored(page, clip.id)['position_z'] == 0.
     assert page.save_state.text()
+    planted(page)
 
 
 def test_the_monitor_shows_the_handle_and_sends_what_was_dragged(page, monkeypatch):

@@ -93,17 +93,16 @@ def test_templates_are_offered_only_when_asked_for(tmp_path):
     assert not caption_templates.asks_for_template('泰拉瑞亚风格') and not caption_templates.asks_for_template('Balatro')
 
 
-@pytest.mark.parametrize('request_text,skill', [
-    ('泰拉瑞亚风格', 'pixel-sandbox-caption.md'), ('Minecraft', 'pixel-sandbox-caption.md'), ('塞尔达', 'zelda-caption.md'),
-    ('冰霜金属', 'material-caption.md'), ('随便什么', 'abstract-caption.md')])
-def test_the_lettering_skill_is_always_there_and_everything_fits(tmp_path, request_text, skill):
+@pytest.mark.parametrize('request_text', ['泰拉瑞亚风格', 'Minecraft', '塞尔达', '冰霜金属', '随便什么'])
+def test_the_lettering_skill_is_always_there_and_everything_fits(tmp_path, request_text):
     _text, receipt = load_design_guidance(request_text)
     names = [row['path'].rsplit('/', 1)[-1] for row in receipt['files']]
-    assert 'effect-lettering.md' in names and skill in names
+    assert names[:2] == ['abstract-caption.md', 'effect-lettering.md']
+    longest = dict(DIRECTION, design=DIRECTION['design']+'\n技法：像素格字、方块与体积字')
     notes = '主题：x\n'+'\n'.join('- [wiki] '+'看起来是像素字体和深色描边。'*8 for _ in range(20))
     task = ledger(tmp_path, request_text, subject_look=dict(subject='x', notes=notes))
-    messages = [assemble(task)[0], assemble(task, direction=DIRECTION)[0],
-                lettering_message(task, DIRECTION, dict(RICH, motionSpec=None, cueCss=RICH['cueCss']*12), ['字面太平'], 'r/A/lettering-1')[0]]
+    messages = [assemble(task)[0], assemble(task, direction=longest)[0],
+                lettering_message(task, longest, dict(RICH, motionSpec=None, cueCss=RICH['cueCss']*12), ['字面太平'], 'r/A/lettering-1')[0]]
     for message in messages:
         _, report = prepare_input([dict(role='user', content=message)], operation='generate', max_tokens=48000)
         assert report['passed'] and report['input_token_estimate'] <= 16384

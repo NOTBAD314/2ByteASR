@@ -29,7 +29,8 @@ def test_menu_created_before_theme_change_refreshes_on_open(app):
     menu.popup(QPoint(20, 20))
     app.processEvents()
     assert menu._secondary_theme_key == 'grape'
-    assert menu.grab().toImage().pixelColor(8, 8).name() == THEMES['grape'].surface_elevated
+    from twobyteasr.design.control_tokens import popup_tokens
+    assert menu.grab().toImage().pixelColor(8, 8).name() == popup_tokens(THEMES['grape']).sheet   # the lifted sheet since 2026-12-10
     menu.hide(); parent.deleteLater()
 
 

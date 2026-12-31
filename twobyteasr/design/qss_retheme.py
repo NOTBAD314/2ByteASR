@@ -9,7 +9,9 @@ that are visually equivalent to the original literals.
 
 ``#ffffff`` is deliberately left untouched (it is the on-accent text color)
 except for explicit ``background: #ffffff`` / ``background-color: #ffffff``
-declarations, which become the elevated surface color.
+declarations. Those, and the near-white grounds of controls, become
+``control_background``: the raised surface in dark themes, a soft ground in light
+ones, whose raised surface is white (2026-12-23, user: white boxes).
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ _HEX_TOKENS: dict[str, str] = {
     "#f5f0e7": "timeline",
     "#fffefa": "surface",
     "#f7f3eb": "panel",
-    "#ffffff": "surface_elevated",  # only reached via background: rule below
+    "#ffffff": "control_background",  # only reached via background: rule below
     "#e1d7c8": "border",
     "#d2c3ae": "border_strong",
     "#9fbd9f": "border_strong",
@@ -80,11 +82,11 @@ _HEX_TOKENS: dict[str, str] = {
     "#d8c9a3": "warning_soft",
     "#d8cdbc": "selected",
     # --- near-white raised surfaces ---
-    "#fffaf1": "surface_elevated",
-    "#fffaf2": "surface_elevated",
-    "#fffdf8": "surface_elevated",
-    "#fffdf9": "surface_elevated",
-    "#fffdf8".upper(): "surface_elevated",
+    "#fffaf1": "control_background",
+    "#fffaf2": "control_background",
+    "#fffdf8": "control_background",
+    "#fffdf9": "control_background",
+    "#fffdf8".upper(): "control_background",
     # --- panel / muted fills ---
     "#fcfaf6": "panel",
     "#fbf8f0": "panel",
@@ -382,6 +384,6 @@ def _cached_sheet(qss, colors):
     from types import SimpleNamespace
     palette, replacements = _replacement_table(colors)
     theme = SimpleNamespace(**palette)
-    result = _BACKGROUND_WHITE.sub(lambda m: m.group(1) + ': ' + theme.surface_elevated, qss)
+    result = _BACKGROUND_WHITE.sub(lambda m: m.group(1) + ': ' + theme.control_background, qss)
     result = _HEX_LITERAL.sub(lambda m: replacements.get(m[0], m[0]), result)
     return _ink_on_fills(result, theme)

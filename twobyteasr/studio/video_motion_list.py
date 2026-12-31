@@ -89,6 +89,14 @@ class _Icon(QWidget):
 
     def paintEvent(self, _event):
         painter = QPainter(self)
+        if not painter.isActive():
+            return
+        try:
+            self._draw_contents(painter, _event)
+        finally:
+            painter.end()
+
+    def _draw_contents(self, painter, _event):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.scale(self.width() / 24, self.height() / 24)      # drawn on a 24 px grid
         painter.setPen(QPen(colour(self.name), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
@@ -140,6 +148,14 @@ class _Divider(QWidget):
 
     def paintEvent(self, _event):
         painter = QPainter(self)
+        if not painter.isActive():
+            return
+        try:
+            self._draw_contents(painter, _event)
+        finally:
+            painter.end()
+
+    def _draw_contents(self, painter, _event):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         theme = _theme()
         lit = self.hot or self.grab is not None
@@ -469,8 +485,16 @@ class RulerMarks:
 
     def paint_ruler(self, knob):
         """``knob``: the playhead's x, or None."""
-        theme = _theme()
         painter = QPainter(self)
+        if not painter.isActive():
+            return
+        try:
+            self._draw_ruler(painter, knob)
+        finally:
+            painter.end()
+
+    def _draw_ruler(self, painter, knob):
+        theme = _theme()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         paint_lane(painter, QRectF(self.rect()), top=True)
         base = self.height() - .5
@@ -626,8 +650,16 @@ class KeyTrack(KeyLaneInput, _Strip):
         return self.y_of(self.value_at(ms), line[1], line[2])
 
     def paintEvent(self, _event):
-        theme = _theme()
         painter = QPainter(self)
+        if not painter.isActive():
+            return
+        try:
+            self._draw_contents(painter, _event)
+        finally:
+            painter.end()
+
+    def _draw_contents(self, painter, _event):
+        theme = _theme()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         tint = colour(self.kind)
         paint_lane(painter, QRectF(self.rect()), bottom=self.last,
@@ -704,6 +736,14 @@ class AnchorLane(KeyLaneInput, _Strip):
 
     def paintEvent(self, _event):
         painter = QPainter(self)
+        if not painter.isActive():
+            return
+        try:
+            self._draw_contents(painter, _event)
+        finally:
+            painter.end()
+
+    def _draw_contents(self, painter, _event):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         paint_lane(painter, QRectF(self.rect()), bottom=self.last, hatch=True)
         painter.setOpacity(.45)
@@ -1084,6 +1124,9 @@ class MotionList(LaneSplit, QWidget):
 
     def follow_clock(self):
         self.refresh()
+        for row in self.rows.values():         # their own timers are stopped in add_row; one of them keeps the numbers on the playhead
+            if row.keys.isVisible():
+                row.keys.refresh()
 
     def clear_all(self):
         done = keys.clear_all_keys(self.page)
@@ -1224,7 +1267,7 @@ class MotionList(LaneSplit, QWidget):
         if self.ease is not None:
             if new_clip:
                 self.ease.set_open(False)          # another clip: its keys have not been clicked yet
-                self.ease.follow_row()
+                self.ease.follow_clip()
             else:
                 self.ease.refresh()
 
@@ -1421,8 +1464,16 @@ class EaseCurve(QWidget):
         super().mouseDoubleClickEvent(event)
 
     def paintEvent(self, _event):
-        theme = _theme()
         painter = QPainter(self)
+        if not painter.isActive():
+            return
+        try:
+            self._draw_contents(painter, _event)
+        finally:
+            painter.end()
+
+    def _draw_contents(self, painter, _event):
+        theme = _theme()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         frame = QRectF(.5, .5, self.width() - 1, self.height() - 1)
         painter.setPen(QPen(QColor(theme.border), 1.))
@@ -1520,6 +1571,14 @@ class _PresetButton(QPushButton):
     def paintEvent(self, event):
         super().paintEvent(event)
         painter = QPainter(self)
+        if not painter.isActive():
+            return
+        try:
+            self._draw_contents(painter, event)
+        finally:
+            painter.end()
+
+    def _draw_contents(self, painter, event):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         colour_ = self.palette().buttonText().color()
         painter.setPen(QPen(colour_, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -1601,6 +1660,7 @@ class EaseEditor(QFrame):
         motion_list.key_picked.connect(lambda _name, _ms: self.set_open(True))
         motion_list.key_cleared.connect(lambda: self.set_open(False))
         self.opened = None
+        self._row_due = False
         self.set_open(False)
         self.restyle()
 
@@ -1615,7 +1675,7 @@ class EaseEditor(QFrame):
             widget.setVisible(opened)
         self.setVisible(opened)
         if opened:
-            self.refresh()
+            self.follow_row() if self._row_due else self.refresh()
 
     # ---- the keyframe section does the writing
     def panel(self):
@@ -1626,6 +1686,7 @@ class EaseEditor(QFrame):
         panel = self.panel()
         if panel is None:
             return
+        self._row_due = False                      # first: the calls below ask for the lane
         panel.refresh()
         first = keys.GROUPS[self.list.active()][0]
         index = next((i for i, lane in enumerate(getattr(panel, 'rows', ()))
@@ -1635,10 +1696,20 @@ class EaseEditor(QFrame):
             panel.selector.setCurrentIndex(index)
         self.refresh()
 
+    def follow_clip(self):
+        """Another clip: a section nobody can see is brought up to date when its curve is wanted."""
+        panel = self.panel()
+        if panel is not None and panel.isVisible():
+            self.follow_row()
+        else:
+            self._row_due = True
+
     def lane(self):
         panel = self.panel()
         if panel is None:
             return None
+        if self._row_due:
+            self.follow_row()
         # The section below may be folded (its own timer idle): bring its rows up to date first.
         if panel.effects_ref is not getattr(self.list.clip, 'effects', None) or panel.clip_id != getattr(self.list.clip, 'id', None):
             panel.refresh()
@@ -1760,6 +1831,8 @@ class EaseEditor(QFrame):
             button.setChecked(usable and shape == easing.handles(button.curve))
 
     def refresh(self):
+        if not self.opened:
+            return                                 # nothing of it is on screen; opening it comes back here
         lane = self.lane()
         points, index = self.segment()
         curve = self.shown_curve()

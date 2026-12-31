@@ -150,6 +150,23 @@ def test_cut_limited_seek_pauses_before_replacing_end_and_keeps_first_frame(tran
     assert calls[-1]==['set_property','file-local-options/end','none']
 
 
+def test_the_last_piece_begins_without_the_end_of_the_one_before(transport, monkeypatch):
+    """Sent 6 ms after the seek, the end was still there: the player stood at it and then played what was cut out."""
+    from twobyteasr.playback import studio_mpv as mpv
+    controller, actor = transport
+    calls = []
+    controller._subtitle_media_path = 'list.edl'
+    controller._subtitle_media_ready = True
+    monkeypatch.setattr(controller, '_send', lambda command: calls.append(list(command)) or {})
+    monkeypatch.setattr(actor, 'properties', lambda: {})
+    assert controller.post_source_out(34901)
+    assert controller.post_seek(37.9, generation=3, source_out_ms=mpv.NO_END)
+    assert controller.post_source_out(None)
+    actor.call(lambda: None, 1)
+    assert calls[-3:] == [['set_property', 'pause', True], ['set_property', 'file-local-options/end', 'none'],
+                          ['seek', 37.9, 'absolute+exact']]
+
+
 def test_recovery_diagnostics_preserve_categories_without_native_text(transport, tmp_path):
     import json
     from twobyteasr.diagnostics.event_log import Sanitizer

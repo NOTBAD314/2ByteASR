@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import marshal
 from zlib import crc32
 from dataclasses import dataclass, field, replace
@@ -18,6 +19,7 @@ from typing import Any
 from ..timeline.studio_edit_sequence import sequence_of
 from .studio_project import (
     PROJECT_SCHEMA_VERSION,
+    STYLE_FIELDS_WRITTEN_WHEN_SET,
     StudioCue,
     StudioMedia,
     StudioSpeaker,
@@ -26,11 +28,19 @@ from .studio_project import (
     borrowed_media_records,
 )
 from .studio_runtime_state import DirtyDomain, StateDelta
+from .recognition_evidence_store import EvidenceDirectory, EvidenceRef
 
 
 @dataclass(frozen=True, slots=True)
 class FrozenMap:
     items: tuple[tuple[str, "FrozenJSON"], ...] = ()
+
+
+def render_translation_fields(project):
+    """A display-only target. The record bank and translation history stay with the owner."""
+    from ..subtitle_rules.subtitle_translation import DEFAULT_TARGET, container_target
+    target = container_target(project)
+    return {} if target == DEFAULT_TARGET else {"_render_translation_target": target}
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +50,11 @@ class FieldChanges:
     deleted: frozenset
 
     def thaw(self):
+        if (isinstance(self.source, CaptionField) and self.source.key is None
+                and (self.source.name == 'generation_metadata'
+                     or (self.source.name == 'studio_state' and EDIT_JOURNAL_KEY in self.deleted))):
+            from .document_read import field_map
+            return thaw_json(field_map(self))
         value=thaw_json(self.source)
         for key in self.deleted:value.pop(key,None)
         for key,item in self.replacements:value[key]=thaw_json(item)
@@ -77,6 +92,11 @@ class CaptionField:
         return type(self),(self.revision,self.name,self.key)
 
     def thaw(self):
+        if self.name == "studio_state" and self.key not in (None, EDIT_JOURNAL_KEY):
+            return self.revision.field(self.name, history=False)[self.key]
+        if self.name == 'generation_metadata' and self.key is not None:
+            banks = self.revision.translation_banks() if self.key in ('translations', 'translation_records') else None
+            return self.revision.field(self.name, lazy=True)[self.key] if banks is None else banks[self.key]
         value = self.revision.field(self.name)
         return value[self.key] if self.key is not None else value
 
@@ -105,12 +125,18 @@ class FrozenBlob:
     and a value JSON cannot hold raises TypeError there.
     """
     data: bytes
-    plain: bool | None = None
+    plain: bool | None = field(default=None, compare=False)
 
     @classmethod
     def capture(cls, value, data: bytes | None = None) -> "FrozenBlob":
         import marshal
-        return cls(marshal.dumps(value, 2) if data is None else data)
+        if data is None:
+            try:
+                data = marshal.dumps(value, 2)
+            except ValueError:
+                from ..storage.atomic_files import storable
+                data = marshal.dumps(storable(value), 2)
+        return cls(data)
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,7 +203,7 @@ def _plain_json(value) -> bool:
     return value is None or isinstance(value, (str, int, float))
 
 
-FrozenJSON = None | bool | int | float | str | tuple["FrozenJSON", ...] | FrozenMap | FrozenBlob | FrozenReceiptRows
+FrozenJSON = None | bool | int | float | str | tuple["FrozenJSON", ...] | FrozenMap | FrozenBlob | FrozenReceiptRows | EvidenceRef
 # The reversible edit journal (studio/history_drawer_ui.py) lives in studio_state and grows by
 # one node per undo step: a bulk edit of 250 captions adds 500+ records. Nothing that draws a
 # caption reads it, so it is saved with the project but kept out of render revisions. With it
@@ -201,7 +227,10 @@ def freeze_json(value: Any) -> FrozenJSON:
         return tuple(freeze_json(item) for item in value)
     if value is None or isinstance(value, (bool, int, float, str)):
         return value
-    raise TypeError(f"unsupported revision value: {type(value).__name__}")
+    # Refusing it here stopped the save and the recovery point of the whole project together.
+    from ..storage.atomic_files import storable
+    logging.getLogger(__name__).warning("工程里有存不进文件的值（%s），已换成最接近的写法", type(value).__name__)
+    return freeze_json(storable(value))
 
 
 def _freeze_auxiliary(value, previous=None):
@@ -226,7 +255,7 @@ def _freeze_auxiliary(value, previous=None):
 
 
 def thaw_json(value: FrozenJSON) -> Any:
-    if isinstance(value, (CaptionField, FieldChanges, CaptionRowsPatch, DeferredJSON)):
+    if isinstance(value, (CaptionField, FieldChanges, CaptionRowsPatch, DeferredJSON, EvidenceRef)):
         return value.thaw()
     if isinstance(value, FrozenReceiptRows):
         return value.thaw()
@@ -237,10 +266,46 @@ def thaw_json(value: FrozenJSON) -> Any:
     if isinstance(value, FrozenBlob):
         import marshal
         loaded = marshal.loads(value.data)
-        plain = value.plain if value.plain is not None else _plain_json(loaded)
+        plain = value.plain
+        if plain is None:
+            plain = _plain_json(loaded)
+            object.__setattr__(value, 'plain', plain)       # the bytes never change: ask once
         # Tuples and non-str keys: the shape a FrozenMap tree would thaw to.
         return loaded if plain else thaw_json(freeze_json(loaded))
     return value
+
+
+def _freeze_transform(value, freeze):
+    """Leave render keys addressable, pack the unique per-word timing proof."""
+    receipt = value.get('display_timing_receipt') if type(value) is dict else None
+    if type(receipt) is not dict or not all(type(k) is str for k in value) or not _plain_json(receipt):
+        return freeze(value)
+    try:
+        packed = FrozenBlob(marshal.dumps(receipt, 2), plain=True)
+    except (ValueError, TypeError):
+        return freeze(value)
+    return FrozenMap(tuple((k, packed if k == 'display_timing_receipt' else freeze(value[k]))
+                           for k in sorted(value)))
+
+
+def _initial_cues(rows):
+    """Share identical immutable appearance/layout fields within this capture only."""
+    memo = {}
+
+    def share(value):
+        if type(value) is not dict or not value:
+            return freeze_json(value)
+        try:
+            key = marshal.dumps(value, 2)
+        except (ValueError, TypeError):
+            return freeze_json(value)
+        if key not in memo:
+            if len(memo) >= 512 or len(key) > 8192:
+                return freeze_json(value)
+            memo[key] = freeze_json(value)
+        return memo[key]
+
+    return tuple(RenderCueDTO.capture(cue, freeze=share) for cue in rows)
 
 
 @dataclass(frozen=True, slots=True)
@@ -280,7 +345,7 @@ class RenderCueDTO:
             evidence_refs=tuple(str(item) for item in cue.evidence_refs),
             raw_ass_override=str(cue.raw_ass_override),
             appearance_override=freeze(cue.appearance_override),
-            transform=freeze(cue.transform),
+            transform=_freeze_transform(cue.transform, freeze),
             base_preset_id=str(cue.base_preset_id),
             appearance_generation=int(cue.appearance_generation),
         )
@@ -344,9 +409,11 @@ class RenderStyleDTO:
         })
 
     def to_dict(self) -> dict[str, Any]:
+        # Must agree with SubtitleProject.to_dict, or fingerprints differ.
         return {
             field: getattr(self, field)
             for field in self.__dataclass_fields__
+            if getattr(self, field) or field not in STYLE_FIELDS_WRITTEN_WHEN_SET
         }
 
 
@@ -427,6 +494,8 @@ class SubtitleRenderRevision:
     timeline_cues: tuple[RenderCueDTO, ...] | None = None
     word_animations: FrozenJSON = None
     glossary_ids: tuple[str, ...] = ()
+    # (evidence reference, kind) of every recognition row, never the rows: see recognition/word_sources.py.
+    word_sources: tuple[tuple[str, str], ...] = ()
 
     @property
     def compile_key(self) -> tuple[str, int, int, str]:
@@ -480,6 +549,9 @@ class PersistenceRevision:
     studio_state: FrozenJSON
     edit_sequence: FrozenJSON
     content_token: object = field(default=None, compare=False, repr=False)
+    # Only for a recovery taken from the window without the writer's confirmation.
+    # Empty bytes mean that the opened project had no extension blocks.
+    recovery_extensions: bytes | None = field(default=None, repr=False)
 
     def to_payload(self, *, skip: frozenset[str] | set[str] = frozenset()) -> dict[str, Any]:
         """Thawed project payload; fields in ``skip`` are left empty (the
@@ -570,11 +642,13 @@ class StudioRevisionStore:
                 self._evidence_frozen = FrozenMap(tuple((key,self._evidence_rows[key][2]) for key in sorted(evidence)))
         self.mapping_revision = 1
         self.visual_revision = 1
-        self._cues = initial_root.tree if initial_root is not None else tuple(RenderCueDTO.capture(cue) for cue in project.cues)
+        self._cues = initial_root.tree if initial_root is not None else _initial_cues(project.cues)
+        # Protocol 4 encodes reference sharing based on transient refcounts.
+        # Use the same value-based signature on both sides of a manual save.
         self._manual_cue_memo = {}
         import marshal
         for cue,dto in zip(project.cues,self._cues):
-            try:self._manual_cue_memo[cue.id]=(marshal.dumps(cue.__dict__,4),dto)
+            try:self._manual_cue_memo[cue.id]=(marshal.dumps(cue.__dict__,2),dto)
             except (TypeError,ValueError):pass
         self._render_cues = self._capture_render_cues()
         self._timeline_cues = self._capture_timeline_cues()
@@ -653,6 +727,13 @@ class StudioRevisionStore:
             if EDIT_JOURNAL_KEY in state:
                 state = {key: value for key, value in state.items() if key != EDIT_JOURNAL_KEY}
             return self._frozen_state(state, '_render_state_memo', '_render_heavy_signatures')
+        from .edit_journal import freezer_of, packed
+        if packed(state.get(EDIT_JOURNAL_KEY)):
+            # Freeze the history by node, never via a full graph walk.
+            graph = freezer_of(vars(self.project).get('_formal_owner') or self).freeze(state[EDIT_JOURNAL_KEY])
+            rest = {k: v for k, v in state.items() if k != EDIT_JOURNAL_KEY}
+            frozen = self._frozen_state(rest, '_studio_state_memo', '_studio_heavy_signatures')
+            return FrozenMap(tuple(sorted((*frozen.items, (EDIT_JOURNAL_KEY, graph)))))
         return self._frozen_state(state, '_studio_state_memo', '_studio_heavy_signatures')
 
     def _frozen_state(self, state, memo_name, signatures_name) -> FrozenJSON:
@@ -688,7 +769,7 @@ class StudioRevisionStore:
         current={}
         result=[]
         for cue in self.project.cues:
-            try:signature=marshal.dumps(cue.__dict__,4)
+            try:signature=marshal.dumps(cue.__dict__,2)
             except (TypeError,ValueError):signature=None
             hit=previous.get(cue.id)
             dto=hit[1] if signature is not None and hit is not None and hit[0]==signature else RenderCueDTO.capture(cue)
@@ -906,7 +987,7 @@ class StudioRevisionStore:
             speakers=self._speakers,
             effects=self._effects,
             style_recipes=self._recipes,
-            # ASS/CaptionScene consume only translations from generation
+            # ASS/CaptionScene need translations, their target and display
             # metadata. Recognition histories and terminology/source receipts
             # belong to persistence, not every live visual revision.
             generation_metadata=(self.render.generation_metadata if content_ids and not refresh_metadata
@@ -918,7 +999,29 @@ class StudioRevisionStore:
             timeline_cues=self._timeline_cues,
             word_animations=freeze_json(word_plans),
             glossary_ids=applied_library_ids(self.project)[0],
+            word_sources=self._word_sources(),
         )
+
+    def _word_sources(self) -> tuple[tuple[str, str], ...]:
+        """Which recognition rows exist, and which of them measured their words.
+
+        Every edit asks. Rows seen before are recognized by identity, as in
+        ``_frozen_evidence``; only new ones are looked into."""
+        from operator import is_
+        from .save_ownership import access
+        with access(self.project):      # nothing of the rows leaves here, so they are not lent out
+            evidence = self.project.asr_evidence
+        if not isinstance(evidence, Mapping):
+            return ()
+        rows, sources = getattr(self, '_word_source_memo', None) or ({}, ())
+        if len(rows) == len(evidence) and all(map(is_, evidence.values(), map(rows.get, evidence))):
+            return sources
+        from ..recognition.word_sources import source_kind
+        kinds = dict(sources)
+        sources = tuple(sorted((str(key), kinds[str(key)] if key in rows and rows[key] is row else source_kind(row))
+                               for key, row in evidence.items()))
+        self._word_source_memo = dict(evidence), sources
+        return sources
 
     def _render_metadata(self):
         """Keep the immutable translation view across edits to unrelated rows."""
@@ -956,6 +1059,7 @@ class StudioRevisionStore:
             epochs=freeze_json(manual_translation_epochs(
                 {'translation_records':read_value(self.project,'generation_metadata','translation_records')}))
         return FrozenMap((*fields.items, ('manual_translation_epochs',epochs),
+                *render_translation_fields(self.project).items(),
                 ('canonical_terms', freeze_json(protected_terms_of(self.project))),
                           ('language', freeze_json(language.get('code', '') if isinstance(language, dict) else language))))
 
@@ -1032,8 +1136,12 @@ class StudioRevisionStore:
         value = getattr(self.project, name)
         from .document_read import FieldDirectory
         if isinstance(value,FieldDirectory):return value.frozen_value()
-        from .recognition_evidence_store import EvidenceDirectory
-        if isinstance(value,EvidenceDirectory):value=dict(value)
+        if isinstance(value, EvidenceDirectory):
+            if value.refs:
+                items = {k: _freeze_auxiliary(v) for k, v in value.plain.items()}
+                items.update(value.attachments())
+                return FrozenMap(tuple(sorted(items.items())))
+            value = value.plain
         try:
             signature = marshal.dumps(value, 2)
         except (ValueError, TypeError):
@@ -1092,6 +1200,11 @@ class StudioRevisionStore:
         from .document_read import FieldDirectory
         if isinstance(state,FieldDirectory):return state.frozen_map()
         previous=getattr(getattr(self,'render',None),'studio_state',None)
+        owner=vars(self.project).get("_formal_owner")
+        # Plain/legacy projects permit in-place changes outside the typed
+        # command stream. A render handle alone cannot vouch for those rows.
+        if owner is None or owner.legacy:
+            return self._frozen_studio_state()
         if (not isinstance(state,Mapping) or not isinstance(previous,FrozenMap)
                 or getattr(self,'_render_pending_revision',None) is not None):
             return self._frozen_studio_state() if state is not None else freeze_json(None)
@@ -1117,10 +1230,9 @@ class StudioRevisionStore:
         owner=vars(self.project).get('_formal_owner')
         if owner is not None and owner.studio_bound and owner.snapshot is not None:
             snapshot = owner.pin(self.project, deep=False)
-            # No rule reads the edit journal; a long one would travel to the QC process on every scan.
-            if isinstance(snapshot.studio_state, FieldChanges):
-                snapshot = replace(snapshot, studio_state=snapshot.studio_state.without(EDIT_JOURNAL_KEY))
-            return replace(snapshot, generation=self.render.revision_id)
+            return replace(snapshot, generation=self.render.revision_id,
+                           studio_state=_qc_fields(snapshot.studio_state, EDIT_JOURNAL_KEY),
+                           generation_metadata=_qc_fields(snapshot.generation_metadata, 'independent_asr_runs'))
         if not self._qc_base_current:
             runtime = getattr(self.project, '_studio_state_runtime', None)
             generation=getattr(runtime, 'revision', self._persistence.generation)
@@ -1131,6 +1243,7 @@ class StudioRevisionStore:
             self._qc_base_current=True
         render = self.materialize_render()
         return replace(self._qc_base, generation=render.revision_id,
+                       generation_metadata=_qc_fields(self._qc_base.generation_metadata, 'independent_asr_runs'),
                        cues=self._cues, speakers=self._speakers, styles=self._styles,
                        effects=self._effects, style_recipes=self._recipes,
                        studio_state=render.studio_state,
@@ -1149,7 +1262,12 @@ class StudioRevisionStore:
             if not delta.local_caption_state or dirty & DirtyDomain.CUE_TIMING:
                 self.mapping_revision += 1
             self.visual_revision += 1
+            # These edits keep every recognition row. Only an edit made while the page was hidden,
+            # and not captured since, may have changed one.
+            sources = (self.render.word_sources if getattr(self, '_render_pending_revision', None) is None
+                       else self._word_sources())
             self.render = replace(self.render, revision_id=delta.revision, cues=(), timeline_cues=root.tree,
+                word_sources=sources,
                 visual_revision=self.visual_revision, mapping_revision=self.mapping_revision,
                 generation_metadata=(self._render_punctuation_metadata(meta_bank.frozen_map(('translations','speaker_names'))) if meta_bank is not None
                                      else CaptionField(root,'render_metadata')),
@@ -1225,7 +1343,7 @@ class StudioRevisionStore:
                 for key in delta.affected_cue_ids:
                     updated=RenderCueDTO.capture(current[key],freeze=freeze_presentation)
                     self._cues=self._cues.replace_row(key,(updated,),cost)
-            elif delta.cue_replacement_complete:
+            elif delta.cue_replacement_complete and delta.affected_cue_ids:
                 previous = {item.id: item for item in (self._cues.query_range(float('-inf'),float('inf'))
                             if isinstance(self._cues,CaptionTree) else self._cues)}
                 affected = delta.affected_cue_ids
@@ -1234,7 +1352,9 @@ class StudioRevisionStore:
                 for cue in project.cues:
                     prior = previous.get(cue.id)
                     if prior is None or (cue.id in affected and cue.id not in retimed):
-                        prior = RenderCueDTO.capture(cue, freeze=freeze_presentation)
+                        # A history jump can name every caption. One that is still equal keeps its object.
+                        captured = RenderCueDTO.capture(cue, freeze=freeze_presentation)
+                        prior = prior if prior == captured else captured
                     elif cue.id in retimed:
                         prior = prior.with_interval(cue.start_ms, cue.end_ms)
                     rows.append(prior)
@@ -1257,8 +1377,9 @@ class StudioRevisionStore:
             self._styles = tuple(RenderStyleDTO.capture(style) for style in project.styles)
             self._effects = freeze_json(project.effects)
             self._recipes = freeze_json(project.style_recipes)
-        if dirty & DirtyDomain.PROJECT_METADATA:
-            self._speakers = tuple(SpeakerDTO.capture(speaker) for speaker in project.speakers)
+        if dirty & (DirtyDomain.PROJECT_METADATA | DirtyDomain.CUE_MODEL):
+            # A speaker renamed, added or hidden may be announced as a change of the captions only.
+            self._speakers = _reuse_equal((SpeakerDTO.capture(speaker) for speaker in project.speakers), self._speakers)
         if dirty & (_MAPPING_DIRTY & ~DirtyDomain.PROJECT_METADATA if scoped_metadata else _MAPPING_DIRTY):
             self.mapping_revision += 1
             # 序列结构变化会改变 source 域投影（预览 ASS 的 cue 集合与
@@ -1326,6 +1447,17 @@ class StudioRevisionStore:
         return self._persistence
 
 
+def _qc_fields(value, excluded):
+    """QC consumes neither branch history nor independent recognition runs."""
+    if isinstance(value, CaptionField):
+        return FieldChanges(value, (), frozenset({excluded}))
+    if isinstance(value, FieldChanges):
+        return value.without(excluded)
+    if isinstance(value, FrozenMap):
+        return FrozenMap(tuple(item for item in value.items if item[0] != excluded))
+    return value
+
+
 def preview_render_revision(
     revision: SubtitleRenderRevision,
     *,
@@ -1349,7 +1481,7 @@ def preview_render_revision(
         preview_key = ""
         if hidden:
             encoded = json.dumps({"hidden": sorted(hidden), "texts": [], "transforms": []},
-                                 ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                                 ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8", "whole-characters")
             preview_key = hashlib.sha256(encoded).hexdigest()
         return replace(
             revision, cues=visible(revision.cues),
@@ -1424,7 +1556,7 @@ def preview_render_revision(
         encoded = json.dumps(
             preview_payload, ensure_ascii=False, sort_keys=True,
             separators=(",", ":"),
-        ).encode("utf-8")
+        ).encode("utf-8", "whole-characters")
         preview_key = hashlib.sha256(encoded).hexdigest()
     return replace(
         revision,

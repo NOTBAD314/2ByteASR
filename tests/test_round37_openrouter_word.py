@@ -79,24 +79,27 @@ def test_openrouter_word_request_shape():
     assert result["words"][0]["start"] == pytest.approx(0.1)
 
 
-def test_openrouter_word_400_ladder_drops_granularities_then_verbose():
+@pytest.mark.parametrize('language, expected', [('auto', '降级文本。'), ('zh', '降级文本。')])
+def test_openrouter_word_400_ladder_drops_granularities_then_verbose(language, expected):
+    from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
     responses = [
         _Response(400, {"error": {"message": "granularities unsupported"}}),
         _Response(400, {"error": {"message": "verbose unsupported"}}),
         _Response(200, {"text": "降级文本。"}),
     ]
     module, calls = _fake_requests(responses)
-    result = call_qwen_asr_api(
-        np.zeros(1600, dtype=np.float32), "", endpoint=dict(WORD_ENDPOINT),
-        requests_module=module,
-    )
+    with activate_runtime_context(RuntimeContext(requested_language=language)):
+        result = call_qwen_asr_api(
+            np.zeros(1600, dtype=np.float32), "", endpoint=dict(WORD_ENDPOINT),
+            requests_module=module,
+        )
     bodies = [kwargs["json"] for _url, kwargs in calls]
     assert len(calls) == 3
     assert bodies[0]["timestamp_granularities"] == ["segment", "word"]
     assert "timestamp_granularities" not in bodies[1]
     assert bodies[1]["response_format"] == "verbose_json"
     assert bodies[2]["response_format"] == "json"
-    assert result["text"] == "降级文本"
+    assert result["text"] == expected
 
 
 def test_word_rows_carry_absolute_token_times():

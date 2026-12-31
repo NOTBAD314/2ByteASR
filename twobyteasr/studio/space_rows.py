@@ -132,7 +132,7 @@ class SpaceRows(QObject):
         from .studio_widgets import ScrubDoubleSpinBox
         from .video_motion_list import style_number
         self.page, self.card, self.list = page, card, page.video_motion_list
-        self._updating, self._shown = False, None
+        self._updating, self._shown, self._given = False, None, {}      # box -> the number the card put into it
 
         self.switch = QToolButton(card.header)
         self.switch.setObjectName('video3dSwitch')
@@ -177,7 +177,7 @@ class SpaceRows(QObject):
                               after=under)
             self.list.rows[row].hide()
         self.list._close_band()
-        getattr(page.undo_stack, 'inspectorIndexChanged', page.undo_stack.indexChanged).connect(self.refresh)
+        getattr(page.undo_stack, 'inspectorIndexChanged', page.undo_stack.indexChanged).connect(self._inspector_changed)
         self.restyle()
         self.refresh()
 
@@ -213,7 +213,18 @@ class SpaceRows(QObject):
     def _busy(self):
         return any(box.hasFocus() or getattr(box, '_scrubbing', False) for box in (self.depth, self.turn_x, self.turn_y, *self.facing))
 
-    def refresh(self, *_args):
+    def _inspector_changed(self, *_args):
+        # The stack signal arrives before the media refresh has populated the
+        # transform boxes. Update availability now; let that same revision's
+        # panel pass read the final numbers and refresh all six cards once.
+        page = self.page
+        owner = getattr(page, '_after_caption_paint', None)
+        pending = getattr(owner, 'pending', None)
+        panel_due = (pending and pending[0] is page.project and owner.media
+                     and pending[1] == page.session.runtime.revision and hasattr(page, 'video_audio_enabled'))
+        self.refresh(summaries=not panel_due)
+
+    def refresh(self, *_args, summaries=True):
         track, clip = self.target()
         spatial = clip is not None and layer3d.enabled(clip.effects)
         camera = clip is not None and camera3d.enabled(clip.effects)
@@ -228,13 +239,13 @@ class SpaceRows(QObject):
             box.setEnabled(usable)
         self._shown = None
         if spatial:
-            self.follow(force=True)
-        else:
-            summaries = getattr(self.page, '_refresh_video_summaries', None)
-            if callable(summaries):
-                summaries()
+            self.follow(force=True, summaries=summaries)
+        elif summaries:
+            refresh = getattr(self.page, '_refresh_video_summaries', None)
+            if callable(refresh):
+                refresh()
 
-    def follow(self, force=False):
+    def follow(self, force=False, *, summaries=True):
         """Keep the numbers on what the playhead shows (a keyed value moves as it plays)."""
         _track, clip = self.target()
         if clip is None or not layer3d.enabled(clip.effects) or (self._busy() and not force):
@@ -256,11 +267,12 @@ class SpaceRows(QObject):
                 value = round(value, box.decimals())+0.         # no "-0"
                 if abs(box.value()-value) > 10**-(box.decimals()+1):
                     box.setValue(value)
+                self._given[box] = box.value()
         finally:
             self._updating = False
-        summaries = getattr(self.page, '_refresh_video_summaries', None)
-        if callable(summaries):                         # the card's header shows 方向 for a 3D layer
-            summaries()
+        refresh = getattr(self.page, '_refresh_video_summaries', None)
+        if summaries and callable(refresh):             # the card's header shows 方向 for a 3D layer
+            refresh()
 
     # ---- edits
     def _switched(self, checked):
@@ -268,17 +280,19 @@ class SpaceRows(QObject):
             self.refresh()                                      # refused: the switch goes back
 
     def _changes(self, clip):
-        """The rows whose number no longer matches what is stored, as layer3d values."""
+        """The rows whose number was changed by the user, as layer3d values. A box that still shows what was put
+        into it is no edit: the playhead may have moved on while the caret stood in it."""
         moment = space_ui.source_ms(self.page, clip)
         found = stance(clip, moment)
         changes = {}
         for name, box, now in (('position_z', self.depth, found['z']*self._height()), ('rotation_x', self.turn_x, found['rx']),
                                ('rotation_y', self.turn_y, found['ry'])):
-            if abs(box.value()-now) > 10**-(box.decimals()+1):
+            if box.value() != self._given.get(box) and abs(box.value()-now) > 10**-(box.decimals()+1):
                 changes[name] = box.value()/self._height() if name == 'position_z' else box.value()
         angles = space_math.to_euler(found['q'])
-        if any(abs(box.value()-angle) > .05 for box, angle in zip(self.facing, angles)):
-            changes[layer3d.ORIENTATION] = list(space_math.from_euler(*(box.value() for box in self.facing)))
+        facing = [angle if box.value() == self._given.get(box) else box.value() for box, angle in zip(self.facing, angles)]
+        if any(abs(value-angle) > .05 for value, angle in zip(facing, angles)):
+            changes[layer3d.ORIENTATION] = list(space_math.from_euler(*facing))
         return changes
 
     def _preview(self):

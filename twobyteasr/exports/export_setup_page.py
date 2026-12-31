@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt
@@ -107,11 +108,30 @@ class ExportSetupPage(QWidget):
         media.addLayout(body, 1)
         media.addWidget(self._footer())
         root.addWidget(self.media, 1)
-        from .export_subtitle_page import SubtitleFilesPage
-        self.subtitles = SubtitleFilesPage(workspace)
-        self.subtitles.hide()
-        root.addWidget(self.subtitles, 1)
         self.kind = "video"
+        self.subtitles = None
+        if workspace._preflight is None:
+            self.prepare_subtitles()
+
+    def prepare_subtitles(self):
+        """Build hidden subtitle controls during ticket verification or an immediate mode change."""
+        if self.subtitles is not None:
+            return
+        from .export_subtitle_page import SubtitleFilesPage
+        w = self.w
+        self.subtitles = SubtitleFilesPage(w)
+        self.subtitles.hide()
+        self.layout().addWidget(self.subtitles, 1)
+        if w._preflight is not None:
+            w._subtitle_destination_changed(w._selected_subtitle_destination_mode(), persist=False)
+            self.subtitles.fit(w.width(), w._compact_layout)
+            if w._preflight.checked is not None:
+                tell_issues(self.subtitles.issues, len(w._preflight.checked.issues))
+            elif w._preflight.error:
+                w._preflight._status('预检失败，请查看预检错误')
+            elif w._preflight.pending:
+                w._preflight._status('正在准备工程预检…')
+            w._preflight._buttons()
 
     # ---- the title ---------------------------------------------------------------
     def _title_row(self) -> QWidget:
@@ -234,7 +254,7 @@ class ExportSetupPage(QWidget):
         w = self.w
         frame = w.picture_card = w.video_group = w.video_audio_group = ExportFrame("画面与声音")
         w.burn_plain = plain_checkbox(w.project, ExportSwitch)
-        bind_text(w.burn_plain, "成片字幕不带标点")
+        bind_text(w.burn_plain, "不带标点")
         w.burn_plain.toggled.connect(w._target_changed)
         w.preset_menu_button = QToolButton()
         w.preset_menu_button.setObjectName("exportPresetMenu")
@@ -246,8 +266,29 @@ class ExportSetupPage(QWidget):
         menu.addAction("另存为…", w._save_preset_as)
         menu.addSeparator()
         menu.addAction("删除自定义预设", w._delete_user_preset)
+        from ..studio.creator_review import open_review
+        w.creator_export_action = menu.addAction("创作者记忆…", lambda: open_review(w, w.project, kind="export"))
         from ..design.tool_menu import set_click_menu
         set_click_menu(w.preset_menu_button, menu)
+        w.delivery_mode = w._combo((("智能导出", "auto"), ("Rust 快速导出", "rust"),
+                                    ("完整进阶渲染", "full"),
+                                    # its window is a script beside the source tree: an installed program has none
+                                    *(() if getattr(sys, 'frozen', False) else (("独立救援导出", "rescue"),)),
+                                    ("无损快速导出", "lossless"), ("智能渲染（精确剪切）", "smart")))
+        w.delivery_mode.setObjectName("exportDeliveryMode")
+        bind_text(w.delivery_mode, "导出加速方式", property="accessibleName")
+        bind_text(w.delivery_mode, "无损模式保留视频原包，混音或音频边界不连续时单独编码音频。不会移动剪切点。", property="toolTip")
+        w.delivery_mode.currentIndexChanged.connect(w._target_changed)
+        w.burn_captions = ExportSwitch()
+        bind_text(w.burn_captions, "烧录")
+        bind_text(w.burn_captions, "将字幕烧录到视频画面", property="toolTip")
+        bind_text(w.burn_captions, "烧录字幕", property="accessibleName")
+        w.burn_captions.setChecked(True)
+        w.burn_captions.toggled.connect(w.burn_plain.setEnabled)
+        w.burn_captions.toggled.connect(w._target_changed)
+        frame.head.setSpacing(3)
+        frame.head.setContentsMargins(2, 0, 2, 0)
+        frame.head.addWidget(w.burn_captions)
         frame.head.addWidget(w.burn_plain)
         frame.head.addWidget(w.preset_menu_button)
 
@@ -277,12 +318,13 @@ class ExportSetupPage(QWidget):
         w.resolution.currentIndexChanged.connect(w._resolution_changed)
         w.fps = w._combo((("源帧率", 0.0), ("60 fps", 60.0), ("30 fps", 30.0), ("24 fps", 24.0), ("自定义", -1.0)))
         w.fps.currentIndexChanged.connect(w._fps_changed)
-        w.audio = w._combo((("直接复制", "copy"), ("AAC", "aac"), ("无音频", "none")))
+        w.audio = w._combo((("直接复制", "copy"), ("保留独立音轨", "separate"), ("AAC", "aac"), ("无音频", "none")))
         w.audio.currentIndexChanged.connect(w._audio_changed)
-        w.parallel_segments = w._combo((("自动", 0), ("标准（单路）", 1), ("加速（双路）", 2)))
+        w.parallel_segments = w._combo((("自动", 0), ("标准（单路）", 1), ("加速（双路）", 2),
+                                        ("最多 4 路", 4), ("最多 5 路", 5), ("最多 6 路", 6)))
         w.parallel_segments.setObjectName("exportParallelSegments")
-        acceleration = captioned("导出加速", w.parallel_segments)
-        bind_text(acceleration, "自动根据任务和可用资源选择。并行加速时，压制画面显示的是第一段。", property="toolTip")
+        acceleration = captioned("导出加速方式", w.delivery_mode)
+        bind_text(acceleration, "视频并行编码。自动根据任务和可用资源选择。并行加速时，压制画面显示的是第一段。", property="toolTip")
         grid = QGridLayout()
         grid.setSpacing(10)
         for index, cell in enumerate((captioned("编码", w.codec), captioned("分辨率", w.resolution), captioned("帧率", w.fps),
@@ -291,6 +333,26 @@ class ExportSetupPage(QWidget):
         for index in range(3):
             grid.setColumnStretch(index, 1)
         frame.rows.addLayout(grid, 19)
+        w.shadow_compat = ExportSwitch()
+        bind_text(w.shadow_compat, "高速相容导出 · 本次接受 ASS 字影不柔化")
+        bind_text(w.shadow_compat, "仅智能导出可用。字影边缘会变硬，其他不支持的效果仍用完整渲染。需 H.264 均衡、VBR、AAC 192 或无音频。", property="toolTip")
+        def sync_shadow():
+            w.shadow_compat.setChecked(False)
+            w.shadow_compat.setVisible(w.delivery_mode.currentData() == 'auto' and w.burn_captions.isChecked())
+        w.delivery_mode.currentIndexChanged.connect(sync_shadow)
+        w.burn_captions.toggled.connect(sync_shadow)
+        sync_shadow()
+        frame.rows.addWidget(w.shadow_compat)
+        w.incremental = ExportSwitch()
+        w.incremental.setObjectName('exportIncremental')
+        w.incremental.toggled.connect(w._target_changed)
+        bind_text(w.incremental, '断点续算与增量重导出 · 复用已验证的段')
+        bind_text(w.incremental, 'H.264 MP4/MOV，x264 或 NVIDIA。首次按独立 GOP 编码，需要额外时间和磁盘。重开后在导出队列继续。不能安全切分的合成会完整渲染。', property='toolTip')
+        def sync_incremental():
+            w.incremental.setVisible(w.delivery_mode.currentData() == 'full')
+        w.delivery_mode.currentIndexChanged.connect(sync_incremental)
+        sync_incremental()
+        frame.rows.addWidget(w.incremental)
         # What the quality means is said on its cell, so the heading stays one line.
         w.quality_hint = w.quality._caption_host
         self._custom_numbers(frame)
@@ -355,11 +417,15 @@ class ExportSetupPage(QWidget):
         w.encoder = field_width(ExportChoiceBox(), "preferred", size="compact")
         w._populate_encoders()
         w.encoder.currentIndexChanged.connect(w._encoder_changed)
-        w.encoder_preset = w._combo((("最快", "fastest"), ("快速", "fast"), ("均衡（推荐）", "balanced"),
+        w.encoder_preset = w._combo((("最快", "fastest"), ("极速", "turbo"),
+                                     ("快速", "fast"), ("均衡（推荐）", "balanced"),
                                      ("高质量", "quality"), ("最高质量", "best")))
+        w.encoder_preset.setItemData(w.encoder_preset.findData("turbo"),
+                                     "NVENC 使用 p2，其他编码器按快速处理。", Qt.ItemDataRole.ToolTipRole)
         w.encoder_preset.setCurrentIndex(w.encoder_preset.findData("balanced"))
         frame.rows.addLayout(_row((captioned("编码器", w.encoder, role="preferred"), 1),
-                                  (captioned("编码速度", w.encoder_preset), 1)), 10)
+                                  (captioned("编码速度", w.encoder_preset), 1),
+                                  (captioned("并行编码", w.parallel_segments), 1)), 10)
         w.rate_control = field_width(ExportChoiceBox(), "compact", size="compact")
         w.rate_control.currentIndexChanged.connect(w._rate_control_changed)
         w.rate_control_choice = ExportSegments(w.rate_control)
@@ -383,6 +449,9 @@ class ExportSetupPage(QWidget):
         w.profile = w._combo((("自动", ""), ("High", "high"), ("Main", "main")))
         w.level = w._combo((("自动", ""), ("4.1", "4.1"), ("5.1", "5.1")))
         w.pixel_format = w._combo((("yuv420p", "yuv420p"), ("yuv420p10le", "yuv420p10le")))
+        for field in (w.encoder_preset, w.profile, w.level, w.pixel_format):
+            field.currentIndexChanged.connect(w._target_changed)
+        w.gop.valueChanged.connect(w._target_changed)
         bind_text(w.gop, "自动", property="specialValueText")
         cells = []
         for caption, field, hint in (("兼容档位", w.profile, "控制编码兼容性。通常保持自动即可。"),
@@ -480,6 +549,12 @@ class ExportSetupPage(QWidget):
         w.output_layout_preview.hide()
         layout.addWidget(w.output_layout_preview)
         layout.addLayout(self._range(panel))
+        if w.project_path and hasattr(w, "open_outputs"):
+            w.outputs_button = ExportButton(role="quiet", height=36, depth=2, size=14, pad=12)
+            w.outputs_button.setObjectName("exportOutputsButton")
+            bind_text(w.outputs_button, "成片清单与交付检查")
+            w.outputs_button.clicked.connect(lambda: w.open_outputs())
+            layout.addWidget(w.outputs_button)
 
         scroll = w.preview_scroll = _scroll("exportPreviewScroll", "exportPreviewViewport")
         if os.name == "nt" and w._preview_widget is not None:
@@ -561,15 +636,23 @@ class ExportSetupPage(QWidget):
 
     def fit_range(self, width: int) -> None:
         """One row only when the choice, both points and 清除范围 fit beside each other."""
+        # Windows may clamp a top-level workspace to a small high-DPI desktop.
+        narrow = width < 445
+        self.w.preview_scrub.parentWidget().layout().setSpacing(4 if narrow else 14)
+        self.w.duration_label.setVisible(width >= 355)
+        self.w.project_range_bar.layout().setDirection(
+            QHBoxLayout.Direction.TopToBottom if narrow else QHBoxLayout.Direction.LeftToRight)
+        if self.w._compact_layout:
+            self.w.preview_host.setMinimumWidth(230 if narrow else 360)
         choice = max(self.w.export_range_choice._needed_width(), 220)
         needed = choice + self.w.project_range_bar.minimumSizeHint().width() + self.clear_range.sizeHint().width() + 2 * 10 + 24
-        self.w.export_range_choice.setMinimumWidth(min(choice, 260) if width >= needed else 180)
+        self.w.export_range_choice.setMinimumWidth(122 if narrow else min(choice, 260) if width >= needed else 180)
         self.stack_range(width < needed)
 
     # ---- the bar below -----------------------------------------------------------
     def _footer(self) -> QWidget:
         w = self.w
-        bar, row, words = footer_bar()
+        bar, row, words = footer_bar(plan_line=True)
         w.status = ElidedLabel("", minimum=0, mode=Qt.TextElideMode.ElideMiddle)
         w.status.setObjectName("exportOutputPath")
         w.summary = ElidedLabel("", minimum=0, mode=Qt.TextElideMode.ElideRight)
@@ -577,13 +660,21 @@ class ExportSetupPage(QWidget):
         w.summary.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
         w.estimated_size = SpareWords("", minimum=0, mode=Qt.TextElideMode.ElideRight)
         w.estimated_size.setObjectName("exportEstimate")
+        w.delivery_summary = ElidedLabel("", minimum=0, mode=Qt.TextElideMode.ElideRight)
+        w.delivery_summary.setObjectName("exportOutputPath")
+        words.setSpacing(0)
+        # Show the decision above the entire row. Beside the four actions
+        # Windows elided the percentages even though the tooltip was complete.
+        w.delivery_summary.setContentsMargins(28, 0, 12, 0)
+        w.delivery_summary.setFixedHeight(20)
+        bar.layout().insertWidget(0, w.delivery_summary)
         words.addWidget(w.status)
         words.addLayout(_row((w.summary, 0), (w.estimated_size, 1), spacing=14))
         w.subtitle_issues_button = issues_button(w)
         w.queue_button = ExportButton(role="quiet", height=46, depth=3, size=16, pad=20)
         bind_text(w.queue_button, "加入队列")
         w.queue_button.setObjectName("exportQueueButton")
-        w.queue_button.clicked.connect(w._enqueue)
+        w.queue_button.clicked.connect(lambda _checked=False: w._enqueue())
         # 2026-12-09 (user): export in the background and go straight back to editing.
         from .background_exports_ui import follow_enabled
         w.background_button = ExportButton(role="quiet", height=46, depth=3, size=16, pad=20)
@@ -607,13 +698,19 @@ class ExportSetupPage(QWidget):
         w, self.kind = self.w, kind
         audio, files = kind == "audio", kind == "subtitles"
         self.media.setVisible(not files)
-        self.subtitles.setVisible(files)
+        if files:
+            self.prepare_subtitles()
+        if self.subtitles is not None:
+            self.subtitles.setVisible(files)
         w.renderer_badge.setVisible(not files)
         w.source_pill.setVisible(kind == "video" and source_is_audio_only(w.project))
         for widget in (w.picture_card, w.encoding_card, self.container):
             widget.setVisible(not audio)
         for widget in (w.audio_formats, w.audio_delivery):
             widget.setVisible(audio)
+        w.delivery_summary.setVisible(not audio and not files)
+        if (audio or files) and hasattr(w, '_plan_preview'):
+            w._plan_preview.stop()
         w.subtitle_issues_button.setVisible(not audio)
         w.filename_extension.setVisible(not files)
         # One name for all three: the well moves to the frame that is shown.
@@ -638,7 +735,8 @@ class ExportSetupPage(QWidget):
             w.preview_host.setMinimumSize(*((360, 203) if compact else (520, 292)))
             w.export_button.least_width = 170 if compact else 250
             w.export_button.updateGeometry()
-        self.subtitles.fit(width, compact)
+        if self.subtitles is not None:
+            self.subtitles.fit(width, compact)
 
     width_left = None
 
@@ -653,13 +751,20 @@ def folder_button() -> ExportButton:
     return button
 
 
-def footer_bar() -> tuple[PlateFrame, QHBoxLayout, QVBoxLayout]:
+def footer_bar(*, plan_line=False) -> tuple[PlateFrame, QHBoxLayout, QVBoxLayout]:
     """(bar, its row, the two lines at its left)"""
     bar = PlateFrame("calm")
     bar.setObjectName("exportFooter")
     bar.setProperty("plate", "calm")
     bar.setFixedHeight(FOOTER)
-    row = QHBoxLayout(bar)
+    if plan_line:
+        outer = QVBoxLayout(bar)
+        outer.setContentsMargins(0, 1, 0, 1)
+        outer.setSpacing(0)
+        row = QHBoxLayout()
+        outer.addLayout(row, 1)
+    else:
+        row = QHBoxLayout(bar)
     row.setContentsMargins(28, 0, 12, 0)
     row.setSpacing(12)
     holder = QWidget()

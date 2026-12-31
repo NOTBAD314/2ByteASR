@@ -169,7 +169,11 @@ def iter_text_entries(project, *, mode="both", tracks=None, cue_ids=None, includ
     cue_info = imported.get("cues", {})
     wanted = None if cue_ids is None else set(cue_ids)
     rows = read_cues(project)
-    if rows is not getattr(project, '__dict__', {}).get('cues'):
+    # For an original-only operation on independent manuscript rows, no other
+    # text or translation group is needed. Keep document order, even on imports.
+    if mode == "original" and not track_info and hasattr(rows, 'tree'):
+        rows = [c for c in rows.tree if wanted is None or c.id in wanted]
+    elif rows is not getattr(project, '__dict__', {}).get('cues'):
         rows = list(rows)               # detached rows: built once for the passes below
     selected = rows if wanted is None else [c for c in rows if c.id in wanted]
     needs_references = any(track_info.get(c.speaker_id,{}).get('role') in {'translation','independent'} for c in selected)
@@ -181,7 +185,7 @@ def iter_text_entries(project, *, mode="both", tracks=None, cue_ids=None, includ
             external_sources.setdefault((record['export_id'], record['source_cue']), []).append(cue)
     translated = translation_view(project, include_status=False, cue_ids=cue_ids) if mode != "original" else {}
     group_sources = {}
-    group_ids={str(group['id']) for c in selected if (group:=c.appearance_override.get('translation_group',{})).get('id') and group.get('text')}
+    group_ids=set() if mode == "original" else {str(group['id']) for c in selected if (group:=c.appearance_override.get('translation_group',{})).get('id') and group.get('text')}
     for cue in (sorted(rows, key=lambda c: (c.start_ms, c.end_ms, c.id)) if mode != 'original' and group_ids else ()):
         group = cue.appearance_override.get('translation_group', {})
         if str(group.get('id')) in group_ids:

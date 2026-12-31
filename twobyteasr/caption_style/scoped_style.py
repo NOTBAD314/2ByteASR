@@ -6,6 +6,7 @@ import json
 
 from .style_resolution import APPEARANCE_FIELDS, TRANSFORM_FIELDS, resolve_cue_visual
 from ..timeline.studio_commands import SetCuesPresentationCommand
+from ..projects.document_read import read_fields, read_selected, read_value
 
 GEOMETRY = frozenset(('position_x', 'position_y', 'scale_x', 'scale_y', 'alignment',
                       'margin_l', 'margin_r', 'margin_v', 'rotation'))
@@ -31,7 +32,6 @@ def property_patch(before, after):
 def effective_layer_style(project, cue, layer='original'):
     if layer=='group':layer='original'
     from .bilingual_layout import settings_from_state, _translation_font
-    from ..projects.document_read import read_fields, read_value
     settings = settings_from_state(read_fields(project, 'studio_state'))
     from .caption_layer_transform import layer_values,materialize_layer
     base=materialize_layer(cue,layer) if layer_values(cue,layer).get('style_id') else cue
@@ -75,7 +75,7 @@ def style_patch_command(project, cue_ids, fields, *, recipe_patch=None, layer='o
                         replace_recipe=False,cancel_check=None):
     """Copy nested recipe data on write and retain every other cue property."""
     chosen = frozenset(cue_ids)
-    cues = [cue for cue in project.cues if cue.id in chosen]
+    cues = read_selected(project, chosen)
     if not cues or not (fields or recipe_patch):
         return None
     if layer not in ('original', 'translation', 'group'):
@@ -83,7 +83,7 @@ def style_patch_command(project, cue_ids, fields, *, recipe_patch=None, layer='o
     from .paint_patch import paint_only,paint_command,redundant_solid_fill
     if allow_paint and (paint_only(fields,recipe_patch) or redundant_solid_fill(project,cues,fields,recipe_patch,layer)):
         return paint_command(project,cue_ids,fields,layer=layer,changed=changed)
-    if layer != 'group' and GEOMETRY.intersection(fields) and any(project.generation_metadata.get('translations', {}).get(c.id) for c in cues):
+    if layer != 'group' and GEOMETRY.intersection(fields) and any(read_value(project, 'generation_metadata', 'translations', {}).get(c.id) for c in cues):
         from ..i18n import tr
         raise ValueError(tr('双语字幕的位置与缩放请选择整组后调整'))
     styles = {s.id: deepcopy(s) for s in project.styles}
@@ -101,7 +101,7 @@ def style_patch_command(project, cue_ids, fields, *, recipe_patch=None, layer='o
         if cancel_check is not None and cancel_check():return None
         cache_key=json.dumps((cue.style_id,cue.base_preset_id,cue.speaker_id,
             cue.appearance_override,cue.transform,
-            project.generation_metadata.get('translations',{}).get(cue.id,'')),
+            read_value(project, 'generation_metadata', 'translations', {}).get(cue.id,'')),
             ensure_ascii=False,sort_keys=True)
         hit=materialized.get(cache_key)
         if hit is not None:
@@ -111,7 +111,7 @@ def style_patch_command(project, cue_ids, fields, *, recipe_patch=None, layer='o
         appearance = deepcopy(cue.appearance_override)
         transform = deepcopy(cue.transform)
         style_ids[cue.id], effect_ids[cue.id] = cue.style_id, cue.effect_id
-        if layer == 'original' and project.generation_metadata.get('translations', {}).get(cue.id):
+        if layer == 'original' and read_value(project, 'generation_metadata', 'translations', {}).get(cue.id):
             # Editing the source must not change an inherited translation face.
             previous_translation = effective_layer_style(project, cue, 'translation')
             language = appearance.setdefault('translation', {})

@@ -29,7 +29,7 @@ CHANGED = ('app.bunny_pairings', 'app.bunny_chat', 'app.bunny_howto', 'app.bunny
            'app.bunny_troubleshoot', 'app.tutorial_chapters', 'app.home_script_match',
            'recognition.asr', 'recognition.diagnosis_checks', 'recognition.firered_silence_recheck',
            'recognition.independent_review')
-QUESTIONS = (('日语视频怎么搭配模型', '搭配（日语'), ('主力转写用哪个模型好', '主力转写（先推荐 MOSS、MAI 2.5 或 Qwen-Audio 3.1）'),
+QUESTIONS = (('日语视频怎么搭配模型', '搭配（日语'), ('主力转写用哪个模型好', '主力转写（先推荐 MOSS、MAI 2.5 或 Qwen Audio 4）'),
              ('字幕時間軸選哪個', '字幕时间轴（只能选本机模型）'))
 
 
@@ -113,7 +113,7 @@ def start(window, output: Path):
         from ..recognition.recognition_choices import host_profile
         host = host_profile()
         result['metrics']['host'] = dict(nvidia=host.cuda_possible, system=host.system)
-        named = all(word in text for word in ('MOSS（本机）', 'MAI 2.5（云端）', 'Qwen-Audio 3.1（云端）', 'FireRedASR2-AED',
+        named = all(word in text for word in ('MOSS（本机）', 'MAI 2.5（云端）', 'Qwen Audio 4（云端）', 'FireRedASR2-AED',
                                               'Qwen3 对齐', '搭配（中文', '搭配（日语', '搭配（英语、韩语和欧洲语言'))
         check('T: 搭配表有三个推荐主力，中文、日语和其他语言各有搭配', named, dict(characters=len(text)))
         check('T: 没有 NVIDIA 显卡才说本机 MOSS 不能用',

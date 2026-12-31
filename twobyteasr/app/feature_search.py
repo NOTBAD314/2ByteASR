@@ -43,6 +43,21 @@ def _focus_home(window, attribute):
     return run
 
 
+def _studio_clip_retime(window):
+    def run():
+        studio = window.built_page('studio')
+        if studio is not None and getattr(studio, 'project', None) is not None:
+            from ..studio.palette_places import open_clip_retime
+            window._open_subtitle_studio()
+            open_clip_retime(studio)
+            return
+        from PySide6.QtWidgets import QMessageBox
+        from ..i18n import tr
+        QMessageBox.information(window, tr('片段变速与音高'),
+                                tr('请先在字幕工作台打开工程，选择视频或音频片段，再打开视频面板中的「片段变速与音高」。时间轴上的预览倍速只影响播放。'))
+    return run
+
+
 def _studio_punctuation(window):
     def run():
         studio = window.built_page('studio')
@@ -56,6 +71,25 @@ def _studio_punctuation(window):
         QMessageBox.information(window, tr('字幕标点'), tr('当前工程的标点在字幕工作台工具栏“标点”里切换；'
                                                           '新任务的默认值在首页“字幕语言与输出”最右边。'))
         _focus_home(window, 'subtitle_punctuation')()
+    return run
+
+
+def _subtitle_export(window):
+    """Offer options only for the project the user is looking at. Never write a file here."""
+    def run():
+        studio = window.built_page('studio')
+        if studio is not None and studio.isVisible() and getattr(studio, 'project', None) is not None:
+            studio.export_subtitles()
+            return
+        result = getattr(window, 'export_result_button', None)
+        if result is not None and result.isVisible() and result.isEnabled():
+            result.click()
+            return
+        from PySide6.QtWidgets import QMessageBox
+        from ..i18n import tr
+        QMessageBox.information(window, tr('导出字幕'),
+                                tr('先打开有字幕的工程，在字幕工作台点「导出字幕」（Ctrl+E），选择 SRT、ASS 等格式。'
+                                   '刚识别完时也可以在完成页点「导出字幕」。'))
     return run
 
 
@@ -83,12 +117,17 @@ def entries(window) -> list[Entry]:
               '首页 → 字幕语言与输出', _focus_home(window, 'subtitle_punctuation'), key='punctuation_new_task'),
         Entry('字幕标点（当前工程）', ('标点', 'punctuation', '导出标点', '预览标点'),
               '字幕工作台 → 工具栏“标点”', _studio_punctuation(window), key='punctuation_project'),
+        Entry('导出字幕文件', ('导出字幕', '字幕导出', '字幕怎么导出', '保存字幕', 'export subtitles',
+                              '导出 SRT', '导出SRT', '导出 ASS', '导出ASS', '导出 WebVTT', '导出WebVTT'),
+              '识别完成页 → 导出字幕，或字幕工作台 → 导出字幕（Ctrl+E）', _subtitle_export(window), key='subtitle_export'),
         Entry('数学公式（$…$ 显示为 x²、∫ 等符号）', ('公式', '数学', 'math', 'latex', 'katex', '上标', '下标', '积分',
                                                      '分数', '根号'),
               '字幕工作台 → 工具栏“标点” → 数学公式', _studio_math(window), key='math_formula'),
         Entry('Qwen 官方 API（千问AI平台 / Qwen Cloud）', ('qwen', 'qwen cloud', '通义', '千问', '千问ai平台', 'qianwen',
                                                          '中国站', '国际站', 'qwen-audio', '3.1', 'api key', '官网'),
               '申请与设置 API → Qwen 官方 API', _api(window, 'qwen_cloud_filetrans'), key='api_qwen_cloud'),
+        Entry('Qwen Audio 4（Qwen-Audio-4-ASR）', ('qwen', 'qwen-audio', '4.0', 'qwen4', '通义', '千问', '热词', '上下文', '说话人'),
+              '申请与设置 API → Qwen Audio 4', _api(window, 'qwen_audio_4'), key='api_qwen_audio_4'),
         Entry('阿里云百炼 · 录音文件识别', ('百炼', 'bailian', 'dashscope', 'qwen', '阿里云', 'oss', 'workspace'),
               '申请与设置 API → 阿里云百炼', _api(window, 'qwen31_filetrans'), key='api_bailian'),
         Entry('MOSS Pro 云端（MOSI）', ('moss', 'mosi', '云端', '说话人'), '申请与设置 API → MOSI',
@@ -101,6 +140,10 @@ def entries(window) -> list[Entry]:
               '说明 → 选择识别方式', lambda: window._next_step_action('choose_plan'), key='recognition_mode'),
         Entry('模型工坊（下载与管理模型）', ('模型', '下载', 'moss', 'firered', 'qwen', 'sensevoice', 'workshop'),
               '顶栏 → 模型工坊', open_workshop, key='model_workshop'),
+        Entry('片段变速与音高', ('片段变速', '片段變速', '片段速度', '速度曲线', '速度曲線', '曲线变速', '分段变速', '变速', '變速', '倍速', '调速', '速度', '持续时间', '目标时长',
+                            '影片變速', '视频变速', '音频变速', '音訊變速', '音频变调', '音訊變調', '調速', '变速不变调',
+                            '半音', '音分', '变调', '變調', '保调', '恢复原速', 'retime', 'clip speed', 'pitch', 'duration'),
+              '字幕工作台 → 视频 → 片段变速与音高', _studio_clip_retime(window), key='clip_retime'),
         Entry('快捷键', ('快捷键', '按键', 'shortcut', 'hotkey', '键盘', 'q/w', 'q', 'w', '改键'),
               '应用设置 → 快捷键', _settings(window, '快捷键'), key='shortcuts'),
         Entry('外部 AI 连接（MCP）', ('mcp', 'claude', 'ai 助手', '外部 ai', 'chatgpt', 'cursor', '连接'),

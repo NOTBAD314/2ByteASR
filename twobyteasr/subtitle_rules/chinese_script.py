@@ -23,6 +23,7 @@ for the workbench command that converts a whole project either way;
 ``for_project`` converts newly produced text of a 繁體 project.
 """
 from __future__ import annotations
+from collections.abc import Mapping
 
 import json
 from pathlib import Path
@@ -42,7 +43,26 @@ _FOLD: dict[str, str] | None = None
 def _load(path: Path) -> tuple[dict, dict, dict]:
     """(characters, phrases, longest phrase per first character); empty when the data is missing."""
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        # Import only on demand. Keep the menu, preview and first conversion
+        # on the same fully built table, including the original phrase order.
+        import hashlib
+        from ._script_prefixes import BY_DIGEST
+        raw = path.read_bytes()
+        groups = BY_DIGEST.get(hashlib.sha256(raw).hexdigest())
+        if groups is not None:
+            try:
+                import orjson
+            except ImportError:
+                payload = json.loads(raw.decode("utf-8"))
+            else:
+                payload = orjson.loads(raw)
+            phrases = payload["phrases"]
+            phrases.update(dict.fromkeys(payload["same"]))
+            longest = {}
+            for size, initials in groups.items():
+                longest.update(dict.fromkeys(initials, size))
+            return payload["chars"], phrases, longest
+        payload = json.loads(raw.decode("utf-8"))
         chars = {str(k): str(v) for k, v in dict(payload["chars"]).items() if len(k) == len(v) == 1}
         phrases: dict[str, str | None] = {str(k): str(v) for k, v in dict(payload["phrases"]).items()
                                           if len(k) == len(v) > 1}
@@ -161,7 +181,7 @@ def fold(text: str) -> str:
 def project_script(project) -> str:
     """zh-Hant when the project records 繁體 subtitles (delivered or converted), else zh-Hans."""
     metadata = getattr(project, "generation_metadata", None)
-    language = metadata.get("language") if isinstance(metadata, dict) else None
+    language = metadata.get("language") if isinstance(metadata, Mapping) else None
     return normalize_script(language.get("script") if isinstance(language, dict) else None)
 
 

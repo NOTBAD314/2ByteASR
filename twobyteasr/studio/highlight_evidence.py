@@ -166,6 +166,9 @@ def prepare_evidence(project, locals_, document=None, *, offset_ms=0):
                                  source_path=project.media.path, file_path=document.path))
                 if len(seen) >= 16:
                     break
+        if getattr(local, "episode", None) is not None:
+            from .highlight_links import annotate
+            rows = annotate(project, local, rows)
         local.evidence_rows = rows
 
 
@@ -186,6 +189,12 @@ def dialogue_range(project, local):
     guessed visual event. A long unbroken transcript stays a pending lead."""
     from .studio_highlight_analyzer import SEMANTIC_SUBTITLE_PATTERN
     rows = [r for r in getattr(local, 'evidence_rows', []) if r['kind'] == 'subtitle']
+    if hasattr(local, 'anchor'):
+        story = [r for r in rows if r['start_ms'] < local.end_ms and r['end_ms'] > local.start_ms]
+        anchor = next((r for r in story if r['start_ms'] == local.anchor), None)
+        if anchor and all(local.start_ms <= r['start_ms'] < r['end_ms'] <= local.end_ms for r in story):
+            return story, anchor
+        return None, None
     groups = []
     for row in rows:
         if not groups or row['start_ms'] - groups[-1][-1]['end_ms'] >= 2000:
@@ -238,6 +247,20 @@ def local_candidate(project, local):
         rows = [r for r in getattr(local, 'evidence_rows', []) if r['kind'] == 'subtitle']
         title = tr('字幕提到「{quote}」',quote=rows[0]['text'][:30]) if rows else tr('{time} 附近有对话线索',time=clock(local.start_ms))
         reason = tr('前后对话尚不能分成完整片段，请先查看现场并设置起止。')
+    episode = getattr(local, "episode", None)
+    if core and episode is not None:
+        opening = project.cues[episode.setup if episode.setup is not None else episode.first]
+        def fragment(text):
+            text = text.strip().rstrip("。.")
+            return text if len(text)<=24 else text[:23]+"…"
+        title = "「" + fragment(core["text"]) + "」"
+        reason = f"从「{fragment(opening.text)}」接到「{fragment(group[-1]['text'])}」。"
+    if core and getattr(local, 'local_reason', ''):
+        reason = local.local_reason + '。' + reason
+    if core and getattr(local, 'sound', None) is not None:
+        reason += f' {clock(local.sound)} 附近音量突升，可能是环境声，请试听。'
+    if core and getattr(local, 'delay', None) is not None:
+        reason += f' 弹幕反应约晚 {local.delay/1000:.1f} 秒。'
     candidate = HighlightCandidate(
         id=stable_id(project.media.path, local.start_ms, local.end_ms), title=title,
         source_path=project.media.path, source_duration_ms=int(project.media.duration_ms or 0),
@@ -274,7 +297,8 @@ def evidence_payload(project, local):
         dialogue = [r for r in rows if r['kind'] == 'subtitle']
         reactions = [r for r in selected if r['kind'] == 'danmaku'][:16]
         budget = 80 - len(reactions)
-        peak = local.danmaku.start_ms if local.danmaku else (local.start_ms + local.end_ms) // 2
+        peak = getattr(local, 'anchor', local.danmaku.start_ms if local.danmaku
+                       else (local.start_ms + local.end_ms) // 2)
         i = min(range(len(dialogue)), key=lambda n: abs(dialogue[n]['start_ms'] - peak), default=0)
         left = max(0, min(i - budget // 2, len(dialogue) - budget))
         selected = dialogue[left:left+budget] + reactions
@@ -284,7 +308,8 @@ def evidence_payload(project, local):
               for row in selected]
     return dict(candidate_id=stable_id(project.media.path, local.start_ms, local.end_ms),
                 context_range={'start_ms': start, 'end_ms': end},
-                reaction_range={'start_ms': local.start_ms, 'end_ms': local.end_ms},
+                reaction_range={'start_ms': local.danmaku.start_ms if local.danmaku and hasattr(local, 'anchor') else local.start_ms,
+                                'end_ms': local.danmaku.end_ms if local.danmaku and hasattr(local, 'anchor') else local.end_ms},
                 transcript_complete=sum(r['kind']=='subtitle' for r in selected) == sum(r['kind']=='subtitle' for r in rows), evidence=selected)
 
 

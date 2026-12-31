@@ -89,7 +89,7 @@ def test_real_translation_result_ownership(store,monkeypatch,change):
     from twobyteasr.subtitle_rules.subtitle_translation import translation_source,source_sha
     source=translation_source(p)
     result=TranslationResult(dialog._target(),'synthetic','offline',project_id=source.project_id,
-        project_instance=source.project_instance,content_revisions=dict(source.content_revisions),
+        project_instance=source.project_instance,
         sources={'one':'原文秘密'},
         translations={'one':TranslatedItem('one','翻譯秘密','原文秘密',source_sha('原文秘密'),'')})
     if change=='project':page.project=project()

@@ -1,0 +1,40 @@
+<script type="application/json" id="params">{"seconds":3,"total":7,"have":4,"add":0,"add_at":0.6,"note":"还差 {left} 个","letter":"S","ink":"#ffb21e","x":50}</script>
+<style>{{part:pass.css}}
+.hang{position:absolute;top:0;width:90px;transform-origin:50% 0}
+.hang .strap{left:50%;height:330px}.hang .clasp{left:50%;top:21px;width:30px;height:15px;margin-left:-15px}
+.badge{position:absolute;left:0;right:0;top:30px;height:126px;background:var(--slate);border:3px solid var(--gold);border-radius:9px;box-shadow:0 7px 14px #0007;overflow:hidden}
+.badge .slot{position:absolute;left:50%;top:6px;width:22px;height:6px;margin-left:-11px;border-radius:3px;background:#05060a}
+.badge .pic{position:absolute;left:6px;right:6px;top:17px;bottom:21px;background:#2a3040 center 22%/cover no-repeat;border-radius:3px;display:grid;place-items:center;font:italic 800 52px/1 Oxa;color:var(--gold)}
+.badge .rank{position:absolute;left:7px;bottom:-1px;font:italic 800 21px/21px Oxa;color:var(--gold)}
+.badge .dots{position:absolute;right:7px;bottom:7px;width:30px;height:6px;background:repeating-linear-gradient(90deg,#fff9 0 3px,transparent 3px 6px)}
+.off .badge{border-color:var(--line)}.off .pic{background:repeating-linear-gradient(135deg,#232938 0 7px,#1c2130 7px 14px);border:2px dashed #59637a;font:44px/1 Smiley;color:#7f8aa3}
+.off .rank{color:#59637a}.off .dots{opacity:.3}.off.lit .badge,.off.lit .pic{border-color:var(--gold)}.off.lit .pic{color:#fff}
+#row{position:absolute;top:0;transform-origin:0 0}
+#n{position:absolute;top:34px;white-space:nowrap;line-height:1;font-size:70px;--ink:13px}#n b{font-weight:400;font-size:104px;color:var(--gold)}
+#n small{display:block;font-size:31px;--ink:9px;color:#dfe5f2;margin:-4px 0 0 4px}
+</style><div id="stage" data-card="tally"></div>
+<script>{{part:pass.js}}
+const PIC='{{image:portrait}}',total=clamp(Math.round(P.total),1,12),have=clamp(Math.round(P.have),0,total),add=clamp(Math.round(P.add),0,total-have);
+const one=off=>`<div class="hang${off?' off':''}"><div class="strap"></div><div class="clasp"></div><div class="badge"><div class="slot"></div><div class="pic">${off?'?':PIC?'':safe(P.letter)}</div><div class="rank">${safe(P.letter)}</div><div class="dots"></div></div></div>`;
+S.innerHTML=`<div id="row">${Array.from({length:total},()=>one(true)+one(false)).join('')}<div id="n" class="ink"><b></b>/${total}<small class="ink"></small></div></div>`;
+const all=$$('.hang'),pairs=Array.from({length:total},(_,i)=>[all[2*i],all[2*i+1]]);
+pairs.forEach(([o,f],i)=>{o.style.left=f.style.left=i*105+'px';if(PIC)f.querySelector('.pic').style.backgroundImage=`url("${PIC}")`});
+$('#n').style.left=total*105+16+'px';
+let wide=0;                    // 按最长的数字量一次，数字跳动时整排不会跟着挪
+function frame(t){
+  const g=gone(t),now=have+Array.from({length:add},(_,i)=>P.add_at+i*.22).filter(w=>t>=w).length,n=$('#n'),left=total-now,s=n.querySelector('small');
+  const write=(big,rest)=>{n.querySelector('b').textContent=big;s.textContent=rest?String(P.note).replace('{left}',rest):''};
+  if(!wide){write(total,total);wide=total*105+36+n.offsetWidth}
+  write(now,left);
+  const k=Math.min(1,(W-80)/wide),row=$('#row');
+  row.style.left=clamp(W*P.x/100-wide*k/2,40,Math.max(40,W-wide*k-40))+'px';row.style.transform=`scale(${k})`;
+  pairs.forEach(([o,f],i)=>{
+    const come=i*.045,p=out3(at(t,come,come+.28)),when=P.add_at+(i-have)*.22,mine=i>=have&&i<have+add,own=i<have||mine&&t>=when;
+    const pulse=!add&&i>=have?.85+(i-have)*.18:null,lit=pulse!==null&&t>=pulse&&t<END-.3;
+    let size=1;if(pulse!==null)size+=.13*Math.sin(Math.PI*out3(at(t,pulse,pulse+.4)));if(mine)size+=.16*Math.sin(Math.PI*at(t,when,when+.4));
+    const turn=mine?Math.abs(Math.cos(Math.PI*at(t,when-.12,when+.14))):1,lean=swing(t-come-.1,-17+i*1.3,8.5,3.4)+(mine?swing(t-when,t>when?8:0,10,4):0);
+    const m=`translateY(${mix(-210,0,p)-g*230}px) rotate(${lean}deg) scale(${size*turn},${size})`;
+    o.style.transform=f.style.transform=m;o.style.opacity=own?0:1;f.style.opacity=own?1:0;o.classList.toggle('lit',lit)});
+  const p=out3(at(t,.3,.55));
+  n.style.opacity=p*(1-g);n.style.transform=`translateX(${mix(34,0,p)}px)`;s.style.opacity=at(t,.7,.95)}
+</script>

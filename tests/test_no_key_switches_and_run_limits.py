@@ -95,6 +95,7 @@ def _sync_window(monkeypatch, missing, *, polish_on=True, group_on=True):
     window.unified_glm = SimpleNamespace(isChecked=lambda: True)
     window.share_key = SimpleNamespace(isChecked=lambda: True)
     window.ai_polish, window.ai_grouping = SwitchControl('校对'), SwitchControl('断句')
+    window.ai_polish_doubtful = SwitchControl('只校对有疑点的行')
     window.ai_polish.setChecked(polish_on)
     window.ai_grouping.setChecked(group_on)
     window.ai_key_off_note = QLabel()

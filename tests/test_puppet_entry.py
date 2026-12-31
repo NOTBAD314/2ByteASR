@@ -183,7 +183,10 @@ def _busy_dialogs(page):
 
 # ---------------------------------------------------------------- whether the entry is there
 
-def test_no_entry_without_a_downloadable_pack(page, monkeypatch):
+def test_no_entry_without_a_downloadable_pack(page, monkeypatch, tmp_path):
+    from .optional_component_locks import NOTHING_OFFERED, write_lock
+    monkeypatch.setenv(oc.LOCK_OVERRIDE_ENV, str(write_lock(tmp_path / 'lock.json', NOTHING_OFFERED)))
+    puppet_entry.forget_entry_visibility()
     assert puppet_entry.entry_visible() is False
     assert _clip_action(page, monkeypatch, *_picture(page), MAKE) is None
 

@@ -234,7 +234,7 @@ class CanvasSeekMixin:
             self._source_position_to_project_ms(float(position)),
             source_generation=int(observation['source_generation']), actor_sequence=int(observation['actor_sequence']),
             observed_monotonic_ts=float(observation['observed_monotonic_ts']),
-            playback_rate=float(observation.get('playback_rate', self._playback_rate)),
+            playback_rate=self._player_speed(observation),
             paused=True, seeking=False, seek_completed=True, source='frame_step', discontinuity=True,
             presentation_media_ms=self.visual_position()*1000,
             observed_perf_counter_ts=observation.get('observed_perf_counter_ts'))
@@ -340,6 +340,50 @@ class CanvasSeekMixin:
             # run them now that the pause is real (user pause or timeout).
             self.playback_state_changed.emit(True)
 
+    def _wake_on_seek_frame(self) -> None:
+        """The first picture of the new place wakes the UI instead of waiting for its next look."""
+        from ..playback.studio_mpv import MpvController
+        if not isinstance(self.controller, MpvController):
+            return
+        import weakref
+        canvas = weakref.ref(self)
+
+        def notify(controller, generation):
+            owner = canvas()
+            if owner is not None:
+                owner._seek_frame_ready.emit(controller, generation)
+        self.controller._seek_frame_ready = notify
+
+    def _player_target(self, target: float, project_ms: int | None, source: str | None = None) -> float:
+        """Adjust only the decoder's seek. Keep the transport and audio clocks at the edit."""
+        from ..playback.studio_mpv import LANDS_EARLY_S, MpvController
+        if target <= 0 or project_ms is None or not isinstance(self.controller, MpvController):
+            return target
+        page = self._studio_page()
+        project = getattr(page, 'project', None)
+        if project is None:
+            return target
+        from ..timeline.studio_edit_sequence import runtime_of
+        runtime = runtime_of(project)
+        piece = runtime.segment_at(int(project_ms))
+        if piece is None:
+            return target
+        path = str(self._media_path if source is None else source)
+        if path.lower().endswith('.edl'):
+            # An exact mpv seek accepts frames just before its target. Only a
+            # list has a different piece in this interval. Its clock can have
+            # a constant offset from the edited project while a list is reused.
+            inside = (int(project_ms) - piece.timeline_in_ms) / 1000
+            from ..timeline.studio_sequence_mapper import EDL_EDGE_MS
+            correction = LANDS_EARLY_S + EDL_EDGE_MS / 1000 - inside
+            remaining = (piece.timeline_out_ms - int(project_ms)) / 1000
+            if piece.timeline_in_ms > 0 and 0 < correction < remaining:
+                return target + correction
+            return target
+        if getattr(page, '_playback_mode', None) != 'mapped':
+            return target
+        return page._recording_seek_target(runtime, piece, path, target)
+
     def _seek_now(
         self,
         seconds: float,
@@ -354,7 +398,11 @@ class CanvasSeekMixin:
             self._eof_reached = False
             self._adopt_playback_snapshot(snapshot)
             return
-        if not self.controller:
+        if not self.controller and self._recovery_request is not None and math.isfinite(float(seconds)):
+            mapped = project_ms is not None and self._project_time_mapping_enabled
+            self._keep_for_recovery(clock_seconds=max(0., project_ms / 1000. if mapped else float(seconds)))
+            return
+        if not self.controller or getattr(self, '_recovery_blocked', False):
             return
         counters = getattr(self, "_perf_counters", None)
         if counters is not None:
@@ -426,20 +474,19 @@ class CanvasSeekMixin:
             if project_ms is not None:
                 self._active_seek_trace['requested_project_ms'] = int(project_ms)
                 self._tag_seek_project_domain(project_ms, target)
-        snapshot = self._playback_clock.begin_seek(clock_ms)
+        from ..playback.studio_mpv import NO_END, MpvController
         page = self._studio_page()
+        if isinstance(self.controller, MpvController):
+            self.controller.transport.timeline(getattr(page, 'project', None))
+            self._playback_clock.advance_generation_to(self.controller.source_epoch)
+        # Capture a matching presentation interval while the current generation
+        # still owns it. begin_seek invalidates the old frame witness.
+        decoder_target = self._player_target(target, project_ms) if accurate else target
+        snapshot = self._playback_clock.begin_seek(clock_ms)
         prepare_tail = getattr(page, '_prepare_audio_tail_seek', None)
         if callable(prepare_tail):
             prepare_tail(content_seconds, project_ms if project_ms is not None else round(clock_ms))
-        from ..playback.studio_mpv import MpvController
-        if isinstance(self.controller, MpvController):
-            import weakref
-            canvas = weakref.ref(self)
-            def notify(controller, generation):
-                owner = canvas()
-                if owner is not None:
-                    owner._seek_frame_ready.emit(controller, generation)
-            self.controller._seek_frame_ready = notify
+        self._wake_on_seek_frame()
         self._sync_timer.start(16)
         self._eof_reached = False
         self._adopt_playback_snapshot(snapshot)
@@ -450,10 +497,12 @@ class CanvasSeekMixin:
             try:
                 extra = {}
                 cut = getattr(page, '_next_decoder_cut_stop', None)
-                if self._seek_hold_active and cut and cut[0] is self.controller and cut[1]:
-                    extra['source_out_ms'] = cut[1][2]
+                if self._seek_hold_active and cut and cut[0] is self.controller:
+                    # With the seek, never after it: behind the old end the player stands at that end, and
+                    # what was cut out of the film played on from there (2026-12-25).
+                    extra['source_out_ms'] = cut[1][2] if cut[1] else NO_END
                 posted = bool(post(
-                    target,
+                    decoder_target,
                     accurate=accurate,
                     generation=self._playback_clock.generation,
                     **extra,
@@ -465,6 +514,9 @@ class CanvasSeekMixin:
                 # Optimistic playhead already moved via begin_seek; the
                 # deferred revive will resume from this position.
                 self.mark_seek_stage("T3_seek_command_posted", accurate=bool(accurate), source_dead=True)
+                return
+            if isinstance(self.controller, MpvController):
+                self._request_player_recovery('seek_submission_rejected')
                 return
             self.controller.seek(target, accurate=accurate)
         self.mark_seek_stage("T3_seek_command_posted", accurate=bool(accurate))

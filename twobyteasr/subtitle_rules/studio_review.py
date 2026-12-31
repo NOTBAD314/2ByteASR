@@ -388,7 +388,9 @@ class ReviewEvidenceAggregator:
         # that common case as "agreed".
         comparison_norms = [current_norm, *model_norms] if model_norms else [current_norm]
         unique_norms = set(comparison_norms)
-        models_agree_text = len(unique_norms) <= 1
+        # A common prefix is not evidence for an unobserved tail. This is a
+        # projection diagnostic, not a dispute or permission to remove text.
+        models_agree_text = len(unique_norms) <= 1 and source_coverage.get('current_text_supported') is not False
         majority_count = max(
             (model_norms.count(item) for item in set(model_norms)),
             default=1,

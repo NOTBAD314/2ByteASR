@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication
 from twobyteasr.playback import crop_shape, layer_crop
 from tests.layer_parity import (FILM_PAINTERS, SIZE, all_painters, assert_same, clip, exported, graph_of,
                                 write_movie)
+from tests.studio_layers import planted
 
 TRIANGLE = [[.2, .15], [.85, .3], [.45, .9]]
 # A closed curve with real handles (a rounded blob), as the pen leaves it after a few drags.
@@ -395,6 +396,7 @@ def test_drawing_an_open_path_can_be_dropped_and_old_rectangles_open_as_rectangl
         page.project.video_tracks[0].locked = True
         page._refresh_video_transform_panel()
         assert not cards.canvas_edit.isEnabled() and not cards.editor.start()
+        planted(page)
 
 
 # ---------------------------------------------------------------- a drag stays smooth (2026-12-10)

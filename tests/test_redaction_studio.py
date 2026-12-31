@@ -110,3 +110,62 @@ def test_mpv_filter_follows_the_bound_clip(page):
     vf = control._mpv_filter([layer], None)
     assert vf.startswith("format=fmt=nv12,lavfi=[sendcmd=") and "pixelize=w=" in vf
     assert control._mpv_filter([], None) == ""
+
+
+def test_the_mask_of_a_cut_preview_follows_every_edit(page):
+    """Which clips have a mask is looked up once per film; an edit, an undo and a redo are another film."""
+    control = page._redaction
+    control.canvas._sync_geometry()
+    page.timeline.playhead_ms = 1_000
+    track = page.project.video_tracks[0]
+    layer = dict(track_id=track.id, clip_id=track.clips[0].id, primary_media=True, source_w=1280, source_h=720)
+    shown = lambda: control._mpv_filter([layer], ('plan', 'film', 'path'))
+    assert shown() == "" == shown()
+    control._drawn(QRectF(0, 0, control.canvas.width() / 10, control.canvas.height() / 10))
+    settle()
+    masked = shown()
+    assert "pixelize=w=" in masked and shown() == masked
+    page.redaction_kind.setCurrentIndex(page.redaction_kind.findData("blur"))
+    control.effect_changed()
+    assert shown() not in ("", masked)
+    page.undo_stack.undo()
+    assert shown() == masked
+    page.undo_stack.undo()
+    assert shown() == ""
+    page.undo_stack.redo()
+    assert shown() == masked
+
+
+def test_a_caption_edit_does_not_compose_the_picture_again(page, monkeypatch):
+    """The card asked for the whole composition after every edit and undo, whatever they had changed."""
+    asked = []
+    real = page._sync_video_compositor
+    monkeypatch.setattr(page, "_sync_video_compositor", lambda ms, **kw: (asked.append(int(ms)), real(ms, **kw))[1])
+    settle()
+    page._sync_video_compositor(int(page.timeline.playhead_ms))
+    from twobyteasr.projects.studio_runtime_state import DirtyDomain, state_for
+    asked.clear()
+    for domain, keys, expected in ((DirtyDomain.CUE_CONTENT | DirtyDomain.CUE_STYLE | DirtyDomain.QC, None, []),
+                                   (DirtyDomain.PROJECT_METADATA, ("manual_caption_text",), []),
+                                   (DirtyDomain.PROJECT_METADATA, ("manual_caption_text", "canvas_background"), [0]),
+                                   (DirtyDomain.PROJECT_METADATA, None, [0])):      # that may be a gain or a route
+        asked.clear()
+        with state_for(page.project).transaction(page.project, action_id="edit", dirty=domain, studio_state_keys=keys):
+            page.project.cues[0].text += "吗"
+        page._redaction.follow_edit()
+        assert asked == expected
+    # A box is part of the picture: drawn, taken back, drawn again.
+    canvas = page._redaction.canvas
+    canvas._sync_geometry()
+    page.timeline.playhead_ms = 2_000
+    for step in (lambda: page._redaction._drawn(QRectF(20, 20, 60, 60)), page.undo_stack.undo, page.undo_stack.redo):
+        asked.clear()
+        step()
+        settle()
+        assert asked and asked[-1] == 2_000
+        assert page._composition_asked == page._composition_now(2_000)
+    # Moved without an edit: the next edit still finds the picture of the other time.
+    page.timeline.playhead_ms = 3_000
+    asked.clear()
+    page._redaction.follow_edit()
+    assert asked == [3_000]

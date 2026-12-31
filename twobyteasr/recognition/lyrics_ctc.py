@@ -124,7 +124,7 @@ def run_alignment(audio, model_dir, lines):
     if digest.hexdigest() != _SHA256:
         raise ValueError("歌词模型完整性验证失败")
     if not 0 < len(audio) <= SAMPLE_RATE * MAX_SECONDS:
-        raise ValueError("局部歌詞處理限 30 秒以內")
+        raise ValueError("局部歌词处理限 30 秒以内")
     if not np.isfinite(audio).all() or float(np.max(np.abs(audio))) < .001:
         raise ValueError("局部音频缺少可用于歌词的声音")
     vocab = json.loads(config["vocab.json"])

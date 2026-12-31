@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QWidget
 from twobyteasr.media.media_ingest import MediaIngestResult
 from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleProject
 from twobyteasr.studio import timeline_file_drop, timeline_lane_target as lanes
-from twobyteasr.studio.studio_media_drop import PlacedMediaDropCommand
+from twobyteasr.studio.studio_media_drop import MediaDropCommand, PlacedMediaDropCommand
 from twobyteasr.timeline.source_selection import SourceInsertCommand, SourceSelection
 from twobyteasr.timeline.studio_media_pool import add_media_asset
 
@@ -255,11 +255,11 @@ def test_dropped_files_go_one_after_another_onto_a_new_track_in_one_undo_step(tm
     order = [t.id for t in project.video_tracks]
     assert command.made_track and order.index(command.track_id) == 2 and len(order) == 4
     made = project.video_tracks[2]
-    assert [(c.timeline_in_ms, c.timeline_out_ms) for c in made.clips] == [(20_000, 25_000), (25_000, 29_000)]
+    assert [(c.timeline_in_ms, c.timeline_out_ms) for c in made.clips] == [(20_000, 23_000), (23_000, 27_000)]     # a still starts at 3 s since 2026-12-23
     assert len(project.media_pool) == before[1] + 2
     group = next(g for g in project.av_track_groups if g.video_track_id == made.id)
     sound = next(t for t in project.audio_tracks if t.id == group.audio_track_id)
-    assert [c.timeline_in_ms for c in sound.clips] == [25_000], "the video brings its sound"
+    assert [c.timeline_in_ms for c in sound.clips] == [23_000], "the video brings its sound"
     assert stack.count() == 1
     stack.undo()
     assert ([t.id for t in project.video_tracks], len(project.media_pool)) == before
@@ -305,6 +305,19 @@ def test_a_dropped_sound_file_is_placed_once_and_a_video_keeps_its_sound(tmp_pat
     assert placed("song.mp3") == [(4_000, 10_000)]
     assert placed("clip.mp4") == [(20_000, 24_000)], "the video brings its own sound, once"
     assert len(project.audio_tracks) == lanes + 2, "one lane for the song, one row for the video's sound"
+
+
+def test_a_sound_file_let_go_beside_the_timeline_is_heard_once(tmp_path):
+    """Its own A lane and, as a clip without a picture, a new V lane: 6 dB too loud in the film (F48, 2026-12-25)."""
+    project = project_with_pool(tmp_path)
+    pictures = len(project.video_tracks)
+    MediaDropCommand(project, [result(tmp_path / "song.mp3", 6_000, video=False, sound=True),
+                               result(tmp_path / "next.mp3", 2_000, video=False, sound=True)], 4_000).redo()
+    names = {asset.asset_id: asset.display_name for asset in project.media_pool}
+    placed = sorted((names[c.asset_id], c.timeline_in_ms, c.timeline_out_ms) for t in project.audio_tracks for c in t.clips
+                    if names[c.asset_id] in ("song.mp3", "next.mp3"))
+    assert placed == [("next.mp3", 10_000, 12_000), ("song.mp3", 4_000, 10_000)]
+    assert len(project.video_tracks) == pictures
 
 
 def test_a_picture_dropped_on_the_canvas_is_centred_there_at_its_own_size(tmp_path):
@@ -390,7 +403,7 @@ def test_files_over_the_timeline_show_the_lane_and_land_there(tmp_path, probed, 
     assert move.isAccepted() and move.dropAction() == Qt.DropAction.CopyAction
     assert preview['lane'].kind == 'new' and preview['lane'].index == 2
     (a, b, _), (c, d, _) = preview['ghosts']
-    assert abs(a - 20_000) <= 40 and (b - a, c, d - c) == (5_000, b, 4_000), "one after another, real lengths"
+    assert abs(a - 20_000) <= 40 and (b - a, c, d - c) == (3_000, b, 4_000), "one after another, the lengths they get"
     assert '2 个文件' in preview['label']
     send(timeline, seam, files(tmp_path / "card.png", tmp_path / "clip.mp4"), drop=True)
     assert timeline._file_drop_preview is None
@@ -419,7 +432,7 @@ def test_a_sound_file_dropped_with_a_picture_does_not_push_the_picture_off_its_g
     preview = timeline._file_drop_preview
     assert preview['lane'].kind == 'track' and preview['lane'].track_id == 'V3', "V3 is free from 4 s to 9 s"
     (a, b, name), = preview['ghosts']
-    assert name == "card.png" and abs(a - 4_000) <= 40 and b - a == 5_000
+    assert name == "card.png" and abs(a - 4_000) <= 40 and b - a == 3_000
     send(timeline, point, mime, drop=True)
     v3 = next(t for t in project.video_tracks if t.id == "V3")
     assert [(c.timeline_in_ms, c.timeline_out_ms) for c in v3.clips] == [(a, b), (12_000, 17_000)]
@@ -507,7 +520,7 @@ def test_a_pool_clip_dragged_between_two_lanes_gets_a_track_there(tmp_path):
     assert move.isAccepted() and move.dropAction() == Qt.DropAction.CopyAction
     assert preview['lane'].kind == 'new' and preview['lane'].index == 2 and preview['lane'].where == 'between'
     (a, b, name), = preview['ghosts']
-    assert abs(a - 20_000) <= 40 and b - a == 5_000 and name == "mark.png"
+    assert abs(a - 20_000) <= 40 and b - a == 3_000 and name == "mark.png"
     assert '在此插入新轨道 V4' in preview['label']
     overlay = page.source_timeline_drop.overlay
     assert overlay.placement['video_track_id'] == 'new' and overlay.placement['new_index'] == 2
@@ -698,14 +711,14 @@ def test_picture_drop_fork_checkout_and_immediate_save(tmp_path):
     stack.push(PlacedMediaDropCommand(project, [photo], 18000, new_track_index=3))
     second = journal(project)["head"]
     assert stack.checkout(first)
-    assert clip_at(project, "V4", 14000).timeline_out_ms == 19000
+    assert clip_at(project, "V4", 14000).timeline_out_ms == 17000
     saved = save_project(project, tmp_path / "branch.2byteproj")
     page.project = load_project(saved)
     stack.clear()
     assert stack.checkout(second)
-    assert clip_at(page.project, "V4", 18000).timeline_out_ms == 23000
+    assert clip_at(page.project, "V4", 18000).timeline_out_ms == 21000
     stack.undo()
-    assert clip_at(page.project, "V4", 14000).timeline_out_ms == 19000
+    assert clip_at(page.project, "V4", 14000).timeline_out_ms == 17000
     page.close()
 
 

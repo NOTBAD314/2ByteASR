@@ -37,6 +37,8 @@ PAN_EDGE_MARGIN = 128
 PAN_SETTLE_MS = 180
 # Columns closer than this are merged into one.
 PAN_MERGE_GAP = 24
+# Limit the extra memory used by a wheel burst on wide high-DPI windows.
+WHEEL_EXTRA_BYTES = 8 * 1024 * 1024
 
 
 def _without_view(signature):
@@ -47,15 +49,63 @@ def _without_view(signature):
 class TimelineStaticPanMixin:
     _static_pan_settle = None
     _static_media_duration = None
+    _panned_picture = None
+    _wheel_pan_pending = False
+    _wheel_picture = None
+
+    def _note_wheel_pan(self, before):
+        """A continuous wheel gesture can reuse the playback raster in both directions."""
+        now = perf_counter()
+        previous = getattr(self, '_previous_wheel_pan', None)
+        self._previous_wheel_pan = (now, self.visible_start_ms, self.visible_duration_ms)
+        if (previous is None or previous[1:] != (before, self.visible_duration_ms)
+                or now - previous[0] > PAN_SETTLE_MS / 1000 or before == self.visible_start_ms
+                or getattr(self._thumbnails, 'paused', False)):
+            return
+        self._wheel_pan_pending = True
+
+    def _wheel_overscan(self, cached, dpr):
+        """Consume one wheel request. Never extend the cache for edits, jumps or live drafts."""
+        if not self._wheel_pan_pending:
+            return 0
+        self._wheel_pan_pending = False
+        if (cached is None or self._static_timeline_dirty or self._static_layout_sig is None
+                or self._static_damage is not None or self._ripple_shift is not None
+                or getattr(self, '_partition_repaint', False) or getattr(self, '_refinement_repaint', None)
+                or self._zoom_preview_wanted or self._static_dense_overview or self._puppets_open
+                or getattr(self._thumbnails, 'paused', False) or self._pointer_owns_view()
+                or cached[3][1] != self.visible_duration_ms):
+            return 0
+        if self._wheel_picture is cached[3]:
+            self._schedule_static_settle(PAN_SETTLE_MS)
+        elif max(self._static_full_seconds, getattr(self, '_static_patch_seconds', 0)) < .005:
+            return 0
+        content = self._content_right() - self.TRACK_HEADER_WIDTH
+        extra = round(content * self.FOLLOW_OVERSCAN)
+        if content <= 1 or extra * self.height() * dpr**2 * 4 > WHEEL_EXTRA_BYTES:
+            return 0
+        return extra
+
+    def _at_panned_picture(self, view):
+        """The last pan rounded to device pixels, with no newer view change."""
+        anchor = self._panned_picture
+        return (anchor is not None and anchor[0] is view and anchor[1] == self.visible_start_ms
+                and view[1] == self.visible_duration_ms and view[2] == self._content_right()
+                and not self._following() and not self._clock_selection_is_dynamic())
 
     def _update_view_moved(self, zoomed: bool) -> None:
         """Repaint after the visible window moved; a pan keeps the picture."""
-        self._last_view_input = perf_counter()
+        now = perf_counter()
+        self._view_motion = now - getattr(self, '_last_view_input', float('-inf')) < .20
+        self._last_view_input = now
         if (not zoomed and getattr(self, '_static_timeline_cache', None) is not None
                 and not getattr(self, '_static_timeline_dirty', True)):
             QWidget.update(self)
             return
-        if not (zoomed and self._keep_picture_for_zoom()):
+        if zoomed:
+            if not self._keep_picture_for_zoom():
+                self._request_exact_zoom()
+        else:
             self.update()
 
     def _pan_static_picture(self, cached, palette, dpr) -> bool:
@@ -89,7 +139,7 @@ class TimelineStaticPanMixin:
         effective = start + shift / per_ms
         # Dense overview (merged spans) is not patched; count at the live view,
         # which hit testing reads next anyway.
-        if len(self.visible_cues()) > max(1_200, content * 2):
+        if self._dense_picture_window(content):
             return False
         damage, self._static_damage = self._static_damage, None
         self.visible_start_ms = effective
@@ -108,7 +158,9 @@ class TimelineStaticPanMixin:
                 return False
         finally:
             self.visible_start_ms = current
-        self._static_timeline_cache = (cached[0], image, cached[2], (effective, duration, right, 0, False))
+        picture_view = (effective, duration, right, 0, False)
+        self._static_timeline_cache = (cached[0], image, cached[2], picture_view)
+        self._panned_picture = picture_view, current
         self._static_layout_sig = signature
         self._schedule_static_settle(PAN_SETTLE_MS)
         return True
@@ -170,10 +222,12 @@ class TimelineStaticPanMixin:
         timer.start(delay_ms)
 
     def _settle_static_pan(self) -> None:
+        self._moving_patch_surface = None
         cached = getattr(self, '_static_timeline_cache', None)
         if cached is None or getattr(self, '_static_timeline_dirty', True):
             return
         view = cached[3] if len(cached) > 3 else None
-        if self._zoom_preview_wanted or self._ripple_settling or (view is not None and not view[3] and not view[4]):
+        if (self._zoom_preview_wanted or self._ripple_settling
+                or view is not None and (view is self._wheel_picture or not view[3] and not view[4])):
             # Draw the exact view once (sub-pixel phase, edge-dependent parts).
             self.update()

@@ -147,6 +147,28 @@ class CacheItem:
             self.reason.startswith('已识别生成契约') and self.category in LOCAL_CATEGORIES and self.rebuild == 'local')
 
 
+class FileByteCounter:
+    """Charge a file once per inventory. A missing file ID cannot prove sharing."""
+
+    def __init__(self):
+        self._seen = set()
+
+    def charge(self, size, identity):
+        if len(identity) < 2 or not identity[1]:
+            return size
+        key = identity[:2]  # volume and file ID, independent of the name or contents
+        if key in self._seen:
+            return 0
+        self._seen.add(key)
+        return size
+
+    def charge_stat(self, info):
+        # Each path occurs once in a walk. Keep only possible aliases in memory.
+        if info.st_nlink == 1:
+            return info.st_size
+        return self.charge(info.st_size, (info.st_dev, info.st_ino))
+
+
 @dataclass
 class ScanResult:
     items: list[CacheItem] = field(default_factory=list)
@@ -160,7 +182,14 @@ class ScanResult:
         return not self.cancelled and not self.errors
     @property
     def total_bytes(self):
-        return sum(i.size for i in self.items)
+        return sum(i.size for i in self.items)  # logical size of all listed names
+
+    @property
+    def protected_bytes(self):
+        counter = FileByteCounter()
+        return sum(counter.charge(item.size, item.identity) for item in self.items
+                   if not item.manual_cleanable and item.category not in {'unknown', 'uv'})
+
     @property
     def cleanable_bytes(self):
         return sum(i.size for i in self.items if i.cleanable)

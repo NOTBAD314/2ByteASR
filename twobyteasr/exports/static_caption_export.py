@@ -5,10 +5,10 @@ effect layers retain the full authored production renderer.
 """
 from pathlib import Path
 import re
-import tempfile
 import time
 from .export_validation import record_completion, publish_output, notify_after_publication
 from .export_failure import ExportFailure, ffmpeg_failure
+from .export_scratch import scratch_folder
 from .static_caption_timeline import build_caption_timeline, caption_input, caption_filter
 from ..rendering.caption_asset_identity import renderer_identity_scope
 
@@ -56,7 +56,8 @@ def _run_static_command(command, folder, runner, **kwargs):
         label = labels[original]
         return f'[{label}{match[2] or ""}]' if label.isdigit() else f'[{label}]'
     filters = re.sub(r'\[(\d+)(:[^\[\]]+)?\]', relabel, command[graph_at + 1])
-    graph.write_text(';'.join([*sources, filters]), encoding='utf-8')
+    from .caption_composite_region import EXACT_GRAPH, exact_graph     # what a graph says about itself comes first
+    graph.write_text(exact_graph(';'.join([*sources, filters.removeprefix(EXACT_GRAPH)])), encoding='utf-8')
     command[graph_at:graph_at + 2] = ['-/filter_complex', graph.name]
     for index, option in enumerate(command[:-1]):
         if option == '-map':
@@ -87,9 +88,9 @@ def static_graph_project(project, *, start_ms=None, end_ms=None):
 def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, trace=None):
     from ..caption_style.bilingual_layout import materialize_display_project
     project = materialize_display_project(project)
-    from ..rendering.advanced_renderer import split_renderer_cues, _run_streaming_process, _ffmpeg_filter_path, _native_segment_project
+    from ..rendering.advanced_renderer import split_renderer_cues, _run_streaming_process, _ffmpeg_filter_path, native_captions
     from ..rendering.ass_compiler import compile_ass
-    from .studio_render import select_encoder, _quality_arguments, encoder_preset, export_progress, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX, STAGE_VALIDATE
+    from .studio_render import CAPTION_PICTURE, select_encoder, _quality_arguments, encoder_preset, export_progress, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX, STAGE_VALIDATE
     from .export_validation import validate_output, output_validation_options
     output=Path(job.output_path).resolve()
     if output.exists() and not job.overwrite_existing:raise FileExistsError(output)
@@ -101,11 +102,11 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
     width=int(job.settings.width or output_size[0] or project.media.width or project.render_settings.get('play_res_x') or 1920)
     height=int(job.settings.height or output_size[1] or project.media.height or project.render_settings.get('play_res_y') or 1080)
     fps=job.settings.fps or getattr(project.media,'fps',0) or 30
-    with tempfile.TemporaryDirectory(prefix='.static-captions-',dir=output.parent) as folder:
+    with scratch_folder('.static-captions-', output.parent) as folder:
         temp=Path(folder);partial=temp/('output'+output.suffix)
         # The Qt still path needs one canonical snapshot per cue, not the
         # normalized browser payload followed by a second identical snapshot.
-        _, advanced = split_renderer_cues(project)
+        native_cues, advanced = split_renderer_cues(project)
         from ..caption_style.collision_layout import visible_subtitle_cues
         advanced = visible_subtitle_cues(project,advanced)
         hidden = project.hidden_speaker_ids()
@@ -123,6 +124,7 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         from ..caption_style.caption_parents import Carriers
         from ..rendering.caption_pose import carried_still
         carriers=Carriers(project).among(advanced)
+        timings['layout_and_route_seconds'] = time.perf_counter()-started
         layers=[]; raster_cache={}
         by_id={cue.id:cue for cue in project.cues}
         from .static_caption_preparation import StaticCaptionPreparation, retain_static_failure
@@ -133,9 +135,9 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         invisible_count=0;persistent_hits=0;rasterized=0
         from concurrent.futures import ThreadPoolExecutor
 
-        def raster_jobs(pool):
-            # Prove the first asset before speculating. Keep at most four
-            # detached QImages alive and publish results in authored order.
+        def raster_jobs(pool, order, stream):
+            # Keep at most four detached QImages alive. Scheduling may be
+            # lane-local, while the original row index still owns z-order.
             rows = props['cues']
             offset = 0
             while offset < len(rows):
@@ -143,29 +145,42 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
                 submitted = {}
                 slots = max(1, min(4, (96*1024**2)//(width*height*4)))
                 count = 1 if offset == 0 else min(slots, len(rows)-offset)
-                for i in range(offset, offset+count):
-                    if cancelled and cancelled():
+                for i in order[offset:offset+count]:
+                    if (stream and stream.stop.is_set()) or (cancelled and cancelled()):
                         raise InterruptedError('render cancelled')
                     cue = rows[i]
                     try:
+                        began = time.perf_counter()
                         snapshot = build_visual_cue_snapshot(project, cue['id'], width=width,
                             height=height, fps=fps, resolved_cue=by_id[cue['id']])
                         carrier, authored = carriers.get(cue['id']), snapshot
                         snapshot = shifted_snapshot(snapshot, cue.get('layoutOffsetY', 0.))
+                        timings['visual_snapshot_seconds'] += time.perf_counter()-began
+                        began = time.perf_counter()
                         from ..rendering.static_export_cache import cache_key, restore
                         persistent = None if carrier else cache_key(snapshot, width, height)
                         key = persistent or snapshot.pixel_hash(renderer_version='qt-static-v1',
                             resolution=(width,height), device_pixel_ratio=1.)
+                        if stream and not persistent:
+                            # Lane-local preparation can encounter a later cue
+                            # first. Include graph/panel inputs for in-job hits
+                            # just as we do for the persistent PNG cache.
+                            import hashlib
+                            import json
+                            extra = [snapshot.style_recipe, getattr(snapshot, 'word_animation', {}),
+                                     getattr(snapshot.resolved_caption, 'font_face_json', '')]
+                            key += ':'+hashlib.sha256(json.dumps(extra, sort_keys=True).encode()).hexdigest()
                         if carrier:
                             key += ':'+repr(carrier.key)
                         cached = raster_cache.get(key)
+                        timings['font_and_pixel_key_seconds'] += time.perf_counter()-began
                         if key not in submitted and cached is None:
                             cached = restore(persistent, temp/f'caption-{i}.png', width, height)
                             if cached is None:
                                 geometry = {}
-                                future = pool.submit(carried_still, authored, cue.get('layoutOffsetY', 0.), carrier,
+                                future = pool.submit(measured_still, carried_still, authored, cue.get('layoutOffsetY', 0.), carrier,
                                     origin_ms+cue['startMs'], width=width, height=height, diagnostics=geometry
-                                    ) if carrier else pool.submit(render_live_snapshot, snapshot,
+                                    ) if carrier else pool.submit(measured_still, render_live_snapshot, snapshot,
                                     width=width, height=height, diagnostics=geometry)
                                 submitted[key] = (future, geometry)
                         batch.append((i, cue, (snapshot, persistent, key, cached, submitted.get(key)), None))
@@ -175,116 +190,172 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
                 yield from batch
                 offset += count
 
+        def measured_still(render, *args, **kwargs):
+            began = time.perf_counter()
+            image = render(*args, **kwargs)
+            return image, time.perf_counter()-began
+
         def raster_progress(payload):
             data=dict(payload)
             if data.get('percent') is not None:data['percent']=float(data['percent'])*.7
             if progress:progress(data)
-        with ThreadPoolExecutor(max_workers=4, thread_name_prefix='caption-raster') as pool, StaticCaptionPreparation(len(props['cues']),raster_progress if progress else None,trace,identity=dict(
-                job_id=(job.export_context or {}).get('job_id'),project_id=project.project_id,
-                project_revision=(job.export_context or {}).get('project_revision'))) as preparation:
-            for i, cue, task, preparation_error in raster_jobs(pool):
-                if cancelled and cancelled():raise InterruptedError('render cancelled')
-                preparation.task(i,cue['id'])
-                snapshot=None
-                detail=dict(task_index=i,cue_id=cue['id'],output=[width,height],dpr=1,
-                            stable_cue_id=cue['id'].removesuffix('#tr'),
-                            layer='translation' if cue['id'].endswith('#tr') else 'original',
-                            start_ms=cue['startMs'],end_ms=cue['endMs'],renderer='render_static_graph/qt-static',
-                            requested_size=[job.settings.width,job.settings.height],
-                            media_size=[project.media.width,project.media.height])
-                try:
-                    if preparation_error is not None:
-                        raise preparation_error
-                    snapshot, persistent_key, key, restored, rendering = task
-                    from ..rendering.static_export_cache import store
-                    detail.update(snapshot_hash=snapshot.stable_hash(),cache_identity=key,
-                        text_length=len(snapshot.text),text_digest=digest(snapshot.text),
-                        display_summary=dict(length=len(snapshot.text),digest=digest(snapshot.text)),
-                        font_family=snapshot.font_family,font_size=snapshot.font_size,
-                        font_weight=snapshot.font_weight,italic=snapshot.italic,
-                        resolved_style_hash=getattr(snapshot.resolved_caption,'style_hash',None),
-                        playres=[snapshot.playres_x,snapshot.playres_y],position=[snapshot.position_x,snapshot.position_y],
-                        scale=[snapshot.scale_x,snapshot.scale_y],rotation=snapshot.rotation,
-                        sample='time_independent',appearance_generation=snapshot.appearance_generation)
-                    import json
-                    detail['resolved_font']=json.loads(getattr(snapshot.resolved_caption,'font_face_json','{}'))
-                    layout=json.loads(getattr(snapshot.resolved_caption,'layout_json','{}'))
-                    detail['layout']={name:value for name,value in layout.items() if name in
-                                      {'line_widths','line_heights','line_ascents','ink_bounds','max_width'}}
-                    cached=raster_cache.get(key)
-                    reused=cached is not None
-                    if cached is None:
-                        cached=restored
-                        reused=cached is not None
-                        if reused:persistent_hits+=1
-                        if reused and trace:trace('static_caption_asset_cache',dict(cue_id=cue['id'],hit=True))
-                    if cached is None:
-                        preparation.step('raster')
-                        rasterized+=1
-                        future, geometry = rendering
-                        image = future.result()
-                        detail['raster_geometry']=geometry
-                        preparation.step('alpha')
-                        bounds,nonzero=alpha_metrics(image)
-                        detail.update(image_mode=str(image.format()),image_size=[image.width(),image.height()],
-                                      alpha_nonzero=nonzero,alpha_bounds=bounds)
-                        empty_reason=intentional_empty_reason(snapshot) if bounds is None else None
-                        if bounds is None and cue['id'] in carriers and not geometry.get('glyph_path_empty'):
-                            empty_reason=empty_reason or 'carried_out_of_the_picture'
-                        if bounds is None:
-                            detail['reason_code']=empty_reason or 'unexpected_empty_raster'
-                            if trace:trace('static_caption_empty',detail)
-                            from ..diagnostics.event_log import emit
-                            emit('video.export.caption_pixels',level='INFO' if empty_reason else 'ERROR',
-                                 result='intentionally_invisible' if empty_reason else 'failed',**detail)
-                            if not empty_reason:
-                                detail['first_empty_stage']=('glyph_layout' if geometry.get('glyph_path_empty') else
-                                    'transform_or_clip' if geometry.get('glyph_intersects_canvas') is False else 'paint_or_composite')
-                                raise RuntimeError(f"静态字幕 {i}（ID {cue['id']}）的生产像素为空；"
-                                                   f"原因 unexpected_empty_raster，画布 {width}×{height}。")
-                            cached=(None,None,empty_reason)
-                        else:
-                            preparation.step('save')
-                            path=temp/f'caption-{i}.png'
-                            # Crop once in memory, preserving canonical full-canvas
-                            # coordinates. Avoid writing and decoding a full PNG
-                            # for every cue before discovering the first failure.
-                            if not image.copy(QRect(*bounds)).save(str(path)):
-                                raise OSError('Cannot write static caption raster')
-                            x,y,w,h=bounds
-                            cached=(path,(x,y,x+w,y+h),None)
-                            store(persistent_key,path,cached[1],width,height)
-                        raster_cache[key]=cached
+        def prepare(order, stream=None):
+            nonlocal invisible_count, persistent_hits, rasterized
+            raster_start = time.perf_counter()
+            timings.update(visual_snapshot_seconds=0., font_and_pixel_key_seconds=0.,
+                           glyph_effects_worker_seconds=0.)
+            with ThreadPoolExecutor(max_workers=4, thread_name_prefix='caption-raster') as pool, StaticCaptionPreparation(len(props['cues']),raster_progress if progress and not stream else None,trace,identity=dict(
+                    job_id=(job.export_context or {}).get('job_id'),project_id=project.project_id,
+                    project_revision=(job.export_context or {}).get('project_revision'))) as preparation:
+                for i, cue, task, preparation_error in raster_jobs(pool, order, stream):
                     if cancelled and cancelled():raise InterruptedError('render cancelled')
-                    path,box,empty_reason=cached
-                    if empty_reason:
-                        invisible_count+=1
-                        if reused and trace:trace('static_caption_empty',dict(detail,reason_code=empty_reason))
-                    else:
-                        layers.append(dict(path=path,bounds=box,start=max(0,cue['startMs']/1000),
-                                           end=min(duration,cue['endMs']/1000),raster_detail=detail))
-                    preparation.done(reused=reused)
-                except InterruptedError:
-                    raise
-                except Exception as exc:
-                    preparation.failed+=1
-                    detail.update(failed_step=preparation.stage,task_elapsed_ms=(time.perf_counter()-preparation.task_started)*1000)
-                    preparation.step('failed');preparation.report(force=True)
+                    preparation.task(i,cue['id'])
+                    snapshot=None
+                    detail=dict(task_index=i,cue_id=cue['id'],output=[width,height],dpr=1,
+                                stable_cue_id=cue['id'].removesuffix('#tr'),
+                                layer='translation' if cue['id'].endswith('#tr') else 'original',
+                                start_ms=cue['startMs'],end_ms=cue['endMs'],renderer='render_static_graph/qt-static',
+                                requested_size=[job.settings.width,job.settings.height],
+                                media_size=[project.media.width,project.media.height])
                     try:
-                        folder=retain_static_failure(project,props,job,i,snapshot,detail,exc)
-                        if trace:trace('static_caption_failure_artifact',dict(detail,local_artifact=str(folder)))
-                    except Exception as artifact_error:
-                        if trace:trace('static_caption_evidence_failed',dict(task_index=i,error_type=type(artifact_error).__name__))
-                    raise ExportFailure(str(exc),stage=STAGE_ADVANCED_RENDER,
-                        category='output_io' if isinstance(exc,OSError) else 'subtitle_render',
-                        cue_id=cue['id'],cue_index=i,cue_time_ms=cue['startMs']) from exc
-        timings['subtitle_stills']=time.perf_counter()-started
-        from ..rendering.advanced_renderer import _trim_overlay_cache
-        _trim_overlay_cache()
-        job.completion_metadata['caption_assets']=dict(static=dict(total=len(props['cues']),
-            rendered=rasterized,hits=persistent_hits))
+                        if preparation_error is not None:
+                            raise preparation_error
+                        snapshot, persistent_key, key, restored, rendering = task
+                        from ..rendering.static_export_cache import store
+                        detail.update(snapshot_hash=snapshot.stable_hash(),cache_identity=key,
+                            text_length=len(snapshot.text),text_digest=digest(snapshot.text),
+                            display_summary=dict(length=len(snapshot.text),digest=digest(snapshot.text)),
+                            font_family=snapshot.font_family,font_size=snapshot.font_size,
+                            font_weight=snapshot.font_weight,italic=snapshot.italic,
+                            resolved_style_hash=getattr(snapshot.resolved_caption,'style_hash',None),
+                            playres=[snapshot.playres_x,snapshot.playres_y],position=[snapshot.position_x,snapshot.position_y],
+                            scale=[snapshot.scale_x,snapshot.scale_y],rotation=snapshot.rotation,
+                            sample='time_independent',appearance_generation=snapshot.appearance_generation)
+                        import json
+                        detail['resolved_font']=json.loads(getattr(snapshot.resolved_caption,'font_face_json','{}'))
+                        layout=json.loads(getattr(snapshot.resolved_caption,'layout_json','{}'))
+                        detail['layout']={name:value for name,value in layout.items() if name in
+                                          {'line_widths','line_heights','line_ascents','ink_bounds','max_width'}}
+                        cached=raster_cache.get(key)
+                        reused=cached is not None
+                        if cached is None:
+                            cached=restored
+                            reused=cached is not None
+                            if reused:persistent_hits+=1
+                            if reused and trace:trace('static_caption_asset_cache',dict(cue_id=cue['id'],hit=True))
+                        if cached is None:
+                            preparation.step('raster')
+                            rasterized+=1
+                            future, geometry = rendering
+                            image, elapsed = future.result()
+                            timings['glyph_effects_worker_seconds'] += elapsed
+                            detail['raster_geometry']=geometry
+                            preparation.step('alpha')
+                            bounds,nonzero=alpha_metrics(image)
+                            detail.update(image_mode=str(image.format()),image_size=[image.width(),image.height()],
+                                          alpha_nonzero=nonzero,alpha_bounds=bounds)
+                            empty_reason=intentional_empty_reason(snapshot) if bounds is None else None
+                            if bounds is None and cue['id'] in carriers and not geometry.get('glyph_path_empty'):
+                                empty_reason=empty_reason or 'carried_out_of_the_picture'
+                            if bounds is None:
+                                detail['reason_code']=empty_reason or 'unexpected_empty_raster'
+                                if trace:trace('static_caption_empty',detail)
+                                from ..diagnostics.event_log import emit
+                                emit('video.export.caption_pixels',level='INFO' if empty_reason else 'ERROR',
+                                     result='intentionally_invisible' if empty_reason else 'failed',**detail)
+                                if not empty_reason:
+                                    detail['first_empty_stage']=('glyph_layout' if geometry.get('glyph_path_empty') else
+                                        'transform_or_clip' if geometry.get('glyph_intersects_canvas') is False else 'paint_or_composite')
+                                    raise RuntimeError(f"静态字幕 {i}（ID {cue['id']}）的生产像素为空；"
+                                                       f"原因 unexpected_empty_raster，画布 {width}×{height}。")
+                                cached=(None,None,empty_reason)
+                            else:
+                                preparation.step('save')
+                                path=temp/f'caption-{i}.png'
+                                # Crop once in memory, preserving canonical full-canvas
+                                # coordinates. Avoid writing and decoding a full PNG
+                                # for every cue before discovering the first failure.
+                                if not image.copy(QRect(*bounds)).save(str(path)):
+                                    raise OSError('Cannot write static caption raster')
+                                x,y,w,h=bounds
+                                cached=(path,(x,y,x+w,y+h),None)
+                                store(persistent_key,path,cached[1],width,height)
+                            raster_cache[key]=cached
+                        if cancelled and cancelled():raise InterruptedError('render cancelled')
+                        path,box,empty_reason=cached
+                        layer = None
+                        if empty_reason:
+                            invisible_count+=1
+                            if reused and trace:trace('static_caption_empty',dict(detail,reason_code=empty_reason))
+                        else:
+                            layer = dict(path=path, bounds=box, start=max(0, cue['startMs']/1000),
+                                         end=min(duration, cue['endMs']/1000), raster_detail=detail)
+                        if stream:
+                            stream.publish(i, layer)
+                        elif layer is not None:
+                            layers.append(layer)
+                        preparation.done(reused=reused)
+                    except InterruptedError:
+                        raise
+                    except Exception as exc:
+                        preparation.failed+=1
+                        detail.update(failed_step=preparation.stage,task_elapsed_ms=(time.perf_counter()-preparation.task_started)*1000)
+                        preparation.step('failed');preparation.report(force=True)
+                        try:
+                            folder=retain_static_failure(project,props,job,i,snapshot,detail,exc)
+                            if trace:trace('static_caption_failure_artifact',dict(detail,local_artifact=str(folder)))
+                        except Exception as artifact_error:
+                            if trace:trace('static_caption_evidence_failed',dict(task_index=i,error_type=type(artifact_error).__name__))
+                        raise ExportFailure(str(exc),stage=STAGE_ADVANCED_RENDER,
+                            category='output_io' if isinstance(exc,OSError) else 'subtitle_render',
+                            cue_id=cue['id'],cue_index=i,cue_time_ms=cue['startMs']) from exc
+            timings['subtitle_stills']=time.perf_counter()-raster_start
+            if stream:
+                stream.write_index(temp, fps)
+            began = time.perf_counter()
+            from ..rendering.advanced_renderer import _trim_overlay_cache
+            _trim_overlay_cache()
+            timings['cache_trim_seconds'] = time.perf_counter()-began
+            job.completion_metadata['caption_assets']=dict(static=dict(total=len(props['cues']),
+                rendered=rasterized,hits=persistent_hits))
+
+        encoder = None
+        stream = None
+        # A resolved raster composition cannot use the direct-transition route.
+        # Its CUDA lane can consume the exact Qt stills as they become available.
+        if (job.composition_resolved and job.export_context.get('raw_video_input')
+                and not native_cues and not job.direct_video_graph and len(props['cues']) >= 16
+                and job.settings.encoder in ('h264_nvenc', 'hevc_nvenc')):
+            from .static_caption_stream import CaptionStream
+            from .static_caption_cuda import attempt
+            from .export_run_log import note_export
+            from .export_performance import export_phase
+            with export_phase('static_encoder_selection'):
+                encoder = select_encoder(ffmpeg, job.settings)
+            with export_phase('static_scene_schedule'):
+                stream = CaptionStream(props['cues'], fps, duration, width, height, prepare, origin_ms/1000)
+            try:
+                if progress:
+                    progress(export_progress(STAGE_ADVANCED_RENDER, message='按画面顺序准备静态字幕…'))
+                result = attempt(job, ffmpeg, stream.sparse, encoder, width, height, fps, duration,
+                                 progress, cancelled, trace)
+                if stream.future is not None:
+                    stream.finish()
+                    layers.extend(stream.layers[i] for i in range(len(props['cues'])) if stream.layers[i])
+                if result is not None:
+                    timings.update(wall=time.perf_counter()-started, encoder=encoder, streamed=True,
+                                   sparse_scenes=len(stream.sparse['spans']), source_captions=len(layers))
+                    note_export('static_caption_timings', timings)
+                    notify_after_publication(job, trace, 'static_caption_timings', timings)
+                    return result
+            finally:
+                stream.close()
+        if stream is None or stream.future is None:
+            prepare(range(len(props['cues'])))
         filters=[];inputs=[];native_filter=None
-        native=_native_segment_project(project,round(start*1000),round((start+duration)*1000))
+        # Building a native segment deep-copies the source project. The
+        # all-static path has no ASS layer to compile.
+        native = native_captions(project, origin_ms, end_ms) if native_cues else None
         base='[staticfps]'
         from .native_frame_windows import painter_yuv
         convert = painter_yuv(job) + 'format=yuv444p,' if job.export_context.get('raw_video_input') else ''
@@ -292,24 +363,35 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         # The source was proved identical by prepared_video_job; non-identity
         # graphs arrive as the existing composition at the requested range.
         filters.append(f'{base}scale={width}:{height}[scaled]');base='[scaled]'
-        if native.cues:
+        if native and native.cues:
             ass=temp/'native.ass';ass.write_text(compile_ass(native),encoding='utf-8-sig')
             fonts = Path(__file__).resolve().parents[2]/'assets/fonts'
-            native_filter=f'ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(fonts)}'
-            filters.append(f'{base}{native_filter}[native]');base='[native]'
+            native_filter=f'{CAPTION_PICTURE},ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(fonts)}'
+            from fractions import Fraction
+            from .cut_frames import HALF
+            from .native_frame_windows import _caption_clock
+            rate = Fraction(str(fps)).limit_denominator(100100)
+            filters.append(f'{base}{_caption_clock(Fraction(str(start)) + HALF, rate)},{native_filter},setpts=PTS-STARTPTS,settb=1/({rate})[native]')
+            base = '[native]'
         total_png=sum(path.stat().st_size for path in {layer['path'] for layer in layers})
         schedule_start=time.perf_counter()
         if progress:progress(export_progress(STAGE_ADVANCED_RENDER,message='合成静态字幕变化场景…',percent=70))
         def scheduled(done,total):
             if progress:progress(export_progress(STAGE_ADVANCED_RENDER,
                 message=f'合成字幕场景 {done}/{total}…',percent=70+30*done/total))
-        sparse=build_caption_timeline(layers,temp,fps=fps,duration=duration,cancelled=cancelled,progress=scheduled)
+        sparse=build_caption_timeline(layers,temp,fps=fps,duration=duration,origin=origin_ms/1000,cancelled=cancelled,progress=scheduled)
         if progress:progress(export_progress(STAGE_ADVANCED_RENDER,message='静态字幕准备完成',percent=100))
         timings.update(caption_schedule=time.perf_counter()-schedule_start,
                        sparse_scenes=sparse['scenes'],caption_cache_peak_bytes=sparse['cache_peak_bytes'],
                        source_captions=len(layers))
-        encoder=select_encoder(ffmpeg,job.settings)
-        if not native.cues:
+        encoder=encoder or select_encoder(ffmpeg,job.settings)
+        if job.settings.incremental and job.direct_video_graph:
+            from .delta_export import render_stills
+            result = render_stills(job, ffmpeg, sparse, native_filter, temp/'native.ass', encoder,
+                                   width, height, fps, duration, progress, cancelled, trace)
+            if result is not None:
+                return result
+        if not native_filter and (stream is None or stream.future is None):
             from .static_caption_cuda import attempt
             result = None
             if job.direct_video_graph:
@@ -325,7 +407,7 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
                 note_export('static_caption_timings', timings)
                 notify_after_publication(job, trace, 'static_caption_timings', timings)
                 return result
-        else:
+        elif native_filter:
             job.completion_metadata['caption_route'] = dict(route='cpu', reason='mixed')
         from dataclasses import replace
         from .static_caption_fallback import attempt as parallel_cpu, thread_budget
@@ -358,7 +440,8 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
             if start>0 and not job.composition_resolved:command+=['-ss',f'{start:.9f}']
             from .video_export import composed_input_args
             media_args, audio_map = composed_input_args(job, inputs)
-            command += [*media_args, '-t',f'{duration:.9f}','-filter_complex',';'.join(filters),'-map',base]
+            from .caption_composite_region import exact_graph
+            command += [*media_args, '-t',f'{duration:.9f}','-filter_complex',exact_graph(';'.join(filters)),'-map',base]
             if audio_map:
                 command += ['-map', audio_map]
         command+=['-c:v',encoder,*_quality_arguments(encoder,job.settings),'-pix_fmt',job.settings.pixel_format,'-r',f'{fps:.12g}']

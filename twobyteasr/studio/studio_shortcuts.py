@@ -26,6 +26,7 @@ from collections import deque
 from PySide6.QtCore import QAbstractNativeEventFilter, QEvent, QKeyCombination, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QDialogButtonBox,
@@ -50,7 +51,7 @@ from ..design.presentation import button_role
 from ..i18n import bind_text, tr
 from ..design.typography import emphasis_qss
 
-STUDIO_SCOPES = ('studio', 'studio.review', 'studio.editor')
+STUDIO_SCOPES = ('studio', 'studio.review', 'studio.listen', 'studio.editor')
 
 # id -> (label, default): historic shape kept for callers and tests.
 STUDIO_COMMANDS = {
@@ -113,6 +114,7 @@ class _StudioNativeKeyFilter(QAbstractNativeEventFilter):
     def __init__(self, page):
         super().__init__()
         self.page = page
+        self.taken = 0      # the key that ran a command when it went down
 
     def nativeEventFilter(self, event_type, message):
         if os.name != "nt" or event_type not in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
@@ -141,11 +143,19 @@ class _StudioNativeKeyFilter(QAbstractNativeEventFilter):
         # temporarily None.
         if not page.isVisible() or getattr(page, "_canvas_editor", None) is not None or page._editing_has_focus():
             return False, 0
+        if QApplication.activePopupWidget() is not None:       # an open list or menu: the key is its own
+            return False, 0
         root_hwnd = int(page.window().winId())
         message_hwnd = int(msg.hwnd or 0)
         user32 = ctypes.windll.user32
         if message_hwnd != root_hwnd and not user32.IsChild(root_hwnd, message_hwnd):
-            return False, 0
+            window = QApplication.activeWindow()
+            layout = getattr(page, 'panel_layout', None)
+            if layout is None or not layout.view.owns_window(window):
+                return False, 0
+            owner_hwnd = int(window.winId())
+            if message_hwnd != owner_hwnd and not user32.IsChild(owner_hwnd, message_hwnd):
+                return False, 0
         # A modal card/overlay inside the main window owns its keys (e.g. Delete
         # in the style preset manager must not delete the subtitle underneath).
         owner = getattr(page, "_native_keys_blocked", None)
@@ -176,8 +186,18 @@ class _StudioNativeKeyFilter(QAbstractNativeEventFilter):
         sequence = QKeySequence(QKeyCombination(modifiers, key)).toString(
             QKeySequence.SequenceFormat.PortableText
         )
-        return page._dispatch_shortcut_key(sequence, auto_repeat=bool(msg.lParam & (1 << 30)),
-            timestamp=int(msg.time), native=True), 0
+        for act in tuple(getattr(page, "_before_keys", ())):    # what an AI still has under way ends before the user's hand
+            act()
+        repeat = bool(msg.lParam & (1 << 30))
+        handled = page._dispatch_shortcut_key(sequence, auto_repeat=repeat, timestamp=int(msg.time), native=True)
+        if not repeat:
+            self.taken = virtual_key if handled else 0
+        elif virtual_key == self.taken:
+            # 2026-12-30: Qt never saw this key go down, so its first repeat was a new press there. A long Ctrl+C
+            # copied again and again, a long Space stopped what it had started, and with Ctrl let go first a
+            # long Ctrl+C ended as C, the razor.
+            handled = True
+        return handled, 0
 
 
 # ------------------------------------------------------------ key caps
@@ -781,6 +801,9 @@ class ShortcutSettingsPanel(QWidget):
         self.changed_only.toggled.connect(lambda _checked: self._filter())
         self._validate_conflicts()
         self._update_changed_count()
+        from .shortcut_profiles import ProfileBar
+        self.profiles = ProfileBar(self)
+        outer.insertWidget(1, self.profiles)
         self._build_rows(complete=not incremental)
 
     @property
@@ -960,6 +983,7 @@ class ShortcutSettingsPanel(QWidget):
             self.show_message(tr('{key}：{reason}', key=registry.display(value), reason=tr(reason)), 'error')
             return
         self._bindings[action_id] = value
+        self.profiles.refresh()
         self._last_edited = action_id
         self.rows[action_id].sync()
         self._validate_conflicts()
@@ -981,6 +1005,7 @@ class ShortcutSettingsPanel(QWidget):
         self._validate_conflicts()
         self._update_changed_count()
         self._filter()
+        self.profiles.refresh()
 
     def _restore_defaults(self) -> None:
         self._apply_bindings({key:self._defaults.get(key,'') for key in self._bindings})

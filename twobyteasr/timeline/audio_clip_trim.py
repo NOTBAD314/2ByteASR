@@ -8,7 +8,7 @@ sound clip is trimmed here: only its own edge moves, nothing on another lane doe
 from __future__ import annotations
 
 from .studio_clip_edit import (_check_collisions, _finalize_edit, _snapshot, _split_preserves_captions, _trim,
-                               _working_copy, media_edit_limit, trim_bounds)
+                               _working_copy, captions_stay, media_edit_limit, trim_bounds)
 from .studio_media_pool import asset_by_id
 
 
@@ -59,6 +59,7 @@ def _cut(project, tracks, edits):
         _check_collisions(before, track)
 
 
+@captions_stay
 def trim_command(project, edits, *, page=None):
     """One undo step for {clip id: (start, end)}; raises ValueError when an edge cannot go there."""
     if not edits or any(find(project, key)[1] is None for key in edits):
@@ -78,29 +79,12 @@ def preview(project, drag):
 
 
 def to_playhead(project, clip_ids, edge, point):
-    """({clip id: (start, end)}, note): the clips' start ('start') or end moved to ``point``.
+    """{clip id: (start, end)}: the clips the playhead stands in, from it ('start') or up to it ('end').
 
-    Longer as well as shorter, as Q / W do with a caption. With several clips chosen only the ones
-    under the playhead change. ``note`` says why an edge stopped before the playhead."""
+    A chosen sound somewhere else is not touched (user, 2026-12-23: Q / W never reach a clip away from
+    the playhead). Its edge is dragged when it has to become longer.
+    """
     point = int(point)
-    rows = [(track, clip) for track, clip in (find(project, key) for key in clip_ids) if clip is not None]
-    if len(rows) > 1:
-        rows = [row for row in rows if row[1].timeline_in_ms < point < row[1].timeline_out_ms]
-        if not rows:
-            raise ValueError('播放头不在所选音频片段上')
-    edits, note = {}, ''
-    for track, clip in rows:
-        low, high = room(project, track, clip)
-        if edge == 'start':
-            start, end = max(low, point), clip.timeline_out_ms
-            stopped = start > point
-        else:
-            start, end = clip.timeline_in_ms, min(high, point)
-            stopped = end < point
-        if end <= start:
-            raise ValueError('播放头在片段的另一头之外，这样会没有声音留下')
-        if stopped:
-            note = '已到素材尽头或相邻片段，不能再长'
-        if (start, end) != (clip.timeline_in_ms, clip.timeline_out_ms):
-            edits[clip.id] = start, end
-    return edits, note
+    clips = (find(project, key)[1] for key in clip_ids)
+    return {clip.id: (point, clip.timeline_out_ms) if edge == 'start' else (clip.timeline_in_ms, point)
+            for clip in clips if clip is not None and clip.timeline_in_ms < point < clip.timeline_out_ms}

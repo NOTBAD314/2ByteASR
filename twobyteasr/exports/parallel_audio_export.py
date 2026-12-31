@@ -29,7 +29,8 @@ def direct_audio_copy(ffmpeg, job):
     if len(layers) != 1:
         return None
     layer = layers[0]
-    if (abs(float(layer['gain_db'])) > 1e-9 or abs(float(layer['playback_rate'])-1) > 1e-9
+    if (layer.get('project_gain_db') or abs(float(layer['gain_db'])) > 1e-9 or abs(float(layer['playback_rate'])-1) > 1e-9
+            or 'playbackPitchV1' in layer
             or layer.get('audio_envelopes') or abs(float(layer.get('stream_start_ms', 0))) > .001
             or layer['timeline_in_ms']/1000 > start or layer['timeline_out_ms']/1000 < end
             or Path(layer['source_path']).suffix.lower() not in {'.mp4', '.mov', '.mkv', '.m4a'}):
@@ -77,7 +78,9 @@ def continuous_audio_command(ffmpeg, job, folder):
         if codec == 'copy': codec = 'aac'
         actual_codec = codec
     else:
-        inputs = (['-ss', f'{job.start_seconds:.9f}'] if job.start_seconds else []) + ['-i', job.media_path]
+        # A composited raster already owns a range-local PCM mix.
+        seek = job.start_seconds and not job.composition_resolved
+        inputs = (['-ss', f'{job.start_seconds:.9f}'] if seek else []) + ['-i', job.media_path]
         filters, label = [], '0:a?'
         actual_codec = codec
     if not label:

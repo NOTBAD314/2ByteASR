@@ -28,10 +28,11 @@ def cached_recognition_pcm(plan):
         stat = source.stat()
         if stat.st_size != identity.get('size') or stat.st_mtime_ns != identity.get('mtime_ns'):
             return None
-        from ..recognition.cache import CACHE_ROOT, CACHE_SCHEMA_VERSION, cache_stage_signature, stable_digest
-        folder = Path(CACHE_ROOT) / stable_digest(identity)[:24]
+        from ..recognition.cache import CACHE_ROOT, CACHE_SCHEMA_VERSION, cache_stage_signature
+        from ..recognition.film_cache import find
+        folder, owner = find(CACHE_ROOT, identity)
         meta = json.loads((folder / 'audio_meta.json').read_text('utf-8'))
-        if (meta.get('schema') != CACHE_SCHEMA_VERSION or meta.get('identity') != identity
+        if (meta.get('schema') != CACHE_SCHEMA_VERSION or meta.get('identity') != owner
                 or meta.get('signature') != cache_stage_signature('audio')
                 or meta.get('sample_rate') != 16000):
             return None

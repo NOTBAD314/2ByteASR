@@ -39,7 +39,10 @@ DASHSCOPE_REGIONS = {
 # site do not work on the other.
 QWEN_CLOUD_HOST = 'maas.qwencloudapi.com'
 QIANWEN_HOST = 'maas.qianwenaiapi.com'
-QWEN_CLOUD_HOSTS = {QWEN_CLOUD_HOST: 'ap-southeast-1', QIANWEN_HOST: 'cn-beijing'}
+QWEN_CLOUD_HOSTS = {QWEN_CLOUD_HOST: 'ap-southeast-1', QIANWEN_HOST: 'cn-beijing',
+                    # 2026-12-31: both sites now write the region into the address, and offer more than one.
+                    **{f'{region}.{host}': region for host in (QWEN_CLOUD_HOST, QIANWEN_HOST)
+                       for region in ('cn-beijing', 'ap-southeast-1', 'eu-central-1')}}
 QWEN_SITE_HOSTS = {'cn': QIANWEN_HOST, 'intl': QWEN_CLOUD_HOST}
 QWEN_SITE_WEBSITES = {'cn': 'https://platform.qianwenai.com/home', 'intl': 'https://home.qwencloud.com/'}
 # Legacy shared domains (no workspace id) and the region each belongs to.
@@ -91,7 +94,7 @@ class DashScopeAddress:
         """'cn' (千问AI平台), 'intl' (Qwen Cloud) or '' for 百炼 addresses."""
         if not self.qwen_cloud:
             return ''
-        return 'cn' if self.host == QIANWEN_HOST else 'intl'
+        return 'cn' if self.host.endswith(QIANWEN_HOST) else 'intl'
 
     def notes(self) -> list[str]:
         notes = []

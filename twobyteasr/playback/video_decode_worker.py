@@ -8,6 +8,7 @@ No Qt, audio endpoint, project state, or independent playback clock lives here.
 from __future__ import annotations
 
 import json
+import math
 import os
 import struct
 import sys
@@ -102,16 +103,42 @@ def without_alpha(frame):
 
 
 def source_pts_ms(frame, container_start_us=0):
+    return round(_presentation_ms(frame, container_start_us))
+
+
+def _within_cut(request, target_ms):
+    # Extrapolation can run beyond an authored cut while the GUI is busy.
+    # The PTS search is monotone for this epoch. A later pause cannot restore
+    # a discarded last frame. Clip the demand before dequeuing any samples.
+    end = request.get('source_out_ms')
+    # The last legal VFR or NTSC picture can be shorter than one ms.
+    return min(target_ms, math.nextafter(end, -math.inf)) if end is not None and end > 0 else target_ms
+
+
+def _presentation_ms(frame, container_start_us=0):
+    """Keep sub-ms PTS until selection. Rounding first can show a future frame."""
     if frame.pts is None or frame.time_base is None:
         raise ValueError('decoded frame has no timestamp')
     # Only the container timeline origin is removed. stream.start_time is
     # diagnostic information, not an extra offset to add to ClipTimeMapper.
-    return round(float(frame.pts * frame.time_base) * 1000 - container_start_us / 1000)
+    return float(frame.pts * frame.time_base * 1000) - container_start_us / 1000
 
 
 def sdr_matrix(tag, source_height):
     """AVColorSpace value for source YUV. Preserve declared matrices; infer only unspecified."""
     return (1 if source_height >= 720 else 5) if tag == 2 else tag
+
+
+EXACT = 0x42002     # SWS_BILINEAR | SWS_FULL_CHR_H_INT | SWS_ACCURATE_RND; only both of the last two leave the fast path
+
+
+def exact(frame):
+    """The ``reformat`` options every picture shown or painted is converted with.
+
+    swscale's fast path rounds down: each pass costs about one luma level and a second pass costs another. It also
+    reads a film without a colour tag as BT.601 whatever its size."""
+    untagged = frame.colorspace == 2 and not frame.format.is_rgb
+    return dict(interpolation=EXACT, **(dict(src_colorspace='ITU709' if sdr_matrix(2, frame.height) == 1 else 'ITU601') if untagged else {}))
 
 
 def display_matrix(frame):
@@ -158,11 +185,16 @@ def _display_bgra(frame, sar, max_size, *, costs=None, copy=True,
     if not hasattr(_conversion,'reformatter'):
         from av.video.reformatter import VideoReformatter
         _conversion.reformatter=VideoReformatter()
-    if src_colorspace is None and frame.colorspace == 2 and not frame.format.is_rgb:
-        src_colorspace = 'ITU709' if sdr_matrix(2, frame.height) == 1 else 'ITU601'
+        _conversion.packer=VideoReformatter()
+    options = dict(exact(frame), src_color_range=src_color_range, threads=2)
+    if src_colorspace is not None:
+        options['src_colorspace'] = src_colorspace
     reformat_started = time.perf_counter()
-    converted = _conversion.reformatter.reformat(frame, width=width, height=height, format='bgra',
-        src_colorspace=src_colorspace, src_color_range=src_color_range, threads=2)
+    if frame.format.is_rgb or not without_alpha(frame) or width * height >= frame.width * frame.height:
+        converted = _conversion.reformatter.reformat(frame, width=width, height=height, format='bgra', **options)
+    else:       # the same bytes by way of planar RGB, which swscale writes with SIMD: half the time for a smaller picture
+        planar = _conversion.reformatter.reformat(frame, width=width, height=height, format='gbrp', **options)
+        converted = _conversion.packer.reformat(planar, format='bgra', threads=2)
     reformatted = time.perf_counter()
     plane = converted.planes[0]
     # Arbitrary viewport widths often have a padded libav stride. Calling
@@ -319,6 +351,7 @@ def main():
     previous_transport = None
     gif = None
     gif_path = ''
+    gif_epoch = None
     gif_published = None
     # GIFs and pictures: frames from the shared cache, not from a video decoder.
     from twobyteasr.media.animated_gif import is_frame_image
@@ -354,7 +387,8 @@ def main():
                     stats['publication_transport_resets'] = stats.get('publication_transport_resets', 0) + 1
                 if is_frame_image(request['path']):
                     from twobyteasr.media.animated_gif import GifFrames
-                    if gif is None or gif_path != request['path']:
+                    if (gif is None or gif_path != request['path']
+                            or (gif_epoch != request['epoch'] and not gif.current())):
                         if gif is not None: gif.close()
                         if container is not None: container.close(); container = None
                         def preparing():
@@ -367,9 +401,11 @@ def main():
                         gif_path = request['path']
                         gif_published = None
                         stats.update(backend='gif-indexed-rgba', opens=stats['opens']+1)
+                    gif_epoch = request['epoch']
                     target_ms = request['source_ms']
                     if not request['paused'] and request.get('clock_observed_at'):
                         target_ms += max(0, min(.5, time.perf_counter()-request['clock_observed_at']))*1000*request['rate']
+                    target_ms = _within_cut(request, target_ms)
                     pixels, pts, end, index = gif.frame_at(target_ms, request.get('max_size'))
                     key = (request['epoch'], request['generation'], pts, pixels[:2])
                     if key != gif_published:
@@ -404,7 +440,10 @@ def main():
                 if new_epoch:
                     epoch = request['epoch']
                     start = time.perf_counter()
-                    target = max(0, int((request['source_ms']/1000 + origin/1e6)/stream.time_base))
+                    # Seek on the integer interior edge, then select at full
+                    # precision. Seeking an exact out-keyframe loses preroll.
+                    anchor = int(_within_cut(request, request['source_ms']))
+                    target = max(0, int((anchor/1000 + origin/1e6)/stream.time_base))
                     container.seek(target, stream=stream, backward=True, any_frame=False)
                     decoder = iter(container.decode(stream))
                     frames.clear()
@@ -422,6 +461,7 @@ def main():
                     target_computed_at = time.perf_counter()
                     age=max(0,min(.5,target_computed_at-request['clock_observed_at']))
                     target_ms+=age*1000*request['rate']
+                target_ms = _within_cut(request, target_ms)
                 # Retain one latest past frame plus a bounded native lookahead.
                 while len(frames) > 1 and frames[1][0] <= target_ms:
                     frames.popleft()
@@ -435,12 +475,12 @@ def main():
                         continue
                     stats['decode_ms'] = (time.perf_counter()-started)*1000
                     stats['last_decoded_at'] = time.perf_counter()
-                    pts = source_pts_ms(frame, origin)
+                    pts = _presentation_ms(frame, origin)
                     stats['decoded'] += 1
                     stats['raw_pts'] = frame.pts
                     stats['raw_dts'] = frame.dts
                     if head < 0:
-                        stats.update(first_decoded_pts_ms=pts, first_decoded_raw_pts=frame.pts,
+                        stats.update(first_decoded_pts_ms=round(pts), first_decoded_raw_pts=frame.pts,
                                      first_decoded_dts=frame.dts, first_decoded_at=time.perf_counter())
                     head = pts
                     if frames and pts <= target_ms:
@@ -475,7 +515,7 @@ def main():
                     due_after = (now+1/60 if request['paused'] else
                                  next_publication_deadline(due_before,now))
                     publish(dict(epoch=epoch, generation=request['generation'], path=path,
-                        requested_ms=target_ms, pts_ms=pts, raw_pts=frame.pts, raw_dts=frame.dts,
+                        requested_ms=target_ms, pts_ms=round(pts), raw_pts=frame.pts, raw_dts=frame.dts,
                         time_base=str(frame.time_base), width=width, height=height, opaque=without_alpha(frame),
                         decoded_at=now, codec_decoded_at=codec_decoded_at,
                         published_at=time.perf_counter(),

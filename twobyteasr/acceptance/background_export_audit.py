@@ -27,6 +27,8 @@ def start(window, output: Path):
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance()
+    if (output / 'restarted/background-export.json').is_file():
+        output = output / 'restarted'
     output.mkdir(parents=True, exist_ok=True)
     spec = json.loads((output / 'background-export.json').read_text('utf-8'))
     result = dict(checks=[], metrics={}, errors=[], passed=False, pid=os.getpid(),
@@ -57,10 +59,13 @@ def start(window, output: Path):
     studio = lambda: window.built_page('studio')  # noqa: E731
 
     def open_project(path):
+        began = time.monotonic()
         window.open_studio_project(str(path))
-        return settle(60000, until=lambda: studio() is not None and studio().project is not None
-                      and str(getattr(studio().session, 'project_path', '') or '') == str(path)
-                      and studio().isVisible() and not window._studio_loading_session.active)
+        opened = settle(60000, until=lambda: studio() is not None and studio().project is not None
+                        and Path(studio().session.project_path or '').resolve() == path.resolve()
+                        and studio().isVisible() and not window._studio_loading_session.active)
+        result['metrics'][path.stem + '_ready_ms'] = round(1000 * (time.monotonic() - began), 2)
+        return opened
 
     def home_card():
         import subtitle_core as legacy
@@ -236,19 +241,50 @@ def start(window, output: Path):
         page.undo_stack.setClean()
 
     def open_export(page, name):
-        page._open_render_dialog()
+        from PySide6.QtTest import QTest
+        from PySide6.QtCore import Qt
+        QTest.mouseClick(page.studio_render_button, Qt.MouseButton.LeftButton)
         ws_ready = settle(15000, until=lambda: page.export_workspace is not None and page.export_workspace.isVisible())
         workspace = page.export_workspace
         if ws_ready:
             workspace.directory.setText(spec['exports'])
             workspace.filename.setText(name)
             settle(800)
+            if spec.get('queue_only'):
+                index = workspace.encoder.findData('libx264')
+                if index >= 0:
+                    workspace.encoder.setCurrentIndex(index)
         return workspace if ws_ready else None
 
     def queue_rows():
         from ..exports.studio_render_queue import existing_render_queue
         queue = existing_render_queue()
         return queue.summaries() if queue is not None else []
+
+    def measure_panel(button, probe, metric):
+        from PySide6.QtTest import QTest
+        from PySide6.QtCore import Qt
+        if probe:
+            probe.start_panel()
+        began = time.perf_counter()
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        if probe:
+            probe.mark('handler')
+        panel = button._panel
+        shown = panel is not None and settle(3000, until=lambda: panel.isVisible() and panel.windowHandle().isExposed())
+        elapsed = lambda: round((time.perf_counter() - began) * 1000, 2)
+        timings = dict(exposed=elapsed())
+        from PySide6.QtWidgets import QPushButton
+        ready = shown and settle(3000, until=lambda: any(b.isVisible() and b.isEnabled()
+                                  and b.text() == '详情' for b in panel.findChildren(QPushButton)))
+        timings['interactive'] = elapsed()
+        if probe:
+            probe.end_panel()
+        full = ready and settle(3000, until=lambda: len(panel._row_widgets) == len(queue_rows())
+                                and all(w['status'].text() for w in panel._row_widgets.values()))
+        timings['details'] = elapsed()
+        result['metrics'][metric] = timings
+        return panel, shown, full
 
     def background_export(page):
         from PySide6.QtTest import QTest
@@ -261,6 +297,11 @@ def start(window, output: Path):
         check('setup page: 后台导出 sits between 加入队列 and 开始导出',
               workspace.queue_button.geometry().right() < workspace.background_button.geometry().left()
               < workspace.export_button.geometry().left() and workspace.background_button.isEnabled())
+        probe = None
+        if spec.get('profile'):
+            from .background_load_probe import LoadProbe
+            probe = LoadProbe(result['metrics'])
+            app.aboutToQuit.connect(probe.finish)
         QTest.mouseClick(workspace.background_button, Qt.MouseButton.LeftButton)
         returned = settle(10000, until=lambda: page.export_workspace is None)
         button = page.background_export_button
@@ -269,14 +310,45 @@ def start(window, output: Path):
         shot(page, 'studio-background-running')
         check('后台导出: back in the editor, the toolbar button shows the percent', returned and visible,
               result['metrics']['after_background_click'])
-        # The user's case: the next project opens while the first one still renders.
-        opened = open_project(Path(spec['second_project']))
-        page = studio()
-        rendering = any(row['status'] == 'Rendering' for row in queue_rows())
-        shot(page, 'next-project-while-exporting')
-        check('the next project opens while the export keeps rendering', opened and rendering,
-              dict(opened=opened, rows=queue_rows()))
-        done = settle(180000, until=lambda: queue_rows() and all(row['status'] == 'Completed' for row in queue_rows()))
+        if not returned or not visible:
+            return page
+        if spec.get('interact'):
+            settle(650)
+        else:
+            old_project = page.project
+            QTest.mouseClick(page.studio_home_button, Qt.MouseButton.LeftButton)
+            at_home = settle(5000, until=lambda: window.settings_scroll.isVisible()
+                             and window.background_export_button.isVisible())
+            check('Home shows the active background export', at_home and any(
+                row['status'] == 'Rendering' for row in queue_rows()), queue_rows())
+            shot(None, 'home-export-running')
+            # Replacing the one live project closes its old session.
+            opened = open_project(Path(spec['second_project']))
+            page = studio()
+            rendering = any(row['status'] == 'Rendering' for row in queue_rows())
+            check('the next project opens while the export keeps rendering', opened and rendering
+                  and page.project is not old_project,
+                  dict(opened=opened, rows=queue_rows()))
+            del old_project
+            button = page.background_export_button
+        panel, shown, full = measure_panel(button, probe, 'panel_ms')
+        check('the queue shows actionable rows while the original export runs', full and any(
+            row['status'] == 'Rendering' for row in queue_rows()), queue_rows())
+        if shown:
+            panel.grab().save(str(output / 'panel-running.png'))
+            panel.close()
+        if spec.get('interact'):
+            probe.interaction(page, settle, queue_rows)
+            check('ruler movement, play and pause during export',
+                  all(row[-1] for row in probe.data['ruler']) and
+                  all(probe.data[name] for name in ('play_ack', 'pause_ack', 'advanced', 'overlap')))
+        else:
+            shot(page, 'next-project-while-exporting')
+        settle(180000, until=lambda: queue_rows() and all(row['status'] in {
+            'Completed', 'Failed', 'Cancelled', 'Interrupted'} for row in queue_rows()))
+        if probe:
+            probe.finish()
+        done = queue_rows() and all(row['status'] == 'Completed' for row in queue_rows())
         output_file = Path(spec['exports']) / 'bg-one.mp4'
         button = page.background_export_button
         settle(1500)
@@ -284,13 +356,31 @@ def start(window, output: Path):
               done and output_file.is_file() and output_file.stat().st_size > 100_000,
               dict(rows=queue_rows(), size=output_file.stat().st_size if output_file.is_file() else None))
         check('the toolbar button says it finished', button.text() == '后台导出完成 · 1 个', button.text())
-        button.click()
-        settle(800)
-        panel = button._panel
+        idle = None
+        if done and spec.get('compare'):
+            page._seek(0.0)
+            settle(1200, until=lambda: not page.video._playback_clock.exact_seek_pending)
+            idle = LoadProbe(result['metrics'], label='idle')
+            app.aboutToQuit.connect(idle.finish)
+            panel, shown, full = measure_panel(button, idle, 'idle_panel_ms')
+            check('the queue shows actionable rows after export', shown and full)
+        else:
+            button.click()
+            settle(800)
+            panel = button._panel
         if panel is not None:
             panel.grab().save(str(output / 'panel-finished.png'))
-            shot(page, 'panel-finished-window')
+            if not idle:
+                shot(page, 'panel-finished-window')
             panel.close()
+        if idle:
+            try:
+                idle.interaction(page, settle, queue_rows)
+            finally:
+                idle.finish()
+            check('same ruler movement, play and pause after export',
+                  not idle.data['overlap'] and all(row[-1] for row in idle.data['ruler']) and
+                  all(idle.data[name] for name in ('play_ack', 'pause_ack', 'advanced')))
         return page
 
     def move_to_background(page):
@@ -335,18 +425,37 @@ def start(window, output: Path):
             window.showMaximized()
             window.raise_()
             window.activateWindow()
+            if spec.get('restart'):
+                loaded = settle(15000, until=lambda: bool(queue_rows()))
+                settle(800)
+                rows = queue_rows()
+                target = Path(spec['exports']) / 'bg-one.mp4'
+                check('restart keeps the completed export without running it again',
+                      loaded and len(rows) == 1 and rows[0]['id'] == spec['restart']['id']
+                      and rows[0]['status'] == 'Completed' and target.is_file()
+                      and target.stat().st_mtime_ns == spec['restart']['mtime_ns']
+                      and not window.background_export_button.isVisible(), rows)
+                shot(None, 'home-restarted')
+                finish()
+                return
             settle(2500)
-            home_card()
+            if not spec.get('queue_only'):
+                home_card()
             opened = open_project(Path(spec['project']))
             check('the keyframed project opens in the editor', opened)
             if opened:
                 page = studio()
                 settle(2500)
-                boxes_and_motion(page)
+                if not spec.get('queue_only'):
+                    boxes_and_motion(page)
                 page = background_export(page) or page
-                move_to_background(studio())
+                if not spec.get('queue_only'):
+                    move_to_background(studio())
         except Exception:  # noqa: BLE001
             result['errors'].append(traceback.format_exc())
+        finish()
+
+    def finish():
         try:
             if studio() is not None:
                 studio().undo_stack.setClean()

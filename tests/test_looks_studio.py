@@ -17,7 +17,7 @@ from twobyteasr.studio.looks_drawer import ToolList
 from twobyteasr.studio.looks_tools_ui import QUICK, LookDraft, ToolFields, TrackSlider
 from twobyteasr.studio.looks_widgets import ORIGINAL
 
-from .studio_layers import add_adjustment, select, studio
+from .studio_layers import planted, add_adjustment, select, studio
 from .test_looks_panel import click, effects_of
 from .test_looks_render import mask
 from .test_w2e_object_mask_and_tracking import await_gui
@@ -326,6 +326,7 @@ def test_ok_applies_and_closes_when_the_linked_sound_track_is_locked(opened):
     assert all(sound.locked for sound in sounds) and page.project.audio_tracks[0].clips[0].timeline_in_ms == 0
     page.undo_stack.undo()
     assert looks.KEY not in effects_of(page)
+    planted(page)
 
 
 def test_ok_that_cannot_write_keeps_the_window_and_shows_why(opened):
@@ -404,6 +405,7 @@ def test_a_locked_linked_sound_track_still_holds_back_a_move_of_the_clip(tmp_pat
         apply_effects(page, {color.GRADE: {'exposure': .5}}, label='调色')
         assert effects_of(page)[color.GRADE] == {'exposure': .5} and page.undo_stack.count() == 1, \
             'the picture of the clip changes, its sound stays where it is'
+        planted(page)
 
 
 def test_search_understands_chinese_english_and_pinyin_in_every_group(opened):
@@ -613,6 +615,7 @@ def test_the_object_of_the_clip_is_used(tmp_path, monkeypatch):
             return colours(dialog.canvas.after)[height//2, round(x*width)].mean() < before[height//2, round(x*width)].mean()*.5
         await_gui(lambda: darker(.2) and not darker(.9))
         dialog.reject()
+        planted(page)
 
 
 def test_without_a_selection_the_picture_at_the_playhead_is_graded(tmp_path, monkeypatch):

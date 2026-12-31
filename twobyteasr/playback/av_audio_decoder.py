@@ -57,6 +57,8 @@ class AvSource:
         import av
         self.path = str(path)
         self.stream_index = int(stream_index)
+        if self.stream_index < 0:
+            raise ValueError('audio stream missing')
         self.container = av.open(self.path, mode='r')
         audio = self.container.streams.audio
         if self.stream_index >= len(audio):
@@ -83,19 +85,23 @@ class AvSourceCache:
         self.limit = max(1, int(limit))
         self._idle: OrderedDict[tuple[str, int], AvSource] = OrderedDict()
         self._lock = threading.Lock()
+        self._generation = 0
         self.opened = 0
         self.reused = 0
 
     def acquire(self, path: str, stream_index: int) -> AvSource:
         key = (str(path), int(stream_index))
         with self._lock:
-            source = self._idle.pop(key, None)
             self._close_idle_locked(time.monotonic())
-        if source is not None:
-            self.reused += 1
-            return source
+            source = self._idle.pop(key, None)
+            if source is not None:
+                self.reused += 1
+                return source
+            generation = self._generation
         source = AvSource(*key)
-        self.opened += 1
+        source._cache_generation = generation
+        with self._lock:
+            self.opened += 1
         return source
 
     def release(self, source: AvSource | None, *, broken: bool = False) -> None:
@@ -107,11 +113,16 @@ class AvSourceCache:
         source.last_used = time.monotonic()
         key = (source.path, source.stream_index)
         with self._lock:
-            previous = self._idle.pop(key, None)
-            self._idle[key] = source
-            evicted = [previous] if previous is not None and previous is not source else []
-            while len(self._idle) > self.limit:
-                evicted.append(self._idle.popitem(last=False)[1])
+            if source._cache_generation != self._generation:
+                # A slow read or open may outlive the project's bounded join.
+                # Never evict a decoder belonging to the new owner.
+                evicted = [source]
+            else:
+                previous = self._idle.pop(key, None)
+                self._idle[key] = source
+                evicted = [previous] if previous is not None and previous is not source else []
+                while len(self._idle) > self.limit:
+                    evicted.append(self._idle.popitem(last=False)[1])
         for item in evicted:
             item.close()
 
@@ -125,7 +136,9 @@ class AvSourceCache:
 
     def close_all(self) -> None:
         with self._lock:
-            items = list(self._idle.values()); self._idle.clear()
+            self._generation += 1
+            items = list(self._idle.values())
+            self._idle.clear()
         for item in items:
             item.close()
 
@@ -138,7 +151,8 @@ class AvLane:
     """Float PCM (frames, channels) from one source position to its bound."""
 
     def __init__(self, source: AvSource, *, source_ms: int, seek_ms: int | None, duration_ms: int | None,
-                 sample_rate: int, channels: int, stream_start_ms: float = 0.) -> None:
+                 sample_rate: int, channels: int, stream_start_ms: float = 0.,
+                 require_continuous: bool = False) -> None:
         import av
         self.source = source
         self.sample_rate = int(sample_rate)
@@ -150,6 +164,9 @@ class AvLane:
         self._pending_frames = 0
         self.eof = False
         self.decode_errors = 0
+        self._require_continuous = require_continuous
+        self._next_sample = None
+        self._first_expected = source.start_seconds + float(stream_start_ms or 0.)/1000
         stream = source.stream
         if seek_ms is None:
             # Head: decode from the first sample, trim by count (FFmpeg atrim).
@@ -158,7 +175,15 @@ class AvLane:
             self._target = None
             self._skip = round(max(0., int(source_ms) - float(stream_start_ms or 0.)) * self.sample_rate / 1000)
             if source.seeks:
-                source.container.seek(0, backward=True, any_frame=False)
+                # In MP4/M4A the AAC overlap packet can have a negative PTS.
+                # Seeking to zero on a reused demuxer skips it, muting the
+                # start even though subsequent sample numbers still match.
+                position = 0
+                if (source.start_seconds == 0. and not stream.start_time
+                        and stream.codec_context.name in ('aac', 'aac_fixed')
+                        and 'mov' in source.container.format.name.split(',')):
+                    position = -round(SEEK_PREROLL_SECONDS * av.time_base)
+                source.container.seek(position, backward=True, any_frame=False)
         else:
             target = max(0, int(seek_ms)) / 1000.0 + source.start_seconds
             self._target = target
@@ -202,6 +227,8 @@ class AvLane:
                 frames = packet.decode()
                 self.decode_errors = 0
             except av.error.InvalidDataError:
+                if self._require_continuous:
+                    raise
                 # A damaged packet is skipped, like FFmpeg's decoder does.
                 self.decode_errors += 1
                 if self.decode_errors > 50:
@@ -215,6 +242,23 @@ class AvLane:
         start = None
         if frame.pts is not None and frame.time_base is not None:
             start = float(frame.pts * frame.time_base)
+        if self._require_continuous:
+            # A skipped packet must never move later audio into the edit.
+            # Compare to a cumulative sample count, allowing only the source
+            # timestamp resolution, never a fresh rounding error per block.
+            if start is None or frame.is_corrupt or frame.sample_rate != self.sample_rate:
+                raise ValueError('音轨损坏或取样时间不明')
+            at = round(frame.pts * frame.time_base * self.sample_rate)
+            tolerance = max(1, round(float(frame.time_base)*self.sample_rate))
+            if self._next_sample is None:
+                first = self._first_expected if self._target is None else self._target
+                error = at - round(first*self.sample_rate)
+                if error > tolerance or self._target is None and error < -tolerance:
+                    raise ValueError('无法确认音轨入点')
+                self._next_sample = at
+            if abs(at - self._next_sample) > tolerance:
+                raise ValueError('音轨时间戳不连续，请先检查原片')
+            self._next_sample += frame.samples
         for out in self._resampler.resample(frame):
             self._append(out, start)
             start = None

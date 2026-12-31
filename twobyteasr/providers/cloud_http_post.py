@@ -5,6 +5,7 @@ The short-lived transport process owns the socket, including DNS, upload,
 headers and response body. Killing and reaping it does not leave a blocked
 network thread in the recognition process.
 """
+import io
 import json
 import os
 import subprocess
@@ -14,10 +15,79 @@ import time
 ROLE = 'TWOBYTEASR_SINGLE_HTTP_POST'
 
 
+class _StreamingBytesBody(io.BytesIO):
+    """Bound each TLS write while retaining a known length and rewind support."""
+
+    def __init__(self, raw: bytes, check=None, max_chunk: int = 65536):
+        super().__init__(raw)
+        self._total = len(raw)
+        self._check = check
+        self._max_chunk = max_chunk
+
+    def __len__(self):
+        return self._total
+
+    def read(self, size=-1):
+        if callable(self._check):
+            self._check()
+        if size is None or size < 0 or size > self._max_chunk:
+            size = self._max_chunk
+        return super().read(size)
+
+
+def post_streaming(url, *, requests_package=None, check=None, timeout=None, **kwargs):
+    import requests
+    requests_package = requests_package or requests
+    with requests_package.Session() as session:
+        proxies = kwargs.pop('proxies', None)
+        stream = kwargs.pop('stream', None)
+        verify = kwargs.pop('verify', None)
+        cert = kwargs.pop('cert', None)
+        allow_redirects = kwargs.pop('allow_redirects', False)
+        prepared = session.prepare_request(requests_package.Request('POST', url, **kwargs))
+        # Let requests encode JSON and multipart first, then limit the amount
+        # urllib3 sends under any one socket write timeout.
+        if isinstance(prepared.body, (bytes, bytearray, str)):
+            raw = prepared.body.encode('utf-8') if isinstance(prepared.body, str) else bytes(prepared.body)
+            prepared.body = _StreamingBytesBody(raw, check=check)
+            prepared.headers.pop('Transfer-Encoding', None)
+            prepared.headers['Content-Length'] = str(len(raw))
+        env_settings = session.merge_environment_settings(prepared.url, proxies or {}, stream, verify, cert)
+        return session.send(prepared, timeout=timeout, allow_redirects=allow_redirects, **env_settings)
+
+
+class _PipeBody:
+    """Stream one prepared POST from the parent without buffering it again.
+
+    Never follow an HTTP redirect with credentials or replay the pipe. Only
+    the dispatch owner can decide to submit a new, freshly prepared request.
+    """
+    def __init__(self, source, size):
+        self.source = source
+        self.remaining = size
+
+    def __len__(self):
+        return self.remaining
+
+    def read(self, size=-1):
+        if not self.remaining or size == 0:
+            return b''
+        size = min(self.remaining, 65536, size if size and size > 0 else 65536)
+        block = self.source.read(size)
+        if not block:
+            raise OSError('Incomplete ASR upload from parent process')
+        self.remaining -= len(block)
+        return block
+
+
 def serve(source, target):
     import requests
     from .provider_diagnostics import redact_diagnostics
-    if os.environ.get('TWOBYTEASR_TEST_ROOT'):
+    # A manually launched portable app uses the isolated storage boundary,
+    # but still requires the normal upload consent. Audits remain offline.
+    if os.environ.get('TWOBYTEASR_TEST_ROOT') and (
+            os.environ.get("TWOBYTEASR_PORTABLE_RC1") != "1"
+            or os.environ.get("TWOBYTEASR_RC1_AUDIT_ROOT")):
         from .. import test_isolation
         test_isolation.install_pytest_network_guard()
     meta = json.loads(source.readline())
@@ -29,8 +99,9 @@ def serve(source, target):
     watchdog.daemon = True
     watchdog.start()
     try:
-        with requests.post(meta['url'], headers=meta['headers'], data=source.read(),
-                           timeout=tuple(meta['timeout'])) as reply:
+        payload = _PipeBody(source, meta['length'])
+        with requests.post(meta['url'], headers=meta['headers'], data=payload,
+                           allow_redirects=False, timeout=tuple(meta['timeout'])) as reply:
             head = dict(status=reply.status_code, reason=reply.reason, encoding=reply.encoding,
                         retry_after=reply.headers.get('Retry-After'))
             target.write(json.dumps(head).encode('ascii') + b'\n')
@@ -54,7 +125,9 @@ def post(url, *, budget, check, timeout, **kwargs):
     body = wire.body or b''
     if isinstance(body, str):
         body = body.encode('utf-8')
-    meta = json.dumps(dict(url=wire.url, headers=dict(wire.headers), deadline=budget.deadline,
+    wire.headers.pop('Transfer-Encoding', None)
+    wire.headers['Content-Length'] = str(len(body))
+    meta = json.dumps(dict(url=wire.url, headers=dict(wire.headers), deadline=budget.deadline, length=len(body),
                            timeout=timeout)).encode('ascii') + b'\n'
     env = dict(os.environ)
     env[ROLE] = '1'

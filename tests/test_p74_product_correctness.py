@@ -76,8 +76,8 @@ def test_media_pool_and_multi_track_operations_are_real_project_data(tmp_path):
     rename_video_track(project, v2.id, "反应画面")
     move_video_clip(project, v2.id, clip.id, 1500)
     trim_video_clip(project, v2.id, clip.id, source_in_ms=500, source_out_ms=4000)
-    set_video_track_state(project, v2.id, muted=True, locked=True)
     reorder_video_track(project, v2.id, 0)
+    set_video_track_state(project, v2.id, muted=True, locked=True)  # a locked track refuses to move
 
     project.validate()
     assert project.video_tracks[0].name == "反应画面"
@@ -153,7 +153,8 @@ def test_transform_delta_does_not_capture_or_restore_stale_appearance(tmp_path):
     ass = compile_ass(project)
     import re
     pos = re.search(r'\\pos\(([^,]+),([^\)]+)\)', ass)
-    assert float(pos[1]) == 820
+    # The burned anchor is moved by the side bearing of the glyphs (test_caption_ink_anchor).
+    assert abs(float(pos[1]) - 820) < 4
     cue.transform['position_y'] += 100
     moved_pos = re.search(r'\\pos\(([^,]+),([^\)]+)\)', compile_ass(project))
     assert float(moved_pos[2]) - float(pos[2]) == 100

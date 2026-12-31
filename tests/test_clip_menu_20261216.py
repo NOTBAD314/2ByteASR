@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QMenu
 from twobyteasr.studio import clip_attributes_ui, frame_hold_menu, looks_studio_dialog
 from twobyteasr.timeline.freeze_frame import is_freeze
 
-from .studio_layers import select, studio
+from .studio_layers import planted, select, studio
 
 MENUS = []                # kept: a menu that is collected takes its entries along
 KEY = {'enabled': True, 'color': '#00FF00', 'similarity': .4, 'smoothness': .1, 'spillSuppression': True}
@@ -137,6 +137,7 @@ def test_copy_and_paste_attributes_from_the_menu(tmp_path, monkeypatch):
         dialog.all_button.click()
         assert dialog.paste_button.isEnabled() and len(dialog.chosen()) == 8
         dialog.deleteLater()
+        planted(page)
 
 
 def test_captions_have_the_same_two_entries(tmp_path, monkeypatch):

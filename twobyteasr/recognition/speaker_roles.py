@@ -139,7 +139,9 @@ def effective_roles(project) -> dict[str, str]:
     state = state_of(project)
     auto = state.get("auto") if isinstance(state.get("auto"), dict) else {}
     manual = state.get("manual") if isinstance(state.get("manual"), dict) else {}
-    ids = list(dict.fromkeys([s.id for s in project.speakers] + [c.speaker_id for c in project.cues]))
+    # Inspecting the grouped lane must not borrow a writable caption list.
+    from ..projects.document_read import read_records_only
+    ids = list(dict.fromkeys([s.id for s in project.speakers] + [c.speaker_id for c in read_records_only(project)]))
     return {key: str(manual.get(key) or auto.get(key) or "main") for key in ids}
 
 

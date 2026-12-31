@@ -8,8 +8,8 @@ def start(window,out):
 
 
 def run(window,out):
-    from PySide6.QtCore import Qt,QPoint,QTimer
-    from PySide6.QtWidgets import QApplication,QScrollArea
+    from PySide6.QtCore import Qt,QPoint
+    from PySide6.QtWidgets import QApplication
     from PySide6.QtTest import QTest
     from ..projects.studio_project import SubtitleProject,StudioMedia,StudioCue,StudioSpeaker,load_project,save_project
     from ..subtitle_rules.subtitle_translation import set_manual,records_of
@@ -84,27 +84,19 @@ def run(window,out):
                     dict(requested=width,actual=window.width()))
                 check(f'{theme} {width} main list reachable',review.list.isVisible() and review.list.height()>=100,
                     dict(window=[window.width(),window.height()],list=review.list.geometry().getRect()))
-                for widget in (review.search,review.ai_button,review.undo_button,review.batch_all,review.select_all):
-                    review.page_scroll.ensureWidgetVisible(widget,8,8);pump(.02)
+                review.show_find(True);pump(.02)
+                for widget in (review.search,review.ai_button,review.undo_button,review.speaker_button,review.select_all):
                     check(f'{theme} {width} reachable '+widget.objectName(),widget.isVisible() and review.rect().contains(widget.mapTo(review,QPoint(0,0)))
                         and review.rect().contains(widget.mapTo(review,QPoint(widget.width()-1,widget.height()-1))),
                         dict(name=widget.objectName(),size=[widget.width(),widget.height()]))
-                review.page_scroll.verticalScrollBar().setValue(0);pump(.03)
+                review.show_find(False);pump(.03)
                 shot(f'{theme}-{width}')
-                if review.sidebar_button.isVisible():
-                    sidebar=[]
-                    def inspect_sidebar():
-                        dialog=app.activeModalWidget()
-                        try:
-                            sidebar.append(bool(dialog and review.left_panel.isVisible() and review._sidebar_open))
-                            scroll=review.left_panel.findChild(QScrollArea,'proofreadLeftScroll')
-                            scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
-                            pump(.02);dialog.grab().save(str(out/f'{theme}-{width}-sidebar.png'))
-                        finally:
-                            if dialog is not None:dialog.reject()
-                    QTimer.singleShot(100,inspect_sidebar)
-                    QTest.mouseClick(review.sidebar_button,Qt.LeftButton);pump(.04)
-                    check(f'{theme} {width} sidebar remains accessible',sidebar==[True] and not review._sidebar_open)
+                QTest.mouseClick(review.library_button,Qt.LeftButton);pump(.04)
+                panel=review.left_panel
+                opened=panel.isVisible() and review.rect().contains(panel.geometry().translated(panel.parentWidget().mapTo(review,QPoint())))
+                review.grab().save(str(out/f'{theme}-{width}-library.png'))
+                QTest.mouseClick(review.library_button,Qt.LeftButton);pump(.04)
+                check(f'{theme} {width} library opens and closes',opened and not panel.isVisible())
         p=fixture(282);path=out/'fixture282.2byteproj';save_project(p,path);show(p,path)
         check('282 bilingual subtitles remain 282 groups',review._filter_counts['all']==282 and len(review._group_indices)==282)
         check('missing translation is a state not generated text',len(review._rows)==563 and review._by_id[p.cues[-1].id]['translation_missing'])

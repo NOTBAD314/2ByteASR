@@ -29,10 +29,11 @@ class SaveTrace:
     @contextmanager
     def span(self, stage):
         started = time.perf_counter_ns()
+        cpu = time.thread_time_ns()
         try:
             yield
         finally:
-            self.add(stage, started, time.perf_counter_ns())
+            self.add(stage, started, time.perf_counter_ns(), thread_cpu_ms=(time.thread_time_ns()-cpu)/1e6)
 
     def add(self, stage, started_ns, ended_ns, **details):
         if stage == 'gc':
@@ -40,7 +41,10 @@ class SaveTrace:
             key = f'gc_{generation}'
             self.counters[key+'_count'] = self.counters.get(key+'_count', 0) + 1
             self.counters[key+'_ms'] = self.counters.get(key+'_ms', 0) + (ended_ns-started_ns)/1e6
-            if sum(self.counters.get(f'gc_{n}_count', 0) for n in (0, 1, 2)) > 64:
+            # Several jobs feed a single parent trace. Preserve the exact
+            # counters, leave room for file publication and GUI receipts.
+            limit = 12 if os.environ.get("TWOBYTEASR_PROCESS_ROLE") == "resident-worker" else 64
+            if sum(self.counters.get(f'gc_{n}_count', 0) for n in (0, 1, 2)) > limit:
                 return
         if len(self.events) < 256:
             self.events.append(dict(stage=stage, started_ns=started_ns, ended_ns=ended_ns,

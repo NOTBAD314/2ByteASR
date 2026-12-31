@@ -152,7 +152,9 @@ def test_the_tools_on_the_picture_sit_beside_the_object_and_take_clicks(studio_m
     bubble, box = dock.islands['bubble'], control.object_rect().toRect()
     assert not bubble.isHidden() and not bubble.geometry().intersects(box)          # beside it, never on it
     assert all(not dock.buttons['use_' + use].isHidden()
-               for use in ('mosaic', 'blur', 'grade', 'cover', 'replace', 'foreground', 'cutout'))
+               for use in ('mosaic', 'blur', 'grade', 'cover', 'replace', 'foreground'))
+    assert dock.buttons['use_cutout'].isHidden()
+    assert all(not dock.buttons[name].isHidden() for name in ('static', 'fixed'))
     assert not dock.buttons['track'].isHidden() and not dock.buttons['new'].isHidden()
     assert dock.buttons['track_backward'].isHidden() and dock.buttons['track_forward'].isHidden()
     click('track_more')                                                 # ▾ : only towards the start / the end
@@ -168,8 +170,11 @@ def test_the_tools_on_the_picture_sit_beside_the_object_and_take_clicks(studio_m
     grip = dock.rect_of('reselect').topLeft() - QPoint(40, 0)
     assert dock.island_at(grip) == 'bubble' and dock.button_at(grip) is None
     QTest.mousePress(canvas, Qt.LeftButton, pos=grip)
-    QTest.mouseMove(canvas, grip + QPoint(0, 24))
-    QTest.mouseRelease(canvas, Qt.LeftButton, pos=grip + QPoint(0, 24))
+    # An object near the bottom already puts the panel at the clamp.
+    # Drag toward the middle so this tests movement, not overscroll.
+    shift = QPoint(0, -24 if bubble.geometry().center().y() > canvas.height()/2 else 24)
+    QTest.mouseMove(canvas, grip + shift)
+    QTest.mouseRelease(canvas, Qt.LeftButton, pos=grip + shift)
     settled(control)
     assert len(control.masks()) == 1 and control.current().id == first.id           # the drag drew nothing
     moved = bubble.geometry().topLeft()

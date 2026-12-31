@@ -162,14 +162,14 @@ def page(tmp_path):
 
 def test_batch_filter_scope_stable_ids_all_rows_not_only_viewport(page):
     widget,p = page
-    widget.speaker_filter.setCurrentIndex(widget.speaker_filter.findData("A"))
+    widget._solo_speaker("A")
     widget._batch_select_all()
     assert len(widget._batch_selected) == 372
     assert "744" in widget.batch_count.text()
     widget.search.setText("no matches"); widget._apply_filter()
     assert not widget._batch_selected
     widget.search.clear(); p.speakers[1].hidden = True
-    widget.speaker_filter.setCurrentIndex(0); widget._apply_filter(); widget._batch_select_all()
+    widget._reveal_speakers(None); widget._apply_filter(); widget._batch_select_all()
     assert widget._batch_selected == {f"stable-{i}" for i in range(0,744,2)}
     widget._rows.reverse(); widget._row_indexes = {r['cue_id']:n for n,r in enumerate(widget._rows)}
     widget.list.set_rows(widget._rows); widget._apply_filter()
@@ -229,10 +229,11 @@ def test_bulk_ignore_preserves_unaffected_scroll_anchor(page):
 
 def test_audio_finished_status_does_not_overwrite_other_feedback(page):
     widget,p=page
-    widget._playing_changed("stable-0","playing");widget._playing_changed("stable-0","")
-    assert "已结束" in widget.status_label.text()
-    widget._playing_changed("stable-0","playing");widget._set_status("工程已保存")
+    widget._playing_changed("stable-0","playing")
+    assert widget.list.playing==("stable-0","playing") and widget.dock.listen.text()=="停"
+    widget._set_status("工程已保存")
     widget._playing_changed("stable-0","")
+    assert widget.list.playing==("","") and widget.dock.listen.text()=="听"
     assert widget.status_label.text()=="工程已保存"
 
 
@@ -261,18 +262,15 @@ def test_overlap_and_stale_proposals_are_reported_without_finishing(page):
         adoption_text("abcd",[{"span":(0,2),"original":"zz","replacement":"x"}])
 
 
-def test_row_area_toggles_but_play_and_details_do_not(page, monkeypatch):
+def test_ctrl_click_picks_but_play_and_details_do_not(page, monkeypatch):
     widget,p=page
     widget.resize(1500,900); widget.show(); APP.processEvents()
-    widget.list.repaint(); row=widget._rows[0]
-    point=next(rect.center().toPoint() for rect,action,c,_ in widget.list._hit_boxes
-               if action=='rowcheck' and c==row['cue_id'])
-    QTest.mouseClick(widget.list,Qt.MouseButton.LeftButton,pos=point)
+    row=widget._rows[0]; widget.list.current=row["cue_id"]; widget.list.repaint()
+    point=widget.list.rect_of(row["cue_id"]).center().toPoint()
+    QTest.mouseClick(widget.list,Qt.MouseButton.LeftButton,Qt.KeyboardModifier.ControlModifier,pos=point)
     assert widget._batch_selected == {row["cue_id"]}
     plays=[]; widget.list.play_requested.disconnect(); widget.list.play_requested.connect(plays.append)
-    widget.list.repaint()
-    box=next(r for r,a,c,_ in widget.list._hit_boxes if a=="play" and c==row["cue_id"])
-    QTest.mouseClick(widget.list,Qt.MouseButton.LeftButton,pos=box.center().toPoint())
+    QTest.keyClick(widget.list,Qt.Key.Key_Space)
     assert plays == [row["cue_id"]] and widget._batch_selected == {row["cue_id"]}
     row["issues"][0]["provenance"] = {"source":"真实词库", "rule":"已确认别名"}
     row.pop("_groups",None); widget.list._layout_cache.clear(); widget.list.refresh_row(row["cue_id"]); widget.list.repaint()

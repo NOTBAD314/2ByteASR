@@ -1,4 +1,5 @@
 import os
+import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -55,6 +56,10 @@ def test_speaker_manager_mutations_keep_timeline_list_save_and_undo_consistent(t
     assert page.timeline.speaker_ids() == ["S01"]
     assert [page.cue_model.data(page.cue_model.index(row, 2)) for row in range(2)] == ["主播", "主播"]
     page.save()
+    end = time.monotonic() + 15                 # the file is written in the background
+    while time.monotonic() < end and len(load_project(path).speakers) != 1:
+        _app().processEvents()
+        time.sleep(.02)
     saved = load_project(path)
     assert [cue.speaker_id for cue in saved.cues] == ["S01", "S01"]
     assert [speaker.id for speaker in saved.speakers] == ["S01"]

@@ -78,7 +78,7 @@ _FONTS={
  'JetBrains Mono':'JetBrainsMono-Regular.ttf'}
 
 @lru_cache(maxsize=128)
-def _file_digest(path, size, modified):
+def _file_digest(path, revision):
     h=hashlib.sha256()
     with Path(path).open('rb') as stream:
         for block in iter(lambda:stream.read(1024*1024),b''):h.update(block)
@@ -86,8 +86,12 @@ def _file_digest(path, size, modified):
 
 def file_digest(path):
     path=Path(path)
-    stat=path.stat()
-    return _file_digest(str(path),stat.st_size,stat.st_mtime_ns)
+    from ..system.cache_identity import file_revision
+    revision=file_revision(path)
+    result=_file_digest(str(path),revision)
+    if file_revision(path)!=revision:
+        raise OSError('字体或渲染资源在读取期间已改变')
+    return result
 
 def _families(value):
     result=set()

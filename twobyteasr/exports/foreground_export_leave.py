@@ -2,7 +2,8 @@
 from ..i18n import tr
 
 
-def prepare_to_leave(workspace, *, exiting=False):
+def prepare_to_leave(workspace, *, exiting=False, then=None):
+    """Whether the page can be left now. ``then`` goes on later when the film first has to be prepared."""
     if workspace is None or not getattr(workspace, '_running', False):
         return True
     from PySide6.QtWidgets import QMessageBox
@@ -24,6 +25,8 @@ def prepare_to_leave(workspace, *, exiting=False):
         workspace._cancel_export()
         return True
     if not workspace._adopt_foreground():
+        if getattr(workspace, '_leave_when_ready', False):
+            workspace._after_leaving = then
         return False
     if exiting:
         # This queue runs inside the application. Leave the export workspace,

@@ -19,14 +19,15 @@ def wire_revision(revision):
     """The part of a render revision a display rebuild reads.
 
     Display cues do not read caption receipts; like the ASS compiler's wire
-    revision, the caption timeline stays home (it is most of studio_state).
+    revision, the caption timeline stays home (it is most of studio_state),
+    and so do the sources of its words.
     """
     from ..projects.studio_revisions import FrozenMap
     state = revision.studio_state
     if isinstance(state, FrozenMap):
         state = FrozenMap(tuple(item for item in state.items if item[0] != "caption_timeline"))
     return replace(revision, cues=revision.timeline_cues if revision.timeline_cues is not None else revision.cues,
-                   timeline_cues=None, word_animations=None, studio_state=state)
+                   timeline_cues=None, word_animations=None, word_sources=(), studio_state=state)
 
 
 def build_display_cues(revision):

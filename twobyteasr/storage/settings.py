@@ -28,10 +28,17 @@ DEFAULT_SETTINGS = {
         # 逐字保留嗯/那个/口误（合规/质检）。API 侧映射 MAI transcribeStyle，
         # 本地侧门控孤立语气词省略。
         "api_transcribe_style": "clean",
+        "scribe_secondary": "", "scribe_numbers": "",
+        "seed_standard_context": "", "seed_standard_app_id": "", "fun_flash_context": "",
         "speaker_source": "moss",
         # 2026-11-12 (user): Qwen Audio 3.1 (Qwen 官方 API) separates speakers
         # only when turned on in the model picker; its labels were poor.
         "qwen_audio_diarize": False,
+        # 2026-12-31: Qwen-Audio-4-ASR. A streamer speaks into a microphone (near_field); far_field is a meeting room.
+        # 2027-01-01 (user): it tells speakers apart unless switched off; it also writes down distant voices then.
+        "qwen_audio_4_diarize": True,
+        "qwen_audio_4_scene": "near_field",
+        "qwen_audio_4_context": "",
         "asr_vocabulary_id": "",
         "asr_vocabulary_model": "",
         # 四十轮：OSS 临时音频中转（Qwen filetrans 需要公网 URL）。
@@ -103,6 +110,8 @@ DEFAULT_SETTINGS = {
         "output_speaker_tracks": False,
         "dialogue_coverage_mode": "all_dialogue",
         "enable_ai_polish": True,
+        # 2026-12-25: send the AI only the lines with a sign of an error (proofread_scope); off = the whole film.
+        "ai_polish_doubtful_only": False,
         "use_ai_grouping": True,
         "grouping_ai_editor": False,
         "background_lyrics": True,
@@ -433,7 +442,9 @@ def _merge_known_settings(defaults, payload):
         if result["models"][key] not in allowed_llm_protocols:
             result["models"][key] = defaults["models"][key]
             warnings.append(f"models.{key} has an unsupported API protocol; default was used")
+    from ..providers.recording_catalog import SERVICES
     allowed_api_protocols = {
+        *SERVICES,
         "dashscope_multimodal",
         "openai_transcription",
         "azure_transcription",
@@ -545,13 +556,13 @@ def load_runtime_settings(project_root=None):
     path = project_settings_path(project_root)
     if not project_root:
         _migrate_settings_into_stable_root(path)
-    if not path.is_file():
-        return copy.deepcopy(DEFAULT_SETTINGS), str(path), ["settings file was not found; defaults were used"]
     try:
         from . import kept_copy
         payload = kept_copy.load(path)
     except (OSError, ValueError) as exc:
         return copy.deepcopy(DEFAULT_SETTINGS), str(path), [f"settings file could not be read: {exc}"]
+    if payload is None:
+        return copy.deepcopy(DEFAULT_SETTINGS), str(path), ["settings file was not found; defaults were used"]
     settings, warnings = _merge_known_settings(DEFAULT_SETTINGS, payload)
     if payload.get("schema_version", 1) != 1:
         warnings.append("unsupported schema_version; known settings were loaded")

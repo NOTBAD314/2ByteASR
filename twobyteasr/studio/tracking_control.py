@@ -13,16 +13,13 @@ def create_control(page, first, end, keys):
                          height=project.media.height or 1080, duration_ms=end-first)
     insert = CreateGeneratorCommand(project, spec, first, '')
     insert.asset.display_name = tr('追踪控制层')
-    stack = page.undo_stack
-    stack.beginMacro(tr('新建追踪控制层'))
-    try:
-        stack.push(insert)
-        track_id, clip_id = next((t.id, c.id) for t in project.video_tracks for c in t.clips
+    from .rehearsal import one_step
+    with one_step(page.undo_stack, project, tr('新建追踪控制层')) as step:
+        step.push(insert)
+        track_id, clip_id = next((t.id, c.id) for t in step.project.video_tracks for c in t.clips
                                  if c.asset_id == insert.asset.asset_id)
-        stack.push(media_graph_command(project, tr('写入追踪变换'), lambda working: set_clip_effect_keys(
+        step.push(media_graph_command(step.project, tr('写入追踪变换'), lambda working: set_clip_effect_keys(
             working, track_id, clip_id, {adjustment_transform.BELOW: False, MOTION: keys})))
-    finally:
-        stack.endMacro()
     page.object_mask_button.setChecked(False)
     page._ensure_timeline_lane_space()
     page._video_clip_selected(track_id, clip_id)

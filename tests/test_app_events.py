@@ -165,3 +165,45 @@ def test_destroyed_later_listener_is_not_called_in_same_dispatch():
     finally:
         app_events.unlisten(first)
         app_events.unlisten(later)
+
+
+def test_a_hidden_window_is_built_without_the_filter_and_caught_up_once():
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    log = []
+    wanted = Recorder('wanted', log)
+    app_events.listen(wanted, (QEvent.Type.Show, QEvent.Type.Polish, QEvent.Type.ParentChange))
+    try:
+        quiet = app_events.QuietBuild(APP)
+        assert quiet.active
+        window = QWidget()
+        button = QPushButton(window)
+        button.setCheckable(True)
+        window.setStyleSheet('QPushButton { color: red }')
+        button.ensurePolished()
+        assert log == []
+        quiet.finish(window)
+        assert log.count(('wanted', QEvent.Type.Polish)) == sum(
+            widget.testAttribute(Qt.WidgetAttribute.WA_WState_Polished) for widget in (window, button))
+        assert button.testAttribute(Qt.WidgetAttribute.WA_WState_Polished)
+        log.clear()
+        window.show()
+        assert ('wanted', QEvent.Type.Show) in log      # the filter is back before the window shows
+        window.close()
+    finally:
+        app_events.unlisten(wanted)
+
+
+def test_somebody_waiting_for_styles_keeps_the_filter_during_the_build():
+    log = []
+    styles = Recorder('styles', log)
+    app_events.listen(styles, (QEvent.Type.StyleChange,))
+    try:
+        quiet = app_events.QuietBuild(APP)
+        assert not quiet.active
+        widget = QWidget()
+        send(widget, QEvent.Type.StyleChange)
+        assert log == [('styles', QEvent.Type.StyleChange)]
+        quiet.finish(widget)
+    finally:
+        app_events.unlisten(styles)

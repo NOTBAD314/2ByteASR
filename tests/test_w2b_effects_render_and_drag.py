@@ -239,6 +239,7 @@ def test_studio_export_button_and_persisted_queue_render_pixels(studio, sample, 
         monkeypatch.setattr(studio_export_ui, 'get_render_queue', lambda _ffmpeg: queue)
         assert workspace.queue_button.isEnabled()
         QTest.mouseClick(workspace.queue_button, Qt.LeftButton)
+        wait_for(lambda: queue.jobs(), 5)
         assert queue.jobs(), workspace.status.text()
         wait_for(lambda: queue.jobs()[0].status in ('Completed', 'Failed'), 14)
         saved = store.load(recover=False)[0]
@@ -302,7 +303,7 @@ def test_portrait_follow_source_delivers_landscape_without_changing_the_project(
         run_render_job(str(ffmpeg), job)
         def first_rgb(path, size):
             data = subprocess.run([str(ffmpeg), '-v', 'error', '-i', str(path), '-frames:v', '1',
-                '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], capture_output=True, check=True, timeout=10).stdout
+                '-sws_flags', 'bilinear+accurate_rnd+full_chroma_int', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], capture_output=True, check=True, timeout=10).stdout
             assert len(data) == size[0]*size[1]*3
             return Image.frombytes('RGB', size, data)
         actual = np.asarray(first_rgb(output, (320,180))).astype(float)

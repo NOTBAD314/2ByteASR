@@ -306,7 +306,7 @@ def discover_legacy_model_roots(install_root: Path, data_root: Path) -> list[Pat
         lambda: _discover_legacy_model_roots(install_root, data_root)))
 
 
-def _iter_local_drive_roots() -> list[Path]:
+def _iter_local_drive_roots(*, check: bool = True) -> list[Path]:
     """Enumerate ready local fixed/removable drive roots on Windows.
 
     Skipped in isolated test runs so pytest never touches real host drives.
@@ -332,7 +332,7 @@ def _iter_local_drive_roots() -> list[Path]:
             if drive_type in (2, 3):  # DRIVE_REMOVABLE, DRIVE_FIXED
                 root = Path(root_str)
                 try:
-                    if root.is_dir():
+                    if not check or root.is_dir():
                         drives.append(root)
                 except OSError:
                     continue
@@ -341,9 +341,13 @@ def _iter_local_drive_roots() -> list[Path]:
         return []
 
 
-def _cross_drive_model_candidates(missing_root: Path | None = None) -> list[Path]:
-    """Candidate model folders across local drives (handles drive-letter shifts)."""
-    drives = _iter_local_drive_roots()
+def _cross_drive_model_candidates(missing_root: Path | None = None, drives: list[Path] | None = None) -> list[Path]:
+    """Candidate model folders across local drives (handles drive-letter shifts).
+
+    Visits every disk: only for a search that has a reason, never for a normal start.
+    """
+    if drives is None:
+        drives = _iter_local_drive_roots()
     if not drives:
         return []
     candidates: list[Path] = []
@@ -405,20 +409,32 @@ def _discover_legacy_model_roots(install_root: Path, data_root: Path) -> list[Pa
 
     Order is preference, not search exclusivity. Callers pick the best
     populated root and persist it. Nothing is copied.
-    """
 
+    2026-12-23: the registered folders, the ones the last search found (``local_models.
+    model_locations``) and the usual places beside the program and the user data. The other disks are
+    not visited; :func:`confirm_model_locations` does that when there is a reason. A folder whose
+    disk has not answered yet is left out and comes back once it has.
+    """
+    from .local_models import model_locations
     candidates: list[Path] = []
     seen: set[str] = set()
+    isolated = bool(os.environ.get("TWOBYTEASR_TEST_ROOT"))
+    wanted: list[Path] = []
 
     def add(path: Path) -> None:
-        try:
-            resolved = path.expanduser().resolve()
-        except OSError:
-            return
-        key = os.path.normcase(str(resolved))
-        if key not in seen:
-            seen.add(key)
-            candidates.append(resolved)
+        wanted.append(path.expanduser())
+
+    def answered() -> list[Path]:
+        for path in wanted if isolated else model_locations.usable(wanted, near=(install_root, data_root)):
+            try:
+                resolved = path.resolve()
+            except OSError:
+                continue
+            key = os.path.normcase(str(resolved))
+            if key not in seen:
+                seen.add(key)
+                candidates.append(resolved)
+        return candidates
 
     env = os.environ.get(MODEL_ROOT_ENV, "").strip()
     if env:
@@ -426,18 +442,19 @@ def _discover_legacy_model_roots(install_root: Path, data_root: Path) -> list[Pa
     # Keep explicitly registered earlier destinations discoverable after the
     # user changes the download root. We never move their weights.
     saved = _read_saved_dict_best_effort(data_root)
-    saved_model_root: Path | None = None
-    if saved:
-        raw_root = str(saved.get("model_root") or "").strip()
-        if raw_root:
-            saved_model_root = Path(raw_root).expanduser()
-        for value in [saved.get("model_root"), *saved.get("discovered_model_roots", ())]:
-            if value:
-                add(Path(str(value)))
-    if os.environ.get("TWOBYTEASR_TEST_ROOT"):
-        if not candidates:
-            add(data_root / "Models")
-        return candidates
+    if saved.get("model_root"):
+        add(Path(str(saved["model_root"])))
+    known = model_locations.load(data_root)
+    for root in known["roots"]:
+        add(root)
+    # Before 2026-12-23 this list also held every place on every disk that had been looked at.
+    # Until the first search has sorted it out, only what is on the disks in use anyway is taken.
+    in_use = {model_locations.drive_of(path) for path in (install_root, data_root, *wanted)}
+    for value in saved.get("discovered_model_roots", ()):
+        if value and (isolated or model_locations.drive_of(value) in in_use):
+            add(Path(str(value)))
+    if isolated:
+        return answered() or [(data_root / "Models").resolve()]
     add(install_root / "models")
     add(data_root / "Models")
     add(data_root / "models")
@@ -447,9 +464,7 @@ def _discover_legacy_model_roots(install_root: Path, data_root: Path) -> list[Pa
     home = Path.home()
     add(home / "Desktop" / "2ByteASR" / "models")
     add(home / "Documents" / "2ByteASR" / "models")
-    for extra in _cross_drive_model_candidates(saved_model_root):
-        add(extra)
-    return candidates
+    return answered()
 
 
 def _is_automatic_model_root(payload: dict, candidate: Path, data_root: Path) -> bool:
@@ -478,6 +493,7 @@ def find_relocated_model_roots(
     data_root: Path,
     *,
     missing_root: Path | None = None,
+    drives: list[Path] | None = None,
 ) -> list[tuple[Path, int]]:
     """Return existing directories containing complete locked models, best first."""
     ordered: list[Path] = []
@@ -494,7 +510,7 @@ def find_relocated_model_roots(
             ordered.append(resolved)
 
     add(install_root / "models")
-    for extra in _cross_drive_model_candidates(missing_root):
+    for extra in _cross_drive_model_candidates(missing_root, drives):
         add(extra)
     for candidate in discover_legacy_model_roots(install_root, data_root):
         add(candidate)
@@ -657,13 +673,64 @@ def _read_persisted_model_root(data_root: Path) -> Path | None:
     return candidate
 
 
+def _recover_model_root(payload: dict, persisted: Path, install_root: Path, data_root: Path,
+                        *, drives: list[Path] | None = None) -> tuple[Path, str]:
+    """Another folder for a registered one that is gone, or MissingModelRootError.
+
+    Visits ``drives`` (default: every local disk) besides the known places."""
+    default = (data_root / "Models").resolve()
+    populated = find_relocated_model_roots(install_root, data_root, missing_root=persisted, drives=drives)
+    if drives is None:
+        _remember_model_roots(data_root, [path for path, _count in populated], searched=True)
+    is_auto = _is_automatic_model_root(payload, persisted, data_root)
+    if populated:
+        clear_winner = (
+            len(populated) == 1
+            or populated[0][1] > populated[1][1]
+            or _same_path(populated[0][0], install_root / "models")
+            or is_auto
+        )
+        if clear_winner:
+            best, count = populated[0]
+            source = "legacy_install" if _same_path(best, install_root / "models") else "auto_recovered"
+            _set_recovery_notice(
+                f"原模型目录 {persisted} 不可用，已自动找回并切换至 {best}（发现 {count} 个模型）。"
+            )
+            return best, source
+        config_file = _config_path(data_root)
+        raise MissingModelRootError(
+            f"已登记的模型目录不可用：{persisted}，且本机发现多个模型目录，请选择要使用的目录（路径登记：{config_file}）；不会重新下载。",
+            config_path=config_file,
+            registered_model_root=persisted,
+            discovered_candidates=tuple(populated),
+            reason="multiple_model_roots",
+        )
+    if is_auto:
+        program = _program_model_root(install_root)
+        chosen, source = (program, "default_program") if program is not None else (default, "default_user_data")
+        _set_recovery_notice(f"原默认模型目录 {persisted} 已不存在，已自动切换至 {chosen}。")
+        return chosen, source
+    config_file = _config_path(data_root)
+    raise MissingModelRootError(
+        f"已登记的模型目录不可用：{persisted}。请恢复磁盘连接或在路径登记（{config_file}）中更正位置；不会重新下载。",
+        config_path=config_file,
+        registered_model_root=persisted,
+        discovered_candidates=(),
+        reason="missing_model_root",
+    )
+
+
 def _pick_model_root(
     install_root: Path,
     data_root: Path,
     *,
     override: str | os.PathLike[str] | None = None,
     override_source: str = "override",
+    defer: bool = False,
 ) -> tuple[Path, str, tuple[Path, ...]]:
+    """``defer`` (the start): a registered folder that is not there or whose disk has not answered is
+    kept as it is, and no other disk is searched. :func:`confirm_model_locations` settles it after Home."""
+    global _UNSETTLED
     discovered = tuple(discover_legacy_model_roots(install_root, data_root))
     if override is not None:
         chosen = Path(override).expanduser().resolve()
@@ -677,6 +744,12 @@ def _pick_model_root(
     if payload and raw_persisted:
         persisted = Path(raw_persisted).expanduser()
         persisted_source = str(payload.get("model_root_source") or "").strip() or "persisted"
+        if defer:
+            from .local_models import model_locations
+            state = model_locations.state_of(persisted, near=(install_root, data_root))
+            if state != "here":
+                _UNSETTLED = state
+                return Path(os.path.abspath(persisted)), persisted_source, discovered
         if persisted.is_dir():
             # The old automatic default, still empty, is chosen again below so the
             # first download follows the program folder (2026-10-14). A root that
@@ -684,50 +757,27 @@ def _pick_model_root(
             if not (persisted.resolve() == default and _holds_no_files(persisted)):
                 return persisted.resolve(), persisted_source, discovered
         else:
-            populated = find_relocated_model_roots(install_root, data_root, missing_root=persisted)
-            is_auto = _is_automatic_model_root(payload, persisted, data_root)
-            if populated:
-                clear_winner = (
-                    len(populated) == 1
-                    or populated[0][1] > populated[1][1]
-                    or _same_path(populated[0][0], install_root / "models")
-                    or is_auto
-                )
-                if clear_winner:
-                    best, count = populated[0]
-                    source = "legacy_install" if _same_path(best, install_root / "models") else "auto_recovered"
-                    _set_recovery_notice(
-                        f"原模型目录 {persisted} 不可用，已自动找回并切换至 {best}（发现 {count} 个模型）。"
-                    )
-                    return best, source, discovered
-                config_file = _config_path(data_root)
-                raise MissingModelRootError(
-                    f"已登记的模型目录不可用：{persisted}，且本机发现多个模型目录，请选择要使用的目录（路径登记：{config_file}）；不会重新下载。",
-                    config_path=config_file,
-                    registered_model_root=persisted,
-                    discovered_candidates=tuple(populated),
-                    reason="multiple_model_roots",
-                )
-            if is_auto:
-                program = _program_model_root(install_root)
-                chosen, source = (program, "default_program") if program is not None else (default, "default_user_data")
-                _set_recovery_notice(f"原默认模型目录 {persisted} 已不存在，已自动切换至 {chosen}。")
-                return chosen, source, discovered
-            config_file = _config_path(data_root)
-            raise MissingModelRootError(
-                f"已登记的模型目录不可用：{persisted}。请恢复磁盘连接或在路径登记（{config_file}）中更正位置；不会重新下载。",
-                config_path=config_file,
-                registered_model_root=persisted,
-                discovered_candidates=(),
-                reason="missing_model_root",
-            )
+            chosen, source = _recover_model_root(payload, persisted, install_root, data_root)
+            return chosen, source, discovered
 
     scored: list[tuple[int, Path]] = []
-    for candidate in discovered:
+    places = list(discovered)
+    if payload is None or not raw_persisted:
+        from .local_models import model_locations
+        if model_locations.load(data_root)["searched"]:
+            pass
+        elif defer:
+            _UNSETTLED = "first"
+        else:
+            # Nothing registered and never searched: old models may be on any disk.
+            places += [path for path in _cross_drive_model_candidates() if path not in places]
+    for candidate in places:
         if not candidate.is_dir():
             continue
         scored.append((complete_model_count(candidate, install_root), candidate))
     populated = [item for item in scored if item[0] > 0]
+    if len(places) > len(discovered):
+        _remember_model_roots(data_root, [item[1] for item in populated], searched=True)
     if populated:
         populated.sort(key=lambda item: (-item[0], str(item[1]).lower()))
         best = populated[0][1]
@@ -737,6 +787,134 @@ def _pick_model_root(
     if program is not None:
         return program, "default_program", discovered
     return default, "default_user_data", discovered
+
+
+# Why the model folder of this start still has to be looked at: "" (settled), "waiting" (its disk has
+# not answered), "missing" or "first" (nothing registered and the disks were never searched).
+_UNSETTLED = ""
+
+
+def model_root_state() -> str:
+    return _UNSETTLED
+
+
+def _remember_model_roots(data_root: Path, roots, *, searched: bool = False) -> None:
+    from .local_models import model_locations
+    if os.environ.get("TWOBYTEASR_TEST_ROOT"):
+        return
+    drives = [model_locations.drive_of(path) for path in _iter_local_drive_roots()] if searched else []
+    model_locations.add(data_root, roots, drives=drives or (["-"] if searched else ()))
+
+
+def _holds_models(folder: Path, install_root: Path) -> bool:
+    try:
+        return folder.is_dir() and (complete_model_count(folder, install_root) > 0
+                                    or partial_model_count(folder, install_root) > 0)
+    except OSError:
+        return False
+
+
+def search_model_locations(install_root: Path, data_root: Path, *, drives: list[Path] | None = None) -> list[Path]:
+    """Look for model folders on ``drives`` (default: all local ones), a thread for each disk, and
+    write what is there into the index. For a worker thread: a sleeping disk takes its time."""
+    from .local_models import model_locations
+    everything = drives is None
+    if everything:
+        drives = _iter_local_drive_roots()
+    saved = _read_saved_dict_best_effort(data_root)
+    raw = str(saved.get("model_root") or "").strip()
+    by_drive: dict[str, list[Path]] = {}
+    earlier = [Path(str(value)) for value in saved.get("discovered_model_roots", ()) if value]
+    wanted = [*(root for root in earlier if not model_locations.away(root)),
+              *_cross_drive_model_candidates(Path(raw).expanduser() if raw else None, drives)]
+    for path in wanted:
+        by_drive.setdefault(model_locations.drive_of(path), []).append(path)
+    found: list[Path] = []
+
+    def look(paths: list[Path]) -> None:
+        found.extend(path for path in paths if _holds_models(path, install_root))
+
+    threads = [threading.Thread(target=look, args=(paths,), name="find-models", daemon=True)
+               for paths in by_drive.values()]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    ordered = [path for path in dict.fromkeys(wanted) if path in found]
+    # A disk that is unplugged now keeps its place: its folders count again once it is back.
+    known = model_locations.load(data_root)
+    kept = [root for root in [*earlier, *known["roots"]] if model_locations.unreachable(root)]
+    names = [model_locations.drive_of(path) for path in drives] or ["-"]
+    if everything:
+        # Asked for by the user: what is no longer there leaves the index.
+        still = [root for root in known["roots"] if _holds_models(root, install_root)]
+        model_locations.save(data_root, [*ordered, *still, *kept], known["drives"] | set(names))
+    else:
+        model_locations.add(data_root, [*ordered, *kept], drives=names)
+    return ordered
+
+
+def confirm_model_locations() -> dict:
+    """What the start left open, on a worker thread once Home stands.
+
+    Waits for the registered folder's disk; looks for the folder elsewhere only when it is really
+    gone; searches the disks once when they never were, and later only a disk that is new.
+    Returns ``{'state': 'here' | 'missing', 'changed': bool, 'notice': str, 'searched': [...]}``.
+    """
+    global _UNSETTLED
+    from .local_models import model_locations
+    paths = get_runtime_paths()
+    install, data, root = paths.install_root, paths.user_data_root, paths.model_root
+    was, changed, notice, searched = _UNSETTLED, False, "", []
+    state, found = "here", []
+    if not os.environ.get("TWOBYTEASR_TEST_ROOT") and not model_locations.load(data)["searched"]:
+        # Before anything below marks the disks as searched: this one also reads the folders an older version registered.
+        before = {model_locations.key(path) for path in discover_legacy_model_roots(install, data)}
+        drives = _iter_local_drive_roots(check=False)
+        found = search_model_locations(install, data, drives=drives)
+        searched = [model_locations.drive_of(drive) for drive in drives]
+        changed = any(model_locations.key(path) not in before for path in found)
+    if was in ("waiting", "missing"):
+        if not model_locations.away(root) and root.is_dir():
+            changed = True                 # it was only slow: the model list read without it is read again
+            model_locations.wait_for(root)
+        else:
+            # An unplugged disk is no reason to wake the others at every start: they were searched
+            # before, and a disk that is new since then (the same one under another letter) is below.
+            known = model_locations.load(data)
+            drives = _iter_local_drive_roots(check=False)
+            if known["searched"] and model_locations.away(root):
+                drives = [drive for drive in drives if model_locations.drive_of(drive) not in known["drives"]]
+            else:
+                drives = None
+            try:
+                chosen, source = _recover_model_root(_read_persisted_payload(data) or {}, root, install, data,
+                                                     drives=drives)
+                os.environ.pop(MODEL_ROOT_ENV, None)
+                set_model_root(chosen, source=source, install_root=install)
+                ensure_runtime_directories(get_runtime_paths())
+                changed, notice = True, consume_path_recovery_notice()
+            except MissingModelRootError as error:
+                state, notice = "missing", str(error)
+    known = model_locations.load(data)
+    if not os.environ.get("TWOBYTEASR_TEST_ROOT"):
+        drives = _iter_local_drive_roots(check=False)
+        fresh = drives if not known["searched"] else [
+            drive for drive in drives if model_locations.drive_of(drive) not in known["drives"]]
+        if fresh:
+            before = {model_locations.key(path) for path in discover_legacy_model_roots(install, data)}
+            newly = search_model_locations(install, data, drives=fresh)
+            searched = [*searched, *(model_locations.drive_of(drive) for drive in fresh)]
+            changed = changed or any(model_locations.key(path) not in before for path in newly)
+            found = [*found, *newly]
+        if was == "first" and found and not _holds_models(root, install):
+            best = max(found, key=lambda path: complete_model_count(path, install))
+            if complete_model_count(best, install) > 0:
+                os.environ.pop(MODEL_ROOT_ENV, None)
+                set_model_root(best, source="legacy_discovered", install_root=install)
+                changed = True
+    _UNSETTLED = "" if state == "here" else state
+    return dict(state=state, changed=changed, notice=notice, searched=searched)
 
 
 def _holds_no_files(folder: Path) -> bool:
@@ -900,6 +1078,7 @@ def _project_root(data_root: Path) -> Path:
 
 def build_runtime_paths(
     *,
+    defer: bool = False,
     install_root: str | os.PathLike[str] | None = None,
     model_root: str | os.PathLike[str] | None = None,
     model_root_source: str | None = None,
@@ -913,6 +1092,7 @@ def build_runtime_paths(
         data,
         override=model_root,
         override_source=model_root_source or "override",
+        defer=defer,
     )
     if runtime_root is not None:
         runtimes, runtime_source = Path(os.path.abspath(Path(runtime_root).expanduser())), "override"
@@ -945,6 +1125,13 @@ def persist_runtime_paths(paths: RuntimePaths) -> Path:
     runtime = ((_read_persisted_runtime_root(paths.user_data_root) or (None, ""))
                if paths.runtime_root_source == "environment"
                else (paths.runtime_root, paths.runtime_root_source))
+    from .local_models import model_locations
+    discovered = list(paths.discovered_model_roots)
+    if not os.environ.get("TWOBYTEASR_TEST_ROOT") and not model_locations.load(paths.user_data_root)["searched"]:
+        # Folders an older version registered on disks this start did not ask: the first search
+        # (after Home) reads them here and puts the ones that count into the index.
+        earlier = _read_saved_dict_best_effort(paths.user_data_root).get("discovered_model_roots", ())
+        discovered = list(dict.fromkeys([*discovered, *(str(value) for value in earlier if value)]))
     payload = {
         "schema_version": SCHEMA_VERSION,
         "install_root": str(paths.install_root),
@@ -957,7 +1144,7 @@ def persist_runtime_paths(paths: RuntimePaths) -> Path:
         "log_root": str(paths.log_root),
         "renderer_asset_root": str(paths.renderer_asset_root),
         "temp_root": str(paths.temp_root),
-        "discovered_model_roots": list(paths.discovered_model_roots),
+        "discovered_model_roots": discovered,
     }
     if runtime[0] is not None:
         payload["runtime_root"] = str(runtime[0])
@@ -972,6 +1159,8 @@ def reset_runtime_paths() -> None:
     global _CACHE
     _CACHE = None
     _RUNTIME_ROOT_CACHE.clear()
+    from .local_models import model_locations
+    model_locations.forget_answers()
     _set_recovery_notice("")
 
 
@@ -985,7 +1174,8 @@ def get_runtime_paths(*, refresh: bool = False) -> RuntimePaths:
 def ensure_runtime_directories(paths: RuntimePaths) -> None:
     for directory in (
         paths.user_data_root,
-        paths.model_root,
+        # A folder that is away is not made again: an empty one in its place would look like it.
+        *(() if _UNSETTLED in ("waiting", "missing") else (paths.model_root,)),
         paths.cache_root,
         paths.project_root,
         paths.log_root,
@@ -1001,11 +1191,13 @@ def bootstrap_runtime_paths(
     *,
     install_root: str | os.PathLike[str] | None = None,
     persist: bool = True,
+    defer: bool = False,
 ) -> RuntimePaths:
-    """Resolve and optionally persist roots for this process."""
+    """Resolve and optionally persist roots for this process. ``defer``: see :func:`_pick_model_root`."""
 
-    global _CACHE
-    paths = build_runtime_paths(install_root=install_root, persist=persist)
+    global _CACHE, _UNSETTLED
+    _UNSETTLED = ""
+    paths = build_runtime_paths(install_root=install_root, persist=persist, defer=defer)
     _CACHE = paths
     os.environ.setdefault(MODEL_ROOT_ENV, str(paths.model_root))
     ensure_runtime_directories(paths)
@@ -1019,12 +1211,14 @@ def set_model_root(
     source: str = "user_selected",
     install_root: str | os.PathLike[str] | None = None,
 ) -> RuntimePaths:
-    global _CACHE
+    global _CACHE, _UNSETTLED
     resolved_install = (
         detect_install_root(install_root)
         if install_root is not None
         else (_CACHE.install_root if _CACHE is not None else detect_install_root())
     )
+    if _CACHE is not None:
+        _remember_model_roots(_CACHE.user_data_root, [_CACHE.model_root])     # its models stay in use
     paths = build_runtime_paths(
         install_root=resolved_install,
         model_root=path,
@@ -1032,6 +1226,7 @@ def set_model_root(
         persist=persist,
     )
     _CACHE = paths
+    _UNSETTLED = ""            # chosen now, whatever the start had left open
     return paths
 
 
@@ -1071,6 +1266,8 @@ def backup_and_rebuild_runtime_paths(
             counter += 1
         config.replace(candidate)
         backup = candidate
+        from .storage import kept_copy
+        kept_copy.good_path(config).unlink(missing_ok=True)     # rebuilt, not brought back
     reset_runtime_paths()
     paths = bootstrap_runtime_paths(install_root=install_root, persist=persist)
     return paths, backup
@@ -1110,8 +1307,9 @@ def iter_model_dir_candidates(
                 yield candidate
         return
     install = Path(install_root) if install_root is not None else paths.install_root
+    from .local_models import model_locations
     ordered = [
-        paths.model_root / name,
+        *(root / name for root in model_locations.usable([paths.model_root], near=(install, paths.user_data_root))),
         install / "models" / name,
         install / name,
     ]
@@ -1142,7 +1340,11 @@ def resolve_model_dir(folder_name: str, *, install_root: Path | None = None) -> 
     for candidate in candidates:
         if model_files_present(candidate, required):
             return candidate
-    return next((p for p in candidates if p.is_dir()), candidates[0] if candidates else user_data_root() / 'Models' / _leaf_model_name(folder_name))
+    found = next((p for p in candidates if p.is_dir()), None)
+    if found is None and _UNSETTLED in ("waiting", "missing"):
+        # Its disk is away or asleep: the registered folder stays the place for models, not the next one.
+        return get_runtime_paths().model_root / _leaf_model_name(folder_name)
+    return found or (candidates[0] if candidates else user_data_root() / 'Models' / _leaf_model_name(folder_name))
 
 
 def source_and_packaged_roots() -> dict[str, str]:
@@ -1171,6 +1373,9 @@ __all__ = [
     "backup_and_rebuild_runtime_paths",
     "bootstrap_runtime_paths",
     "build_runtime_paths",
+    "confirm_model_locations",
+    "model_root_state",
+    "search_model_locations",
     "complete_model_count",
     "consume_path_recovery_notice",
     "detect_install_root",

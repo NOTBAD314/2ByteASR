@@ -220,6 +220,6 @@ def test_real_worker_process_receives_jianying_and_karaoke_choices(tmp_path):
     assert task.error is None, task.details
     assert not psutil.pid_exists(task.worker_pid)
     files = {a.format: a.path for a in task.artifacts}
-    assert "{\ko" in files["ass"].read_text(encoding="utf-8")
+    assert r"{\ko" in files["ass"].read_text(encoding="utf-8")
     from twobyteasr.exports import subtitle_formats_extra as extra
     assert {row.track for row in extra.parse_jianying(files["jianying"].read_text(encoding="utf-8"))} == {"原文", "译文"}

@@ -42,6 +42,7 @@ def test_extract_click_owns_alpha_range_identity_and_one_undo(studio_masks):
     original = control.current()
     assert original.range_locked
     control.panel.controls['extract'].click()
+    await_gui(lambda: len(page.project.video_tracks) == 2, lambda: control.panel.status.text())
     track = page.project.video_tracks[1]
     clip = track.clips[0]
     cutout = ObjectMask.from_dict(clip.effects[EFFECT_KEY][0])
@@ -51,7 +52,8 @@ def test_extract_click_owns_alpha_range_identity_and_one_undo(studio_masks):
     image = QImage(144,88,QImage.Format_RGBA8888); image.fill(QColor(200,50,40,210))
     result = _picture(image, [cutout], 499)
     assert result.pixelColor(35,35).alpha()==210 and result.pixelColor(2,2).alpha()==0
-    assert _picture(image, [cutout],500).pixelColor(35,35).alpha()==0
+    assert _picture(image, [cutout],500).pixelColor(35,35).alpha()==210
+    assert clip.timeline_out_ms == 100 and clip.asset_id != source.asset_id
     assert page.undo_stack.index() == start+3
     page.undo_stack.undo()
     assert len(page.project.video_tracks)==1 and ObjectMask.from_dict(source.effects[EFFECT_KEY][0]) == original

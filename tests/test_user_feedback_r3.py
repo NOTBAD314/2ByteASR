@@ -29,16 +29,18 @@ def test_header_geometry_identical_with_height_dpi_and_fixed_hit_slots():
  for height in (36,52,58,84,120):
   row=QRectF(0,111,228,height)
   for col in range(3):
-   boxes=[button_rect(k,ACTIONS[k][col],row) for k in ACTIONS]
+   # The last three of every row; a sound row has one more to their left (2026-12-23, its lock).
+   named={k:ACTIONS[k][col-3] for k in ACTIONS}
+   boxes=[button_rect(k,named[k],row) for k in ACTIONS]
    assert len({(r.x(),r.y(),r.width(),r.height()) for r in boxes})==1
    for kind in ACTIONS:
-    box=boxes[0];assert action_at(kind,box.center().x(),box.center().y(),row)==ACTIONS[kind][col]
+    box=boxes[0];assert action_at(kind,box.center().x(),box.center().y(),row)==named[kind]
     # 2026-12-07: a slot reaches 6 px above and below its button and half the gap beside it,
     # whatever the row height; never outside the row.
     assert action_at(kind,box.center().x(),box.top()-7,row)==''
-    assert action_at(kind,box.center().x(),max(row.top(),box.top()-6),row)==ACTIONS[kind][col]
-    assert action_at(kind,box.left()-2,box.center().y(),row)==ACTIONS[kind][col]
-    assert action_at(kind,box.right()+1.5,box.center().y(),row)==ACTIONS[kind][col]
+    assert action_at(kind,box.center().x(),max(row.top(),box.top()-6),row)==named[kind]
+    assert action_at(kind,box.left()-2,box.center().y(),row)==named[kind]
+    assert action_at(kind,box.right()+1.5,box.center().y(),row)==named[kind]
  assert 'muted' not in ACTIONS['video']
 
 def test_last_clip_group_removal_undo_redo_save(project,tmp_path):

@@ -497,9 +497,12 @@ class OnPicture(QWidget):
         if self.mirrored():             # the player shows the published picture; Qt's would be covered
             return
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        self.draw(painter)
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+            self.draw(painter)
+        finally:
+            painter.end()
 
     def leaveEvent(self, event):
         if self.hot is not None:

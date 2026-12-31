@@ -91,3 +91,31 @@ def test_no_input_window_reads_no_clock(monkeypatch):
     instance._clock = lambda: reads.append(1) or 0.0
     instance.tick()
     assert reads == [] and collected == []
+
+
+def test_queued_edits_protect_large_generations_but_cannot_renew_forever(monkeypatch):
+    obj, state, actual = collector(monkeypatch, counts=(65000, 30, 0))
+    for step in range(11):
+        state["now"] = step / 2
+        obj.note_caption_publication()
+        obj.tick()
+        if step < 9:
+            assert actual == []
+    assert actual == [1, 1]
+    state["now"] += 2
+    obj.note_caption_publication()
+    obj.tick()
+    assert actual == [1, 1]
+    obj._memory_reader = lambda: 140 * 1024**2
+    obj.tick()
+    assert actual == [1, 1, 1]
+
+
+def test_commits_allow_small_collections_and_low_memory(monkeypatch):
+    obj, state, actual = collector(monkeypatch, counts=(5000, 30, 0))
+    obj.note_caption_publication()
+    obj.tick()
+    assert actual == [0]
+    monkeypatch.setattr(memory_budget, "memory_status", lambda: {"available": GIB})
+    obj.tick()
+    assert actual == [0, 1]

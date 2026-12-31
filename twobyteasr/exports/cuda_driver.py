@@ -15,6 +15,7 @@ Two bridges to PyAV (FFmpeg) live here as well:
   every read goes through ReadProcessMemory, and the encoder's field must still
   be empty before it is written once.
 """
+from contextlib import contextmanager
 import ctypes as C
 import glob
 from pathlib import Path
@@ -23,6 +24,7 @@ import threading
 
 CU_CTX_SCHED_BLOCKING_SYNC = 4      # the flags FFmpeg's CUDA device asks of the primary context
 CU_STREAM_NON_BLOCKING = 1
+CU_EVENT_DISABLE_TIMING = 2
 
 
 class CudaUnavailable(RuntimeError):
@@ -30,9 +32,10 @@ class CudaUnavailable(RuntimeError):
 
 
 class Driver:
-    """One retained primary context of device 0."""
+    """A context of device 0: the retained primary one (``shared``), or one of its own (``own``)."""
     _shared = None
     _lock = threading.Lock()
+    _late = []          # contexts of their own that a thread or something of FFmpeg still used when they were closed
 
     @classmethod
     def shared(cls):
@@ -41,7 +44,17 @@ class Driver:
                 cls._shared = cls()
             return cls._shared
 
-    def __init__(self):
+    @classmethod
+    def own(cls):
+        """A new context, not current on any thread; ``close`` ends it. The driver lets one thread at a time into a context, also
+        for NVDEC and NVENC, so lanes that share one keep the encoder from ever being busy all the time."""
+        with cls._lock:
+            late, cls._late = cls._late, []
+        for driver in late:
+            driver.close()
+        return cls(own=True)
+
+    def __init__(self, own=False):
         if sys.platform != 'win32':
             raise CudaUnavailable('the CUDA effect export is built for Windows')
         try:
@@ -54,15 +67,23 @@ class Driver:
         self.check(self.cu.cuInit(0), 'cuInit')
         self.device = C.c_int()
         self.check(self.cu.cuDeviceGet(C.byref(self.device), 0), 'cuDeviceGet')
+        self.modules = {}
+        self.barrier = None
+        self.context = C.c_void_p()
+        self.owned = own
+        self.devices = []       # FFmpeg's names for a context of its own (``watch``)
+        self.users = 0          # threads inside ``current``
+        if own:
+            self.check(self.cu.cuCtxCreate_v2(C.byref(self.context), CU_CTX_SCHED_BLOCKING_SYNC, self.device), 'cuCtxCreate')
+            self.pop()          # it is current on the thread that made it
+            return
         flags, active = C.c_uint(), C.c_int()
         self.check(self.cu.cuDevicePrimaryCtxGetState(self.device, C.byref(flags), C.byref(active)), 'state')
         if active.value and flags.value != CU_CTX_SCHED_BLOCKING_SYNC:
             raise CudaUnavailable('another component holds the CUDA context with other flags')
         if not active.value:
             self.check(self.cu.cuDevicePrimaryCtxSetFlags_v2(self.device, CU_CTX_SCHED_BLOCKING_SYNC), 'flags')
-        self.context = C.c_void_p()
         self.check(self.cu.cuDevicePrimaryCtxRetain(C.byref(self.context), self.device), 'retain')
-        self.modules = {}
 
     def check(self, result, what):
         if result:
@@ -77,8 +98,52 @@ class Driver:
         popped = C.c_void_p()
         self.cu.cuCtxPopCurrent_v2(C.byref(popped))
 
+    @contextmanager
+    def current(self):
+        with self._lock:
+            self.users += 1
+        try:
+            self.push()
+            try:
+                yield self
+            finally:
+                self.pop()
+        finally:
+            with self._lock:
+                self.users -= 1
+
+    def watch(self, codec_context):
+        """Keep a count of everything FFmpeg has in this context: a decoder, its pictures and an encoder all hold the device of
+        ``codec_context``. One that is let go after the context has ended takes the whole program with it."""
+        if self.owned:
+            memory, avutil = _Memory(), _libav('avutil')
+            avutil.av_buffer_ref.restype, avutil.av_buffer_ref.argtypes = C.c_void_p, [C.c_void_p]
+            address = _codec_address(memory, codec_context)
+            found = memory.fields(address, 2048, 'AVHWDeviceContext')
+            reference = avutil.av_buffer_ref(memory.pointer(address + found[0])) if found else None
+            if not reference:
+                raise CudaUnavailable('hw_device_ctx field not identified')
+            self.devices.append(reference)
+
+    def close(self):
+        """End a context of its own. One that is still used, by a reader stuck in a slow file or by a picture nobody let go, stays
+        until the next ``own``, and says so by returning False."""
+        if not self.owned or not self.context:
+            return True
+        avutil = _libav('avutil') if self.devices else None
+        while self.devices and avutil.av_buffer_get_ref_count(C.c_void_p(self.devices[-1])) == 1:
+            avutil.av_buffer_unref(C.byref(C.c_void_p(self.devices.pop())))
+        with self._lock:
+            if self.users or self.devices:
+                self._late.append(self)
+                return False
+        context, self.context = self.context, None
+        self.modules, self.barrier = {}, None
+        self.check(self.cu.cuCtxDestroy_v2(context), 'cuCtxDestroy')
+        return True
+
     def functions(self, ptx, names):
-        """Load the PTX once per process (the driver JIT-compiles it for this card)."""
+        """Load the PTX once per context (the driver JIT-compiles it for this card)."""
         with self._lock:
             module = self.modules.get(ptx)
             if module is None:
@@ -109,7 +174,8 @@ class Driver:
     def upload(self, pointer, array):
         import numpy as np
         data = np.ascontiguousarray(array)
-        self.check(self.quick.cuMemcpyHtoD_v2(C.c_uint64(pointer), data.ctypes.data_as(C.c_void_p),
+        library = self.quick if data.nbytes < 256*1024 else self.cu     # a whole painted picture must not hold the GIL
+        self.check(library.cuMemcpyHtoD_v2(C.c_uint64(pointer), data.ctypes.data_as(C.c_void_p),
                                            C.c_size_t(data.nbytes)), 'cuMemcpyHtoD')
 
     def download(self, pointer, array):
@@ -132,6 +198,21 @@ class Driver:
 
     def synchronize(self, stream=None):
         self.check(self.cu.cuStreamSynchronize(stream), 'cuStreamSynchronize')
+
+    def fence(self, stream):
+        """``stream`` waits, on the card, for everything the default stream has been given so far.
+
+        FFmpeg copies each NVDEC picture on the default stream and returns before the copy is done; a
+        non-blocking stream does not wait for that by itself. The calling thread does not wait. A later
+        ``fence`` from another lane only moves the event forward, so one event serves them all."""
+        if self.barrier is None:
+            with self._lock:
+                if self.barrier is None:
+                    event = C.c_void_p()
+                    self.check(self.cu.cuEventCreate(C.byref(event), CU_EVENT_DISABLE_TIMING), 'cuEventCreate')
+                    self.barrier = event
+        self.check(self.quick.cuEventRecord(self.barrier, None), 'cuEventRecord')
+        self.check(self.quick.cuStreamWaitEvent(stream, self.barrier, 0), 'cuStreamWaitEvent')
 
 
 class Launch:
@@ -247,6 +328,29 @@ def device_capsule(pointer, rows, columns, pitch, on_return=None):
     return C.pythonapi.PyCapsule_New(C.c_void_p(address), b'dltensor', None)
 
 
+def take_back(capsules):
+    """FFmpeg renames a capsule it accepts. One still called ``dltensor`` was refused, and nobody else will return it."""
+    valid, pointer = C.pythonapi.PyCapsule_IsValid, C.pythonapi.PyCapsule_GetPointer
+    valid.argtypes, valid.restype = [C.py_object, C.c_char_p], C.c_int
+    pointer.argtypes, pointer.restype = [C.py_object, C.c_char_p], C.c_void_p
+    for capsule in capsules:
+        if valid(capsule, b'dltensor'):
+            _returned(C.cast(pointer(capsule, b'dltensor'), C.POINTER(_DLManagedTensor)))
+
+
+def lend_picture(pointer, width, height, pitch, on_return, cuda_context):
+    """The NV12 picture at ``pointer`` as a frame NVENC reads in place; ``on_return`` runs once, also when FFmpeg refuses it."""
+    import av
+    sheets = []
+    try:
+        sheets.append(device_capsule(pointer, height, width, pitch, on_return))
+        sheets.append(device_capsule(pointer + pitch * height, height // 2, width, pitch))
+        return av.VideoFrame.from_dlpack(tuple(sheets), format='nv12', width=width, height=height, cuda_context=cuda_context)
+    except BaseException:
+        take_back(sheets)
+        raise
+
+
 def lent_count():
     with _lent_lock:
         return len(_lent)
@@ -306,21 +410,24 @@ def _cython_pointer(memory, obj):
     return memory.pointer(id(obj) + 24)
 
 
-def share_frames_context(decoder_context, encoder_context, frame):
-    """Give ``encoder_context`` (not yet opened) a reference to ``frame``'s hw_frames_ctx."""
-    memory = _Memory()
-    avcodec, avutil = _libav('avcodec'), _libav('avutil')
+def _codec_address(memory, context):
+    """The AVCodecContext of a PyAV codec context."""
+    avcodec = _libav('avcodec')
     avcodec.avcodec_get_class.restype = C.c_void_p
+    address = _cython_pointer(memory, context)
+    if not address or memory.pointer(address) != avcodec.avcodec_get_class():
+        raise CudaUnavailable('PyAV codec context layout not recognised')
+    return address
+
+
+def share_frames_context(decoder_context, encoder_context, frame, *, own=False):
+    """Give ``encoder_context`` (not yet opened) a reference to ``frame``'s hw_frames_ctx, or to the decoder's: NVENC opens its session in
+    the CUDA context that one names, and a frame from DLPack can only name the primary one."""
+    memory = _Memory()
+    avutil = _libav('avutil')
     avutil.av_buffer_ref.restype = C.c_void_p
     avutil.av_buffer_ref.argtypes = [C.c_void_p]
-    codec_class = avcodec.avcodec_get_class()
-
-    def codec(context):
-        address = _cython_pointer(memory, context)
-        if not address or memory.pointer(address) != codec_class:
-            raise CudaUnavailable('PyAV codec context layout not recognised')
-        return address
-    decoder, encoder = codec(decoder_context), codec(encoder_context)
+    decoder, encoder = _codec_address(memory, decoder_context), _codec_address(memory, encoder_context)
     # The scans read a little past each structure (their sizes are not public), where a
     # neighbouring object can hold the same kind of field: the structure's own comes first.
     found = memory.fields(decoder, 2048, 'AVHWFramesContext')
@@ -335,7 +442,7 @@ def share_frames_context(decoder_context, encoder_context, frame):
         raise CudaUnavailable('frame hw_frames_ctx not identified')
     if memory.pointer(encoder + offset) != 0:
         raise CudaUnavailable('encoder hw_frames_ctx is not empty')
-    reference = avutil.av_buffer_ref(memory.pointer(frame_address + frame_refs[0]))
+    reference = avutil.av_buffer_ref(memory.pointer(decoder + offset if own else frame_address + frame_refs[0]))
     if not reference:
         raise CudaUnavailable('av_buffer_ref failed')
     C.c_uint64.from_address(encoder + offset).value = reference

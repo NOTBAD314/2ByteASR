@@ -192,6 +192,32 @@ def test_picker_waits_for_flight_then_only_builds_visible_rows(page):
         app.processEvents()
 
 
+def test_picker_first_view_is_real_cards_and_the_rest_follow(page):
+    """2026-12-23: the cards in view were built behind grey placeholders and faded in after the motion."""
+    _app, controller = page
+    picker = workshop.ModelPickerPanel(controller, 'primary')
+    picker.resize(860, 680)
+    picker.show()
+    reveal = picker._card_viewport
+    try:
+        picker.settle_first_view()
+        shown = [c for c in picker.cards.values() if not c.isHidden() and reveal._in_view(c)]
+        assert shown and all(c._card is not None for c in shown)
+        assert reveal.ready and not reveal.veil.isVisible()
+        assert any(c._card is None for c in picker.cards.values()), 'not every card before the first picture'
+        # Nothing has checked the disk in this test: no local model may look ready.
+        assert controller._registry is None
+        assert all(c._state_badge_state[1] == 'missing' for c in picker.cards.values() if not c.online)
+        for _ in range(300):
+            if all(c._card is not None for c in picker.cards.values()):
+                break
+            QTest.qWait(10)
+        assert all(c._card is not None for c in picker.cards.values()) and not reveal.veil.isVisible()
+    finally:
+        picker.close()
+        picker.deleteLater()
+
+
 def test_navigation_does_not_publish_a_fake_inventory_change(page):
     app, page = page
     broadcasts = []

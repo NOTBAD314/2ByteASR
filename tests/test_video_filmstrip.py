@@ -41,6 +41,12 @@ def test_async_decode_disk_reuse_and_viewport_cancellation(tmp_path):
     try:
         reopened.set_view([(str(source),0,4000,0)]);wait(lambda:len(reopened.memory)==4)
         assert reopened.metrics['disk_hits']==4 and reopened.metrics['decoded']==0
+        assert '-128x72-' in first and max(picture.width() for picture in reopened.memory.values())==128
+        wide=FilmstripCache(cache_root=tmp_path/'cache',tile_width=256)     # for where they are shown large; its own files
+        try:
+            wide.set_view([(str(source),0,4000,0)]);wait(lambda:len(wide.memory)==4)
+            assert wide.metrics['disk_hits']==0 and {picture.width() for picture in wide.memory.values()}=={256}
+        finally:wide.close();wide.thread.join(2)
         # Replacement under the same name invalidates identity by mtime/size.
         source.write_bytes(source.read_bytes()+b'cache-invalidation')
         reopened.identities.clear()
@@ -71,18 +77,22 @@ def test_visible_cells_are_the_whole_foreground_demand_and_stale_delivery_is_rej
 
 def test_idle_decode_waits_for_quiet_and_round_robins_clips(tmp_path,monkeypatch):
     app=QApplication.instance() or QApplication([])
-    import psutil
-    monkeypatch.setattr(psutil,'cpu_percent',lambda:0)
+    asked=[]
     cache=FilmstripCache(cache_root=tmp_path/'cache');cache.set_paused(True)
+    monkeypatch.setattr(cache.load,'percent',lambda:asked.append(1) or 0)
     try:
         cache.set_view([FilmstripView('one.mp4',(0,5000),owner='V1'),FilmstripView('two.mp4',(0,5000),owner='V2')])
         assert cache._idle_job() is None
         cache.view_changed-=6
         first=cache._idle_job();assert first[1][4]=='V1'
         cache.last_source='V1';cache.last_idle=0
+        assert cache._idle_job() is None and len(asked)==1      # the machine's load: twice a second at most
+        cache.load_asked=0
         assert cache._idle_job()[1][4]=='V2'
-        monkeypatch.setattr(psutil,'cpu_percent',lambda:90);cache.last_idle=0
-        assert cache._idle_job() is None
+        monkeypatch.setattr(cache.load,'percent',lambda:asked.append(1) or 90);cache.last_idle=cache.load_asked=0
+        assert cache._idle_job() is None and len(asked)==3
+        cache.wanted.clear();cache.load_asked=0
+        assert cache._idle_job() is None and len(asked)==3      # nothing to do: not asked at all
     finally:cache.close();cache.thread.join(2)
 
 
@@ -148,3 +158,35 @@ def test_still_tile_is_shared_by_metadata_and_cells_and_replaced_when_source_cha
     assert _still_tile.cache_info().hits == initial.hits + 2
     Image.new('RGB', (800, 800), 'blue').save(p)
     assert still_tile(p)[:2] == (72, 72)
+
+
+def test_a_click_that_asked_for_nothing_does_not_draw_the_filmstrips_again(tmp_path):
+    from PySide6.QtTest import QTest
+    from twobyteasr.studio.video_filmstrip import FilmstripCache, FilmstripView
+    app = QApplication.instance() or QApplication([])
+    cache = FilmstripCache(cache_root=tmp_path)
+    told = []
+    cache.updated.connect(told.append)
+    try:
+        cache.set_paused(True)
+        cache.set_view([FilmstripView('film.mp4', (0,), owner='V1')])
+        cache.set_interacting(True)
+        cache.set_interacting(False)
+        QTest.qWait(400)
+        assert told == [] and not cache._suspended
+        cache.set_interacting(True)
+        cache.changed_sources.add('arrived')        # a cell came in just before the press stopped its report
+        cache.set_interacting(False)
+        QTest.qWait(400)
+        assert told == ['resume']
+        # A repaint during the press asks for the cells it already had; only other cells are news.
+        cache.changed_sources.clear()
+        for shown, news in (((0,), 1), ((1000,), 2)):
+            cache.set_interacting(True)
+            cache.set_view([FilmstripView('film.mp4', shown, owner='V1')])
+            cache.set_interacting(False)
+            QTest.qWait(400)
+            assert len(told) == news
+    finally:
+        cache.close()
+        app.processEvents()

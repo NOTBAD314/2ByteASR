@@ -42,7 +42,7 @@ def style_tool_dialog(dialog, name):
 {root} QTabBar::tab:selected {{background: {theme.surface_elevated}; color: {theme.text}; border-bottom-color: {theme.accent};}}
 {root} QAbstractItemView {{background: {theme.input_surface}; color: {theme.text}; selection-background-color: {theme.selected}; selection-color: {theme.text}; border: 1px solid {theme.border};}}
 {root} QAbstractItemView::item:selected {{background: {theme.selected}; color: {theme.text};}}
-{root} QPushButton {{background: {theme.surface_elevated}; color: {theme.text}; border: 1px solid {theme.border_strong}; border-radius: 7px; padding: 5px 12px;}}
+{root} QPushButton {{background: {theme.control_background}; color: {theme.text}; border: 1px solid {theme.border_strong}; border-radius: 7px; padding: 5px 12px;}}
 {root} QPushButton:hover, {root} QPushButton:focus {{border-color: {theme.accent};}}
 {root} QPushButton:default {{background: {theme.accent}; color: {theme.text_on_accent};}}
 ''')

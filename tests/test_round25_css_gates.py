@@ -135,8 +135,10 @@ def test_renderer_warm_waits_for_ready_project_and_web_cues():
     scheduled: list[tuple[int, object]] = []
     original_single_shot = QTimer.singleShot
 
-    def fake_single_shot(ms, callback):
-        scheduled.append((ms, callback))
+    def fake_single_shot(ms, *args):
+        if ms == 10_000:
+            assert len(args) == 2 and args[0] is page
+        scheduled.append((ms, args[-1]))
 
     from types import SimpleNamespace
 

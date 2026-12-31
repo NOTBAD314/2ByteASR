@@ -8,7 +8,7 @@ project but not drawn yet, so the card only says so.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QObject, Qt, QTimer
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QToolButton, QWidget
 
 from ..i18n import tr
@@ -25,6 +25,7 @@ class CameraCard(QObject):
         super().__init__(page)
         from ..design.soft_widgets import FoldCard, SegmentedControl, soft_label
         self.page, self._updating = page, False
+        self._given, self._seen = {}, None                  # box -> the number the card put into it; the moment it was read at
         self.card = FoldCard('摄像机', expanded=True)
         self.card.setObjectName('videoCameraCard')
         body = self.card.body_layout
@@ -46,7 +47,7 @@ class CameraCard(QObject):
         self.preset_segments = SegmentedControl(self.preset)
         bind_text(self.preset_segments, '焦距预设（毫米，按 36 毫米宽的胶片算）：数字越小看得越宽，越大越像长焦', property='toolTip')
         self.focal = self._spin('camera_focal_length', *camera3d.SCALARS['focal_length'], 1, ' mm',
-                                lambda: self._commit(dict(focal_length=self.focal.value())))
+                                lambda: self._typed(self.focal) and self._commit(dict(focal_length=self.focal.value())))
         self.focal_key = self._key_button(('focal_length',))
         body.addWidget(self._row('焦距', self.preset_segments))
         body.addWidget(self._row('', self.focal, self.focal_key, stretch=True))
@@ -71,6 +72,9 @@ class CameraCard(QObject):
 
         layout.insertWidget(at, self.card)
         self.card.hide()
+        self.timer = QTimer(self, interval=90)
+        self.timer.timeout.connect(self.follow)
+        self.timer.start()
         getattr(page.undo_stack, 'inspectorIndexChanged', page.undo_stack.indexChanged).connect(self.refresh)
 
     # ---- building blocks
@@ -159,6 +163,8 @@ class CameraCard(QObject):
                 spin.setValue(value*unit)
             self.near.setValue((stored['near'] or 0.)*height)
             self.far.setValue((stored['far'] or 0.)*height)
+            self._given = {spin: spin.value() for spin in self._spins()}
+            self._seen = (id(clip), moment)
         finally:
             self._updating = False
         keys = stored.get('keys') or {}
@@ -171,6 +177,21 @@ class CameraCard(QObject):
             control.setEnabled(usable and aimed)
         self.card.set_summary('{focal} mm · {kind}', focal=f"{lens['focal_length']:g}", kind=tr('双节点' if aimed else '单节点'))
 
+    def _spins(self):
+        return (self.focal, *self.point, self.near, self.far)
+
+    def follow(self):
+        """Keep the numbers on what the playhead shows (a keyed value moves as it plays), but never under the caret."""
+        if not self.card.isVisible() or any(spin.hasFocus() or getattr(spin, '_scrubbing', False) for spin in self._spins()):
+            return
+        _track, clip = self.target()
+        if clip is not None and self._seen != (id(clip), self.source_ms(clip)):
+            self.refresh()
+
+    def _typed(self, *spins):
+        """Whether the user changed one of these. Leaving a box also counts as "finished" when nothing was typed."""
+        return any(spin.value() != self._given.get(spin) for spin in spins)
+
     # ---- edits
     def _commit(self, changes):
         _track, clip = self.target()
@@ -181,15 +202,21 @@ class CameraCard(QObject):
         self.refresh()
 
     def _point_values(self):
+        """The point at the playhead; an axis the user typed into has the typed number."""
         width, height = self._canvas()
-        return [spin.value()/unit for spin, unit in zip(self.point, (width, height, height))]
+        _track, clip = self.target()
+        now = camera3d.lens(clip.effects, self.source_ms(clip))['point_of_interest']
+        return [spin.value()/unit if self._typed(spin) else value for spin, unit, value in zip(self.point, (width, height, height), now)]
 
     def _commit_point(self):
-        self._commit(dict(point_of_interest=self._point_values()))
+        if self.target()[1] is not None and self._typed(*self.point):
+            self._commit(dict(point_of_interest=self._point_values()))
 
     def _commit_clip(self):
         _width, height = self._canvas()
-        self._commit(dict(near=self.near.value()/height or None, far=self.far.value()/height or None))
+        changes = {name: spin.value()/height or None for name, spin in (('near', self.near), ('far', self.far)) if self._typed(spin)}
+        if changes:
+            self._commit(changes)
 
     def _toggle_key(self, names):
         _track, clip = self.target()
@@ -201,6 +228,7 @@ class CameraCard(QObject):
         if names == space_commands.POINT_KEYS:
             build = lambda: space_commands.key_camera_point(project, clip.id, moment, None if present else self._point_values())     # noqa: E731
         else:
-            build = lambda: space_commands.key_camera(project, clip.id, names[0], moment, None if present else self.focal.value())   # noqa: E731
+            value = self.focal.value() if self._typed(self.focal) else camera3d.lens(clip.effects, moment)['focal_length']
+            build = lambda: space_commands.key_camera(project, clip.id, names[0], moment, None if present else value)   # noqa: E731
         space_ui.push(self.page, build)
         self.refresh()

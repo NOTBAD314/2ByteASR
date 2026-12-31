@@ -9,7 +9,10 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import Any
 
-OUTCOME_VERSION = 1
+from .worded import Worded, joined, localized
+
+# History summaries made before per-cue translation checks can report false success.
+OUTCOME_VERSION = 2
 SEVERITIES = ("error", "warning", "review", "info", "debug")
 _SUCCESS = {"success", "completed", "degraded_success"}
 _SAVE_FAILURES = {"studio_project_failed", "studio_project_save_failed", "project_save_failed", "recognition_result_save_failed"}
@@ -63,7 +66,8 @@ def _note(item: dict) -> str:
     return str(item.get("message") or item.get("detail") or item.get("category") or "").strip()
 
 def _unique(items) -> tuple[str, ...]:
-    return tuple(dict.fromkeys(str(item).strip() for item in items if str(item).strip()))
+    return tuple(dict.fromkeys(item if isinstance(item, Worded) else str(item).strip()
+                               for item in items if str(item).strip()))
 
 def _optional_search(row: dict) -> bool:
     name = str(row.get("event") or row.get("label") or row.get("stage") or "").lower()
@@ -106,6 +110,8 @@ class RecognitionOutcome:
     original_core_status: str = ""
     historical_core_errors: tuple[str, ...] = ()
     polish_dispositions: tuple[tuple[str, int], ...] = ()
+    # Where text is still missing: place, seconds, reason (部分完成) or what to listen to.
+    gap_lines: tuple[str, ...] = ()
 
     def severity_count(self, severity: str) -> int:
         return dict(self.severity_counts).get(severity, 0)
@@ -129,7 +135,7 @@ class RecognitionOutcome:
         def line(source, **arguments):
             return translate(source, language).format(**arguments)
 
-        lines = [translate(self.polish_label, language), translate(self.search_label, language)]
+        lines = [*(localized(text, language) for text in self.gap_lines), translate(self.polish_label, language), translate(self.search_label, language)]
         if self.search_reason:
             lines.append(translate(self.search_reason, language))
         if self.processed_records:
@@ -141,6 +147,8 @@ class RecognitionOutcome:
             lines.append(line("校对裁决：无需改动 {unchanged} 条 · 已采用 {applied} 条 · 保留原文 {kept} 条 · 待确认 {pending} 条",
                               unchanged=dispositions.get("unchanged", 0), applied=dispositions.get("applied", 0),
                               kept=dispositions.get("kept_with_rejections", 0), pending=dispositions.get("pending", 0)))
+            if dispositions.get("not_sent"):
+                lines.append(line("只校对有疑点的行：{count} 条没有疑点，没送 AI", count=dispositions["not_sent"]))
         if self.fallback_records:
             lines.append(line("文字校对已完成 {success} 条处理记录；{fallback} 条回退到原文", success=self.success_records, fallback=self.fallback_records))
         if self.search_verified_records or self.search_unverified_records:
@@ -168,6 +176,58 @@ def delivered_text_edits(events):
         return None
     return (sum(_int(row.get("alias_edits_applied")) for row in rows.values()),
             sum(_int(row.get("proposal_count")) for row in rows.values()))
+
+
+GAP_LINES = 3
+
+
+def _gap_facts(state):
+    if not isinstance(state, dict):
+        return None
+    from .speech_coverage import gap_facts
+    try:
+        return gap_facts(state)
+    except (KeyError, TypeError, ValueError):
+        return None  # an old or damaged receipt never hides the task itself
+
+
+def _unread_gaps(state):
+    """Gaps that are not proven speech but do have a reason beyond voice activity.
+
+    Voice activity alone stays a note (2026-11-22: 180 of 303 "problems" in one
+    stream). The rest of a partly recovered gap, and text that disappeared
+    after recognition, keep the task at 已完成 · 有待检查项.
+    """
+    if not isinstance(state, dict):
+        return []
+    from .speech_coverage import gap_facts
+    named = {g.get('id') for g in _rows(state.get('gaps')) if (_dict(g.get('evidence')).get('corroboration_spent')
+             or _dict(g.get('evidence')).get('independent_hint') or g.get('tail_without_text')
+             or g.get('comparison') == 'text_and_source_identity')}
+    if not named:
+        return []
+    try:
+        return [row for row in gap_facts(state, ('uncertain_speech',))['rows'] if row['id'] in named]
+    except (KeyError, TypeError, ValueError):
+        return []
+
+
+def translation_unfinished(payload):
+    """Only translation evidence can turn a successful recognition into a partial one."""
+    mode = _dict(payload.get("settings")).get("subtitle_output")
+    if (mode.get("mode") if isinstance(mode, dict) else mode) == "original":
+        return False
+    if "_translation_unfinished" in payload:
+        return payload["_translation_unfinished"] is True
+    last = next((row for row in reversed(_rows(payload.get("events"))) if row.get("event") in {
+        "subtitle_translation", "subtitle_translation_failed", "subtitle_translation_skipped",
+        "translation_ready_reused", "translation_partial_retained"}), {})
+    if last.get("event") in {"translation_ready_reused", "subtitle_translation_skipped"} or last.get("requested_output") == "original":
+        return False
+    if last.get("event") in {"subtitle_translation_failed", "translation_partial_retained"} or _int(last.get("failed")):
+        return True
+    return any(row.get("category") in {"翻译未完成", "翻译未全部完成"}
+               and review_severity(row) not in {"debug", "info"} for row in _rows(payload.get("review_items")))
 
 
 def _normalize_report_outcome(payload: dict[str, Any] | None) -> RecognitionOutcome:
@@ -217,7 +277,8 @@ def _normalize_report_outcome(payload: dict[str, Any] | None) -> RecognitionOutc
         accepted_edits = delivery[0]
     if polish.get('status')=='partial' or fallback_records or _int(polish.get("fallback_batches")):
         polish_status, polish_label = "partial", "部分AI文字校对未完成"
-    elif polish and (polish.get('status')=='completed' or success_records or _int(polish.get("success_batches"))):
+    elif polish and (polish.get('status')=='completed' or success_records or _int(polish.get("success_batches"))
+                     or _int(polish.get("not_sent_cues"))):
         polish_status, polish_label = "completed", "AI文字校对已完成"
     elif any(_polish_stage(row) and row.get("status") in _SUCCESS for row in stages):
         polish_status, polish_label = "completed", "AI文字校对已完成"
@@ -278,7 +339,7 @@ def _normalize_report_outcome(payload: dict[str, Any] | None) -> RecognitionOutc
         search_reason = next((str(row.get("error") or row.get("reason") or "").strip() for row in reversed(search_events) if row.get("error") or row.get("reason")), "")
     search_retryable = bool(search.get("retryable")) and search_status in {"partial", "failed", "timeout", "insufficient_evidence"}
 
-    core_errors = []
+    core_errors, gap_lines = [], []
     save_error = str(outputs.get("project_error") or result.get("project_save_error") or "").strip()
     if save_error:
         core_errors.append("识别结果工程保存失败：" + save_error)
@@ -295,7 +356,12 @@ def _normalize_report_outcome(payload: dict[str, Any] | None) -> RecognitionOutc
     from .transcript_delivery import report_counts, RECOVERY_MESSAGE
     transcript_counts = report_counts(payload)
     speech_state = result.get('speech_coverage')
-    if isinstance(speech_state, dict):
+    if not isinstance(speech_state, dict):
+        # The saved report holds the open gaps only; the full state is in its event file.
+        recorded = next((row for row in reversed(events) if row.get('event') == 'speech_coverage_final'), None)
+        gap_state = recorded if recorded and recorded.get('gaps') else None
+    else:
+        gap_state = speech_state
         from .speech_coverage import counts as speech_counts
         transcript_counts = dict(transcript_counts, **speech_counts(speech_state))
     pending = transcript_counts.get('pending_range_count', 0)
@@ -304,7 +370,8 @@ def _normalize_report_outcome(payload: dict[str, Any] | None) -> RecognitionOutc
     if raw_status == 'interrupted':
         usable=usable_evidence and not save_error
         core_status,label,title='interrupted','意外中断 · 可继续','识别中断 · 已保存结果保留'
-    elif raw_status == 'partial':
+    elif raw_status == 'partial' and not (_int(transcript_counts.get('speech_gap_count'))
+                                          or _int(transcript_counts.get('speech_failure_count'))):
         core_status,label,title='partial','部分完成','已有字幕可用 · 尚有部分处理未完成'
     elif raw_status in {"cancelled", "canceled"}:
         core_status, label, title = "cancelled", "已取消", "任务已取消"
@@ -323,8 +390,25 @@ def _normalize_report_outcome(payload: dict[str, Any] | None) -> RecognitionOutc
         usable = final_cues > 0
         core_status = 'partial' if usable else 'needs_recovery'
         label = '部分完成'
-        title = f'部分完成 · 疑似漏识 {speech_count} 处 · 处理失败 {failure_count} 处'
-        problems.append('语音覆盖仍有缺口，可在工作台逐处跳转和仅重试该范围。')
+        parts = [Worded('疑似漏识 {count} 处', dict(count=speech_count))] if speech_count else []
+        if failure_count:
+            parts.append(Worded('处理失败 {count} 处', dict(count=failure_count)))
+        facts = _gap_facts(gap_state)
+        if facts and facts['seconds']:
+            parts.append(Worded('共缺 {seconds} 秒', dict(seconds=f"{facts['seconds']:.1f}")))
+        title = joined([Worded('部分完成'), *parts], ' · ')
+        if facts:
+            from .speech_coverage import gap_line
+            gap_lines = [gap_line(row) for row in facts['rows'][:GAP_LINES]]
+            if len(facts['rows']) > GAP_LINES:
+                gap_lines.append(Worded('另有 {count} 处，完整清单在工作台「语音缺口与时间核对」',
+                                        dict(count=len(facts['rows'])-GAP_LINES)))
+        gap_lines.append(Worded('语音覆盖仍有缺口，可在工作台逐处跳转和仅重试该范围。'))
+        # The gap's own review items say the same thing once more. A report without
+        # the places (saved before 2026-12-23) has nothing but those items.
+        repeated = {_note(item) for item in items if item.get('category') in ('语音缺口待恢复', '语音处理失败')
+                    } if facts else set()
+        problems[:] = [*gap_lines, *(text for text in problems if text not in repeated)]
     elif pending or (raw_status in {'needs_recovery', 'partial_recovery'} and not isinstance(speech_state, dict)):
         usable = final_cues > 0
         core_status = 'partial' if usable else 'needs_recovery'
@@ -337,6 +421,11 @@ def _normalize_report_outcome(payload: dict[str, Any] | None) -> RecognitionOutc
         usable = False
         core_status, label, title = 'empty_result', '没有可用字幕', '未生成可用字幕 · 请核对输入与识别结果'
     elif raw_status in _SUCCESS or (isinstance(speech_state, dict) and raw_status == 'partial_recovery'):
+        open_text = _unread_gaps(gap_state) if usable else []
+        if open_text:
+            from .speech_coverage import gap_line
+            gap_lines = [gap_line(row) for row in open_text[:GAP_LINES]]
+            review_notes.extend(gap_lines)
         if not usable:
             core_status, label, title = "unknown", "状态待确认", "任务状态待确认"
         elif polish_status == "partial":
@@ -346,14 +435,17 @@ def _normalize_report_outcome(payload: dict[str, Any] | None) -> RecognitionOutc
                 core_status, label, title = "partial", "部分完成", "字幕已生成 · 部分AI校对未完成"
         else:
             core_status = "completed"
-            label = "已完成 · 有待检查项" if sum(counts[key] for key in ("error", "warning", "review")) else "完成"
-            title = "字幕已生成"
+            label = ("已完成 · 有待检查项" if open_text or sum(counts[key] for key in ("error", "warning", "review"))
+                     else "完成")
+            title = Worded('字幕已生成 · {count} 处声音待试听', dict(count=len(open_text))) if open_text else "字幕已生成"
     elif raw_status == "running":
         core_status, label, title = "running", "进行中", "正在生成字幕"
     elif raw_status == "skipped":
         core_status, label, title = "skipped", "已跳过", "任务已跳过"
     else:
         core_status, label, title = "unknown", "状态待确认", "任务状态待确认"
+    if core_status == "completed" and translation_unfinished(payload):
+        core_status, label, title = "partial", "部分完成", "字幕已生成 · 翻译未全部完成"
     problems.extend(core_errors)
     affected_cues = {str(item["cue_id"]) for item in items if item.get("cue_id") is not None and review_severity(item) in {"error", "warning", "review"}}
     affected_records = {str(item["segment_id"]) for item in items if item.get("segment_id") is not None and review_severity(item) in {"error", "warning", "review"}}
@@ -372,7 +464,7 @@ def _normalize_report_outcome(payload: dict[str, Any] | None) -> RecognitionOutc
         search_verified_records=_int(search.get("verified_count")) if evidence_verified else 0,
         search_unverified_records=max(_int(search.get("candidate_count")), _int(search.get("unverified_count"))) if unproved_search else _int(search.get("unverified_count")),
         elapsed_seconds=float(result.get("elapsed_seconds") or 0),
-        polish_dispositions=tuple(sorted(dispositions.items())),
+        polish_dispositions=tuple(sorted(dispositions.items())), gap_lines=tuple(gap_lines),
     )
 
 

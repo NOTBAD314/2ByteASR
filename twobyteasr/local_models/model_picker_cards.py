@@ -93,6 +93,11 @@ class _AccuracyBar(QWidget):
         self.fill.setVisible(bool(self.score))
 
 
+# Models that name speakers only when asked, and what their card says about it.
+SPEAKER_SWITCH = {'qwen_cloud_filetrans': '默认关闭：只出文字和字级时间',
+                  'qwen_audio_4': '默认打开：只有句子时间，关掉才有字级时间'}
+
+
 class PickerCard(QFrame):
     selected = Signal(str)
     action_requested = Signal(str)
@@ -100,6 +105,7 @@ class PickerCard(QFrame):
     uninstall_requested = Signal(str)
     api_configure_requested = Signal(str)
     diarize_toggled = Signal(bool)
+    far_toggled = Signal(bool)
 
     def __init__(self, model, role: str, *, recommended: bool, logo, accuracy: dict, online: bool,
                  size_text: str = '', diarization: bool = False, parent=None):
@@ -159,6 +165,13 @@ class PickerCard(QFrame):
         self.summary_label.setWordWrap(True)
         self.summary_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         root.addWidget(self.summary_label)
+        self.caution_label = None
+        if copy.caution:
+            self.caution_label = bind_text(QLabel(), copy.caution)
+            self.caution_label.setObjectName('pickerCaution')
+            self.caution_label.setWordWrap(True)
+            self.caution_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            root.addWidget(self.caution_label)
 
         chips = QHBoxLayout()
         chips.setSpacing(6)
@@ -166,7 +179,7 @@ class PickerCard(QFrame):
             chips.addWidget(_Chip(copy.price, 'price'))
         if not self.online and size_text:
             chips.addWidget(_Chip(size_text))
-        if 'speakers' in self.tags and model.key != 'qwen_cloud_filetrans':
+        if 'speakers' in self.tags and model.key not in SPEAKER_SWITCH:
             chips.addWidget(bind_text(_Chip(''), '分说话人'))
         languages = language_chip_text(model.key)
         self.language_chip = None
@@ -184,24 +197,11 @@ class PickerCard(QFrame):
 
         # Qwen Audio 3.1 separates speakers only when asked (2026-11-12, user:
         # its speaker labels are poor); the switch sits on its card.
-        self.diarize = None
-        if model.key == 'qwen_cloud_filetrans' and role == 'primary':
-            from ..app.settings_widgets import PillSwitch
-            line = QHBoxLayout()
-            line.setSpacing(10)
-            label = bind_text(QLabel(), '区分说话人')
-            label.setObjectName('pickerOption')
-            hint = bind_text(QLabel(), '默认关闭：只出文字和字级时间')
-            hint.setObjectName('pickerOptionHint')
-            hint.setWordWrap(True)
-            hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-            self.diarize = PillSwitch(False)
-            bind_text(self.diarize, '区分说话人', property='accessibleName')
-            self.diarize.toggled.connect(self.diarize_toggled)
-            line.addWidget(label)
-            line.addWidget(hint, 1)
-            line.addWidget(self.diarize)
-            root.addLayout(line)
+        self.diarize = self.far = None
+        if model.key in SPEAKER_SWITCH and role == 'primary':
+            self.diarize = self._switch_line(root, '区分说话人', SPEAKER_SWITCH[model.key], self.diarize_toggled)
+        if model.key == 'qwen_audio_4' and role == 'primary':
+            self.far = self._switch_line(root, '远距离收音', '不区分说话人时只记近处人声。要留下角色台词就打开', self.far_toggled)
 
         self.accuracy_bar = _AccuracyBar(self)
         score = accuracy.get('score') if accuracy.get('available') else None
@@ -278,11 +278,37 @@ class PickerCard(QFrame):
     def set_uninstall_available(self, visible: bool, enabled: bool = True, unknown: bool = False):
         self.uninstall.setVisible(False)
 
+    def _switch_line(self, root, name: str, note: str, changed):
+        from ..app.settings_widgets import PillSwitch
+        line = QHBoxLayout()
+        line.setSpacing(10)
+        label = bind_text(QLabel(), name)
+        label.setObjectName('pickerOption')
+        hint = bind_text(QLabel(), note)
+        hint.setObjectName('pickerOptionHint')
+        hint.setWordWrap(True)
+        hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        switch = PillSwitch(False)
+        bind_text(switch, name, property='accessibleName')
+        switch.toggled.connect(changed)
+        line.addWidget(label)
+        line.addWidget(hint, 1)
+        line.addWidget(switch)
+        root.addLayout(line)
+        return switch
+
+    @staticmethod
+    def _set_switch(switch, enabled: bool):
+        if switch is not None and switch.isChecked() != bool(enabled):
+            switch.blockSignals(True)
+            switch.setChecked(bool(enabled))
+            switch.blockSignals(False)
+
     def set_diarize(self, enabled: bool):
-        if self.diarize is not None and self.diarize.isChecked() != bool(enabled):
-            self.diarize.blockSignals(True)
-            self.diarize.setChecked(bool(enabled))
-            self.diarize.blockSignals(False)
+        self._set_switch(self.diarize, enabled)
+
+    def set_far(self, enabled: bool):
+        self._set_switch(self.far, enabled)
 
     def matches(self, filter_key: str) -> bool:
         if filter_key in ('', 'all'):
@@ -331,6 +357,8 @@ QLabel#pickerState[tone="current"] {{ color: {t.success}; background: {tone(t.su
 QLabel#pickerState[tone="ready"] {{ color: {t.text_secondary}; background: {quiet}; }}
 QLabel#pickerState[tone="missing"] {{ color: {t.text_muted}; background: transparent; border: 1px solid {t.border}; }}
 QLabel#pickerLine {{ font-size: 14px; font-weight: 500; color: {t.text_secondary}; background: transparent; }}
+QLabel#pickerCaution {{ font-size: 12.5px; font-weight: 600; color: {t.danger}; background: {t.danger_soft};
+    border: 1.5px solid {t.danger}; border-radius: 10px; padding: 6px 10px; }}
 QLabel#pickerChip {{ font-size: 12px; padding: 3px 9px; border-radius: 10px; color: {t.text_secondary};
     background: {quiet}; }}
 QLabel#pickerChip[tone="price"] {{ color: {getattr(t, "accent_text", t.accent) if not t.is_light else t.accent}; background: {price}; font-weight: 700; }}

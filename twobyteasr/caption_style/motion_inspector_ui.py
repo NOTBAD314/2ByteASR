@@ -56,9 +56,8 @@ TILE_HEIGHT = PREVIEW_HEIGHT + LABEL_HEIGHT + 10
 TILE_FONT_PX = 12                       # the sample caption's least size (it follows the picture)
 GRID_GAP = 4                            # between two cards' rings, as between 画面效果 cards
 SHOWCASE_MS = 2600   # kept for callers; the showcase rotation is gone
-TILE_CHUNK = 12   # the first four rows of tiles, created with the page
-TILE_LATER_CHUNK = 6   # then two rows per event-loop turn
-TILE_GAP_MS = 10  # after the page has painted
+TILE_GAP_MS = 28  # let the current row paint and input run before another row
+TILE_BUDGET_S = .006
 # 2026-10-23 (user's design A): the stage track, chips, segments and tiles are
 # styled with the other soft controls in design/soft_qss.py (theme colours).
 
@@ -116,6 +115,7 @@ class FlowLayout(QLayout):
     def __init__(self, parent=None, spacing=5):
         super().__init__(parent)
         self.items, self._spacing = [], spacing
+        self._heights = {}
         self.setContentsMargins(0, 0, 0, 0)
 
     def addItem(self, item): self.items.append(item)
@@ -124,7 +124,19 @@ class FlowLayout(QLayout):
     def takeAt(self, index): return self.items.pop(index) if 0 <= index < len(self.items) else None
     def expandingDirections(self): return Qt.Orientations()
     def hasHeightForWidth(self): return True
-    def heightForWidth(self, width): return self._place(QRect(0, 0, width, 0), apply=False)
+    def invalidate(self):
+        # Child size hints, visibility, style and scale changes invalidate
+        # their parent layout. A tab switch may ask for the same width hundreds
+        # of times between two such changes.
+        self._heights = {}
+        super().invalidate()
+
+    def heightForWidth(self, width):
+        if width not in self._heights:
+            if len(self._heights) >= 8:
+                self._heights.clear()
+            self._heights[width] = self._place(QRect(0, 0, width, 0), apply=False)
+        return self._heights[width]
     def sizeHint(self): return self.minimumSize()
 
     def minimumSize(self):
@@ -171,7 +183,7 @@ class _TilePreviewQueue(QObject):
     loop (``MotionEffectTile.frame_job``); the queue renders frames for at most ``BUDGET_S``
     per turn, so the page keeps answering while the cards fill in, nearest first.
     """
-    BUDGET_S = .022
+    BUDGET_S = .006  # leave room for input and paints in a 16 ms frame
     GAP_MS = 10   # paints and input go first: the page shows before any preview
 
     def __init__(self):
@@ -194,7 +206,7 @@ class _TilePreviewQueue(QObject):
         began = perf_counter()
         while self._jobs and perf_counter() - began < self.BUDGET_S:
             tile, job = self._jobs[0]
-            if not isValid(tile) or not tile.isVisible():
+            if not isValid(tile) or not tile.isVisible() or tile.visibleRegion().isEmpty():
                 self._jobs.popleft()       # a tile shown again later queues itself again
                 continue
             try:
@@ -364,12 +376,11 @@ class MotionEffectTile(QPushButton):
         side = card_grid.CARD_INSET - GRID_GAP // 2      # (their cell margin is half our grid gap)
         box = QVBoxLayout(self); box.setContentsMargins(side, card_grid.PICTURE_TOP, side, 0); box.setSpacing(0)
         from .motion_controls_ui import MotionSample
-        self.preview = MotionSample(self, shared=True)
+        self.preview = MotionSample(self, shared=True, corner_radius=card_grid.PICTURE_RADIUS)
         self.preview.passive = True          # pictures come from the loop, never drawn live
         self.preview.setMinimumHeight(0); self.preview.setMaximumHeight(16777215)
         self.preview.setFixedHeight(PREVIEW_HEIGHT)
         self.preview.setScaledContents(True)
-        self.preview.set_corner_radius(card_grid.PICTURE_RADIUS)
         self.preview.auto_play = False
         self.preview.font_pixel_size = TILE_FONT_PX
         self.preview.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -535,19 +546,18 @@ class MotionEffectTile(QPushButton):
             self.badge.move(self.preview.width()-self.badge.width()-self.star.width()-2, 5)
 
     def set_selected(self, selected):
+        if self.isChecked() == selected and self.caption.property('selected') == selected:
+            return
         self.setChecked(selected)
-        if self.check.isHidden() == selected:
-            if selected:
-                import qtawesome as qta
-                from ..design.ui_theme import theme_definition
-                from ..design.theme_manager import theme_key
-                color = theme_definition(theme_key()).text_on_accent
-                self.check.setPixmap(qta.icon('fa5s.check', color=color).pixmap(10, 10))
-            # 2026-12-04: the chosen card is shown like a chosen 画面效果 card, by its ring and
-            # tint; the check stays for callers but is not drawn.
-            self.check.setVisible(False)
-            self.caption.setProperty('selected', bool(selected))
-            self.update()
+        if selected:
+            import qtawesome as qta
+            from ..design.ui_theme import theme_definition
+            from ..design.theme_manager import theme_key
+            color = theme_definition(theme_key()).text_on_accent
+            self.check.setPixmap(qta.icon('fa5s.check', color=color).pixmap(10, 10))
+        # The card paints the ring. Keep the hidden check available to callers.
+        self.caption.setProperty('selected', bool(selected))
+        self.update()
 
     def paintEvent(self, event):
         """2026-12-04 (user's pick C): the ring round the picture and the name pill under it,
@@ -674,6 +684,10 @@ class MotionInspector(QWidget):
         # them. They are built per stage when the 动效 page is first shown.
         self._grid_hosts, self._tiles_built, self._tiles_allowed = {}, set(), False
         self._tiles_pending = {}   # stage -> (key, label) still to create
+        self._tile_timer = QTimer(self)
+        self._tile_timer.setSingleShot(True)
+        self._tile_timer.timeout.connect(self._continue_tiles)
+        self._placed = {}
         self.category = dict.fromkeys(STAGES, 'all')
         self.favourites_only = dict.fromkeys(STAGES, False)       # 2026-12-09: the ★ 收藏 chip
         self.favourite_chips, self.empty_notes = {}, {}
@@ -758,7 +772,7 @@ class MotionInspector(QWidget):
         params.addWidget(self.color_row)
         # What the stage does is the timeline segment's tooltip (2026-11-15);
         # the label is kept for callers but no longer takes a row.
-        self.explanation = QLabel(); self.explanation.setObjectName('softMeta'); self.explanation.setWordWrap(True)
+        self.explanation = QLabel(self); self.explanation.setObjectName('softMeta'); self.explanation.setWordWrap(True)
         self.explanation.hide()
         # 2026-11-15 (pick A): the parameters of the stage being edited sit
         # right under the timeline instead of below every tile.
@@ -850,24 +864,39 @@ class MotionInspector(QWidget):
         return self._cards
 
     def _build_tiles(self, stage):
-        """Start a stage's tiles: the first rows now, the rest on later turns.
-
-        2026-11-18: creating and showing all 33 entry tiles in one go held the
-        first visit to the 动效 page for 120 ms after their previews moved to
-        _TilePreviewQueue; the rows below the first screen follow a turn later.
-        """
+        """Build one visible row first. A page switch cancels further work."""
         if stage in self._tiles_built:
             return False
         self._tiles_built.add(stage)
         self._tiles_pending[stage] = deque(CHOICES[stage])
-        self._create_tiles(stage, TILE_CHUNK)
-        if stage in self._tiles_pending:
-            QTimer.singleShot(TILE_GAP_MS, self, lambda stage=stage: self._continue_tiles(stage))
+        self._create_tiles(stage, max(1, self.columns))
+        self._schedule_tiles(stage)
+        return True
+
+    def _schedule_tiles(self, stage, delay=TILE_GAP_MS):
+        if (stage in self._tiles_pending and self.isVisible()
+                and stage == self.stages[self.tabs.currentIndex()] and not self._tile_timer.isActive()):
+            self._tile_timer.start(delay)
+
+    def _matches(self, stage, key):
+        if self.category[stage] not in ('all', CATEGORY.get((stage, key))):
+            return False
+        if self.wanted is not None and f'motion:{stage}:{key}' not in self.wanted:
+            return False
+        if self.favourites_only.get(stage, False):
+            from .motion_card_prefs import card_key, prefs
+            return prefs().is_favourite(card_key('caption', stage, key))
         return True
 
     def _create_tiles(self, stage, limit=None):
         pending = self._tiles_pending.get(stage)
         host = self._grid_hosts[stage]
+        # Searches and category changes can happen before the full catalog
+        # exists. Fill their visible results first, in catalog order.
+        if pending and limit and not self._matches(stage, pending[0][0]):
+            pending = self._tiles_pending[stage] = deque(sorted(
+                pending, key=lambda entry: not self._matches(stage, entry[0])))
+        started = perf_counter()
         made = 0
         while pending and (limit is None or made < limit):
             key, label = pending.popleft()
@@ -876,16 +905,19 @@ class MotionInspector(QWidget):
             tile.hovered.connect(lambda on, stage=stage, key=key: self._hover(stage, key, on))
             self._cards[stage, key] = tile
             made += 1
+            if limit and perf_counter() - started >= TILE_BUDGET_S:
+                break
         if not pending:
             self._tiles_pending.pop(stage, None)
         if made and stage == 'words':
             self._recolor_words()
         return made
 
-    def _continue_tiles(self, stage):
-        if stage not in self._tiles_pending:
+    def _continue_tiles(self):
+        stage = self.stages[self.tabs.currentIndex()]
+        if stage not in self._tiles_pending or not self.isVisible():
             return
-        made = self._create_tiles(stage, TILE_LATER_CHUNK)
+        made = self._create_tiles(stage, max(1, self.columns))
         self.reflow(self.columns or 3)
         if self.stages[self.tabs.currentIndex()] == stage:
             self.fit_stack()
@@ -895,8 +927,7 @@ class MotionInspector(QWidget):
         new = [(key, tile) for (tile_stage, key), tile in self._cards.items() if tile_stage == stage][-made:] if made else []
         for key, tile in new:
             tile.set_selected(key == chosen)
-        if stage in self._tiles_pending:
-            QTimer.singleShot(TILE_GAP_MS, self, lambda: self._continue_tiles(stage))
+        self._schedule_tiles(stage)
 
     def _hover(self, stage, key, on):
         if on:
@@ -927,10 +958,17 @@ class MotionInspector(QWidget):
             self.workflow.stop_trying()
 
     def _ensure_current_tiles(self):
-        if self._tiles_allowed and self._build_tiles(self.stages[self.tabs.currentIndex()]):
+        if not self._tiles_allowed or not self.isVisible():
+            return
+        stage = self.stages[self.tabs.currentIndex()]
+        if self._build_tiles(stage):
             self.reflow(self.columns or 3)
             self.fit_stack()
             self.sync()
+        else:
+            # First rows are already interactive. Resume below-fold creation
+            # only if the user stays on this tab through the switch.
+            self._schedule_tiles(stage, 90)
 
     # --------------------------------------------------------- showcase --
     def _tiles_in_view(self):
@@ -957,6 +995,7 @@ class MotionInspector(QWidget):
             tile.play(True)
 
     def hideEvent(self, event):
+        self._tile_timer.stop()
         self._showcase.stop()
         from .motion_backdrop import still_for
         still = still_for(self.page)
@@ -982,13 +1021,16 @@ class MotionInspector(QWidget):
                 self._still_connected = True
             still.attach(self)
             self._backdrop_changed()
-        if not self._tiles_allowed:
+        stage = self.stages[self.tabs.currentIndex()]
+        if stage not in self._tiles_built or stage in self._tiles_pending:
             self._tiles_allowed = True
             # 2026-11-18: the page (timeline, parameters, chips) paints first;
             # its tiles follow on the next turn (_build_tiles, _TilePreviewQueue).
             QTimer.singleShot(0, self, self._ensure_current_tiles)
 
     def _backdrop_changed(self):
+        if not self.isVisible():
+            return
         from .motion_backdrop import still_for
         still = still_for(self.page)
         if still is not None and still.image is not None:
@@ -1056,32 +1098,36 @@ class MotionInspector(QWidget):
             if stage not in self._tiles_built:
                 continue
             grid = self.grids[stage]
-            while grid.count():
-                grid.takeAt(0)
             made = [key for key, _ in choices if (stage, key) in self._cards]
-            from .motion_card_prefs import prefs
-            store = prefs()
             favourites = self.favourites_only.get(stage, False)
-            shown = [key for key in made
-                     if self.category[stage] in ('all', CATEGORY.get((stage, key)))
-                     and (not favourites or store.is_favourite(self._cards[stage, key].card_key))
-                     and (self.wanted is None or f'motion:{stage}:{key}' in self.wanted)]
+            shown = [key for key in made if self._matches(stage, key)]
+            # A progressive load normally just appends the next two rows.
+            # Keep the previous grid and tile geometry in that case.
+            width = self._tile_width(columns)
+            old_columns, old_width, old = self._placed.get(stage, (0, 0, ()))
+            prefix = len(old) if old_columns == columns and tuple(shown[:len(old)]) == old else 0
+            if not prefix:
+                while grid.count():
+                    grid.takeAt(0)
             for key in made:
-                self._cards[stage, key].setVisible(key in shown)
+                tile = self._cards[stage, key]
+                if tile.isHidden() == (key in shown):
+                    tile.setVisible(key in shown)
             note = self.empty_notes.get(stage)
             if note is not None:
                 note.setText(tr('还没有收藏：点卡片右上角的星标收藏，或右键选「收藏」。') if self.wanted is None else
                              tr('没有匹配的效果，换个词或分类试试。'))
                 note.setVisible(not shown and (favourites or self.wanted is not None))
-            width = self._tile_width(columns)
             still = getattr(self.page, '_motion_backdrop_still', None)
             for i, key in enumerate(shown):
                 tile = self._cards[stage, key]
+                if i < prefix and width == old_width:
+                    continue
                 tile.fit_width(width)
-                self._tile_backdrop(tile, still)
-                grid.addWidget(tile, i//columns, i % columns)
-            for column in range(columns):
-                grid.setColumnStretch(column, 0)         # fixed-width cards from the left, as 画面效果
+                if i >= prefix:
+                    self._tile_backdrop(tile, still)
+                    grid.addWidget(tile, i//columns, i % columns)
+            self._placed[stage] = columns, width, tuple(shown)
         if changed:
             self.fit_stack()
 
@@ -1116,10 +1162,13 @@ class MotionInspector(QWidget):
         self.cards_scroll.verticalScrollBar().setValue(0)
 
     def stage_changed(self, index):
+        self._tile_timer.stop()
         self.stack.setCurrentIndex(index)
         self.sticky.follow(self.info_slots[self.stages[index]])
-        if self._tiles_allowed and self._build_tiles(self.stages[index]):
+        if self._tiles_allowed and self.isVisible() and self._build_tiles(self.stages[index]):
             self.reflow(self.columns or 3)
+        elif self.isVisible():
+            self._schedule_tiles(self.stages[index])
         self.fit_stack(); self.sync()
         self.cards_scroll.verticalScrollBar().setValue(0)
 
@@ -1227,8 +1276,9 @@ class MotionInspector(QWidget):
 
     def sync(self):
         page = self.page; stage = self.stages[self.tabs.currentIndex()]
+        choices = {name: self.selected(name) for name in self.stages}
         for (card_stage, key), card in self._cards.items():
-            card.set_selected(self.selected(card_stage) == key)
+            card.set_selected(choices[card_stage] == key)
         self.tell(stage, self._try_key[1] if self._try_key and self._try_key[0] == stage else None)
         for i, name in enumerate(self.stages):
             text, active = self.summary(name)
@@ -1242,7 +1292,6 @@ class MotionInspector(QWidget):
             self.seconds.setValue(self.duration_control().value()/1000)
         with QSignalBlocker(self.slider): self.slider.setValue(round(self.seconds.value()/.05))
         self.duration_row.setEnabled(current not in {'none', 'visual_graph'})
-        self.tuning_row.setVisible(timed)
         from .studio_style_controller import strength_data
         percent = round(strength_factor(strength_data(page))*100)
         self.strength_row.setVisible(timed)
@@ -1254,7 +1303,6 @@ class MotionInspector(QWidget):
             widget.setVisible(direction is not None)
         self.direction_group.setVisible(direction is not None)
         self.tuning_row.setVisible(timed and direction is not None)    # 方向 is all it holds now
-        self.tuning_row.layout().invalidate()
         for value, button in self.direction_buttons.items():
             button.setChecked(value == direction)
         self.color_row.setVisible(stage == 'words' and current not in {'none', 'word_reveal', 'word_pop'})

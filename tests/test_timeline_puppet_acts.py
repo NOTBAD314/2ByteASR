@@ -288,7 +288,7 @@ def test_with_speed_and_a_trimmed_start(two):
     assert two.spans[0] == (1200, 2200), 'one that hangs over the edge moves as far as the hand'
 
 
-def test_escape_puts_it_back_and_a_locked_track_says_so_once(two, monkeypatch):
+def test_escape_puts_it_back_and_a_locked_track_says_so_once(two):
     middle = two.at(1500)
     two.drag(middle, middle + QPointF(80, 0), drop=False)
     await_gui(lambda: two.page._video_effects_preview_overrides)
@@ -298,7 +298,7 @@ def test_escape_puts_it_back_and_a_locked_track_says_so_once(two, monkeypatch):
     settle()
     assert two.rows.drag is None and two.session.shown() is two.session.record() and done(two) == 0
     assert two.session.acting == 'a1'
-    monkeypatch.setattr(upper(two.page), 'locked', True)
+    two.page.undo_stack.push(media_graph_command(two.page.project, '锁', lambda work: setattr(work.video_tracks[1], 'locked', True)))
     two.session.refresh()
     two.said.clear()
     two.drag(middle, *(middle + QPointF(step, 0) for step in (20, 50, 90)))

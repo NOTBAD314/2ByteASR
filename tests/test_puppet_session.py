@@ -19,7 +19,7 @@ from twobyteasr.puppet.clip_binding import KEY, binding
 from twobyteasr.puppet.document import new_document
 from twobyteasr.studio import puppet_session
 
-from .studio_layers import select
+from .studio_layers import planted, select
 from .test_puppet_project import _clip_now, _png, data_root, page  # noqa: F401
 from .test_w2e_object_mask_and_tracking import await_gui
 
@@ -177,6 +177,7 @@ def test_the_time_stays_inside_the_clip(page, session, monkeypatch):  # noqa: F8
     assert session.source_ms() == 490
     page.timeline.playhead_ms = int(clip.timeline_out_ms) - 1
     assert session.source_ms() == 994
+    planted(page)
 
 
 def test_nothing_changed_is_no_step(page, session):  # noqa: F811
@@ -279,6 +280,7 @@ def test_a_locked_track_is_read_and_not_changed(page, session):  # noqa: F811
     assert session.edit('转', turned(session, 5)) is False and len(session.said) == 1
     session.preview(dict(session.record(), keys={}))
     assert not page._video_effects_preview_overrides and page.undo_stack.count() == 0
+    planted(page)
 
 
 def test_a_puppet_that_came_to_the_main_track_is_not_changed(page, session):  # noqa: F811
@@ -287,6 +289,7 @@ def test_a_puppet_that_came_to_the_main_track_is_not_changed(page, session):  # 
     select(page, project.video_tracks[0], project.video_tracks[0].clips[0])
     assert session.clip() is not None and session.edit('转', turned(session, 5)) is False
     assert session.said == [puppet_session.ON_MAIN] and page.undo_stack.count() == 0
+    planted(page)
 
 
 def test_a_puppet_whose_file_is_gone(page, session, monkeypatch):  # noqa: F811

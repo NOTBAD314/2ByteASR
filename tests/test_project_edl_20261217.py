@@ -26,8 +26,8 @@ def test_windows_edl_and_project_clock(tmp_path):
     assert raw.startswith(b'# mpv EDL v0\n') and b'\r' not in raw
     first, second = raw.splitlines()[1:]
     path_bytes = (tmp_path/'句,子;一.mp4').as_posix().encode()
-    assert first == b'%' + str(len(path_bytes)).encode() + b'%' + path_bytes + b',0.000000,1.000000'
-    assert second.endswith(b',1.500000,0.500000')
+    assert first == b'%' + str(len(path_bytes)).encode() + b'%' + path_bytes + b',-0.000600,1.000000'
+    assert second.endswith(b',1.499400,0.500000')
     owner = SimpleNamespace(project=project)
     for at, ident in [(999, 'clip-1'), (1000, 'clip-2'), (1100, 'clip-2')]:
         layers = [dict(track_id=t.id, clip_id=c.id, transition_active=True) for t,c in plan.video_at(at)]
@@ -197,3 +197,22 @@ def test_immediate_play_follows_only_owned_edit_list(tmp_path, changed):
     cut.close()
     page.close()
     app.processEvents()
+
+
+def test_a_file_whose_clock_starts_late_is_named_by_its_own_timestamps(tmp_path):
+    import av
+    from twobyteasr.playback.cut_preview import CutRun
+    path = tmp_path/'late.mkv'
+    with av.open(str(path), 'w') as mux:
+        stream = mux.add_stream('mpeg4', rate=25)
+        stream.width, stream.height, stream.pix_fmt = 64, 36, 'yuv420p'
+        for index in range(50):
+            frame = av.VideoFrame.from_ndarray(np.zeros((54, 64), np.uint8), format='yuv420p')
+            frame.pts = index + 175                      # 7 s
+            mux.mux(stream.encode(frame))
+        mux.mux(stream.encode())
+    spec = project_edl.EditList('V1', (CutRun(str(path), 200, 700, None, 0.), CutRun(str(path), 1000, 1500, None, 0.)),
+                                1000, None)
+    lines = project_edl.prepare(spec, tmp_path).read_text('utf8').splitlines()[1:]
+    assert [line.rsplit(',', 2)[1:] for line in lines] == [['7.199400', '0.500000'], ['7.999400', '0.500000']]
+

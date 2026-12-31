@@ -6,16 +6,19 @@ from twobyteasr.caption_design.design_progress import complete_candidate_prefix,
 from twobyteasr.caption_design.theme_generation_policy import authored_request_budget
 
 
-def test_short_theme_loads_distinct_packaged_reference_and_hashes():
+def test_every_subject_loads_the_same_guides_and_a_design_adds_its_own():
     miku, miku_receipt=load_design_guidance('初音未来风格')
     minecraft, mc_receipt=load_design_guidance('Minecraft像素风格')
-    assert miku_receipt['theme']=='Miku' and mc_receipt['theme']=='Minecraft'
-    assert miku_receipt['files'][:2]==mc_receipt['files'][:2]
-    assert miku_receipt['files'][-1]['sha256']!=mc_receipt['files'][-1]['sha256']
-    assert '棕金木箱' in miku and '统一像素格点' in minecraft
+    assert miku==minecraft and miku_receipt==mc_receipt
+    pixel, pixel_receipt=load_design_guidance('海浪',techniques=('pixel-grid',))
+    block, block_receipt=load_design_guidance('海浪',techniques=('block-volume',))
+    assert pixel_receipt['files'][:2]==miku_receipt['files'][:2]
+    assert pixel_receipt['files'][-1]['sha256']!=block_receipt['files'][-1]['sha256']
+    assert '整数倍' in pixel and '光源' in block and pixel!=block
     root=Path(__file__).resolve().parents[1]
-    for name in ('2byteskill','subtitle-theme-aesthetics'):
-        assert (root/f'.agents/skills/{name}/SKILL.md').read_bytes()==(root/f'assets/design-skills/{name}/SKILL.md').read_bytes()
+    bodies=[(root/f'assets/design-skills/{name}/SKILL.md').read_text('utf8').split('---\n',2)[2]
+            for name in ('2byteskill','subtitle-theme-aesthetics')]
+    assert bodies[0]==bodies[1]
 
 
 def test_long_mode_shared_budget_and_explicit_short_deadline():

@@ -1,4 +1,5 @@
 """Native production permission and media identity regressions, in private data."""
+import gc
 import time
 from types import SimpleNamespace
 
@@ -36,7 +37,17 @@ def application():
 
 
 @pytest.fixture
-def service(tmp_path, application, monkeypatch):
+def collected_here():
+    """An automatic collection in a job's thread would free the last test's widgets there and crash now and then. The
+    app only collects on the GUI thread (``playback_gc_budget.install_gui_thread_collector``); so does this file."""
+    gc.disable()
+    yield
+    gc.collect()
+    gc.enable()
+
+
+@pytest.fixture
+def service(collected_here, tmp_path, application, monkeypatch):
     monkeypatch.setenv('TWOBYTEASR_TEST_ROOT', str(tmp_path / 'profile'))
     media_path = tmp_path / 'source.mp4'
     media_path.write_bytes(b'original source placeholder')
@@ -169,8 +180,11 @@ def test_pause_cuts_with_current_input_still_apply_and_undo(service, monkeypatch
     result = core.op_apply_pause_cuts(page.project.project_id, bridge.revision, job['job_id'], ['1'])
     assert result['removed_ms'] == 1000 and timeline_duration_ms(page.project) == 5000
     assert page.undo_stack.count() == 1
+    from twobyteasr.timeline.edit_ledger import read as load
+    row, = load(page.project)['changes']
+    assert row['what'] == '删掉 00:01–00:02（1.0 秒）' and row['why'] == '剪掉没人说话的地方', row
     page.undo_stack.undo()
-    assert timeline_duration_ms(page.project) == 6000
+    assert timeline_duration_ms(page.project) == 6000 and not load(page.project)['changes']
 
 
 def test_pause_cuts_require_the_native_input_fingerprint(service):
@@ -231,6 +245,28 @@ def test_glossary_revocation_cancels_dependent_inflight_jobs(service, kind):
     assert core.jobs[job['job_id']]['status'] == 'cancelling'
     assert wait_for(core, job)['status'] == 'cancelled'
     assert page.undo_stack.count() == 0
+
+
+@pytest.mark.parametrize('kind, ends', [('render_preview', 'completed'), ('add_sounds', 'cancelled')])
+def test_edits_off_stops_what_writes_and_leaves_a_preview_alone(service, kind, ends):
+    import threading
+    core, page, bridge, _media = service
+    bridge.settings['allow_edits'] = True
+    entered, go_on = threading.Event(), threading.Event()
+
+    def work(token, progress):
+        entered.set()
+        while not token.is_cancelled and not go_on.is_set():
+            time.sleep(.002)
+        token.raise_if_cancelled()
+        return {'path': 'preview.mp4'}
+    job = core.run_job(kind, core.snapshot(page, page.project), work)
+    assert entered.wait(2)
+    previous = dict(bridge.settings)
+    bridge.settings['allow_edits'] = False
+    core.permissions_changed(previous, bridge.settings)
+    go_on.set()
+    assert wait_for(core, job)['status'] == ends
 
 
 @pytest.mark.parametrize('attached', [False, True])

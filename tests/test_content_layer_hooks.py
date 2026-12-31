@@ -218,6 +218,7 @@ def test_only_the_cpu_effect_route_takes_a_shape_clip(tmp_path, monkeypatch):
     source.write_bytes(b'not decoded: _stream_shape is replaced')
     shape = (1920, 1080, Fraction(30), 1, Fraction(60), True, (1, 1, 1, 1))
     monkeypatch.setattr(native_frame_windows, '_stream_shape', lambda *arguments: shape)
+    monkeypatch.setattr('twobyteasr.exports.chroma_siting.left_of_film', lambda *_: 1)
     monkeypatch.setattr(cuda_effect_route, '_failed', {})
     monkeypatch.setattr(cuda_effect_route, '_fixed_disk', lambda path: True)
     if os.name == 'nt':

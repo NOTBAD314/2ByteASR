@@ -41,11 +41,12 @@ def main(output_directory: str) -> int:
             requests.sessions.Session.request=forbidden
             ai_providers.GrokCLIProvider=forbidden
             ai_providers.AntigravityCLIProvider=forbidden
+            from twobyteasr.acceptance.line_answers import answer as line_answer
             sent=[]
             def sender(messages,**kwargs):
                 sent.append({'stage':kwargs['stage'],'provider':kwargs['provider'],'model':kwargs['model'],'url':kwargs['url']})
                 data=json.loads(messages[-1]['content'])
-                return json.dumps({'cues':[{'id':1,'edits':[]}]}) if kwargs['stage']=='polished' else json.dumps({'boundaries':[data['total_length']]})
+                return json.dumps({'cues':[{'id':1,'edits':[]}]}) if kwargs['stage']=='polished' else line_answer(data,[data.get('total_length')])
             polishing.post_chat_completion=sender
             grouping.post_chat_completion=sender
             core.RUNTIME_SETTINGS={'models':{'ai_service':'grok_account','group_transport':'grok_cli'},'switches':{}}

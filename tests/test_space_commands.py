@@ -5,7 +5,7 @@ from twobyteasr.playback import adjustment_transform
 from twobyteasr.timeline import camera3d, layer3d, parenting, space_commands
 from twobyteasr.timeline.video_keyframes import sample
 
-from .studio_layers import studio
+from .studio_layers import planted, save_page, studio
 
 
 @pytest.fixture
@@ -104,6 +104,7 @@ def test_a_locked_track_is_left_alone(page):
     with pytest.raises(ValueError):
         space_commands.set_layer_3d(page.project, clip, True)
     assert layer3d.KEY not in effects(page, clip)
+    planted(page)
 
 
 def test_a_new_camera_is_one_step_and_stands_where_the_default_camera_does(page, tmp_path):
@@ -212,6 +213,7 @@ def test_local_edit_matches_graph_history_and_replay(page):
     legacy.undo()
     local.redo()
     assert project.video_tracks == legacy.after_tracks
+    planted(page)
 
 
 def test_effect_stack_edit_is_scoped_and_undoable(page):
@@ -230,3 +232,27 @@ def test_effect_stack_edit_is_scoped_and_undoable(page):
     assert ui.entries(page.project,target)[0].get('enabled',True)
     page.undo_stack.undo()
     assert not ui.entries(page.project,target) and film(page).id==clip_id
+
+
+def test_a_direction_stays_the_same_number_however_often_it_is_read():
+    """A unit turn divided by its length once more was another number in its last place: every third direction."""
+    import random
+    from twobyteasr.timeline import space_math
+    random = random.Random(20261225)
+    for _ in range(2000):
+        turn = space_math.normalised([random.uniform(-1, 1) for _ in range(4)])
+        assert space_math.normalised(turn) == turn
+        assert sum(value*value for value in turn) == pytest.approx(1, abs=1e-12)
+
+
+def test_a_film_with_a_turned_layer_is_saved(page, tmp_path):
+    from twobyteasr.projects.studio_project import load_project
+    clip = film(page).id
+    push(page, space_commands.set_layer_3d(page.project, clip, True))
+    for step, turn in enumerate(([0, 0, 1, 1], [.1, .2, .3, .4], [-.7, .1, .9, .2], [.31, -.5, .07, .8])):
+        push(page, space_commands.key_layer(page.project, clip, 'orientation', step*100, turn))
+        page.project.validate()                                          # what an export or a look at the project does
+    keys = effects(page, clip)[layer3d.KEY]['keys']['orientation']
+    path = save_page(page, tmp_path/'turned.2byteproj')
+    saved = load_project(path)
+    assert saved.video_tracks[0].clips[0].effects[layer3d.KEY]['keys']['orientation'] == keys and len(keys) == 4

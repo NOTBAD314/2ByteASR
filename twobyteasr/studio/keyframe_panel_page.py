@@ -1253,6 +1253,9 @@ class KeyframePanel(VideoKeyframeEditor):
         lane = self.lane
         if not lane or lane.partner is None or self.ms is None:
             return
+        self.ms = self.filled_ms
+        if self.ms is None:
+            return
         other = lane.partner
         value = other.field.clean(self.value_y.value() / axis_unit(other, self.canvas_size())[0])
         if value != sample(other.points, self.ms, other.base):
@@ -2204,6 +2207,7 @@ class KeyframePanel(VideoKeyframeEditor):
         if target is None:
             self.status.setText('这个时间不在所选片段内。')
             return
+        self.ms = self.filled_ms
         lane = self.lane
         if lane and self.ms is not None and any(point[0] == self.ms for point in lane.points):
             if self.move('key', self.ms, target):

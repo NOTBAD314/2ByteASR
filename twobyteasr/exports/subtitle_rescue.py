@@ -52,9 +52,25 @@ def _strict_cues(rows):
 
 def read_rescue_input(source: Path):
     """Only schema-bearing projects or our explicitly timeline-domain export JSON."""
+    from ..storage.studio_checkpoint import FAMILY, NewerProject, complete_part, decode
     raw = source.read_bytes()
+    notes = []
     try:
-        payload = json.loads(raw.decode("utf-8-sig"))
+        if raw.startswith(FAMILY):
+            try:
+                payload = decode(raw)
+            except NewerProject as exc:
+                raise RescueInputError(str(exc)) from exc
+            except ValueError:
+                part = complete_part(raw)
+                if part is None:
+                    raise
+                payload = decode(part)
+                notes = ["文件末尾损坏；导出的是最后一次完整保存的内容，之后的修改无法恢复。"]
+        else:
+            payload = json.loads(raw.decode("utf-8-sig"))
+    except RescueInputError:
+        raise
     except (ValueError, UnicodeError) as exc:
         raise RescueInputError("文件不是可读取的 UTF-8 工程／JSON。请保留原文件并选择保存的工程或自动保存副本。") from exc
     if not isinstance(payload, dict):
@@ -92,7 +108,7 @@ def read_rescue_input(source: Path):
         raise RescueInputError("载入前后字幕编号、文字或句级时间不同；停止以免改写保存内容。")
     domain = ("project_timeline" if project.render_settings.get("_cue_domain") == "timeline" else
               "captured_timeline" if project.generation_metadata.get("timeline_recognition") else "source_projected_to_timeline")
-    return project, raw, domain, []
+    return project, raw, domain, notes
 
 
 def rescue_subtitles(source: str | Path, output_parent: str | Path) -> Path:

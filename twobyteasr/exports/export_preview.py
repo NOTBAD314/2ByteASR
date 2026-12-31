@@ -4,7 +4,10 @@ import threading
 
 # The sampled picture fits inside 1920x1920 and is never enlarged, so the page shows it at the size it
 # is being encoded. (640 wide until 2026-12-08: soft once the page showed it a thousand pixels wide.)
-PREVIEW_SCALE = "scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+# To BGRA in the scale itself: a conversion FFmpeg inserts afterwards rounds down and shows the film a little dark.
+# Written ``pix_fmts=`` so ``exact_graph`` does not take a film that never passes through RGB for one that does.
+PREVIEW_SCALE = ("scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+                 ':flags=bicubic+accurate_rnd+full_chroma_int,format=pix_fmts=bgra')
 
 
 STATIC_PREVIEW_SCALE = PREVIEW_SCALE.replace('1920', '960')
@@ -15,6 +18,18 @@ def preview_enabled(job):
     callback = job.preview_callback
     owner = getattr(callback, '__self__', None)
     return bool(callback) and getattr(owner, '_export_preview_visible', True)
+
+
+class _PreviewInput:
+    """The encoder can disappear while PyAV is inside its Python read callback."""
+    def __init__(self, stream):
+        self.stream = stream
+
+    def read(self, size):
+        try:
+            return self.stream.read(size)
+        except ConnectionResetError:
+            return b''  # EOF; the process owner reports the encoding error.
 
 
 class ExportPreview:
@@ -82,9 +97,12 @@ class ExportPreview:
             self._warn(error)
             return
         try:
+            if self.closed.is_set():
+                return
             import av
             from PySide6.QtGui import QImage
-            with self.connection.makefile('rb') as stream, av.open(stream, format='nut') as container:
+            from ..playback.video_decode_worker import exact
+            with self.connection.makefile('rb') as stream, av.open(_PreviewInput(stream), format='nut') as container:
                 for frame in container.decode(video=0):
                     if self.closed.is_set():
                         break
@@ -93,7 +111,7 @@ class ExportPreview:
                     try:
                         milliseconds=(self.start+float(frame.pts*frame.time_base))*1000
                         self.last_received_ms=milliseconds
-                        pixels = frame.to_ndarray(format='bgra')
+                        pixels = frame.to_ndarray(format='bgra', **exact(frame))
                         image = QImage(pixels.data, frame.width, frame.height, pixels.strides[0], QImage.Format.Format_ARGB32).copy()
                         self.callback(image, milliseconds, self.phase)
                         self.last_delivered_ms=milliseconds
@@ -102,6 +120,8 @@ class ExportPreview:
         except Exception as error:
             self._warn(error)
             self._drain()
+        finally:
+            self.connection.close()
 
     def close(self):
         self.closed.set()
@@ -110,7 +130,6 @@ class ExportPreview:
                 self.connection.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
-            self.connection.close()
         self.server.close()
         self.thread.join(timeout=2)
 

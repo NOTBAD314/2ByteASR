@@ -1,12 +1,12 @@
-"""兔白处理 on the completion page: the bubble in the result card and its window.
+"""兔白处理 on the completion page: her card at the top and its window.
 
 2026-11-21 (user chose 乙1 from the third round of drafts,
-``tmp/completion-ai-drafts-20261117/index.html``): the result card keeps its
-layout; under the numbers a bunny bubble says how many items 兔白 can fix, what
-it may cost and offers 「交给兔白」. Its window shows one small card per kind
-(a click leaves a kind out), then a bar per kind while it runs (cancel, or keep
-going in the background), then what was fixed and what is left and why. A
-card's changes can be undone one by one; the whole run can be restored.
+``tmp/completion-ai-drafts-20261117/index.html``): 兔白 says how many items she can
+fix, what it may cost and offers 「交给兔白」. 2026-12-24: that button starts the
+work (a card of her own, one click); the window is for choosing the kinds, a bar
+per kind while it runs (cancel, or keep going in the background), then what was
+fixed and what is left and why. Every change is written at once and can be
+undone on its own; the whole run can be restored.
 
 The work itself is :mod:`completion_ai_repair`; this module only shows it.
 """
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLayout,
+from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QLayout, QProgressBar,
                                QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from ..design.main_ui_dialogs import SpringDialog
@@ -25,7 +25,7 @@ from ..design.theme_manager import theme_key
 from ..design.ui_theme import blend_hex, theme_definition
 from ..i18n import tr
 from . import completion_ai_repair as repair
-from .completion_widgets import COMPLETION_RADIUS_MAIN, COMPLETION_RADIUS_SMALL
+from .completion_widgets import COMPLETION_RADIUS_CARD
 
 
 def _theme():
@@ -92,10 +92,12 @@ class RepairController(QObject):
     def __init__(self, window):
         super().__init__(window)
         self.window = window
-        self.plan = None
+        self.plan = None             # of the film the page shows; while she works, of the film she works on
+        self.shown = ''              # the project file of the film the page shows
+        self.run_plan = None         # what the running, waiting or finished work belongs to
         self.worker = None
         self.cancel_requested = False
-        self.state = 'idle'          # idle running done failed cancelled
+        self._state = 'idle'         # idle running waiting done failed cancelled
         self.progress = {}           # category -> (done, total, phase)
         self.result = None
         self.record = None
@@ -103,10 +105,66 @@ class RepairController(QObject):
         self.selected = set()
         self.dialog = None
 
+    # --- which film -----------------------------------------------------
+    @property
+    def state(self):
+        """Where the work stands, for the film the page shows: what is finished for another one is not its state."""
+        return 'idle' if self._state in {'done', 'failed', 'cancelled'} and self.elsewhere else self._state
+
+    @state.setter
+    def state(self, value):
+        self._state = value
+
+    @property
+    def elsewhere(self):
+        """The work belongs to another film than the page shows."""
+        return bool(self.shown and self.run_plan is not None and Path(self.shown) != Path(self.run_plan.project_path))
+
+    def film(self, path=None):
+        from .completion_hero import film_title
+        path = path or (self.run_plan.project_path if self.run_plan is not None else '')
+        name = film_title(Path(path).stem)[0] if path else ''
+        return name if len(name) <= 24 else name[:23] + '…'
+
+    def _recall(self):
+        """The film on the page has a run of hers in its file: show it, also after the program was closed."""
+        if self._state in {'running', 'waiting'} or self._state != 'idle' and not self.elsewhere:
+            return
+        if self.plan is not None and self.plan.record is not None:
+            self.reset()
+            self._show_record(self.plan)
+
+    def _show_record(self, plan):
+        self.run_plan, self.record, self.result = plan, plan.record, repair.result_of(plan.record)
+        self._state = 'done'
+
+    def choose_again(self):
+        """From a finished run to choosing what to do next; :meth:`_recall` brings the run back."""
+        if self.state == 'done':
+            self.reset()
+
+    def show_plan(self, project_path, plan):
+        """The page shows this film now. Work under way keeps the plan it was started with."""
+        self.shown = str(project_path or '')
+        if self._state not in {'running', 'waiting'}:
+            self.plan = plan
+            self._recall()
+        self.changed.emit()
+
+    def _catch_up(self):
+        """The page went on to another film meanwhile: that one gets its own plan again."""
+        if self.elsewhere:
+            self.plan = None
+            again = getattr(self.window, '_select_completion_task', None)
+            if again is not None:
+                again(self.window.result_task_selector.currentIndex())
+
     # --- planning -------------------------------------------------------
     def refresh(self, project_path, report, project):
         """Re-plan for the selected task (the page calls this on every refresh)."""
-        if self.state == 'running':
+        self.shown = str(project_path or '')
+        if self.state in {'running', 'waiting'}:
+            self.changed.emit()
             return
         self.plan = None
         if project is None or not project_path or not isinstance(report, dict):
@@ -118,9 +176,7 @@ class RepairController(QObject):
             import sys
             print(f'[ai-repair] plan failed: {type(exc).__name__}: {exc}', file=sys.stderr)
             self.plan = None
-        if self.state in {'done', 'failed', 'cancelled'} and self.record is not None:
-            if str(self.record.get('project_path')) != str(project_path):
-                self.reset()
+        self._recall()
         self.changed.emit()
 
     def reset(self):
@@ -137,6 +193,35 @@ class RepairController(QObject):
         return self.window
 
     # --- running --------------------------------------------------------
+    def _studio_with(self, path):
+        """The workbench page while it has this project open."""
+        studio = self.window.built_page('studio') if hasattr(self.window, 'built_page') else None
+        open_path = getattr(studio, 'project_path', None)
+        return studio if open_path and Path(open_path).resolve() == Path(path).resolve() else None
+
+    def _release_studio(self, path, then):
+        """Put the project away in the workbench first; ``then`` follows by itself once a save is done.
+
+        True when nothing holds the file. Unsaved work is asked about by the
+        workbench's own question; without any it closes by itself (2026-12-24:
+        this used to be a refusal that told the user to do it by hand)."""
+        studio = self._studio_with(path)
+        if studio is None:
+            return True
+        if not studio._confirm_leave_project(tr('交给兔白'), on_saved=then):
+            return False
+        return bool(studio.show_project_hub(skip_dirty_guard=True))
+
+    def _if_still(self, path, then):
+        """``then`` for after a save, unless the page shows another film by then: a click is about one film."""
+        def follow():
+            if Path(self.shown or path) == Path(path):
+                then()
+            else:
+                soft_information(self._notice_parent(), tr('先没有动'),
+                                 tr('《{name}》存好了，不过这一页已经换成另一部。回到那一部再点一次就行。', name=self.film(path)))
+        return follow
+
     def blocked_reason(self, path=None):
         window = self.window
         if getattr(window, '_run_in_progress', False) or getattr(window, '_completion_retry_in_progress', False):
@@ -145,10 +230,8 @@ class RepairController(QObject):
             return tr('这个结果没有可以处理的工程')
         if path is None:
             path = self.plan.project_path
-        studio = window.built_page('studio') if hasattr(window, 'built_page') else None
-        studio_path = getattr(studio, 'project_path', None)
-        if studio_path and Path(studio_path).resolve() == Path(path).resolve():
-            return tr('字幕工作台还开着这个工程。请保存并关闭工程，再交给兔白。')
+        if self._studio_with(path) is not None:
+            return tr('字幕工作台还开着这个工程')
         proofread = getattr(window, 'glossary_proofread_page', None)
         if proofread is not None and not proofread.settle_writes(path):
             return tr('AI 词库校对的修改还在保存，稍等再交给兔白')
@@ -157,14 +240,42 @@ class RepairController(QObject):
             return tr('最新修改还没保存好，先等保存完成')
         return ''
 
-    def start(self, selected):
-        if self.state == 'running':
+    def begin(self):
+        """The card's button. False when the window should ask first: no price, or more than a few cents."""
+        plan = self.plan
+        if plan is None or self.state in {'running', 'waiting'}:
             return False
+        chosen = {item.key for item in plan.categories if item.automatic}
+        if not chosen or not plan.estimate(chosen).small:
+            self.choose_again()
+            return False
+        self.start(chosen, small=True)
+        return True
+
+    def start(self, selected, *, small=False):
+        """``small``: only while the price needs no question; what was saved meanwhile may cost more."""
+        if self.state in {'running', 'waiting'}:
+            return False
+        path = self.plan.project_path if self.plan is not None else ''
+        if path and self._studio_with(path) is not None:
+            if not self._release_studio(path, self._if_still(path, lambda: self.start(selected, small=small))):
+                return False
+        if path and repair.changed_since(self.plan):
+            self.window._ai_repair_saved(path)        # saved in the workbench meanwhile: plan on what is there now
         reason = self.blocked_reason()
         if reason:
             soft_information(self._notice_parent(), tr('现在不能交给兔白'), reason, tone='warning')
             return False
+        selected = {key for key in selected if getattr(self.plan.category(key), 'automatic', False)}
+        if not selected:
+            self.changed.emit()
+            return False
+        if small and not self.plan.estimate(selected).small:
+            self.choose_again()
+            open_repair(self.window)
+            return False
         self.selected = set(selected)
+        self.run_plan = self.plan
         self.cancel_requested = False
         self.progress = {key: (0, self.plan.category(key).count, '') for key in self.selected
                          if self.plan.category(key) is not None}
@@ -186,6 +297,14 @@ class RepairController(QObject):
             self.message = tr('正在停下…做到一半的不会保存')
             self.changed.emit()
 
+    def phase(self):
+        """What she is doing right now, in a few words."""
+        for key in repair.ORDER:
+            done, total, phase = self.progress.get(key, (0, 0, ''))
+            if done < total and phase:
+                return phase
+        return '可以先看别的，做完这页的数字会自己更新'
+
     def percent(self):
         done = sum(value[0] for value in self.progress.values())
         total = sum(max(1, value[1]) for value in self.progress.values()) or 1
@@ -203,192 +322,309 @@ class RepairController(QObject):
             self._cancelled()
             return
         self.worker = None
-        reason = self.blocked_reason()
-        if reason:
-            self._failed(reason)
-            return
         self.result = result
-        if repair.text_change_ids(result):
-            self.state = 'review'
+        self.state = 'waiting'
+        path = self.run_plan.project_path
+        reason = self.blocked_reason(path)
+        if reason:
+            # Someone opened the project in the workbench while she worked: the
+            # result waits for one click instead of being thrown away.
+            self.message = tr('{reason}，写之前会先帮你收起来', reason=reason) if self._studio_with(
+                path) is not None else reason
             self.changed.emit()
             return
         self._commit_result(result)
 
-    def approve_review(self):
-        if self.state != 'review' or self.result is None:
+    def write(self):
+        """Save a result that was waiting."""
+        if self.state != 'waiting' or self.result is None:
             return
-        reason = self.blocked_reason()
+        path = (self.run_plan or self.plan).project_path
+        if not self._release_studio(path, self.write):
+            return
+        reason = self.blocked_reason(path)
         if reason:
-            self._failed(reason)
+            soft_information(self._notice_parent(), tr('现在还不能写'), reason, tone='warning')
             return
-        self._commit_result(self.result, approved_text_ids=repair.text_change_ids(self.result))
+        self._commit_result(self.result)
 
-    def _commit_result(self, result, *, approved_text_ids=()):
+    def _commit_result(self, result):
+        plan = self.run_plan or self.plan
         try:
-            self.record = repair.commit_repair(self.plan, result, approved_text_ids=approved_text_ids)
-        except Exception as exc:  # noqa: BLE001
-            self.state, self.message = 'failed', tr('结果没有写入：{reason}', reason=str(exc)[:200])
+            self.record = repair.commit_repair(plan, result)
+        except OSError:
+            # Another program holds the file, or the disk is full: what she did is kept for another click.
+            self.message = tr('工程文件写不进去（被占用、只读或磁盘满了），结果先留着，可以再点一次')
             self.changed.emit()
             return
-        self.result, self.state = result, 'done'
-        self.record = repair.read_record(self.plan.project_path) or self.record
-        self.window._ai_repair_saved(self.plan.project_path)
+        except Exception as exc:  # noqa: BLE001
+            self._stopped('failed', tr('结果没有写入：{reason}', reason=str(exc)[:200]))
+            return
+        self.result, self.state, self.message = result, 'done', ''
+        self.record = repair.read_record(plan.project_path) or self.record
+        self.window._ai_repair_saved(plan.project_path)
+        self._catch_up()
         self.changed.emit()
 
     def _failed(self, message):
-        self.worker = None
-        self.state, self.message = 'failed', tr('兔白停下了，什么都没改：{reason}', reason=message)
-        self.changed.emit()
+        self._stopped('failed', tr('这次没做完，上次修好的还在：{reason}', reason=message) if self._ran_before()
+                      else tr('兔白停下了，什么都没改：{reason}', reason=message))
 
     def _cancelled(self):
-        self.worker = None
-        self.state, self.message = 'cancelled', tr('已经停下，什么都没改')
+        self._stopped('cancelled', tr('这次停下了，上次修好的还在') if self._ran_before() else tr('已经停下，什么都没改'))
+
+    def _ran_before(self):
+        return self.run_plan is not None and self.run_plan.record is not None
+
+    def _stopped(self, state, message):
+        """Nothing was written: what an earlier run did, and the way back from it, are still there."""
+        self.worker = self.result = None
+        self.state, self.message = state, message
+        if self._ran_before():
+            self._show_record(self.run_plan)
+        self._catch_up()
         self.changed.emit()
 
+    def may_close(self):
+        """Asked when the program closes: a result that is not in the project yet would be gone."""
+        return self._state != 'waiting' or soft_question(
+            self._notice_parent(), tr('兔白修好的还没写进工程'),
+            tr('《{name}》修好了 {count} 项，还没写进工程。现在关掉，这些就没有了，工程保持原样。', name=self.film(), count=self.result.fixed),
+            accept_text=tr('仍要关掉'), reject_text=tr('先不关'), destructive=True)
+
     # --- after ----------------------------------------------------------
-    def undo_change(self, change_id, undone):
-        if self.record is None:
+    def undo_change(self, change_id, undone, record=None):
+        record = record or self.record
+        if record is None:
             return False
-        reason = self.blocked_reason(self.record['project_path'])
+        path = record['project_path']
+        if not self._release_studio(path, lambda: self.undo_change(change_id, undone, record)):
+            return None
+        reason = self.blocked_reason(path)
         if reason:
-            soft_information(self._notice_parent(), tr('现在不能交给兔白'), reason, tone='warning')
-            return False
-        ok = repair.set_change_undone(self.record, change_id, undone)
+            soft_information(self._notice_parent(), tr('现在不能改'), reason, tone='warning')
+            return None
+        try:
+            ok = repair.set_change_undone(record, change_id, undone)
+        except (OSError, ValueError) as exc:
+            self._not_written(exc)
+            return None
         if ok:
-            self.window._ai_repair_saved(self.record['project_path'])
+            self.window._ai_repair_saved(path)
         self.changed.emit()
         return ok
 
-    def restore(self):
-        record = self.record or (repair.read_record(self.plan.project_path) if self.plan else None)
+    def _not_written(self, exc):
+        reason = exc.strerror if isinstance(exc, OSError) and exc.strerror else str(exc)[:200]
+        soft_information(self._notice_parent(), tr('没有改成'), tr('工程保持原样：{reason}', reason=reason), tone='warning')
+
+    def restore(self, record=None):
+        record = record or (self.record if self.state == 'done' else None)
+        record = record or (repair.read_record(self.plan.project_path) if self.plan else None)
         if record is None:
             return False
-        reason = self.blocked_reason(record['project_path'])
+        if not self._release_studio(record['project_path'], lambda: self.restore(record)):
+            return False
+        reason = (tr('兔白正在修另一部，等她做完再还原') if self._state in {'running', 'waiting'} else
+                  self.blocked_reason(record['project_path']))
         if reason:
-            soft_information(self._notice_parent(), tr('现在不能交给兔白'), reason, tone='warning')
+            soft_information(self._notice_parent(), tr('现在不能改'), reason, tone='warning')
             return False
         if repair.edited_since(record):
             if not soft_question(self._notice_parent(), tr('还原到兔白处理前'),
-                                 tr('兔白处理之后，这个工程又被改过（工作台或 AI 词库校对）。还原会把这些修改也一起丢掉。仍要还原吗？'),
+                                 tr('兔白处理之后，《{name}》又被改过（工作台或 AI 词库校对）。还原会把这些修改也一起丢掉。仍要还原吗？',
+                                    name=self.film(record['project_path'])),
                                  accept_text=tr('仍要还原'), reject_text=tr('先不还原'), destructive=True):
                 return False
-        repair.restore_before_repair(record)
+        try:
+            repair.restore_before_repair(record)
+        except (OSError, ValueError) as exc:
+            self._not_written(exc)
+            return False
         path = record['project_path']
-        self.reset()
+        if self.record is None or Path(self.record['project_path']) == Path(path):
+            self.reset()
         self.window._ai_repair_saved(path)
         self.changed.emit()
         return True
 
 
-# ---------------------------------------------------------------- bubble
+# ---------------------------------------------------------------- card
 
-class RepairBubble(QFrame):
-    """乙1: a speech bubble from 兔白 at the bottom right of the result card."""
+class RepairCard(QFrame):
+    """兔白's own card at the top of the page: one click and she starts.
 
+    2026-12-24 (user: 「交给兔白」 is hard to use): it was a small bubble inside the
+    result card whose button opened a window with the same button again. Now the
+    button starts at once when the price is known and small, the progress shows
+    right here, and 「挑着修」 opens the window that chooses the kinds."""
+
+    start_requested = Signal()
     open_requested = Signal()
 
     def __init__(self, controller, parent=None):
         super().__init__(parent)
         self.controller = controller
-        self.setObjectName('aiRepairBubble')
+        self.setObjectName('aiRepairCard')
+        self.setProperty('uiZoomOwnSize', True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(10, 8, 10, 8)
-        row.setSpacing(10)
-        self.face = _face(34, self)
-        row.addWidget(self.face, 0, Qt.AlignmentFlag.AlignVCenter)
-        words = QVBoxLayout()
-        words.setSpacing(2)
-        self.title = QLabel(self)
-        self.title.setObjectName('aiRepairBubbleTitle')
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(18, 16, 18, 16)
+        self.grid.setHorizontalSpacing(12)
+        self.grid.setVerticalSpacing(12)
+        self.face = _face(64, self)
+        self.words = QWidget(self)
+        words = QVBoxLayout(self.words)
+        words.setContentsMargins(0, 0, 0, 0)
+        words.setSpacing(3)
+        self.title = QLabel(self.words)
+        self.title.setObjectName('aiRepairCardTitle')
         self.title.setTextFormat(Qt.TextFormat.RichText)
+        self.title.setWordWrap(True)
         words.addWidget(self.title)
-        self.note = QLabel(self)
-        self.note.setObjectName('aiRepairBubbleNote')
+        self.note = QLabel(self.words)
+        self.note.setObjectName('aiRepairCardNote')
+        self.note.setWordWrap(True)
         words.addWidget(self.note)
-        self.pips = QLabel(self)
-        self.pips.setObjectName('aiRepairBubblePips')
-        self.pips.setTextFormat(Qt.TextFormat.RichText)
-        words.addWidget(self.pips)
-        row.addLayout(words, 1)
-        self.button = QPushButton(self)
+        self.bar = QProgressBar(self)
+        self.bar.setObjectName('aiRepairCardBar')
+        self.bar.setTextVisible(False)
+        self.bar.setFixedHeight(8)
+        self.bar.setRange(0, 100)
+        self.bar.hide()
+        self.buttons = QWidget(self)
+        row = QHBoxLayout(self.buttons)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        self.button = QPushButton(self.buttons)
         self.button.setObjectName('aiRepairGo')
         self.button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.button.clicked.connect(self.open_requested.emit)
-        row.addWidget(self.button, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.button.clicked.connect(self._primary)
+        self.pick = QPushButton(self.buttons)
+        self.pick.setObjectName('aiRepairPick')
+        self.pick.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.pick.clicked.connect(self._secondary)
+        row.addWidget(self.button, 1)
+        row.addWidget(self.pick)
+        self._upright = None
+        self.set_upright(True)
         controller.changed.connect(self.refresh)
         self.refresh_theme_palette()
         self.hide()
 
-    def mouseReleaseEvent(self, event):
+    def set_upright(self, upright):
+        """Face and words over the buttons, or all of it in one line."""
+        if upright == self._upright:
+            return
+        self._upright = upright
+        for widget in (self.face, self.words, self.bar, self.buttons):
+            self.grid.removeWidget(widget)
+        middle = Qt.AlignmentFlag.AlignVCenter
+        self.grid.addWidget(self.face, 0, 0, middle)
+        self.grid.addWidget(self.words, 0, 1, middle)
+        self.grid.setColumnStretch(1, 1)
+        if upright:
+            self.grid.addWidget(self.bar, 1, 0, 1, 2)
+            self.grid.addWidget(self.buttons, 2, 0, 1, 2)
+        else:
+            self.grid.addWidget(self.buttons, 0, 2, middle)
+            self.grid.addWidget(self.bar, 1, 0, 1, 3)
+        self.grid.setRowStretch(0, 1)
+        self.updateGeometry()
+
+    def mouseReleaseEvent(self, event):  # noqa: N802 - Qt override
         if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
             self.open_requested.emit()
         super().mouseReleaseEvent(event)
 
+    def _primary(self):
+        c = self.controller
+        if c.state in {'idle', 'failed', 'cancelled'}:
+            self.start_requested.emit()
+        elif c.state == 'waiting':
+            c.write()
+        else:
+            self.open_requested.emit()
+
+    def _secondary(self):
+        c = self.controller
+        if c.state == 'running':
+            c.cancel()
+        elif c.state == 'done':
+            self.start_requested.emit()
+        else:
+            self.open_requested.emit()
+
     def refresh_theme_palette(self):
         t = _theme()
         ai = _ai_color(t)
+        from ..design.typography import TITLE_FONT_STACK
+        heavy = f'font-family:{TITLE_FONT_STACK}; font-weight:800;'
         self.setStyleSheet(f"""
-QFrame#aiRepairBubble {{ background:{t.surface_elevated}; border:1px solid {blend_hex(t.surface, ai, 0.35)};
- border-radius:{COMPLETION_RADIUS_MAIN}px; }}
-QFrame#aiRepairBubble:hover {{ border-color:{ai}; }}
-QLabel#aiRepairBubbleTitle {{ color:{t.text}; font-size:13px; font-weight:600; background:transparent; }}
-QLabel#aiRepairBubbleNote {{ color:{t.text_secondary}; font-size:12px; background:transparent; }}
-QLabel#aiRepairBubblePips {{ background:transparent; font-size:10px; }}
-QPushButton#aiRepairGo {{ background:{ai}; color:{t.on_vivid}; border:0; border-radius:{COMPLETION_RADIUS_SMALL}px;
- font-size:13px; font-weight:700; padding:7px 14px; }}
+QFrame#aiRepairCard {{ background:{t.surface_elevated}; border:1px solid {blend_hex(t.surface, ai, 0.4)};
+ border-radius:{COMPLETION_RADIUS_CARD}px; }}
+QFrame#aiRepairCard:hover {{ border-color:{ai}; }}
+QLabel#aiRepairCardTitle {{ color:{t.text}; font-size:19px; {heavy} background:transparent; }}
+QLabel#aiRepairCardNote {{ color:{t.text_secondary}; font-size:13px; font-weight:500; background:transparent; }}
+QProgressBar#aiRepairCardBar {{ background:{blend_hex(t.surface, ai, 0.16)}; border:0; border-radius:4px; }}
+QProgressBar#aiRepairCardBar::chunk {{ background:{ai}; border-radius:4px; }}
+QPushButton#aiRepairGo {{ background:{ai}; color:{t.on_vivid}; border:1px solid {ai}; border-radius:12px;
+ font-size:15px; {heavy} padding:0 20px; min-height:42px; }}
 QPushButton#aiRepairGo:hover {{ background:{blend_hex(ai, t.on_vivid, 0.12)}; }}
 QPushButton#aiRepairGo:focus {{ border:1px solid {t.focus}; }}
+QPushButton#aiRepairPick {{ background:{blend_hex(t.surface_elevated, ai, 0.12)}; color:{t.text}; border:1px solid transparent; border-radius:12px;
+ font-size:14px; {heavy} padding:0 14px; min-height:42px; }}
+QPushButton#aiRepairPick:hover {{ background:{blend_hex(t.surface_elevated, ai, 0.22)}; }}
+QPushButton#aiRepairPick:focus {{ border:1px solid {t.focus}; }}
 """)
         self.refresh()
 
+    def _say(self, title, note, primary, secondary='', *, progress=None):
+        self.title.setText(title)
+        self.note.setText(note)
+        self.note.setVisible(bool(note))
+        self.button.setText(primary)
+        self.pick.setText(secondary)
+        self.pick.setVisible(bool(secondary))
+        self.bar.setVisible(progress is not None)
+        if progress is not None:
+            self.bar.setValue(progress)
+        self.show()
+
     def refresh(self):
         c = self.controller
-        t = _theme()
-        ai = _ai_color(t)
+        ai = _ai_color(_theme())
         plan = c.plan
         if c.state == 'running':
-            self.title.setText(tr('兔白处理中 {percent}%…', percent=c.percent()))
-            self.note.setText(c.message or tr('可以先看别的，做完这页的数字会自己更新'))
-            self.button.setText(tr('看进度'))
-            self.pips.setText('')
-            self.show()
+            percent = c.percent()
+            self._say(tr('正在修… <b style="color:{color}">{percent}%</b>', color=ai, percent=percent),
+                      c.message or (tr('在修另一部：{name}', name=c.film()) if c.elsewhere else tr(c.phase())), tr('看进度'), tr('停下'), progress=percent)
+            return
+        if c.state == 'waiting' and c.result is not None:
+            self._say(tr('修好 <b style="color:{color}">{fixed}</b> 项，还没写进工程', color=ai, fixed=c.result.fixed),
+                      f'{c.film()}：{c.message}' if c.elsewhere else c.message, tr('写进工程'), tr('看改了什么'))
             return
         if c.state in {'failed', 'cancelled'}:
-            self.title.setText(c.message)
-            self.note.setText(tr('点这里再看一次'))
-            self.button.setText(tr('交给兔白'))
-            self.pips.setText('')
-            self.setVisible(plan is not None and plan.fixable > 0)
-            return
-        if c.state in {'review', 'done'} and c.result is not None:
-            if c.state == 'review':
-                self.title.setText(tr('{count} 項建議待採用', count=len(c.result.changes)))
-                self.note.setText(tr('可先查看各類的修改內容'))
-                self.button.setText(tr('查看建議'))
-                self.pips.setText('')
-                self.show()
+            if plan is None or plan.fixable <= 0:
+                self.hide()
                 return
-            self.title.setText(tr('修好 <b style="color:{color}">{fixed}</b> 项 · 剩 {left} 项留给你',
-                                  color=ai, fixed=c.result.fixed, left=c.result.left))
-            self.note.setText(tr('点开可以逐条撤回，或还原到兔白处理前'))
-            self.button.setText(tr('看结果'))
-            self.pips.setText('')
-            self.show()
+            self._say(tr('兔白停下了'), c.message, tr('再试一次'), tr('挑着修'))
+            return
+        if c.state == 'done' and c.result is not None:
+            left = plan.fixable + plan.manual if plan is not None else c.result.left
+            again = plan.fixable if plan is not None else 0
+            self._say(tr('修好 <b style="color:{color}">{fixed}</b> 项', color=ai, fixed=c.result.fixed),
+                      c.message or (tr('还有 {left} 项要你看一眼，原因都写着', left=left) if left else tr('没有剩下的了')),
+                      tr('看改了什么'), tr('再修 {count} 项', count=again) if again else '')
             return
         if plan is None or plan.fixable <= 0:
             self.hide()
             return
         estimate = plan.estimate()
-        self.title.setText(tr('<b style="color:{color}">{count}</b> 项我能修，剩下的才要你看',
-                              color=ai, count=plan.fixable))
-        self.note.setText(tr('{cost}、{time}，不用进工作台', cost=estimate.cost_text(), time=estimate.time_text()))
-        dots = ''.join(f'<span style="color:{ai if item.automatic else t.text_muted}">●</span>&nbsp;'
-                       for item in plan.categories)
-        self.pips.setText(dots)
-        self.button.setText(tr('交给兔白'))
-        self.show()
+        self._say(tr('<b style="color:{color}">{count}</b> 项我能修', color=ai, count=plan.fixable),
+                  tr('{cost}，{time}', cost=tr(estimate.cost_text()), time=tr(estimate.time_text())),
+                  tr('交给兔白'), tr('挑着修'))
 
 
 # ---------------------------------------------------------------- window
@@ -883,7 +1119,7 @@ QPushButton#aiRepairPrimary:disabled {{ background:{t.panel}; color:{t.disabled}
                                       color=ai, count=local + with_ai, time=tr(estimate.time_text())))
                 self.subtitle.setText(tr('改完每条都能撤回；不会打开字幕工作台。'))
             self.tiles[0].set('fa5s.stopwatch', t.success, tr('本机修'), local, tr('项'),
-                              tr('时间太短、太快的字幕，用前后空档延长。免费。'))
+                              tr('时间太短、太快的字幕：用空档延长，不够就向旁边借一点或合成一行。免费。'))
             self.tiles[1].set('fa5s.microphone', ai, tr('用 AI 修'), with_ai, tr('项'),
                               tr('漏掉的台词、没切准的句子、听法不一的字。'))
             self.tiles[2].set('fa5s.user-tag', t.warning, tr('留给你'), mine, tr('项'),
@@ -894,7 +1130,8 @@ QPushButton#aiRepairPrimary:disabled {{ background:{t.panel}; color:{t.disabled}
             self.adjust_button.setText(('▾  ' if self.adjusting else '▸  ') + tr('调整要修的类别'))
             notes = [tr(cost)] if len(cost) > 12 else []      # the long price caveat sits down here
             if estimate.audio_seconds:
-                notes.append(tr('要再听 {seconds} 秒音频', seconds=round(estimate.audio_seconds)))
+                notes.append(tr('有 {seconds} 秒音频要送到云端再听一次' if estimate.cloud else '要再听 {seconds} 秒音频',
+                                seconds=round(estimate.audio_seconds)))
             self.foot_note.setText(' · '.join(str(note) for note in notes))
             self.secondary.setText(tr('先不要'))
             self.primary.setText(tr('交给我吧'))
@@ -912,28 +1149,23 @@ QPushButton#aiRepairPrimary:disabled {{ background:{t.panel}; color:{t.disabled}
             self.secondary.setText(tr('取消'))
             self.primary.setText(tr('在后台继续'))
             self.primary.setEnabled(True)
-        elif c.state in {'review', 'done'} and c.result is not None:
+        elif c.state in {'waiting', 'done'} and c.result is not None:
             result = c.result
-            reviewing = c.state == 'review'
-            if reviewing:
-                self.title.setText(tr('{count} 項建議待採用', count=len(result.changes)))
-                self.subtitle.setText(tr('展開各類查看前後差異。採用後可逐條撤回。'))
-            else:
-                self.title.setText(tr('修好了 <b style="color:{color}">{fixed}</b> 项！', color=ai, fixed=result.fixed))
-                self.subtitle.setText(tr('剩下的我在结果页标出来了；下面可以逐条撤回。'))
-            self.tiles[0].set('fa5s.check', t.success, tr('建議') if reviewing else tr('修好'),
-                              len(result.changes) if reviewing else result.fixed, tr('项'), tr('每条都能撤回。'))
+            waiting = c.state == 'waiting'
+            self.title.setText(tr('修好了 <b style="color:{color}">{fixed}</b> 项！', color=ai, fixed=result.fixed))
+            self.subtitle.setText(c.message if waiting or c.message else tr('剩下的我在结果页标出来了；下面可以逐条撤回。'))
+            self.tiles[0].set('fa5s.check', t.success, tr('修好'), result.fixed, tr('项'), tr('每条都能撤回。'))
             self._set_tone(self.tiles[0], 'done')
             pending = sum(item.left for key, item in result.categories.items() if key not in repair.MANUAL)
             self.tiles[1].set('fa5s.eye', ai, tr('待处理'), pending, tr('项'), tr('原因写在每一类下面。'))
-            self.tiles[2].set('fa5s.user-tag', t.warning, tr('留给你'), plan.manual if plan else 0, tr('项'),
+            self.tiles[2].set('fa5s.user-tag', t.warning, tr('留给你'), plan.manual - plan.seen if plan else 0, tr('项'),
                               tr('说话人和其他，兔白没碰。'))
             self._show_parts(detail=True)
             self._show_result_chips()
             self.foot_note.setText(tr('调用了 {count} 次文字 AI（实际花费见「用量与费用」）', count=result.requests)
                                    if result.requests else tr('没有调用文字 AI，不花钱'))
-            self.secondary.setText(tr('關閉') if reviewing else tr('还原到兔白处理前'))
-            self.primary.setText(tr('採用這 {count} 項', count=len(result.changes)) if reviewing else tr('好'))
+            self.secondary.setText(tr('关闭') if waiting else tr('还原到兔白处理前'))
+            self.primary.setText(tr('写进工程') if waiting else tr('好'))
             self.primary.setEnabled(True)
         else:
             self.title.setText(c.message or tr('兔白停下了'))
@@ -1042,11 +1274,9 @@ QPushButton#aiRepairPrimary:disabled {{ background:{t.panel}; color:{t.disabled}
             self.jump_button.hide()
             return
         label = tr(repair.CATEGORIES.get(key, (key,))[0])
-        self.detail_title.setText(tr('{label} · 建議 {count}', label=label, count=len(result.changes))
-                                  if c.state == 'review' else
-                                  tr('{label} · 修好 {fixed} · 剩 {left}', label=label, fixed=result.fixed, left=result.left))
+        self.detail_title.setText(tr('{label} · 修好 {fixed} · 剩 {left}', label=label, fixed=result.fixed, left=result.left))
         undone = {row['change_id']: row.get('undone') for row in (c.record or {}).get('changes', ())}
-        for change in result.changes if c.state == 'review' else result.changes[:200]:
+        for change in result.changes[:300]:
             self.detail_list.addWidget(self._change_row(change, bool(undone.get(change.change_id))))
         for count, reason in result.reasons:
             note = QLabel(tr('剩 {count}：{reason}', count=count, reason=tr(reason)), self.detail_rows)
@@ -1086,15 +1316,18 @@ QPushButton#aiRepairPrimary:disabled {{ background:{t.panel}; color:{t.disabled}
         words.setTextFormat(Qt.TextFormat.RichText)
         words.setWordWrap(True)
         row.addWidget(words, 1)
-        if self.controller.state == 'review':
+        if self.controller.state == 'waiting':
             return frame
         button = QPushButton(tr('改回兔白的') if undone else tr('撤回这条'), frame)
         button.setObjectName('aiRepairUndo')
         button.setCursor(Qt.CursorShape.PointingHandCursor)
 
         def toggle(_checked=False, change_id=change.change_id, now=undone):
-            if not self.controller.undo_change(change_id, not now):
+            record = self.controller.record
+            if self.controller.undo_change(change_id, not now) is False:
+                later = repair.changed_again(record, change_id)
                 soft_information(self, tr('没有撤回'),
+                                 tr('兔白后来又改过这条字幕，先撤回后面那一处（{note}），再撤这一处。', note=tr(later['note'])) if later else
                                  tr('这条字幕在兔白之后又被改过，为了不盖掉你的修改，没有动它。'), tone='warning')
         button.clicked.connect(toggle)
         row.addWidget(button)
@@ -1136,8 +1369,8 @@ QPushButton#aiRepairPrimary:disabled {{ background:{t.panel}; color:{t.disabled}
             self.hide()
         elif c.state == 'done':
             self.accept()
-        elif c.state == 'review':
-            c.approve_review()
+        elif c.state == 'waiting':
+            c.write()
         else:
             c.reset()
             self.detail_key = ''
@@ -1145,8 +1378,14 @@ QPushButton#aiRepairPrimary:disabled {{ background:{t.panel}; color:{t.disabled}
             self.refresh()
 
 
+def begin_repair(window):
+    """「交给兔白」: she starts at once, or the window says first what it costs."""
+    if not window._ai_repair.begin():
+        open_repair(window)
+
+
 def open_repair(window):
-    """The bubble's click: the window for the current state (one at a time)."""
+    """The card's click: the window for the current state (one at a time)."""
     controller = window._ai_repair
     dialog = controller.dialog
     if dialog is not None:
@@ -1163,6 +1402,8 @@ def open_repair(window):
     def closed(_result=0):
         if controller.dialog is dialog:
             controller.dialog = None
+            controller._recall()
+            controller.changed.emit()
         dialog.deleteLater()
     dialog.finished.connect(closed)
     dialog.show()

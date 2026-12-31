@@ -14,6 +14,7 @@ source was the old text keep their status. Lines with kana or Hangul are left
 alone.
 """
 from __future__ import annotations
+from collections.abc import Mapping
 
 from twobyteasr.projects.document_read import read_fields
 
@@ -23,8 +24,10 @@ import copy
 from dataclasses import dataclass
 
 from ..i18n import tr
+from ..projects.document_read import read_fields
 from ..subtitle_rules import chinese_script
 from ..subtitle_rules.chinese_script import SIMPLIFIED, TRADITIONAL
+from ..timeline.caption_locks import locked_ids
 from ..timeline.studio_commands import MutationOrigin, ReplaceCuesCommand
 
 SCRIPT_LABELS = {SIMPLIFIED: '简体中文', TRADITIONAL: '繁体中文'}
@@ -59,16 +62,17 @@ def _converted(text: str, script: str) -> str:
     return value if len(value) == len(text) else text
 
 
-def plan_conversion(project, script: str, cue_ids=None, *, layer='original') -> list[ScriptChange]:
-    """Every cue whose text or 原文 changes when written in ``script``."""
+def plan_conversion(project, script: str, cue_ids=None, *, layer='original', page=None) -> list[ScriptChange]:
+    """Every writable cue whose text or 原文 changes when written in ``script``."""
     changes = []
     ids = None if cue_ids is None else set(cue_ids)
+    locked = locked_ids(project, page, ids, layer=layer)
     if layer == 'translation':
         from ..subtitle_rules.subtitle_translation import records_of
         records = records_of(project)
         rendered = project.generation_metadata.get('translations', {})
         for cue in project.cues:
-            if ids is not None and cue.id not in ids:
+            if cue.id in locked or (ids is not None and cue.id not in ids):
                 continue
             record = records.get(cue.id) or {}
             text = str(record.get('text') or rendered.get(cue.id) or '')
@@ -82,7 +86,7 @@ def plan_conversion(project, script: str, cue_ids=None, *, layer='original') -> 
     if not is_chinese_project(project):
         return changes
     for cue in project.cues:
-        if ids is not None and cue.id not in ids:
+        if cue.id in locked or (ids is not None and cue.id not in ids):
             continue
         after = _converted(cue.text, script)
         original = str(cue.original_text or '')
@@ -136,8 +140,8 @@ def _override_after(override: dict, change: ScriptChange, script: str) -> dict:
 
 def _word_state(project, changes, script):
     from ..timeline.studio_caption_timeline import KEY
-    receipts = (project.studio_state.get(KEY) or {}).get('instances', {}) or {}
-    overrides = project.studio_state.get('term_word_overrides', {}) or {}
+    receipts = (read_fields(project, 'studio_state').get(KEY) or {}).get('instances', {}) or {}
+    overrides = read_fields(project, 'studio_state').get('term_word_overrides', {}) or {}
     before = {'instances': {}, 'overrides': {}}
     after = {'instances': {}, 'overrides': {}}
     for change in changes:
@@ -186,11 +190,13 @@ class ConvertChineseScriptCommand(ReplaceCuesCommand):
         self.script = script
         self.changes = tuple(changes)
         metadata = project.generation_metadata
-        language = metadata.get('language', _MISSING) if isinstance(metadata, dict) else _MISSING
+        language = metadata.get('language', _MISSING) if isinstance(metadata, Mapping) else _MISSING
         self._language_before = language if language is _MISSING else copy.deepcopy(language)
         self._language_after = {**(language if isinstance(language, dict) else {}), 'script': script}
-        if not set_project_script:
+        if not set_project_script or locked_ids(project):
             self._language_after = self._language_before
+            if not changes:
+                self.setObsolete(True)
         self._words_before, self._words_after = _word_state(project, changes, script)
         self._records_before, self._records_after = _translation_state(project, changes)
 
@@ -218,7 +224,20 @@ def convert_project(page, script: str, *, layer='original', cue_ids=None) -> boo
     project = getattr(page, 'project', None)
     if project is None or not chinese_script.available(script):
         return False
-    changes = plan_conversion(project, script, cue_ids, layer=layer)
+    if cue_ids is not None:
+        cue_ids = tuple(cue_ids)
+    skipped = locked_ids(project, page, cue_ids, layer=layer)
+    def show_skipped():
+        if skipped:
+            message = tr('跳过锁定的字幕 {count} 条', count=len(skipped))
+            hint = getattr(page, '_show_studio_hint', None)
+            if callable(hint):
+                hint(message)
+            elif getattr(page, 'save_state', None) is not None:
+                page.save_state.setText(message)
+    changes = plan_conversion(project, script, cue_ids, layer=layer, page=page)
+    if not changes:
+        show_skipped()
     if layer == 'translation':
         if not changes:
             return False
@@ -237,18 +256,25 @@ def convert_project(page, script: str, *, layer='original', cue_ids=None) -> boo
                           source_text=by_id[change.cue_id].text,
                           source_sha=st.source_sha(by_id[change.cue_id].text), display_script=script)
         st._rebuild_view(shadow)
-        page.undo_stack.push(ApplyTranslationSnapshotCommand(project, before, st.snapshot(shadow),
-            [change.cue_id for change in changes], label='中文译文简繁转换'))
+        command = ApplyTranslationSnapshotCommand(project, before, st.snapshot(shadow),
+            [change.cue_id for change in changes], label='中文译文简繁转换')
+        outcome = command.outcome
+        page.undo_stack.push(command)
+        if not outcome['applied']:
+            return False
     else:
         if not is_chinese_project(project):
             return False
-        if not changes and (cue_ids is not None or chinese_script.project_script(project) == script):
+        whole = cue_ids is None and not locked_ids(project, page)
+        if not changes and (not whole or chinese_script.project_script(project) == script):
             return False
-        page.undo_stack.push(ConvertChineseScriptCommand(project, script, changes, set_project_script=cue_ids is None))
+        page.undo_stack.push(ConvertChineseScriptCommand(project, script, changes, set_project_script=whole))
     sync_controls(page)
     refresh = getattr(page, '_refresh_ass_preview', None)
     if callable(refresh):
         refresh()
+    if changes:
+        show_skipped()
     return True
 
 
@@ -259,6 +285,9 @@ def build_menu(page, menu) -> None:
     group = QActionGroup(menu)
     group.setExclusive(True)
     page.chinese_script_actions = {}
+    # A hidden submenu does not need the two conversion tables on the
+    # first cut. Resolve both actions before the menu can receive input.
+    menu.aboutToShow.connect(lambda: sync_controls(page))
     for script in (SIMPLIFIED, TRADITIONAL):
         # The current script is ticked; choosing the other one previews the conversion.
         action = QAction(tr(SCRIPT_LABELS[script]), menu)
@@ -279,7 +308,8 @@ def build_menu(page, menu) -> None:
         def sync_after_edit(_index):
             delta = getattr(getattr(page.project,'_studio_state_runtime',None),'last_delta',None)
             if getattr(delta,'action_id',None)!='speaker_edit':
-                after_stack(page,'script',lambda:sync_controls(page))
+                after_stack(page, 'script', lambda: sync_controls(
+                    page, deferred_menu=menu))
         getattr(stack,'captionsIndexChanged',stack.indexChanged).connect(sync_after_edit)
     sync_controls(page)
 
@@ -299,7 +329,7 @@ def _has_chinese_translation(project):
     return False
 
 
-def sync_controls(page) -> None:
+def sync_controls(page, *, deferred_menu=None) -> None:
     from shiboken6 import isValid
     project = getattr(page, 'project', None)
     chinese = is_chinese_project(project)
@@ -309,7 +339,9 @@ def sync_controls(page) -> None:
         if not isValid(action):
             continue
         action.setChecked(chinese and value == script)
-        action.setEnabled(usable and chinese_script.available(value))
+        if (not usable or deferred_menu is None or deferred_menu.isVisible()
+                or not action.shortcut().isEmpty()):
+            action.setEnabled(usable and chinese_script.available(value))
     menu = getattr(page, 'chinese_script_menu', None)
     if menu is not None and isValid(menu):
         # The 双语 / 翻译 submenu (2026-10-22): reachable whenever a project is open.
@@ -360,13 +392,16 @@ def open_convert_dialog(page, script: str) -> bool:
     box.accepted.connect(dialog.accept); box.rejected.connect(dialog.reject); layout.addWidget(box)
     def refresh():
         ids = selection if scope.currentData() == 'selected' else None
-        changes = plan_conversion(project, script, ids, layer=layer.currentData()) if layer.count() else []
+        locked = locked_ids(project, page, ids, layer=layer.currentData())
+        changes = plan_conversion(project, script, ids, layer=layer.currentData(), page=page) if layer.count() else []
         summary.setText(tr('将转换 {count} 条{layer}为{value}；时间与说话人不变。', count=len(changes),
             layer=layer.currentText(), value=tr(SCRIPT_LABELS[script])) if layer.count()
             else tr('当前没有可转换的中文原文或中文译文。'))
+        if locked:
+            summary.setText(summary.text() + tr('跳过锁定的字幕 {count} 条。', count=len(locked)))
         listing.setPlainText('\n'.join(f'{c.before}\n→ {c.after}\n' for c in changes[:300]))
         box.button(QDialogButtonBox.Ok).setEnabled(bool(changes) or (layer.currentData() == 'original'
-            and ids is None and chinese_script.project_script(project) != script))
+            and ids is None and not locked and chinese_script.project_script(project) != script))
     layer.currentIndexChanged.connect(refresh); scope.currentIndexChanged.connect(refresh); refresh()
     try:
         accepted = dialog.exec() == QDialog.Accepted

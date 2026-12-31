@@ -50,6 +50,23 @@ def _segment(text, step=0.18):
     return segment, tokens
 
 
+def test_first_place_keeps_its_value_before_the_next_ranking():
+    from twobyteasr.subtitle_rules.number_fidelity import format_numbers
+    left, right = '五代第一', '历史第四'
+    assert numeric_event_values(left + right) == numeric_event_values(left) + numeric_event_values(right) == ('1', '4')
+    assert format_numbers(left + right) == (left + right, [])
+    unsafe = numeric_unsafe_cut_offsets(left + right)
+    assert len(left) not in unsafe and len(left) - 1 in unsafe
+    assert numeric_event_values('数量一致') == ()
+
+
+def test_minutes_without_a_unit_cannot_cover_the_start_of_a_longer_numeral():
+    from twobyteasr.subtitle_rules.number_fidelity import numeric_spans
+    assert (0, 5) in numeric_spans('八点二十五见')
+    left, right = '一百七八一点二', '十一十九十十九十十八十九二十'
+    assert not any(a < len(left) < b for a, b in numeric_spans(left + right))
+
+
 def test_cuts_that_change_numbers_are_unsafe():
     text = '这个东西一万金币然后我们第二阶段这个怪有二十个'
     unsafe = numeric_unsafe_cut_offsets(text)
@@ -122,7 +139,9 @@ def test_sparse_segment_keeps_a_lone_numeral_with_the_next_character(text, start
     assert content_exact(''.join(cue.text for cue in cues)) == content_exact(text)
     assert tuple(v for cue in cues for v in numeric_event_values(cue.text)) == numeric_event_values(text) == ()
     assert '两波' in [content_exact(cue.text)[:2] for cue in cues]
-    assert all(0 < cue.end - cue.start <= 5.05 and start - 0.15 <= cue.start and cue.end <= end + 0.05
+    # The two-line Japanese profile allows 7 seconds. Chinese stays at 5.
+    max_seconds = 7.0 if language == 'ja' else 5.0
+    assert all(0 < cue.end - cue.start <= max_seconds + 0.05 and start - 0.15 <= cue.start and cue.end <= end + 0.05
                for cue in cues)
     assert all(b.start >= a.end - 0.001 for a, b in zip(cues, cues[1:]))
 

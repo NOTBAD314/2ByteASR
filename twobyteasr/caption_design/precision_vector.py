@@ -8,7 +8,7 @@ import re
 def number(data, key, default, lo, hi):
     v = data.get(key, default)
     if type(v) not in (int, float) or not isfinite(v) or not lo <= v <= hi:
-        raise ValueError(f'{key} 必须在 {lo}–{hi} 之间')
+        raise ValueError(f'{key} 必须在 {lo}–{hi} 之间，收到 {str(v)[:24]}')
     return v
 
 
@@ -383,17 +383,23 @@ def vector_layers(rows, palette, *, refined=False):
     line_art=all(isinstance(r,dict) and 'fill' not in r and 'line' not in r for r in rows)
     pair=_paired_displays(rows)
     from .precision_geometry import build_component, component
+    from . import drawing_tools
     instances=features=0
     for i,row in enumerate(rows):
         precision=component(row)
-        if precision:
+        tool=not precision and row.get('kind') in drawing_tools.KINDS
+        if tool:
+            shape,definition=drawing_tools.draw(row,i,color)
+            defs.append(definition)
+            n=units=1
+        elif precision:
             shape,definitions,used=build_component(row,i,color)
             defs.extend(definitions)
             instances+=used
             n,units=1,1
         else:
             shape,n,units=draw(row)
-        mirror=not precision and row.get('mirror') is True
+        mirror=not precision and not tool and row.get('mirror') is True
         # A translated pair may already describe both halves. Do not create a
         # third copy reflected around a local origin on one of those halves.
         if mirror and row.get('x') and any(other is not row and isinstance(other,dict)
@@ -444,7 +450,8 @@ def vector_layers(rows, palette, *, refined=False):
             clip_id = 'cut'+str(i)+'-'+sha256((outline+correction).encode()).hexdigest()[:16]
             defs.append(f'<clipPath id="{clip_id}"><path d="{outline}"{correction}/></clipPath>')
             mask = f' clip-path="url(#{clip_id})"'
-        paint=f'fill="{fill}"{wash} stroke="{ink}" stroke-width="{weight}" opacity="{opacity}"'
+        paint=(f'fill="none" stroke="none" opacity="{opacity}"' if tool else
+               f'fill="{fill}"{wash} stroke="{ink}" stroke-width="{weight}" opacity="{opacity}"')
         tf=f'translate({fmt(x)} {fmt(y)}) rotate({fmt(angle)})'
         if pair and line_art and kind=='path' and re.fullmatch(r'[MLZ0-9., +\\-]+',row['d']):
             # Align enclosing polygonal wells to their paired display. A

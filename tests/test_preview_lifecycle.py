@@ -57,9 +57,19 @@ def test_cancel_for_library_invalidates_loading_without_reopening_old_view(app):
     from twobyteasr.studio.studio_readiness import StudioReadiness
     page=SimpleNamespace(video=Mock(),timeline=Mock(),project=object(),_project_view_state='hub',
                          _studio_trace=Mock(),_sync_navigation_chrome=Mock(),show_project_hub=Mock())
-    gate=SimpleNamespace(page=page,generation=4,active=True,ready=False,steps=object(),timer=Mock(),
-                         on_ready=Mock(),overlay=Mock(),finished=Mock(),path='owned-project')
-    StudioReadiness.cancel(gate,navigate=False)
+    class Gate(SimpleNamespace):
+        _close_recovery_choice = StudioReadiness._close_recovery_choice
+
+    dialog = Mock()
+    gate = Gate(page=page, generation=4, active=True, ready=False, steps=object(), timer=Mock(),
+                on_ready=Mock(), overlay=Mock(), finished=Mock(), path="owned-project",
+                loading=Mock(), _recovery_dialog=dialog)
+    StudioReadiness.cancel(gate, navigate=False)
+    gate.timer.stop.assert_called_once_with()
+    gate.loading.abort.assert_called_once_with()
+    dialog.reject.assert_called_once_with()
+    dialog.deleteLater.assert_called_once_with()
+    assert gate._recovery_dialog is None and gate.steps is None
     assert gate.generation==5 and not gate.active and gate.on_ready is None
     assert page._project_view_state=='hub'
     gate.finished.emit.assert_not_called()

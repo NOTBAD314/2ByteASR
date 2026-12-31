@@ -85,10 +85,13 @@ def preview_language_correction(project, entries, snapshot, settings, *, token, 
     from ..studio.studio_text_tools import cue_locked
     from ..providers.ai_providers import provider_for_stage
     token.raise_if_cancelled()
-    locked = set(project.studio_state.get("locked_cue_ids", ()))
+    from ..studio.studio_text_tools import locked_caption_ids, locked_tracks
+    locked = locked_caption_ids(project)
+    translations_locked = 'translation' in locked_tracks(project)
     cues = {cue.id: cue for cue in project.cues}
     entries = [entry for entry in entries if entry.text.strip() and entry.target.cue_id not in locked
-               and not bool(getattr(cues.get(entry.key), "locked", False))]
+               and not (entry.key in cues and cue_locked(cues[entry.key], locked))
+               and not (translations_locked and entry.target.storage == 'translation')]
     receipt = {"kind": "current_glossary_text_review", "project_id": project.project_id,
         "snapshot": snapshot.to_dict(), "snapshot_summary": snapshot.summary(), "mode": "existing_text_language_review",
         "checked_cues": len(entries), "requested_cues": len(entries), "successful_cues": 0, "fallback_cues": 0,
@@ -197,6 +200,8 @@ def preview_language_correction(project, entries, snapshot, settings, *, token, 
             'start_ms':dialogue[i].start_ms,'end_ms':dialogue[i].end_ms,'original':dialogue[i].text}
             for i in sorted(indexes)]
         receipt.setdefault('context_snapshots', []).append(payload['dialogue_context'])
+        hits_before = len(hits)
+        pending_before = len(receipt['pending_rows'])
         try:
             from ..providers.subtitle_request_policy import provider_policy
             policy = provider_policy(provider)
@@ -207,38 +212,52 @@ def preview_language_correction(project, entries, snapshot, settings, *, token, 
                 response_format={"type": "json_object"}, stage="studio_translation_proofread",
                 structured_retry_system_prompt=SYSTEM + request_rule(edit_policy), json_schema=schema, cancel_check=token.raise_if_cancelled)
             token.raise_if_cancelled()
-            parsed = json.loads(raw) if isinstance(raw, str) else raw
+            from ..providers import response_json
+            parsed = response_json.loads(response_json.final_content(raw)) if isinstance(raw, str) else raw
             changes = parsed.get("changes") if isinstance(parsed, dict) else None
             if not isinstance(changes, list):
                 raise ValueError("AI 没有返回有效 changes 列表")
             lookup = {entry.key: entry for entry in batch}
             suspects = parsed.get('suspects', [])
             if not isinstance(suspects, list):
-                receipt['rejected_changes'] += 1
-                suspects = []
+                raise ValueError("AI 校对待听列表格式错误")
+            unbound = False
+            rejected = set()
+
+            def target(item):
+                key = item.get('target_id') if isinstance(item, dict) else None
+                return lookup.get(key) if isinstance(key, str) else None
+
             for suspect in suspects:
-                entry = lookup.get(suspect.get('target_id')) if isinstance(suspect,dict) else None
+                entry = target(suspect)
                 if (entry is None or suspect.get('original') != entry.text
                         or not isinstance(suspect.get('reason'),str) or not suspect['reason'].strip()):
                     receipt['rejected_changes'] += 1
+                    if entry is None:
+                        unbound = True
+                    else:
+                        rejected.add(entry.key)
                     continue
-                if suspect.get('issue_type') not in {'spelling','proper_name','translation_conflict','missing_word','truncated_content'}:
+                if (not isinstance(suspect.get('issue_type'), str)
+                        or suspect['issue_type'] not in {'spelling','proper_name','translation_conflict','missing_word','truncated_content'}):
+                    rejected.add(entry.key)
+                    receipt['rejected_changes'] += 1
                     continue
                 receipt['pending_rows'].append({'cue_id':entry.key,'state':'speech_review',
                     'span':[0,len(entry.text)],'surface':entry.text,'reason':suspect['reason']})
             seen = set()
-            rejected = set()
             for change in changes:
-                if not isinstance(change, dict):
-                    receipt["rejected_changes"] += 1
-                    continue
-                entry = lookup.get(change.get("target_id"))
+                entry = target(change)
                 if entry is None:
                     receipt["rejected_changes"] += 1
+                    unbound = True
                     continue
                 new = change.get("replacement")
                 valid = (entry.key not in seen and change.get("original") == entry.text and isinstance(new, str)
-                         and bool(new.strip()) and len(new) <= max(80, len(entry.text) * 2))
+                         and bool(new.strip()) and len(new) <= max(80, len(entry.text) * 2)
+                         and (new == entry.text or not response_json.reasoning_markup(new))
+                         and all(isinstance(change.get(field, ''), str)
+                                 for field in ('reason', 'evidence_source', 'evidence_quote', 'edit_type')))
                 if valid and ((entry.target.language and entry.target.language.split("-")[0] not in {"zh", "ja", "ko"})
                               or not entry.target.language and _script(entry.text) == 'latin'):
                     # A Chinese-only glossary must never turn a Latin caption
@@ -282,11 +301,23 @@ def preview_language_correction(project, entries, snapshot, settings, *, token, 
                                            source="translation_ai", selected=False, missing="请核对句意与译名对应",
                                            evidence=(f"{change.get('evidence_source')} 文字引用：{change.get('evidence_quote')}；未核验原音" if grounded else '')):
                     hits.append(bind_occurrence(replace(hit, content_evidence_verified=grounded), entry))
+            if unbound:
+                # This protocol lists only changes. With a foreign ID, absent
+                # rows can no longer be counted as checked without changes.
+                rejected.update(set(lookup) - seen)
+                if not rejected:
+                    receipt["request_errors"].append("校对回复含有无法归属的额外字幕。")
+            # Pending suggestions and actionable replacements belong to the
+            # same validated row. Preserve independent local suggestions.
+            receipt['pending_rows'][pending_before:] = [
+                row for row in receipt['pending_rows'][pending_before:] if row['cue_id'] not in rejected]
+            hits[hits_before:] = [hit for hit in hits[hits_before:] if hit.target_key not in rejected]
             receipt["successful_cues"] += len(batch) - len(rejected)
-            hits = [hit for hit in hits if hit.source != 'translation_ai' or hit.target_key not in rejected]
             receipt["fallback_cues"] += len(rejected)
-            receipt["failed_cues"].extend({"cue_id": key, "reason": "invalid_or_stale_response"} for key in rejected)
+            receipt["failed_cues"].extend({"cue_id": key, "reason": "invalid_or_stale_response"} for key in lookup if key in rejected)
         except Exception as exc:
+            del hits[hits_before:]
+            del receipt['pending_rows'][pending_before:]
             token.raise_if_cancelled()
             receipt["fallback_cues"] += len(batch)
             receipt["request_errors"].append(str(exc))

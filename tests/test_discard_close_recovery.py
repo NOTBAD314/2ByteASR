@@ -25,6 +25,9 @@ def test_close_recovery_matches_discard(tmp_path, discard):
         def redo(s): project.cues[0].text='用户不要的修改'
     page.undo_stack.push(Edit())
     page._recovered_autosave_pending=False; page._canvas_editor=None; page._draft_recovery=None; page._persistence_queue=None
+    # Model an idle page. An unset MagicMock attribute simulates a live
+    # style drag, which correctly prevents any persistence capture.
+    page._scrub_active = False
     page._caption_split_session=None; page._close_requested=False; page._revision_store=StudioRevisionStore(project)
     page._autosave_generation=3; page._autosave_session_id='abc'; page._autosave_thread=None; page._autosave_write_lock=threading.Lock()
     page._analysis_workers=(); page._retired_caption_threads=[]; page._waveform_threads=(); page._caption_playback_cache=None; page._advanced_preview_thread=None

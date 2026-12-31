@@ -9,6 +9,8 @@ import time
 from collections import deque
 from pathlib import Path
 
+from ..system.gpu_room import wanted
+
 MARKER = '[2BYTEASR_QWEN3_ALIGNER] '
 
 
@@ -36,6 +38,7 @@ class ResidentAligner:
         finally:
             pipe.close()
 
+    @wanted('alignment')
     def run(self, command, manifest, output, *, check):
         from .model_lease import lane
         lane.enter(("forced_alignment",id(self)), True, check)

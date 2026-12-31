@@ -85,7 +85,7 @@ def start(window,out):
    rows=[('subtitle',tid,r) for tid,r in timeline._track_layout()[0].items()]+[('video',tid,r) for tid,r in timeline._video_track_rects().items()]+[('audio',tid,r) for tid,r in timeline._audio_track_rects().items()]
    result['geometry']=dict(dpr=timeline.devicePixelRatioF(),window=[window.width(),window.height()],rows=[dict(kind=k,id=tid,row=[r.x(),r.y(),r.width(),r.height()],buttons=[dict(action=a,rect=[button_rect(k,a,r).x(),button_rect(k,a,r).y(),24,24]) for a in ACTIONS[k]]) for k,tid,r in rows])
    check('all_nine_headers_visible',len(rows)==9 and all(r.top()>=timeline.RULER_HEIGHT and r.bottom()<=timeline.height() for _,_,r in rows))
-   check('three_column_centers',all([button_rect(k,a,r).center().x() for a in ACTIONS[k]]==[152,180,208] for k,_,r in rows))
+   check('three_column_centers',all([button_rect(k,a,r).center().x() for a in ACTIONS[k][-3:]]==[152,180,208] for k,_,r in rows))
    snapshot('aligned-all-headers',True)
    before=copy.deepcopy((page.project.video_tracks,page.project.audio_tracks,page.project.av_track_groups,page.project.cues))
    QApplication.setAttribute(Qt.AA_DontUseNativeDialogs,True)

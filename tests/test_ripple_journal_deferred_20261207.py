@@ -11,12 +11,12 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from twobyteasr.projects import edit_journal
 from twobyteasr.projects.document_read import field_map
-from twobyteasr.projects.edit_journal import JournalRecords, plain_graph
+from twobyteasr.projects.edit_journal import CaptionChange, JournalRecords, compact_graph, plain_graph
 from twobyteasr.projects.save_ownership import bind_studio_reader
 from twobyteasr.projects.studio_project import (StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, load_project,
                                                 save_autosave_revision, save_project, save_project_revision)
 from twobyteasr.projects.studio_revisions import EDIT_JOURNAL_KEY, StudioRevisionStore, thaw_json
-from twobyteasr.projects.studio_runtime_state import state_for
+from twobyteasr.projects.studio_runtime_state import _json_snapshot, state_for
 from twobyteasr.studio import history_drawer_ui as history
 from twobyteasr.timeline.studio_clip_edit import ripple_ranges_command
 
@@ -55,6 +55,11 @@ def document(project):
     return payload
 
 
+def written(graph):
+    """The records a saved history stands for (long steps are saved in their short form)."""
+    return plain_graph(compact_graph(graph))
+
+
 def replayed(payload, records, reverse=False):
     payload = copy.deepcopy(payload)
     for record in reversed(records) if reverse else records:
@@ -81,8 +86,10 @@ def test_records_turn_the_saved_document_into_the_next_one_and_back(app, tmp_pat
         assert before != after and replayed(before, records) == after and replayed(after, records, True) == before
         json.dumps(records)
         # The worker's answer is the same list, and it needs no caption root any more.
-        packed, text = edit_journal.encode_nodes((False, pickle.loads(pickle.dumps([graph['nodes'][graph['head']]]))))[0]
-        assert json.loads(text)['delta'] == records
+        packed, text = edit_journal.encode_nodes(
+            (False, pickle.loads(pickle.dumps([graph['nodes'][graph['head']]])), ()))[0]
+        alone = dict(head='n', nodes={'n': json.loads(text)})
+        assert written(alone)['nodes']['n']['delta'] == records and len(text) < len(json.dumps(records))
         delta.settle(packed)
         assert not delta.deferred and list(delta) == records
 
@@ -119,7 +126,7 @@ def test_saves_hold_the_plain_journal_and_a_reopened_project_can_walk_it(app, tm
     auto, _ = save_autosave_revision(revision, tmp_path/'formal.2byteproj', tmp_path/'auto', session_id='s1')
     for path in (formal, pretty, auto):
         saved = json.loads(path.read_text(encoding='utf-8'))
-        assert saved['studio_state'][EDIT_JOURNAL_KEY] == expected, path.name
+        assert written(saved['studio_state'][EDIT_JOURNAL_KEY]) == expected, path.name
         assert saved['studio_state']['caption_timeline'] == states[-1]['studio_state']['caption_timeline']
         assert saved['generation_metadata']['translations'] == states[-1]['generation_metadata']['translations']
     if worker:
@@ -140,20 +147,28 @@ def test_saves_hold_the_plain_journal_and_a_reopened_project_can_walk_it(app, tm
         (row['id'], row['start_ms'], row['end_ms']) for row in states[-1]['cues']]
 
 
-def test_a_plain_reader_and_a_retired_owner_get_ordinary_lists(app, tmp_path):
+def test_a_reader_and_a_retired_owner_keep_the_history_packed(app, tmp_path, monkeypatch):
+    """2026-12-23: leaving the managed path wrote out every step on the GUI thread. The history
+    reads like the saved one everywhere and becomes plain lists where JSON is written."""
     page, stack, owner = opened(tmp_path)
     project = page.project
     stack.push(ripple_ranges_command(project, [(20000, 20700)]))
     plain = plain_graph(history.journal(project))
     lent = project.studio_state[EDIT_JOURNAL_KEY]
-    assert lent == plain and all(type(node['delta']) is list for node in lent['nodes'].values())
+    assert lent == plain and all(isinstance(node['delta'], JournalRecords) for node in lent['nodes'].values())
+    assert not owner.legacy
     stack.push(ripple_ranges_command(project, [(30000, 30700)]))
     assert thaw_json(owner.pin(project).studio_state)[EDIT_JOURNAL_KEY] == plain_graph(history.journal(project))
+    asked = []
+    records = CaptionChange.records
+    monkeypatch.setattr(CaptionChange, 'records', lambda self: asked.append(self) or records(self))
     owner.retire()
-    json.dumps(project.studio_state)
     stack.push(ripple_ranges_command(project, [(40000, 40700)]))
-    json.dumps(project.studio_state)
-    assert len(project.studio_state[EDIT_JOURNAL_KEY]['nodes']) == 3
+    copied = _json_snapshot(project.studio_state)
+    assert not asked, 'a step was written out for an edit of the ordinary document'
+    assert copied == project.studio_state and copied['caption_timeline'] is not project.studio_state['caption_timeline']
+    saved = json.loads(json.dumps(project.to_dict()))['studio_state'][EDIT_JOURNAL_KEY]
+    assert written(saved) == plain_graph(history.journal(project)) and len(saved['nodes']) == 3
     for _ in range(3):
         stack.undo()
     assert [cue.start_ms for cue in project.cues] == [i*1000 for i in range(COUNT)]
@@ -185,7 +200,7 @@ def test_the_drawer_lists_a_ripple_without_reading_its_captions(app, tmp_path, m
     with monkeypatch.context() as patch:
         patch.setattr(edit_journal.CaptionChange, 'records', lambda *_: pytest.fail('captions were written out'))
         drawer = history.HistoryDrawer(page)
-        assert drawer.rows.count() == 2 and '波纹删除' in drawer.rows.item(0).text() and drawer.info.text()
+        assert drawer.rows.count() == 2 and '波纹删除' in drawer.rows.item(0).text() and drawer.info.toPlainText()
     drawer.query.setText('c50')
     drawer.query.setText('start_ms')
     assert drawer.rows.count() == 1

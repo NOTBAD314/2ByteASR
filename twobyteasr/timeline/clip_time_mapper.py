@@ -57,7 +57,7 @@ class ClipTimeTrace:
     source_in_ms: int
     playback_rate: float
     computed_source_ms: int | None
-    decoder_requested_ms: int | None
+    decoder_requested_ms: float | None
     decoder_reported_ms: int | None
     frame_pts_ms: int | None
     presentation_ms: int | None
@@ -122,6 +122,52 @@ def project_to_source_exact(timing: Any, project_seconds: Fraction) -> Fraction 
     if isinstance(timing, Mapping) and timing.get('hold_tail') and source >= clip.source_out_ms:
         source = Fraction(clip.source_out_ms - 1)
     return max(Fraction(0), source) / 1000
+
+
+def preview_source_seconds(layer: Mapping[str, Any], project_ms: int, *, requested_seconds=None) -> float:
+    """Keep the clip's sub-ms instant when sending a direct preview to the decoder.
+
+    The editor stores milliseconds. A rounded source coordinate on a retimed
+    clip can fall in the *next* picture. Do not reinterpret a custom source
+    map, transition handle, placeholder, or an EDL's project clock.
+    """
+    reported = int(layer["source_ms"])
+    fallback = reported / 1000.
+    if (layer.get("mode") != "primary" or type(project_ms) is not int
+            or type(layer["source_ms"]) is not int or reported < 0
+            or any(layer.get(k) for k in ("one_frame", "hold_tail", "transition_active",
+                                          "cut_preview", "av_sync_map"))):
+        return fallback
+    rate = float(layer.get("playback_rate") or 1.)
+    precise = (isinstance(requested_seconds, (float, int, Fraction))
+               and (project_ms - .5) / 1000 <= requested_seconds <= (project_ms + .5) / 1000
+               and requested_seconds != project_ms / 1000.)
+    if (rate == 1. and not precise) or not 0.01 <= rate <= 8.:
+        return fallback
+    start, end, first, stop = (layer.get(k) for k in (
+        "timeline_in_ms", "timeline_out_ms", "source_in_ms", "source_out_ms"))
+    if (not all(type(value) is int for value in (start, end, first, stop))
+            or not start <= project_ms < end or not 0 <= first < stop):
+        return fallback
+    # A sequence may override a clip's projection. Only restore the fraction
+    # for a coordinate which that clip itself could have produced.
+    stamp = Fraction(project_ms, 1000)
+    if precise:
+        # Keep an explicit PTS through the editor's millisecond cursor.
+        # Only a round-tripping fraction can recover the original float.
+        raw = Fraction(requested_seconds)
+        rational = raw.limit_denominator(1_000_000)
+        if type(requested_seconds) is float and float(rational) == requested_seconds:
+            raw = rational
+        if start <= raw * 1000 < end:
+            stamp = raw
+    exact = project_to_source_exact(layer, stamp)
+    if exact is None or not first <= exact * 1000 < stop:
+        return fallback
+    if (reported != project_to_source(layer, project_ms)
+            and reported != first + round((project_ms - start) * rate)):
+        return fallback
+    return float(exact)
 
 
 def source_to_project(timing: Any, source_ms: int) -> int | None:

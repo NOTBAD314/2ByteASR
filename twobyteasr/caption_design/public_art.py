@@ -1,163 +1,67 @@
-"""Fetch small art references only from verified publications and their own media CDNs."""
+"""Small pictures from the articles the look-up read and found to be about the subject, whatever the subject is.
+
+Nothing of the person's input is sent. An article's own pictures count; menus, icons, boxes of other articles do not.
+"""
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import hashlib
-from html.parser import HTMLParser
-import http.client
 import io
-import ipaddress
-import os
 import re
-import socket
-import ssl
 import tempfile
 import time
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageOps, ImageStat
 
-from .official_sources import URLS
+from .subject_facts import MOEGIRL, _Article, _IS_WORK, plain_name
+from .web_reach import checked, get
 
-_HOSTS = {urlsplit(url).hostname for url in URLS}
-_CDNS = {'live.staticflickr.com'}
 _TYPES = {'image/png':'PNG','image/jpeg':'JPEG','image/webp':'WEBP'}
-_BAD = re.compile(r'logo|avatar|placeholder|banner|header|footer|/nav/|icon|sprite|thumbnail|search-panel|real-grass|tracking|pixel\.gif|share.feedback|report.bugs',re.I)
-# Transparent DNS proxies on Windows use this network (same policy as smart_glossary).
-_PROXY = ipaddress.ip_network('198.18.0.0/15')
-# An explicitly reviewed exception, not inherited by a new directory entry.
-# The Flickr media host is used by the official PS Blog's own article images.
-_PROXY_HOSTS = frozenset({'www.minecraft.net', 'blog.playstation.com', 'live.staticflickr.com',
-                           'blog.ja.playstation.com', 'blog.ko.playstation.com',
-                           'www.noitagame.com', 'noitagame.com'})
-
-
-def _parts(url, page):
-    if not isinstance(url,str) or len(url)>1250 or not re.fullmatch(r'[!-~]+',url) or '\\' in url:
-        raise ValueError('unsafe URL')
-    u=urlsplit(url)
-    if (u.scheme!='https' or u.netloc!=u.hostname or u.fragment or
-            u.hostname not in (_HOSTS if page else _HOSTS|_CDNS)):
-        raise ValueError('unapproved HTTPS host')
-    if not page and not re.search(r'\.(png|jpe?g|webp)$',u.path,re.I):
-        raise ValueError('not raster art')
-    if not page and (('%' in u.path and re.search(r'%(?:2e|2f|5c)',u.path,re.I)) or
-                     '/..' in u.path or u.path.startswith('//')):
-        raise ValueError('unsafe media path')
-    if not page and u.hostname in _CDNS and not re.fullmatch(r'/[0-9]+/[a-zA-Z0-9_]+\.(?:png|jpg|jpeg)',u.path):
-        raise ValueError('unapproved CDN path')
-    if not page and u.hostname=='www.minecraft.net' and not u.path.startswith('/content/dam/minecraftnet/'):
-        raise ValueError('unapproved publisher asset')
-    if not page and u.hostname.endswith('playstation.com') and not u.path.startswith('/tachyon/'):
-        raise ValueError('unapproved publisher asset')
-    if page and url not in URLS:
-        raise ValueError('unverified publication')
-    return u
-
-
-def _addresses(host):
-    result=[]
-    for family,_,_,_,addr in socket.getaddrinfo(host,443,type=socket.SOCK_STREAM):
-        ip=ipaddress.ip_address(addr[0])
-        if ip.version==6 and ip.ipv4_mapped:
-            raise ValueError('mapped IPv4 address')
-        fake=ip.version==4 and ip in _PROXY and host in _PROXY_HOSTS
-        if not fake and (not ip.is_global or ip.is_multicast or ip.is_reserved or ip.is_private):
-            raise ValueError('private DNS address')
-        result.append((family,addr))
-    if not result:raise ValueError('no DNS records')
-    return sorted(result,key=lambda x:x[0]!=socket.AF_INET)
-
-
-def _left(deadline, abort):
-    if abort():raise InterruptedError()
-    t=deadline-time.monotonic()
-    if t<=0:raise TimeoutError()
-    return min(6.,t)
+_BAD = re.compile(r'cosplay|avatar|placeholder|banner|header|footer|/nav/|icon|sprite|thumbnail|tracking|pixel\.gif|\.svg\b|\.gif\b',re.I)
 
 
 def _get(url, page, deadline, abort):
-    from ..providers.network_policy import ca_bundle
-    cap=900000 if page else 6500000
-    ca=ca_bundle()[0]
-    ctx=ssl.create_default_context(**({'capath':ca} if os.path.isdir(ca) else {'cafile':ca}))
-    for _ in range(3):
-        _left(deadline,abort)
-        u=_parts(url,page)
-        family,addr=_addresses(u.hostname)[0]
-        conn=http.client.HTTPSConnection(u.hostname,443,context=ctx)
-        try:
-            # No second name lookup, ambient credentials, cookies, or proxy headers.
-            with socket.socket(family,socket.SOCK_STREAM) as sock:
-                sock.settimeout(_left(deadline,abort))
-                sock.connect(addr)
-                if sock.getpeername()[:2]!=addr[:2]:raise ValueError('unexpected peer')
-                conn.sock=ctx.wrap_socket(sock,server_hostname=u.hostname)
-                conn.request('GET',(u.path or '/')+('?' + u.query if u.query else ''),
-                             headers={'User-Agent':'2ByteASR-Reference/1','Connection':'close'})
-                with conn.getresponse() as r:
-                    if r.status in (301,302,303,307,308):
-                        url=urljoin(url,r.getheader('Location',''))
-                        if _parts(url,page).hostname!=u.hostname:
-                            raise ValueError('cross-host redirect')
-                        continue
-                    if r.status!=200:raise ValueError('HTTP '+str(r.status))
-                    mime=r.headers.get_content_type()
-                    if mime not in (('text/html','application/xhtml+xml') if page else _TYPES):
-                        raise ValueError('unexpected MIME')
-                    if int(r.getheader('Content-Length','0'))>cap:raise ValueError('oversized')
-                    data=bytearray()
-                    while True:
-                        conn_sock=getattr(getattr(r.fp,'raw',None),'_sock',None)
-                        if conn_sock:conn_sock.settimeout(_left(deadline,abort))
-                        _left(deadline,abort)
-                        block=r.read1(65536)
-                        if not block:break
-                        data.extend(block)
-                        if len(data)>cap:raise ValueError('oversized')
-                    return bytes(data),mime,url
-        finally:
-            conn.close()
-    raise ValueError('redirect limit')
+    rest=deadline-time.monotonic()
+    got=get(url,seconds=max(0.,rest),limit=1600000 if page else 6500000,cut=page,abort=abort,same_host=True,
+            types=('text/html','application/xhtml+xml') if page else tuple(_TYPES))
+    return got.body,got.mime,got.url
 
 
-class _Art(HTMLParser):
-    def __init__(self, page):
+def _largest(attrs):
+    """The biggest version an ``img`` offers: articles show thumbnails and name the original beside them."""
+    offered=[(float(size),url) for url,size in re.findall(r'(\S+)\s+([\d.]+)[xw]\s*(?:,|$)',attrs.get('srcset') or '')]
+    return max(offered)[1] if offered else attrs.get('src') or attrs.get('data-src')
+
+
+class _Art(_Article):
+    """The pictures of the article itself, the one it is shown by first. ``names``: a further one has to bear one of
+    them, because the article of a work also shows its author, a shop and a fair."""
+
+    def __init__(self, page, names=()):
         super().__init__()
         self.page=page
+        self.names=names
         self.items={}
         self.filtered=0
-        self.context=''
-
-    def handle_data(self,data):
-        self.context=(self.context+' '+data.strip())[-190:]
 
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
         if tag=='meta' and (a.get('property') or a.get('name')) in ('og:image','twitter:image'):
-            src=a.get('content')
-            kind='cover'
-        elif tag=='img':
-            src=a.get('src') or a.get('data-src')
-            kind='scene'
-        else:return
+            self._add(a.get('content'),'cover',a)
+        elif tag=='img' and not self.hidden:
+            self._add(_largest(a),'scene',a)
+        super().handle_starttag(tag,attrs)
+
+    def _add(self,src,kind,a):
         if not src or len(self.items)>=36:return
         try:
             url=urljoin(self.page,src)
-            u=_parts(url,False)
-            origin=urlsplit(self.page).hostname
-            if u.hostname!=origin and not (origin.endswith('playstation.com') and u.hostname in _CDNS):
-                raise ValueError('external asset')
-            if _BAD.search(u.path) or _BAD.search(a.get('alt') or ''):
+            small=any(re.fullmatch(r'\d{1,2}',a.get(side) or '') for side in ('width','height'))
+            said=unquote(checked(url).path)+' '+(a.get('alt') or '')
+            other=kind!='cover' and self.names and not any(name in re.sub(r'[\W_]','',said).casefold() for name in self.names)
+            if small or other or _BAD.search(said):
                 raise ValueError()
-            if 'minecraft.net' in u.hostname:
-                if '/archive/' in u.path:kind='detail'
-                elif '/screenshots/' not in u.path and kind!='cover':raise ValueError()
-            elif 'playstation.com' in u.hostname and kind!='cover':
-                raise ValueError()
-            if u.hostname in _CDNS:
-                if re.search(r'cityscape|street|urban district',self.context,re.I):kind='city'
-                elif re.search(r'combat|battle(?:s|field)?\b|gameplay',self.context,re.I):kind='action'
             self.items.setdefault(url,(self.page,url,kind))
         except ValueError:self.filtered+=1
 
@@ -165,7 +69,7 @@ class _Art(HTMLParser):
 def _decode(data,mime):
     with Image.open(io.BytesIO(data),formats=[_TYPES[mime]]) as src:
         w,h=src.size
-        if min(w,h)<215 or max(w,h)<400 or max(w,h)>5000 or w*h>12500000 or max(w,h)>2.65*min(w,h):
+        if min(w,h)<200 or max(w,h)<300 or max(w,h)>5000 or w*h>12500000 or max(w,h)>2.65*min(w,h):
             raise ValueError('size/aspect')
         if getattr(src,'is_animated',False):raise ValueError('animated')
         src.thumbnail((800,800),Image.Resampling.LANCZOS)
@@ -192,7 +96,6 @@ def _read_art(item,deadline,abort):
     from ..storage.storage_service import register_cache
     from PIL.PngImagePlugin import PngInfo
     page,url,kind=item
-    _left(deadline,abort)
     path=_cache_path(url)
     def record():
         return register_cache(path,'download',producer='public-art-v1')
@@ -202,14 +105,14 @@ def _read_art(item,deadline,abort):
             data=path.read_bytes()
             with Image.open(io.BytesIO(data),formats=['PNG']) as cached:
                 final=cached.info['origin']
-                if _parts(final,False).hostname!=_parts(url,False).hostname:raise ValueError('cache origin')
+                if checked(final).hostname!=checked(url).hostname:raise ValueError('cache origin')
             im=_decode(data,'image/png')
             if record():return im,final,True
     except (OSError,ValueError,KeyError,Image.DecompressionBombError):
         pass
     data,mime,final=_get(url,False,deadline,abort)
     im=_decode(data,mime)
-    _left(deadline,abort)
+    if abort():raise InterruptedError()
     path.parent.mkdir(exist_ok=True,parents=True)
     info=PngInfo()
     info.add_text('origin',final)
@@ -218,7 +121,7 @@ def _read_art(item,deadline,abort):
         with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as out:
             temp=type(path)(out.name)
             im.save(out,format='PNG',pnginfo=info,compress_level=1)
-        _left(deadline,abort)
+        if abort():raise InterruptedError()
         temp.replace(path)
         if not record():
             path.unlink(missing_ok=True)
@@ -229,23 +132,25 @@ def _read_art(item,deadline,abort):
 
 
 def collect(research, *, cancel_check=lambda:False, seconds=12):
-    """Retrieve published image candidates without sending the user's input."""
+    """Up to three pictures of the articles about the subject, one of each article before a second."""
     start=time.monotonic()
     deadline=start+max(0,min(20,seconds))
     diagnostics=research['image_diagnostics']=dict(pages=[],candidates=[],selected=[])
     output=[]
-    hashes=set()
+    seen=[]
     if cancel_check():raise InterruptedError('已取消搜图')
-    pages=list(dict.fromkeys(r['url'] for r in research.get('sources',[])
-                if r.get('verified') is True and r.get('url') in URLS))[:3]
+    articles=[r for r in sorted(research.get('sources',[]),key=lambda r:r.get('scope')!='subject') if r.get('verified') is True and r.get('url')]
+    names=[re.sub(r'\W','',plain_name(text)) for text in (research.get('subject') or '',*(r.get('title') or '' for r in articles))]
+    works={r['url'] for r in articles if _IS_WORK.search(r.get('fact') or '')}
+    # 萌娘百科 is about works: its article 海洋 is illustrated with an animated series that plays by the sea.
+    pages=list(dict.fromkeys(r['url'] for r in articles if r['url'] in works or not r['url'].startswith(MOEGIRL)))[:3]
     stopped=False
     def abort():return stopped or cancel_check()
     def read_page(url):
         data,_,real=_get(url,True,deadline,abort)
-        parser=_Art(real)
+        parser=_Art(real,[name for name in names if len(name)>1] if url in works else ())
         parser.feed(data.decode('utf8','replace'))
-        rows=sorted(parser.items.values(),key=lambda r:{'action':0,'city':0,'scene':1,'detail':1,'cover':2}[r[2]])
-        return rows,parser.filtered
+        return sorted(parser.items.values(),key=lambda r:r[2]!='cover'),parser.filtered
     pool=ThreadPoolExecutor(max_workers=6,thread_name_prefix='art-reference')
     pending={}
     try:
@@ -266,21 +171,19 @@ def collect(research, *, cancel_check=lambda:False, seconds=12):
                     if isinstance(item,str):
                         rows,filtered=task.result()
                         note.update(found=len(rows),filtered=filtered)
-                        chosen=rows[:3]
-                        if rows and rows[-1][2]=='cover' and rows[-1] not in chosen:
-                            chosen.append(rows[-1])
-                        for row in chosen:pending[pool.submit(_read_art,row,deadline,abort)]=row
+                        for row in rows[:3]:pending[pool.submit(_read_art,row,deadline,abort)]=row
                         continue
                     im,final,hit=task.result()
-                    digest=hashlib.sha256(im.resize((18,18)).tobytes()).hexdigest()
-                    if digest in hashes:raise ValueError('duplicate')
-                    hashes.add(digest)
+                    small=im.resize((18,18))
+                    if any(max(ImageStat.Stat(ImageChops.difference(small,other)).mean)<6 for other in seen):
+                        raise ValueError('duplicate')       # One picture in two sizes, or in two articles.
+                    seen.append(small)
                     note.update(source_url=final,cache_hit=hit,width=im.width,height=im.height)
                     im.info=dict(page_url=page,source_url=final)
                     output.append((im,note))
                 except Exception as exc:
                     note['rejected']=str(exc)[:80] if type(exc)==ValueError else type(exc).__name__
-            if len(output)>=4 and {'city','action','cover'} <= {n['kind'] for _,n in output}:break
+            if len(output)>=6:break
     finally:
         stopped=True
         for future in pending:future.cancel()
@@ -294,10 +197,8 @@ def collect(research, *, cancel_check=lambda:False, seconds=12):
     if cancel_check():raise InterruptedError('已取消搜图')
     selected=[]
     while output and len(selected)<3:
-        seen={r['kind'] for r in diagnostics['selected']}
         used={r['page_url'] for r in diagnostics['selected']}
-        output.sort(key=lambda t:(t[1]['kind'] in seen,{'action':0,'city':1,'cover':2}.get(t[1]['kind'],1),
-                                  pages.index(t[1]['page_url']),t[1]['page_url'] in used,t[1]['source_url']))
+        output.sort(key=lambda t:(t[1]['page_url'] in used,t[1]['kind']!='cover',pages.index(t[1]['page_url']),t[1]['source_url']))
         image,note=output.pop(0)
         selected.append(image)
         diagnostics['selected'].append(note)

@@ -10,6 +10,47 @@ _STANDARD = re.compile(r'S\d{2,}')
 _SEMANTIC = {'UNASSIGNED':'待确认', 'SUBTITLES':'统一字幕', 'GAME_BACKGROUND':'游戏背景声'}
 
 
+def next_speaker_id(project):
+    """Allocate a local identity without taking a restorable speaker's slot."""
+    from collections.abc import Mapping
+    from .document_read import read_records_only, read_value
+
+    occupied = {s.id for s in project.speakers}
+    occupied.update(c.speaker_id for c in read_records_only(project))
+
+    def reserve(values):
+        if isinstance(values, (Mapping, list, tuple, set, frozenset)):
+            occupied.update(key for key in values if isinstance(key, str))
+
+    # Hidden and merged identities may not have a single current cue.
+    for field, keys in (
+        ('speaker_names', ('entries',)),
+        ('speaker_organization', ('original_speakers', 'current_speaker_ids', 'decisions')),
+        ('speaker_recovery', ('roles', 'cue_cache', 'display_labels')),
+    ):
+        state = read_value(project, 'generation_metadata', field)
+        if not isinstance(state, Mapping):
+            continue
+        for key in keys:
+            reserve(state.get(key))
+        if field == 'speaker_organization':
+            for key in ('cue_origins', 'current_speaker_ids'):
+                mapping = state.get(key)
+                if isinstance(mapping, Mapping):
+                    occupied.update(v for v in mapping.values() if isinstance(v, str))
+
+    # Old projects can retain per-track settings even after the row is gone.
+    for key in ('speaker_track_order', 'subtitle_track_visibility', 'subtitle_track_locks',
+                'locked_speakers', 'speaker_labels', 'caption_ripple_disabled_speakers',
+                'speaker_categories', 'speaker_audio_sources'):
+        reserve(read_value(project, 'studio_state', key))
+    roles = read_value(project, 'studio_state', 'speaker_roles')
+    if isinstance(roles, Mapping):
+        for key in ('manual', 'auto'):
+            reserve(roles.get(key))
+    return next(f'S{i:02}' for i in range(len(occupied) + 1) if f'S{i:02}' not in occupied)
+
+
 def default_names(labels, reserved=(), *, preserve_canonical=True):
     """Allocate without identifying two raw labels by their numerical suffix."""
     labels = list(dict.fromkeys(map(str, labels)))
@@ -54,12 +95,13 @@ def ensure_speaker_names(project):
     cues cannot renumber other speakers. Identity scope is project/task local;
     identical backend labels in another recording prove no correspondence.
     """
+    from .document_read import caption_list
     state = project.generation_metadata.setdefault('speaker_names', {'version': 1, 'entries': {}})
     entries = state.setdefault('entries', {})
     recovery = project.generation_metadata.get('speaker_recovery', {})
     previous = recovery.get('display_labels', {})
     speakers = {s.id: s for s in project.speakers}
-    ordered = list(dict.fromkeys(c.speaker_id for c in sorted(project.cues, key=lambda c: (c.start_ms, c.end_ms))))
+    ordered = list(dict.fromkeys(c.speaker_id for c in sorted(caption_list(project), key=lambda c: (c.start_ms, c.end_ms))))
     ordered += [s.id for s in project.speakers if s.id not in ordered]
     used = {str(e.get('name')) for e in entries.values()}
     # Existing canonical IDs and human labels have priority over a legacy

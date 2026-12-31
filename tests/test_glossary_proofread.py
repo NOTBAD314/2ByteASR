@@ -538,6 +538,8 @@ def test_conflicting_spellings_are_decided_per_project_without_touching_glossari
         assert row["key"] == "chiochoo" and row["count"] == 1
         assert {option["target"]: option["library_ids"] for option in row["options"]} == {
             "CHICHOO": (second,), "CHIOCHOO": (first,)}
+        assert page.conflicts.isVisibleTo(page)     # over the sentences, whether the word library is open or not
+        page.show_library(True, remember=False)
         assert "冲突待处理" in page.library_note.text() and page.library_note.isVisibleTo(page)
         assert page.library_summary.text().startswith("已选 2 · ") and "冲突待处理" in page.library_summary.toolTip()
         page._conflict_chosen("chiochoo", (second, "CHICHOO"))
@@ -657,8 +659,8 @@ def test_completion_task_line_names_a_changed_project_count():
 def test_edit_button_opens_the_editor_and_ctrl_h_enter_replaces_the_whole_project(tmp_path):
     """Enter in the replace box replaces; an input method's Enter never
     replaces; empty means delete, which asks for a second Enter. Since
-    2026-10-23 (user: replacing needed Ctrl+H first) the bar is always
-    there and Esc in 替换为 only clears it back to a plain search."""
+    2026-12-22 a double click opens the sentence, 查找替换 opens the bar and
+    Esc in 替换为 first clears it back to a plain search, then closes the bar."""
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QInputMethodEvent
     from PySide6.QtTest import QTest
@@ -674,16 +676,17 @@ def test_edit_button_opens_the_editor_and_ctrl_h_enter_replaces_the_whole_projec
         assert not hasattr(page, "replace_button")
         APP.processEvents()
         page.list.repaint()
-        [box] = [rect for rect, action, cue_id, _ in page.list._hit_boxes if action == "edit" and cue_id == "c2"]
-        text_end = max(rect.right() for rect, action, cue_id, _ in page.list._hit_boxes
-                       if action == "text" and cue_id == "c2")
-        assert box.left() < text_end + 40  # next to the sentence, not at the far edge
-        QTest.mouseClick(page.list, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, box.center().toPoint())
+        middle = page.list.rect_of("c2").center().toPoint()
+        QTest.mouseClick(page.list, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, middle)
+        assert page.list.current == "c2" and not page.list.editing()
+        QTest.mouseDClick(page.list, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, middle)
         for _ in range(5):
             APP.processEvents()
         assert page.list.editor.isVisible() and page.list.editing() == "c2"
         page.list.cancel_edit()
-        # The bar is there from the start; nothing depends on a shortcut.
+        # The button opens the bar with both fields; nothing depends on a shortcut.
+        assert not page.replace_bar.isVisible()
+        page.find_button.click()
         assert page.replace_bar.isVisible() and page.replace_input.isVisible()
         page.search.setText("抽卡")
         page._apply_filter()
@@ -722,6 +725,8 @@ def test_edit_button_opens_the_editor_and_ctrl_h_enter_replaces_the_whole_projec
         assert page._stack.index() == index
         QTest.keyClick(page.replace_input, Qt.Key.Key_Escape)
         assert page.replace_input.text() == "" and page.replace_bar.isVisible()
+        QTest.keyClick(page.replace_input, Qt.Key.Key_Escape)
+        assert not page.replace_bar.isVisible() and page.search.text() == ""
     finally:
         _close(page)
 
@@ -816,8 +821,8 @@ def test_two_recognizers_readings_are_offered(tmp_path, monkeypatch):
         _close(page)
 
 
-def test_click_after_scroll_before_repaint_hits_the_row_now_under_the_mouse(tmp_path):
-    """Hit boxes from the previous paint must not decide a click (busy UI)."""
+def test_click_after_scroll_before_repaint_hits_the_sentence_now_under_the_mouse(tmp_path):
+    """Boxes from the previous paint must not decide a click (busy UI)."""
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from twobyteasr.projects.studio_project import load_project
@@ -829,13 +834,11 @@ def test_click_after_scroll_before_repaint_hits_the_row_now_under_the_mouse(tmp_
         page.open_task(str(path), load_project(path))
         assert _wait(page)
         page.list.repaint()
-        [box] = [rect for rect, action, cue_id, _ in page.list._hit_boxes if action == "play" and cue_id == "c0"]
-        page.list.bar.setValue(page.list.offsets[10])  # scrolled; no paint yet
-        played = []
-        page.list.play_requested.connect(played.append)
-        QTest.mouseClick(page.list, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, box.center().toPoint())
-        assert played == ["c10"]
-        page._player.stop()
+        spot = page.list.rect_of("c4").center().toPoint()
+        page.list.bar.setValue(page.list.bar.maximum() // 2)  # scrolled; no paint yet
+        QTest.mouseClick(page.list, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, spot)
+        chosen = page.list.current
+        assert chosen and chosen != "c4" and page.list.rect_of(chosen).contains(spot)
     finally:
         _close(page)
 
@@ -862,7 +865,7 @@ def test_an_applied_spelling_is_followed_not_unified_back(tmp_path):
 def test_interface_zoom_scales_the_list_and_returns_exactly(tmp_path):
     from twobyteasr.app import ui_zoom
     from twobyteasr.projects.studio_project import load_project
-    path = _save(tmp_path, "zoom", [(f"c{i}", i * 1000, i * 1000 + 900, "非常尴尬的一幕还有古龙" * 3) for i in range(30)])
+    path = _save(tmp_path, "zoom", [(f"c{i}", i * 1000, i * 1000 + 900, "非常尴尬的一幕还有古龙" * 3) for i in range(90)])
     page = _page()
     try:
         page.resize(1400, 800)
@@ -871,15 +874,17 @@ def test_interface_zoom_scales_the_list_and_returns_exactly(tmp_path):
         assert _wait(page)
         heights = list(page.list.heights)
         button = page.local_button.minimumHeight()
-        page.list.bar.setValue(page.list.offsets[12])
+        page.list.bar.setValue(page.list.bar.maximum() // 2)
+        page.list.repaint()
         anchor = page.list._top_anchor()[0]
         ui_zoom.set_zoom_percent(150)
         ui_zoom.apply_to(page)
         APP.processEvents()
         assert page.list.body.pixelSize() == round(page.list.BODY_PX * 1.5)
         assert sum(page.list.heights) > sum(heights) and page.local_button.minimumHeight() == round(button * 1.5)
-        assert page.list._top_anchor()[0] == anchor  # the same caption stays at the top
-        assert page.left_panel.width() <= page.width() * 0.34 + 1
+        place = page.list.rect_of(anchor)       # the same caption stays at the top, if on a line with others now
+        assert abs(place.top()) < page.list.LINE
+        assert page.left_panel.width() <= page.width() * 0.4 + 1
         ui_zoom.set_zoom_percent(100)
         ui_zoom.apply_to(page)
         page.resize(1400, 800)  # a top-level page grows to its zoomed minimum; the main window does not
@@ -1013,7 +1018,10 @@ def test_a_whole_name_is_adopted_ignored_and_undone_as_one(tmp_path):
         counts = page.proposal_counts()
         assert (counts["proposals"], counts["asked"]) == (3, 2)  # three decisions, two need a look
         # One line per group: one adopt box for the whole skill name, no
-        # reasons until 详情 is opened.
+        # reasons until 详情 is opened. They are written out under the
+        # sentence looked at.
+        page.list.current = "c1"
+        page.list.repaint()
         boxes = [index for _rect, action, cue_id, index in page.list._hit_boxes if action == "check" and cue_id == "c1"]
         assert boxes == [0]
         layout = page.list._row_layout(rows["c1"])
@@ -1288,12 +1296,12 @@ def test_hidden_speakers_are_skipped_by_the_list_bulk_actions_replace_and_ai(tmp
     try:
         assert [(key, name, count) for key, name, _color, count in page._speakers()] == [
             ("S01", "主播", 1), ("S02", "旁白", 2), ("S03", "队友", 1)]
-        assert not page.speaker_card.isHidden() and page.speaker_badge.isHidden()
+        assert not page.speaker_button.isHidden() and page.speaker_button.text() == "所有人 ▾"
         page._speaker_widgets["S02"]["eye"].click()  # hide 旁白
         assert page._hidden_speakers == {"S02"} and _listed(page) == ["c1", "c4"]
         assert page.list.gaps == {1: dict(count=2, names=["旁白"], speakers=["S02"], search=False)}
-        assert page.filter_buttons["all"].text().endswith("2 条") and page.speaker_badge.text() == "隐藏 1 位"
-        assert page.hidden_note.isVisible() and "旁白 2 条" in page.hidden_note.text()
+        assert page.filter_buttons["all"].text().endswith("2 条") and page.speaker_button.text() == "藏了 1 人 ▾"
+        assert not page.hidden_note.isHidden() and "旁白 2 条" in page.hidden_note.text()
         # Search and replace in the current list leave narration alone.
         page.search.setText("风丹")
         page._apply_filter()
@@ -1351,19 +1359,16 @@ def test_hidden_speakers_are_skipped_by_the_list_bulk_actions_replace_and_ai(tmp
         _close(again)
 
 
-def test_a_click_on_a_hidden_band_shows_its_speaker_again(tmp_path):
-    from PySide6.QtCore import Qt
-    from PySide6.QtTest import QTest
+def test_the_speaker_button_says_who_is_away_and_brings_everyone_back(tmp_path):
     page, _path = _speaker_page(tmp_path, [("c1", 0, 1000, "主播说话", "S01"), ("c2", 1000, 2000, "旁白念词", "S02"),
                                            ("c3", 2000, 3000, "主播又说", "S01")], [("S01", "主播"), ("S02", "旁白")])
     try:
         page._set_speaker_shown("S02", False)
-        page.list.repaint()
-        [box] = [rect for rect, action, _cue, _key in page.list._hit_boxes if action == "reveal"]
-        # The band sits between c1 and c3 and is not part of either caption.
-        assert page.list.offsets[1] <= box.top() < page.list.offsets[1] + page.list.GAP
-        QTest.mouseClick(page.list, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, box.center().toPoint())
+        assert _listed(page) == ["c1", "c3"] and page.speaker_button.text() == "只看主播 ▾"
+        assert not page.show_speakers_button.isHidden()
+        page.show_speakers_button.click()
         assert page._hidden_speakers == set() and _listed(page) == ["c1", "c2", "c3"]
+        assert page.speaker_button.text() == "所有人 ▾" and page.show_speakers_button.isHidden()
     finally:
         _close(page)
 
@@ -1381,17 +1386,17 @@ def test_find_steps_through_hits_and_replaces_one_at_a_time(tmp_path):
         page._apply_filter()
         assert page.hit_label.text() == "3 处" and not page.replace_one.isEnabled()
         QTest.keyClick(page.search, Qt.Key.Key_Return)
-        assert page.list.find["current"] == ("c1", 0) and page.hit_label.text() == "第 1 / 3 处 · 原文 · 未指定语言"
+        assert page.list.find["current"] == ("c1", 0) and page.hit_label.text() == "第 1 / 3 处"
         QTest.keyClick(page.search, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
-        assert page.list.find["current"] == ("c3", 2) and page.hit_label.text() == "第 3 / 3 处 · 原文 · 未指定语言"
+        assert page.list.find["current"] == ("c3", 2) and page.hit_label.text() == "第 3 / 3 处"
         page._step_hit(1)
         assert page.list.find["current"] == ("c1", 0)
         page.replace_input.setText("祈愿")
         page._refresh_replace_count()
-        assert page.replace_one.isEnabled() and page.replace_go.text() == "全部替换 3 处"
+        assert page.replace_one.isEnabled() and page.replace_go.text() == "3 处全换"
         page._replace_current()
         assert _row(page, "c1")["base"] == "祈愿抽卡" and page.list.find["current"] == ("c1", 2)
-        assert page.hit_label.text() == "第 1 / 2 处 · 原文 · 未指定语言"
+        assert page.hit_label.text() == "第 1 / 2 处"
         page._toggle_hit("c1", 2)  # excluded: 替换 skips it
         page._replace_current()
         assert page.list.find["current"] == ("c3", 2) and _row(page, "c1")["base"] == "祈愿抽卡"
@@ -1404,16 +1409,20 @@ def test_find_steps_through_hits_and_replaces_one_at_a_time(tmp_path):
 
 
 def test_a_plain_caption_is_one_line_high(tmp_path):
-    """2026-11-13 (bilingual design A): box · number · time over play ·
-    speaker; a plain caption is exactly that high, and 已写回 · 还原这句 adds
-    one line under its text."""
-    page, _path = _speaker_page(tmp_path, [("c1", 0, 1000, "三十天", "S01")], [("S01", "主播")])
+    """2026-12-22 (one sentence, one block): a sentence that was changed is no higher than one that was not; what it
+    said before and the way back stand under it only while it is the one looked at."""
+    page, _path = _speaker_page(tmp_path, [("c1", 0, 1000, "三十天", "S01"), ("c2", 1000, 2000, "以后", "S01")],
+                                [("S01", "主播")])
     try:
         lst = page.list
-        assert lst.heights == [lst.PAD + lst.LINE + lst.META_LINE + lst.PAD]
+        assert lst.rect_of("c1").height() == lst.rect_of("c2").height() and lst.rect_of("c1").top() == lst.rect_of("c2").top()
+        plain = lst.rect_of("c2").height()
         page._write({"c1": "三十一天"}, label="改一句", manual=True)
-        assert lst._meta_lines(_row(page, "c1")) == 2
-        assert lst.heights[0] >= lst.PAD + lst.LINE + lst.ISSUE + lst.PAD
+        lst.current = "c2"
+        assert lst.rect_of("c1").height() == plain
+        lst.current = "c1"
+        lst.repaint()
+        assert {"revert"} <= {action for _rect, action, cue_id, _ in lst._hit_boxes if cue_id == "c1"}
     finally:
         _close(page)
 

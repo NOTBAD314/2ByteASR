@@ -78,6 +78,8 @@ class RedactionCanvas(QWidget):
         return super().eventFilter(watched, event)
 
     # ----------------------------------------------------------------- state
+    lent = False                    # the picture is in another window to be watched (``review_player``): nothing to edit on it
+
     def set_items(self, items, draw_mode: bool) -> None:
         items = [(str(i), QRectF(r), bool(s)) for i, r, s in items]
         if self._drag is not None and self._drag.get("mode") != "draw":
@@ -89,7 +91,7 @@ class RedactionCanvas(QWidget):
         self._refresh()
 
     def _refresh(self) -> None:
-        visible = bool(self._items) or self._draw_mode
+        visible = (bool(self._items) or self._draw_mode) and not self.lent
         if not visible:
             self.hide()
             self._unpublish()
@@ -263,7 +265,7 @@ class RedactionController(QObject):
         self.track_progress.connect(self._progress)
         self.track_finished.connect(self._finished)
         from .published_caption_edit import after_stack
-        getattr(page.undo_stack, 'documentIndexChanged', page.undo_stack.indexChanged).connect(lambda _index: after_stack(page,'redaction',lambda:self.refresh(sync=True)))
+        getattr(page.undo_stack, 'documentIndexChanged', page.undo_stack.indexChanged).connect(lambda _index: after_stack(page,'redaction',self.follow_edit))
 
     # ------------------------------------------------------------ the target
     def target(self):
@@ -488,6 +490,7 @@ class RedactionController(QObject):
         cancel = self._cancel
         fps = float((asset.video_metadata or {}).get("fps") or 30.0) or 30.0
         self._tracking = dict(run=run, track_id=track.id, clip_id=clip.id, box_id=box["id"], start=now,
+                              place=(box["keyframes"], box["start_ms"], box["end_ms"]),
                               frame_ms=max(1, int(round(1000.0 / fps))))
         path, end = str(asset.canonical_source), int(clip.source_out_ms)
         self.page.redaction_track.setText("停止跟踪")
@@ -520,6 +523,10 @@ class RedactionController(QObject):
         if box is None or clip.id != state["clip_id"]:
             self._status("跟踪结束，但所选片段已经变了，结果没有写入。")
             return
+        if (box["keyframes"], box["start_ms"], box["end_ms"]) != state["place"]:
+            # Moved by hand (or undone) while the tracking ran: that is the newer wish.
+            self._status("跟踪期间这个框改过，保留你改的位置，跟踪结果没有写入。需要的话再跟踪一次。")
+            return
         frames = [f for f in result.keyframes if f["t"] >= state["start"]]
         if len(frames) < 2:
             self._status(result.message or "没有跟到可用的位置。")
@@ -542,6 +549,13 @@ class RedactionController(QObject):
     # ------------------------------------------------------------ refreshing
     def _status(self, text: str) -> None:
         bind_text(self.page.redaction_status, text)
+
+    def follow_edit(self) -> None:
+        """The boxes after an edit. The picture is asked for again only if it is another one: a caption edit
+        or an edit whose own publication asked already used to compose everything once more."""
+        page = self.page
+        now = page._composition_now(page.timeline.playhead_ms) if page.project is not None else None
+        self.refresh(sync=now is None or now != getattr(page, "_composition_asked", None))
 
     def refresh(self, *, sync: bool) -> None:
         page = self.page
@@ -622,9 +636,19 @@ class RedactionController(QObject):
             base = next((layer for layer in layers if layer.get("primary_media")), None)
             if base is None:
                 return ""
-            lane = next((t for t in project.video_tracks if t.id == base.get("track_id")), None)
-            entries = [(R.active_redactions(c.effects), c) for c in (lane.clips if lane else ()) if c.enabled]
-            boxes = R.boxes_on_timeline([(b, c.source_in_ms, c.source_out_ms, c.timeline_in_ms,
+            # Every step asks this three times of the whole lane, 5,000 clips in a long film. The layers come from
+            # this plan as well: it is another one as soon as a clip or its effects change.
+            from ..playback.playback_plan import playback_plan
+            known = vars(playback_plan(project)).setdefault("masked_clips", {})
+            clips = known.get(base.get("track_id"))
+            if clips is None:
+                lane = next((t for t in project.video_tracks if t.id == base.get("track_id")), None)
+                clips = known[base.get("track_id")] = [c for c in (lane.clips if lane else ())
+                                                       if c.effects and c.enabled and c.effects.get("redactions")]
+            entries = [(R.active_redactions(c.effects), c) for c in clips]
+            # A list kept over an edit runs this many ms ahead of the timeline.
+            ahead = getattr(getattr(self.page, "_cut_preview", None), "shift", 0)
+            boxes = R.boxes_on_timeline([(b, c.source_in_ms, c.source_out_ms, c.timeline_in_ms + ahead,
                                           float(c.playback_rate or 1.0)) for b, c in entries if b])
             return R.mpv_redaction_filter(boxes, int(base.get("source_w") or 1920), int(base.get("source_h") or 1080))
         binding = (str(getattr(self.page, "_active_video_preview_track_id", "") or ""),

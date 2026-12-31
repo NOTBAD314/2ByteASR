@@ -1,0 +1,33 @@
+<script type="application/json" id="params">{"seconds":5,"title":"平均下来","title_small":"AVERAGE","a":180,"a_unit":"抽","op":"÷","b":5,"b_unit":"个","answer_unit":"抽一个","decimals":0,"answer_at":2.4,"bar_max":0,"bar_unit":"抽","bar_word":"","letter":"S","ink":"#ffb21e","x":50}</script>
+<style>{{part:pass.css}}
+#pics{display:flex;gap:15px}
+#pics div{width:152px;height:196px;border:4px solid var(--gold);border-radius:7px;background:#2a3040 center 18%/cover no-repeat;position:relative;overflow:hidden}
+#pics div:after{content:attr(data-letter);position:absolute;left:7px;bottom:-4px;font:italic 800 46px/52px Oxa;color:var(--gold);-webkit-text-stroke:7px #0b0a0f;paint-order:stroke fill}
+#sum{height:200px;display:flex;align-items:center;justify-content:space-between;gap:18px;font-size:76px;line-height:1;white-space:nowrap;color:#e8ecf5}
+#sum span{padding-top:.58em}#sum small{font-size:.58em;margin-left:5px;color:#aab3c7}#sum .op{color:#8a94ab}
+#sum b{font-weight:400;font-size:2.87em;color:var(--gold);text-align:center;font-variant-numeric:tabular-nums}
+#bar{height:34px;background:#0b0d13;border:3px solid var(--line);transform:skewX(-14deg);position:relative}
+#bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(180deg,#fff5,#fff0),var(--gold)}
+#bar u{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--line)}
+#caps{position:relative;height:40px;margin-top:-14px;font-size:38px;line-height:1;white-space:nowrap}#caps span{position:absolute;top:0}
+</style><div id="stage" data-card="sum"></div>
+<script>{{part:pass.js}}
+const PIC='{{image:portrait}}',said=x=>Number.isFinite(x)?String(+x.toFixed(clamp(Math.round(P.decimals),0,2))):'?';
+const result={'÷':P.a/P.b,'×':P.a*P.b,'−':P.a-P.b,'+':P.a+P.b}[P.op],faces=PIC&&Number.isInteger(P.b)&&P.b>0&&P.b<6?P.b:0,bar=P.bar_max>0&&result>=0;
+board(`${faces?`<div id="pics">${`<div data-letter="${safe(P.letter)}"></div>`.repeat(faces)}</div>`:''}
+<div id="sum"><span id="a">${said(P.a)}<small>${safe(P.a_unit)}</small></span><span id="d"><span class="op">${safe(P.op)}</span> ${said(P.b)}<small>${safe(P.b_unit)}</small></span><span id="e" class="op">=</span><b>${said(result)}</b><span id="u"><small style="color:#fff">${safe(P.answer_unit)}</small></span></div>
+${bar?`<div id="bar"><i></i>${[1,2,3,4,5,6,7,8].map(v=>`<u style="left:${v/9*100}%"></u>`).join('')}</div><div id="caps"><span id="m" style="color:var(--gold)">${said(result)} ${safe(P.bar_unit)}</span><span id="z" style="right:0;color:#aab3c7">${safe(P.bar_word)}</span></div>`:''}`);
+$$('#pics div').forEach(e=>{e.style.backgroundImage=`url("${PIC}")`});
+const pop=(e,p,x=-22)=>{if(e){e.style.opacity=clamp(p*2);e.style.transform=`translateX(${mix(x,0,out3(clamp(p)))}px)`}};
+let measured=false;
+function frame(t){
+  const b=$('#sum b'),A=P.answer_at,first=Math.max(.5,Math.min(.95,A-1.2)),share=clamp(result/P.bar_max);
+  if(!measured){measured=true;b.style.width='';fit($('#sum'),848);b.style.width=b.offsetWidth+'px'}
+  hang(t);
+  $$('#pics div').forEach((e,i)=>{const w=.4+i*.075,q=at(t,w,w+.2);e.style.opacity=q>0?1:0;e.style.transform=`translateY(${mix(-46,0,out3(q))}px) scale(${mix(1.25,1,out3(q))})`});
+  pop($('#a'),at(t,first,first+.22));pop($('#d'),at(t,first+.26,first+.48));pop($('#e'),at(t,A-.6,A-.4));
+  const run=at(t,A-.5,A);b.textContent=run<1?said(Math.round(mix(P.a,result,out3(run)))):said(result);b.style.opacity=at(t,A-.52,A-.4)*(run<1?.7:1);
+  b.style.transform=`scale(${run<1?.8:mix(1.28,1,out5(at(t,A,A+.3)))})`;pop($('#u'),at(t,A+.08,A+.3));
+  if(bar){$('#bar').style.opacity=at(t,A-.6,A-.4);$('#bar i').style.width=100*share*out3(run)+'%';
+    const m=$('#m'),z=$('#z'),wide=848;m.style.left=clamp(wide*share-m.offsetWidth/2,0,wide-z.offsetWidth-m.offsetWidth-24)+'px';m.style.opacity=at(t,A,A+.15);z.style.opacity=at(t,A+.3,A+.5)}}
+</script>

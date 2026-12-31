@@ -45,6 +45,9 @@ def validate_media_graph(project: SubtitleProject) -> None:
                     f"video clip {clip.id} references missing asset {clip.asset_id}"
                 )
             clip_ids.add(clip.id)
+    # A picture that validation has just put back on its own speed takes its linked sound along, as in
+    # SubtitleProject.validate. Otherwise the step says one end for the sound and the next look at the project another.
+    sync_linked_av_contract(project)
     audio_track_ids: set[str] = set()
     audio_clip_ids: set[str] = set()
     for track in project.audio_tracks:
@@ -113,6 +116,21 @@ def insert_video_track(tracks, track: VideoTrack, index: int, primary_id: str) -
 
 def media_graph_duration_ms(project: SubtitleProject) -> int:
     """Return the editable multi-track extent, including disabled clips."""
+
+    # The linked preview has checked *all* clips in both primary lanes,
+    # including monotonic ends and equal A/V spans. Never build a plan here
+    # (its constructor calls this function), or borrow one mid-transaction.
+    state = getattr(project, '_studio_state_runtime', None)
+    plan = getattr(state, '_playback_plan', None)
+    linked = getattr(plan, 'linked_preview', None)
+    if (linked is not None and state._active is None and plan.project_identity == id(project)
+            and plan.revision == state.playback_revision
+            and len(project.video_tracks) == len(project.audio_tracks) == 1
+            and plan.tracks[0][0] is project.video_tracks[0]):
+        videos, sounds = project.video_tracks[0].clips, project.audio_tracks[0].clips
+        if (videos and len(videos) == len(sounds) == len(linked.records)
+                and videos[-1].timeline_out_ms == sounds[-1].timeline_out_ms == plan.graph_duration_ms):
+            return int(plan.graph_duration_ms)
 
     # Linked lanes may also contain independent audio-only inserts. Their
     # tails count even when no video component reaches that project time.
@@ -309,6 +327,19 @@ def rename_video_track(project: SubtitleProject, track_id: str, name: str) -> No
     track_by_id(project, track_id).name = clean
 
 
+SOUND_LOCKED = '音轨或关联视频轨已锁定，请先解锁'
+
+
+def linked_sound_locked(project: SubtitleProject, track_id: str, clip_id: str = "") -> bool:
+    """The sound that goes with this video track, or with one clip of it, is on a locked track.
+
+    What would change that sound together with its picture is refused then, as on a locked video track."""
+    lanes = {g.audio_track_id for g in project.av_track_groups if g.linked and g.video_track_id == track_id}
+    return any(lane.locked and (lane.id in lanes or lane.stream_ordinal >= 0 and lane.linked_video_track_id == track_id)
+               and (not clip_id or any(sound.linked_video_clip_id == clip_id for sound in lane.clips))
+               for lane in project.audio_tracks)
+
+
 def add_video_clip(
     project: SubtitleProject,
     track_id: str,
@@ -324,6 +355,8 @@ def add_video_clip(
     if track.locked:
         raise ValueError(f"track {track_id} is locked")
     asset = asset_by_id(project, asset_id)
+    if audio_enabled and asset_has_audio(asset) and linked_sound_locked(project, track_id):
+        raise ValueError(SOUND_LOCKED)
     from .studio_clip_edit import media_edit_limit
     source_in = max(0, int(source_in_ms))
     source_out = asset.duration_ms if source_out_ms is None else int(source_out_ms)
@@ -343,6 +376,10 @@ def add_video_clip(
         timeline_out_ms=timeline_in + source_out - source_in,
         audio_enabled=audio_enabled,
     )
+    if asset.video_metadata.get('nestedSequence'):
+        from .nested_graph import placement
+        clip.effects.update(placement(project, asset, track_id))
+        clip.audio_enabled = False
     clip.validate()
     track.clips.append(clip)
     track.clips.sort(key=lambda item: (item.timeline_in_ms, item.id))
@@ -459,7 +496,8 @@ def placement_plan(
     if part == "audio" and not has_audio:
         raise ValueError("这个素材没有音频")
     start = max(0, int(timeline_in_ms))
-    end = start + max(1, int(asset.duration_ms or 0))
+    from .still_length import placed_ms
+    end = start + max(1, placed_ms(asset))
     plan: dict[str, Any] = {"asset_id": asset.asset_id, "part": part, "timeline_in_ms": start,
                             "timeline_out_ms": end, "video_track_id": "", "audio_track_id": "",
                             "new_video_track": False, "new_audio_track": False,
@@ -494,8 +532,12 @@ def apply_placement(project: SubtitleProject, plan: Mapping[str, Any]) -> str:
     if plan["part"] == "audio":
         track_id = create_audio_track(project).id if plan["new_audio_track"] else str(plan["audio_track_id"])
         return add_audio_clip(project, track_id, str(plan["asset_id"]), timeline_in_ms=start).id
-    track_id = create_video_track(project).id if plan["new_video_track"] else str(plan["video_track_id"])
+    from .still_length import placed_ms
+    asset = asset_by_id(project, str(plan["asset_id"]))
+    track_id = (create_video_track(project, synchronize=asset_has_audio(asset)).id if plan["new_video_track"]
+                else str(plan["video_track_id"]))
     return add_video_clip(project, track_id, str(plan["asset_id"]), timeline_in_ms=start,
+                          source_out_ms=placed_ms(asset),
                           audio_enabled=bool(plan.get("audio_enabled", True))).id
 
 
@@ -517,6 +559,8 @@ def can_detach_clip_audio(project: SubtitleProject, track_id: str, clip_id: str)
     clip = next((item for item in track.clips if item.id == clip_id), None)
     if clip is None or linked_audio_clip(project, track_id, clip_id) is None:
         return "这个片段没有连着的音频"
+    if linked_sound_locked(project, track_id, clip_id):
+        return "轨道已锁定"
     from ..media.audio_streams import asset_streams
     if len(asset_streams(asset_by_id(project, clip.asset_id))) > 1:
         return "多音轨素材暂不支持分离音频"
@@ -534,12 +578,35 @@ def detach_clip_audio(project: SubtitleProject, track_id: str, clip_id: str) -> 
         raise ValueError(reason)
     clip = next(item for item in track_by_id(project, track_id).clips if item.id == clip_id)
     sound = linked_audio_clip(project, track_id, clip_id)
+    # Until the split, preview and delivery use the video's pitch. Freeze
+    # that one setting on the component that will now play independently.
+    from copy import deepcopy
+    from ..playback.clip_pitch import KEY as pitch_key
+    if pitch_key in clip.effects:
+        sound.effects[pitch_key] = deepcopy(clip.effects[pitch_key])
+    else:
+        sound.effects.pop(pitch_key, None)
     clip.audio_enabled = False
-    sound.id = "audio-" + uuid.uuid4().hex[:12]
-    sound.linked_video_clip_id = ""
-    sound.link_group_id = ""
+    release_sound(project, sound)
     sync_linked_av_contract(project)
     return sound
+
+
+def switch_sounds_on(project: SubtitleProject, clip_ids) -> None:
+    """Let these sound clips be heard again: a nest keeps the sound of what was switched off, and keeps it silent."""
+    for lane in project.audio_tracks:
+        for sound in lane.clips:
+            if sound.id in clip_ids:
+                sound.enabled = True
+
+
+def release_sound(project, sound):
+    """Make this sound of a video clip a clip of its own: it no longer goes, or is lost, with the picture."""
+    from .studio_transitions import rename_sound
+    owned, sound.id = sound.id, "audio-" + uuid.uuid4().hex[:12]
+    sound.linked_video_clip_id = ""
+    sound.link_group_id = ""
+    rename_sound(project, owned, sound.id)
 
 
 def prune_emptied_tracks(project, occupied):
@@ -547,6 +614,7 @@ def prune_emptied_tracks(project, occupied):
     state = project.studio_state
     protected = {"V1", "A1", primary_video_track_id(project), state.get("audio_master_track_id")}
     protected.update(state.get("audio_track_gain_db") or {})
+    protected.update(state.get("audio_keyframes") or {})      # drawn before the lane had any sound
     def protect_references(value):
         if isinstance(value, dict):
             for key, child in value.items():
@@ -589,6 +657,8 @@ def remove_video_clip(project: SubtitleProject, track_id: str, clip_id: str, *, 
     track = track_by_id(project, track_id)
     if track.locked:
         raise ValueError(f"track {track_id} is locked")
+    if linked_sound_locked(project, track_id, clip_id):
+        raise ValueError(SOUND_LOCKED)
     before = len(track.clips)
     track.clips = [clip for clip in track.clips if clip.id != clip_id]
     if len(track.clips) == before:
@@ -605,6 +675,8 @@ def move_video_clip(project: SubtitleProject, track_id: str, clip_id: str, timel
     clip = next((item for item in track.clips if item.id == clip_id), None)
     if clip is None:
         raise KeyError(clip_id)
+    if linked_sound_locked(project, track_id, clip_id):
+        raise ValueError(SOUND_LOCKED)
     duration = clip.timeline_out_ms - clip.timeline_in_ms
     clip.timeline_in_ms = max(0, int(timeline_in_ms))
     clip.timeline_out_ms = clip.timeline_in_ms + duration
@@ -666,11 +738,15 @@ def trim_video_clip_edges(
     clip = next((item for item in track.clips if item.id == clip_id), None)
     if clip is None:
         raise KeyError(clip_id)
+    if linked_sound_locked(project, track_id, clip_id):
+        raise ValueError(SOUND_LOCKED)
     timing = clip_timing_from(clip)
     if timeline_in_ms is not None:
         timing = trimmed_left(timing, timeline_in_ms)
     if timeline_out_ms is not None:
         timing = trimmed_right(timing, timeline_out_ms)
+    from .grade_cut import begin_later
+    begin_later(project, clip, clip.id, timing.timeline_in_ms - clip.timeline_in_ms)
     clip.timeline_in_ms = timing.timeline_in_ms
     clip.timeline_out_ms = timing.timeline_out_ms
     clip.source_in_ms = timing.source_in_ms
@@ -693,12 +769,16 @@ def trim_video_clip(
     clip = next((item for item in track.clips if item.id == clip_id), None)
     if clip is None:
         raise KeyError(clip_id)
+    if linked_sound_locked(project, track_id, clip_id):
+        raise ValueError(SOUND_LOCKED)
     asset = asset_by_id(project, clip.asset_id)
     source_in = max(0, int(source_in_ms))
     from .studio_clip_edit import media_edit_limit
     source_out = min(media_edit_limit(asset) or int(source_out_ms), int(source_out_ms))
     if source_out <= source_in:
         raise ValueError("clip source range is empty")
+    from .grade_cut import begin_later, media_time
+    begin_later(project, clip, clip.id, media_time(clip, source_in - clip.source_in_ms))
     clip.source_in_ms = source_in
     clip.source_out_ms = source_out
     clip.timeline_out_ms = clip.timeline_in_ms + source_out - source_in
@@ -717,6 +797,8 @@ def set_video_clip_enabled(
     clip = next((item for item in track.clips if item.id == clip_id), None)
     if clip is None:
         raise KeyError(clip_id)
+    if linked_sound_locked(project, track_id, clip_id):
+        raise ValueError(SOUND_LOCKED)
     clip.enabled = bool(enabled)
     sync_linked_av_contract(project)
 
@@ -774,8 +856,17 @@ def set_video_track_state(
             audio_track.locked = bool(locked)
     if soloed is not None:
         # Retire the legacy duplicate representation only for the edited lane.
-        aliases = {track_id, str(getattr(audio_track, 'id', ''))}
+        aliases = {track_id}
+        if audio_track is not None and group.linked:
+            aliases.add(audio_track.id)
         project.studio_state['audio_solo_track_ids'] = [key for key in (project.studio_state.get('audio_solo_track_ids') or []) if key not in aliases]
+    # Commands invalidate once on commit. Standalone API calls have no such
+    # commit and must not retain the old video/audio visibility projection.
+    runtime = getattr(project, '_studio_state_runtime', None)
+    plan = getattr(runtime, '_playback_plan', None)
+    if (plan is not None and plan.project_identity == id(project) and runtime._active is None):
+        from ..playback.playback_plan import invalidate_playback_plan
+        invalidate_playback_plan(project, 'video_track_state')
 
 
 def active_video_clip(project: SubtitleProject, timeline_ms: int) -> tuple[VideoTrack, VideoClip] | None:
@@ -917,6 +1008,8 @@ def set_video_clip_audio_enabled(
     clip = next((item for item in track.clips if item.id == clip_id), None)
     if clip is None:
         raise KeyError(clip_id)
+    if linked_sound_locked(project, track_id):       # switched on it may get its sound only now
+        raise ValueError(SOUND_LOCKED)
     clip.audio_enabled = bool(enabled)
     sync_linked_av_contract(project)
 
@@ -976,7 +1069,16 @@ def media_usage(project: SubtitleProject) -> dict[str, bool]:
     } | {
         clip.asset_id for track in project.audio_tracks for clip in track.clips
     }
+    if project.studio_state.get('nestedSequences'):
+        from .nested_graph import inner_assets
+        used.update(inner_assets(project))
     return {asset.asset_id: asset.asset_id in used for asset in project.media_pool}
+
+
+def _locked_spans(project):
+    return {(kind, track.id): [(c.id, c.timeline_in_ms, c.timeline_out_ms, c.source_in_ms, c.source_out_ms) for c in track.clips]
+            for kind, tracks in (("video", project.video_tracks), ("audio", project.audio_tracks))
+            for track in tracks if track.locked}
 
 
 def relink_media_asset(
@@ -989,7 +1091,27 @@ def relink_media_asset(
 ) -> MediaAsset:
     asset = asset_by_id(project, asset_id)
     from ..projects.studio_project import _normalized_media_source, _set_asset_probe_metadata, media_time_mapping
+    if asset.video_metadata.get('projectReference'):
+        raise ValueError('跨工程引用需在媒体池右键「预览引用更新…」确认，不能直接替换')
+    locked = _locked_spans(project)
     old_duration = asset.duration_ms
+    new_duration = max(0, int(identity.get("duration_ms") or 0)) if identity is not None else 0
+    from ..media.animated_gif import is_frame_image
+    from .held_pictures import made_layer
+    held = is_frame_image(str(source)) or made_layer(asset)
+    if new_duration and new_duration != old_duration and not held:
+        # Another length trims or extends the clips below; not on a locked lane.
+        def refitted(track):
+            end = max((c.timeline_out_ms for c in track.clips), default=0)
+            return {c.id for c in track.clips if c.asset_id == asset_id and (c.source_out_ms > new_duration
+                    or (new_duration > old_duration and c.source_out_ms == old_duration and c.timeline_out_ms == end))}
+        pictures = {key for track in project.video_tracks for key in refitted(track)}
+        for track in (*project.video_tracks, *project.audio_tracks):
+            changed = refitted(track) if track.locked else ()
+            # Linked sound goes with its picture, wherever that ends.
+            if track.locked and any(c.linked_video_clip_id in pictures if getattr(c, "linked_video_clip_id", "")
+                                    else c.id in changed for c in track.clips):
+                raise ValueError("新素材会改动已锁定轨道上的片段，请先解锁")
     primary = _normalized_media_source(asset.canonical_source) == _normalized_media_source(project.media.path)
     asset.canonical_source = str(Path(source).absolute())
     if fingerprint or identity is not None:
@@ -1022,7 +1144,7 @@ def relink_media_asset(
                         track.clips.remove(clip)
                         continue
                     end = min(clip.source_out_ms, limit)
-                    if clip.source_out_ms == old_duration and clip.timeline_out_ms == track_end:
+                    if not held and clip.source_out_ms == old_duration and clip.timeline_out_ms == track_end:
                         end = max(end, asset.duration_ms)
                     if end != clip.source_out_ms:
                         clip.source_out_ms = end
@@ -1035,6 +1157,10 @@ def relink_media_asset(
                 if clip.asset_id == asset_id and ordinals and clip.stream_index not in ordinals:
                     clip.stream_index = primary_ordinal(asset_streams(asset))
         sync_linked_av_contract(project)
+    # A file of another length trims or extends its clips, and the sound that goes with them: not on a locked lane.
+    after = _locked_spans(project)
+    if any(after.get(lane) != spans for lane, spans in locked.items()):
+        raise ValueError("新素材会改动已锁定轨道上的片段，请先解锁")
     return asset
 
 

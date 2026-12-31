@@ -62,7 +62,11 @@ def scope(command):
         # command; only the first records of an old text-only project touch the rest.
         if translated and not (cls is CaptionSplitCommand and not command.caption_roots[1].metadata_patch.creates_records):
             paths.update([(meta,'translations'),(meta,'translation_records')])
+        elif translated and cls is CaptionSplitCommand or getattr(command,'translation_history',False):
+            paths.add((meta,'translation_records','history'))
         if cls is PasteCaptionsCommand:
+            if command.first_timeline is not None:
+                paths.update([("render_settings", "_cue_domain"), (state, "caption_timeline")])
             for key in command.recipes: paths.add(('style_recipes',key))
             for key in ('styles','speakers'):
                 if getattr(command,key): paths.add((key,))

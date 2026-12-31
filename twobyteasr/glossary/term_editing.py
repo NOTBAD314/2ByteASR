@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+from functools import wraps
 from dataclasses import dataclass
 
 from .terminology import GlossarySnapshot, snapshot_glossaries
@@ -59,12 +60,23 @@ def library_terms(snapshot):
     return sorted(records, key=lambda r: (r.canonical.casefold(), r.library_name, r.library_id))
 
 
+def _locked(write):
+    """Read, change and write as one step: another program's new words were lost in between."""
+    @wraps(write)
+    def run(*args, **options):
+        from .term_batch import store_lock
+        with store_lock(args[1] if isinstance(args[0], LibraryEdit) else args[0]):
+            return write(*args, **options)
+    return run
+
+
 @dataclass
 class LibraryEdit:
     library_id: str
     before: dict | None
     after: dict
 
+    @_locked
     def undo(self, legacy):
         payload = legacy.load_learned_term_payload(strict=True)
         games = payload.setdefault("games", {})
@@ -77,6 +89,7 @@ class LibraryEdit:
         legacy.atomic_write_json(legacy.LEARNED_TERMS_PATH, payload)
 
 
+@_locked
 def edit_term(legacy, record, canonical=None, aliases=(), *, delete=False):
     snapshot = snapshot_glossaries(legacy, (record.library_id,))
     if snapshot.digest != record.digest:

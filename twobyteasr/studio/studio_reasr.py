@@ -43,11 +43,20 @@ def protected_reasr_ids(project, cues, locked_speakers, *, keep_manual_text=True
     manual = (state.get("manual_caption_text") or {}) if keep_manual_text else {}
     instances = (state.get(KEY) or {}).get("instances") or {}
     protected = set()
+    # A live original can be edited later than a copy. Only inherited
+    # markers without a live owner need the legacy evidence fallback.
+    inherited = manual
+    if manual:
+        from ..projects.document_read import read_records_only
+        live = read_records_only(project) if hasattr(project, 'cues') else cues
+        inherited = set(manual).difference(cue.id for cue in live)
     for cue in cues:
         source = source_cue_id_of(cue.id)
         receipt = instances.get(cue.id) or instances.get(source) or {}
         if (cue.speaker_id in speakers or cue.id in locked or source in locked or getattr(cue, "locked", False)
                 or confirmed.get(cue.id) or confirmed.get(source) or cue.id in manual or source in manual
+                or receipt.get('source_cue_id') in inherited
+                or any(key in inherited for key in receipt.get('source_cue_ids') or ())
                 or getattr(cue, "timing_locked", False) or cue.transform.get("timing_locked")
                 or receipt.get("manual_timing")):
             protected.add(cue.id)
@@ -128,8 +137,12 @@ def _existing_primary_text(project: SubtitleProject, cue_id: str) -> str:
 
 def _caption_stream(project, cue, media) -> int | None:
     """Relative audio stream of the track this caption was recognized from."""
+    return speaker_stream(project, cue.speaker_id, media)
+
+
+def speaker_stream(project, speaker_id, media) -> int | None:
     sources = (project.studio_state or {}).get("speaker_audio_sources") or {}
-    source = sources.get(cue.speaker_id) if isinstance(sources, dict) else None
+    source = sources.get(speaker_id) if isinstance(sources, dict) else None
     if not source or os.path.normcase(str(source.get("source_path") or "")) != os.path.normcase(str(media.resolve())):
         return None
     return int(source.get("ordinal") or 0)

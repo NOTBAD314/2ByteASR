@@ -454,6 +454,16 @@ ISSUES: dict[str, KnownIssue] = _issues(
         actions=("studio",),
         short="MOSS Pro 有几句时间超出上传的音频，已截短或去掉。",
     ),
+    # 2026-12-31: a 10 h 46 min job was recognized, paid for and saved, then refused over one word without text.
+    KnownIssue(
+        "cloud_asr_answer_unread", "asr", "blocker", "识别结果已经返回，但程序读不懂其中的内容",
+        "报「服务商已经返回识别结果」「ASR Filetrans words[…]: invalid text or punctuation」「服务端已返回结果，但其中的内容无法使用」。",
+        "服务商已经识别完并返回了结果，不是断线，也没有被拒绝。结果里有内容这个版本读不懂，例如没有文字的词；旧版本遇到一处就放弃整份结果。",
+        "更新程序后，用同样的识别设置和词库重新识别：结果已保存在本机，会先读取这份结果，不重新上传，也不会再次计费。",
+        actions=("update", "retry"),
+        supersedes=("cloud_asr_resubmit", "cloud_asr_network", "cloud_asr_failed", "worker_crashed", "unknown_failure"),
+        short="识别结果已经返回并保存，但程序读不懂其中的内容；更新后重新识别，不会再次计费。",
+    ),
     KnownIssue(
         "cloud_asr_input_limit", "asr", "blocker", "素材超过在线识别服务的限制",
         "报「超过 MOSI 512 MB 上传限制」「单个文件最长 N 小时」「原生说话人任务限 2 小时」「超过 Filetrans 2GB 限制」。",

@@ -165,6 +165,9 @@ class MediaPoolModel(QAbstractListModel):
         if is_frame_image(asset.canonical_source):
             kind = '图片' if is_still_image(asset.canonical_source) else 'GIF 动图'
         kind = {'adjustment': '调整图层', 'matte': '色块', 'shape': '形状图层', 'text': '文字图层', 'paint': '画笔图层'}.get(asset_kind(asset), kind)
+        ref = (asset.video_metadata or {}).get('projectReference')
+        if isinstance(ref, dict):
+            kind = ('引用序列' if ref.get('kind') == 'sequence' else '引用原片') + ' · ' + kind
         if role == Qt.ItemDataRole.DisplayRole:
             return asset.display_name
         if role == Qt.ItemDataRole.UserRole:
@@ -175,6 +178,7 @@ class MediaPoolModel(QAbstractListModel):
             return f'{kind} · {duration_text(asset.duration_ms)} · {state}'
         if role == Qt.ItemDataRole.ToolTipRole:
             return (f'{asset.display_name}\n{kind} · {duration_text(asset.duration_ms)} · {state}\n{asset.canonical_source}\n'
+                    + (f"只读来源：{ref.get('project')} · {ref.get('source_id') or '主序列'}\n" if isinstance(ref, dict) else '')
                     + tr('单击在源素材里预览、标入出点 · 双击或点 + 加到播放头 · 拖到时间线任意位置'))
         if role == Qt.ItemDataRole.UserRole+3:
             return ' '.join((asset.display_name, asset.canonical_source, kind, state))

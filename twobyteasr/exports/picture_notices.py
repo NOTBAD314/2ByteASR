@@ -12,6 +12,17 @@ def frame_count(value):
 
 def progress_fields(receipt):
     fields = {}
+    if receipt.get('actual_encoder'):
+        fields['encoder'] = str(receipt['actual_encoder'])
+    if receipt.get('delta'):
+        delta = receipt['delta']
+        fields['delta_summary'] = delta['summary']
+        if 'encoded' in delta:
+            total = len(delta['encoded']) + len(delta['reused'])
+            fields.update(total_segments=str(total), completed_segments=str(total), checkpoint_percent='100',
+                          encoded_segments=str(len(delta['encoded'])), reused_segments=str(len(delta['reused'])))
+        else:
+            fields['recovery_reason'] = delta['reason']
     count = frame_count(receipt.get('picture_fallback_frames'))
     if count:
         fields['picture_fallback_frames'] = str(count)

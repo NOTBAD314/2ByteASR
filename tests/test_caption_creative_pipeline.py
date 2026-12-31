@@ -70,7 +70,7 @@ def test_failed_provider_raw_saved_and_never_local_fallback(tmp_path,monkeypatch
     context=saved['creative_context']
     assert 'Cubic 11' in context['bundled_fonts']
     assert context['material_direction']['motion'] and not context['current_feedback']
-    assert saved['historical_feedback_not_applied']['revision_feedback']
+    assert not context['rejected_candidates'] and not saved['negative_references']
     assert '先无字HTML装置' not in calls[0][0][0]['content']
     sent=calls[0][0][0]['content']
     schema=json.loads((tmp_path/'directions/request-schema.json').read_text('utf8'))

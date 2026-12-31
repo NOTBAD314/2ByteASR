@@ -19,8 +19,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
-from PySide6.QtCore import QEvent, QMetaObject, QObject
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QEvent, QMetaObject, QObject, Qt
+from PySide6.QtWidgets import QApplication, QWidget
 
 Listener = Callable[[QObject, QEvent], bool]
 Registration = tuple[QObject, frozenset[QEvent.Type], Listener]
@@ -109,6 +109,42 @@ def unlisten(owner: QObject) -> None:
     shared = getattr(app, '_app_event_hub', None) if app is not None else None
     if shared is not None:
         shared.unlisten(owner)
+
+
+# What reaches a window that is still being built hidden and that somebody could be waiting for.
+# While one of these has a listener (a page profile, the user's own styles) nothing is left out.
+_WHILE_BUILDING = frozenset((
+    QEvent.Type.StyleChange, QEvent.Type.FontChange, QEvent.Type.PaletteChange, QEvent.Type.LanguageChange,
+    QEvent.Type.LayoutRequest, QEvent.Type.Resize, QEvent.Type.Move))
+
+
+class QuietBuild:
+    """The main window is built and dressed without one Python call per event (2026-12-23).
+
+    Building it sends polish, style, font, parent and size events to thousands of widgets nobody sees yet;
+    each one went through the shared filter to find that nobody listens: over a third of the time from
+    "settings read" to "window shown". The listeners are about shown windows and the pointer; the only one
+    a hidden build concerns is Polish (a checked button's heavier face, a dialog's frame), and ``finish``
+    asks for it once per widget, when the last style is on. Call it before the window is shown.
+    """
+
+    def __init__(self, app: QApplication | None = None):
+        self.app = app or QApplication.instance()
+        self.hub = getattr(self.app, '_app_event_hub', None) if self.app is not None else None
+        self.active = self.hub is not None and not (_WHILE_BUILDING & self.hub._by_type.keys())
+        if self.active:
+            self.app.removeEventFilter(self.hub)
+
+    def finish(self, window: QWidget | None = None) -> None:
+        if not self.active:
+            return
+        self.active = False
+        self.app.installEventFilter(self.hub)
+        polished = QEvent(QEvent.Type.Polish)
+        roots = [root for root in self.app.topLevelWidgets() if root is not window]
+        for widget in [*([window, *window.findChildren(QWidget)] if window is not None else ()), *roots]:
+            if widget.testAttribute(Qt.WidgetAttribute.WA_WState_Polished):
+                self.hub.eventFilter(widget, polished)
 
 
 def listen_types(owner, *kinds):

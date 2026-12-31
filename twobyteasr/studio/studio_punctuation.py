@@ -19,19 +19,38 @@ from ..subtitle_rules.punctuation_style import (MODE_ADD, MODE_HINTS, MODE_LABEL
 
 
 class SetPunctuationStyleCommand(QUndoCommand):
+    """The project's style, and with 添加标点 also which captions end inside a sentence."""
+
     def __init__(self, project, mode: str, changed=None):
         super().__init__(tr('标点：{value0}', value0=tr(MODE_LABELS.get(mode, mode))))
         self.project = project
         self.before = copy.deepcopy(project.studio_state.get('punctuation'))
         from ..subtitle_rules.punctuation_style import punctuation_epoch
-        self.after = dict(state_value(mode), edit_epoch=punctuation_epoch(project.studio_state)+1)
+        # 添加标点 chosen again only decides the final marks again; texts typed since then stay the user's.
+        self.after = (copy.deepcopy(self.before) if self.before is not None and project_mode(project) == mode
+                      else dict(state_value(mode), edit_epoch=punctuation_epoch(project.studio_state)+1))
+        self.overrides_after = {}
+        if mode == MODE_ADD:
+            from ..subtitle_rules.caption_sentence_ends import automatic_end_marks
+            from ..timeline.caption_locks import locked_ids
+            locked = locked_ids(project)
+            self.overrides_after = {key: marks for key, marks in automatic_end_marks(project, project.cues).items() if key not in locked}
+        from ..timeline.studio_commands import _command_inputs
+        self.overrides_before = {cue.id: copy.deepcopy(cue.appearance_override)
+                                 for cue in _command_inputs(project, self.overrides_after)}
         self.changed = changed
 
-    def _apply(self, value):
+    def _apply(self, value, overrides):
         from ..timeline.studio_commands import _commit_mutation
+        from ..timeline.studio_edit_sequence import source_cue_id_of
         from ..projects.studio_runtime_state import DirtyDomain
+        timeline = self.project.render_settings.get('_cue_domain') == 'timeline'
 
         def mutate():
+            for cue in self.project.cues if overrides else ():
+                if cue.id in overrides:
+                    cue.appearance_override = copy.deepcopy(overrides[cue.id])
+                    cue.appearance_generation = int(cue.appearance_generation) + 1
             if value is None:
                 self.project.studio_state.pop('punctuation', None)
             else:
@@ -40,14 +59,16 @@ class SetPunctuationStyleCommand(QUndoCommand):
         _commit_mutation(self.project, action_id=self.text(),
                          dirty=(DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.ADVANCED_PREVIEW
                                 | DirtyDomain.TIMELINE_PIXELS | DirtyDomain.AUTOSAVE
-                                | DirtyDomain.PROJECT_METADATA | DirtyDomain.QC),
-                         cue_ids=(), mutate=mutate, changed=self.changed)
+                                | DirtyDomain.PROJECT_METADATA | DirtyDomain.QC
+                                | (DirtyDomain.CUE_CONTENT if overrides else DirtyDomain(0))),
+                         cue_ids=tuple(key if timeline else source_cue_id_of(key) for key in overrides),
+                         mutate=mutate, changed=self.changed)
 
     def redo(self):
-        self._apply(self.after)
+        self._apply(self.after, self.overrides_after)
 
     def undo(self):
-        self._apply(self.before)
+        self._apply(self.before, self.overrides_before)
 
 
 class SetMathFormulasCommand(QUndoCommand):
@@ -103,10 +124,12 @@ def apply_style(page, mode: str) -> bool:
     """User choice in the workbench: one undoable step; the manuscript is untouched."""
     if not getattr(page, 'project', None) or mode not in MODES:
         return False
-    if project_mode(page.project) == mode and 'punctuation' in page.project.studio_state:
+    command = SetPunctuationStyleCommand(page.project, mode, None)
+    if (project_mode(page.project) == mode and 'punctuation' in page.project.studio_state
+            and not command.overrides_after):
         sync_controls(page)
         return False
-    page.undo_stack.push(SetPunctuationStyleCommand(page.project, mode, None))
+    page.undo_stack.push(command)
     sync_controls(page)
     refresh = getattr(page, '_refresh_ass_preview', None)
     if callable(refresh):
@@ -241,7 +264,7 @@ def open_style_dialog(page) -> None:
 
 # ---------------------------------------------------------------- permanent
 
-def permanent_changes(project, mode: str | None = None) -> list[tuple[str, str, str]]:
+def permanent_changes(project, mode: str | None = None, *, page=None, skipped=None) -> list[tuple[str, str, str]]:
     """(cue_id, manuscript, styled) for every cue the current style would change."""
     from ..subtitle_rules.language_rules import project_language
     mode = project_mode(project) if mode is None else mode
@@ -250,10 +273,16 @@ def permanent_changes(project, mode: str | None = None) -> list[tuple[str, str, 
     # Formulas keep their LaTeX in the manuscript: protected, never converted here.
     math = math_enabled(project)
     changes = []
+    from ..timeline.caption_locks import locked_ids
+    locked = locked_ids(project, page)
     for cue in project.cues:
         styled = style_text(cue.text, mode, language=hint, protected_terms=terms, math=math, convert_math=False,
                             end_mark=cue_end_mark(cue))
         if styled.changed and styled.text.strip():
+            if cue.id in locked:
+                if skipped is not None:
+                    skipped.append(cue)
+                continue
             changes.append((cue.id, cue.text, styled.text))
     return changes
 
@@ -287,14 +316,17 @@ def open_permanent_dialog(page) -> bool:
     if project is None:
         return False
     mode = project_mode(project)
-    changes = permanent_changes(project, mode)
+    locked = []
+    changes = permanent_changes(project, mode, page=page, skipped=locked)
     dialog = QDialog(page.window() or page)
     dialog.setObjectName('punctuationPermanentDialog')
     dialog.setWindowTitle(tr('把标点写进文稿'))
     dialog.resize(680, 520)
     layout = QVBoxLayout(dialog)
     if not changes:
-        layout.addWidget(QLabel(tr('当前设置不会改变任何字幕的文字。')))
+        from .studio_text_tools import locked_reason
+        layout.addWidget(QLabel(locked_reason(project, locked, getattr(page, 'timeline', None)) if locked
+                                else tr('当前设置不会改变任何字幕的文字。')))
         box = QDialogButtonBox(QDialogButtonBox.Close, parent=dialog)
         box.rejected.connect(dialog.reject)
         box.accepted.connect(dialog.accept)
@@ -302,6 +334,8 @@ def open_permanent_dialog(page) -> bool:
         dialog.exec()
         return False
     summary = QLabel(tr('改写 {count} 条字幕的文字，时间和说话人不变；Ctrl+Z 一步恢复', count=len(changes)))
+    if locked:
+        summary.setText(summary.text() + '\n' + tr('跳过锁定的字幕 {count} 条', count=len(locked)))
     summary.setWordWrap(True)
     layout.addWidget(summary)
     listing = QPlainTextEdit(dialog)
@@ -322,8 +356,10 @@ def open_permanent_dialog(page) -> bool:
     if dialog.exec() != QDialog.Accepted:
         return False
     # The project may have changed while the dialog was open: recompute.
-    fresh = permanent_changes(project, mode)
-    if not fresh:
+    if page.project is not project:
+        return False
+    fresh = permanent_changes(project, mode, page=page)
+    if not fresh or fresh != changes:
         return False
     page.undo_stack.push(WritePunctuationCommand(project, fresh))
     refresh = getattr(page, '_refresh_ass_preview', None)

@@ -3,6 +3,8 @@
 import os
 from uuid import uuid4
 
+from ..projects.document_read import read_value
+
 KEY = 'independent_asr_runs'
 FIRERED_MODELS = ('firered', 'firered_llm')
 
@@ -15,9 +17,17 @@ def reading_run(model, backend, role, rows, *, job_id, language, coverage=None, 
         end = round(float(row['end']) * 1000)
         if end <= start:
             continue
+        text = str(row.get("raw_text", row.get("text")) or "")
+        words = row.get("words") or row.get("tokens") or []
+        source = row.get("provider_source") or {}
+        if row.get("recording_edit") and source.get("raw_sentence_text"):
+            text = source["raw_sentence_text"]
+            words = source.get("valid_word_times") or []
+            if words:                                   # the sentence as it was heard, with the word taken off either end
+                start = min(start, round(float(words[0]["start"]) * 1000))
+            end = round(float(source.get("source_end", row["end"])) * 1000)
         results.append(dict(window_id=str(row.get('source_window_id') or len(results) + 1),
-                            start_ms=start, end_ms=end, text=str(row.get('raw_text', row.get('text')) or ''),
-                            words=row.get('words') or row.get('tokens') or [],
+                            start_ms=start, end_ms=end, text=text, words=words,
                             language=str(row.get('language') or language),
                             status='decoded' if str(row.get('text') or '').strip() else 'empty'))
     if status == 'completed' and not any(row['status'] == 'decoded' for row in results):
@@ -62,7 +72,7 @@ def _cue_clock(project, cue, run):
 
 
 def primary_readings(project, cue):
-    for run in project.generation_metadata.get(KEY, ()):
+    for run in read_value(project, 'generation_metadata', KEY, ()):
         if run.get('role') != 'primary_transcription' or run.get('result_type') != 'independent_transcription':
             continue
         scope = _cue_clock(project, cue, run)
@@ -78,7 +88,7 @@ def primary_readings(project, cue):
 
 def firered_readings(project, cue, hypotheses=(), *, mapped_models=()):
     """Return real observations and their coverage state for the selected cue."""
-    runs = [run for run in project.generation_metadata.get(KEY, ())
+    runs = [run for run in read_value(project, 'generation_metadata', KEY, ())
             if run.get('model_id') in FIRERED_MODELS and run.get('role') != 'primary_transcription'
             and run.get('result_type') == 'independent_transcription']
     known = set(mapped_models) | {row.get('model') for row in hypotheses
@@ -282,7 +292,7 @@ def supplemental_readings(project, cue):
     from .asr_source_evidence import _has_competing_speaker
     from ..subtitle_rules.language_rules import project_language
 
-    runs = project.generation_metadata.get(KEY, ())
+    runs = read_value(project, 'generation_metadata', KEY, ())
     if not any(run.get('model_id') in FIRERED_MODELS for run in runs) or _has_competing_speaker(project, cue):
         return ()
     results = []

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from ..providers import ai_journal
 
 MAX_INPUT_CHARS = 12000
 MAX_TERMS = 300
@@ -93,13 +94,14 @@ def tidy_terms(text: str, game: str, settings: dict, *, cancel_check=None, provi
     if provider is None:
         from ..providers.ai_providers import provider_for_stage
         provider = provider_for_stage(settings, 'polish')
-    payload = provider.structured_complete(
-        build_messages(text, game), TIDY_SCHEMA, stage='glossary_update', operation_kind='glossary_update',
-        max_tokens=12000, temperature=0.0, timeout=(8, 240), cancel_check=cancel_check,
-        enable_thinking=False)   # sorting pasted text needs no thinking; a thinking model ran out of output
-    rows, dropped = rows_from_response(payload, text[:MAX_INPUT_CHARS])
-    if not rows:
-        raise ValueError('AI 没有在这段资料里找到可以放进术语库的名称')
+    with ai_journal.asking('terms_import'):
+        payload = provider.structured_complete(
+            build_messages(text, game), TIDY_SCHEMA, stage='glossary_update', operation_kind='glossary_update',
+            max_tokens=12000, temperature=0.0, timeout=(8, 240), cancel_check=cancel_check,
+            enable_thinking=False)   # sorting pasted text needs no thinking; a thinking model ran out of output
+        rows, dropped = rows_from_response(payload, text[:MAX_INPUT_CHARS])
+        if not rows:
+            raise ValueError('AI 没有在这段资料里找到可以放进术语库的名称')
     return dict(text=rows_to_text(rows, role_names), kept=len(rows), dropped=dropped, truncated=len(text) > MAX_INPUT_CHARS)
 
 

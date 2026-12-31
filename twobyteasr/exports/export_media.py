@@ -41,6 +41,10 @@ class MediaIndex:
     corrupt_frames: int = 0
     damaged_head: bool = False
     animation_duration_ms: int = 0
+    # 'decoded': every picture of the file was decoded. 'packets': the file's own packet table, its
+    # head and tail decoded; the exporter checks each picture it uses, and distrusts the table at
+    # the first one that is not where the table says.
+    basis: str = 'decoded'
 
     @property
     def last(self): return self.pts[-1] * self.time_base - self.origin
@@ -63,6 +67,9 @@ class MediaIndex:
 _PROBE_CACHE = OrderedDict()
 _PROBE_CACHE_LOCK = threading.Lock()
 _PROBE_CACHE_LIMIT = 24
+_DISTRUSTED = set()             # files whose packet table was wrong once: (path, size, mtime_ns)
+# One packet is one shown picture in these. (VP9 and AV1 have hidden ones.)
+_ONE_PICTURE_PER_PACKET = frozenset(('h264', 'hevc', 'prores', 'dnxhd', 'mjpeg'))
 
 
 def _check_cancel(cancelled):
@@ -70,7 +77,10 @@ def _check_cancel(cancelled):
         raise InterruptedError('render cancelled')
 
 
-def probe_media(ffmpeg, path, *, cancelled=None, truncation_check=truncated_recording):
+def probe_media(ffmpeg, path, *, cancelled=None, truncation_check=truncated_recording, ranges=None, report=None):
+    """``ranges``: the seconds [(lo, hi)] an export reads. A long simple recording is then
+    decoded only there; its index is kept in memory for this film and these ranges, never on
+    disk. ``report(fraction)`` follows the check."""
     try:
         _check_cancel(cancelled)
         from ..media.animated_gif import is_frame_image
@@ -85,22 +95,28 @@ def probe_media(ffmpeg, path, *, cancelled=None, truncation_check=truncated_reco
         stat = Path(path).stat()
         if truncation_check(path):
             raise ExportMediaError('TRUNCATED_SOURCE', {'path': str(path)}, '素材已截断，索引指向文件末尾之外')
-        return _probe(str(ffmpeg), str(Path(path).resolve()), stat.st_size, stat.st_mtime_ns, cancelled)
+        return _probe(str(ffmpeg), str(Path(path).resolve()), stat.st_size, stat.st_mtime_ns, cancelled,
+                      ranges=ranges, report=report)
     except (InterruptedError, ExportMediaError):
         raise
     except Exception as exc:
         raise ExportMediaError('MEDIA_PROBE', {'path':str(path)}, exc) from exc
 
 
-def _probe(ffmpeg, path, size, modified, cancelled):
+def _probe(ffmpeg, path, size, modified, cancelled, *, ranges=None, report=None, warm=None):
     # A cancellation callback belongs to one export, not to the media index.
     # Only successful, unchanged full scans enter this bounded cache.
     _check_cancel(cancelled)
-    key = (ffmpeg, path, size, modified)
+    from ..system.cache_identity import file_revision
+    revision = file_revision(path)
+    key = (ffmpeg, path, size, modified, revision)
     with _PROBE_CACHE_LOCK:
+        partial = (*key, tuple(ranges)) if ranges else None
         cached = _PROBE_CACHE.get(key)
+        if cached is None and partial:
+            cached = _PROBE_CACHE.get(partial)
         if cached is not None:
-            _PROBE_CACHE.move_to_end(key)
+            _PROBE_CACHE.move_to_end(key if key in _PROBE_CACHE else partial)
     if cached is not None:
         _check_cancel(cancelled)
         from .export_run_log import note_export
@@ -109,41 +125,217 @@ def _probe(ffmpeg, path, size, modified, cancelled):
     from . import export_index_cache
     value = export_index_cache.restore(key)
     restored = value is not None
+    if value is None and key[1:4] not in _DISTRUSTED:
+        value = (_packet_index(ffmpeg, path, cancelled, warm=warm) if warm is not None
+                 else _packet_index(ffmpeg, path, cancelled))
+    if warm is not None and value is None:
+        return None  # speculation never scans the file or starts a full decode
+    if value is None and partial:
+        # The table cannot be believed as a whole: decode only what this film uses.
+        from .export_media_ranges import packet_index
+        value = packet_index(ffmpeg, path, ranges, cancelled=cancelled, report=report)
+        if value is not None:
+            key = partial
     if value is None:
-        value = _build_probe(ffmpeg, path, cancelled)
+        value = _build_probe(ffmpeg, path, cancelled, **({'report': report} if report else {}))
     _check_cancel(cancelled)
     current = Path(path).stat()
-    if (current.st_size, current.st_mtime_ns) != (size, modified):
+    if (current.st_size, current.st_mtime_ns) != (size, modified) or file_revision(path) != revision:
         raise ValueError('media changed during full decode preflight')
-    if not restored:
+    if not restored and key != partial and value.basis == 'decoded':
         export_index_cache.save(key,value)
     _check_cancel(cancelled)
     with _PROBE_CACHE_LOCK:
+        if warm is not None and (key in _PROBE_CACHE or key[1:4] in _DISTRUSTED):
+            return None
         _PROBE_CACHE[key] = value
         _PROBE_CACHE.move_to_end(key)
         while len(_PROBE_CACHE) > _PROBE_CACHE_LIMIT:
             _PROBE_CACHE.popitem(last=False)
     from .export_run_log import note_export
-    note_export('timestamp_index', dict(path=path, cache='disk' if restored else 'miss', frames=len(value.pts), seconds=value.elapsed))
+    note_export('timestamp_index', dict(path=path, cache='disk' if restored else 'used_ranges' if key == partial else 'miss', frames=len(value.pts),
+                                        seconds=value.elapsed, basis=value.basis))
     return value
 
 
-def _build_probe(ffmpeg, path, cancelled):
-    import av
-    from ..playback.video_decode_worker import decode_skipping_damaged
-    started = time.perf_counter()
+def distrust(index):
+    """The packet table of this file was wrong for a picture the film needs: decode all of it next time."""
+    try:
+        stat = Path(index.path).stat()
+    except OSError:
+        return                              # the file is gone: that is the error to tell, not this one
+    _DISTRUSTED.add((index.path, stat.st_size, stat.st_mtime_ns))
+    with _PROBE_CACHE_LOCK:
+        for key in [key for key, value in _PROBE_CACHE.items() if key[1] == index.path and value.basis == 'packets']:
+            del _PROBE_CACHE[key]
+
+
+def distrusted_table(error):
+    """The file whose packet table was wrong when an export failed for that alone, or ''. It can start over then."""
+    seen = set()
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        if isinstance(error, ExportMediaError) and error.receipt.get('index_basis') == 'packets':
+            return str(error.receipt.get('index_path') or '?')
+        error = error.__cause__ or error.__context__
+    return ''
+
+
+def describe(ffmpeg, path):
+    """Streams and container as ffprobe reports them; nothing is decoded."""
     result = run_hidden_subprocess([str(Path(ffmpeg).with_name('ffprobe.exe' if os.name=='nt' else 'ffprobe')),
         '-v','error','-show_streams','-show_format','-of','json',path], purpose='export media preflight',
         capture_output=True, check=True, timeout=15)
-    probe = json.loads(result.stdout)
+    return json.loads(result.stdout)
+
+
+def _mp4_table(path, stream, fps, cancelled):
+    """Read the MP4 timing boxes, then decode both ends just like the packet scan.
+
+    Index entries are in decode order. Use their keyframe DTS only for seeking
+    and checking the entire tail, never as presentation timestamps.
+    """
+    from .mp4_frame_clock import sample_grid
+    if Path(path).suffix.lower() not in ('.mp4', '.mov') or stream.start_time is None:
+        return None
+    entries = getattr(stream, 'index_entries', ())
+    if not stream.frames or len(entries) != stream.frames:
+        return None
+    keys = []
+    for i in range(len(entries)-1, max(-1, len(entries)-4097), -1):
+        entry = entries[i]
+        if entry.is_keyframe and not entry.is_discard:
+            keys.append(entry.timestamp)
+            if len(keys) == 2:
+                break
+    if len(keys) < 2:
+        return None
+    _check_cancel(cancelled)
+    grid = sample_grid(path, Path(path).stat().st_size, fps, stream.frames, recording=True)
+    if grid is None or stream.time_base * grid[0] != 1:
+        return None
+    points = (grid[1] + stream.start_time).tolist()
+    if not _table_holds(path, points, keys[::-1], cancelled):
+        return None
+    return tuple(points)
+
+
+def _packet_index(ffmpeg, path, cancelled, *, warm=None):
+    """Where every picture is, from the packets alone, or None when only decoding can tell.
+
+    2026-12-23: decoding a whole recording before the first encoded picture took a third of a second
+    for every ten seconds of 1080p60, minutes for a long one, while the film uses part of it. The
+    table is read in a second or two. The head and the last group are decoded here and compared; each
+    picture of the film is compared while it is encoded (``SequentialExportDecoder.read``).
+    """
+    import av
+    from .export_steps import enter_step
+    started = time.perf_counter()
+    points, keys = [], []
+    try:
+        with av.open(path) as container:
+            stream = container.streams.video[0]
+            if stream.codec_context.name not in _ONE_PICTURE_PER_PACKET:
+                return None
+            origin = Fraction(container.start_time or 0, 1_000_000)
+            time_base = Fraction(stream.time_base)
+            fps = Fraction(stream.average_rate or stream.base_rate or 30)
+            length = float(container.duration or 0) / 1_000_000
+            if stream.frames >= 36000:
+                try:
+                    table = _mp4_table(path, stream, fps, cancelled)
+                except InterruptedError:
+                    raise
+                except Exception:
+                    table = None
+                if table is not None:
+                    probe_start = time.perf_counter()
+                    probe = describe(ffmpeg, path)
+                    if warm is not None:
+                        warm['ffprobe_seconds'] = time.perf_counter()-probe_start
+                    from .export_run_log import note_export
+                    note_export('mp4_timing_boxes', dict(frames=len(table)))
+                    return MediaIndex(path, origin, time_base, table, fps, json.dumps(probe),
+                                      time.perf_counter()-started, basis='packets')
+            if warm is not None:
+                return None
+            for number, packet in enumerate(container.demux(stream)):
+                if not number % 512:
+                    _check_cancel(cancelled)
+                    where = 0. if not points else max(0., float(points[-1] * time_base - origin))
+                    enter_step('table', done=min(where, length), total=length, media=path)
+                if packet.size == 0:
+                    continue                # the flush at the end
+                if packet.pts is None or packet.is_corrupt or packet.is_discard:
+                    return None
+                points.append(packet.pts)
+                if packet.is_keyframe:
+                    keys.append(packet.pts)
+        points.sort()
+        if not points or not keys or any(a == b for a, b in zip(points, points[1:])):
+            return None
+        if not _table_holds(path, points, sorted(keys), cancelled):
+            return None
+        probe = describe(ffmpeg, path)
+    except InterruptedError:
+        raise
+    except Exception:
+        return None                         # the full check says what is wrong with it
+    return MediaIndex(path, origin, time_base, tuple(points), fps, json.dumps(probe), time.perf_counter()-started,
+                      basis='packets')
+
+
+def _table_holds(path, points, keys, cancelled):
+    """The first pictures and the last group come out of the decoder exactly where the table says."""
+    import av
+    from ..playback.video_decode_worker import decode_skipping_damaged
+
+    def decoded(seek, wanted, since):
+        """The pictures from ``since`` on, or None when one of them is broken. ``seek`` may land inside a group."""
+        rejected, found = [], []
+        with av.open(path) as container:
+            stream = container.streams.video[0]
+            stream.thread_type = 'AUTO'; stream.thread_count = _decode_threads()
+            if seek is not None:
+                container.seek(seek, stream=stream, backward=True)
+            for frame in decode_skipping_damaged(container, stream, rejected):
+                _check_cancel(cancelled)
+                if frame.pts is not None and frame.pts < since:
+                    continue
+                if frame.pts is None or getattr(frame, 'is_corrupt', False):
+                    return None
+                found.append(frame.pts)
+                if wanted and len(found) >= wanted:
+                    break
+        return None if any(point is None or point >= since for point in rejected) else found
+
+    head = points[:24]
+    if decoded(None, len(head), points[0]) != head:
+        return False
+    # Some containers seek to a picture inside a group: start one group early.
+    return decoded(keys[-2] if len(keys) > 1 else keys[-1], 0, keys[-1]) == [p for p in points if p >= keys[-1]]
+
+
+def _decode_threads():
+    return max(4, min(16, os.cpu_count() or 8))
+
+
+def _build_probe(ffmpeg, path, cancelled, *, report=None):
+    import av
+    from .export_steps import enter_step
+    from ..playback.video_decode_worker import decode_skipping_damaged
+    started = time.perf_counter()
+    probe = describe(ffmpeg, path)
     points=[];rejected=[];corrupt=0;damaged_head=False
     try:
         with av.open(path) as container:
             stream = container.streams.video[0]
-            stream.thread_type='AUTO';stream.thread_count=8
+            stream.thread_type='AUTO';stream.thread_count=_decode_threads()
             origin = Fraction(container.start_time or 0, 1_000_000)
+            length = float(container.duration or 0)/1_000_000
             time_base = Fraction(stream.time_base)
             fps = Fraction(stream.average_rate or stream.base_rate or 30)
+            expected = stream.frames or int((container.duration or 0) / 1_000_000 * fps)
             for frame in decode_skipping_damaged(container, stream, rejected):
                 if cancelled and cancelled(): raise InterruptedError('render cancelled')
                 if frame.pts is None: raise ValueError('frame without PTS')
@@ -154,6 +346,10 @@ def _build_probe(ffmpeg, path, cancelled):
                 if points and frame.pts <= points[-1]: raise ValueError('non-monotonic decoded PTS')
                 if not points and (rejected or corrupt): damaged_head=True
                 points.append(frame.pts)
+                if len(points)%64==1:
+                    enter_step('media',done=min(length,max(0.,float(frame.pts*time_base-origin))),total=length,media=path)
+                if report and expected and len(points) % 60 == 0:
+                    report(min(1., len(points) / expected))
     except InterruptedError: raise
     except Exception as exc:
         raise ExportMediaError('MEDIA_DECODE', {'path':path, 'source_ms':''}, exc) from exc
@@ -188,7 +384,7 @@ class SequentialExportDecoder:
         try:
             self._seek(0)
         except BaseException:
-            self.container.close()
+            self.close()
             raise
 
     def _seek(self, pts):
@@ -307,11 +503,20 @@ class SequentialExportDecoder:
         except InterruptedError:
             raise
         except Exception as exc:
+            if self.index.basis == 'packets':
+                receipt.update(index_basis='packets', index_path=self.index.path)
+                distrust(self.index)
             raise ExportMediaError('FRAME_REQUEST',receipt,exc) from exc
 
     def close(self):
-        if self.gif is not None: self.gif.close()
-        else: self.container.close()
+        if self.gif is not None:
+            self.gif.close()
+            return
+        box, self.container = self.container, None
+        # The decoder closes with its last reference, not with the file, and every picture it made is one.
+        self.stream = self.frames = self.current = self.future = self.cached = None
+        if box is not None:
+            box.close()
 
 
 def identity_video_graph(graph, media_path):
@@ -337,4 +542,5 @@ def identity_video_graph(graph, media_path):
     a=audio[0]
     return (Path(a['source_path']).resolve()==Path(media_path).resolve() and a['source_in_ms']==0
         and a['timeline_in_ms']==0 and a['timeline_out_ms']==c['timeline_out_ms']
+        and 'playbackPitchV1' not in a
         and a.get('gain_db',0)==0 and a.get('playback_rate',1)==1 and int(a.get('stream_index',0))==0)

@@ -72,24 +72,43 @@ class AssetVault:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         with closing(self.connect()) as db:
-            db.executescript('''PRAGMA journal_mode=WAL;
-              CREATE TABLE IF NOT EXISTS roots(path TEXT PRIMARY KEY);
-              CREATE TABLE IF NOT EXISTS dirs(path TEXT PRIMARY KEY, root TEXT NOT NULL);
-              CREATE TABLE IF NOT EXISTS assets(id INTEGER PRIMARY KEY, path TEXT UNIQUE, parent TEXT,
-                root TEXT, name TEXT, roman TEXT, initials TEXT, kind TEXT, modified INTEGER, size INTEGER,
-                favorite INTEGER DEFAULT 0, tags TEXT DEFAULT '[]', duration_ms INTEGER, thumbnail BLOB);
-              CREATE INDEX IF NOT EXISTS by_parent ON assets(parent);
-              CREATE INDEX IF NOT EXISTS by_name ON assets(name);
-              CREATE INDEX IF NOT EXISTS by_initials ON assets(initials);
-              CREATE INDEX IF NOT EXISTS by_roman ON assets(roman);
-              CREATE VIRTUAL TABLE IF NOT EXISTS grams USING fts5(tokens);
-              CREATE TRIGGER IF NOT EXISTS forget_grams AFTER DELETE ON assets BEGIN
-                DELETE FROM grams WHERE rowid=old.id; END;''')
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='keep_marks'").fetchone() is None:
+                # One transaction: each statement used to wait for the disk on its own (0.1-0.4 s, page opening).
+                db.executescript('''PRAGMA journal_mode=WAL; BEGIN IMMEDIATE;
+                  CREATE TABLE IF NOT EXISTS roots(path TEXT PRIMARY KEY);
+                  CREATE TABLE IF NOT EXISTS dirs(path TEXT PRIMARY KEY, root TEXT NOT NULL);
+                  CREATE TABLE IF NOT EXISTS assets(id INTEGER PRIMARY KEY, path TEXT UNIQUE, parent TEXT,
+                    root TEXT, name TEXT, roman TEXT, initials TEXT, kind TEXT, modified INTEGER, size INTEGER,
+                    favorite INTEGER DEFAULT 0, tags TEXT DEFAULT '[]', duration_ms INTEGER, thumbnail BLOB);
+                  CREATE INDEX IF NOT EXISTS by_parent ON assets(parent);
+                  CREATE INDEX IF NOT EXISTS by_name ON assets(name);
+                  CREATE INDEX IF NOT EXISTS by_initials ON assets(initials);
+                  CREATE INDEX IF NOT EXISTS by_roman ON assets(roman);
+                  CREATE VIRTUAL TABLE IF NOT EXISTS grams USING fts5(tokens);
+                  CREATE TRIGGER IF NOT EXISTS forget_grams AFTER DELETE ON assets BEGIN
+                    DELETE FROM grams WHERE rowid=old.id; END;
+                  CREATE INDEX IF NOT EXISTS by_stamp ON assets(size, modified);
+                  CREATE TABLE IF NOT EXISTS marks(path TEXT PRIMARY KEY, name TEXT, size INTEGER, modified INTEGER,
+                    favorite INTEGER, tags TEXT);
+                  CREATE TRIGGER IF NOT EXISTS keep_marks AFTER DELETE ON assets WHEN old.favorite=1 OR old.tags<>'[]' BEGIN
+                    INSERT OR REPLACE INTO marks VALUES(old.path, old.name, old.size, old.modified, old.favorite, old.tags); END;
+                  COMMIT;''')
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=3)
         db.row_factory = sqlite3.Row
         return db
+
+    def _give_back_marks(self, db):
+        """Stars and tags are the user's, the index is not. A file that left the index (its folder was renamed, it was
+        written anew, its drive was away) finds them again by its path, or by its size and time under another path."""
+        for by in ('a.path=m.path', "a.size=m.size AND a.modified=m.modified AND a.size>0"):
+            rows = db.execute(f"SELECT m.path AS was, m.favorite, m.tags, a.id FROM marks m JOIN assets a ON {by}"
+                              " WHERE a.favorite=0 AND a.tags='[]' ORDER BY a.name=m.name").fetchall()
+            for row in {row['was']: row for row in rows}.values():
+                self.edit(row['id'], tags=json.loads(row['tags']), favorite=row['favorite'])
+                with db:
+                    db.execute('DELETE FROM marks WHERE path=?', (row['was'],))
 
     def _paths(self, table):
         with closing(self.connect()) as db:
@@ -177,6 +196,7 @@ class AssetVault:
                     db.executemany('DELETE FROM assets WHERE id=?', [(row['id'],) for row in previous.values()])
                     for missing in known_dirs:
                         self._forget_dir(db, missing, root)
+            self._give_back_marks(db)
 
     @staticmethod
     def _forget_dir(db, path, root):

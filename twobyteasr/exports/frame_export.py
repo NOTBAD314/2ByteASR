@@ -6,9 +6,11 @@ import tempfile
 import time
 import uuid
 
+from ..storage.half_characters import whole
+
 
 def safe_frame_name(name, milliseconds):
-    name=re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',str(name)).strip(' .')[:100] or '封面'
+    name=re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',whole(str(name))).strip(' .')[:100] or '封面'
     if name.upper().split('.')[0] in {'CON','PRN','AUX','NUL',*[f'COM{i}' for i in range(1,10)],*[f'LPT{i}' for i in range(1,10)]}:name='_'+name
     ms=int(milliseconds)
     return f'{name}_{ms//3600000:02}-{ms//60000%60:02}-{ms//1000%60:02}-{ms%1000:03}'
@@ -89,7 +91,7 @@ def save_project_frame(project, graph, milliseconds, directory, name, *, subtitl
     from .video_export import paint_layer
     from ..timeline.clip_time_mapper import project_to_source_exact
     from ..rendering.advanced_renderer import split_renderer_cues,compile_composition_data
-    from ..rendering.ass_compiler import compile_ass
+    from ..rendering.ass_compiler import compile_ass, for_rgb_picture
     from ..system.processes import run_hidden_subprocess
     from ..timeline.studio_edit_sequence import timeline_duration_ms
     started=time.perf_counter();directory=Path(directory)
@@ -131,7 +133,7 @@ def save_project_frame(project, graph, milliseconds, directory, name, *, subtitl
                 sampled=dict(clip,transform=dict(clip.get('transform') or {}))
                 fx=transition_effect(clip.get('envelopes',[]),ms)
                 sampled['transform']['opacity']=float(sampled['transform'].get('opacity',1.))*fx['opacity']
-                paint_layer(painter,width,height,layer,sampled,fx if transition_fx_active(fx) else None,under=under)
+                paint_layer(painter,width,height,layer,sampled,fx if transition_fx_active(fx) else None,under=under,source_ms=project_to_source_exact(clip,ms/1000)*1000)
     finally:painter.end()
     from ..playback import chapter_progress_bar
     chapter_progress_bar.paint_on(image,chapter_progress_bar.for_graph(whole),float(ms))
@@ -141,13 +143,15 @@ def save_project_frame(project, graph, milliseconds, directory, name, *, subtitl
         temp=Path(temp)
         if subtitles:
             native,advanced=split_renderer_cues(project)
+            from ..caption_style.onscreen_plate import plate_only_copies
+            native=[*native,*plate_only_copies(advanced)]
             if any(c.start_ms<=ms<c.end_ms for c in native):
                 # Production libass evaluates at the frozen project time.
                 raw=temp/'video.png';image.save(str(raw))
-                ass=temp/'frame.ass';ass.write_text(compile_ass(project,cues=native),encoding='utf-8-sig')
+                ass=temp/'frame.ass';ass.write_text(for_rgb_picture(compile_ass(project,cues=native)),encoding='utf-8-sig')
                 from ..rendering.advanced_renderer import _ffmpeg_filter_path
                 rendered=temp/'native.png'
-                filters=f'settb=1/1000000,setpts=PTS+{float(ms/1000):.9f}/TB,ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(Path(__file__).resolve().parents[2]/"assets/fonts")}'
+                filters=f'settb=1/1000000,setpts=PTS+{round(ms*1000)+1},ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(Path(__file__).resolve().parents[2]/"assets/fonts")}'
                 result=run_hidden_subprocess([str(ffmpeg),'-hide_banner','-loglevel','error','-i',str(raw),'-vf',filters,'-frames:v','1','-y',str(rendered)],
                     capture_output=True,timeout=45,purpose='save current frame captions')
                 if result.returncode:raise RuntimeError('字幕帧渲染失败：'+result.stderr.decode('utf-8',errors='replace')[-600:])

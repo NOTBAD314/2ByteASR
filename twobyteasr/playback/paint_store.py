@@ -621,7 +621,7 @@ def export_for_save(payload, target, journal=None) -> list:
     """Copies the drawings ``payload`` and its undo history ``journal`` name next to the project file
     ``target``. Returns those that could not be copied; they stay in the library, the save goes on, and
     ``export_failures`` says so until a later save succeeds."""
-    from ..puppet.store import project_folder_for
+    from ..storage.project_folder import project_folder_for
     folder, library = project_folder_for(target), library_root()
     failed = _copy(sorted(referenced(payload) | _history(journal, [library])), library, folder / PROJECT_FOLDER)
     with _lock:
@@ -636,7 +636,7 @@ def export_for_save(payload, target, journal=None) -> list:
 
 def export_failures(project_path) -> tuple:
     """The drawings the latest save next to ``project_path`` could not copy in this run."""
-    from ..puppet.store import project_folder_for
+    from ..storage.project_folder import project_folder_for
     with _lock:
         return _failures.get(_folder_key(project_folder_for(project_path)), ())
 
@@ -644,7 +644,7 @@ def export_failures(project_path) -> tuple:
 def adopt_for_open(payload, project_path, journal=None) -> None:
     """Copies the drawings ``payload`` and its undo history name from the project's folder to the library, so
     a save elsewhere has them, and looks in that folder too from now on."""
-    from ..puppet.store import project_folder_for
+    from ..storage.project_folder import project_folder_for
     from . import paint_sources
     if isinstance(payload, Mapping):
         paint_sources.know(payload.get('media_pool'))       # where the films are that clone stamps follow

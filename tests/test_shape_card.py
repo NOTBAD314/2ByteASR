@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication
 from twobyteasr.timeline import content_shapes as cs
 
 from tests.test_shape_pen_editor import shape_page
+from tests.studio_layers import planted
 
 
 def _item(card):
@@ -249,6 +250,25 @@ def test_diamonds_have_three_states_and_follow_the_playhead(tmp_path, monkeypatc
         card.ease.setCurrentIndex(card.ease.findData('ease-out'))
         card.ease.activated.emit(card.ease.currentIndex())
         assert _item(card)['keys']['stroke.width'][0][2] == 'ease-out'
+
+
+def test_leaving_a_box_unchanged_writes_no_key(tmp_path, monkeypatch):
+    with shape_page(tmp_path, monkeypatch, shape='rect') as (page, card):
+        card.tabs[2].click()
+        width = card.fields['stroke.width'][1]
+        _type_into(width, 4.)
+        card.diamonds['stroke.width'][0].click()
+        page.timeline.set_playhead(3000)
+        card.refresh()
+        _type_into(width, 11.)
+        page.timeline.set_playhead(1000)                      # 6.333…, the box shows it rounded
+        card.refresh()
+        before, count = _item(card)['keys']['stroke.width'], page.undo_stack.count()
+        assert [row[0] for row in before] == [0, 3000]
+        width.setFocus()
+        width.editingFinished.emit()
+        QApplication.processEvents()
+        assert _item(card)['keys']['stroke.width'] == before and page.undo_stack.count() == count
 
 
 def test_stroke_popover_writes_every_part_with_one_undo_step_each(tmp_path, monkeypatch):
@@ -711,6 +731,7 @@ def test_a_locked_track_keeps_effects_and_tags_as_they_are(tmp_path, monkeypatch
         card._combine()
         card.set_gradient('fill', dict(type='linear', angle=0., stops=[[0., '#ffffff', 1.], [1., '#000000', 1.]]))
         assert card.stored_layer() == before and page.undo_stack.count() == count
+        planted(page)
 
 
 def test_more_copies_than_can_be_drawn_are_said_on_the_card(tmp_path, monkeypatch, kernel):

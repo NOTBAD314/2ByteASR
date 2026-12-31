@@ -112,6 +112,16 @@ def active_cues(page, milliseconds):
                         key=lambda c: (-order.get(c.speaker_id, 0), c.start_ms, c.id)))
 
 
+def plate_needs_scene(project, cues):
+    """An advanced caption on a plate. Alone on screen it is drawn by a renderer of its own, which has no
+    plate, while the player's subtitle track is off; the scene draws both."""
+    from ..caption_style.onscreen_plate import has_plate
+    from ..caption_style.style_recipe import route_recipe
+    from ..caption_style.style_resolution import recipe_for_cue
+    return any(has_plate(cue) and (payload := recipe_for_cue(project.style_recipes, cue))
+               and route_recipe(payload).engine == 'remotion' for cue in cues)
+
+
 class WebSceneCache:
     """Independent browser work cannot hold up native/static cue pixels."""
     def __init__(self, changed):
@@ -214,7 +224,9 @@ class WebSceneCache:
                     service = None
                 finally:
                     with self.condition: self.inflight.discard(key)
-                if not self.closed and (not warming or key in (self.active_keys or ())): self.changed()
+                changed = self.changed
+                if not self.closed and changed is not None and (not warming or key in (self.active_keys or ())):
+                    changed()
         finally:
             if service is not None:
                 try: service.close()
@@ -223,6 +235,7 @@ class WebSceneCache:
     def close(self):
         with self.condition:
             self.closed = True
+            self.changed = None
             self.pending.clear(); self.images.clear(); self.errors.clear()
             self.prefetch_pending.clear(); self.prefetch_errors.clear()
             self.condition.notify_all()
@@ -269,6 +282,7 @@ class SceneRasterizer:
             and single.web is None and getattr(single.route, 'engine', None) == 'native'
             and not getattr(single, 'preview_error', '') and not getattr(single, 'interaction_transform', None)
             and getattr(single, 'follow', None) is None
+            and not getattr(single.snapshot, 'onscreen_plate', None)
             and not animated_caption(single))
         prepared_cues = tuple((key, p.fallback if isinstance(p, _FailedCaption) and p.fallback else p)
                              for key, p in prepared_cues)
@@ -291,6 +305,9 @@ class SceneRasterizer:
             self.web_cache.retain((p.snapshot_hash, generation, width, height)
                 for _, p in prepared_cues if p is not None and not isinstance(p, _FailedCaption) and p.web)
 
+        from ..caption_style.onscreen_plate import under_original
+        plated = {key for key, p in prepared_cues if getattr(getattr(p, 'snapshot', None), 'onscreen_plate', None)}
+
         for cue_id, prepared in prepared_cues:
             row = {'cue_id': cue_id, 'status': 'pending'}
             evidence.append(row)
@@ -307,9 +324,16 @@ class SceneRasterizer:
                        position=[snapshot.position_x, snapshot.position_y-offset],
                        base_position=[snapshot.position_x, snapshot.position_y],
                        collision_offset_y=offset, layout_warnings=list(layout.warnings), local_ms=float(relative))
-            gesture = getattr(prepared, 'interaction_transform', None)
+            gesture = drag = getattr(prepared, 'interaction_transform', None)
             follow = getattr(prepared, 'follow', None)
             detail = 1
+            plate_waits = cue_id in plated and not under_original(cue_id, plated)
+            def lay_plate():
+                """Right under this caption's words, once: a failed raster is drawn a second time, plainly."""
+                nonlocal plate_waits
+                if plate_waits:
+                    plate_waits = False
+                    paint_plate(canvas(), snapshot, offset, follow, relative, milliseconds, width, height, drag)
             if follow or getattr(snapshot, 'caption_keys', None) or getattr(snapshot, 'caption_opacity', 1.) != 1.:
                 from ..caption_style.caption_keyframes import snapshot_pose
                 gesture = own = {**snapshot_pose(snapshot, relative), **(gesture or {})}
@@ -347,6 +371,7 @@ class SceneRasterizer:
                     # the inner cache; never return its mutable wrapper itself.
                     output = QImage(image)
                 else:
+                    lay_plate()
                     paint = canvas()
                     measured = None
                     if gesture and measure_cue_geometry:
@@ -382,6 +407,7 @@ class SceneRasterizer:
                     basic = replace(snapshot, style_recipe={}, motion_recipe={'mode':'none'},
                                     shadow={}, glow={}, fill='#FFFFFFFF',
                                     strokes=({'width':2, 'color':'#FF000000', 'alignment':'OUTSIDE'},))
+                    lay_plate()
                     canvas().drawImage(output.rect(), render_live_snapshot(basic, width=width, height=height))
                 except Exception as fallback_error:
                     row.update(status='failed', fallback_error=str(fallback_error))
@@ -421,6 +447,35 @@ class SceneRasterizer:
     def close(self):
         self.rasters.clear()
         self.layouts.clear()
+
+
+def paint_plate(painter, snapshot, offset, follow, relative, milliseconds, width, height, drag=None):
+    """The plate of an on-screen-text caption, as the ASS compiler writes it.
+
+    It follows what the export moves it with: the caption's own keyframes, its parents, the collision
+    offset. Otherwise it belongs to the words in the picture and stays there, with its size, when the
+    caption is put elsewhere, turned or scaled. During a ``drag`` it is where it will be afterwards."""
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QColor
+    left, top, wide, high, colour = snapshot.onscreen_plate
+    px, py = width/max(1, snapshot.playres_x), height/max(1, snapshot.playres_y)
+    painter.save()
+    try:
+        if follow or snapshot.caption_keys or snapshot.caption_opacity != 1.:
+            from ..caption_style.caption_keyframes import snapshot_pose
+            from .caption_pose import apply_pose
+            pose = {**snapshot_pose(snapshot, relative), **(drag or {}),
+                    'scale_x': snapshot.scale_x*100, 'scale_y': snapshot.scale_y*100}
+            # A drag sets a key where the caption has keys, and elsewhere its new resting place.
+            rest = replace(snapshot, **{name: drag[name] for name in ('position_x', 'position_y', 'rotation')
+                                        if name in (drag or {}) and name not in (snapshot.caption_keys or {})})
+            apply_pose(painter, rest, follow.pose(pose, milliseconds) if follow else pose, width, height, offset)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        colour = QColor(colour)
+        colour.setAlpha(255)
+        painter.fillRect(QRectF(left*px, (top-offset)*py, wide*px, high*py), colour)
+    finally:
+        painter.restore()
 
 
 def animated_caption(prepared):
@@ -633,7 +688,9 @@ class CaptionScene(QObject):
         from ..caption_style.word_animation import word_part
         from ..caption_style.caption_keyframes import animated as keyed
         timed = any(keyed(c) or word_part(page.project.effects.get(c.effect_id, {})) for c in cues)
-        if not self.active and len(cues) < 2 and not raster_only and not audio_tail and not independent and not timed and not getattr(page,'_caption_transform_preview',{}):
+        if (not self.active and len(cues) < 2 and not raster_only and not audio_tail and not independent and not timed
+                and not getattr(page,'_caption_transform_preview',{}) and not getattr(page, '_style_scrub_frames', None)
+                and not plate_needs_scene(page.project, cues)):
             return False
         if not self.active:
             self.active = True

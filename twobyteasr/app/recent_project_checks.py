@@ -37,6 +37,7 @@ def library_recents(limit=12):
     from ..projects.studio_project import load_library_index, project_library_root
 
     root = project_library_root()
+    resolved_root = root.resolve()          # index paths are resolved, the setting may not be
     candidates = {Path(key) for key in load_library_index() if Path(key).is_absolute()}
     for folder, dirs, names in os.walk(root):
         dirs[:] = [d for d in dirs if d.casefold() not in _INTERNAL_PROJECT_DIRS]
@@ -44,7 +45,7 @@ def library_recents(limit=12):
     stamps = []
     for path in candidates:
         if path.suffix.lower() != ".2byteproj" or _internal_project_snapshot(
-                path, root if path.is_relative_to(root) else path.parent.parent):
+                path, root if path.is_relative_to(root) else resolved_root):
             continue
         try:
             if path.is_file():
@@ -182,14 +183,7 @@ class RecentChecks(QObject):
         if session and session.active:
             entries = self.owner._loading_recent_entries(session.path)
             if session.view.library_mode:
-                fan = session.view.fan
-                selected = (fan.selected_entry() or {}).get('path')
-                armed = fan.armed
-                fan.set_entries(entries)
-                for index, entry in enumerate(fan.entries):
-                    if entry.get('path') == selected:
-                        fan.set_armed(armed, index)
-                        break
+                session.view.refresh_fan(entries)
             else:
                 session.view._fill_poster(session.path, entries)
 
@@ -198,6 +192,21 @@ def _checks(owner):
     if '_recent_file_checks' not in vars(owner):
         owner._recent_file_checks = RecentChecks(owner)
     return owner._recent_file_checks
+
+
+def loading_order(records):
+    """Sort only the loading fan. Keep legacy order for ties and undated rows."""
+    from datetime import datetime, timezone
+
+    def opened(row):
+        stamp = row.get("last_opened") if isinstance(row, dict) else None
+        try:
+            value = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+            return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        except (ValueError, OverflowError):
+            return datetime.min.replace(tzinfo=timezone.utc)
+
+    return sorted(records, key=opened, reverse=True)
 
 
 def home_records(owner, studio):

@@ -79,6 +79,90 @@ MODULES = (
 )
 
 
+# What the first opening of a project imports on its way, a dependency before what needs it (about 0.25 s,
+# in the middle of building the editor). Loaded while the window has nothing to do (``idle_prepare``);
+# an opening before that imports them itself, as it always did.
+OPENING_MODULES = (
+    'studio.document_client', 'studio.unified_open', 'design.native_loading_cover', 'design.device_pixels',
+    'design.painted_motion', 'design.transitions', 'design.mascot_assets', 'design.frame_clock',
+    'app.bunny_events', 'app.onboarding', 'app.recent_project_checks', 'exports.subtitle_export_widgets',
+    'puppet', 'system.windows_ipc', 'playback.mpv_graphics', 'playback.transition_motion',
+    'playback.effect_shaders', 'playback.effect_device', 'puppet.physics', 'puppet.document',
+    'puppet.store', 'playback.mpv_decode_guard', 'system.resident_worker', 'diagnostics.worker_faults',
+    'diagnostics.process_diagnostics', 'exports.export_run_log', 'system.process_snapshot',
+    'timeline.caption_revision_wire', 'playback.windows_poll_timer', 'projects.media_graph_integrity',
+    'caption_style.style_cleanup', 'projects.color_names', 'recognition.background_lyrics',
+    'projects.low_share_speakers', 'recognition.speaker_recovery', 'projects.source_span_repair',
+    'subtitle_rules.sentence_refine_history', 'recognition.speech_coverage',
+    'projects.project_open_preparation', 'projects.project_recovery_inspection',
+    'timeline.caption_source_receipts', 'recognition.recognition_result', 'exports.export_timeline',
+    'recognition.word_timing_provenance', 'recognition.cue_forced_alignment',
+    'subtitle_rules.display_timing', 'caption_style.subtitle_visibility', 'recognition.recognition_input',
+    'subtitle_rules.math_text', 'caption_style.collision_layout', 'caption_style.continuity_layout',
+    'app.rounded_window', 'app.candy_chrome', 'app.candy_prompt', 'projects.project_recovery_dialog',
+    'timeline.managed_caption_fields', 'projects.project_fields', 'projects.unified_projection',
+    'glossary.listen_intent', 'glossary.listen_samples', 'glossary.listen_learning',
+    'glossary.listen_outbox', 'projects.timing_journal', 'projects.compact_history',
+    'projects.edit_journal', 'projects.caption_reclaim', 'studio.caption_ownership', 'app.film_parts',
+    'app.film_recipes', 'app.film_facts', 'app.film_notes', 'app.film_places', 'app.film_guide',
+    'storage.studio_settings', 'projects.project_summary', 'diagnostics.build_identity',
+    'app.application_settings', 'studio.series_episode_prompt', 'app.bunny_progress', 'app.bunny_actions',
+    'app.bunny_fx_tools', 'app.bunny_puppet_tools', 'app.bunny_subtitle_tools',
+    'glossary.multilingual_terms', 'glossary.query_index', 'glossary.terminology',
+    'timeline.studio_design_target', 'playback.audio_graph', 'playback.linked_preview',
+    'timeline.audio_keyframes', 'playback.unified_plan', 'caption_style.effect_paints',
+    'studio.canvas_visibility', 'caption_style.speaker_names', 'caption_style.resolved_caption_style',
+    'caption_style.export_caption_metrics', 'caption_style.caption_text_layout',
+    'caption_style.caption_font_faces', 'studio.selection_geometry', 'rendering.caption_scene',
+    'rendering.caption_motion_preheater', 'rendering.caption_disk_cache', 'media.indexed_media',
+    'exports.nested_render', 'rendering.caption_playback_cache', 'glossary.visual_emphasis',
+    'playback.audio_readiness', 'diagnostics.publication_metrics', 'diagnostics.playback_metrics',
+    'glossary.literal_automaton', 'media.danmaku_binding', 'studio.danmaku_transaction',
+    'caption_style.speaker_labels', 'caption_design.theme_visual_bounds', 'subtitle_rules.qc_process',
+    'studio.studio_qc_worker', 'projects.subtitle_consistency_ui', 'storage.studio_checkpoint',
+    'projects.unified_storage', 'playback.cut_preview', 'playback.project_edl',
+    'rendering.caption_motion_process', 'playback.playback_plan', 'timeline.media_lane_index',
+    'timeline.held_pictures', 'timeline.text_split', 'recognition.boundary_grades',
+    'timeline.studio_selection', 'app.bunny_resident', 'design.cover_qss', 'cover.cover_widgets',
+    'cover.cover_pro_menu', 'projects.history_compaction', 'cover.cover_snap', 'cover.cover_font_picker',
+    'subtitle_rules.stutter_cleanup',
+)
+
+# What the first edits, the first caption added and the first visit to a tool page import: up to 0.1 s
+# inside one key press. Loaded after the others, also while an open project rests.
+EDITING_MODULES = (
+    'caption_style.motion_backdrop', 'design.card_grid', 'subtitle_rules.segmentation_review',
+    'studio.rough_cut_decisions', 'studio.rough_paragraphs', 'media.sam2_engine', 'studio.sam2_setup',
+    'playback.color_grading_engine', 'playback.looks_engine', 'playback.looks_catalog',
+    'studio.looks_widgets', 'studio.looks_panel', 'studio.asset_vault_grid', 'rendering.overlay_buffer',
+    'rendering.subtitle_raster_publisher', 'playback.video_decode_worker',
+    'rendering.caption_window_revision', 'studio.field_projection', 'studio.native_intent',
+    'studio.native_text', 'timeline.managed_handoffs', 'timeline.managed_view',
+    'timeline.native_projection', 'studio.picture_editor_keys', 'studio.caption_proposals',
+    'studio.field_batches', 'studio.managed_projection', 'studio.timing_proposal', 'timeline.caption_moves',
+    'app.newbie_tasks', 'studio.splice_proposal', 'subtitle_rules.caption_sentence_ends',
+    'timeline.caption_translation_splice', 'timeline.link_timing', 'timeline.managed_caption_split',
+    'playback.native_playback', 'projects.timing_ranges', 'studio.studio_cut_preview',
+    'timeline.audio_clip_trim', 'timeline.caption_translation_revision', 'timeline.studio_ripple_target',
+    'timeline.media_clipboard', 'studio.media_clipboard', 'studio.shot_overlay',
+    'studio.playback_selection_boxes', 'glossary.translation_terms',
+    'subtitle_rules.translation_neighbours', 'timeline.cue_delta', 'studio.media_proposals',
+    'recognition.speech_recovery_project', 'recognition.transcript_acceptance',
+    'timeline.language_review_commands', 'timeline.speech_gap_commands', 'recognition.caption_arbitration',
+    'recognition.cue_evidence_slice', 'recognition.model_execution', 'recognition.asr_source_evidence',
+    'recognition.independent_review', 'recognition.source_candidate_mapping', 'subtitle_rules.english_text',
+    'subtitle_rules.european_text', 'app.extension_events', 'glossary.glossary_autosave',
+    'studio.studio_glossary_autosave', 'studio.object_mask_tool', 'cover.cover_snap.geometry',
+    'cover.cover_snap.qt', 'studio.caption_seek_preparation', 'rendering.alpha_geometry',
+    'subtitle_rules.machine_text_policy', 'studio.rehearsal', 'timeline.cut_ripple', 'timeline.cut_sheet',
+    'timeline.cut_compile', 'timeline.caret_split', 'timeline.transition_command', 'caption_style.scope_faces',
+    'caption_style.paint_patch', 'studio.project_defaults', 'studio.recognition_preview',
+    'studio.studio_link_import', 'studio.studio_media_drop', 'timeline.clip_speed', 'timeline.razor_splice',
+    'timeline.studio_snap_policy', 'timeline.clip_gain', 'timeline.caption_copy_command',
+    'subtitle_rules.translation_split', 'studio.source_view_size', 'studio.text_edit_submission',
+)
+
+
 def import_module(name):
     """Import through builtins.__import__, which PySide wraps.
 

@@ -82,7 +82,12 @@ class _VisualTermEdit(SetCueFieldsCommand):
 
     def _apply(self, values):
         super()._apply(values)
-        self.observe_visual(values is self.before)
+        if (tell := self.on_screen()) is not None:
+            tell(values is self.before)
+
+    def on_screen(self):
+        """The glossary learns from the words the project shows: after the writer took them, and again at an undo."""
+        return self.observe_visual
 
 
 def visual_command_for(page, project, cue, replacement, projected_id):

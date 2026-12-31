@@ -1156,13 +1156,13 @@ class ShapeCard(QObject):
 
     # ---- keyed values
     def value_changed(self, name, value, preview):
-        """A box or slider of ``name`` moved (``value`` in shown units; None: write the value shown)."""
+        """A box or slider of ``name`` moved (``value`` in shown units; None: it was let go)."""
         if self._updating:
             return
         if value is None:
             value = self._pending.pop(name, None)
             if value is None:
-                value = self.spins[name].value()
+                return                                  # left without a change
         else:
             self._pending[name] = value
         for spin in self.fields.get(name, ()):          # the other boxes and the popover's slider follow

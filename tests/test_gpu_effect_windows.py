@@ -45,7 +45,7 @@ def test_physics_and_bezier_at_nonzero_worker_in_match_the_full_curve():
     data=bytes.fromhex(lines[lines.index('//!TEXTURE Pose')+5])
     table=np.frombuffer(data,'<f4').reshape(-1,2,4)
     for i in range(5):
-        ms=1000+Fraction(1000*i,60)
+        ms=1000+Fraction(1000*i,60)+Fraction(1,2)      # half a millisecond into the frame, like the painter
         pose=sampled_transform(_DEFAULTS,clip['effects'],ms)
         np.testing.assert_allclose(table[i],affine(pose,320,180),atol=1e-7)
     assert sampled_transform(_DEFAULTS,clip['effects'],1000)['position_x']!=.75

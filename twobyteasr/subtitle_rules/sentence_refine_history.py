@@ -3,6 +3,9 @@
 import json
 from pathlib import Path
 
+from ..projects.document_read import read_cues, read_value
+
+
 def _repair_key(row):
     return (row.get('content_start'), row.get('content_end'), row.get('origin'),
             tuple(row.get('before', ())), tuple(row.get('after', ())))
@@ -57,7 +60,7 @@ def recover_grouping_windows(project, report=None):
         matched = []
         if historical_text:
             left, right = min(historic_times), max(historic_times)
-            for cue in project.cues:
+            for cue in read_cues(project):
                 if cue.start_ms >= right + 350 or cue.end_ms <= left - 350:
                     continue
                 info = current.get(cue.id, {})
@@ -98,7 +101,7 @@ def import_grouping_history(project):
         if key in known or not sources or not fingerprint:
             continue
         matched = []
-        for cue in project.cues:
+        for cue in read_cues(project):
             info = spans.get(cue.id, {})
             parts = info.get('parts', ())
             if not parts or not {part.get('source_id') for part in parts} <= sources:
@@ -127,10 +130,10 @@ def map_grouping_window(project, window, candidates=None):
     expected = content_exact(window.get('input_text', ''))
     if not expected:
         return ()
-    spans = project.generation_metadata.get('segmentation_source_spans', {}).get('cues', {})
+    spans = read_value(project, 'generation_metadata', 'segmentation_source_spans', {}).get('cues', {})
     sources = set(window.get('source_ids', ()))
     eligible = []
-    for cue in project.cues if candidates is None else candidates:
+    for cue in read_cues(project) if candidates is None else candidates:
         if cue.start_ms >= end + 350 or cue.end_ms <= start - 350:
             continue
         parts = spans.get(cue.id, {}).get('parts', ())

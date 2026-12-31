@@ -1,4 +1,8 @@
-"""Small, palette-driven print blocks. Each ink is a path of disjoint runs."""
+"""Small, palette-driven print blocks. Each ink is a path of disjoint runs.
+
+Only draws captions saved while the five fixed media existed (until 2026-12-31), so that they keep looking as they did.
+New captions never come here: see open_design and open_scene.
+"""
 from collections import defaultdict
 from random import Random
 import re
@@ -133,6 +137,32 @@ def _sprite(kind, v, n, rng):
         plus(4,3,'A')
         for i in range(n+3):
             bar(3+i*2,18+i%2,2,2,rng.choice('APS'))
+    elif kind=='steps':
+        # A flight of plain blocks, each with a lit top and a dark side.
+        for i in range(4):
+            x,top=1+i*5,16-i*(3+v%2)
+            for y in range(top,20,4):
+                bar(x,y,5,4,'M')
+                bar(x+4,y,1,4,'S')
+                bar(x,y+3,5,1,'S')
+            bar(x,top,5,2,'E')
+            bar(x,top,4,1,'H')
+            grid[x+1+rng.randrange(3),top+3]='P'
+        for i in range(n):
+            bar(2+i*4,3+(i+v)%3,2,2,'A' if i%2 else 'W')
+    elif kind=='spark':
+        # A four-way glint: long arms, short diagonals.
+        arm=8+v//2
+        for i in range(-arm,arm+1):
+            wide=1 if abs(i)>arm//2 else 2
+            bar(11+i,11-wide+1,1,2*wide-1,'E' if abs(i)>3 else 'H')
+            bar(11-wide+1,11+i,2*wide-1,1,'E' if abs(i)>3 else 'H')
+        for i in range(2,4+v%2):
+            for a,b in ((1,1),(1,-1),(-1,1),(-1,-1)):
+                grid[11+a*i,11+b*i]='B'
+        bar(10,10,3,3,'W')
+        for i in range(n+1):
+            plus(3+(i%2)*16,4+(i//2)*13,'A')
     # One-pixel keyline around the union, including the negative spaces.
     result={(x+dx,y+dy):'D' for x,y in grid for dx,dy in ((1,0),(-1,0),(0,1),(0,-1))}
     result.update(grid)
@@ -183,7 +213,7 @@ def _cube(v,n,rng):
 
 def draw(row, colors):
     kind=row['kind']
-    if kind not in ('flask','wand','rune','cube','pick','ore'):
+    if kind not in ('flask','wand','rune','cube','pick','ore','steps','spark'):
         raise ValueError('未知印版')
     def field(key,value,lo,hi):
         x=row.get(key,value)

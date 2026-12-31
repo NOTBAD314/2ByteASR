@@ -94,6 +94,9 @@ def recalls(question):
                 and not re.search(r'帮|请|再|能不能|可不可以|(?:可以|行|好)吗|跟刚|像刚|照刚',asked))
 
 
+RIPPLES=('cut_out','trim_clip','delete_clip','set_clip_speed','apply_pause_cuts','apply_cut_sheet')
+
+
 def unsupported(chat,reply):
     """Require a matching operation, not just any successful tool in this question."""
     from .bunny_lore import to_hans
@@ -102,6 +105,8 @@ def unsupported(chat,reply):
     said=re.sub(r'(?:还没|没|尚未|并未|没有|未|不曾|需要|请先)(?:有|做|进行)?(?:正式|手动)?(?:保存|存档|导出)', '', said)
     receipts=chat.action_log[getattr(chat,'_log_mark',0):]
     keys={k for k,_ in chat._progress.done_keys}
+    if any(k=='local_mcp' and any(f'"{tool}"' in args for tool in RIPPLES) for k,args in chat._progress.done_keys):
+        keys.add('cut_range')                       # called by itself or in a plan: the captions after it moved along
     earlier=set()
     if recalls(getattr(chat,'_question','')):
         receipts=chat.action_log

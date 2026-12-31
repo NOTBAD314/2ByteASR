@@ -22,6 +22,28 @@ import json
 import sys
 import traceback
 
+# Source-only opt-in. Dispatch before logging, settings and single-instance setup.
+if (__name__ == "__main__" and not getattr(sys, "frozen", False)
+        and os.environ.get("TWOBYTE_UNIFIED_STUDIO") != "1"
+        and len(sys.argv) == 2 and sys.argv[1].lower().endswith(".2byteproj")):
+    from twobyteasr.studio.document_client import native_file
+    if native_file(sys.argv[1]):
+        sys.argv.insert(1, "--rust-document")
+
+if (__name__ == "__main__" and not getattr(sys, "frozen", False)
+        and sys.argv[1:2] == ["--rust-document"]):
+    from twobyteasr.studio.document_client import main as document_main
+    raise SystemExit(document_main(sys.argv[2:]))
+
+if (__name__ == "__main__" and not getattr(sys, "frozen", False)
+        and sys.argv[1:2] == ["--rust-rescue"]):
+    import runpy
+    _rescue = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rust-render")
+    sys.path.insert(0, _rescue)
+    del sys.argv[1]
+    runpy.run_path(os.path.join(_rescue, "rescue.py"), run_name="__main__")
+    raise SystemExit(0)
+
 _native_browser_launch = len(sys.argv) >= 2 and (
     sys.argv[1].startswith("chrome-extension://")
     or sys.argv[1].lower().replace("\\", "/").endswith("/browser-helper-host-firefox.json"))
@@ -49,6 +71,17 @@ def application_root() -> str:
     if getattr(sys, "frozen", False):
         return os.path.dirname(os.path.abspath(sys.executable))
     return os.path.dirname(os.path.abspath(__file__))
+
+
+def _instance_root() -> str:
+    """An isolated Studio must never forward a project to another profile."""
+    if os.environ.get("TWOBYTE_UNIFIED_STUDIO") == "1":
+        from twobyteasr.system.studio_mode import daily
+        if daily():
+            return application_root()
+        from twobyteasr.studio.unified_open import isolated_home
+        return str(isolated_home())
+    return application_root()
 
 
 def _startup_runtime_snapshot() -> dict[str, object]:
@@ -176,7 +209,7 @@ def _write_setup_marker() -> None:
     otherwise keep showing the first-run dialog. The marker is written next
     to this script; the path is normalized and confined to the script dir.
     """
-    if os.environ.get('TWOBYTEASR_TEST_ROOT'):
+    if os.environ.get('TWOBYTEASR_TEST_ROOT') or os.environ.get('TWOBYTE_UNIFIED_HOME'):
         # A source acceptance run owns its profile, not the operator's install.
         return
     try:
@@ -282,6 +315,14 @@ def main() -> int:
         from twobyteasr.local_mcp.mcp_stdio import main as mcp_stdio_main
         return mcp_stdio_main(sys.argv[2:])
     _tolerant_console()
+    if len(sys.argv) == 3 and sys.argv[1] == '--listen-trial':
+        # The isolated listen-check trial (app.listen_trial): its own data folder, its label set opened.
+        from twobyteasr.app import listen_trial
+        try:
+            sys.argv[1:] = [str(listen_trial.prepare(sys.argv[2]))]
+        except listen_trial.TrialError as exc:
+            _show_error("2ByteASR 智能听校试用", str(exc))
+            return 2
     if len(sys.argv) >= 2 and sys.argv[1] == '--ai-cut':
         # AI 剪辑命令行（2026-12-13）：素材索引、编剪辑稿、读回、导出、渲染，不开窗口。
         from twobyteasr.timeline.cut_cli import main as ai_cut_main
@@ -324,6 +365,9 @@ def main() -> int:
     if len(sys.argv) == 3 and sys.argv[1] == '--moss-full-context-audit':
         from twobyteasr.acceptance.moss_full_context_audit import main as moss_audit
         return moss_audit(sys.argv[2])
+    if len(sys.argv) == 3 and sys.argv[1] == '--paid-answers-audit':
+        from twobyteasr.acceptance.paid_answers_audit import main as paid_answers_audit
+        return paid_answers_audit(sys.argv[2])
     if len(sys.argv) > 2 and sys.argv[1] == '--glossary-update-self-test':
         # 真实联网词库更新自检（源码与冻结 EXE 同入口；不写词库，只落结果 JSON）
         from twobyteasr.acceptance.glossary_update_selftest import main as glossary_self_test
@@ -376,7 +420,7 @@ def main() -> int:
     # An empty second launch only needs the existing local socket and its ACK.
     if len(sys.argv) == 1 and browser_request is None:
         from twobyteasr.app.single_instance import SingleInstanceGuard
-        if SingleInstanceGuard.wake_existing(application_root()):
+        if SingleInstanceGuard.wake_existing(_instance_root()):
             return 0
     import multiprocessing
 
@@ -393,6 +437,9 @@ def main() -> int:
     _startup_mark("PYTHON_ENTRY", parent_pid=os.getppid(),
                   entry="packaged" if getattr(sys, "frozen", False) else "source",
                   mode="browser-link" if browser_request else "desktop")
+    # ``platform`` starts cmd.exe twice to learn the Windows version (2026-12-23).
+    from twobyteasr.system.windows_version import answer_platform_from_registry
+    answer_platform_from_registry()
     from twobyteasr.diagnostics.editor_diagnostics import install_early
     diagnostic_session = install_early(prepare_source_identity=not getattr(sys, "frozen", False),
                                        defer_gui_modules=True)
@@ -409,7 +456,7 @@ def main() -> int:
     from twobyteasr.design.transitions import install as install_dialog_motion
     install_dialog_motion(app)   # 2026-11-18: dialogs grow out of their button and shrink back
     _startup_mark("EARLY_QT_READY")
-    instance_guard = SingleInstanceGuard(SingleInstanceGuard.application_name(application_root()))
+    instance_guard = SingleInstanceGuard(SingleInstanceGuard.application_name(_instance_root()))
     _startup_mark("EARLY_INSTANCE_GUARD_CREATED")
     launch = instance_guard.route_launch(media_arguments, browser_request)
     if launch != "owner":
@@ -477,6 +524,7 @@ def main() -> int:
             RuntimePathsError,
             bootstrap_runtime_paths,
             get_last_path_recovery_notice,
+            model_root_state,
         )
 
         if os.environ.get('TWOBYTEASR_ACCEPTANCE_DIR'):
@@ -484,7 +532,10 @@ def main() -> int:
             isolate_acceptance_settings()
 
         try:
-            runtime_paths = bootstrap_runtime_paths(install_root=application_root(), persist=True)
+            # 2026-12-23: only registered and known model folders, no search over the disks, and no
+            # waiting for one that is asleep or away (app.model_location_check settles it after Home).
+            runtime_paths = bootstrap_runtime_paths(install_root=application_root(), persist=True, defer=True)
+            _startup_mark("PATHS_READY", model_root_state=model_root_state() or "here")
         except RuntimePathsError as path_exc:
             launch_picture.dismiss(fade=False)
             _append_startup_log(f"PATH_REGISTRATION_ERROR={path_exc}")
@@ -539,8 +590,12 @@ def main() -> int:
         # symbols (~0.4 s); it is written once the window is interactive.
         after_startup_idle(write_runtime_fingerprint)
         from threading import Thread
-        from twobyteasr.media.link_authorization import clean_expired_requests
-        after_startup_idle(lambda: Thread(target=clean_expired_requests, daemon=True,
+
+        def clean_link_requests():
+            # Its module brings the web client and OpenSSL; nothing on Home needs them (2026-12-23).
+            from twobyteasr.media.link_authorization import clean_expired_requests
+            clean_expired_requests()
+        after_startup_idle(lambda: Thread(target=clean_link_requests, daemon=True,
                                           name="link-request-cleanup").start())
 
         _startup_mark("IMPORTS_DONE")
@@ -606,6 +661,20 @@ def main() -> int:
         except Exception:
             pass
         _flush_owned_clipboard()
+        # The normal interpreter exit hooks below will not run. Only touch
+        # an already loaded worker pool, after the application closed its pages.
+        memory = sys.modules.get("twobyteasr.glossary.adaptive_service")
+        if memory is not None:
+            try:
+                memory.shutdown()
+            except Exception:
+                pass
+        workers = sys.modules.get("twobyteasr.system.resident_worker")
+        if workers is not None:
+            try:
+                workers.close_shared_worker()
+            except Exception as exc:
+                _append_startup_log(f"worker shutdown failed: {type(exc).__name__}")
         # 2026-10-10: the untyped call truncated the pseudo handle of
         # GetCurrentProcess() to 32 bits, so TerminateProcess failed with
         # ERROR_INVALID_HANDLE and every exit fell through to the full

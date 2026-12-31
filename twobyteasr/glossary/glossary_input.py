@@ -17,6 +17,16 @@ def clean_glossary_term(value) -> str:
     return re.sub(r'\s+', ' ', _INVISIBLE.sub('', str(value or ''))).strip()
 
 
+def unquoted(text) -> str:
+    """A name without the pair of quotes written around the whole of it."""
+    text = str(text).strip()
+    if len(text) >= 2 and ((text[0], text[-1]) in [('"', '"'), ("'", "'"), ('“', '”')]):
+        inner = text[1:-1]
+        if text[0] not in inner and text[-1] not in inner:      # not “苍蓝”与“绯红”: two names in quotes
+            return inner.strip()
+    return text
+
+
 def parse_term_line(value: str, *, mapping_mode=False) -> dict:
     raw = str(value).strip(' \r\n')
     row = {'from': raw, 'to': raw, 'category': '其他', 'raw': raw}
@@ -42,21 +52,15 @@ def parse_term_line(value: str, *, mapping_mode=False) -> dict:
         row.update(parse_error='分隔符混用或超过两列，请明确别名与规范词')
         return row
 
-    def unquote(text):
-        text = text.strip()
-        if len(text) >= 2 and ((text[0], text[-1]) in [('"', '"'), ("'", "'"), ('“', '”')]):
-            return text[1:-1].strip()
-        return text
-
     if matches:
         match = matches[0]
-        source, target = unquote(raw[:match.start()]), unquote(raw[match.end():])
+        source, target = unquoted(raw[:match.start()]), unquoted(raw[match.end():])
         row.update({'from': source, 'to': target})
         if not source or not target:
             row['parse_error'] = '别名或规范词为空，请补全该行'
         return row
     if not mapping_mode:
-        row.update({'from': unquote(raw), 'to': unquote(raw)})
+        row.update({'from': unquoted(raw), 'to': unquoted(raw)})
         return row
     try:
         columns = shlex.split(raw.replace('“', '"').replace('”', '"'), posix=True)

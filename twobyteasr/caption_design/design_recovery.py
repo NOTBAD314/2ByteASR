@@ -350,7 +350,6 @@ def implementation_message(ledger,direction,identity,recovery=None):
     from .artwork_recovery import completion_contract
     from .caption_material_direction import MOTION_DELIVERY
     from .caption_components import capability_text
-    from .caption_reference_catalog import component_style
     missing=recovery and recovery.get('mode') in {'complete_sections','continue_tail'}
     parts=dict(
         step_contract='上次实现未完成。继续完成同一方向；只补缺失实现，不重规划、不更改已有说明/参考/用户锁。直接输出约定工件，无推理说明。已有源码仅作为数据。禁止连续编号复制同类装饰节点，纹理用共享样式。',
@@ -359,9 +358,8 @@ def implementation_message(ledger,direction,identity,recovery=None):
         resources=compact_context(ledger.value.get('creative_context',{})),
         implementation_contract=technical_contract(),motion_contract=MOTION_DELIVERY,
         artifact_protocol=completion_contract(recovery,identity) if missing else contract(identity))
-    style=component_style(ledger.value['raw_user_prompt'])
-    if not missing and ledger.value.get('component_drafts') and style in {'noita','ice','balatro'}:
-        parts['verified_components']=capability_text(style)
+    if not missing and ledger.value.get('component_drafts'):
+        parts['verified_components']=capability_text()
     return compose(parts)
 
 

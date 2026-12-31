@@ -60,6 +60,16 @@ HINTS = {hint.key: hint for hint in (
           '跑完了！还有 {count} 处待复核，按 **R** 进审核模式，1–4 键很快能过完。'),
          (('带我去审核', '带我去审核模式，逐条确认需复核项'), ('为什么要复核？', '为什么会有需复核项？')),
          cooldown_s=120, per_session=4, mood='happy'),
+    Hint('recognition_partial',
+         ('字幕能用了，不过还有一小部分没补回来，结果页写了在哪几秒，点进去就能只重试那一段。',
+          '识别只完成了一部分：结果页列着缺的位置，要我帮你看看怎么处理吗？'),
+         (('还缺哪里？', '这次识别哪些地方没有字幕？该怎么处理？'), ('先不用', '')),
+         cooldown_s=120, per_session=4, mood='happy'),
+    Hint('recognition_unfinished',
+         ('字幕能用了，不过有一步没有跑完，结果页写了是哪一步，点进去就能补做。',
+          '字幕已经有了，还有一步没做完。要我帮你看看是哪一步吗？'),
+         (('是哪一步？', '这次识别哪一步没有完成？该怎么补做？'), ('先不用', '')),
+         cooldown_s=120, per_session=4, mood='happy'),
     Hint('recognition_failed',
          ('这次识别没跑成。先别急着再点一次，我翻下记录看看卡在哪了。',
           '识别失败了……不是你点错，要我帮你查下原因吗？'),
@@ -281,12 +291,17 @@ def wording(hint: Hint, facts: dict | None = None) -> tuple:
     return line, buttons
 
 
-def outcome_event(status: str, review_count: int = 0) -> tuple:
-    """A finished recognition's report status -> (event, facts) or ('', {})."""
+def outcome_event(status: str, review_count: int = 0, *, missing: bool = True) -> tuple:
+    """A finished recognition's report status -> (event, facts) or ('', {}).
+
+    ``missing``: words are missing somewhere; else a step (AI proofreading, …) did not finish.
+    """
     status = str(status or '')
     if status in ('failed', 'interrupted', 'needs_recovery', 'empty_result'):
         return 'recognition_failed', {}
-    if status in ('completed', 'partial', 'ok', 'success', 'done'):
+    if status in ('partial', 'partial_recovery'):
+        return 'recognition_partial' if missing else 'recognition_unfinished', {}
+    if status in ('completed', 'ok', 'success', 'done'):
         return ('recognition_review', {'count': int(review_count)}) if review_count else ('recognition_done', {})
     return '', {}
 

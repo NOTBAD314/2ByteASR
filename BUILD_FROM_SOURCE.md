@@ -1,3 +1,24 @@
+# Build 2ByteASR from source
+
+## 2.0 and later (Windows, native Studio core)
+
+Extract the Source and ThirdParty-Materials archives of one release into the same new directory `<root>/sources/<name>`. `SOURCE_SNAPSHOT.json` lists every file and the build's source fingerprint; `BUILD_ENVIRONMENT.json` lists the Python packages (Python 3.10).
+
+The three native programs are plain Cargo crates in this tree, built with Rust 1.100.0 for `x86_64-pc-windows-msvc`:
+
+~~~powershell
+cargo build --release --locked --manifest-path rust-document\Cargo.toml     # twobyte-document.exe, with rust-subtitles
+cargo build --release --locked --manifest-path rust-render\Cargo.toml       # twobyte-render-worker.exe
+python scripts\build_studio_tempo.py                                        # tb_tempo.dll from native\tb_tempo
+python scripts\build_subtitle_search.py                                     # subsearch.exe from native\subtitle_search
+python scripts\build_tubai_core.py                                          # tubai_core.dll
+python scripts\build_native_engine.py                                       # twobyte_gpu, the 3D and caption engine
+~~~
+
+`scripts/build_studio_daily_native.py` runs the same steps on a clean commit, `scripts/build_unified_candidate.py --release <version>` freezes the program with PyInstaller, and `scripts/release_pipeline.py adopt` makes the installer with Inno Setup 6. The order and the folders they expect are in RELEASING.md. The crates inside the programs and their licenses are listed in `licenses/studio-core-crates.json`, `licenses/native-engine-crates.json` and `licenses/subtitle-search-crates.json`.
+
+The sections below describe older releases.
+
 # Build the 0.5.0 paired source on Windows
 
 Extract 2ByteASR-Source-0.5.0.zip and 2ByteASR-ThirdParty-Materials-0.5.0.zip into the same NEW directory. SOURCE_SNAPSHOT.json records every selected file, the dirty original worktree/base commit, exact build-input paths and source SHA. This is a full internal paired source tree, distinct from the limited public source candidate.

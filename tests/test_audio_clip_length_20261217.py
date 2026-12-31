@@ -128,17 +128,14 @@ def test_q_and_w_set_the_ends_of_a_chosen_sound_and_never_cut_the_video(app, sou
     timeline.playhead_ms = 6200
     page._dispatch_shortcut_sequence("W")
     assert _ends(page, first) == (5000, 6200, 2000, 3200)
-    # Longer too: the playhead outside the clip pulls the end out to it ...
+    assert _pictures(page) == pictures
+    # 2026-12-23: a sound chosen somewhere else is not reached for. The film under the playhead is cut.
     timeline.playhead_ms = 8000
     page._dispatch_shortcut_sequence("W")
-    assert _ends(page, first) == (5000, 8000, 2000, 5000)
-    # ... as far as the next clip lets it.
-    timeline.playhead_ms = 10_000
-    page._dispatch_shortcut_sequence("W")
-    assert _ends(page, first)[1] == 9000 and _ends(page, second) == (9000, 11000, 0, 2000)
-    assert _pictures(page) == pictures
+    assert _ends(page, first) == (5000, 6200, 2000, 3200)
+    assert _pictures(page) != pictures
     page.undo_stack.undo()
-    assert _ends(page, first) == (5000, 8000, 2000, 5000)
+    assert _pictures(page) == pictures and _ends(page, second) == (9000, 11000, 0, 2000)
 
 
 def test_sound_linked_to_a_picture_is_trimmed_with_it(app, sounds):

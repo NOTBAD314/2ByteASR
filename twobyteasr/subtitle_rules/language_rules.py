@@ -11,6 +11,7 @@ Model capabilities are recorded separately per role, because a model that can
 transcribe a language cannot necessarily align or diarize it.
 """
 from __future__ import annotations
+from collections.abc import Mapping
 
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -275,7 +276,7 @@ def active_task_language() -> str:
 def project_language(project) -> str:
     """The spoken language recorded for a project ('' for older projects = Chinese rules)."""
     metadata = getattr(project, "generation_metadata", None) or {}
-    value = (metadata.get("language") or {}) if isinstance(metadata, dict) else {}
+    value = (metadata.get("language") or {}) if isinstance(metadata, Mapping) else {}
     raw = (value.get('requested') if value.get('requested') and str(value['requested']).lower()!='auto' else value.get('code')) if isinstance(value,dict) else value
     code = normalize_language(raw)
     from .segmentation_profiles import PROFILES
@@ -325,7 +326,7 @@ def is_european(language=None) -> bool:
     return (active_task_language() if language is None else normalize_language(language)) in EUROPEAN
 
 
-_JA_PAUSE_PUNCTUATION = re.compile(r"[、。，．,]+")
+_JA_PAUSE_PUNCTUATION = re.compile(r"(?:[、。．]|[，,](?!(?<=[0-9].)[0-9]{3}(?![0-9])))+")  # not the comma of 12,800
 
 
 def japanese_display_source(text: str) -> str:

@@ -108,6 +108,10 @@ def start_snap_cuts(page, cue_ids=None) -> None:
         current = {c.id: (c.start_ms, c.end_ms) for c in page.project.cues} if page.project is project else {}
         fresh = [c for c in result if current.get(c.right_id, (None, None))[0] == c.old_ms
                  and current.get(c.left_id, (None, None))[1] == c.old_ms]
+        from ..subtitle_rules.subtitle_translation import locked_cue_ids
+        from ..timeline.studio_caption_timeline import locked_caption_speakers
+        locked = locked_cue_ids(project, locked_caption_speakers(project, page), layer='original') if fresh else ()
+        fresh = [c for c in fresh if c.left_id not in locked and c.right_id not in locked]
         if not fresh:
             message(tr("没有需要校正的切点（已实测或停顿不明确的切点保持不变）"))
             return

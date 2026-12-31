@@ -20,6 +20,24 @@ from ..i18n import bind_text, tr
 class TimelinePointerMotionMixin:
     @measured('mouse_move')
     def mouseMoveEvent(self, event: QMouseEvent):
+        # Hover asks about gain, transitions, edges and captions in the same
+        # layout. Never reuse the result on another sample or a track edit.
+        if self._track_resize_drag is not None or (
+                event.buttons() and not self._scrub_drag and self._clip_drag is None):
+            return self._move_pointer(event)
+        self._pointer_geometry_cache = {}
+        try:
+            return self._move_pointer(event)
+        finally:
+            self._pointer_geometry_cache = None
+
+    def _move_pointer(self, event: QMouseEvent):
+        if (not event.buttons() and (self._drag or self._marquee_origin is not None or self._group_drag)):
+            # A release outside the window need not deliver UngrabMouse.
+            # Never consume a later hover as the final drag sample.
+            self.cancel_selection_gesture(interrupted=True)
+            event.accept()
+            return
         if self.waveform_timing.move(event):
             event.accept()
             return
@@ -50,9 +68,18 @@ class TimelinePointerMotionMixin:
             event.accept()
             return
         if self._group_drag is not None:
+            moving = self._group_drag['moved']
             self._move_clip_group(event.position(), event.modifiers())
-            self.setCursor(Qt.ClosedHandCursor)
-            self.update()
+            cursor = Qt.ForbiddenCursor if self._group_drag.get('refused') else Qt.ClosedHandCursor
+            if self.cursor().shape() != cursor:
+                self.setCursor(cursor)
+            if moving:
+                # The first move published the linked selection and rebuilt
+                # the backing picture without it. Only the outline and snap
+                # guide move until release, cancellation or a track change.
+                QWidget.update(self)
+            else:
+                self.update()
             event.accept()
             return
         if self._track_resize_drag is not None:
@@ -214,6 +241,7 @@ class TimelinePointerMotionMixin:
                 from .shot_overlay import scrub_time
                 milliseconds = scrub_time(self, point.x(), event.modifiers())
                 self._paint_playhead_at(milliseconds)
+                self._pointer_geometry_cache = None
                 self.seek_requested.emit(milliseconds / 1000.0)
             event.accept()
             return
@@ -229,9 +257,17 @@ class TimelinePointerMotionMixin:
             return
         if self._marquee_origin is not None and not self._drag:
             current = event.position().toPoint()
+            previous = self._marquee_rect
             self._marquee_rect = QRectF(self._marquee_origin, current).normalized()
-            self._publish_clip_selection(self._selection_at_rect(self._marquee_rect))
-            self.update()
+            selection = self._selection_at_rect(self._marquee_rect)
+            if (previous is None or not self._unified_selection or self.selected_gap is not None
+                    or self.selected_track_header is not None or self.clip_selection() != selection):
+                self._preview_marquee(selection)
+            else:
+                # Only the translucent box changed. Painting the union clears
+                # its old edge, including the antialiased outline at high DPI.
+                damage = previous.united(self._marquee_rect).toAlignedRect().adjusted(-3, -3, 3, 3)
+                QWidget.update(self, damage)
             return
         if not self._drag:
             point = event.position().toPoint()
@@ -294,7 +330,12 @@ class TimelinePointerMotionMixin:
                     from ..timeline.studio_track_delete import delete_label
                     hovered = (f"audio:{audio_track_id}", audio_action)
                     self.setCursor(Qt.CursorShape.PointingHandCursor)
-                    bind_text(self, {'muted': '静音或恢复此音轨', 'solo': 'Solo / 独听（可多选；Mute优先；全关恢复混音）', 'delete': delete_label(self.project, 'audio', audio_track_id) + '（可撤销，不删除文件）'}[audio_action], property='toolTip')
+                    if audio_action == 'locked':
+                        from ..timeline.studio_track_gain import lock_words
+                        words, values = lock_words(self.project, audio_track_id)
+                        bind_text(self, words, property='toolTip', **values)
+                    else:
+                        bind_text(self, {'muted': '静音或恢复此音轨', 'solo': 'Solo / 独听（可多选；Mute优先；全关恢复混音）', 'delete': delete_label(self.project, 'audio', audio_track_id) + '（可撤销，不删除文件）'}[audio_action], property='toolTip')
                 track_id = self._video_track_at(point)
                 action = video_track_header_action_at(point.x(), point.y(), self._video_track_rect(track_id)) if track_id else ""
                 if hovered is None and track_id and action:
@@ -434,9 +475,21 @@ class TimelinePointerMotionMixin:
         else:
             self.update()
 
+    def _where(self, cue_ids, clip_ids=()) -> dict:
+        """The places of these captions and clips now. A key pressed during a drag can cut, move or delete what is held:
+        the release then has nothing to move any more, and what it was told at the press is no longer true."""
+        rows = self._timeline_cue_by_id
+        found = {key: (row.start_ms, row.end_ms) for key in cue_ids if (row := rows.get(key)) is not None}
+        if clip_ids and self.project:
+            found.update((clip.id, (clip.timeline_in_ms, clip.timeline_out_ms))
+                         for tracks in (self.project.video_tracks, self.project.audio_tracks)
+                         for track in tracks for clip in track.clips if clip.id in clip_ids)
+        return found
+
     def cancel_timing_edit(self) -> bool:
         if not self._drag:
             return False
+        self._click_navigation = None
         self._clear_timing_edit()
         self.timing_edit_finished.emit(False)
         self.interaction_changed.emit(False)
@@ -445,6 +498,7 @@ class TimelinePointerMotionMixin:
     def _clear_timing_edit(self) -> None:
         self._timing_frame_timer.stop()
         self._pending_timing_pointer = None
+        self._timing_paint_input = None
         self._drag = None
         self._seam_candidate = None
         self._roll_pair = None
@@ -464,12 +518,43 @@ class TimelinePointerMotionMixin:
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.update()
 
-    def cancel_selection_gesture(self) -> bool:
+    def cancel_selection_gesture(self, *, interrupted=False, replacing=False) -> bool:
+        """End a pointer draft once, without turning a delayed release into an edit.
+
+        Focus changes must leave idle keyframe selections and merge anchors
+        alone. The ruler owns a separate deferred seek on deactivation.
+        """
+        self._click_navigation = None
+        if self.cancel_timing_edit() or self.waveform_timing.cancel() or self._range_release(cancel=True):
+            return True
         from .timeline_track_gain import finish
         from .transition_length import finish as finish_length
         if finish(self, cancel=True) or finish_length(self, cancel=True): return True
-        if self.puppet_rows is not None and self.puppet_rows.cancel(): return True
-        if self.finish_scrub():
+        if (self.puppet_rows is not None and (not interrupted or self.puppet_rows.drag is not None)
+                and self.puppet_rows.cancel()):
+            return True
+        if not interrupted and self.finish_scrub():
+            return True
+        if (self._clip_drag or self._segment_drag or self._track_reorder_drag
+                or self._speaker_reorder_drag or self._pan_drag or self._track_resize_drag):
+            self._clip_scroll_timer.stop()
+            self._clip_drag = self._segment_drag = self._track_reorder_drag = None
+            resize = self._track_resize_drag
+            self._speaker_reorder_drag = self._pan_drag = self._track_resize_drag = None
+            self._pan_drag_moved = self._snap_bypass = False
+            self._snap_target = None
+            self.setToolTip("")
+            self.unsetCursor()
+            self.interaction_changed.emit(False)
+            if resize:
+                kind = resize['kind']
+                if resize.get('prior_override') is None:
+                    self._reset_track_height_kind(kind)
+                else:
+                    self.set_track_height(kind, resize['prior_override'])
+            else:
+                self._sync_scrollbars()
+            self.update()
             return True
         if self._razor_drag is not None:
             # Esc during a pressed cut: nothing is written; the release that
@@ -478,9 +563,9 @@ class TimelinePointerMotionMixin:
             self.interaction_changed.emit(False)
             self._clear_razor_preview()
             return True
-        if self._razor_hover is not None:
+        if not interrupted and self._razor_hover is not None:
             self._clear_razor_preview()  # hover only: Esc keeps its usual meaning
-        if self._merge_drag is not None or self._merge_anchor_id:
+        if self._merge_drag is not None or (self._merge_anchor_id and (not interrupted or replacing)):
             # Esc drops the pending merge (and its anchor); nothing is written.
             if self._merge_drag is not None:
                 self._merge_swallow_release = True
@@ -490,13 +575,14 @@ class TimelinePointerMotionMixin:
             self._merge_hover_id = ""
             self._refresh_merge_preview()
             return True
-        busy=self._group_drag is not None or self._marquee_origin is not None
-        if not busy:return False
-        self._group_drag=None
-        self._snap_target=None
-        if self._marquee_origin is not None and self._marquee_base is not None:
-            self._publish_clip_selection(self._marquee_base)
-        self._marquee_origin=self._marquee_rect=None
+        if self._group_drag is None and self._marquee_origin is None:
+            return False
+        self._group_drag = self._snap_target = None
+        base = self._marquee_base if self._marquee_origin is not None else None
+        self._marquee_base = self._marquee_origin = self._marquee_rect = None
+        self._marquee_candidates = []
+        if base is not None and not replacing:
+            self._publish_clip_selection(base)
         self.interaction_changed.emit(False)
         self.setCursor(self._forward_cursor if self.tool_mode=='track_forward' else Qt.ArrowCursor)
         self.update()
@@ -582,12 +668,20 @@ class TimelinePointerMotionMixin:
             if self._group_drag['moved']:
                 self._move_clip_group(event.position(), event.modifiers())
             drag,self._group_drag=self._group_drag,None
+            selection = drag['selection']
+            if drag['moved'] and drag['where'] != self._where(selection.cue_ids, selection.video_ids | selection.audio_ids):
+                drag['delta'], drag['speakers'] = 0, {}
             self._snap_target=None
             self.interaction_changed.emit(False)
             self.set_tool_mode(self.tool_mode)
             self.setCursor(self._forward_cursor if self.tool_mode=='track_forward' else Qt.ArrowCursor)
             speakers = drag.get('speakers') or {}
-            if drag['moved'] and speakers and self.project:
+            if drag['moved'] and drag.get('refused'):
+                self.edit_blocked.emit(drag['refused'])
+            elif drag['moved'] and speakers and drag.get('copy'):
+                drag['selection'].copy_speakers = dict(speakers)
+                self.group_copy_committed.emit(drag['selection'], drag['delta'])
+            elif drag['moved'] and speakers and self.project:
                 # Lines moved to other tracks (and maybe in time): one undoable interval edit.
                 delta = int(drag['delta'])
                 values = {}
@@ -733,6 +827,8 @@ class TimelinePointerMotionMixin:
                 self.seek_requested.emit(
                     self._bounded_time_ms(self._x_to_time(event.position().x())) / 1000.0
                 )
+            elif self._where((), {drag['clip_id']}) != {drag['clip_id']: (drag['origin_in'], drag['origin_out'])}:
+                pass                                        # cut, moved or deleted while it was held
             elif (str(drag.get('mode')) != 'move' and 'preview_in' in drag
                   and (drag['preview_in'],drag['preview_out']) == (drag['origin_in'],drag['origin_out'])):
                 if drag.get('limit'):
@@ -759,7 +855,8 @@ class TimelinePointerMotionMixin:
                     int(drag["preview_out"]),
                 )
             self.set_visible_window(self.visible_start_ms, self.visible_duration_ms)
-            self.update()
+            if not drag.get('local_selection'):
+                self.update()
             event.accept()
             return
         if self._pan_drag and event.button() in {
@@ -818,6 +915,8 @@ class TimelinePointerMotionMixin:
         self._flush_timing_preview()
         changes = {key: value for key, value in self._timing_preview.items()
                    if value != self._drag_originals[key]}
+        if self._where(self._drag_originals) != {key: (row.start_ms, row.end_ms) for key, row in self._drag_originals.items()}:
+            changes = {}
         ctrl_click_id = self._drag[0] if self._ctrl_duration_drag and not changes else ''
         self._clear_timing_edit()
         if changes:

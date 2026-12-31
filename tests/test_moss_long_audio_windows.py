@@ -177,6 +177,158 @@ def run(audio, processor, generate, usable, tmp_path, checkpoint_dir=None):
     return receipt, payload
 
 
+def test_repetition_thresholds_and_optional_guard(monkeypatch):
+    assert not worker.repetition_loop([9] * 47)
+    assert worker.repetition_loop([9] * 48)
+    for period in range(2, 9):
+        pattern = list(range(period))
+        assert not worker.repetition_loop(pattern * 11)
+        assert worker.repetition_loop(pattern * 12)
+    assert not worker.repetition_loop(list(range(120)), '[2.34][S01]どーーー[3.20]' * 4)
+    assert worker.repetition_loop(list(range(96)), 'ど' + 'ー' * 100)
+    monkeypatch.setitem(sys.modules, 'transformers', SimpleNamespace())
+    assert worker.repetition_guard(5, None) is None
+
+
+def test_generate_stops_loop_without_counting_prompt(fake_gpu):
+    processor = Processor()
+    processor.tokenizer.decode = lambda *args, **kwargs: '[2.34][S01]どーーー'
+    def generate(**kwargs):
+        guard = kwargs['stopping_criteria'][0]
+        prompt = kwargs['input_ids']
+        for count in range(1, 50):
+            output = fake_gpu.cat([prompt, prompt[:, :count]], dim=1)
+            if guard(output, None):
+                assert count == 48
+                return output
+        pytest.fail('loop was not stopped')
+    window = {'generation_attempts': 0, 'retries': [], 'complete': False}
+    worker.generate_full_context(model_with(generate), processor, np.zeros(16000 * 5, np.float32), [],
+                                 fake_gpu.device('cpu'), fake_gpu.bfloat16, worker.ExecutionProgress(), window)
+    assert window['end_reason'] == 'repetition_loop' and not window['complete']
+    assert 'repetition_loop' in window['truncation_reasons']
+    assert window['generated_tokens'] == 48 < window['max_new_tokens']
+
+
+def test_recovery_skips_stuck_intro_and_reaches_457566ms(monkeypatch):
+    duration = 457.566
+    def generate(model, processor, audio, messages, device, dtype, progress, receipt):
+        stuck = receipt['start'] < 10
+        receipt.update(complete=not stuck, end_reason='repetition_loop' if stuck else 'eos',
+                       generated_tokens=48 if stuck else 160, generation_attempts=1,
+                       truncation_reasons=['repetition_loop'] if stuck else [])
+        return '[2.34][S01]ど' + 'ー'*100 if stuck else f'[0][S01]正常[{len(audio)/16000}]'
+    monkeypatch.setattr(worker, 'generate_full_context', generate)
+    chunk = dict(duration=duration, chunk_id=0, segments=[])
+    record = dict(complete=False, end_reason='repetition_loop', generated_tokens=10982,
+                  truncation_reasons=['repetition_loop'])
+    assert worker.recovery_limit(duration) == 32 and worker.recovery_limit(duration, 2) == 2
+    budget = dict(requests=0, audio_seconds=0, request_limit=worker.recovery_limit(duration))
+    worker.recover_moss_window(chunk, record, None, None, np.zeros(round(duration*16000), np.float32),
+                               [], None, None, worker.ExecutionProgress(), parse_transcript, budget)
+    attempts = chunk['recovery']['attempts']
+    assert attempts[0]['end'] >= 45 and any(item.get('skipped_range') == [0, 10] for item in attempts)
+    assert chunk['segments'][-1]['end'] == pytest.approx(duration)
+    assert chunk['recovery']['remaining_ranges'] == [(0, 9.75)] and not record['complete']
+    assert len({row['speaker'] for row in chunk['segments']}) == len(chunk['segments'])
+
+
+@pytest.mark.parametrize('partial', [True, False])
+def test_incomplete_checkpoint_resumes_or_regenerates(fake_gpu, tmp_path, monkeypatch, partial):
+    calls = []
+    def generate(model, processor, audio, messages, device, dtype, progress, receipt, inputs=None):
+        calls.append(len(audio)/16000)
+        receipt.update(complete=True, generation_attempts=1, end_reason='eos', generated_tokens=80,
+                       truncation_reasons=[], input_tokens=100, max_new_tokens=2048)
+        return f'[0][S01]补齐[{calls[-1]}]'
+    monkeypatch.setattr(worker, 'generate_full_context', generate)
+    audio = np.zeros(120*16000, np.float32)
+    receipt, payload = run(audio, Processor(), None, 12*GIB, tmp_path, tmp_path)
+    path = next(tmp_path.glob('window-*.json'))
+    saved = json.loads(path.read_text('utf8'))
+    saved['record'].update(complete=False, end_reason='token_limit', truncation_reasons=['token_limit'])
+    saved['chunk'].update(complete=False, segments=[dict(start=0, end=95.51, text='保留', speaker='S01')] if partial else [],
+                          recovery=dict(attempts=[{}]*12, remaining_ranges=[[95.51,120]], budget_exhausted=True))
+    path.write_text(json.dumps(saved), encoding='utf8')
+    calls.clear()
+    receipt, payload = run(audio, Processor(), None, 12*GIB, tmp_path, tmp_path)
+    assert receipt['generation_attempts'] == 1 and receipt['window_cache_hits'] == int(partial)
+    assert calls == pytest.approx([26.24 if partial else 120])
+    chunk = payload['chunks'][0]
+    assert chunk['complete'] and chunk['segments'][-1]['end'] == 120
+    if partial:
+        assert chunk['segments'][0]['text'] == '保留'
+        assert chunk['recovery']['previous_attempts'] == 12 and not chunk['recovery']['remaining_ranges']
+
+
+def test_checkpoint_signature_is_v2(tmp_path):
+    import hashlib
+    path = worker.window_checkpoint_path({'model':'moss'}, {'task_audio_fingerprint':'pcm', 'window_checkpoint_dir':tmp_path}, 0, 100)
+    for version in (1, 2):
+        signature = ['pcm', 'moss', worker.GENERATION_POLICY, f'bounded-recovery-v{version}', 0, 100]
+        key = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()
+        assert (path.name == f'window-{key}.json') == (version == 2)
+
+
+def test_corrupt_complete_checkpoint_cannot_suppress_regeneration(tmp_path, monkeypatch):
+    # Cache validation has no model dependency. Avoid loading CUDA here.
+    noop = lambda *a: None
+    cuda = SimpleNamespace(set_per_process_memory_fraction=noop, reset_peak_memory_stats=noop,
+                           empty_cache=noop, max_memory_allocated=lambda: 0)
+    monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(cuda=cuda, bfloat16=None, device=str,
+                         finfo=lambda _: SimpleNamespace(bits=16)))
+    calls = []
+    def generate(model, processor, audio, messages, device, dtype, progress, receipt, inputs=None):
+        calls.append(len(audio))
+        receipt.update(complete=True, generation_attempts=1, end_reason='eos', generated_tokens=80,
+                       truncation_reasons=[], input_tokens=100, max_new_tokens=2048)
+        return '[0][S01]保留[15]'
+    monkeypatch.setattr(worker, 'generate_full_context', generate)
+    audio = np.zeros(15*16000, np.float32)
+    run(audio, Processor(), None, 12*GIB, tmp_path, tmp_path)
+    path = next(tmp_path.glob('window-*.json'))
+    saved = json.loads(path.read_text('utf8'))
+    saved['chunk']['segments'][0]['end'] = 9000
+    path.write_text(json.dumps(saved), encoding='utf8')
+    receipt, payload = run(audio, Processor(), None, 12*GIB, tmp_path, tmp_path)
+    assert len(calls) == 2 and not receipt['window_cache_hits']
+    assert payload['chunks'][0]['segments'][0]['end'] == 15
+
+
+def test_checkpoint_schedule_owns_every_sample_and_never_repeats_a_window():
+    assert worker._valid_window_schedule([(0, 60), (40, 100)], 1600000, 16000)
+    assert not worker._valid_window_schedule([(0, 60), (40, 99.99)], 1600000, 16000)
+    assert not worker._valid_window_schedule([(0, 60), (40, 60), (40, 100)], 1600000, 16000)
+
+
+def test_repeated_speech_on_advancing_clock_is_retained():
+    text = ''.join(f'[{i}][S01]对对对[{i+1}]' for i in range(25))
+    record = dict(complete=True)
+    rows = worker.parse_window_segments(text, 25, 1, record, parse_transcript)
+    assert record['complete'] and len(rows) == 25 and rows[-1]['end'] == 25
+
+
+def test_short_lexical_repeat_may_finish_but_a_stuck_loop_still_stops(monkeypatch):
+    monkeypatch.setitem(sys.modules, 'transformers', SimpleNamespace(StoppingCriteria=object,
+                        StoppingCriteriaList=list))
+    guard = worker.repetition_guard(0, SimpleNamespace(decode=lambda *a, **kw: '快走' * 12))[0]
+    assert not guard(np.array([[2, 3] * 12]), None)
+    assert not guard(np.array([[7] * 50 + [2, 3] * 12]), None)
+    assert not guard(np.array([[2, 3] * 12 + [4]]), None)
+    assert guard(np.array([[2, 3] * 24]), None)
+
+
+def test_partial_checkpoint_discards_only_bad_rows_and_obsolete_targets():
+    good = dict(start=0, end=5, speaker='S01', text='保留')
+    state = dict(record=dict(complete=True), chunk=dict(segments=[good, dict(good, end=22)],
+                 recovery=dict(target_ranges=[[8, 10]], remaining_ranges=[])))
+    assert worker._validated_checkpoint(state, 10) is state
+    assert state['chunk']['segments'] == [good] and not state['record']['complete']
+    assert 'target_ranges' not in state['chunk']['recovery']
+    state['chunk']['recovery']['remaining_ranges'] = [[-40, 10]]
+    assert worker._validated_checkpoint(state, 10) is None
+
+
 def test_long_task_runs_windows_in_one_process(fake_gpu, tmp_path):
     torch = fake_gpu
     audio = noisy(3 * 3600, quiet=[(3600, 3602), (7200, 7202)])

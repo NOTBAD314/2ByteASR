@@ -31,20 +31,27 @@ def layout_snapshots(project, cues=None):
                                       width=output[0], height=output[1]) for cue in shown.cues]
 
 
-def require_layout_fit(project):
+def require_layout_fit(project, *, cancelled=None, resolved=None):
     """An impossible layout is a visible export error, never truncated video."""
+    from .export_steps import enter_step
     from ..caption_style.resolved_caption_style import resolve_caption_style
     shown = display_project(project)
     width = int(shown.render_settings.get('play_res_x', 1920))
     height = int(shown.render_settings.get('play_res_y', 1080))
     failed = []
-    for cue in shown.cues:
+    for number, cue in enumerate(shown.cues, 1):
+        if cancelled is not None and cancelled():
+            raise InterruptedError('render cancelled while checking the layout')
         caption = resolve_caption_style(shown.styles, shown.speakers, cue, shown.style_recipes, width, height)
+        if resolved is not None:
+            resolved[id(cue)] = caption
+        enter_step('styles', done=number, total=len(shown.cues))
         if caption.requires_split:
             failed.append(cue.id)
     if failed:
         raise ValueError(tr('有 {count} 条字幕超出输出画布。请调整字号、边距或文字后重试。字幕：{cues}',
                             count=len(failed), cues=', '.join(failed[:5])))
+    return shown.cues
 
 
 def render_layout(project, cues, width, height):

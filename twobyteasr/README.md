@@ -11,7 +11,7 @@
 | `app/` | 主視窗與程式外殼：首頁、進度頁、完成頁、新手教學、設定對話框、更新、單一實例 | `ui.py` 的 `run_desktop_app`、`MainWindow` |
 | `recognition/` | 辨識任務：佇列入口、流程協調、辨識方案、結果與歷史、呼叫本機模型 worker、說話人 | `service.py` 的 `run_media_queue` |
 | `providers/` | 外部 AI 與雲端服務：文字 AI（LLM）、雲端語音辨識、CLI 供應商、端點與金鑰、請求與診斷 | `ai_providers.py`、`llm_config.py`、`cloud_api_worker.py` |
-| `glossary/` | 詞庫（術語庫）：資料、匯入、查詢與啟用、建庫與學習、詞庫校對 | `terminology.py`（執行時的詞庫快照與替換）、`glossary_proofread.py`（校對頁） |
+| `glossary/` | 詞庫（術語庫）：資料、匯入、查詢與啟用、建庫與學習、詞庫校對 | `terminology.py`（執行時的詞庫快照與替換）、`glossary_proofread.py`（校對頁，句子塊在 `proofread_blocks.py`） |
 | `subtitle_rules/` | 辨識後整理字幕條的規則：斷句、校對、標點、數字、清理、翻譯、字幕時長、品質檢查 | `grouping.py`、`polishing.py`、`text_rules.py`、`timing.py` |
 | `projects/` | 工程（`.2byteproj`）：資料模型、開啟／儲存／自動儲存／恢復、工程庫與最近工程 | `studio_project.py`、`studio_project_controller.py` |
 | `timeline/` | 時間軸的資料與規則：時間換算、剪輯序列、可撤銷的編輯指令、選取與吸附 | [timeline/README.md](timeline/README.md) |

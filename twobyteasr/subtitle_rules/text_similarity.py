@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from functools import lru_cache
 import re
 
@@ -41,6 +42,24 @@ def _phonetic_text_cached(text: str) -> str:
             errors=lambda value: list(value),
         )
     ).lower()
+
+
+def _readings(value):
+    """What pypinyin takes from its phrase list: a list of its own that it writes to."""
+    return [part.split('\x1f') for part in value.split('\x1e')] if type(value) is str else deepcopy(value)
+
+
+def compact_phrase_readings():
+    """Keep pypinyin's phrase list as strings: its 47,000 phrases are 190,000 lists that every full
+    garbage collection walks, 70 ms on the UI thread each time, though they never change."""
+    from pypinyin import converter, phrases_dict
+    if converter.deepcopy not in (deepcopy, _readings):
+        return                                  # another version of the library: leave it as it is
+    converter.deepcopy = _readings              # its only use is the copy of an entry of this list
+    phrases_dict.phrases_dict = converter.PHRASES_DICT      # the first copy of the same entries
+    for phrase, readings in converter.PHRASES_DICT.items():
+        if type(readings) is list:
+            converter.PHRASES_DICT[phrase] = '\x1e'.join('\x1f'.join(part) for part in readings)
 
 
 def phonetic_text(text):

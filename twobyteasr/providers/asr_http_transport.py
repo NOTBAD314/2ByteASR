@@ -231,9 +231,12 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
 
     if not raw.strip():
         raise LLMRequestError("HTTP响应为空。", category="empty_response")
+    from . import response_json
     try:
-        payload=json.loads(raw)
-    except (ValueError, UnicodeError) as exc:
+        payload = response_json.loads(raw)
+    except response_json.AmbiguousResponse as exc:
+        raise LLMRequestError(str(exc), category='ambiguous_response') from exc
+    except (ValueError, UnicodeError, RecursionError) as exc:
         raise LLMRequestError("HTTP响应不是合法JSON。", category="parse_failure") from exc
     if protocol == "gemini":
         from .api_usage import normalize_usage

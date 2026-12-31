@@ -90,11 +90,12 @@ def cmd_compile(args):
     generated = target.parent / 'generated-media'
     report = cc.compile_now(project, raw, base_dir=sheet_path.parent, generated_dir=generated, previous=previous)
     save_project(project, target)
-    cc.write_sidecar(cc.sidecar_path(target), raw, report)
+    cc.write_sidecar(cc.sidecar_path(target), report.sheet, report)
     _say(report.summary())
     return {'project': str(target), 'sidecar': str(cc.sidecar_path(target)), 'shots': report.shots,
             'clips': report.clips, 'dropped_ms': report.dropped_ms, 'end_ms': report.end_ms,
-            'missing': sorted({what for _shot, what in report.missing}), 'warnings': report.warnings}
+            'missing': sorted({what for _shot, what in report.missing}), 'warnings': report.warnings,
+            'kept': report.kept, 'removed': report.removed, 'review': report.review}
 
 
 def cmd_read(args):
@@ -102,9 +103,9 @@ def cmd_read(args):
     from . import cut_sheet as cs
     _app()
     project = _open(args.project)
-    sidecar = _sidecar(args.project)
+    sidecar = cc.saved_sheet(project, args.project)
     if sidecar is None:
-        raise SystemExit('这个工程旁边没有剪辑稿（*.aicut.json），先用 compile 编一次')
+        raise SystemExit('这个工程还没有剪辑稿，先用 compile 编一次')
     sheet = cc.read_back(project, sidecar)
     if args.out:
         cs.dump(sheet, args.out)
@@ -118,7 +119,7 @@ def cmd_table(args):
     from . import cut_compile as cc
     _app()
     project = _open(args.project)
-    _say(cc.timeline_table(project, _sidecar(args.project)))
+    _say(cc.timeline_table(project, cc.saved_sheet(project, args.project)))
     if args.transcript:
         _say(cc.transcript_table(project))
     return {}

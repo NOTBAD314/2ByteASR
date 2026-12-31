@@ -104,7 +104,7 @@ class QualityRetryBudget:
 
         Returns (output_token_reserve, timeout_seconds). The reason for a
         refusal is in ``refusal_reason(batch_index)``. ``beyond_share`` is the
-        over-limit repair round: it is held only to the task totals, because a
+        over-limit repair round. It may use unclaimed slots, but a
         refusal there would leave the line for a person.
         """
         first = str(batch_index).split('.')[0]
@@ -115,7 +115,15 @@ class QualityRetryBudget:
                 self.started = now
             remaining = self.seconds-(now-self.started)
             wanted = max(256, 64+48*max(1, int(windows)))
-            reserve = min(self.RESERVE_CAP, wanted, int(max_tokens), self.tokens-self.tokens_reserved)
+            # Keep one first attempt for each outstanding parent. A busy
+            # worker must not spend later batches' share on its second round.
+            # MAI has separate per-child quotas. Never raise the global caps.
+            slots = self.requests - self.requests_used
+            untouched = self._unserved_others(key) if child_round is None else 0
+            if self.used[key] and slots <= untouched:
+                return None
+            available = self.tokens - self.tokens_reserved - 256 * min(untouched, max(0, slots - 1))
+            reserve = min(self.RESERVE_CAP, wanted, int(max_tokens), available)
             exhausted_share = (self.child_rounds[(str(batch_index), child_round)] >= MAI_REQUESTS_PER_CHILD_ROUND
                                if child_round is not None else not beyond_share and self._share_exhausted(key))
             if self.requests_used >= self.requests or exhausted_share or reserve <= 0 or remaining <= .1:
@@ -126,6 +134,10 @@ class QualityRetryBudget:
             self.requests_used += 1
             self.tokens_reserved += reserve
             return reserve, min(6.+1.5*max(1, int(windows)), 24., remaining)
+
+    def _unserved_others(self, key):
+        return sum(1 for index in self.pending_batches
+                   if str(index) != key and not self.used[str(index)])
 
     def _share_exhausted(self, key):
         if self.used[key] < self.share():
@@ -152,6 +164,8 @@ class QualityRetryBudget:
             if child_round is not None:
                 if self.child_rounds[(str(batch_index), child_round)] >= MAI_REQUESTS_PER_CHILD_ROUND:
                     return 'child_round_limit'
+            elif self.used[key] and self.requests - self.requests_used <= self._unserved_others(key):
+                return 'reserved_for_first_attempts'
             elif self._share_exhausted(key):
                 return 'batch_share_used'
             if self.started is not None and self.seconds-(self.clock()-self.started) <= .1:
@@ -274,7 +288,8 @@ def candidate_answer(quality, result, left, right, marks):
     for point in points[1:]:
         options = []
         for previous in points:
-            if previous >= point or previous not in best or quality.length_cost(previous, point) > quality.max_chars:
+            if previous >= point or previous not in best or (
+                    quality.length_cost(previous, point) > quality.max_chars and not quality.intact_overhang(previous, point)):
                 continue
             if is_flash_fragment(quality, previous, point):
                 continue
@@ -302,9 +317,11 @@ def _window_body(quality, result, original, left, right, number, marks=None):
     current_issues = inspect(quality, result, advisory=True)
     window_marks = [x-left for x in (marks if marks is not None else quality.allowed) if left < x <= right]
     originals = [[a-left, b-left] for a, b in sorted(quality.source_ranges)
-                 if left <= a < b <= right and b-a <= 15]
+                 if left <= a < b <= right and b-a <= max(quality.max_chars, quality.intact_max)]
+    lines = [[a-left, b-left] for a, b in zip([0, *result], result) if left <= a < b <= right]
     return dict(id=number, original_short_ranges=originals,
-        intact_overhang=[[a,b] for a,b in originals if quality.intact_overhang(left+a,left+b)],
+        intact_overhang=[[a,b] for a,b in originals+[x for x in lines if x not in originals]
+                         if quality.intact_overhang(left+a,left+b)],
         source_text=quality.index.slice(left,right), total_length=right-left,
         marked_text=marked_break_text(quality.index.slice(left,right), [x for x in window_marks if x < right-left]),
         body_range=[left,right],
@@ -327,27 +344,49 @@ def _window_body(quality, result, original, left, right, number, marks=None):
 def _parse_windows(response, bodies):
     """{"windows":[{"id":n,"boundaries":[...]}]} → {id: cuts}; bad rows drop."""
     from .grouping_contract import parse_grouping_response
-    raw = str(response or "").lstrip("﻿").strip()
-    fence = chr(96)*3
-    if raw.startswith(fence) and raw.endswith(fence):
-        lines = raw.splitlines()
-        raw = "\n".join(lines[1:-1])
-    data = json.loads(raw)
+    from ..providers.response_json import subtitle_content, unique_object, AmbiguousResponse
+    damaged = set()
+
+    def window_object(pairs):
+        try:
+            return unique_object(pairs)
+        except AmbiguousResponse:
+            ids = [v for k, v in pairs if k == "id" and type(v) is int]
+            if not ids:
+                raise
+            damaged.update(ids)
+            return None
+
+    raw = subtitle_content(response)
+    data = json.loads(raw, object_pairs_hook=window_object)
     rows = data.get("windows") if isinstance(data, dict) else None
-    if rows is None and isinstance(data, dict) and len(bodies) == 1 and "boundaries" in data:
-        rows = [dict(id=bodies[0]["id"], boundaries=data["boundaries"])]
+    # A legacy unaddressed answer is safe only for a single request. Never
+    # overwrite an explicit ID, even when it is invalid or windows is null.
+    if isinstance(data, dict) and len(bodies) == 1 and set(data) in (
+            {"boundaries"}, {"boundaries", "id"}):
+        rows = [{"id": bodies[0]["id"], **data}]
     answers, errors = {}, {}
     by_id = {body["id"]: body for body in bodies}
+    seen = set()
     for row in rows if isinstance(rows, list) else ():
-        if not isinstance(row, dict) or row.get("id") not in by_id or row["id"] in answers:
+        key = row.get("id") if isinstance(row, dict) else None
+        if type(key) is not int or key not in by_id:
             continue
-        body = by_id[row["id"]]
+        if key in seen:
+            damaged.add(key)
+        seen.add(key)
+        if key in damaged:
+            continue
+        body = by_id[key]
         try:
             cuts, _ = parse_grouping_response(json.dumps(dict(boundaries=row.get("boundaries"))),
                                               body["source_text"])
             answers[row["id"]] = list(cuts)
         except Exception as exc:
             errors[row["id"]] = str(exc)[:200]
+    for key in damaged.intersection(by_id):
+        answers.pop(key, None)
+        errors[key] = "同一窗口的编号或断点有冲突"
     return answers, errors
 
 
@@ -361,6 +400,37 @@ WINDOW_SCHEMA = {
 
 
 from .ai_boundary_policy import DEPENDENT_OPENERS  # noqa: E402 - shared with the advisory check
+
+
+# A cut behind 的, 一个 or 就是 is weak, but it leaves two readable lines.
+WEAK_PHRASE_REASONS = frozenset({'modifier_without_head', 'compound_nominal_split', 'verb_object_split',
+                                 'copula_at_line_end'})
+
+
+def readable_split(quality, cuts, left, right):
+    """The model's own split of one line over the limit, weak at worst.
+
+    选择粉色的 | 选择黄色的 | 选择绿色的 was refused three times for ending in 的 and
+    the 15-character line stayed. Cuts inside a word or a term, in front of
+    的/了, or behind a real connective stay refused.
+    """
+    from .ai_boundary_policy import boundary_structure_violations
+    inside = (quality.hard_lexical_interiors | quality.explicit_word_interiors
+              | set(getattr(quality, 'known_word_interiors', ())))
+    inner = [x for x in cuts if left < x < right]
+    if not inner or inside & set(inner):
+        return False
+    for edge in inner:
+        line = quality.index.content[left:edge]
+        reason = correction_seam(quality, left, edge, right)[0]
+        copula = line.endswith('是') and not line.endswith(
+            ('但是', '可是', '还是', '或是', '于是', '只是', '而是', '不是'))
+        if line.endswith(('可是', '不过', '然后', '并且', '或者', '还是', '于是', '而是')):
+            return False
+        if reason and reason not in WEAK_PHRASE_REASONS and not (reason == 'stranded_connective' and copula):
+            return False
+    return all(reason in WEAK_PHRASE_REASONS
+               for _, reason in boundary_structure_violations(quality, set(inner)))
 
 
 def correction_regression(quality, before, candidate, left, right):
@@ -450,16 +520,24 @@ def correction_regression(quality, before, candidate, left, right):
     return ''
 
 
+def oversized(quality, boundaries, left, right):
+    """A line within left..right takes more than twice the length limit."""
+    edges = [x for x in sorted({0, *boundaries}) if left <= x <= right]
+    return any(quality.length_cost(a, b) > 2*max(1, int(quality.max_chars)) for a, b in zip(edges, edges[1:]))
+
+
 def retry_quality_windows(quality, original, local, *, provider, snapshot, schema,
                           budget, record, batch_index=None, source_spans=(), cancel_check=lambda: False,
-                          receipts=None, statuses=None):
+                          refused=lambda: False, receipts=None, statuses=None):
     """Correct every failed neighbourhood of one batch in as few requests as possible.
 
     All failed windows of the batch go into one request (split only when the
     request exceeds MAX_WINDOWS_PER_REQUEST or the input budget). A second
     round, within the batch's fair share, sends the windows still failing
     back with the updated constraints. Text outside each window is read-only.
-    ``statuses`` (optional dict) receives {(left, right): status}.
+    ``statuses`` (optional dict) receives {(left, right): status}. ``cancel_check`` is the user;
+    ``refused`` turns true once the service refused another batch: nothing more is asked then and
+    the answer this batch already has stands.
     """
     from ..providers.provider_input_budget import prepare_input, InputBudgetError
     from ..providers.asr_provider_snapshot import classify_request_error
@@ -491,7 +569,7 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
     if getattr(quality, 'strict_model_boundaries', False):
         guarded_edges.update(blocked_evidence_edges(quality))
     best = {}   # window -> (score, window cuts) of the best AI answer seen
-    usable = {}  # window -> (score, window cuts, gate reason): refused answers that end an over-limit line
+    usable = {}  # window -> (score, window cuts, gate reason, weak cut): refused answers that end an over-limit line
     # A first-pass split can have the same defect as a retry answer.
     damaged_splits = {tuple(x["phrase_window"]): ([x["start"], x["phrase_window"][1]], x["reason"])
                       for x in initial_issues if "phrase_window" in x}
@@ -586,7 +664,7 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                 "dependent_tail是依附前句的短尾巴；dependent_opener是把的、了、吗等依附词放到了下一条开头；"
                 "incomplete_expression是拆开了修饰语、谓宾或句尾语气词，excessive_fragmentation是短句切碎。"
                 "参照original_short_ranges给出的源句起止偏移，把无停顿的碎片合回完整表达，句末语气词归前句。"
-                "只有intact_overhang范围可完整保留15字，其他范围遵守上限。"
+                "只有intact_overhang范围可以超过上限完整保留，其他范围遵守上限。"
                 "fragmented是这一段碎片太多，只把没有独立意思的短碎片并进相邻的一条。"
                 "current_answer里没有出现在failed_constraints中的断点是已经通过的完整小句边界，必须保留；"
                 "被标为short_source的源句可按原句合回，其他已通过的小句只有并成的一条不超过" + str(max(1, int(.7*quality.max_chars))) + "字时才可以去掉，"
@@ -630,10 +708,12 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                                dispatched=False, round_number=round_number)
                 continue
             budget_scope = dict(child_round=round_number) if mai_pause_aware else {}
-            reservation = budget.take(snapshot.max_output_tokens, batch_index=batch_index, windows=len(group),
-                                      beyond_share=overlimit_round, **budget_scope)
+            reservation = None if refused() else budget.take(
+                snapshot.max_output_tokens, batch_index=batch_index, windows=len(group),
+                beyond_share=overlimit_round, **budget_scope)
             if reservation is None:
-                reason = budget.refusal_reason(batch_index, **budget_scope)
+                reason = ('configuration_rejected' if refused() else
+                          budget.refusal_reason(batch_index, **budget_scope))
                 for window, body in zip(group, bodies):
                     if mai_pause_aware or statuses.get(window) is None:
                         statuses[window] = 'not_allocated'
@@ -671,7 +751,7 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                     batch_index=retry_batch_id, max_tokens=max_tokens,
                     temperature=0. if round_number < 3 else .4,
                     timeout=timeout, _timeout_policy=policy, request_diagnostics=diagnostics,
-                    cancel_check=cancel_check, enable_thinking=snapshot.enable_thinking,
+                    cancel_check=lambda: cancel_check() or refused(), enable_thinking=snapshot.enable_thinking,
                     thinking_protocol=snapshot.thinking_protocol, response_format={"type":"json_object"},
                     json_schema=WINDOW_SCHEMA, structured_retry_system_prompt=None,
                     structured_retry_max_tokens=())
@@ -680,6 +760,8 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                 from ..providers.provider_diagnostics import redact_diagnostics
                 diagnostics['error'] = redact_diagnostics(str(exc))
                 failure = classify_request_error(exc) if not isinstance(exc, (ValueError, TypeError)) else 'parse_failure'
+                if failure == "cancelled" and refused() and not cancel_check():
+                    failure = 'configuration_rejected'
                 if failure == "cancelled" or isinstance(exc, CancelledError):
                     record('pipeline_work_progress', work_id=f'grouped:{retry_batch_id}',
                            label='断句：局部重试已取消', phase='grouping_quality_retry', state='cancelled',
@@ -733,7 +815,7 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                         reason = status
                     elif regression:
                         status, reason = 'rejected_by_gate', regression
-                    elif score > original_score or (getattr(quality, "commercial_rules", False) and score == original_score):
+                    elif score >= original_score:
                         status, reason = 'rejected_by_gate', 'window_quality_not_improved'
                     elif (len(hard_issues) > 0 and len(hard_issues) >= sum(x['kind'] in HARD_KINDS for x in old_issues)
                           or len(local_issues) > len(old_issues)
@@ -746,20 +828,30 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                         reason = 'remaining_quality_issues' if hard_issues else 'quality_validated'
                     if (status == 'rejected_by_gate' and reason != 'repeated_rejected_boundaries'
                             and any(x['kind'] == 'length' for x in window_blocking(result, left, right))
-                            and regression in {"", "new_short_display_fragment", "over_fragmented",
-                                               "merged_complete_lines"}
-                            and not any(x['kind'] in {'semantic_boundary', 'incomplete_expression',
-                                                      'dependent_opener', 'dangling_edge', 'word_or_dependency_split'}
-                                        and x not in old_issues for x in local_issues)
-                            and not any(correction_seam(quality, left, e, right)[0]
-                                        for e in window_cuts[:-1])
+                            # 2026-12-23: a line over twice the limit (75 characters
+                            # in one) is worse than one weak cut among its eight.
+                            and (oversized(quality, result, left, right)
+                                 and regression == "new_window_semantic_damage"
+                                 or not any(left < e < right for e in result)
+                                 and quality.length_cost(left, right) > quality.max_chars
+                                 and regression != "new_short_display_fragment"
+                                 and readable_split(quality, window_cuts, left, right)
+                                 or regression in {"", "new_short_display_fragment", "over_fragmented",
+                                                   "merged_complete_lines"}
+                                 and not any(x['kind'] in {'semantic_boundary', 'incomplete_expression',
+                                                           'dependent_opener', 'dangling_edge', 'word_or_dependency_split'}
+                                             and x not in old_issues for x in local_issues)
+                                 and not any(correction_seam(quality, left, e, right)[0]
+                                             for e in window_cuts[:-1]))
                             and not window_blocking(candidate, left, right)
                             and (window not in usable or score < usable[window][0])):
                         # 2026-12-07: refused on score, but it leaves nothing over the
                         # limit and breaks no protected edge or confirmed term. It is
                         # asked again with the reason; if no better answer comes, this
                         # one stands (a local split used to replace it).
-                        usable[window] = (score, window_cuts, reason)
+                        usable[window] = (score, window_cuts, reason, readable_split(quality, window_cuts, left, right)
+                                          and any(correction_seam(quality, left, e, right)[0]
+                                                  for e in window_cuts[:-1]))
                     if status in {'improved', 'improved_pending'}:
                         result = candidate
                         improved_any = True
@@ -787,22 +879,25 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                    phase='grouping_quality_retry', state='completed', done=1, total=1,
                    batch_index=batch_index, windows=len(group),
                    review_required=bool(inspect(quality, result)), request_dispatched=True)
-    for (left, right), (score, window_cuts, gate_reason) in sorted(usable.items()):
-        if (left not in {0, *result} or right not in result
-                or not any(x['kind'] == 'length' for x in window_blocking(result, left, right))):
-            continue
-        candidate = sorted({x for x in result if not left < x <= right} | set(window_cuts))
-        if window_blocking(candidate, left, right):
-            continue
-        before = [x for x in result if left < x <= right]
-        result = candidate
-        statuses[(left, right)] = 'ai_best_answer'
-        if receipts is not None:
-            receipts.append(dict(content_start=left, content_end=right, origin='ai_targeted_correction',
-                                 before=before, after=window_cuts, retry_batch_id=f'{batch_index}.overlimit'))
-        record('grouping_gate_overruled', batch_index=batch_index, content_start=left, content_end=right,
-               before=before, after=window_cuts, gate_reason=gate_reason,
-               rule='ai_answer_resolves_blocking_issues')
+    def adopt_refused(weak):
+        nonlocal result
+        for (left, right), (score, window_cuts, gate_reason, is_weak) in sorted(usable.items()):
+            if (is_weak != weak or left not in {0, *result} or right not in result
+                    or not any(x['kind'] == 'length' for x in window_blocking(result, left, right))):
+                continue
+            candidate = sorted({x for x in result if not left < x <= right} | set(window_cuts))
+            if window_blocking(candidate, left, right):
+                continue
+            before = [x for x in result if left < x <= right]
+            result = candidate
+            statuses[(left, right)] = 'ai_best_answer'
+            if receipts is not None:
+                receipts.append(dict(content_start=left, content_end=right, origin='ai_targeted_correction',
+                                     before=before, after=window_cuts, retry_batch_id=f'{batch_index}.overlimit'))
+            record('grouping_gate_overruled', batch_index=batch_index, content_start=left, content_end=right,
+                   before=before, after=window_cuts, gate_reason=gate_reason,
+                   rule='ai_answer_resolves_blocking_issues')
+    adopt_refused(weak=False)
     # After its rounds the AI's best answer stands wherever it beats what is
     # there; the ASR sentence is no longer the fallback (user, 2026-11-22).
     for (left, right), (score, window_cuts) in sorted(best.items()):
@@ -846,6 +941,7 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
         if receipts is not None:
             receipts.append(receipt)
         record('grouping_phrase_alignment', batch_index=batch_index, **receipt)
+    adopt_refused(weak=True)   # a line ending in 的 only where nothing better was found
     return result
 
 

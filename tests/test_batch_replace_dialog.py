@@ -27,9 +27,12 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
+TEXTS = ["尼奈这波打得好", "我觉得尼奈应该先撤，尼奈血不多了", "对面打野在上路", "尼奈的大招还有十秒"]
+
+
 @pytest.fixture
-def page(app, tmp_path):
-    texts = ["尼奈这波打得好", "我觉得尼奈应该先撤，尼奈血不多了", "对面打野在上路", "尼奈的大招还有十秒"]
+def page(app, tmp_path, request):
+    texts = getattr(request, "param", TEXTS)
     project = SubtitleProject(
         media=StudioMedia(path=str(tmp_path / "video.mp4"), duration_ms=60_000),
         cues=[StudioCue(f"c{i}", i * 3000, i * 3000 + 1500, text, speaker_id="S01") for i, text in enumerate(texts)],
@@ -260,11 +263,9 @@ def test_regex_replacement_is_not_learned(app, page, monkeypatch):
         dialog.close()
 
 
+@pytest.mark.parametrize("page", [[*TEXTS[:2], "对面打野在上路  ", "尼奈的大招还有十秒 "]], indirect=True)
 def test_regex_replaces_trailing_spaces_now_that_text_tidy_is_gone(app, page):
     """文本整理 left the dialog (2026-10-21); a regex replacement still trims cue ends."""
-    project = page.session.project
-    project.cues[2].text = "对面打野在上路  "
-    project.cues[3].text = "尼奈的大招还有十秒 "
     dialog = FindReplaceDialog(page, page)
     try:
         dialog.regex_box.setChecked(True)
@@ -329,7 +330,9 @@ def test_cleanup_beside_proofread_script_in_overflow_report_has_words(app, page)
     assert {"智能修轴", "翻译所选字幕…", "AI 生动标记（选中字幕）"} <= set(texts[selected + 1:])
     bar = page.studio_toolbar
     # 2026-10-22 (user, later than this round): 简繁 is a submenu of 双语 / 翻译, no button.
-    assert not hasattr(page, "chinese_script_button")
+    # The class declares None to avoid expensive Qt fallback lookups.
+    # There must still be no actual standalone control.
+    assert page.chinese_script_button is None
     assert page.chinese_script_menu.menuAction() in page.bilingual_toggle_button.menu().actions()
     report = page.report_problem_button
     assert report.text() == "回报问题" and report.property("emphasis") == "warning" and bar.isAncestorOf(report)
@@ -343,7 +346,10 @@ def test_cleanup_beside_proofread_script_in_overflow_report_has_words(app, page)
     overflow = next(b for b in bar.findChildren(QToolButton) if b.property("commandSource") == "更多工作区操作")
     controls = bar.findChild(QFrame, "studioWindowControls")
     assert export_track.members[-1] is page.studio_render_button and page.studio_export_button in export_track.members
-    assert layout.indexOf(overflow) == layout.indexOf(export_track) - 1
+    # The background export indicator sits immediately before the export track.
+    background = page.background_export_button
+    assert layout.indexOf(overflow) == layout.indexOf(background) - 1
+    assert layout.indexOf(background) == layout.indexOf(export_track) - 1
     assert layout.indexOf(export_track) == layout.indexOf(controls) - 1
 
 
@@ -352,3 +358,30 @@ def test_open_ai_cleanup_from_the_cue_list(app, page, monkeypatch):
     monkeypatch.setattr(AiCleanupDialog, "exec", lambda self: opened.append(type(self)) or 0)
     page.cue_cleanup_action.trigger()
     assert opened == [AiCleanupDialog]
+
+
+def _replace_all(page, old, new):
+    from twobyteasr.studio.subtitle_text_targets import text_entries
+    from twobyteasr.studio.text_edit_submission import submit_text_changes
+    entries = {entry.key: entry for entry in text_entries(page.session.project) if old in entry.text}
+    return submit_text_changes(page, {key: entry.text.replace(old, new) for key, entry in entries.items()}, entries, label=old)
+
+
+def test_what_was_replaced_is_in_the_project_and_one_undo_takes_it_back(page):
+    result = _replace_all(page, "尼奈", "妮娜")
+    assert set(result.states.values()) == {"changed"} and result.cue_count == 3 and not result.error
+    assert _texts(page) == [text.replace("尼奈", "妮娜") for text in TEXTS]
+    page.session.undo_stack.undo()
+    assert _texts(page) == TEXTS and page.session.undo_stack.count() == 1
+
+
+def test_a_refused_replacement_is_not_reported_as_done(page, monkeypatch):
+    from twobyteasr.projects.unified_document import attached
+    if attached(page.session.project) is None:
+        pytest.skip("only a writer can refuse")
+    def refuse(*_args, **_options):
+        raise RuntimeError("not accepted")
+    monkeypatch.setattr(type(page.session.undo_stack), "_finish", refuse)
+    result = _replace_all(page, "尼奈", "妮娜")
+    assert set(result.states.values()) == {"failed"} and result.error == "not accepted" and not result.changed
+    assert _texts(page) == TEXTS and page.session.undo_stack.count() == 0

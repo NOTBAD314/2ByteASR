@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from ..providers import ai_journal
 
 PROMPT_VERSION = 'background-lyrics-v1'
 SPEAKER_ID = 'BACKGROUND_LYRICS'
@@ -42,17 +43,24 @@ def _ask(provider, snapshot, rows, cancel_check):
                                                       for i, start, text in rows])
     messages = [dict(role='system', content=SYSTEM),
                 dict(role='user', content=json.dumps(body, ensure_ascii=False, separators=(',', ':')))]
-    response = provider.complete(messages, stage='grouped', operation_kind='group', batch_index='lyrics',
-                                 max_tokens=2048, temperature=0., timeout=snapshot.timeout_policy.total,
-                                 _timeout_policy=snapshot.timeout_policy, cancel_check=cancel_check,
-                                 enable_thinking=False, thinking_protocol=snapshot.thinking_protocol,
-                                 response_format={'type': 'json_object'}, json_schema=SCHEMA,
-                                 structured_retry_system_prompt=None, structured_retry_max_tokens=())
-    raw = str(response or '').strip()
-    if raw.startswith('```'):
-        raw = '\n'.join(raw.splitlines()[1:-1])
-    ids = {i for i, _s, _t in rows}
-    return {int(x) for x in json.loads(raw).get('lyrics', ()) if str(x).isdigit() and int(x) in ids}
+    with ai_journal.keeping('background_lyrics', stage='grouped'):
+        response = provider.complete(messages, stage='grouped', operation_kind='group', batch_index='lyrics',
+                                     max_tokens=2048, temperature=0., timeout=snapshot.timeout_policy.total,
+                                     _timeout_policy=snapshot.timeout_policy, cancel_check=cancel_check,
+                                     enable_thinking=False, thinking_protocol=snapshot.thinking_protocol,
+                                     response_format={'type': 'json_object'}, json_schema=SCHEMA,
+                                     structured_retry_system_prompt=None, structured_retry_max_tokens=())
+        from ..providers.response_json import final_content, loads
+        raw = final_content(str(response or ''))
+        if raw.startswith('```'):
+            raw = '\n'.join(raw.splitlines()[1:-1])
+        ids = {i for i, _s, _t in rows}
+        answer = loads(raw)
+        selected = answer.get('lyrics') if isinstance(answer, dict) else None
+        if (not isinstance(selected, list) or any(type(x) is not int or x not in ids for x in selected)
+                or len(set(selected)) != len(selected)):
+            raise ValueError('背景分类回执的字幕编号无效')
+        return set(selected)
 
 
 def classify(lines, snapshot, *, provider, cancel_check=lambda: False, failed_batches=None):
@@ -132,6 +140,12 @@ def mark_background_lyrics(cues, runtime_context, legacy):
     return metadata
 
 
+def is_lyrics_speaker(sid):
+    """The reserved lyric lane can be namespaced by a range or audio track."""
+    import re
+    return bool(re.search(r'(?:^|-)BACKGROUND_LYRICS(?:~\d+)?$', str(sid)))
+
+
 def apply_to_project(project):
     """Move the classified captions of a new project to the hidden lyrics speaker."""
     metadata = (project.generation_metadata or {}).get(METADATA_KEY) or {}
@@ -153,7 +167,8 @@ def apply_to_project(project):
 
 def pending_request(context):
     switches = (getattr(context,'asr_settings_snapshot',None) or {}).get('switches') or {}
-    return bool(getattr(context,"provider_snapshot",None) is not None and switches.get('use_ai_grouping')
+    return bool(not (getattr(context,"recognition_snapshot",None) or {}).get("range_ms")
+                and getattr(context,"provider_snapshot",None) is not None and switches.get('use_ai_grouping')
                 and switches.get('background_lyrics') is not False and str(getattr(context,'task_language','')).split('-')[0]=='zh'
                 and getattr(context,'recognition_purpose','final')!='analysis')
 
@@ -195,9 +210,10 @@ def published(project,path):
     """Return only the receipt for this exact project and recognition request."""
     import re
     from pathlib import Path
-    mark = project.generation_metadata.get(METADATA_KEY) or {}
+    from ..projects.document_read import read_value
+    mark = read_value(project,'generation_metadata',METADATA_KEY) or {}
     request = mark.get('request','')
-    if mark.get('status')!='pending' or not re.fullmatch('[a-f0-9]{32}',request):
+    if mark.get('status')!='pending' or not re.fullmatch('[a-f0-9]{32}',request) or _taken_back(project):
         return None
     side = Path(path).parent / ('background_lyrics.'+request+'.json')
     try:
@@ -207,26 +223,91 @@ def published(project,path):
     return receipt if isinstance(receipt,dict) and receipt.get('project_id')==project.project_id and receipt.get('request')==request else None
 
 
-def adopt(project, receipt):
-    """A later manual change of text, clock, lock or speaker wins."""
-    from dataclasses import replace
-    from ..projects.studio_project import StudioSpeaker
+STEP = '歌词分到单独的轨'
+
+
+def _taken_back(project):
+    """Whether the history has this step, done or undone. Undone, the note says pending again: the user had a look at it."""
+    from ..projects.document_read import read_value
+    from ..projects.edit_journal import KEY
+    graph = read_value(project,'studio_state',KEY) or {}
+    from ..i18n import tr
+    return any(node.get('label') in (STEP,tr('歌词分到单独的轨')) for node in (graph.get('nodes') or {}).values())
+
+
+def _to_move(project, cues, receipt):
+    """``(rank, line)`` of the captions the classifier may still move."""
+    from ..timeline.caption_locks import locked_ids
     proposed = {r['id']:r for r in receipt.get('lines',())}
-    speakers = {s.id:s for s in project.speakers}
-    locked = project.studio_state.get('locked_speakers',())
-    moved = []
-    cues = list(project.cues)
+    locked = locked_ids(project)
+    found = []
     for n,c in enumerate(cues):
         r = proposed.get(str(c.id))
         if not r or any(getattr(c,k)!=r.get(k) for k in ('text','start_ms','end_ms','speaker_id')):
             continue
-        if c.speaker_id in locked or c.speaker_id==SPEAKER_ID or c.transform.get('manual_timing'):
+        if c.id in locked or c.speaker_id==SPEAKER_ID or c.transform.get('manual_timing'):
             continue
-        cues[n] = replace(c,speaker_id=SPEAKER_ID)
+        found.append((n,r))
+    return found
+
+
+def adopt_as_step(page, project, receipt):
+    """The late answer on an open project: one step of its history, decided by the writer. How many captions moved.
+
+    An answer without any lyrics changes nothing the user sees. The next opening notes it, before there is a writer."""
+    from PySide6.QtGui import QUndoCommand
+    from ..i18n import tr
+    from ..projects.document_read import read_cues, read_value
+    if (SPEAKER_ID in (read_value(project,'studio_state','locked_speakers') or ())
+            or not _to_move(project,read_cues(project),receipt)):
+        return 0
+
+    class Lyrics(QUndoCommand):
+        moved = 0
+
+        def __init__(self):
+            super().__init__(tr('歌词分到单独的轨'))
+            self.project = project
+
+        def redo(self):
+            self.moved = adopt(self.project,receipt)
+
+        def on_screen(self):
+            return lambda _undone: page._speaker_structure_changed()
+    command = Lyrics()
+    page.undo_stack.push(command)
+    return command.moved
+
+
+def adopt(project, receipt):
+    """A later manual change of text, clock, lock or speaker wins."""
+    from dataclasses import replace
+    from ..projects.studio_project import StudioSpeaker
+    speakers = {s.id:s for s in project.speakers}
+    locked = project.studio_state.get('locked_speakers',())
+    initial = project.generation_metadata.get(METADATA_KEY) or {}
+    # A late classifier cannot resurrect a track the user deleted or move
+    # text onto a locked track. A newly submitted job has no such history.
+    if SPEAKER_ID in locked or (initial.get("local_policy") and initial.get("moved_cues")
+                                and SPEAKER_ID not in speakers):
+        project.generation_metadata[METADATA_KEY] = dict(initial, status="skipped",
+                                                        reason="target_deleted_or_locked")
+        return 0
+    moved = []
+    cues = list(project.cues)
+    for n,r in _to_move(project,cues,receipt):
+        cues[n] = replace(cues[n],speaker_id=SPEAKER_ID)
         moved.append(r)
     if moved:
         project.cues = cues
         if SPEAKER_ID not in speakers:
             project.speakers = [*project.speakers,StudioSpeaker(SPEAKER_ID,name=SPEAKER_NAME,hidden=True)]
-    project.generation_metadata[METADATA_KEY] = dict(receipt,lines=moved,moved_cues=len(moved),speaker_id=SPEAKER_ID)
+    # The late text classifier must retain the reversible local acoustic
+    # receipt. Exclude anything the user has edited or restored meanwhile.
+    hidden = {(c.start_ms, c.end_ms, c.text) for c in cues if c.speaker_id == SPEAKER_ID}
+    local = [r for r in initial.get('lines', ()) if initial.get('local_policy')
+             and r.get('origin') and (r['start_ms'], r['end_ms'], r['text']) in hidden]
+    project.generation_metadata[METADATA_KEY] = dict(initial, **receipt)
+    project.generation_metadata[METADATA_KEY].update(
+        lines=local + moved, moved_cues=len(local) + len(moved), speaker_id=SPEAKER_ID)
     return len(moved)

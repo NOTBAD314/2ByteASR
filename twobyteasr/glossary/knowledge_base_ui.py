@@ -106,7 +106,7 @@ class KnowledgeBaseDialog(QDialog):
             self.editor.setEnabled(False)
             self.details.setText(tr('还没有资料。先新建一份主播、游戏或项目资料。'))
         else:
-            self._loaded_text = profile.path.read_text(encoding='utf-8', errors='replace').replace('\r\n', '\n')
+            self._loaded_text = kb.read(profile.path).replace('\r\n', '\n')
             self.editor.setPlainText(self._loaded_text)
             self.editor.setEnabled(True)
             self._describe(profile)

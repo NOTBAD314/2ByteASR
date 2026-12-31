@@ -29,6 +29,19 @@ def _playful(label) -> None:
     label.setStyleSheet(f"font-family: {PLAYFUL_FONT_STACK};")
 
 
+class _StatusPill(QLabel):
+    """A role's state. Nothing is known until the workshop has read the files: then there is no pill, instead of an
+    empty coloured dot (2026-12-23, seen on 识别记录)."""
+
+    def __init__(self):
+        super().__init__()
+        self.hide()
+
+    def setText(self, text):  # noqa: N802 - Qt override
+        super().setText(text)
+        self.setVisible(bool(text))
+
+
 class BundleSummaryPanel(QWidget):
     """The sidebar's lower part, the same on every workspace page."""
 
@@ -83,7 +96,7 @@ class BundleSummaryPanel(QWidget):
             model_label.setWordWrap(True)
             text_box.addWidget(model_label)
             row.addLayout(text_box, 1)
-            status_label = QLabel()
+            status_label = _StatusPill()
             status_label.setObjectName("workshopComboStatus")
             status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             row.addWidget(status_label, 0, Qt.AlignmentFlag.AlignBottom)

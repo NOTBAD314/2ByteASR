@@ -53,8 +53,6 @@ class StylePresetStore:
         self.path = studio_data_root(base) / "style-presets.json"
 
     def load_user(self) -> dict[str, SubtitleStyle]:
-        if not self.path.is_file():
-            return {}
         try:
             payload = kept_copy.load(self.path) or {}
         except (OSError, ValueError):
@@ -69,8 +67,6 @@ class StylePresetStore:
                      if isinstance(item, dict) and item.get('id') == style_id), {})
 
     def _load_payload(self) -> dict:
-        if not self.path.is_file():
-            return {}
         try:
             payload = kept_copy.load(self.path) or {}
             return payload if isinstance(payload, dict) else {}
@@ -78,9 +74,7 @@ class StylePresetStore:
             return {}
 
     def _catalog_for_update(self) -> dict:
-        if not self.path.exists():
-            return {'schema_version': 3, 'presets': []}
-        payload = kept_copy.load(self.path) or {}
+        payload = kept_copy.load(self.path) or {'schema_version': 3, 'presets': []}
         if not isinstance(payload, dict) or not isinstance(payload.setdefault('presets', []), list):
             raise ValueError("Invalid style preset catalog")
         return payload
@@ -151,8 +145,6 @@ class StylePresetStore:
         return True
 
     def load_recipes(self) -> dict[str, dict]:
-        if not self.path.is_file():
-            return {}
         try:
             payload = kept_copy.load(self.path) or {}
             return {

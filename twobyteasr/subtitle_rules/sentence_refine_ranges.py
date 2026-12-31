@@ -10,6 +10,7 @@ import unicodedata
 from dataclasses import asdict, dataclass, replace
 
 from .sentence_refine_contract import PROTOCOL_VERSION, RefineError, boundary_candidates
+from ..projects.document_read import read_value
 
 
 @dataclass
@@ -41,7 +42,7 @@ def introduced_neighbor_issue(project, unit, replacement):
 
 
 def input_version(cues, project=None, configuration=None):
-    receipts = ((project.studio_state.get("caption_timeline") or {}).get("instances", {})
+    receipts = ((read_value(project, 'studio_state', 'caption_timeline') or {}).get("instances", {})
                 if project else {})
     value = [PROTOCOL_VERSION, [asdict(cue) for cue in cues],
              [receipts.get(cue.id) for cue in cues],
@@ -82,7 +83,7 @@ def rebind_speaker_only(unit, current, project, expected, action):
 
 
 def _association(project, cue):
-    receipts = (project.studio_state.get("caption_timeline") or {}).get("instances", {})
+    receipts = (read_value(project, 'studio_state', 'caption_timeline') or {}).get("instances", {})
     receipt = receipts.get(cue.id, {})
     # Distinct track/source/translation ownership is a real range boundary.
     return (receipt.get("source_path", project.media.path), receipt.get("track_id"),
@@ -121,12 +122,12 @@ def _spoken_gap(project, left, right):
 
 
 def make_ranges(cues, project, language, *, combine=False):
-    from .segmentation_profiles import profile_for
+    from .segmentation_profiles import effective_profile
     from .display_continuity import reference_display_end_ms
-    profile = profile_for(language or 'zh')
+    profile = effective_profile(language or 'zh')
     combine = combine and profile.strategy != 'conservative'
     positions = {cue.id: index for index, cue in enumerate(project.cues)} if project else {}
-    receipts = ((project.studio_state.get('caption_timeline') or {}).get('instances', {})
+    receipts = ((read_value(project, 'studio_state', 'caption_timeline') or {}).get('instances', {})
                 if project else {})
     protected = set((project.studio_state.get('ai_sentence_refine') or {}).get('protected_after_cue_ids', ())) if project else set()
     locked_speakers = set(project.studio_state.get('locked_speakers', ())) if project else set()
@@ -291,15 +292,23 @@ def validate_quality(unit, action, language, *, hard_limit=None, project=None):
         for piece in pieces: validate_piece(piece, unit.cue, project)
     elif hard_limit:
         _preferred, _hard, length = refinement_limits(language)
-        if any(length(piece) > hard_limit for piece in pieces):
+        from types import SimpleNamespace
+        from .grouping_quality import kept_whole, mixed_chinese_length_cost
+        if language.split('-')[0] == 'zh':
+            # Offsets still count source code points. Only line capacity uses
+            # the same relative Latin word width as recognition and export.
+            def length(text):
+                return mixed_chinese_length_cost(text, hard_limit)
+        if any(length(piece) > hard_limit and not (language.split('-')[0] == 'zh' and hard_limit == _hard
+                                                   and kept_whole(SimpleNamespace(text=piece))) for piece in pieces):
             raise RefineError(f"结果超过单条字幕硬限制 {hard_limit}，需要重新选择完整词语之间的断点", "constraint_conflict")
     return pieces
 
 
 def refinement_limits(language):
-    from .segmentation_profiles import profile_for, measure
+    from .segmentation_profiles import effective_profile, measure
     tag = language or 'zh'
-    profile = profile_for(tag)
+    profile = effective_profile(tag)
     return profile.preferred, profile.hard_max, lambda text: measure(text, tag)
 
 

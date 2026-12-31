@@ -14,6 +14,7 @@ import platform
 import shutil
 import sys
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 CUDA_TIMELINE = {'local'}             # FireRed AED
 CUDA_REVIEW = {'local', 'firered', 'firered_llm'}
@@ -71,6 +72,13 @@ class HostProfile:
         return self.system != 'darwin' and self.nvidia_tool
 
 
+@lru_cache(maxsize=4)
+def _tool_on_path(name, _path, _look=None) -> bool:
+    """Whether ``name`` is on this PATH. Asked for every choice Home shows, and each look is a file check in
+    every folder of PATH times every ending in PATHEXT (0.05-0.1 s while Home was built, 2026-12-23)."""
+    return bool(shutil.which(name))
+
+
 def host_profile() -> HostProfile:
     from ..system.runtime_registry import resolve_runtime_python
     import os
@@ -82,7 +90,8 @@ def host_profile() -> HostProfile:
             return False
         return bool(python) and os.path.isfile(python)
 
-    return HostProfile(sys.platform, platform.machine().lower(), bool(shutil.which('nvidia-smi')),
+    return HostProfile(sys.platform, platform.machine().lower(),
+                       _tool_on_path('nvidia-smi', os.environ.get('PATH', ''), shutil.which),
                        exists('main'), exists('mlx') if _role_known('mlx') else False, exists('moss'))
 
 
@@ -327,8 +336,11 @@ def run_disclosure(settings: dict) -> dict:
         if guide is not None and guide.cost:
             info['cost'].append(guide.cost)
         if choice is not None:
-            info['speakers'] = '云端模型返回的说话人' if choice.speakers else '没有说话人区分（单轨）'
-            native_words = choice.timestamps == 'word'
+            from .speaker_strategy import speakers_turned_off
+            speakers = choice.speakers and not speakers_turned_off(settings)
+            info['speakers'] = '云端模型返回的说话人' if speakers else '没有说话人区分（单轨）'
+            # Qwen-Audio-4-ASR only measures words while it does not tell speakers apart.
+            native_words = choice.timestamps == 'word' and not (speakers and provider == 'qwen_audio_4')
             native = '云端返回的字/词级时间' if native_words else '云端返回的句段时间（不是逐字时间）'
         else:
             info['speakers'] = '取决于服务返回'

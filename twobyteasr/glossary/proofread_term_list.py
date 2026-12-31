@@ -67,7 +67,7 @@ class TermList(QListView):
     def __init__(self, parent=None):
         super().__init__(parent)
         # The needle (and whether only marked terms show) is shared with every item.
-        self._items, self._needle = [], ['', False]
+        self._items, self._needle, self._order = [], ['', False], {}
         self.reasons = {}                                   # (library id, canonical) -> reason texts
         self._source = QStringListModel(self)
         self._shown = QSortFilterProxyModel(self)
@@ -118,7 +118,16 @@ class TermList(QListView):
         keep = None if current is None else current.key()
         self._items = [TermItem(record, record.canonical in fresh, self._needle,
                                 (record.library_id, record.canonical) in self.reasons) for record in records]
+        self._order = {}
         self._publish(keep)
+
+    def lead(self, hits):
+        """The words this film needs first (``{canonical: times}``), the rest in the order of the libraries."""
+        self._order = places = self._order or {item: place for place, item in enumerate(self._items)}
+        ordered = sorted(self._items, key=lambda item: (-hits.get(item.record.canonical, 0), places[item]))
+        if ordered != self._items:
+            self._items = ordered
+            self._publish()
 
     def _publish(self, keep=...):
         if keep is ...:

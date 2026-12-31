@@ -109,6 +109,43 @@ def test_a_bad_sheet_changes_nothing_even_after_the_narration_was_cut(mcp):
     assert not cc.sidecar_path(page.project_path).exists()
 
 
+def cut_only(*stretches):
+    return {'format': cs.FORMAT, 'narration': {'drop': [{'vo_from': a, 'vo_to': b, 'why': '停顿'} for a, b in stretches]}}
+
+
+def test_a_recording_is_cut_and_the_answers_say_where_and_how_long(mcp):
+    """The film itself is the material: no shots. A cut does not come back by leaving it out of the sheet."""
+    page, _bridge, call = mcp
+    guide = call('get_cut_context')['format_guide']
+    assert 'transcript 第三列' in guide and '不用写 shots' in guide and 'Ctrl+Z' in guide
+    shown = call('apply_cut_sheet', sheet=cut_only((.5, .9)))
+    assert shown['warnings'] == [] and shown['length_s'] == pytest.approx(.6, abs=.05)
+    assert '00:00.5–00:00.9（录像 00:00.5–00:00.9）' in shown['preview'] and 'b「第二句」' in shown['preview']
+    done = call('apply_cut_sheet', sheet=cut_only((.5, .9)), action='apply')
+    assert done['shots'] == 0 and done['warnings'] == [] and done['length_s'] == shown['length_s']
+    sheet = call('get_cut_context')['sheet']
+    sheet['narration'] = {'drop': []}
+    sheet['shots'] = [{'reason': '想把那段放回来'}]
+    for action in ('preview', 'apply'):
+        line, = call('apply_cut_sheet', sheet=sheet, action=action)['warnings']
+        assert '00:00.5–00:00.9' in line and 'Ctrl+Z' in line and '用户' in line
+
+
+def test_the_context_tells_what_the_person_did_to_the_other_tools_edits(mcp):
+    from twobyteasr.timeline.studio_media_commands import media_graph_command
+    page, _bridge, call = mcp
+    film = page.project.video_tracks[0].clips[0].id
+    faded, made = call('set_clip_transform', clip_id=film, opacity=.5), call('create_adjustment_layer', start_s=.1, end_s=.5)
+    assert call('get_cut_context')['hand_changes'] == {}
+
+    def by_hand(working):
+        working.video_tracks = [track for track in working.video_tracks if track.id != made['track_id']]
+        next(clip for track in working.video_tracks for clip in track.clips if clip.id == film).transform.opacity = .8
+    page.undo_stack.push(media_graph_command(page.project, '手改', by_hand))
+    assert call('get_cut_context')['hand_changes'] == {
+        faded['edit_id']: '调整位置和大小：用户后来动过它（透明度）', made['edit_id']: '加调整图层：用户后来把它删掉了'}
+
+
 class FakeProvider:
     def __init__(self, replies):
         self.replies, self.asked = list(replies), []
@@ -175,4 +212,26 @@ def test_the_window_indexes_asks_previews_and_applies(tmp_path, monkeypatch):
         assert not sidecar.exists()
         page.undo_stack.redo()
         assert sidecar.read_bytes() == applied
+        dialog.close()
+
+
+def test_a_sheet_is_not_put_on_another_project_opened_meanwhile(tmp_path, monkeypatch):
+    """2026-12-23: the window stays open when the workbench opens another project; its sheet is about the first film."""
+    from copy import deepcopy
+    from types import SimpleNamespace
+    from twobyteasr.studio.ai_cut_ui import AiCutDialog
+    with studio(tmp_path, monkeypatch, cues=CUES) as page:
+        dialog = AiCutDialog(page, page.project_path, provider_factory=lambda: pytest.fail('asked the AI about another film'))
+        assert dialog.show_sheet(sheet_for(page))
+        other, steps = deepcopy(page.project), page.undo_stack.count()
+        dialog.page = SimpleNamespace(project=other, project_path=tmp_path/'另一个.2byteproj', undo_stack=page.undo_stack)
+        dialog.apply()
+        dialog.brief.setPlainText('换个开头')
+        dialog.start()
+        assert dialog.status.text() == '工作台已经换了工程' and dialog._job is None and dialog.sheet is not None
+        assert page.undo_stack.count() == steps and not cc.sidecar_path(page.project_path).exists()
+        assert [len(track.clips) for track in other.video_tracks] == [len(track.clips) for track in page.project.video_tracks]
+        dialog.page = page                              # it is open again
+        dialog.apply()
+        assert page.undo_stack.count() == steps + 1 and cc.sidecar_path(page.project_path).is_file()
         dialog.close()

@@ -18,14 +18,14 @@ def chunk(start, length):
     return dict(start=start, end=start+length, audio=(wave, 16000))
 
 
-def test_timeouts_split_range_once_with_separate_speaker_scopes(tmp_path, monkeypatch):
+def test_pre_dispatch_timeouts_split_range_once_with_separate_speaker_scopes(tmp_path, monkeypatch):
     formats = []
     monkeypatch.setattr(asr, "_mp3_upload_bytes", lambda wav: b"fixture")
-    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda: None)
+    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda *args: None)
     def post(url, json, **kwargs):
         formats.append(json["input_audio"]["format"])
         if len(formats) <= 2:
-            raise requests.ReadTimeout("read timed out")
+            raise requests.ConnectTimeout("connection not established")
         return SimpleNamespace(status_code=200, json=lambda: {
             "text":"你好", "segments":[{"text":"你好", "start":1., "end":2., "speaker":"0"}],
             "words":[{"word":"你好","start":1.,"end":2.,"speaker":"0"}]})
@@ -36,10 +36,33 @@ def test_timeouts_split_range_once_with_separate_speaker_scopes(tmp_path, monkey
     assert rows[0]["speaker"] != rows[1]["speaker"]
 
 
+@pytest.mark.parametrize("failure", [
+    requests.ReadTimeout("read timed out"), requests.ConnectionError("write operation timed out"),
+    requests.exceptions.ChunkedEncodingError("truncated response"), 408, 504, 200])
+def test_mai_uncertain_delivery_never_resends_or_splits(tmp_path, monkeypatch, failure):
+    sent = []
+    monkeypatch.setattr(asr, "_pcm16_wav_bytes", lambda _: b"wav")
+    monkeypatch.setattr(asr, "_mp3_upload_bytes", lambda _: b"mp3")
+    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda *args: None)
+    def post(url, json, **kwargs):
+        sent.append(json["input_audio"]["format"])
+        if len(sent) > 1:
+            return SimpleNamespace(status_code=200, json=lambda: SPOKEN)
+        if isinstance(failure, Exception):
+            raise failure
+        def invalid():
+            raise ValueError("invalid response")
+        return SimpleNamespace(status_code=failure, json=invalid)
+    monkeypatch.setattr(requests, "post", post)
+    with pytest.raises(RuntimeError, match="不自动重发"):
+        asr._transcribe_qwen_api("fixture", [chunk(45, 900)], _context="", _endpoint=endpoint(tmp_path))
+    assert sent == ["mp3"]
+
+
 def test_batch_502_stops_dispatch_no_replay(tmp_path, monkeypatch):
     monkeypatch.setattr(asr, "CLOUD_BATCH_WORKERS", 6)
     monkeypatch.setattr(asr, "_mp3_upload_bytes", lambda wav: b"fixture")
-    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda: None)
+    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda *args: None)
     barrier = threading.Barrier(6)
     calls = []
     def post(url, json, **kwargs):
@@ -57,6 +80,24 @@ def test_batch_502_stops_dispatch_no_replay(tmp_path, monkeypatch):
     assert len(calls) <= 12
 
 
+def test_mai_refusal_and_split_share_the_original_post_budget(tmp_path, monkeypatch):
+    from twobyteasr.recognition.asr_request_budget import RequestBudget
+    monkeypatch.setattr(RequestBudget, "mai", classmethod(lambda cls: cls(seconds=10, posts=2)))
+    monkeypatch.setattr(asr, "_mp3_upload_bytes", lambda _: b"mp3")
+    monkeypatch.setattr(asr, "_pcm16_wav_bytes", lambda _: b"wav")
+    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda *args: None)
+    sent = []
+    def post(url, json, **kwargs):
+        sent.append(kwargs["timeout"])
+        if len(sent) == 1:
+            return SimpleNamespace(status_code=413, reason="too long", json=lambda: {})
+        return SimpleNamespace(status_code=200, json=lambda: SPOKEN)
+    monkeypatch.setattr(requests, "post", post)
+    with pytest.raises(RuntimeError, match="请求上限"):
+        asr._transcribe_qwen_api("fixture", [chunk(0, 900)], _context="", _endpoint=endpoint(tmp_path))
+    assert len(sent) == 2 and all(0 < sum(timeout) <= 10 for timeout in sent)
+
+
 
 HOLD = {"error": {"code": 402, "message": "This request would exceed your available credits given your "
                   "current in-flight requests. Retry after in-flight requests settle, or add credits."}}
@@ -69,7 +110,7 @@ def test_in_flight_credit_hold_resends_alone_instead_of_failing(tmp_path, monkey
     that could pay for both; the run failed in 10 s with a 「余额不足」 window."""
     monkeypatch.setattr(asr, "CLOUD_BATCH_WORKERS", 6)
     monkeypatch.setattr(asr, "_mp3_upload_bytes", lambda wav: b"fixture")
-    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda: None)
+    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda *args: None)
     lock, both = threading.Lock(), threading.Barrier(2)
     state = dict(flying=0, held=0, calls=0)
     def post(url, json, **kwargs):
@@ -100,7 +141,7 @@ def test_in_flight_credit_hold_resends_alone_instead_of_failing(tmp_path, monkey
 
 def test_credit_hold_that_never_clears_says_what_to_do(tmp_path, monkeypatch):
     monkeypatch.setattr(asr, "_mp3_upload_bytes", lambda wav: b"fixture")
-    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda: None)
+    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda *args: None)
     monkeypatch.setattr(asr, "_CREDIT_HOLD_RETRY_SECONDS", (0, 0, 0))
     calls = []
     monkeypatch.setattr(requests, "post", lambda url, json, **kw: calls.append(1) or SimpleNamespace(
@@ -112,7 +153,7 @@ def test_credit_hold_that_never_clears_says_what_to_do(tmp_path, monkeypatch):
 
 def test_plain_402_still_fails_at_once(tmp_path, monkeypatch):
     monkeypatch.setattr(asr, "_mp3_upload_bytes", lambda wav: b"fixture")
-    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda: None)
+    monkeypatch.setattr(asr._ASR_API_THROTTLE, "acquire", lambda *args: None)
     calls = []
     monkeypatch.setattr(requests, "post", lambda url, json, **kw: calls.append(1) or SimpleNamespace(
         status_code=402, reason="Payment Required",
@@ -180,7 +221,7 @@ AZURE_SPOKEN = {'combinedPhrases':[{'text':'你好'}], 'phrases':[
 def test_azure_uploads_mp3_and_falls_back_to_wav(tmp_path, monkeypatch, encoded, refused, sent):
     monkeypatch.setattr(asr,'_pcm16_wav_bytes',lambda pcm: b'RIFF')
     monkeypatch.setattr(asr,'_mp3_upload_bytes',lambda wav: b'mp3' if encoded else None)
-    monkeypatch.setattr(asr._ASR_API_THROTTLE,'acquire',lambda: None)
+    monkeypatch.setattr(asr._ASR_API_THROTTLE,'acquire',lambda *args: None)
     files = []
     def post(url, **kwargs):
         files.append(kwargs['files']['audio'])
@@ -202,7 +243,7 @@ def test_azure_refusing_a_long_request_splits_it_and_keeps_speakers(tmp_path, mo
     audio[2405*16000:2406*16000] = 0
     monkeypatch.setattr(asr,'_pcm16_wav_bytes',lambda pcm: str(len(pcm)).encode())
     monkeypatch.setattr(asr,'_mp3_upload_bytes',lambda wav: wav)
-    monkeypatch.setattr(asr._ASR_API_THROTTLE,'acquire',lambda: None)
+    monkeypatch.setattr(asr._ASR_API_THROTTLE,'acquire',lambda *args: None)
     seen = []
     def post(url, files, **kwargs):
         definition = jsonlib.loads(files['definition'][1])
@@ -235,7 +276,7 @@ def test_long_gateway_failure_splits_at_quiet_seam_without_poisoning_batch(tmp_p
     monkeypatch.setattr(asr,'CLOUD_BATCH_WORKERS',3)
     monkeypatch.setattr(asr,'_pcm16_wav_bytes',lambda pcm: str(len(pcm)).encode())
     monkeypatch.setattr(asr,'_mp3_upload_bytes',lambda wav: wav)
-    monkeypatch.setattr(asr._ASR_API_THROTTLE,'acquire',lambda: None)
+    monkeypatch.setattr(asr._ASR_API_THROTTLE,'acquire',lambda *args: None)
     seen = []
     def post(url, json, **kwargs):
         if protocol == 'openrouter_verbose_json':
@@ -248,7 +289,7 @@ def test_long_gateway_failure_splits_at_quiet_seam_without_poisoning_batch(tmp_p
         seen.append(samples)
         if samples == len(audio):
             if failure == 'timeout':
-                raise requests.ReadTimeout('fixture upstream timeout')
+                raise requests.ConnectTimeout('fixture connection timeout')
             return SimpleNamespace(status_code=failure,reason='fixture',json=lambda: {})
         return SimpleNamespace(status_code=200,json=lambda: {
             'text':'你好', 'segments':[{'text':'你好','start':1.,'end':2.,'speaker':'1'}],
@@ -266,3 +307,36 @@ def test_long_gateway_failure_splits_at_quiet_seam_without_poisoning_batch(tmp_p
     assert [row['start'] for row in rows] == pytest.approx(
         [46,46+seam,946,946+seam,1846,1846+seam])
     assert len({row['speaker'] for row in rows}) == 6
+
+
+def test_a_part_that_was_answered_is_kept_when_the_others_fail(tmp_path, monkeypatch):
+    """2026-12-26: three parts fail while the first is still being heard. Its answer comes, and is paid for: the
+    next run does not send it again."""
+    import threading
+    failing, sends, up = threading.Event(), [], [False]
+
+    def post(url, json, **kwargs):
+        with lock:
+            sends.append(len(json['input_audio']['data']))
+            first = len(sends) == 1 and not up[0]
+        if first:
+            assert failing.wait(20)
+        elif not up[0]:
+            if len(sends) >= 4:
+                threading.Timer(.3, failing.set).start()
+            return SimpleNamespace(status_code=502, reason='Bad Gateway', text='upstream', headers={},
+                                   json=lambda: {'error': {'message': 'upstream', 'code': 502}})
+        return SimpleNamespace(status_code=200, reason='OK', text='', headers={},
+                               json=lambda: {'text': 'heard', 'segments': [{'start': 0., 'end': 1., 'text': 'heard'}], 'words': []})
+    lock = threading.Lock()
+    monkeypatch.setattr(requests, 'post', post)
+    monkeypatch.setattr(asr, 'CLOUD_BATCH_WORKERS', 4)
+    lengths = [30, 31, 32, 33]                                  # each part can be told by its size
+    chunks = [chunk(sum(lengths[:n]), length) for n, length in enumerate(lengths)]
+    with pytest.raises(RuntimeError):
+        asr._transcribe_qwen_api('none.wav', chunks, _endpoint=endpoint(tmp_path), _context='')
+    answered = sends[0]
+    up[0] = True
+    sends.clear()
+    asr._transcribe_qwen_api('none.wav', chunks, _endpoint=endpoint(tmp_path), _context='')
+    assert answered not in sends and len(sends) == 3

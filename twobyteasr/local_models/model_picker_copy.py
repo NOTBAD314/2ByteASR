@@ -7,7 +7,7 @@ gave are shown; a missing price is left out rather than guessed). Local
 models never show a price. Each role has its own recommendations, shown
 first and marked 推荐:
 
-- 主力转写: MOSS Pro (cloud, several speakers).
+- 主力转写: MAI 2.5, Qwen Audio 4 (2027-01-01, user: in the place of 3.1) and MOSS Pro.
 - 字幕时间轴: Qwen3 对齐模型 and FireRedASR2-AED.
 - 文字复核: Qwen3-ASR 1.7B only.
 """
@@ -15,16 +15,25 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..providers.recording_catalog import SERVICES
+
 
 @dataclass(frozen=True)
 class PickerCopy:
     line: str                      # one short sentence of what it is good at
     price: str = ''                # cloud price per hour of audio; '' = not shown
     tags: tuple[str, ...] = ()     # filter chips it matches: speakers / dialect / multilingual
+    caution: str = ''              # a red frame under the line: why to think twice
 
 
 PICKER_COPY = {
+    **{key: PickerCopy(SERVICES[key].summary, SERVICES[key].rate, tags, SERVICES[key].caution) for key, tags in (
+        ('seed_standard', ('multilingual', 'dialect', 'speakers')),
+        ('fun_flash', ('multilingual', 'dialect')),
+        ('scribe_v3', ('multilingual', 'speakers')),
+    )},
     'mosi_moss_pro': PickerCopy('云端多说话人，中文直播最稳。', '2 元 / 小时', ('speakers',)),
+    'qwen_audio_4': PickerCopy('云端多语言，分得清谁在说话，支持热词。', '0.72 元 / 小时', ('speakers', 'multilingual', 'dialect')),
     'qwen_cloud_filetrans': PickerCopy('云端长文件，带字级时间。', '0.1 元 / 小时', ('multilingual',)),
     'spark_asr_v2': PickerCopy('讯飞云端中英听写，响应快。'),
     'qwen31_filetrans': PickerCopy('阿里云百炼录音识别，可选 Qwen3-ASR 或 Audio 3.1。', tags=('multilingual',)),
@@ -62,7 +71,7 @@ ROLE_LINES = {
 }
 
 ROLE_RECOMMENDED = {
-    'primary': ('mai_latest', 'mosi_moss_pro'),
+    'primary': ('mai_latest', 'qwen_audio_4', 'mosi_moss_pro'),
     'timeline': ('qwen_aligner', 'firered'),
     'review': ('qwen_local',),
 }

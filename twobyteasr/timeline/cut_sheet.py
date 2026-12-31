@@ -31,17 +31,24 @@
 出现这段话的那句（从上一镜往后找）、``{"time": "01:23.4"}`` 时间轴时间；都可以加 ``offset``（秒）和
 ``edge``（``start`` 句首 / ``end`` 句尾）。字符串 ``"cue:12"``、``"quote:..."`` 和时间码是简写。
 
-一镜从它的锚点开始，到下一镜开始为止；最后一镜到 ``end``（缺省：最后一句字幕结束后 1 秒）。``picture``
+一镜从它的锚点开始，到下一镜开始为止；最后一镜到 ``end``（缺省：有画面时到最后一句字幕结束后 1 秒，没有画面
+时到片子结束）。``picture``
 从镜头开头依次铺：写了 ``out`` 或 ``dur`` 的照写，最后一段补满到镜头结束（素材不够长时往前取）。
 ``audio`` 是 PV 原声：``off`` 只要旁白、``duck`` 压低垫在旁白下、``full`` 原声照放；``opacity`` 小于 1 时画面
 变暗（底下是黑的），给居中字卡当垫片。图层的 ``at`` 是从镜头开头算的秒数（也可以是锚点），``dur`` 是秒数、
 ``"shot"``（到镜头结束）或锚点；``image`` 图层也可以放一段视频（``in`` 是从视频第几秒开始），做分屏或画中画。
 
-``narration.drop`` 删掉配音里不要的段（重录、口误、导演口令）：``cues`` 是首尾两句的编号（含），
-``vo_from`` / ``vo_to`` 是配音文件里的时间。删掉后后面整体前移，字幕跟着走（工作台原生的波纹删除）。
+``narration.drop`` 删掉配音或录像里不要的段（重录、口误、导演口令）：``cues`` 是首尾两句的编号（含），
+``vo_from`` / ``vo_to`` 是录像（配音文件）里的秒数，不是时间轴上的；整份剪辑稿只有这两个这样算。删掉后后面整体前移，
+字幕跟着走（工作台原生的波纹删除）。只删段的稿不用写 ``shots``。删过的段留在稿里不会再删，从稿里拿掉也不会回来。
+
+编号（2026-12-22）：每个画面、图层、音效、配乐都有 ``id``（``p1``、``l1``、``s1``、``m1``），由 ``with_ids`` 补上。
+``镜头/角色/编号``（``s01/layer/l1``）是一个条目的键，再应用时靠它找回同一个片段。条目也可以写 ``reason``。
+剪辑稿只管结构；``zoom``、``transition`` 这类字段不认识，``unknown_fields`` 会说该用哪个工具。
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
@@ -57,6 +64,9 @@ DUCK_DB = -16.0
 DEFAULT_TAIL_MS = 1000
 MAX_SHOTS = 2000
 MAX_ITEMS = 64                  # picture items, layers or sounds in one shot
+# role -> (its list in a shot, the letter its ids begin with, what a person calls it)
+ROLES = {'picture': ('picture', 'p', '画面'), 'layer': ('layers', 'l', '图层'), 'sound': ('sounds', 's', '音效')}
+MUSIC = 'music'                 # both the shot and the role of a piece of music
 
 _KEY = re.compile(r'[A-Za-z0-9_\-]{1,40}')
 _ID = re.compile(r'[A-Za-z0-9_\-.]{1,40}')
@@ -136,6 +146,11 @@ def format_time(ms) -> str:
     return f'{sign}{minutes:02d}:{seconds:02d}.{millis:03d}'
 
 
+def short_time(ms) -> str:
+    """``00:12`` or ``00:12.5``: no more of the clock than a line of a list needs."""
+    return format_time(ms).rstrip('0').rstrip('.')
+
+
 def frame_rate(fps) -> Fraction:
     """23.976 / 29.97 / 59.94 as the NTSC fractions they stand for; other rates as written."""
     value = float(fps)
@@ -166,6 +181,181 @@ def dump(sheet, path) -> None:
     temporary = target.with_name(target.name + '.tmp')
     temporary.write_text(json.dumps(sheet, ensure_ascii=False, indent=1) + '\n', encoding='utf-8', newline='\n')
     temporary.replace(target)
+
+
+def by_a_person(item) -> bool:
+    """An entry the released versions wrote for a clip a person had added. A sheet holds only the AI's things now."""
+    return isinstance(item, dict) and item.get('origin') == 'manual'
+
+
+def _listed(value) -> list:
+    return [item for item in value if not by_a_person(item)] if isinstance(value, list) else []
+
+
+def _bare(item):
+    """An item, or a shot with its items, without ids: what it says."""
+    if not isinstance(item, dict):
+        return item
+    lists = {name for name, _letter, _word in ROLES.values()}
+    return {name: [_bare(entry) for entry in value] if name in lists and isinstance(value, list) else value
+            for name, value in item.items() if name != 'id'}
+
+
+def _identity(item) -> str:
+    return str(item.get('id') or '') if isinstance(item, dict) else ''
+
+
+def _give_ids(items, old, letter, taken) -> tuple:
+    """``(items with an id each, places of the new ones)``: an item keeps its id, or gets that of the same thing in
+    ``old``, or one never used."""
+    seen, result = set(), []
+    for item in items:
+        identity = _identity(item)
+        result.append(_bare(item) if identity in seen else item)            # copied with its id: another thing
+        seen.add(identity)
+    seen.discard('')
+    left = [item for item in old if _identity(item) not in seen]
+    used, fresh = seen | {_identity(item) for item in old} | set(taken), []
+    for place, item in enumerate(result):
+        if not isinstance(item, dict) or _identity(item):
+            continue
+        twin = next((known for known in left if _bare(known) == _bare(item)), None)
+        if twin is not None:
+            left.remove(twin)
+            identity = twin['id']
+        else:
+            fresh.append(place)
+            number = 1
+            while f'{letter}{number}' in used:
+                number += 1
+            identity = f'{letter}{number}'
+            used.add(identity)
+        result[place] = {'id': identity, **_bare(item)}
+    return result, fresh
+
+
+def _name_shots(shots, old) -> None:
+    """Give a shot without an id that of the same shot in ``old``, else the one its place stands for."""
+    used = {_identity(shot) for shot in shots}
+    for shot in shots:
+        shot['id'] = _identity(shot)
+    left = [shot for shot in old if _identity(shot) not in used]
+    for shot in shots:
+        twin = next((known for known in left if _bare(known) == _bare(shot)), None) if not shot['id'] else None
+        if twin is not None:
+            left.remove(twin)
+            shot['id'] = twin['id']
+            used.add(twin['id'])
+    for number, shot in enumerate(shots, 1):
+        if not shot['id']:
+            while f's{number:02d}' in used:
+                number += 1
+            shot['id'] = f's{number:02d}'
+            used.add(shot['id'])
+
+
+def with_ids(raw, previous=None, *, taken=()) -> tuple:
+    """``(a copy in which every shot, picture, layer, sound and piece of music has an id, warnings)``.
+
+    An id is how the next sheet finds the same clip again. What comes back without one gets the id it had in
+    ``previous`` when it says the same; anything else without an id is new, and that is said where there were
+    things before, because one of those may have been meant. ``taken``: keys (``shot/role/id``) used earlier,
+    a deleted title's among them, which must not become the key of something else."""
+    if not isinstance(raw, dict):
+        return raw, []
+    sheet, warnings = copy.deepcopy(raw), []
+    sheet['shots'] = sheet.get('shots') or []           # a sheet that only cuts has none
+    old = with_ids(previous)[0] if previous else {}
+    old_shots = [shot for shot in old.get('shots') or () if isinstance(shot, dict)]
+    shots = [shot for shot in sheet.get('shots') or () if isinstance(shot, dict)] if isinstance(sheet.get('shots'), list) else []
+    _name_shots(shots, old_shots)
+    known = {shot['id']: shot for shot in old_shots}
+
+    def number(owner, name, role, letter, shot_id, before, where):
+        if not isinstance(owner.get(name), list):
+            return
+        start = f'{shot_id}/{role}/'
+        owner[name], fresh = _give_ids(_listed(owner[name]), before, letter,
+                                     {key[len(start):] for key in taken if key.startswith(start)})
+        if before:
+            warnings.extend(f'{where} {place + 1} 没写 id，当作新加的（{start}{owner[name][place]["id"]}）；'
+                            '改原来的条目要把它的 id 一起带回来' for place in fresh)
+    for shot in shots:
+        for role, (name, letter, word) in ROLES.items():
+            number(shot, name, role, letter, shot['id'], _listed(known.get(shot['id'], {}).get(name)),
+                   f'镜头 {shot["id"]} {word}')
+    number(sheet, 'music', MUSIC, 'm', MUSIC, _listed(old.get('music')), 'music')
+    return sheet, warnings
+
+
+def item_keys(sheet) -> list:
+    """``shot/role/id`` of everything in a sheet that went through ``with_ids``, in its order."""
+    found = [f'{shot["id"]}/{role}/{item["id"]}' for shot in sheet.get('shots') or ()
+             for role, (name, _letter, _word) in ROLES.items() for item in shot.get(name) or ()]
+    return found + [f'{MUSIC}/{MUSIC}/{item["id"]}' for item in sheet.get('music') or ()]
+
+
+def is_item_key(key) -> bool:
+    """A key of the AI's table that a cut sheet gave, not one of another tool's."""
+    parts = str(key).split('/')
+    return len(parts) == 3 and (parts[1] in ROLES or parts[:2] == [MUSIC, MUSIC])
+
+
+_NOTES = ('id', 'reason', 'note')
+_CARD = ('kind', 'at', 'dur', 'pos', 'scale', 'opacity', 'text', 'size', 'color', 'style', *_NOTES)
+_KNOWN = {
+    'sheet': ('format', 'title', 'fps', 'size', 'media', 'narration', 'shots', 'music', 'end', 'note', 'brief',
+              'conversation', 'compiled'),
+    'drop': ('cues', 'vo_from', 'vo_to', 'why'),
+    'shot': ('at', 'picture', 'layers', 'sounds', 'quote', *_NOTES),
+    'picture': ('media', 'in', 'out', 'dur', 'speed', 'audio', 'gain', 'opacity', 'fit', 'placeholder', *_NOTES),
+    'title': (*_CARD, 'anim'), 'placeholder': _CARD,
+    'image': ('kind', 'media', 'fallback', 'in', 'at', 'dur', 'pos', 'scale', 'opacity', *_NOTES),
+    'box': ('kind', 'rect', 'color', 'width', 'at', 'dur', *_NOTES),
+    'sound': ('media', 'at', 'in', 'dur', 'gain', *_NOTES),
+    'music': ('media', 'from', 'to', 'in', 'gain', *_NOTES)}
+_INSTEAD = (
+    (('zoom', 'camera', 'camera_move', 'pan', 'push', 'move', 'keyframes'), '推拉镜头请用 camera_move'),
+    (('transition', 'transitions', 'transition_in', 'transition_out'), '转场请用 add_transition'),
+    (('effect', 'effects', 'fx', 'fxstack', 'filter', 'filters', 'shake', 'blur', 'flash'), '效果请用 add_effect'),
+    (('volume', 'db', 'gain_db'), '音量写 gain'), (('animation', 'enter', 'entrance'), '入场动画写 anim'))
+
+
+def unknown_fields(raw) -> list:
+    """One line for every field no part of the cut reads, with the tool or the field to use instead: they were
+    dropped in silence, and the AI took its zoom for done. The same field in many places is one line."""
+    found = {}
+
+    def look(value, kind, where):
+        if isinstance(value, dict):
+            for name in value:
+                if name not in _KNOWN[kind]:
+                    found.setdefault((kind, str(name)), []).append(where)
+    if not isinstance(raw, dict):
+        return []
+    look(raw, 'sheet', '剪辑稿')
+    narration = raw.get('narration')
+    for number, drop in enumerate(_listed(narration.get('drop')) if isinstance(narration, dict) else (), 1):
+        look(drop, 'drop', f'narration.drop 第 {number} 条')
+    for number, shot in enumerate(_listed(raw.get('shots')), 1):
+        if not isinstance(shot, dict):
+            continue
+        shot_id = _identity(shot) or f's{number:02d}'
+        look(shot, 'shot', f'镜头 {shot_id}')
+        for role, (name, _letter, word) in ROLES.items():
+            for index, item in enumerate(_listed(shot.get(name)), 1):
+                kind = str(item.get('kind')) if role == 'layer' and isinstance(item, dict) else role
+                if kind in _KNOWN:                          # an unknown kind is a problem ``clean`` names
+                    look(item, kind, f'镜头 {shot_id} {word} {index}')
+    for index, item in enumerate(_listed(raw.get('music')), 1):
+        look(item, 'music', f'music 第 {index} 条')
+    lines = []
+    for (kind, name), places in found.items():
+        where = '、'.join(places[:3]) + (f' 等 {len(places)} 处' if len(places) > 3 else '')
+        instead = next((words for names, words in _INSTEAD if name.casefold() in names),
+                       '能写的：' + '、'.join(_KNOWN[kind]))
+        lines.append(f'{where} 的 {name} 不认识；{instead}')
+    return lines
 
 
 def _anchor(value, fps, name, problems):
@@ -262,6 +452,57 @@ def _media_key(value, media, name, problems):
     return key
 
 
+def _named(item, where, problems) -> dict:
+    """What every item of a sheet may say about itself."""
+    said = {name: str(item[name]) for name in ('id', 'reason') if item.get(name)}
+    if not _ID.fullmatch(said.get('id', 'x')):
+        problems.append(f'{where} 的 id 含特殊字符')
+    return said
+
+
+def _entries(owner, name, where, problems) -> list:
+    """A list of the sheet without what a person had added; one thing written without its brackets is a problem."""
+    value = owner.get(name) or []
+    if not isinstance(value, list):
+        problems.append(f'{where} 的 {name} 要写成列表 [ … ]')
+    return _listed(value)
+
+
+def _drops(narration, fps, problems) -> list:
+    drops = []
+    for number, entry in enumerate((narration or {}).get('drop') or [], 1):
+        name = f'narration.drop 第 {number} 条'
+        if not isinstance(entry, dict):
+            problems.append(f'{name} 不是对象')
+            continue
+        why = str(entry.get('why') or '')
+        if entry.get('cues') is not None:
+            cues = entry['cues']
+            if isinstance(cues, (str, int)):
+                cues = [cues, cues]
+            if not isinstance(cues, (list, tuple)) or len(cues) not in (1, 2):
+                problems.append(f'{name} 的 cues 要写成 [首句, 尾句]')
+                continue
+            drops.append({'cues': [str(cues[0]), str(cues[-1])], 'why': why})
+        else:
+            try:
+                start = parse_time(entry.get('vo_from'), fps, name=f'{name} 的 vo_from')
+                end = parse_time(entry.get('vo_to'), fps, name=f'{name} 的 vo_to')
+            except CutSheetError as exc:
+                problems.extend(exc.problems)
+                continue
+            if end <= start:
+                problems.append(f'{name} 的 vo_to 要晚于 vo_from')
+                continue
+            drops.append({'vo_from': start, 'vo_to': end, 'why': why})
+    return drops
+
+
+def drops_of(sheet) -> list:
+    """The ``narration.drop`` of an earlier sheet as ``clean`` writes it, whatever has become of the rest."""
+    return _drops(sheet.get('narration'), sheet.get('fps') or 30, [])
+
+
 def clean(sheet, *, base_dir=None) -> dict:
     """The sheet checked and filled in (times in ms, paths absolute). ``CutSheetError`` lists every problem."""
     problems = []
@@ -296,37 +537,12 @@ def clean(sheet, *, base_dir=None) -> dict:
         if not path.is_absolute() and base is not None:
             path = base / path
         media[key] = {'path': str(path), 'note': str(record.get('note') or '')}
-    narration = sheet.get('narration') or {}
-    drops = []
-    for number, entry in enumerate(narration.get('drop') or [], 1):
-        name = f'narration.drop 第 {number} 条'
-        if not isinstance(entry, dict):
-            problems.append(f'{name} 不是对象')
-            continue
-        why = str(entry.get('why') or '')
-        if entry.get('cues') is not None:
-            cues = entry['cues']
-            if isinstance(cues, (str, int)):
-                cues = [cues, cues]
-            if not isinstance(cues, (list, tuple)) or len(cues) not in (1, 2):
-                problems.append(f'{name} 的 cues 要写成 [首句, 尾句]')
-                continue
-            drops.append({'cues': [str(cues[0]), str(cues[-1])], 'why': why})
-        else:
-            try:
-                start = parse_time(entry.get('vo_from'), fps, name=f'{name} 的 vo_from')
-                end = parse_time(entry.get('vo_to'), fps, name=f'{name} 的 vo_to')
-            except CutSheetError as exc:
-                problems.extend(exc.problems)
-                continue
-            if end <= start:
-                problems.append(f'{name} 的 vo_to 要晚于 vo_from')
-                continue
-            drops.append({'vo_from': start, 'vo_to': end, 'why': why})
+    before = len(problems)
+    drops = _drops(sheet.get('narration'), fps, problems)
     shots, seen = [], set()
     raw_shots = sheet.get('shots') or []
-    if not isinstance(raw_shots, list) or not raw_shots:
-        problems.append('shots 至少要有一镜')
+    if not isinstance(raw_shots, list) or not raw_shots and not drops and len(problems) == before:
+        problems.append('shots 至少要有一镜；只删段、不放画面时可以不写 shots，把要删的段写进 narration.drop')
         raw_shots = []
     if len(raw_shots) > MAX_SHOTS:
         problems.append(f'镜头太多（最多 {MAX_SHOTS}）')
@@ -345,13 +561,13 @@ def clean(sheet, *, base_dir=None) -> dict:
             problems.append(f'{name} 没写 at（从哪句旁白开始）')
         shot = {'id': shot_id, 'at': at, 'picture': [], 'layers': [], 'sounds': [],
                 'reason': str(raw.get('reason') or ''), 'quote': str(raw.get('quote') or '')}
-        for index, item in enumerate((raw.get('picture') or [])[:MAX_ITEMS]):
+        for index, item in enumerate(_entries(raw, 'picture', name, problems)[:MAX_ITEMS]):
             where = f'{name} 画面 {index + 1}'
             if not isinstance(item, dict):
                 problems.append(f'{where} 不是对象')
                 continue
             if item.get('placeholder'):
-                shot['picture'].append({'placeholder': str(item['placeholder'])[:200],
+                shot['picture'].append({**_named(item, where, problems), 'placeholder': str(item['placeholder'])[:200],
                                         'dur': _length(item.get('dur'), fps, f'{where} 的 dur', problems,
                                                        allow_shot=False)})
                 continue
@@ -371,20 +587,20 @@ def clean(sheet, *, base_dir=None) -> dict:
                 audio = 'off'
             if key:
                 shot['picture'].append({
-                    'media': key, 'in': source_in, 'out': source_out,
+                    **_named(item, where, problems), 'media': key, 'in': source_in, 'out': source_out,
                     'dur': _length(item.get('dur'), fps, f'{where} 的 dur', problems, allow_shot=False),
                     'speed': _number(item.get('speed'), f'{where} 的 speed', problems, .1, 8., 1.),
                     'audio': audio, 'gain': _number(item.get('gain'), f'{where} 的 gain', problems, -60., 24., None),
                     'opacity': _number(item.get('opacity'), f'{where} 的 opacity', problems, 0., 1., 1.),
                     'fit': str(item.get('fit') or 'cover') if item.get('fit') in (None, 'cover', 'contain', 'stretch')
                     else 'cover'})
-        for index, item in enumerate((raw.get('layers') or [])[:MAX_ITEMS]):
+        for index, item in enumerate(_entries(raw, 'layers', name, problems)[:MAX_ITEMS]):
             where = f'{name} 图层 {index + 1}'
             if not isinstance(item, dict) or item.get('kind') not in LAYER_KINDS:
                 problems.append(f'{where} 的 kind 只能是 {"、".join(LAYER_KINDS)}')
                 continue
             kind = item['kind']
-            layer = {'kind': kind,
+            layer = {**_named(item, where, problems), 'kind': kind,
                      'at': (_anchor(item['at'], fps, f'{where} 的 at', problems)
                             if isinstance(item.get('at'), dict) or (isinstance(item.get('at'), str)
                                                                      and item['at'].startswith(('cue:', 'quote:')))
@@ -415,14 +631,14 @@ def clean(sheet, *, base_dir=None) -> dict:
                 layer.update(rect=[float(v) for v in rect], color=str(item.get('color') or '#ff3b30'),
                              width=_number(item.get('width'), f'{where} 的 width', problems, 1., 80., 8.))
             shot['layers'].append(layer)
-        for index, item in enumerate((raw.get('sounds') or [])[:MAX_ITEMS]):
+        for index, item in enumerate(_entries(raw, 'sounds', name, problems)[:MAX_ITEMS]):
             where = f'{name} 音效 {index + 1}'
             if not isinstance(item, dict):
                 problems.append(f'{where} 不是对象')
                 continue
             key = str(item.get('media') or '').strip()
             shot['sounds'].append({
-                'media': key if key in media else None,
+                **_named(item, where, problems), 'media': key if key in media else None,
                 'missing': '' if key in media else (str(item.get('note') or '') or key),
                 'at': _time(item.get('at'), fps, f'{where} 的 at', problems),
                 'in': _time(item.get('in'), fps, f'{where} 的 in', problems),
@@ -430,13 +646,13 @@ def clean(sheet, *, base_dir=None) -> dict:
                 'gain': _number(item.get('gain'), f'{where} 的 gain', problems, -60., 24., 0.)})
         shots.append(shot)
     music = []
-    for index, item in enumerate(sheet.get('music') or [], 1):
+    for index, item in enumerate(_entries(sheet, 'music', '剪辑稿', problems), 1):
         where = f'music 第 {index} 条'
         if not isinstance(item, dict):
             problems.append(f'{where} 不是对象')
             continue
         key = str(item.get('media') or '').strip()
-        music.append({'media': key if key in media else None,
+        music.append({**_named(item, where, problems), 'media': key if key in media else None,
                       'missing': '' if key in media else (str(item.get('note') or '') or key),
                       'from': _anchor(item.get('from', 0), fps, f'{where} 的 from', problems),
                       'to': _anchor(item.get('to'), fps, f'{where} 的 to', problems),
@@ -534,6 +750,11 @@ class Placement:
     speed: float = 1.
     item: dict = field(default_factory=dict)
 
+    @property
+    def key(self) -> str:
+        """``shot/role/id``: how the AI's table names it."""
+        return f'{self.shot}/{self.role}/{self.item.get("id") or self.index + 1}'
+
 
 @dataclass
 class Layout:
@@ -542,6 +763,34 @@ class Layout:
     end_ms: int
     warnings: list
     missing: list               # [(shot id, what)] media the sheet wants but does not have
+    sheet: dict = field(default_factory=dict)           # the checked sheet this is the layout of
+
+
+def _kept(item, words) -> dict:
+    """A placeholder card in the place of ``item``, still that item."""
+    return {**{name: item[name] for name in ('id', 'reason') if name in item}, 'placeholder': words}
+
+
+def _starts(sheet, anchors, problems) -> list:
+    """Where each shot begins, in the sheet's order."""
+    starts = []
+    for shot in sheet['shots']:
+        try:
+            start = anchors.resolve(shot['at'], f'镜头 {shot["id"]}', advance=True) if shot['at'] else 0
+        except CutSheetError as exc:
+            problems.extend(exc.problems)
+            start = starts[-1] if starts else 0
+        if starts and start < starts[-1]:
+            problems.append(f'镜头 {shot["id"]} 开始于 {format_time(start)}，早于上一镜 {format_time(starts[-1])}')
+        starts.append(start)
+    return starts
+
+
+def shot_starts(sheet, cues) -> dict:
+    """``{shot id: ms}`` for a checked sheet on these captions; empty when one of its anchors is gone."""
+    problems = []
+    starts = _starts(sheet, Anchors(cues, sheet['fps']), problems)
+    return {} if problems else {shot['id']: start for shot, start in zip(sheet['shots'], starts)}
 
 
 def layout(sheet, cues, *, durations, narration_end_ms) -> Layout:
@@ -553,22 +802,14 @@ def layout(sheet, cues, *, durations, narration_end_ms) -> Layout:
     fps = sheet['fps']
     anchors = Anchors(cues, fps)
     problems, warnings, missing = [], [], []
-    starts = []
-    for number, shot in enumerate(sheet['shots']):
-        try:
-            start = anchors.resolve(shot['at'], f'镜头 {shot["id"]}', advance=True) if shot['at'] else 0
-        except CutSheetError as exc:
-            problems.extend(exc.problems)
-            start = starts[-1] if starts else 0
-        if starts and start < starts[-1]:
-            problems.append(f'镜头 {shot["id"]} 开始于 {format_time(start)}，早于上一镜 {format_time(starts[-1])}')
-        starts.append(start)
+    starts = _starts(sheet, anchors, problems)
+    tail = DEFAULT_TAIL_MS if sheet['shots'] and sheet['shots'][-1]['picture'] else 0        # without one it is black
     try:
         end = (anchors.resolve(sheet['end'], 'end') if sheet.get('end')
-               else snap(max([narration_end_ms] + [c.end_ms for c in anchors.cues]) + DEFAULT_TAIL_MS, fps))
+               else snap(max([narration_end_ms] + [c.end_ms for c in anchors.cues]) + tail, fps))
     except CutSheetError as exc:
         problems.extend(exc.problems)
-        end = snap(narration_end_ms + DEFAULT_TAIL_MS, fps)
+        end = snap(narration_end_ms + tail, fps)
     if starts and end <= starts[-1]:
         problems.append(f'片尾 {format_time(end)} 不晚于最后一镜开始 {format_time(starts[-1])}')
     if problems:
@@ -636,16 +877,16 @@ def layout(sheet, cues, *, durations, narration_end_ms) -> Layout:
             problems.extend(exc.problems)
             continue
         if not track['media'] or durations.get(track['media']) is None:
-            missing.append(('music', f'配乐：{track["missing"] or "未命名"}'))
+            missing.append((MUSIC, f'配乐：{track["missing"] or "未命名"}'))
             continue
         available = max(0, durations[track['media']] - track['in'])
         finish = min(finish, begin + available, end)
         if finish > begin:
-            placements.append(Placement('music', 'music', index, begin, finish, track['media'], track['in'],
+            placements.append(Placement(MUSIC, MUSIC, index, begin, finish, track['media'], track['in'],
                                         track['in'] + finish - begin, item=dict(track)))
     if problems:
         raise CutSheetError(problems)
-    return Layout(spans, placements, end, warnings, missing)
+    return Layout(spans, placements, end, warnings, missing, sheet)
 
 
 def _picture(shot, start, stop, durations, fps, warnings):
@@ -664,7 +905,7 @@ def _picture(shot, start, stop, durations, fps, warnings):
             want = stop - cursor if last or not item.get('dur') else item['dur']
             finish = min(stop, snap(cursor + want, fps))
             result.append(Placement(shot['id'], 'picture', index, cursor, finish, None,
-                                    item={'placeholder': item['placeholder']}))
+                                    item=_kept(item, item['placeholder'])))
             cursor = finish
             continue
         media_length = durations.get(item['media'])
@@ -672,7 +913,7 @@ def _picture(shot, start, stop, durations, fps, warnings):
             warnings.append(f'镜头 {shot["id"]} 画面 {index + 1} 的素材「{item["media"]}」打不开，换成占位卡')
             finish = stop if last else min(stop, snap(cursor + (item.get('dur') or 3000), fps))
             result.append(Placement(shot['id'], 'picture', index, cursor, finish, None,
-                                    item={'placeholder': f'待替换：素材 {item["media"]} 打不开'}))
+                                    item=_kept(item, f'待替换：素材 {item["media"]} 打不开')))
             cursor = finish
             continue
         if item.get('dur'):

@@ -7,8 +7,10 @@ the selection tool's behaviour while this tool is chosen.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtWidgets import QApplication
+from time import monotonic
+
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
+from PySide6.QtWidgets import QApplication, QAbstractSpinBox, QLineEdit, QPlainTextEdit, QTextEdit, QWidget
 
 SHAPES = ('box', 'rect', 'ellipse', 'pen')
 SHAPE_ICONS = dict(box='fa5s.vector-square', rect='fa5s.square', ellipse='fa5s.circle', pen='fa5s.pen-nib')
@@ -61,13 +63,47 @@ def reflect_shape(page, tool):
         return
     shape = tool if tool in SHAPES else 'box'
     try:
-        from ..design.themed_icons import themed_icon
-        button.setIcon(themed_icon(SHAPE_ICONS[shape], 'secondary'))
+        # 2026-12-23: remembered with the colour that reads on the button's fill. A plain setIcon after
+        # ``sync_buttons`` put a dark shape on the wine fill, and the next theme change brought the first shape back.
+        from ..design.themed_icons import install_themed_icon
+        install_themed_icon(button, SHAPE_ICONS[shape], 'on_accent' if button.isChecked() else 'primary')
     except Exception:  # noqa: BLE001 - an icon that cannot load keeps the old one
         pass
     from .shortcut_registry import tooltip_key
     key = tooltip_key('object_mask_tool') or 'P'
     button.setToolTip(f'对象蒙版工具（{key}）· 现在：{SHAPE_NAMES[shape]} · 在画面上直接拖 · Alt 换形状')
+
+
+DWELL_MS = 250
+
+
+class ReachForTool(QObject):
+    """The pointer resting on a mask tool button: SAM 2.1 is loaded now rather than after the first box. The
+    button stands among the timeline's tools, so a pointer that only crosses it loads nothing (2026-12-23)."""
+
+    def __init__(self, controller):
+        super().__init__(controller)
+        self.dwell = QTimer(self, singleShot=True, interval=DWELL_MS)
+        self.dwell.timeout.connect(controller.reached_for_tool)
+
+    def eventFilter(self, watched, event):
+        kind = event.type()
+        if kind == QEvent.Enter:
+            self.dwell.start()
+        elif kind in (QEvent.Leave, QEvent.Hide):
+            self.dwell.stop()
+            self.parent().left_tool()
+        return False
+
+
+def watch_buttons(controller):
+    page = controller.page
+    reach = ReachForTool(controller)
+    for name in ('object_mask_button', 'object_mask_tool_button'):
+        button = getattr(page, name, None)
+        if button is not None:
+            button.installEventFilter(reach)
+    return reach
 
 
 class AltTap(QObject):
@@ -76,25 +112,72 @@ class AltTap(QObject):
     def __init__(self, controller):
         super().__init__(controller)
         self.controller = controller
-        self.armed = False
+        self.keys = set()
+        self.pressed = None
+
+    def reset(self):
+        self.pressed = None
+        self.keys.clear()
+        canvas = self.controller.canvas
+        if canvas:
+            canvas.cancel_pointer()
+            canvas.cancel_edge()
+            canvas.hide_for_modifiers(False)
 
     def eventFilter(self, watched, event):
         kind = event.type()
-        if kind == QEvent.Type.KeyPress:
-            if event.key() == Qt.Key.Key_Alt:
-                if not event.isAutoRepeat():
-                    self.armed = True
-            else:
-                self.armed = False
-        elif kind in (QEvent.Type.MouseButtonPress, QEvent.Type.Wheel):
-            self.armed = False                       # Alt+click / Alt+wheel are not a tap
-        elif kind == QEvent.Type.KeyRelease and event.key() == Qt.Key.Key_Alt and not event.isAutoRepeat():
-            if self.armed and self._ours():
-                self.armed = False
-                self.controller.cycle_shape()
+        canvas = self.controller.canvas
+        if kind in (QEvent.ApplicationDeactivate, QEvent.WindowDeactivate):
+            # Every widget of a window is told that it was deactivated; only the page's own window counts.
+            if kind == QEvent.ApplicationDeactivate or watched is self.controller.page.window():
+                self.reset()
+            return False
+        if kind == QEvent.MouseButtonRelease:
+            # A native release reaches QWindow first, before the canvas receives it.
+            if canvas and isinstance(watched, QWidget) and watched is not canvas and event.button() == Qt.LeftButton:
+                canvas.cancel_pointer()
+            return False
+        if kind in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick, QEvent.Wheel):
+            self.pressed = None
+            return False
+        if kind not in (QEvent.ShortcutOverride, QEvent.KeyPress, QEvent.KeyRelease):
+            return False                        # nothing else has a key to ask for
+        key = event.key()
+        if key == Qt.Key_Escape and canvas and canvas.edge_source:
+            if kind == QEvent.KeyPress:
+                canvas.cancel_edge()
+            event.accept()
+            return True
+        if key not in (Qt.Key_Alt, Qt.Key_Shift):
+            if kind != QEvent.KeyRelease:
+                self.pressed = None
+            return False
+        ours = (canvas is not None and self._ours() and canvas.isVisible()
+                and not isinstance(watched, (QAbstractSpinBox, QLineEdit, QTextEdit, QPlainTextEdit))
+                and not isinstance(QApplication.focusWidget(), (QAbstractSpinBox, QLineEdit, QTextEdit, QPlainTextEdit)))
+        if kind == QEvent.ShortcutOverride:
+            if ours and key == Qt.Key_Alt:
+                event.accept()  # Windows menu accelerators must not claim a bare Alt.
                 return True
-            self.armed = False
-        return False
+            return False
+        if event.isAutoRepeat():
+            self.pressed = None
+            return ours and key == Qt.Key_Alt
+        if kind == QEvent.KeyPress and ours:
+            solo = (key == Qt.Key_Alt and not self.keys and not (event.modifiers() & ~Qt.AltModifier)
+                    and not QApplication.mouseButtons() and canvas.start is None and not canvas.knots)
+            self.pressed = monotonic() if solo else None
+            self.keys.add(key)
+        elif kind == QEvent.KeyRelease and key in self.keys:
+            self.keys.discard(key)
+            pressed, self.pressed = self.pressed, None
+            if ours and key == Qt.Key_Alt and pressed is not None and monotonic() - pressed <= .35:
+                self.controller.cycle_shape()
+        else:
+            return False
+        if canvas:
+            canvas.hide_for_modifiers(bool(self.keys))
+        return ours and key == Qt.Key_Alt
 
     def _ours(self):
         controller = self.controller
@@ -108,8 +191,10 @@ def install(controller, on):
     if on and tap is None and app is not None:
         controller._alt_tap = tap = AltTap(controller)
         from ..design.app_events import listen_types
-        listen_types(tap, 'KeyPress', 'KeyRelease', 'MouseButtonPress', 'Wheel')
+        listen_types(tap, 'ShortcutOverride', 'KeyPress', 'KeyRelease', 'MouseButtonPress',
+                     'MouseButtonDblClick', 'MouseButtonRelease', 'Wheel', 'ApplicationDeactivate', 'WindowDeactivate')
     elif not on and tap is not None:
+        tap.reset()
         if app is not None:
             from ..design.app_events import unlisten
             unlisten(tap)

@@ -340,9 +340,15 @@ class VerticalPeakDisplay(PeakDisplay):
 
     def sample(self, levels, short, integrated, now=None):
         super().sample(levels, short, integrated, now)
+        self.retranslate_ui()
+
+    def retranslate_ui(self):
         def level(value): return f'{value:.1f}' if math.isfinite(value) else '—'
-        self.setToolTip(f'序列混音表（非设备音量）\nS {level(self.short)} LUFS · I {level(self.integrated)} LUFS\n'
-                        '峰值保持 1 秒 · 点击清除爆音灯 · 右键更多')
+        from ..i18n import tr
+        values = f'S {level(self.short)} LUFS · I {level(self.integrated)} LUFS'
+        hint = '\n'.join((tr('序列混音表（非设备音量）'), values, tr('峰值保持 1 秒 · 点击清除爆音灯 · 右键更多')))
+        if self.toolTip() != hint:
+            self.setToolTip(hint)
 
     def paintEvent(self, event):
         from ..design.theme_manager import theme_key

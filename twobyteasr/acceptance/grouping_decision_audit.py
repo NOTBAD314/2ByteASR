@@ -13,6 +13,7 @@ from unittest.mock import patch
 def replay(fixture, *, workers=1, reverse_completion=False):
     import subtitle_core as core
     from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
+    from twobyteasr.acceptance.line_answers import answer, full_request, recorded_cuts, replayed
     from twobyteasr.subtitle_rules import grouping
     from twobyteasr.subtitle_rules.grouping_quality import quality_for_segments, QUALITY_VERSION
     from twobyteasr.subtitle_rules.language_rules import language_scope
@@ -22,6 +23,9 @@ def replay(fixture, *, workers=1, reverse_completion=False):
     events, requests = [], []
     rows = core.deserialize_segments(fixture['segments'])
     original = copy.deepcopy(rows)
+
+    recorded = recorded_cuts(fixture['batches'], fixture['segments'])
+    source_texts = {row['segment_id']: row['text'] for row in fixture['segments']}
 
     def record(event, **payload):
         events.append(dict(event=event, **payload))
@@ -35,13 +39,13 @@ def replay(fixture, *, workers=1, reverse_completion=False):
                                            for w in body['windows']]})
         if 'failed_constraints' in body:
             return json.dumps({'boundaries': body['current_boundaries']})
-        ids = [row['id'] for row in body['segments']]
-        batch = next(b for b in fixture['batches'] if b['source_segment_ids'] == ids)
-        if body['source_text'] != batch['source_text']:
+        wire, body = body, full_request(body, events)
+        requests[-1]['body'] = body
+        if body['source_text'] != ''.join(source_texts[row['id']] for row in body['segments']):
             raise ValueError('Recorded source text changed before the model call.')
         if reverse_completion:
-            time.sleep((len(fixture['batches'])-batch['batch_index'])*.03)
-        return json.dumps({'boundaries': batch['model_boundaries']}, separators=(',', ':'))
+            time.sleep((len(rows)-body['segments'][0]['id'])*.001)
+        return answer(wire, replayed(body, recorded))
 
     context = RuntimeContext(task_language='zh', requested_language='zh', enable_domain_terms=False,
                              provider_snapshot=snapshot)

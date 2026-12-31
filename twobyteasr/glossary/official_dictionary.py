@@ -72,20 +72,39 @@ def _atomic_json(path: Path, value) -> None:
 
 
 def load_registry() -> dict:
+    from ..storage import kept_copy
     try:
-        value = json.loads(_registry_path().read_text(encoding='utf-8'))
+        value = kept_copy.load(_registry_path()) or {}
     except (OSError, ValueError):
-        value = {}
-    if not isinstance(value, dict):
         value = {}
     value.setdefault('schema', SCHEMA)
     if not isinstance(value.get('dictionaries'), dict):
-        value['dictionaries'] = {}
+        value['dictionaries'] = _found_on_disk()
     return value
 
 
+def _found_on_disk() -> dict:
+    """The register is gone or unreadable: every installed dictionary still says what it is."""
+    found = {}
+    for path in sorted(store_dir().glob('*.sqlite')):
+        try:
+            with closing(sqlite3.connect(read_only_uri(path), uri=True)) as db:
+                meta = {key: json.loads(text) for key, text in db.execute('SELECT key, value FROM meta')}
+                languages = [row[0] for row in db.execute('SELECT DISTINCT lang FROM names ORDER BY lang')]
+            stat = path.stat()
+            found[str(meta['id'])] = DictionaryInfo(
+                id=str(meta['id']), title=str(meta.get('title') or meta['id']), game_names=tuple(meta.get('game_names') or ()),
+                languages=tuple(languages), file=path.name, version=str(meta.get('version') or ''),
+                origin=str(meta.get('origin') or 'bundle'), revision=f'{stat.st_size:x}-{stat.st_mtime_ns:x}'[:16],
+                installed_at=stat.st_mtime).to_dict()
+        except (sqlite3.Error, OSError, ValueError, KeyError, TypeError):
+            continue
+    return found
+
+
 def _save_registry(value: dict) -> None:
-    _atomic_json(_registry_path(), value)
+    from ..storage import kept_copy
+    kept_copy.write_json(_registry_path(), value, indent=1)
 
 
 @dataclass

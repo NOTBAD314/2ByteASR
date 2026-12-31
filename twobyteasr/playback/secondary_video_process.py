@@ -112,7 +112,7 @@ class SecondaryVideoSource(QObject):
     def request_frame(self, source_ms: int, *, paused: bool, rate: float = 1.,
                       volume: float = 0., audio_output_enabled: bool | None = None,
                       video_output_enabled: bool = True, seek: bool = False,
-                      seek_token: int | None = None) -> int:
+                      seek_token: int | None = None, source_out_ms: int | None = None) -> int:
         del volume, audio_output_enabled
         if not video_output_enabled:
             self.suspend()
@@ -134,7 +134,8 @@ class SecondaryVideoSource(QObject):
         self.video_output_attached = True
         self.playback_state = "PausedState" if paused else "PlayingState"
         self._epoch = self._pipe.request(self._pending_path, target, self.generation,
-                                        bool(paused), max(.25, min(8., float(rate))))
+                                        bool(paused), max(.1, min(8., float(rate))),
+                                        source_out_ms=source_out_ms)
         return self.generation
 
     def set_preview_size(self, width, height):
@@ -170,7 +171,9 @@ class SecondaryVideoSource(QObject):
         if self._suspended or frame.epoch != self._epoch or frame.generation != self.generation or frame.path != self._pending_path:
             return
         same_size = (frame.width, frame.height) == (self.image.width(), self.image.height())
-        if frame.generation == self._image_generation and (
+        # A paused trim can move source time backwards while the project
+        # clock stays put. Monotonic PTS applies only within one decode epoch.
+        if frame.epoch == self._published_epoch and frame.generation == self._image_generation and (
                 frame.pts_ms < self.pts_ms or frame.pts_ms == self.pts_ms and same_size):
             self._rejected_regressions += 1
             return

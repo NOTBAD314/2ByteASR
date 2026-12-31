@@ -21,6 +21,18 @@ MUTABLE_FIELDS = frozenset((
 ))
 
 
+def _make_storable(groups):
+    """A date or a path that a job noted becomes the text it is saved as. It stopped every save and recovery point."""
+    from marshal import dumps
+    from ..storage.atomic_files import storable
+    for held in groups:
+        for key, value in list(held.items()):
+            try:
+                dumps(value, 2)
+            except ValueError:
+                held[key] = storable(value)
+
+
 class SaveOwner:
     def __init__(self):
         self.read_depth = 0
@@ -32,6 +44,7 @@ class SaveOwner:
         self.field_signatures = {}
         self.cue_borrows = 0
         self.studio_bound = False
+        self.reader_journal = False
         self._evidence = {}
         self.watched = ()           # borrowed captions someone still holds (caption_reclaim)
         self.on_retire = None
@@ -89,11 +102,29 @@ class SaveOwner:
         finally:
             self.read_depth -= 1
 
+    def lend_reader_journal(self, project):
+        """Before publication a compatibility reader can still request plain JSON.
+
+        A document Studio has bound keeps its history packed (``edit_journal.set_aside``)."""
+        if self.reader_journal:
+            from .edit_journal import KEY, plain_graph
+            state = vars(project).get('studio_state')
+            if isinstance(state, dict) and KEY in state and not self.studio_bound:
+                state[KEY] = plain_graph(state[KEY])
+            self.reader_journal = False
+
     def retire(self):
         if self.legacy:return
+        project = self.project()
+        if project is not None and self.studio_bound and vars(project).get('_caption_revision') is not None:
+            # The settings are asked for before the door closes: their directory hands
+            # the history on as it is, the caption root would write every step out.
+            self.directory(project, 'studio_state')
         self.legacy = True
         self.snapshot = None
-        project = self.project()
+        vars(self).pop('prepared_history', None)
+        if project is not None:
+            self.lend_reader_journal(project)
         if self.watched and project is not None and 'cues' not in vars(project):self._lend_watched(project)
         self.watched = ()
         if project is not None:
@@ -110,14 +141,43 @@ class SaveOwner:
             self.retire()
         else:
             self.exposed.add(name)
+            if name == 'edit_sequence':
+                self.watch_sequence_payload()
+
+    def watch_sequence_payload(self):
+        """The compatibility dict may lag the indexed sequence by many edits.
+
+        Capture it once per actual loan, not on timeline reads. Replacing
+        the dict invalidates the runtime or accompanies persist_sequence().
+        """
+        if getattr(self, 'rust', None) is None or self.legacy:
+            return
+        payload = vars(self.project()).get('edit_sequence')
+        if getattr(self, '_sequence_payload', None) is not payload:
+            import marshal
+            self._sequence_payload = payload
+            self._sequence_bytes = marshal.dumps(payload, 2)
 
     def directory(self, project, name):
+        # 2026-12-23: inside a read (``access``) the first request used to get None, and the
+        # project then unpacked the whole field into itself. A clip split did that: the captions
+        # stayed "managed" but had no usable root any more, so every edit after it took the slow
+        # path and nothing ever took them back.
         root=vars(project).get('_caption_revision')
         if (not self.studio_bound or self.legacy or self.snapshot is None or root is None or 'cues' in vars(project)
-                or name in vars(project) or (self.read_depth and name not in self.banks)):
+                or name in vars(project)):
+            if self.studio_bound and not self.legacy and name in self.banks and name not in vars(project):
+                # A read unpacked the captions. What was written to this field since they were
+                # published, the history among it, is in the directory and nowhere else.
+                return self.banks[name]
             return None
         if name not in self.banks:
             self.banks[name]=FieldDirectory(root,name,self)
+            if name == 'studio_state':
+                history = vars(self).pop('prepared_history', None)
+                if history is not None and history[0] is (getattr(root, 'base', None) or root):
+                    from .edit_journal import KEY
+                    self.banks[name].read_cache[KEY] = history[1]
             if name == 'studio_state' and vars(project).get('_caption_view_state'):
                 import marshal
                 self.banks[name].update(marshal.loads(vars(project)['_caption_view_state']))
@@ -152,11 +212,21 @@ class SaveOwner:
             if self.exposed & {'edit_sequence','_edit_sequence_runtime'}:
                 sequence=sequence_of(project)
                 values['edit_sequence']=dict(record(sequence),segments=[record(s) for s in sequence.segments],
+                    segment_lineage=sequence.lineage_records(borrow=True),
                     clip_candidates=[record(c) for c in sequence.clip_candidates],markers=[record(m) for m in sequence.markers])
             # A single C-level equality proof covers mutable non-caption fields
             # and exactly the bank keys that have real outstanding aliases.
             bank_inputs=[(name,id(bank.root),bank.live,bank.journal_serial,tuple(sorted(bank.deleted))) for name,bank in self.banks.items()]
-            proof=marshal.dumps((values,bank_inputs),2)
+            # Evidence can be tens of MB. Check it exactly once per pin, including
+            # nested in-place edits. Reuse those same bytes for the detached save.
+            evidence = marshal.dumps(values['asr_evidence'], 2) if 'asr_evidence' in values else None
+            try:
+                small = marshal.dumps(({k:v for k,v in values.items() if k != 'asr_evidence'}, bank_inputs), 2)
+            except ValueError:
+                _make_storable([*(bank.live for bank in self.banks.values()),
+                                *(values[name] for name in ('studio_state','generation_metadata') if name in values)])
+                small = marshal.dumps(({k:v for k,v in values.items() if k != 'asr_evidence'}, bank_inputs), 2)
+            proof = (small, evidence)
             prior=getattr(self,'_last_pin',None)
             if prior is not None and prior[0] is self.snapshot and prior[1]==proof:return self.snapshot
             updates={}
@@ -165,7 +235,7 @@ class SaveOwner:
                 value=bank.frozen_value()
                 if value!=getattr(self.snapshot,name):updates[name]=value
             for name,value in values.items():
-                data=marshal.dumps(value,2)
+                data = evidence if name == 'asr_evidence' else marshal.dumps(value, 2)
                 if signatures.get(name)==data:continue
                 signatures[name]=data
                 if name=='media':updates[name]=MediaDTO.capture(project.media)
@@ -206,15 +276,19 @@ class SaveOwner:
         view = vars(project).get('_caption_view_state')
         if view:
             state = FrozenMap(tuple(sorted({**dict(state.items), **{k:freeze_json(v) for k,v in loads(view).items()}}.items())))
-        if delta.local_caption_state and not delta.affected_sequence_ids:
-            # Text, translation or look of some captions: the media graph is the one already held.
+        from .studio_runtime_state import DirtyDomain, MEDIA_DOMAINS, SEQUENCE_DOMAINS
+        graph = MEDIA_DOMAINS | (SEQUENCE_DOMAINS & ~DirtyDomain.TIMELINE_INDEX)
+        if not delta.affected_sequence_ids and (delta.local_caption_state or not delta.dirty & graph):
+            # Only captions changed: the media graph is the one already held.
             self.publish(replace(self.snapshot, generation=delta.revision, cues=root.tree,
                                  studio_state=state, generation_metadata=CaptionField(root, 'generation_metadata')))
             return
+        film = {k:FrozenBlob.capture(v) for k,v in borrowed_media_records(project).items()}
         self.publish(replace(self.snapshot, generation=delta.revision, cues=root.tree,
                              studio_state=state, generation_metadata=CaptionField(root, 'generation_metadata'),
-                             edit_sequence=FrozenBlob.capture(sequence_of(project).to_dict(borrow_lineage=True)),
-                             **{k:FrozenBlob.capture(v) for k,v in borrowed_media_records(project).items()}))
+                             edit_sequence=FrozenBlob.capture(sequence_of(project).to_dict(borrow_lineage=True)), **film))
+        for name in ('edit_sequence', *film):               # what ``pin`` remembers belongs to the state before
+            self.field_signatures.pop(name, None)
 
     def publish(self, snapshot):
         if not self.legacy:
@@ -236,15 +310,24 @@ class OwnedProject(SubtitleProject):
         if name in self.__dataclass_fields__ or name == '_edit_sequence_runtime':
             owner = vars(self).get('_formal_owner')
             if owner is not None:
+                if owner.read_depth and (name == '_edit_sequence_runtime' or name in MUTABLE_FIELDS
+                                         and name not in ('cues', 'studio_state', 'generation_metadata')):
+                    owner.exposed.add(name)         # a jump installs its fields inside a read; the next save must see them
                 owner.lend(name)
         super().__setattr__(name, value)
+        if name == 'edit_sequence' and owner is not None and (not owner.read_depth or
+                vars(self).get('_persisting_edit_sequence')):
+            owner.watch_sequence_payload()
 
     def __copy__(self):
         owner = vars(self).get('_formal_owner')
+        if owner is not None and owner.reader_journal:
+            owner.lend_reader_journal(self)
         if owner is not None and not owner.read_depth:
             if not owner.studio_bound:owner.lend()
             if 'cues' in vars(self):owner.lend('cues')
             owner.exposed.update(MUTABLE_FIELDS-{'cues','studio_state','generation_metadata'})
+            owner.watch_sequence_payload()
         result = object.__new__(SubtitleProject)
         vars(result).update(vars(self))
         vars(result).pop('_formal_owner', None)
@@ -254,6 +337,9 @@ class OwnedProject(SubtitleProject):
 
     def __deepcopy__(self, memo):
         from copy import deepcopy
+        owner = vars(self).get('_formal_owner')
+        if owner is not None and owner.reader_journal:
+            owner.lend_reader_journal(self)
         result = object.__new__(SubtitleProject)
         memo[id(self)] = result
         for key, value in vars(self).items():
@@ -261,12 +347,20 @@ class OwnedProject(SubtitleProject):
                 vars(result)[key] = deepcopy(value, memo)
         owner=vars(self).get('_formal_owner')
         if owner is not None and not owner.legacy:
+            from .document_read import EDIT_JOURNAL_KEY, thawed_fields
             for name,bank in owner.banks.items():
-                vars(result)[name]=bank.frozen_value().thaw()
+                fields=thawed_fields(bank.frozen_value(),skip=(EDIT_JOURNAL_KEY,)) if name=='studio_state' else (
+                    bank.frozen_value().thaw())
+                if name=='studio_state' and EDIT_JOURNAL_KEY in bank:
+                    # Its steps never change: the copy shares them, as copies off this path do.
+                    fields[EDIT_JOURNAL_KEY]=deepcopy(bank.peek(EDIT_JOURNAL_KEY),memo)
+                vars(result)[name]=fields
         return result
 
     def validate(self, *, owned=False):
         owner=vars(self).get('_formal_owner')
+        if owner is not None and owner.reader_journal:
+            owner.lend_reader_journal(self)
         if owner is not None and owner.banks:owner.retire()
         return super().validate(owned=owned)
 
@@ -302,7 +396,14 @@ def capture_view_fields(project, values):
 
 def bind_studio_reader(project):
     owner=vars(project).get('_formal_owner')
-    if owner is None or owner.legacy:return
+    if owner is None:return
+    if owner.legacy:
+        # Something borrowed the captions before the editor had them. Every edit would compare and
+        # copy the whole project for the rest of the session (2026-12-23: a recovered autosave,
+        # Q/W 700 ms); as a Studio document it gets its captions back at the first rest
+        # (studio/caption_ownership).
+        owner.studio_bound=True
+        return
     if owner.snapshot is None:
         from .project_open_preparation import prepare
         prepare(project)

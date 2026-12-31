@@ -43,6 +43,7 @@ from .english_segmentation import (ai_pieces_with_local_repair, break_problem, d
                                    _source_problem)
 from .korean_text import RULES, display_length, join, normalize_spaces, word_core, words as split_words
 from ..recognition.transcript_data import SubtitleCue
+from ..providers import ai_journal
 
 SENTENCE_END = re.compile(r"[.!?…。？！]+[\"'”’)\]」』]*$")
 CLAUSE_END = re.compile(r"[,;:，、—–]+[\"'”’)\]」』]*$")
@@ -360,6 +361,14 @@ def build_ai_messages(batch: list[tuple[str, list[str]]], problems=None) -> list
 
 
 def ai_breaks(segments, provider_snapshot, *, complete=None) -> dict:
+    """See ``_ai_breaks``; an answer that left out what no second try brought either is not kept for the next run."""
+    with ai_journal.second_tries() as tries:
+        found = _ai_breaks(segments, provider_snapshot, complete=complete)
+        tries.still_open({str(segment.segment_id) for segment in segments} - set(found))
+        return found
+
+
+def _ai_breaks(segments, provider_snapshot, *, complete=None) -> dict:
     """Break indexes per long utterance from the grouping AI (one request per ~40 utterances)."""
     from .english_segmentation import parse_ai_breaks
     if complete is None:
@@ -368,10 +377,16 @@ def ai_breaks(segments, provider_snapshot, *, complete=None) -> dict:
         provider = provider_for_stage(provider_snapshot.execution_settings(), "group", sender=post_chat_completion)
 
         def complete(messages):
-            return provider.complete(messages, stage="grouped", operation_kind="group", max_tokens=provider_snapshot.max_output_tokens,
-                                     temperature=0.0, timeout=provider_snapshot.timeout_policy.total,
-                                     _timeout_policy=provider_snapshot.timeout_policy, enable_thinking=provider_snapshot.enable_thinking, thinking_protocol=provider_snapshot.thinking_protocol,
-                                     response_format={"type": "json_object"})
+            with ai_journal.keeping('word_breaks', stage='grouped') as kept:
+                answer = provider.complete(messages, stage="grouped", operation_kind="group", max_tokens=provider_snapshot.max_output_tokens,
+                                         temperature=0.0, timeout=provider_snapshot.timeout_policy.total,
+                                         _timeout_policy=provider_snapshot.timeout_policy, enable_thinking=provider_snapshot.enable_thinking, thinking_protocol=provider_snapshot.thinking_protocol,
+                                         response_format={"type": "json_object"})
+                # One nobody can read, or that leaves an utterance out, is not kept for the next run.
+                left = {row['id'] for row in json.loads(messages[-1]['content'])['utterances']} - set(parse_ai_breaks(answer))
+                if left:
+                    kept.leaves_open(left, ValueError('utterances left out'))
+                return answer
     long = [(str(segment.segment_id), split_words(segment.text)) for segment in segments
             if display_length(segment.text) > RULES.cue_max_chars and len(split_words(segment.text))>1
             and any(s>FORBIDDEN_BREAK for s in break_scores(split_words(segment.text)))]

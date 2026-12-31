@@ -42,7 +42,6 @@ same breaker with their own word lists (european_text.Lexicon, passed as
 """
 from __future__ import annotations
 
-import difflib
 import json
 import math
 import time
@@ -52,10 +51,12 @@ from statistics import median
 from . import european_text
 from .english_text import RULES, display_length, join, normalize_spaces, word_core, words as split_words
 from .european_text import Lexicon
+from .repeated_speech import text_blocks
 from .grouping_request import (
     ENGLISH_GROUPING_PROMPT_VERSION, compose_grouping_prompt, english_grouping_system_prompt, grouping_prompt_key,
 )
 from ..recognition.transcript_data import SubtitleCue
+from ..providers import ai_journal
 
 SENTENCE_END = re.compile(r"[.!?…]+[\"'”’)\]]*$")
 CLAUSE_END = re.compile(r"[,;:—–]+[\"'”’)\]]*$|-{2,}$")
@@ -242,8 +243,7 @@ def _word_times(segment, tokens: list[str], aligned: list[dict], core=word_core,
     right = [core(row.get("text", "")) for row in pool]
     times: list[tuple[float, float] | None] = [None] * len(tokens)
     first, last = float(segment.start), float(segment.end)
-    matcher = difflib.SequenceMatcher(a=left, b=right, autojunk=False)
-    for block in matcher.get_matching_blocks():
+    for block in text_blocks(left, right, [(float(row["start"]), float(row["end"])) for row in pool], first, last):
         for offset in range(block.size):
             row = pool[block.b + offset]
             start, end = float(row["start"]), float(row["end"])
@@ -300,9 +300,8 @@ def _english_evidence(segment, tokens, aligned):
         aligned = [dict(row, start=row["start_ms"] / 1000, end=row["end_ms"] / 1000)
                    for row in measured]
     else:
-        job = (arbitration.get("forced_alignment_window") or {}).get("job")
-        aligned = [row for row in aligned
-                   if not row.get("alignment_key") or (job and row["alignment_key"] == job)]
+        from ..recognition.word_ownership import owns_token
+        aligned = [row for row in aligned if owns_token(segment, row)]
     measured_rows = [row for row in aligned
                      if row.get("start_basis", "model") == row.get("end_basis", "model") == "model"
                      and math.isfinite(float(row["start"]) + float(row["end"]))]
@@ -699,6 +698,10 @@ def pieces_from_breaks(tokens: list[str], breaks, lexicon=None, gaps=None, *, st
     forced={i for i,gap in enumerate(gaps or ()) if gap>=profile_for(lex.code).long_pause_seconds}
     accepted = {v for v in breaks if type(v) is int and 0 <= v < len(tokens)-1
                 and (v in forced or scores[v] > FORBIDDEN_BREAK)}
+    # An empty answer may keep a sentence. A nonempty answer containing
+    # only forbidden cuts must not be recorded as an AI-approved keep.
+    if breaks and not accepted and not forced:
+        return None
     if strict and (len(accepted) != len(breaks) or not forced <= accepted):
         return None
     cuts = sorted(accepted if strict else forced | accepted)
@@ -795,37 +798,94 @@ class BreakAnswers(dict):
 
 
 def parse_ai_breaks(content: str) -> dict[str, list[int]]:
-    text = str(content or "").strip()
-    start, end = text.find("{"), text.rfind("}")
-    partial=False
+    """Recover only complete rows in the single, top-level breaks object."""
+    from ..providers.response_json import AmbiguousResponse, final_content
+    from collections import Counter
+
+    result = BreakAnswers()
+    result.partial = True
     try:
-        if start<0 or end<=start:raise json.JSONDecodeError('Incomplete boundary envelope',text,0)
-        duplicates=[]
-        def unique_pairs(pairs):
-            counts={key:sum(k==key for k,v in pairs) for key,value in pairs}
-            duplicates.extend(key for key,count in counts.items() if count>1)
-            return {key:value for key,value in pairs if counts[key]==1}
-        data=json.loads(text[start:end+1],object_pairs_hook=unique_pairs)
-        partial=bool(duplicates)
+        text = final_content(str(content or ""))
+    except AmbiguousResponse:
+        return result
+    fence = chr(96) * 3
+    if text.startswith(fence) and text.endswith(fence):
+        text = "\n".join(text.splitlines()[1:-1]).strip()
+
+    class Pairs(list):
+        pass
+
+    try:
+        envelope = json.loads(text, object_pairs_hook=Pairs)
+    except RecursionError:
+        return result
     except json.JSONDecodeError:
-        # Only fully closed integer arrays are recoverable from a truncated
-        # word-boundary response. Known utterance IDs are checked by the caller.
-        pairs=[]
-        for match in re.finditer(r'"([^"\\]+)"\s*:\s*(\[[^\[\]]*\])',text):
-            try:value=json.loads(match.group(2))
-            except json.JSONDecodeError:continue
-            if isinstance(value,list) and all(type(v) is int for v in value):
-                pairs.append((match.group(1),value))
-        counts={key:sum(k==key for k,v in pairs) for key,value in pairs}
-        data={'breaks':{key:value for key,value in pairs if counts[key]==1}}
-        partial=True
-    breaks = data.get("breaks") if isinstance(data, dict) else None
-    result=BreakAnswers({str(key):list(value) for key,value in breaks.items() if isinstance(value,list)}) if isinstance(breaks,dict) else BreakAnswers()
-    result.partial=partial or not isinstance(breaks,dict)
+        # Never search for arrays in prose, examples or a second envelope.
+        # Include an incomplete last key so it can invalidate a prior duplicate.
+        prefix = re.match(r'^\{\s*"breaks"\s*:\s*\{\s*', text)
+        if not prefix:
+            return result
+        reader = json.JSONDecoder()
+        pairs = []
+        cursor = prefix.end()
+        colon_pattern = re.compile(r'\s*:\s*')
+        separator_pattern = re.compile(r'\s*,\s*')
+        while cursor < len(text):
+            if text[cursor] == "}" and text[cursor:].strip() == "}":
+                break
+            if text[cursor] != '"':
+                return result
+            try:
+                key, end = reader.raw_decode(text, cursor)
+            except json.JSONDecodeError:
+                break
+            colon = colon_pattern.match(text, end)
+            if not colon or colon.end() >= len(text):
+                pairs.append((key, None))
+                break
+            pos = colon.end()
+            if text[pos] != "[":
+                return result
+            try:
+                value, end = reader.raw_decode(text, pos)
+            except json.JSONDecodeError:
+                if "]" in text[pos:] or "}" in text[pos:]:
+                    return result
+                pairs.append((key, None))
+                break
+            pairs.append((key, value))
+            separator = separator_pattern.match(text, end)
+            if not separator:
+                if text[end:].strip() not in ("", "}"):
+                    return result
+                break
+            cursor = separator.end()
+    else:
+        if not isinstance(envelope, Pairs):
+            return result
+        objects = [item for key, item in envelope if key == "breaks"]
+        if len(objects) != 1 or not isinstance(objects[0], Pairs):
+            return result
+        pairs = objects[0]
+        result.partial = False
+    counts = Counter(key for key, _ in pairs)
+    for key, value in pairs:
+        if counts[key] != 1 or type(value) is not list or any(type(v) is not int for v in value):
+            result.partial = True
+            continue
+        result[key] = value
     return result
 
 
 def ai_breaks(segments, provider_snapshot, *, complete=None, lexicon=None, timing_evidence=None) -> dict:
+    """See ``_ai_breaks``; an answer that left out what no second try brought either is not kept for the next run."""
+    with ai_journal.second_tries() as tries:
+        found = _ai_breaks(segments, provider_snapshot, complete=complete, lexicon=lexicon, timing_evidence=timing_evidence)
+        tries.still_open({str(segment.segment_id) for segment in segments} - set(found))
+        return found
+
+
+def _ai_breaks(segments, provider_snapshot, *, complete=None, lexicon=None, timing_evidence=None) -> dict:
     """Break indexes per long utterance from the grouping AI (one request per ~40 utterances).
 
     ``complete(messages) -> str`` sends one request; by default the task's
@@ -837,10 +897,16 @@ def ai_breaks(segments, provider_snapshot, *, complete=None, lexicon=None, timin
         provider = provider_for_stage(provider_snapshot.execution_settings(), "group", sender=post_chat_completion)
 
         def complete(messages):
-            return provider.complete(messages, stage="grouped", operation_kind="group", max_tokens=provider_snapshot.max_output_tokens,
-                                     temperature=0.0, timeout=provider_snapshot.timeout_policy.total,
-                                     _timeout_policy=provider_snapshot.timeout_policy, enable_thinking=provider_snapshot.enable_thinking, thinking_protocol=provider_snapshot.thinking_protocol,
-                                     response_format={"type": "json_object"})
+            with ai_journal.keeping('word_breaks', stage='grouped') as kept:
+                answer = provider.complete(messages, stage="grouped", operation_kind="group", max_tokens=provider_snapshot.max_output_tokens,
+                                         temperature=0.0, timeout=provider_snapshot.timeout_policy.total,
+                                         _timeout_policy=provider_snapshot.timeout_policy, enable_thinking=provider_snapshot.enable_thinking, thinking_protocol=provider_snapshot.thinking_protocol,
+                                         response_format={"type": "json_object"})
+                # One nobody can read, or that leaves an utterance out, is not kept for the next run.
+                left = {row['id'] for row in json.loads(messages[-1]['content'])['utterances']} - set(parse_ai_breaks(answer))
+                if left:
+                    kept.leaves_open(left, ValueError('utterances left out'))
+                return answer
     lex = lexicon or ENGLISH
     _core, length_of, split_of, _join = _tools(lex)
     if timing_evidence is not None:

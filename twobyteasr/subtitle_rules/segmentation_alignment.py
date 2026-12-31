@@ -5,6 +5,7 @@ import re
 from difflib import SequenceMatcher
 
 from subtitle_core import *  # noqa: F401,F403
+from twobyteasr.subtitle_rules.repeated_speech import timed_matcher
 from twobyteasr.subtitle_rules.text_similarity import phonetic_text
 from twobyteasr.subtitle_rules.language_rules import CONTENT_CHAR_CLASS
 from twobyteasr.subtitle_rules.segmentation import (
@@ -102,7 +103,10 @@ def segment_content_timeline(segment, firered_tokens=()):
         return [WordUnit(w.start,w.end,char,w.probability) for w in segment.words for char in content_only(w.text)]
     from .number_fidelity import mapped_content_timeline
     mapped = mapped_content_timeline(segment)
-    if mapped is not None:
+    # A number of this line was written in digits. Where its words were only spread over the
+    # line, the times FireRed measured are asked first, as for a line without a number.
+    spread = (segment.caption_arbitration.get('word_timing') or {}).get('basis') == 'uniform_display_estimate'
+    if mapped is not None and not (spread and firered_tokens):
         return mapped
     target = list(content_exact(segment.text))
     if not target:
@@ -111,8 +115,11 @@ def segment_content_timeline(segment, firered_tokens=()):
     raw_timeline = []
     using_firered = False
     if firered_tokens:
+        from ..recognition.word_ownership import owns_token
         candidate_timeline = []
         for token in firered_tokens:
+            if not owns_token(segment, token):
+                continue
             if (
                 float(token["end"])
                 < segment.start - FIRERED_TEXT_ALIGNMENT_PAD_SECONDS
@@ -146,12 +153,8 @@ def segment_content_timeline(segment, firered_tokens=()):
         target_keys = [alignment_key(char) for char in target]
         candidate_keys = [alignment_key(unit.text) for unit in candidate_timeline]
         if candidate_keys:
-            evidence = SequenceMatcher(
-                None,
-                candidate_keys,
-                target_keys,
-                autojunk=False,
-            )
+            evidence = timed_matcher(candidate_keys, [(unit.start, unit.end) for unit in candidate_timeline],
+                                     target_keys, segment.start, segment.end)
             matched_blocks = [
                 block for block in evidence.get_matching_blocks() if block.size
             ]
@@ -180,6 +183,8 @@ def segment_content_timeline(segment, firered_tokens=()):
                 ]
                 using_firered = True
 
+    if not raw_timeline and mapped is not None:
+        return mapped
     if not raw_timeline:
         for word in segment.words:
             chars = list(content_exact(word.text))
@@ -228,7 +233,8 @@ def segment_content_timeline(segment, firered_tokens=()):
         ], segment)
 
     result = [None] * len(target)
-    matcher = SequenceMatcher(None, raw_keys, target_keys, autojunk=False)
+    matcher = timed_matcher(raw_keys, [(unit.start, unit.end) for unit in raw_timeline],
+                            target_keys, segment.start, segment.end)
     for tag, raw_start, raw_end, target_start, target_end in matcher.get_opcodes():
         if tag == "equal":
             for offset in range(target_end - target_start):
@@ -380,6 +386,7 @@ def firered_pause_character_boundaries(
     if not segment_batch or not firered_tokens:
         return {}
     from ..recognition.time_window_index import TimeWindowIndex
+    from ..recognition.word_ownership import inferred_edge, owns_token
     firered_tokens = tokens_near_segments(segment_batch, firered_tokens)
     windows = TimeWindowIndex(firered_tokens)
 
@@ -415,7 +422,9 @@ def firered_pause_character_boundaries(
             for index, char in enumerate(chars):
                 char_start = start + (end - start) * index / len(chars)
                 char_end = start + (end - start) * (index + 1) / len(chars)
-                candidate_units.append((char, char_start, max(char_start + 0.001, char_end)))
+                # Keep rejected words in the sequence as barriers. Removing
+                # them would fabricate a pause between two nonadjacent words.
+                candidate_units.append((char, char_start, max(char_start + 0.001, char_end), token))
         candidate_text = "".join(item[0] for item in candidate_units)
         if len(candidate_text) < 2:
             batch_offset += source_length
@@ -451,6 +460,10 @@ def firered_pause_character_boundaries(
             left_index = source_to_candidate.get(source_index - 1)
             right_index = source_to_candidate.get(source_index)
             if left_index is None or right_index != left_index + 1:
+                continue
+            left_word, right_word = candidate_units[left_index][3], candidate_units[right_index][3]
+            if (not owns_token(segment, left_word) or not owns_token(segment, right_word)
+                    or inferred_edge(left_word, "end") or inferred_edge(right_word, "start")):
                 continue
             gap = candidate_units[right_index][1] - candidate_units[left_index][2]
             if gap + 1e-6 < minimum_gap:
@@ -544,7 +557,7 @@ def snap_internal_cue_boundaries(
     return cues
 
 
-def hard_break_character_offsets(segment_batch, firered_tokens=()):
+def hard_break_character_offsets(segment_batch, firered_tokens=(), *, undecided_heads=False):
     source = content_exact(
         "".join(clean_subtitle_text(segment.text) for segment in segment_batch)
     )
@@ -583,7 +596,16 @@ def hard_break_character_offsets(segment_batch, firered_tokens=()):
         ).items()
         if keep_required(offset, gap)
     )
-    return offsets
+    return _with_sentence_heads(segment_batch, offsets, undecided_heads)
+
+
+def _with_sentence_heads(segment_batch, offsets, undecided=False):
+    """A sentence's first word left on the previous line takes its fixed cut along."""
+    if not offsets:
+        return offsets
+    from .sentence_heads import move_required, sentence_heads
+    heads = {edge: role for edge, role in sentence_heads(segment_batch).items() if edge in offsets}
+    return move_required(offsets, heads, undecided=undecided) if heads else offsets
 
 
 def source_segment_character_offsets(segment_batch):
@@ -595,7 +617,7 @@ def source_segment_character_offsets(segment_batch):
     return offsets
 
 
-def protected_source_boundary_offsets(segment_batch):
+def protected_source_boundary_offsets(segment_batch, *, undecided_heads=False):
     """只保护真实停顿和重复回应；普通 200ms 口语停连不再锁死。"""
     source = content_exact(
         "".join(clean_subtitle_text(segment.text) for segment in segment_batch)
@@ -622,7 +644,7 @@ def protected_source_boundary_offsets(segment_batch):
         )
         if keep_required:
             offsets.add(offset)
-    return offsets
+    return _with_sentence_heads(segment_batch, offsets, undecided_heads)
 
 
 def text_boundary_hints(text):

@@ -151,3 +151,24 @@ def plan_text_split(project, cue, position: int, *, min_duration_ms: int | None 
     elif not choices:
         choices.append(SplitChoice("realign"))
     return TextSplitPlan(cue.id, at, grade, reason, None, left_text, right_text, tuple(choices))
+
+
+def split_here(project, cue, position: int, *, min_duration_ms: int | None = None) -> SplitChoice | None:
+    """The cut exactly at ``position``, for the proofread page's razor (2026-12-22): where the user clicked
+    is where the words part. A measured time when the words have one, else the letters' share of the cue
+    (``estimate``); None at the text's edges and in a caption too short for two."""
+    from ..recognition.cue_word_alignment import cue_words
+    from .studio_timing import SPLIT_MIN_CUE_DURATION_MS, split_texts_at
+    min_ms = SPLIT_MIN_CUE_DURATION_MS if min_duration_ms is None else int(min_duration_ms)
+    text = str(cue.text)
+    at = _cut_position(text, int(position))
+    if at is None or cue.end_ms - cue.start_ms < 2 * min_ms:
+        return None
+    words = cue_words(project, cue)[0] if project is not None else ()
+    measured = _cut_time(words, at) if words else None
+    time = measured if _inside(cue, measured, min_ms) else _estimate_time(cue, (), at)
+    time = max(cue.start_ms + min_ms, min(cue.end_ms - min_ms, time))
+    left, right = split_texts_at(text, at)
+    if not left or not right:
+        return None
+    return SplitChoice("cut" if time == measured else "estimate", at, int(time), left, right)

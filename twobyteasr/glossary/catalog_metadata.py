@@ -140,7 +140,13 @@ def unmoved_user_rows(profile, mappings):
     """The profile's user-confirmed words that are not in the user's file yet, as rows for it
     (``subtitle_core.migrate_user_verified_profile_terms`` writes them there)."""
     import time
-    from ..subtitle_rules.text_rules import content_only
+    # Home may count words before subtitle_core has initialized text_rules.
+    # Use the same alphabet without pulling the recognition pipeline into startup.
+    from ..subtitle_rules.language_rules import CONTENT_CHAR_CLASS
+
+    def content_only(text):
+        return "".join(re.findall(f"[{CONTENT_CHAR_CLASS}]+", str(text))).lower()
+
     existing = {(content_only(item.get("from", "")), content_only(item.get("to", "")))
                 for item in mappings if isinstance(item, dict)}
     rows = []

@@ -5,6 +5,8 @@ import math
 import os
 from pathlib import Path
 
+from .cut_frames import frame_index
+
 
 def path_key(path):
     return os.path.normcase(os.path.abspath(path))
@@ -37,10 +39,10 @@ def source_ranges(graph, job):
             if a >= b:
                 continue
             if fps:
-                first, last = math.ceil((a-start)*fps), math.ceil((b-start)*fps)-1
+                first, last = max(0, frame_index(a*1000, start, fps)), frame_index(b*1000, start, fps)-1
                 if last < first:
                     continue
-                lo = project_to_source_exact(clip, start+first/fps)
+                lo = project_to_source_exact(clip, max(start+first/fps, a))      # its first frame may start a fraction of a millisecond earlier
                 hi = project_to_source_exact(clip, start+last/fps)
             else:
                 lo = project_to_source_exact(clip, a)

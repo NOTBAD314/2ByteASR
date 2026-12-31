@@ -8,6 +8,7 @@
 5. the SAM 2.1 process survives closing a project and is loaded ahead of the first selection;
 6. 「抠出到新轨道」 starts under the captions, says what happened and can be shown alone.
 """
+from collections import OrderedDict
 from contextlib import nullcontext
 from dataclasses import replace
 import importlib.util
@@ -100,17 +101,24 @@ def test_the_worker_encodes_a_picture_once_and_every_request_starts_clean():
     class Predictor:
         device = 'test'
 
-        def add_new_points_or_box(self, state, frame_idx, obj_id, clear_old_points, **prompt):
-            assert not state['point_inputs_per_obj'] and not state['temp_output_dict_per_obj']   # nothing left over
+        def _get_image_feature(self, state, frame_idx, batch_size):
             if frame_idx not in state['cached_features']:          # what SAM 2's own _get_image_feature does
                 encoded.append(state['images'][frame_idx])
                 state['cached_features'] = {frame_idx: (state['images'][frame_idx][None], 'features')}
+
+        def add_new_points_or_box(self, state, frame_idx, obj_id, clear_old_points, **prompt):
+            assert not state['point_inputs_per_obj'] and not state['temp_output_dict_per_obj']
+            self._get_image_feature(state, frame_idx, 1)
             state['point_inputs_per_obj'][0] = prompt
             prompts.append(prompt)
             return None, None, 'logits'
 
+    from types import SimpleNamespace
     masks = object.__new__(worker.Masks)
+    event = lambda **kwargs: SimpleNamespace(record=lambda: None, synchronize=lambda: None, elapsed_time=lambda other: 1.)
+    masks.torch = SimpleNamespace(cuda=SimpleNamespace(Event=event))
     masks.predictor, masks.state, masks.index, masks.still, masks.cached = Predictor(), None, 0, None, False
+    masks.kept, masks.keep_stills = OrderedDict(), 3                   # the last few pictures stay encoded (2026-12-23)
     masks._run = lambda: (nullcontext(), nullcontext())
     masks.full_side = 1024
     masks._set_side = lambda side: None
@@ -118,13 +126,21 @@ def test_the_worker_encodes_a_picture_once_and_every_request_starts_clean():
     masks._guided_alpha = lambda logits, guide: logits
     masks._bytes = lambda logits: b'mask'
     first, second = bytes(4 * 3 * 3), bytes([7]) * (4 * 3 * 3)
-    assert masks.segment(first, 4, 3, [], [0, 0, 2, 2]) == b'mask' and not masks.cached
+    masks._segment(first, 4, 3, (), None, prepare=True)
+    assert not masks.cached and len(encoded) == 1 and not prompts
+    assert masks.segment(first, 4, 3, [], [0, 0, 2, 2]) == b'mask' and masks.cached
     masks.segment(first, 4, 3, [[1, 1, True]], [0, 0, 3, 2])          # the box nudged, a point added
     assert masks.cached and len(encoded) == 1 and len(prompts) == 2
     masks.segment(second, 4, 3, [], [0, 0, 2, 2])                      # another frame: encoded again
     assert not masks.cached and len(encoded) == 2
     masks.segment(first, 3, 4, [], [0, 0, 2, 2])                       # same bytes, another size: not the same picture
     assert not masks.cached and len(encoded) == 3
+    masks.segment(first, 4, 3, [], [0, 0, 2, 2])                       # back to a frame seen a moment ago: still encoded
+    assert masks.cached and len(encoded) == 3 and np.array_equal(masks.still[1][0][0], encoded[0])
+    masks.segment(bytes([9]) * (4 * 3 * 3), 4, 3, [], [0, 0, 2, 2])    # a fourth picture: the one unused longest goes
+    assert not masks.cached and len(encoded) == 4 and len(masks.kept) == 3
+    masks.segment(second, 4, 3, [], [0, 0, 2, 2])
+    assert not masks.cached and len(encoded) == 5
 
 
 # ---------------------------------------------------------------- 4. tracking every N frames
@@ -198,6 +214,9 @@ def test_the_engine_is_kept_for_half_an_hour_can_be_loaded_ahead_and_released(st
     assert engine._reaper is not None and engine._reaper.interval == 1800
     sam2_engine.shutdown()                                                           # 「释放显存」
     assert not sam2_engine.loaded() and not engine.ready and process.poll() is not None
+    with pytest.raises(sam2_engine.EngineError):
+        engine.prepare(image)  # a late task cannot resurrect the retired process
+    assert engine.process is None
     # A machine that cannot run it is found out by the warm-up too, quietly.
     refused = stand_in('--refuse')
     assert sam2_engine.warm() is False and sam2_engine._refused == 'no-gpu' and refused.process is None
@@ -213,7 +232,8 @@ def test_closing_a_project_leaves_the_engine_and_the_mask_page_warms_and_release
     calls = []
     monkeypatch.setattr(sam2_engine, 'status', lambda: state['status'])
     monkeypatch.setattr(sam2_engine, 'loaded', lambda: state['loaded'])
-    monkeypatch.setattr(sam2_engine, 'warm', lambda: (calls.append('warm'), state.update(loaded=True))[0] is None)
+    monkeypatch.setattr(sam2_engine, 'preheat_block', lambda observe, stage: ('', '') if state['status'] == 'ready' else ('missing', ''))
+    monkeypatch.setattr(sam2_engine, 'prewarm', lambda urgent=False, gentle=None: (calls.append('warm'), state.update(loaded=True))[0] is None)
     monkeypatch.setattr(sam2_engine, 'shutdown', lambda: (calls.append('shutdown'), state.update(loaded=False))[0])
     assert mask_ui._quit_hooked                              # it goes with the application, not with the project
     unload = control.panel.controls['unload']
@@ -363,21 +383,25 @@ def test_cut_out_starts_under_the_captions_says_so_and_can_be_shown_alone(studio
     controls['extract'].click()
     from PySide6.QtWidgets import QMessageBox
     dialog = control.panel.findChild(QMessageBox)
-    next(b for b in dialog.buttons() if b.text() == '仅抠出当前帧').click()
+    assert dialog is None
+    await_gui(lambda: len(page.project.video_tracks) == 2, lambda: control.panel.status.text())
     track = page.project.video_tracks[1]
     clip = track.clips[0]
     cutout = ObjectMask.from_dict(clip.effects[EFFECT_KEY][0])
     assert cutout.use == 'cutout' and not cutout.above_text and not cutout.shields_text
-    assert '仅抠出当前帧' in control.panel.status.text()
+    assert '透明静态图片' in control.panel.status.text()
+    assert clip.asset_id != source.asset_id and clip.timeline_out_ms == 3000       # not the one frame it came from (2026-12-23)
     # Mask editing stays open on the new layer (selecting a clip used to leave for its 变换 page).
     assert page.object_mask_button.isChecked() and control.panel.isVisible()
     await_gui(lambda: control.target is not None and control.target[1].id == clip.id and control.current() is not None,
               lambda: (control.target and control.target[1].id, control.selected))
     assert control.current().id == cutout.id
     solo = controls['solo_cutout']
-    assert solo.isVisible() and solo.isChecked() and not controls['above_text'].isChecked()
+    assert solo.isVisible() and not solo.isChecked() and not controls['above_text'].isChecked()
     layers = page._multitrack_preview_layers(0)
     assert {layer['clip_id'] for layer in layers} == {source.id, clip.id}
+    assert scene.solo_clip is None and len(scene._without_hidden(layers)) == 2
+    solo.click()
     assert scene.solo_clip == clip.id and solo.isChecked()
     assert [layer['clip_id'] for layer in scene._without_hidden(layers)] == [clip.id]      # the original track is not drawn
     assert [layer['clip_id'] for layer in control.layers] == [clip.id]
@@ -448,3 +472,95 @@ def test_the_first_composed_picture_is_not_cancelled_by_removing_the_empty_handl
         owner.close()
         owner.deleteLater()
         app.processEvents()
+
+
+def test_prewarm_skips_pressure_and_missing_telemetry(monkeypatch):
+    from twobyteasr.system import memory_budget
+    monkeypatch.setattr(sam2_engine, 'status', lambda: 'ready')
+    monkeypatch.setattr(sam2_engine, 'loaded', lambda: False)
+    monkeypatch.setattr(memory_budget, 'memory_status', lambda: dict(available=12*1024**3))
+    gpu = dict(free_vram_bytes=8*1024**3, gpu_percent=12, encoder_percent=0, decoder_percent=0)
+    assert sam2_engine.can_prewarm(lambda: gpu)
+    for observation in ({}, dict(gpu, encoder_percent=45), dict(gpu, free_vram_bytes=512*1024**2)):
+        assert not sam2_engine.can_prewarm(lambda: observation)
+    # 2026-12-23: encoding the frame on screen no longer asks these questions (the next box encodes that
+    # frame anyway); and what a busy card puts off now has an end, see test_sam2_preheat_20261223.
+    monkeypatch.setattr(sam2_engine, 'loaded', lambda: True)
+    assert not sam2_engine.can_prewarm(lambda: gpu)
+
+
+def test_prepare_does_not_commit_and_rejects_obsolete_frame(studio_masks, monkeypatch):
+    page, c = studio_masks
+    requests = []
+    monkeypatch.setattr(sam2_engine, 'loaded', lambda: True)
+    monkeypatch.setattr(c, '_work', lambda kind, token, fn: requests.append((kind, token)) if kind == 'prepare' else None)
+    initial = page.undo_stack.index()
+    for _ in range(8):
+        c._schedule_prepare()
+    assert c._prepare_timer.isActive() and not requests
+    await_gui(lambda: requests)
+    kind, stale = requests.pop()
+    c._cancel_prepare()
+    assert stale[-1].is_set()
+    c._receive(kind, stale, True, '')
+    assert c._prepared_frame is None
+    await_gui(lambda: requests)
+    kind, current = requests.pop()
+    c._receive(kind, current, True, '')
+    assert c._prepared_frame == (c.target_token, id(c.frame))
+    c._schedule_prepare()
+    assert not c._prepare_timer.isActive() and page.undo_stack.index() == initial
+    c.set_warm_policy('demand')
+    c._schedule_prepare()
+    assert not c._prepare_timer.isActive()
+
+
+def test_sam_does_not_scan_onnx_on_success(monkeypatch):
+    monkeypatch.setattr(som, 'discover_models', lambda roots: pytest.fail('unexpected file scan'))
+    monkeypatch.setattr(som, '_sam2_segment', lambda *a: (np.full((4, 3), 255, np.uint8), ''))
+    assert som.Segmenter().segment(np.zeros((4, 3, 3), np.uint8), box=(0,0,3,4)).backend == sam2_engine.LABEL
+
+
+def test_fixed_mask_stays_on_original_and_range_tracks_source(studio_masks):
+    page, control = studio_masks
+    control.set_tool('rect')
+    drag(control, (22,22), (56,48))
+    index = page.undo_stack.index()
+    control.canvas.dock.buttons['fixed'].click()
+    fixed = control.current()
+    assert fixed.use == 'cutout' and len(fixed.keys) == 1 and fixed.active_at(899)
+    assert control.tracking is None and len(page.project.video_tracks) == 1
+    assert control.scene.solo_clip is None
+    control.set_range('end_ms', 500)
+    assert control.track_bounds(control.current()) == (0,500)
+    page.undo_stack.undo()
+    page.undo_stack.undo()
+    assert page.undo_stack.index() == index and control.current().use == 'none'
+
+
+def test_source_range_is_mapped_when_extracting_tracked_clip(tmp_path):
+    from twobyteasr.projects.studio_project import StudioMedia, SubtitleProject
+    from twobyteasr.timeline.object_masks import extract_command, Key
+    project = SubtitleProject(media=StudioMedia(str(tmp_path/'movie.mkv'), duration_ms=1800000))
+    project.validate()
+    track = project.video_tracks[0]
+    source = track.clips[0]
+    source.source_in_ms, source.playback_rate = 400, 2.
+    source.timeline_in_ms, source.timeline_out_ms = 1500, 901300
+    shape = Shape.box('rect', (.2,.2,.5,.5))
+    matte = ObjectMask.new(800, shape, 1600).with_keys([Key(1500, shape, False)])
+    source.effects[EFFECT_KEY] = [matte.to_dict()]
+    cmd, lane, key = extract_command(project, track.id, source.id, matte.id)
+    cmd.redo()
+    layer = project.video_tracks[1].clips[0]
+    assert (layer.id, layer.timeline_in_ms, layer.timeline_out_ms) == (key, 1700, 2100)
+    assert (layer.source_in_ms, layer.source_out_ms) == (800,1600)
+    cmd.undo()
+    assert len(project.video_tracks) == 1 and source.effects[EFFECT_KEY]
+
+    project.media_pool[0].video_metadata['fps'] = 10
+    source.effects[EFFECT_KEY] = [replace(matte, range_locked=True, start_ms=400, end_ms=1800000).to_dict()]
+    cmd, _, _ = extract_command(project, track.id, source.id, matte.id)
+    cmd.redo()
+    layer = project.video_tracks[1].clips[0]
+    assert (layer.source_in_ms, layer.source_out_ms) == (800,1600)

@@ -144,7 +144,7 @@ class AngleDisc(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         rect = QRectF(self.rect()).adjusted(3, 3, -3, -3)
         painter.setPen(QPen(QColor(theme.border_strong), 1.5))
-        painter.setBrush(QColor(theme.surface_elevated))
+        painter.setBrush(QColor(theme.control_background))
         painter.drawEllipse(rect)
         cx, cy = rect.center().x(), rect.center().y()
         radius = rect.width() / 2.0
@@ -206,7 +206,7 @@ class StyledCheckBox(QAbstractButton):
             painter.drawPath(path)
         else:
             painter.setPen(QPen(QColor(theme.border_strong if self.underMouse() else theme.border), 1))
-            painter.setBrush(QColor(theme.surface_elevated))
+            painter.setBrush(QColor(theme.control_background))
             painter.drawRoundedRect(box, 3, 3)
         painter.setPen(QColor(theme.text if self.isEnabled() else theme.disabled))
         text_rect = QRectF(24, 0, self.width() - 28, self.height())
@@ -236,7 +236,7 @@ class StyledRadio(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         box = QRectF(4, (self.height() - 16) / 2, 16, 16)
         painter.setPen(QPen(QColor(theme.accent if self.isChecked() else theme.border_strong), 1.5))
-        painter.setBrush(QColor(theme.surface_elevated))
+        painter.setBrush(QColor(theme.control_background))
         painter.drawEllipse(box)
         if self.isChecked():
             painter.setPen(Qt.PenStyle.NoPen)

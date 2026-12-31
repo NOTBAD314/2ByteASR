@@ -28,6 +28,20 @@ def property_command(project, track_id, clip_id, name, before, after, label, mer
     from ..projects.studio_runtime_state import DirtyDomain, media_state_for
 
     class Edit(QUndoCommand):
+        def studio_proposal(self, owner):
+            from ..projects.edit_journal import changes
+            if owner is not project:
+                raise ValueError('工程已切换')
+            (ti,ci,target),=((ti,ci,c) for ti,t in enumerate(owner.video_tracks) if t.id==track_id
+                             for ci,c in enumerate(t.clips) if c.id==clip_id)
+            if owner.video_tracks[ti].locked or (name in target.effects,target.effects.get(name))!=expected:
+                raise ValueError('目标轨道已锁定或片段已变化')
+            self.location=ti,ci
+            self.old_present,self.old=expected
+            sample=name==MOTION or name in ('layer3d','camera3d') and self.old and self.after
+            dirty=DirtyDomain.VIDEO_KEYFRAMES if sample else DirtyDomain.VIDEO_COMPOSITION
+            return self.journal_delta(owner,changes),dirty|DirtyDomain.AUTOSAVE
+
         def journal_delta(self, project, changes):
             track, clip = self.location
             result = []
@@ -76,7 +90,10 @@ def property_command(project, track_id, clip_id, name, before, after, label, mer
             self.restoring = True
             self.write(None)
 
+    initial=next((c for t in project.video_tracks if t.id==track_id for c in t.clips if c.id==clip_id),None)
+    expected=(name in initial.effects,_clone(initial.effects.get(name))) if initial is not None else None
     command = Edit(label)
+    command.project=project
     command.name, command.after, command.merge_key = name, _clone(after) if after else None, merge
     command.clip_key = (track_id, clip_id)
     return command

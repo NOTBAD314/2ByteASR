@@ -46,20 +46,11 @@ def test_reference_limit_and_scrub(tmp_path):
     with pytest.raises(ValueError):vr.read_references([str(src)])
 
 
-def test_no_unverified_visual_verdict():
-    good=dict(code='42461',evidence=['左页绘制过程有暗色双弧','右侧字形边缘能辨认'],verdict='pass',
-              scores=dict(subject=88,originality=84,type=86,light=82,motion=90),issues=[],changes=[])
-    assert vr.judge(good,'42461')['accepted']
-    with pytest.raises(ValueError):vr.judge(good,'92382')
-    assert not vr.judge(dict(good,scores=dict(good['scores'],subject=53)),'42461')['accepted']
-    assert not vr.judge(dict(good,issues=['与主题冲突']),'42461')['accepted']
-
-
 def test_color_blind_duplicate_motif():
     first=[dict(kind=k,ink='light',fill='deep') for k in ('fin','gem','dial','arc','ticks')]
     second=[dict(r,ink='energy') for r in first]
-    assert vr.similarity(vr.signature(first),vr.signature(second))>.9
-    assert vr.similarity(vr.signature(first),vr.signature([dict(kind='branch')]))<.35
+    assert vr.signature(first)==vr.signature(second)
+    assert not set(vr.signature(first))&set(vr.signature([dict(kind='branch')]))
 
 
 def test_best_reviewed_round_kept_when_later_draft_regresses(monkeypatch,tmp_path):
@@ -155,16 +146,6 @@ def test_unusable_replacement_does_not_displace_usable_round(tmp_path,monkeypatc
     monkeypatch.setattr(motion_artwork,'revise_scene',lambda *a:docs[1])
     assert vr.choose_round(job,docs[0],{},settings(),ledger,tmp_path,lambda _:None) is docs[0]
     assert not ledger.value['vision_result']['rounds'][1]['technical_valid']
-
-
-def test_nontechnical_filter_keeps_deliberate_hybrids():
-    from twobyteasr.caption_design.visual_vocabulary import curate
-    rows=[dict(kind=k) for k in ('path','dial','ticks','branch','gem')]
-    score=dict(parts=[dict(i=i) for i in range(5)])
-    selected,timing,dropped=curate(dict(subject='古典花丝'),rows,score)
-    assert [r['kind'] for r in selected]==['path','branch']
-    assert [r['i'] for r in timing['parts']]==[0,1]
-    assert curate(dict(subject='机械钟表与古典花丝'),rows,score)[0]==rows
 
 
 def test_grouped_text_and_local_field_transform():

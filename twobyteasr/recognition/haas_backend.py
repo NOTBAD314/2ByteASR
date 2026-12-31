@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ..runtime_paths import get_runtime_paths
 from ..subtitle_rules.language_rules import normalize_language
+from ..system.gpu_room import wanted
 
 BACKEND = 'haas_ja'
 RUNTIME_VERSION = '0.8.55'
@@ -52,7 +53,7 @@ def configuration(settings):
     quantization = options.get('haas_quantization', 'q8_0')
     device = options.get('haas_device', 'cpu')
     if quantization not in VARIANTS or device not in {'cpu', 'cuda'}:
-        raise ValueError('Haas 模型精度或執行裝置設定無效。')
+        raise ValueError('Haas 模型精度或运行装置设置无效。')
     return Configuration(quantization, device)
 
 
@@ -74,11 +75,11 @@ def bundle(config):
     directory = paths.model_root / f'Haas-ja-v1.0-{config.quantization}'
     executable = runtime_executable(config.device)
     if executable is None:
-        raise RuntimeError(f'Haas 需要 CrispASR {RUNTIME_VERSION} {config.device.upper()} 執行元件。')
+        raise RuntimeError(f'Haas 需要 CrispASR {RUNTIME_VERSION} {config.device.upper()} 运行组件。')
     verify_model_files(config.model_key, directory)
     model = directory / config.model_name
     if not model.is_file():
-        raise RuntimeError(f'Haas {config.quantization.upper()} 權重未安裝，請在模型工坊下載。')
+        raise RuntimeError(f'Haas {config.quantization.upper()} 权重未安装，请在模型工坊下载。')
     return executable, model
 
 
@@ -95,17 +96,19 @@ def _clock(item):
 def parse_transcription(payload, first_sample, last_sample):
     """Project local-clock native boundaries onto source PCM exactly once."""
     if not isinstance(payload.get('transcription'), list):
-        raise ValueError('CrispASR 缺少有效的 transcription 陣列。')
+        raise ValueError('CrispASR 缺少有效的 transcription 数组。')
     duration_ms = (last_sample - first_sample) * 1000 / SAMPLE_RATE
     offset = first_sample / SAMPLE_RATE
     rows = []
     for segment in payload['transcription']:
-        text = str(segment.get('text') or '').strip()
+        if not isinstance(segment.get('text'), str):
+            raise ValueError("CrispASR: missing transcript text")
+        text = segment['text'].strip()
         if not text:
             continue
         clock = _clock(segment)
         if clock is None or not 0 <= clock[0] < clock[1] <= duration_ms + 1:
-            raise ValueError('CrispASR 字幕時間超出來源 PCM 或缺少原生時間。')
+            raise ValueError('CrispASR 字幕时间超出来源 PCM 或缺少原生时间。')
         start, end = clock
         tokens = []
         for word in segment.get('words') or ():
@@ -121,6 +124,7 @@ def parse_transcription(payload, first_sample, last_sample):
     return rows
 
 
+@wanted('haas_ja')
 def _decode_batch(audio, batch, config, executable, model, cancel, progress=None):
     from .asr import write_pcm16_wav
 
@@ -132,7 +136,7 @@ def _decode_batch(audio, batch, config, executable, model, cancel, progress=None
     with tempfile.TemporaryDirectory(prefix='2byteasr-haas-', dir=temporary_parent) as directory:
         root = Path(directory)
         if not (root / model_argument).is_file():
-            raise RuntimeError('Haas 固定權重在開始推論前已移動，請重新選取或修復模型。')
+            raise RuntimeError('Haas 固定权重在开始推理前已移动，请重新选取或修复模型。')
         command = [os.fspath(executable), '--backend', 'haas', '--gpu-backend', config.device,
                    '-l', 'ja', '--lid-backend', 'off', '-t', str(min(8, os.cpu_count() or 4)),
                    '-m', model_argument, '--cache-dir', './crispasr-cache', '-ojf']
@@ -156,7 +160,7 @@ def _decode_batch(audio, batch, config, executable, model, cancel, progress=None
                         finished += 1
                         progress(finished)
                     if time.monotonic() >= deadline:
-                        raise TimeoutError('CrispASR 分片處理逾時，未採用未完成輸出。')
+                        raise TimeoutError('CrispASR 分片处理超时，未采用未完成输出。')
                     try:
                         code = process.wait(timeout=.2)
                         break
@@ -168,14 +172,14 @@ def _decode_batch(audio, batch, config, executable, model, cancel, progress=None
                     process.wait()
         diagnostic = log_path.read_text(encoding='utf-8', errors='replace')
         if code or f'crispasr {RUNTIME_VERSION} (git {RUNTIME_REVISION},' not in diagnostic:
-            raise RuntimeError(f'CrispASR {config.device} 執行失敗（{code}）。{diagnostic[-1000:]}')
+            raise RuntimeError(f'CrispASR {config.device} 运行失败（{code}）。{diagnostic[-1000:]}')
         if config.device == 'cuda' and 'using preferred GPU backend: CUDA' not in diagnostic:
-            raise RuntimeError('CrispASR 未確認 CUDA 後端，請檢查 NVIDIA 環境。')
+            raise RuntimeError('CrispASR 未确认 CUDA 后端，请检查 NVIDIA 环境。')
         rows = []
         for index, (first, last) in enumerate(batch):
             result = root / f'{index:02}.json'
             if not result.is_file():
-                raise RuntimeError(f'CrispASR 未輸出分片 {index} 的 JSON。')
+                raise RuntimeError(f'CrispASR 未输出分片 {index} 的 JSON。')
             rows.extend(parse_transcription(json.loads(result.read_bytes()), first, last))
     return rows
 
@@ -218,7 +222,7 @@ def transcribe(audio, regions, context, *, cache_dir=None):
 
     code = normalize_language(context.requested_language)
     if code != 'ja':
-        raise ValueError('Haas-ja-v1.0 只適用於已指定或已確認為日語的音訊。')
+        raise ValueError('Haas-ja-v1.0 只适用于已指定或已确认为日语的音频。')
     config = configuration(context.asr_settings_snapshot or _legacy_runtime_value('RUNTIME_SETTINGS', {}))
     executable, model = bundle(config)
     # Keep VAD edge padding inside CrispASR's 30-second no-inner-cut limit.

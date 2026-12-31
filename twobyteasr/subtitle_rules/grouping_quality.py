@@ -6,6 +6,8 @@ this same map, including punctuation, combining marks and emoji.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 import copy
 import math
@@ -29,18 +31,36 @@ def _dictionary_identity():
 from functools import lru_cache
 _dictionary_identity = lru_cache(maxsize=1)(_dictionary_identity)
 
-QUALITY_VERSION = "grouping-quality-v16-source-phrase-retry"
+# Also the cache identity of sentence_heads.py and boundary_refine.py: raise it when their rules change.
+QUALITY_VERSION = "grouping-quality-v19-whole-lines"
+CLOCK_RULE = "owned-edges-v1"
 MAI_GROUPING_VERSION = "mai-chinese-acoustic-seams-v2"
 
 _LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:[-'’.][A-Za-z0-9]+)*")
 _FIXED_PHRASE = re.compile(r"二[选選]一")
 
 
+def latin_article_edges(index):
+    """Keep English articles with their words inside a CJK transcript.
+
+    A standalone capital A often names a controller button or map position.
+    A terminal mark or line break also ends the dependency.
+    """
+    from bisect import bisect_left
+
+    edges = set()
+    for match in re.finditer(r"(?<![A-Za-z0-9_'’.-])(?:a|[Aa]n|[Tt]he)[ \t　]+(?=[A-Za-z])", index.text):
+        at = bisect_left(index.raw_edges, match.end())
+        if at < len(index.raw_edges) and index.raw_edges[at] == match.end():
+            edges.add(at)
+    return edges
+
+
 def immutable_lexical_edges(index):
     """Map raw word interiors onto the same offsets the model returns."""
     from bisect import bisect_right, bisect_left
 
-    unsafe = set()
+    unsafe = latin_article_edges(index)
     for pattern in (_LATIN_WORD, _FIXED_PHRASE):
         for match in pattern.finditer(index.text):
             unsafe.update(range(bisect_right(index.raw_edges, match.start()),
@@ -246,9 +266,14 @@ class BoundaryQuality:
         self.total = len(self.index.content)
         defaults = limits()
         self.max_chars = int(max_chars if max_chars is not None else defaults[0])
-        from .segmentation_profiles import profile_for
+        from .segmentation_profiles import effective_profile, profile_for
         self.english_max_chars = profile_for("en").hard_max
         self.max_seconds = max_seconds if max_seconds is not None else defaults[1]
+        profile = effective_profile("zh")
+        self.intact_max = int(profile.intact_max) if self.max_chars == profile.hard_max else 0
+        self.comfortable_cps = profile.comfortable_cps
+        self._intact = {}
+        self.name_interiors = set()          # seams inside names of this film (see names_in_film)
         self.min_seconds = min_seconds if min_seconds is not None else defaults[2]
         from subtitle_core import MIN_SUBTITLE_SECONDS
         self.display_floor = min(self.min_seconds, MIN_SUBTITLE_SECONDS)
@@ -334,6 +359,12 @@ class BoundaryQuality:
                     if pattern.startswith(("[上下前后]", "[这那哪每本此该]", "(?:总体")):
                         strong_edges.update(match.span())
                         self.restarts.add(start+match.start())
+            from .language_rules import is_japanese
+            if not is_japanese():
+                # The Chinese tokenizer knows no kana: ありがとう and ラーメン are one word each. A longer run may be a sentence.
+                for match in re.finditer(r"[ぁ-ゖー]+|[ァ-ヺー]+", content):
+                    if len(match[0]) <= 8:
+                        local.update(range(match.start() + 1, match.end()))
             # A lecture can concatenate several complete values (十八十九二十).
             # The generic noun regex sees one long numeral string. The numeric
             # fidelity parser knows which edges preserve the actual values.
@@ -540,6 +571,11 @@ class BoundaryQuality:
         self.candidate_edges.update(self.clause_edges)
         self.allowed = sorted(set(range(1, self.total+1)) - self.forbidden)
 
+    def likely_line_ends(self):
+        """Offsets where a line may end, the likeliest group first."""
+        return [group-self.forbidden for group in (
+            set(self.source_edges) | self.required, set(self.pause_edges), {t['end'] for t in self.tagged_tokens})] + [set(self.source_edges)]
+
     def length_cost(self, start, end):
         content = self.index.content[start:end]
         if not re.search(r"[A-Za-z]", content):
@@ -558,24 +594,58 @@ class BoundaryQuality:
         return (text in STANDALONE_RESPONSES
                 or bool(re.fullmatch(r'[对嗯哎诶哦啊呀唉好是行]+', text or ' ')))
 
+    def use_names(self, names):
+        """Read the words of a name of this film as one noun."""
+        merged = []
+        for token in self.tagged_tokens:
+            last = merged[-1] if merged else None
+            edge = token['start']
+            if (last is not None and last['end'] == edge and (last['last'], token['text']) in names
+                    and edge not in self.source_edges and edge not in self.required and self.pauses.get(edge, 0.) < .3):
+                self.name_interiors.add(edge)
+                last.update(end=token['end'], text=last['text']+token['text'], pos='nz', last=token['text'])
+            else:
+                merged.append(dict(token, last=token['text']))
+        if self.name_interiors:
+            self.tagged_tokens = [{key: value for key, value in token.items() if key != 'last'} for token in merged]
+            self._dangling_token_maps = None
+            self._intact.clear()
+
     def intact_overhang(self, start, end):
-        """One extra Han character for an unbroken predicate with a modified noun."""
-        if (self.max_chars != 14 or end-start != 15 or (start, end) not in self.source_ranges
-                or self.units and self.duration(start, end) > self.max_seconds):
+        """A line of up to three characters over the limit that every cut would break.
+
+        The one place that knows about this room (第二封警方作为证物收起来的预告信):
+        the gate, the retries, the path search and the final check all ask here.
+        There is none when the user named a length of his own.
+        """
+        if not self.intact_max or not self.max_chars < end-start <= 2*self.intact_max:
             return False
-        if any(i in self.required or i in self.semantic_required or i in self.independent_edges
-               or i in self.clause_edges or i in self.pause_edges or self.pauses.get(i, 0) >= .18
-               for i in range(start+1, end)):
+        key = start, end
+        if key not in self._intact:
+            self._intact[key] = self._unbreakable(start, end)
+        return self._intact[key]
+
+    def _unbreakable(self, start, end):
+        from .boundary_refine import DEFECT, _between_words, dependency, evidence, parts_statements, restarts
+        size = self.length_cost(start, end)
+        if not self.max_chars < size <= self.intact_max:
             return False
-        raw = self.index.slice(start, end).strip().rstrip("，。！？,.!?")
-        if not re.fullmatch(r"[㐀-鿿]{8,12}的[㐀-鿿]{2,6}", raw):
+        seconds = self.duration(start, end)
+        if self.units and (seconds > self.max_seconds or size > self.comfortable_cps*seconds):
             return False
-        from .ai_boundary_policy import _token_maps
-        starts = _token_maps(self)[1]
-        head = start + raw.rindex("的") + 1
-        return (starts.get(head, {}).get("pos", "").startswith("n")
-                and any(starts.get(i, {}).get("pos", "").startswith("v") for i in range(start, head))
-                and not re.search(r"然后|但是|所以|不过|可是|如果|[啊呀呢吧吗]", raw[1:-1]))
+        fixed = self.required | self.semantic_required | self.independent_edges
+        fixed |= self.pause_edges
+        for edge in range(start+1, end):
+            if edge in fixed or self.pauses.get(edge, 0.) >= .3 or restarts(self, edge):
+                return False
+            if edge in self.forbidden and edge not in self.source_edges or edge in self.hard_lexical_interiors:
+                continue
+            damage = 0. if parts_statements(self, edge, start) else dependency(self, edge)
+            clear = evidence(self, edge) >= (.5 if min(edge-start, end-edge) > 2 else .8)     # not 啊 | 他觉得…
+            if damage < DEFECT and (clear or _between_words(self, edge) and min(edge-start, end-edge) > 3
+                                    and max(self.length_cost(start, edge), self.length_cost(edge, end)) <= self.max_chars):
+                return False                      # a sentence end inside, or a place to cut that breaks nothing
+        return True
 
     def can_join(self, start, cut, end):
         """Only optional cuts in one readable continuous expression can go."""
@@ -658,7 +728,8 @@ class BoundaryQuality:
             a < edge < b for a,b,_ in self.syntax_spans for edge in (start,end)
             if edge not in self.required and edge not in self.pause_edges))
 
-    def inspect(self, boundaries):
+    def inspect(self, boundaries, around=None):
+        """Every issue of these cuts; of ``around`` only the cues that touch this range and the next ones."""
         from .grouping_contract import validate_boundary_offsets
         validate_boundary_offsets(list(boundaries), self.total)
         issues = []
@@ -669,12 +740,14 @@ class BoundaryQuality:
         for cut in sorted(self.protected_conflicts):
             issues.append(dict(kind="pause_or_source_word_conflict",start=cut,end=cut))
         edges = [0, *boundaries]
+        if around is not None:
+            from bisect import bisect_left, bisect_right
+            edges = edges[max(0, bisect_left(edges, around[0])-1):bisect_right(edges, around[1])+1]
         for start, cut, end in zip(edges, edges[1:], edges[2:]):
             if self.can_join(start, cut, end):
                 issues.append(dict(kind='unnecessary_boundary', start=cut, end=cut,
                                    reason='complete_expression_within_limit'))
-        start = 0
-        for end in boundaries:
+        for start, end in zip(edges, edges[1:]):
             if end in self.forbidden:
                 issue = dict(kind="semantic_boundary", start=end, end=end)
                 if end in self.syntax_reasons:
@@ -701,7 +774,6 @@ class BoundaryQuality:
                 issues.append(dict(kind='dependent_fragment',start=start,end=end))
             if end in self.estimated_split_offsets:
                 issues.append(dict(kind="estimated_source_split", start=end, end=end))
-            start = end
         return issues
 
     def independent_short(self, start, end):
@@ -756,6 +828,8 @@ class BoundaryQuality:
         points = [left, *(x for x in self.allowed if left < x < right
                          and (x in original or x in self.candidate_edges)
                          and not any(a < x < b for a,b in self.confirmed_expressions)), right]
+        from ..glossary.adaptive_delivery import legal_preferences
+        preferences = legal_preferences() if not (relax_length or relax_time or fixed) else None
         scores, previous = {left: 0.}, {}
         required = sorted(x for x in self.required | self.semantic_required | set(fixed) if left < x < right)
         required = sorted(set(required) | {x for x in self.independent_edges if left < x < right})
@@ -807,6 +881,8 @@ class BoundaryQuality:
                     cost -= min(3.5, self.pauses.get(end, 0.)*10.)
                     cost -= 2. if end in self.restarts else 0.
                     cost -= 6. if end in self.clause_edges else 0.
+                if preferences is not None:
+                    cost += preferences.boundary_cost(self.index.content, start, end, duration, self.pauses.get(end, 0.))
                 total = scores[start]+cost
                 if total < scores.get(end, math.inf):
                     scores[end], previous[end] = total, start
@@ -820,6 +896,14 @@ class BoundaryQuality:
 
     def repair(self, boundaries, *, record=None, rule="quality_local_window"):
         result = list(boundaries)
+        if getattr(self, 'offered_pauses', None):
+            # Nobody read the sentence: every heard pause stays a cut, as it always was here.
+            self.required |= self.offered_pauses
+            result = sorted(set(result) | self.offered_pauses)
+            self.offered_pauses = set()
+        if getattr(self, 'undecided_heads', None):
+            from .sentence_heads import settle_heads
+            result = settle_heads(self, result)[0]
         while True:
             # Newly adjacent expressions can change attachment evidence. A
             # fixed point must survive a fresh quality object as well as a
@@ -868,7 +952,22 @@ class BoundaryQuality:
         unstable.difference_update(edge for span in self.confirmed_expressions for edge in span)
         self.stable_boundaries = set(original)-unstable
         result = set(original)
-        for left, right in self.windows(original, issues):
+
+        def judged(candidate):
+            # Only the cues of this window and its two neighbours can differ.
+            now, proposed = sorted(result), sorted((result-set(before)) | set(candidate))
+            accepted, rejection = self.accept_change(now, proposed, around=(left, right))
+            if accepted and proposed != now and not self.improves(now, proposed, (left, right)):
+                accepted, rejection = False, "no_quality_improvement_retained"
+            return accepted, rejection, proposed
+
+        # Neighbouring long lines form one window, up to a whole recording. One line without a
+        # good cut must not take the line breaks of the others with it: a window that is refused
+        # is tried again in halves, parted at a boundary that every answer keeps.
+        kept = self.stable_boundaries | self.required | self.semantic_required | self.independent_edges
+        windows = self.windows(original, issues)[::-1]
+        while windows:
+            left, right = windows.pop()
             before = sorted(x for x in result if left < x <= right)
             candidate = self._solve(left, right, set(before),fixed=self.stable_boundaries)
             reason = "length_semantics_time_passed"
@@ -881,11 +980,19 @@ class BoundaryQuality:
             if candidate is None:
                 candidate = before
                 reason = "no_safe_path_retained_review"
-            accepted, rejection = self.accept_change(sorted(result),
-                sorted((result-set(before)) | set(candidate)))
-            proposed = sorted((result-set(before)) | set(candidate))
-            if accepted and proposed != sorted(result) and not self.improves(sorted(result),proposed):
-                accepted, rejection = False, "no_quality_improvement_retained"
+            accepted, rejection, proposed = judged(candidate)
+            inside = sorted(edge for edge in kept if left < edge < right)
+            if inside and (not accepted or reason == "no_safe_path_retained_review"):
+                middle = inside[len(inside) // 2]
+                windows += [(middle, right), (left, middle)]
+                continue
+            if not accepted:
+                # One line with a long number, refused for a stranded short piece: a caption
+                # that runs over is better than the whole line in one.
+                longer = self._solve(left, right, set(before), fixed=self.stable_boundaries, relax_length=True)
+                if longer and longer != before and judged(longer)[0]:
+                    candidate, reason = longer, "indivisible_term_length_conflict_review"
+                    accepted, rejection, proposed = judged(longer)
             if record and candidate != before:
                 old_edges, new_edges = set(before), set(candidate)
                 record("grouping_boundary_move", rule=rule, accepted=accepted,
@@ -894,10 +1001,11 @@ class BoundaryQuality:
                     removed_positions=sorted(old_edges-new_edges), added_positions=sorted(new_edges-old_edges),
                     removed_reasons={str(edge): 'complete_expression_within_limit' for edge in old_edges-new_edges
                                      if any(i['kind']=='unnecessary_boundary' and i['start']==edge for i in issues)},
-                    protected_reasons=self.boundary_reasons,
+                    protected_reasons={edge: why for edge, why in self.boundary_reasons.items() if left <= edge <= right},
                     removed_evidence=[self.explain_boundary(edge) for edge in sorted(old_edges-new_edges)],
                     added_evidence=[self.explain_boundary(edge) for edge in sorted(new_edges-old_edges)],
-                    quality_before=self.inspect(sorted(result)), quality_after=self.inspect(proposed),
+                    quality_before=self.inspect(sorted(result), (left, right)),
+                    quality_after=self.inspect(proposed, (left, right)),
                     before=self.index.pieces([left, *before])[1:] if left else self.index.pieces(before),
                     after=[self.index.slice(a,b) for a,b in zip([left,*candidate],candidate)])
             if accepted:
@@ -906,8 +1014,8 @@ class BoundaryQuality:
         final = sorted(result)
         return final, self.inspect(final)
 
-    def improves(self, before, after):
-        old, new = self.inspect(before), self.inspect(after)
+    def improves(self, before, after, around=None):
+        old, new = self.inspect(before, around), self.inspect(after, around)
         # Semantic damage is never compensated by fewer/longer subtitles.
         severe = {"semantic_boundary","semantic_cohesion","protected_boundary_missing",
                   "connective_ownership","estimated_source_split","dependent_fragment"}
@@ -920,7 +1028,7 @@ class BoundaryQuality:
                         for i in issues if i['kind'] in {'length','duration'}), len(issues))
         return score(new) < score(old)
 
-    def accept_change(self, before, after, *, preserve_stable=True):
+    def accept_change(self, before, after, *, preserve_stable=True, around=None):
         if (self.required-set(after)) - set(self.required-set(before)):
             return False, "protected_boundary_missing"
         if preserve_stable and not self.stable_boundaries.issubset(after):
@@ -937,7 +1045,7 @@ class BoundaryQuality:
             return False, 'complete_expression_regression'
         # A lone POS-based subject/predicate preference is a cost in the
         # solver, not an absolute ban on otherwise understandable clauses.
-        old_issues, new_issues = self.inspect(before), self.inspect(after)
+        old_issues, new_issues = self.inspect(before, around), self.inspect(after, around)
         for kind in ("length","duration","short_tail","estimated_source_split","dependent_fragment"):
             if sum(i['kind']==kind for i in new_issues)>sum(i['kind']==kind for i in old_issues):
                 return False, "new_"+kind+"_conflict"
@@ -948,21 +1056,87 @@ class BoundaryQuality:
         return True, "passed"
 
 
-def quality_for_segments(segments, tokens=(), *, protected=(), acoustic_evidence=None):
+def kept_whole(cue):
+    """A finished line over the limit that line breaking accepted because every cut would break it."""
+    from .segmentation_profiles import current_profile
+    profile = current_profile()
+    if (profile.code != 'zh' or not profile.intact_max
+            or not profile.hard_max < mixed_chinese_length_cost(cue.text, profile.hard_max) <= profile.intact_max):
+        return False
+    receipt = getattr(cue, 'grouping_boundary_receipt', None)
+    if isinstance(receipt, dict) and receipt.get('kept_whole'):
+        return True                                 # judged with its pauses, its time and the film's names
+    quality = BoundaryQuality(cue.text)
+    return quality.intact_overhang(0, quality.total)
+
+
+_FILM_NAMES = ContextVar('grouping_film_names', default=frozenset())
+
+
+def names_in_film(texts):
+    """(left, right) word pairs that are one name in this film: 预告 + 信, 皇家 + 银行, 厄什 + 栗.
+
+    The tokenizer does not know them. A pair counts when at least one of its words hardly
+    occurs without the other; a verb belongs to a name only when the film uses the pair as a noun.
+    """
+    from .word_tags import pos_tags
+    texts = [content_exact(text) for text in texts]
+    film, pairs, nouns = '\n'.join(texts), {}, set()
+    for text in texts:
+        before = None
+        tagged = pos_tags(text)
+        for left, right in zip(tagged, tagged[1:]):
+            pairs[left.word, right.word] = left.flag[:1], right.flag[:1]
+            if before is not None and (before.word == '的' or before.flag[:1] in ('q', 'm', 'r')):
+                nouns.add((left.word, right.word))
+            before = left
+    found = set()
+    for (left, right), (first, second) in pairs.items():
+        short = len(left) == 1 or len(right) == 1
+        if second != 'n' or not (first in ('n', 'a', 'b', 'j', 'z') and (short or first == 'n')
+                                 or first == 'v' and len(left) > 1 == len(right) and (left, right) in nouns):
+            continue
+        together = film.count(left+right)
+        if together >= 3 and 2*together >= min(film.count(left), film.count(right)):
+            found.add((left, right))
+    return frozenset(found)
+
+
+@contextmanager
+def film_names(segments):
+    """Every batch of this film sees the names that occur whole anywhere in it."""
+    from .segmentation_profiles import current_profile
+    chinese = current_profile().code == 'zh'
+    token = _FILM_NAMES.set(names_in_film([segment.text for segment in segments]) if chinese else frozenset())
+    try:
+        yield
+    finally:
+        _FILM_NAMES.reset(token)
+
+
+def is_reply(text):
+    """A row that answers by itself: 对, 嗯, 好的."""
+    content = content_exact(text)
+    return content in STANDALONE_RESPONSES or bool(re.fullmatch(r'[对嗯哎诶哦啊呀唉好是行]+', content or ' '))
+
+
+def quality_for_segments(segments, tokens=(), *, protected=(), acoustic_evidence=None, promised=()):
+    """``promised``: cuts the caller answers for to somebody else; no later step gives one up."""
     from .segmentation_alignment import (segment_content_timeline,
         hard_break_character_offsets, protected_source_boundary_offsets,
         firered_pause_character_gaps, tokens_near_segments)
     # Every use below looks only at tokens near these segments (same answer, 2026-11-27).
     tokens = tokens_near_segments(segments, tokens)
-    required = (set(protected) | hard_break_character_offsets(segments, tokens)
-                | protected_source_boundary_offsets(segments))
+    required = (set(protected) | hard_break_character_offsets(segments, tokens, undecided_heads=True)
+                | protected_source_boundary_offsets(segments, undecided_heads=True))
     cursor = 0
+    # Between two rows: the silence, and where more than a breath parts them (another voice,
+    # a reply, a long silence, a promise). Only a breath may be given up later (boundary_refine).
+    row_gaps, turns = {}, set(promised)
     for left, right in zip(segments, segments[1:]):
         cursor += display_length(left.text)
-        independent_response = any(
-            content_exact(item.text) in STANDALONE_RESPONSES
-            or re.fullmatch(r'[对嗯哎诶哦啊呀唉好是行]+', content_exact(item.text) or ' ')
-            for item in (left, right))
+        row_gaps[cursor] = right.start-left.end
+        independent_response = any(is_reply(item.text) for item in (left, right))
         latin_join_without_separator = bool(re.search(r"[A-Za-z]$", left.text)
                                              and re.match(r"[A-Za-z]", right.text))
         if (left.speaker != right.speaker or right.start-left.end > 2.
@@ -971,6 +1145,9 @@ def quality_for_segments(segments, tokens=(), *, protected=(), acoustic_evidence
                 or right.caption_arbitration.get('protected_start') or independent_response
                 or latin_join_without_separator):
             required.add(cursor)
+            turns.add(cursor)
+        elif content_exact(left.text) and content_exact(left.text) == content_exact(right.text):
+            turns.add(cursor)                       # 对对 | 对对: said twice, shown twice
     units, cursor = [], 0
     pauses = firered_pause_character_gaps(segments, tokens)
     if acoustic_evidence is None:
@@ -1011,6 +1188,10 @@ def quality_for_segments(segments, tokens=(), *, protected=(), acoustic_evidence
     quality = BoundaryQuality("".join(s.text for s in segments), units=units,
                               required=required, pauses=pauses)
     quality.measured_edges = measured_edges
+    quality.row_gaps, quality.turn_cuts = row_gaps, turns
+    quality.provider_marks = _provider_marks(segments)
+    quality.offered_pauses = set()
+    quality.recovery_seams = set()
     quality.commercial_rules = acoustic_evidence is not None
     quality.acoustic_starts, quality.acoustic_ends = {}, {}
     quality.acoustic_words = {}
@@ -1018,13 +1199,21 @@ def quality_for_segments(segments, tokens=(), *, protected=(), acoustic_evidence
     for segment, words in source_words:
         for word in words:
             quality.acoustic_starts[offset+word["start"]] = (word["start_ms"]/1000, word["basis"])
-            quality.acoustic_ends[offset+word["end"]] = (word["end_ms"]/1000, word["basis"])
+            quality.acoustic_ends[offset+word["end"]] = (word["end_ms"]/1000, word.get("end_basis", word["basis"]))
             quality.acoustic_words[offset+word["start"]] = (offset+word["end"], word)
         offset += display_length(segment.text)
     quality.boundary_reasons.update({edge: 'measured_long_silence' for edge in native_long_pauses})
     cursor = 0
     for left, right in zip(segments, segments[1:]):
         cursor += display_length(left.text)
+        # An independently inserted gap result may belong to a different voice.
+        # Its timestamp gap is source evidence, not a measured acoustic pause.
+        if (right.start-left.end >= .30
+                and getattr(right, "primary_source", "") == "firered-gap-fill"
+                and getattr(left, "primary_source", "") != "firered-gap-fill"
+                and right.caption_arbitration.get("background_music_evidence")
+                and not getattr(right, "overlapping_speaker_conflict", False)):
+            quality.recovery_seams.add(cursor)
         if cursor in quality.required:
             quality.boundary_reasons[cursor] = (
                 'speaker_change' if left.speaker != right.speaker else
@@ -1113,6 +1302,7 @@ def quality_for_segments(segments, tokens=(), *, protected=(), acoustic_evidence
         cursor += display_length(left.text)
         if left.speaker != right.speaker:
             handoffs.add(cursor)
+    from .sentence_heads import waits_for_more
     # Preserve a source pause unless timing is contradicted by measured words
     # or a split would break an immutable name/number.
     cursor = 0
@@ -1122,57 +1312,154 @@ def quality_for_segments(segments, tokens=(), *, protected=(), acoustic_evidence
         if (gap >= 499.999 and re.search(r"[\u3400-\u9fff]", left.text + right.text)
                 and cursor not in global_unsafe and cursor not in quality.required
                 and cursor not in quality.hard_lexical_interiors | quality.explicit_word_interiors):
+            if gap < 750 and left.speaker == right.speaker and waits_for_more(left.text, right.text):
+                # 根据 (0.56 s) 预告信的信息: a breath inside a phrase is offered, not forced.
+                quality.forbidden.discard(cursor)
+                quality.offered_pauses.add(cursor)
+                quality.boundary_reasons[cursor] = 'source_pause_inside_phrase'
+                continue
             quality.required.add(cursor)
             quality.forbidden.discard(cursor)
             quality.boundary_reasons[cursor] = 'source_silence'
+    _keep_doubtful_ends(quality, segments, global_unsafe)
+    _apply_sentence_heads(quality, segments, global_unsafe, protected=set(protected))
     quality.protected_conflicts = (quality.required & global_unsafe) - handoffs
     quality.allowed = sorted(set(range(1,quality.total+1))-quality.forbidden)
+    quality.use_names(_FILM_NAMES.get())
     return quality
+
+
+def _provider_marks(segments):
+    """Punctuation the recognizer itself wrote, by content offset; the subtitle text drops it."""
+    marks, base = {}, 0
+    for segment in segments:
+        content = content_exact(segment.text)
+        raw = str(((segment.caption_arbitration or {}).get('provider_source') or {}).get('raw_sentence_text') or '')
+        if raw and content_exact(raw) == content:
+            count = 0
+            for char in raw:
+                if content_exact(char):
+                    count += 1
+                elif char in '，、；：。！？,;:!?…' and 0 < count < len(content):
+                    marks[base+count] = char
+        base += len(content)
+    return marks
+
+
+def _keep_doubtful_ends(quality, segments, unsafe):
+    """A last word that is listed for listening stays at the end of its row (sentence_heads.words_to_hear)."""
+    from .sentence_heads import LONG_WORD, last_word_seconds, words_to_hear
+    rows, cursor = {id(row) for row, _item in words_to_hear(segments)}, 0
+    quality.doubtful_ends, quality.held_ends = set(), set()
+    for segment in segments:
+        cursor += display_length(segment.text)
+        if last_word_seconds(segment) > LONG_WORD:
+            quality.held_ends.add(cursor)
+        if id(segment) not in rows or cursor in unsafe:
+            continue
+        quality.doubtful_ends.add(cursor)
+        if cursor < quality.total:
+            quality.required.add(cursor)
+            quality.forbidden.discard(cursor)
+            quality.offered_pauses.discard(cursor)
+            quality.boundary_reasons[cursor] = 'doubtful_last_word'
+        if display_length(segment.text) > 1 and cursor-1 not in quality.required:
+            quality.forbidden.add(cursor-1)
+
+
+def _apply_sentence_heads(quality, segments, unsafe, *, protected=()):
+    """Give a sentence's first word back to its sentence (sentence_heads.py).
+
+    ``protected``: cuts the caller has promised to keep (another speaker's line
+    between the two); moving one made the whole batch fail its final check.
+    """
+    from .sentence_heads import head_front, sentence_heads
+    quality.sentence_heads, quality.undecided_heads, quality.loose_heads = {}, {}, {}
+    quality.object_heads = set()                  # the pause itself is the likelier cut
+    every = sentence_heads(segments)
+    heads = {edge: role for edge, role in every.items() if edge in quality.required}
+    quality.loose_heads = {edge: head_front(edge, role) for edge, role in every.items()
+                           if edge not in heads and role in ('next', 'pair') and head_front(edge, role) > 0
+                           and head_front(edge, role) not in unsafe}
+    for edge, role in heads.items():
+        front = head_front(edge, role)
+        if front in unsafe or edge in protected or role != 'alone' and quality.boundary_reasons.get(edge) in {
+                'speaker_change', 'overlapping_source', 'manual_protected_cut'}:
+            continue
+        if role in ('either', 'tight'):
+            if front <= 0 or front in protected:
+                continue
+            quality.undecided_heads[edge] = front
+            if role == 'either':
+                quality.object_heads.add(edge)
+            for cut in (edge, front):
+                quality.required.discard(cut)
+                quality.forbidden.discard(cut)
+                quality.awkward.discard(cut)
+                quality.boundary_reasons[cut] = 'sentence_head_undecided'
+            continue
+        quality.sentence_heads[edge] = role
+        if role != 'alone':
+            quality.required.discard(edge)
+            quality.forbidden.add(edge)
+            quality.boundary_reasons[edge] = 'sentence_head_joins_next'
+        else:
+            quality.required.add(edge)
+            quality.forbidden.discard(edge)
+        if front > 0 and heads.get(front, 'alone') == 'alone':
+            quality.required.add(front)
+            quality.forbidden.discard(front)
+            quality.awkward.discard(front)
+            quality.boundary_reasons[front] = 'sentence_head'
 
 
 def boundary_timing_basis(segments, tokens, seconds, edge, char):
     """A timestamp coincidence alone is insufficient evidence of a word edge."""
     from .segmentation_alignment import alignment_key
     from ..recognition.word_timing_provenance import suspicious_numeric_word
+    from ..recognition.word_ownership import inferred_edge, owns_token
     for segment in segments:
         evidence = segment.caption_arbitration.get("word_timing", {})
-        if evidence.get("basis") == "uniform_display_estimate":
+        if evidence.get("basis") in {"uniform_display_estimate", "unavailable"}:
             continue
         native = segment.caption_arbitration.get("provider_source", {}).get("valid_word_times")
         measured = evidence.get("measured_words")
         if measured and (not native or evidence.get("basis") == "aligner_words"):
-            observations = [(float(w["start_ms"])/1000, float(w["end_ms"])/1000, w.get("text", ""))
-                            for w in measured]
+            observations = [(float(w["start_ms"])/1000, float(w["end_ms"])/1000, w.get("text", ""), w.get(edge + "_basis"))
+                            for w in measured if not inferred_edge(w, edge)]
             basis = {"provider_words": "provider_word", "aligner_words": "forced_aligner_word"}.get(
                 evidence.get("basis"), "source_word")
         elif native:
-            observations = [(float(w["start"]), float(w["end"]), w.get("text", "")) for w in native]
+            observations = [(float(w["start"]), float(w["end"]), w.get("text", ""), None) for w in native]
             basis = "provider_word"
         else:
-            observations = [(w.start, w.end, w.text) for w in segment.words]
+            observations = [(w.start, w.end, w.text, None) for w in segment.words]
             basis = {"provider_words": "provider_word", "aligner_words": "forced_aligner_word"}.get(
                 evidence.get("basis"), "source_word")
-        for lower, upper, text in observations:
+        for lower, upper, text, grade in observations:
             if suspicious_numeric_word(text, lower, upper):
                 continue
             stamp = lower if edge == "start" else upper
             content = content_exact(text)
             if (content and math.isfinite(stamp) and segment.start <= stamp <= segment.end and abs(stamp-seconds)<.001
                     and alignment_key(content[0 if edge=="start" else -1])==alignment_key(char)):
-                return basis
+                return grade if grade == "acoustic_refinement" else basis
     for token in tokens:
         text = content_exact(token.get("text", ""))
         stamp = float(token.get(edge,-99))
-        if (text and abs(stamp-seconds)<.001 and any(s.start <= stamp <= s.end for s in segments)
+        if (text and not inferred_edge(token, edge) and abs(stamp-seconds)<.001
+                and any(s.start <= stamp <= s.end and owns_token(s, token) for s in segments)
                 and alignment_key(text[0 if edge=="start" else -1])==alignment_key(char)):
-            return "firered_word"
+            if token.get(edge + "_basis") == "acoustic_refinement":
+                return "acoustic_refinement"
+            return "forced_aligner_word" if token.get("alignment_key") else "firered_word"
     if any(abs(getattr(segment,edge)-seconds)<.001 for segment in segments):
         return "source_segment"
     return "estimate"
 
 
 def set_quality_timing_basis(cue):
-    cue.timing_basis = (f"quality={QUALITY_VERSION};domain=acoustic_before_display;"
+    cue.timing_basis = (f"quality={QUALITY_VERSION};domain=acoustic_before_display;clock={CLOCK_RULE};"
                         f"start={cue.start_timing_basis};end={cue.end_timing_basis}")
 
 
@@ -1225,7 +1512,7 @@ def cues_from_quality(segments, boundaries, tokens=(), *, protected=(), record=N
             if not segment.start <= a < b <= segment.end + .001:
                 continue
             native_edges[cursor + word["start"], "start"] = a, word["basis"]
-            native_edges[cursor + word["end"], "end"] = b, word["basis"]
+            native_edges[cursor + word["end"], "end"] = b, word.get("end_basis", word["basis"])
             for step in range(1, count):
                 stamp = a + (b - a) * step / count
                 for edge in ("start", "end"):
@@ -1261,6 +1548,13 @@ def cues_from_quality(segments, boundaries, tokens=(), *, protected=(), record=N
         # Preserve the measured/estimated acoustic envelope. A display minimum
         # never moves a cue into a different source or across a turn.
         low, high = min(s.start for s in owners), max(s.end for s in owners)
+        # A locked utterance keeps its outside boundaries even when an
+        # interior word clock covers a shorter interval. An internal cut can
+        # still use the two measured sides of a real pause.
+        if start not in shared_sources and owners[0].timing_locked:
+            unit_start, start_basis = owners[0].start, "source_segment"
+        if end not in shared_sources and owners[-1].timing_locked:
+            unit_end, end_basis = owners[-1].end, "source_segment"
         if not (low <= unit_start < unit_end <= high):
             if not low <= unit_start < high:
                 unit_start, start_basis = quality.units[start].start, None

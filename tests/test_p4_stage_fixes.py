@@ -3,6 +3,7 @@ find/replace, two-layer strokes, fill editor reopen."""
 
 import json
 import os
+import time
 
 import pytest
 
@@ -56,6 +57,21 @@ def _resolved(page, cue_id):
     return next(style for style in project.styles if style.id == cue.style_id)
 
 
+def _shown_style(page, cue_id):
+    """What the caption looks like: a preset chosen for it lies over its style row."""
+    from twobyteasr.caption_style.style_resolution import resolve_cue_visual
+    project = page.session.project
+    return resolve_cue_visual(project, next(cue for cue in project.cues if cue.id == cue_id)).style
+
+
+def _wait_for(ready, seconds=8):
+    deadline = time.monotonic() + seconds
+    while not ready() and time.monotonic() < deadline:
+        _app().processEvents()
+        time.sleep(.01)
+    assert ready()
+
+
 def test_p4_apply_style_scope_all_changes_every_cue(tmp_path):
     app = _app()
     page = _make_page(tmp_path)
@@ -84,11 +100,15 @@ def test_p4_preset_switch_loads_pristine_definition_and_applies(tmp_path):
 
     target = others[0]
     preset = store.all()[target]
-    page.style_preset.setCurrentIndex(page.style_preset.findData(target))
-    app.processEvents()
-    page._preset_activated(page.style_preset.currentIndex())
-    app.processEvents()
-    style = _resolved(page, "c0")
+
+    def choose(preset_id):
+        index = page.style_preset.findData(preset_id)
+        page.style_preset.setCurrentIndex(index)
+        page.style_preset.activated.emit(index)  # what a click in the list sends
+        app.processEvents()
+
+    choose(target)
+    style = _shown_style(page, "c0")
     assert style.font_size == preset.font_size
     assert style.primary_color.upper() == preset.primary_color.upper()
     assert style.font_family == preset.font_family
@@ -99,9 +119,10 @@ def test_p4_preset_switch_loads_pristine_definition_and_applies(tmp_path):
     page.style_font_size.setValue(88.0)
     page._apply_style()
     app.processEvents()
-    page.style_preset.setCurrentIndex(page.style_preset.findData(target))
-    page.style_preset.setCurrentIndex(page.style_preset.findData("default"))
-    app.processEvents()
+    assert _shown_style(page, "c0").font_size == 88.0
+    choose(target)
+    assert page.style_font_size.value() == _shown_style(page, "c0").font_size == preset.font_size
+    choose("default")
     assert page.style_font_size.value() == store.all()["default"].font_size
     page.close_page()
     page.deleteLater()
@@ -286,10 +307,10 @@ def test_p4_find_replace_dialog_counts_and_scopes(tmp_path):
     dialog = FindReplaceDialog(page, page)
     dialog.find_edit.setText("句子")
     dialog.replace_edit.setText("台词")
-    app.processEvents()
-    assert dialog.status_label.text() == "匹配 4 条字幕 · 4 处"
+    # Counting and replacing both run off the window's thread.
+    _wait_for(lambda: dialog.status_label.text() == "匹配 4 条字幕 · 4 条文本 · 4 处")
     dialog._do_replace_all()
-    assert all(cue.text.startswith("台词") for cue in page.session.project.cues)
+    _wait_for(lambda: all(cue.text.startswith("台词") for cue in page.session.project.cues))
     dialog.deleteLater()
     page.close_page()
     page.deleteLater()
@@ -350,7 +371,9 @@ def test_p4_two_layer_stroke_end_to_end(tmp_path):
     page._apply_style()
     app.processEvents()
     collapsed = _resolved(page, "c2")
-    assert collapsed.outline2_width == 0.0 and collapsed.outline2_color == ""
+    # The colour stays for the next time it is switched on; nothing is drawn with it.
+    assert collapsed.outline2_width == 0.0 and len(collapsed.stroke_layers()) == 1
+    assert len(page.style_preview._strokes) == 1
     page.close_page()
     page.deleteLater()
     app.processEvents()

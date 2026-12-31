@@ -16,6 +16,7 @@ from tests.test_w2e_object_mask_and_tracking import await_gui  # noqa: E402
 from twobyteasr.app import bunny_puppet_tools as tools, bunny_tools  # noqa: E402
 from twobyteasr.puppet import acts  # noqa: E402
 from twobyteasr.puppet.clip_binding import binding  # noqa: E402
+from twobyteasr.studio import puppet_commands  # noqa: E402
 
 
 @pytest.fixture
@@ -80,6 +81,62 @@ def test_faces_are_placed_one_at_a_time_never_over_another_and_cleared(window):
     assert run(window, 'puppet_clear_faces', start='0:04.9') == '这段时间里没有表演，不用清'
 
 
+def test_what_is_written_later_is_not_started_where_the_user_locked_the_film(window, monkeypatch):
+    from twobyteasr.providers import ai_providers, llm_config
+    from twobyteasr.timeline import ai_review
+    page, lock = window.page, dict(edit='e1', start_ms=4500, end_ms=6000, what='放大')
+    monkeypatch.setattr(ai_review, 'stretches', lambda _project: [lock])
+    monkeypatch.setattr(llm_config, 'text_ai_key_missing', lambda settings, stage: False)
+    monkeypatch.setattr(ai_providers, 'provider_for_stage', lambda settings, stage: pytest.fail('asked the AI all the same'))
+    before = page.undo_stack.count()
+    for name, args in (('puppet_follow_speech', dict(speaker='兔白')), ('puppet_auto_faces', {})):
+        with pytest.raises(bunny_tools.ToolError, match='4.5–6.0 秒的「放大」.*解锁'):
+            run(window, name, **args)
+        assert not getattr(page, tools.WATCH, None) and page.undo_stack.count() == before
+    lock.update(start_ms=5000)                          # the puppet is gone by then
+    assert run(window, 'puppet_follow_speech', speaker='兔白').startswith('开始让木偶跟着兔白的字幕说话')
+    await_gui(lambda: tools.report(page), seconds=30)
+
+
+def test_a_lock_set_while_the_ai_is_at_work_holds_for_what_it_writes_then(window, monkeypatch):
+    """2026-12-23: only the start was asked about; the answer was written whatever had been locked since."""
+    from contextlib import contextmanager
+    from twobyteasr.providers import ai_providers, llm_config
+    from twobyteasr.studio import puppet_import
+    from twobyteasr.studio.puppet_commands import LOCKED
+    from twobyteasr.timeline import ai_review, ai_review_commands
+    page, asked = window.page, []
+
+    @contextmanager
+    def broken(project, stack):
+        assert project is page.project and stack is page.undo_stack
+        before = stack.index()
+        yield
+        asked.append(stack.index() - before)
+        stack.undo()
+        raise ai_review.Locked('用户锁住了')
+    monkeypatch.setattr(ai_review_commands, 'held', broken)
+    ai = Saying({'faces': [{'cue_id': 'c1', 'expression': 'surprised', 'strength': .9}]})
+    monkeypatch.setattr(llm_config, 'text_ai_key_missing', lambda settings, stage: False)
+    monkeypatch.setattr(ai_providers, 'provider_for_stage', lambda settings, stage: ai)
+    before = binding(clip_of(page).effects)
+    run(window, 'puppet_auto_faces')
+    told = []
+    await_gui(lambda: told.extend(tools.report(page) or ()) or told, seconds=20)
+    assert told == [LOCKED] and asked == [1] and binding(clip_of(page).effects) == before
+
+    monkeypatch.setattr(puppet_import, '_put', lambda page, made, name: page.undo_stack.push(
+        puppet_commands.set_puppet_command(page.project, page.project.video_tracks[1].id, clip_of(page).id, None, '放角色')))
+    monkeypatch.setattr(puppet_import, '_check_engine', lambda: None)
+    monkeypatch.setattr(puppet_import, 'read', lambda path: (SimpleNamespace(name='角色'), False))
+    monkeypatch.setattr(puppet_import, 'filed', lambda *_args: SimpleNamespace(notes=[]))
+    placed = []
+    assert puppet_import.import_file(page, 'x.psd', done=placed.append, write=tools._kept(page))
+    await_gui(lambda: placed, seconds=20)
+    assert placed == [''] and asked == [1, 1] and binding(clip_of(page).effects) == before
+    assert LOCKED in tools._told(page, dict(kind='made', clip=''), None)[0]
+
+
 def test_the_speech_and_the_ai_faces_are_told_when_they_are_done(window, monkeypatch):
     from twobyteasr.providers import ai_providers, llm_config
     page = window.page
@@ -101,7 +158,9 @@ def test_the_speech_and_the_ai_faces_are_told_when_they_are_done(window, monkeyp
 
 
 def test_without_the_pack_or_a_file_she_says_so(window, monkeypatch, tmp_path):
-    with pytest.raises(bunny_tools.ToolError, match='找不到这个文件'):
+    from twobyteasr.app import bunny_permissions
+    monkeypatch.setattr(bunny_permissions, 'load', lambda: dict(bunny_permissions.DEFAULTS, folders=[str(tmp_path)]))
+    with pytest.raises(bunny_tools.ToolError, match='nope.psd」这个文件'):
         run(window, 'puppet_import', path=str(tmp_path / 'nope.psd'))
     picture = tmp_path / 'a.png'
     picture.write_bytes(b'x')

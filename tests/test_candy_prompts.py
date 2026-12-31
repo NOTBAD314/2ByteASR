@@ -95,10 +95,12 @@ def test_the_dirty_guard_asks_with_the_candies(app, monkeypatch):
     from twobyteasr.projects.project_dirty_guard import DirtyGuardChoice, ProjectDirtyGuard
     asked = []
     monkeypatch.setattr(save_changes_dialog, 'ask_save_changes',
-                        lambda parent, action, name: asked.append((action, name)) or 'discard')
+                        lambda parent, action, name, kept: asked.append((action, name, kept)) or 'discard')
     page = SimpleNamespace(project=SimpleNamespace(media=SimpleNamespace(display_name='第3集.mp4')))
     assert ProjectDirtyGuard(page)._prompt('退出应用') == DirtyGuardChoice.DISCARD
-    assert asked == [('退出应用', '第3集.mp4')]
+    page._versions_enabled = True                 # then 「不保存」 says where the edits can be found
+    ProjectDirtyGuard(page)._prompt('退出应用')
+    assert asked == [('退出应用', '第3集.mp4', False), ('退出应用', '第3集.mp4', True)]
 
 
 @pytest.mark.parametrize('answer, kept', [('DISCARD', False), ('CANCEL', True)])

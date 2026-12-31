@@ -1,0 +1,19 @@
+[package]
+name = "tubai_core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+serde_core = "=1.0.230"
+serde_json = { version = "=1.0.157", features = ["raw_value"] }
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+panic = "unwind"

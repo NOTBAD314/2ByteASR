@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import threading
 import time
+from urllib.parse import urlsplit, urlunsplit
 import uuid
 
 from ..storage.atomic_files import write_text_atomic
@@ -52,13 +53,29 @@ def file_digest(path):
 
 def public_config(value):
     """Persist credential references, never resolved credentials or auth URLs."""
-    from urllib.parse import urlsplit, urlunsplit
-    if isinstance(value, dict):
-        return {str(k): public_config(v) for k, v in value.items()
-                if not (_SECRET.search(str(k)) and not str(k).endswith(("_env", "_source", "_configured")))
-                and str(k).lower() not in {"token", "headers", "cookies"}}
-    if isinstance(value, (list, tuple)):
-        return [public_config(v) for v in value]
+    return _public_value(value, set(), {})
+
+
+def _public_value(value, ancestors, allowed):
+    if isinstance(value, (dict, list, tuple)):
+        identity = id(value)
+        if identity in ancestors or len(ancestors) >= 128:
+            return None
+        ancestors.add(identity)
+        try:
+            if not isinstance(value, dict):
+                return [_public_value(item, ancestors, allowed) for item in value]
+            result = {}
+            for key, item in value.items():
+                name = str(key)
+                if name not in allowed:
+                    allowed[name] = (name.lower() not in {"token", "headers", "cookies"}
+                                     and (not _SECRET.search(name) or name.endswith(("_env", "_source", "_configured"))))
+                if allowed[name]:
+                    result[name] = _public_value(item, ancestors, allowed)
+            return result
+        finally:
+            ancestors.remove(identity)
     if isinstance(value, str) and value.startswith(("http://", "https://")):
         parts = urlsplit(value)
         return urlunsplit((parts.scheme, parts.netloc.rsplit("@", 1)[-1], parts.path, "", ""))
@@ -149,6 +166,7 @@ class TaskJournal:
         self.lock = threading.RLock()
         self.record = None
         self._last_progress_write = 0.
+        self._shard_terminals = set()
         self._lease = None
 
     def create(self, media_paths, options):
@@ -216,6 +234,7 @@ class TaskJournal:
             task['last_error']=''
             self.record.pop('finished_at',None)
             self._save()
+            self._shard_terminals.clear()
             self._lease = lease
         except BaseException:
             lease.close()
@@ -232,7 +251,8 @@ class TaskJournal:
                             "stage_started", "stage_completed", "stage_failed", "stage_cancelled", "cache_write",
                             "CACHE_ACCEPTED", "asr_language_request", "asr_shard_ready", "studio_project_saved",
                             "studio_project_failed", "queue_failed", "queue_cancelled", "subtitle_delivery",
-                            "task_cache_prepared", "ready_shard_completed", "ready_shard_failed", "ready_shard_queued"}
+                            "task_cache_prepared", "ready_shard_completed", "ready_shard_failed", "ready_shard_queued",
+                            "ready_shard_cache_hit"}
         critical = critical or kind in {'remote_submission_intent', 'remote_task_accepted', 'remote_submission_withdrawn', 'mosi_scheduler', 'pipeline_work_progress'}
         critical = critical or kind in {'language_guard_summary', 'queue_preparation',
                                         'timeline_input_ready', 'candidate_input_reused'}
@@ -302,11 +322,19 @@ class TaskJournal:
                 task.setdefault('submissions',{})[str(payload['request_key'])]=dict(payload)
             if kind == 'mosi_scheduler':
                 task['remote_total']=int(payload.get('request_total') or 0)
-            if kind in {'ready_shard_completed','ready_shard_failed','ready_shard_queued'}:
-                task.setdefault('shards',{})[str(payload.get('shard_id'))]={
-                    'status':'completed' if kind.endswith('completed') else 'failed' if kind.endswith('failed') else 'queued',
-                    'version':str(payload.get('input_version') or ''),
-                    'cue_count':int(payload.get('cues') or 0),'error':str(payload.get('error') or '')}
+            if kind in {'ready_shard_completed','ready_shard_cache_hit','ready_shard_failed','ready_shard_queued'}:
+                shard = str(payload.get('shard_id'))
+                version = str(payload.get('input_version') or '')
+                identity = (task.get('media_index', 1), shard, version)
+                # A cache hit can finish on its worker before accept() announces the queue.
+                # Keep terminals only for this attempt. A subsequent retry can requeue.
+                if kind != 'ready_shard_queued' or identity not in self._shard_terminals:
+                    status = {'ready_shard_queued':'queued', 'ready_shard_failed':'failed'}.get(kind,'completed')
+                    if status != 'queued':
+                        self._shard_terminals.add(identity)
+                    task.setdefault('shards',{})[shard] = dict(
+                        status=status, version=version, cue_count=int(payload.get('cues') or 0),
+                        error=str(payload.get('error') or ''))
             if kind == "studio_project_saved":
                 self.record["result"].update(cue_count=int(payload.get("cue_count") or 0),
                     outputs={"project": str(payload.get("project_path") or "")})
@@ -338,16 +366,25 @@ class TaskJournal:
             self._save()
         return path
 
-    def load_artifact(self, key, dependency):
+    def load_artifact(self, key, dependency, *, invalid=None):
         dep = digest(dependency)
         path = self.directory / "artifacts" / (hashlib.sha256((key+dep).encode()).hexdigest()+".json")
         try:
             row = json.loads(path.read_text(encoding="utf-8"))
-            if row.get("key") != key or row.get("dependency") != dep or digest(row["payload"]) != row["sha256"]:
-                return None
+            if (not isinstance(row, dict) or row.get("key") != key or row.get("dependency") != dep
+                    or digest(row["payload"]) != row["sha256"]):
+                return invalid
             return row["payload"]
-        except (OSError, ValueError, KeyError, TypeError):
+        except FileNotFoundError:
+            # No record for a new dependency is normal. Losing an existing
+            # receipt is different when the caller is deciding whether to pay.
+            if invalid is not None:
+                known = (self.record or {}).get("task", {}).get("artifacts", {}).get(key, {})
+                if known.get("dependency") == dep:
+                    return invalid
             return None
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            return invalid
 
     def finish(self, results=(), *, status=None, error=""):
         with self.lock:
@@ -360,10 +397,10 @@ class TaskJournal:
                     status = "failed"
                     error = error or self.record["task"].get("last_error") or "没有可以处理的素材。"
                 if statuses and all(s in {'success','degraded_success','no_speech','skipped'} for s in statuses):
+                    from .recognition_outcome import normalize_recognition_outcome
                     outcomes=[]
                     for item in results:
                         try:
-                            from .recognition_outcome import normalize_recognition_outcome
                             report=json.loads(Path(item.report_json_path).read_text(encoding='utf-8'))
                             translated_incomplete=any(r.get('category') in {'翻译未全部完成','翻译未完成'} for r in report.get('review_items',[]))
                             outcomes.append('partial' if translated_incomplete else normalize_recognition_outcome(report).core_status)
@@ -373,6 +410,17 @@ class TaskJournal:
             self.record["status"] = status
             self.record["finished_at"] = now()
             task = self.record["task"]
+            task.pop('outcome', None)
+            if status in {'completed', 'partial'} and len(results) == 1:
+                # The history list reads this record alone; its words are the report's words.
+                from .recognition_outcome import normalize_recognition_outcome
+                try:
+                    said = normalize_recognition_outcome(json.loads(
+                        Path(results[0].report_json_path).read_text(encoding='utf-8')))
+                    if said.core_status == status:
+                        task['outcome'] = dict(status=status, label=said.status_label, title=said.title)
+                except (OSError, ValueError, TypeError):
+                    pass
             if task.get('attempts') and task['attempts'][-1].get('status')=='running':
                 self.record['result']['elapsed_seconds']=task.get('elapsed_seconds',0.)+max(0.,time.time()-task.get('attempt_started_epoch',time.time()))
             task["elapsed_seconds"] = self.record["result"].get("elapsed_seconds",0.)

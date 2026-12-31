@@ -304,14 +304,25 @@ def normalize_cue_times(cues, timeline_fps=TIMELINE_FPS, audio_seconds=None):
     reserve_last_display_frame(cues, audio_seconds, timeline_fps)
     minimum_frames = max(1, int(round(MIN_SUBTITLE_SECONDS * timeline_fps)))
     max_duration_frames = max(1, int(round(_max_cue_seconds() * timeline_fps)))
+    from .segmentation_profiles import current_profile
+    from .english_refine_constraints import effective_language
+    language = current_profile().code
 
     def budgeted_minimum_frames(cue):
         # 碰撞推挤/量化可能把多条字幕压成 0.35s 阶梯串（23~43 字/秒闪现）。
         # 每条至少要拿到“字数/阅读率”的时长，上限仍守 5 秒。
-        length = display_length(cue.text)
-        if length <= 0:
-            return minimum_frames
-        reading_frames = int(round(length / NORMALIZE_MAX_CHARS_PER_SECOND * timeline_fps))
+        # Apply Studio's existing English-island rule only to a whole
+        # utterance. A short game label inside a CJK line keeps its budget.
+        if (language in ("zh", "ja") and len(cue.text) >= 20
+                and effective_language((cue.text,), language) == "en"):
+            from .english_text import RULES, display_length as english_length
+            floor = max(RULES.min_seconds, english_length(cue.text) / RULES.warning_cps)
+            reading_frames = ceil(floor * timeline_fps - 1e-7)
+        else:
+            length = display_length(cue.text)
+            if length <= 0:
+                return minimum_frames
+            reading_frames = int(round(length / NORMALIZE_MAX_CHARS_PER_SECOND * timeline_fps))
         return max(
             minimum_frames,
             min(max_duration_frames, reading_frames),
@@ -884,6 +895,8 @@ def refresh_final_cue_reviews(cues, segments=(), *, legacy=None, audio_seconds=N
 
 def collect_review_items(segments, cues, speech_regions, firered_tokens=()):
     """收集值得人工扫一眼的位置，不修改字幕，也不写第三个文件。"""
+    from .sentence_heads import name_heard_lines
+    name_heard_lines(cues)
     from time import perf_counter
     review_started = perf_counter()
     # The same hour-long word list used to be scanned once per source segment.

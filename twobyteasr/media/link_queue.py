@@ -1,13 +1,12 @@
 """Serial, persistent download queue; coalesced polling, no Qt/window callbacks."""
 from __future__ import annotations
 import copy
-import json
 from pathlib import Path
 import threading
 import time
 
 from .link_download import DownloadEngine, redact
-from .link_manifest import MANIFEST_NAME, atomic_json, load_bundle, reprocess_subtitles
+from .link_manifest import MANIFEST_NAME, load_bundle, reprocess_subtitles
 from .link_reconstruction import MODES
 from .link_tools import DownloadCancelled, check_cancel
 from .media_ingest import ingest_media
@@ -27,9 +26,10 @@ class DownloadQueue:
         self._active = ""
         self._active_authorization = None
         self._revision = 0
-        if self.storage.is_file():
+        from ..storage import kept_copy
+        if self.storage.is_file() or kept_copy.good_path(self.storage).is_file():
             try:
-                saved = json.loads(self.storage.read_text(encoding="utf-8"))
+                saved = kept_copy.load(self.storage) or {}
                 for task in saved.get("tasks", [])[-100:]:
                     # Restart never restores authority to a UI session or resumes network automatically.
                     task["auto_import"] = False
@@ -42,8 +42,9 @@ class DownloadQueue:
         self._thread = threading.Thread(target=self._run, daemon=True, name="link-download-queue")
         self._thread.start()
 
-    def _save(self):
-        atomic_json(self.storage, dict(version=1, tasks=list(self.tasks.values())[-100:]))
+    def _save(self, *, forget=False):
+        from ..storage import kept_copy
+        kept_copy.write_json(self.storage, dict(version=1, tasks=list(self.tasks.values())[-100:]), private=forget)
         self._revision += 1
 
     def add(self, task, *, proxy="", cookie_file=""):
@@ -138,7 +139,7 @@ class DownloadQueue:
         with self._condition:
             for key in [k for k, t in self.tasks.items() if t["state"] in {"imported", "cancelled"}]:
                 del self.tasks[key]
-            self._save()
+            self._save(forget=True)
 
     def retry(self, task_id, *, subtitles_only=False, proxy="", cookie_file=""):
         with self._condition:

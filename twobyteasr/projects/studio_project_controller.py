@@ -10,8 +10,10 @@ from ..diagnostics.studio_events import observed
 
 import json
 import os
+import re
 import shutil
 import subprocess
+import threading
 import traceback
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
@@ -25,6 +27,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox, QToolTip
 
 from ..i18n import current_language, translate, tr, user_text
 from .project_display_name import display_project_name
+from .project_paths import FilePresence
 from ..caption_style.studio_fonts import missing_project_fonts
 from ..system.processes import run_hidden_subprocess
 from ..studio.studio_helpers import media_relink_warning, probe_media_identity
@@ -34,11 +37,13 @@ from .studio_project import (
     ProjectValidationError,
     StudioMedia,
     SubtitleProject,
+    film_length_in_doubt,
     hydrate_media_contract,
-    load_project,
+    load_project_to_edit as load_project,
+    load_recovery_point,
     project_content_fingerprint,
     project_library_root,
-    recoverable_autosave,
+    recovery_to_offer,
     save_project,
     studio_settings_path,
 )
@@ -62,16 +67,122 @@ from concurrent.futures import ThreadPoolExecutor
 _LIBRARY_INDEX_WRITER = ThreadPoolExecutor(max_workers=1, thread_name_prefix='library-index-writer')
 
 
-class _QueuedExportSave(QObject):
-    completed = Signal(object, int)
+BLANK_NAME = "未命名工程"
+_BLANK_FILE_LIMIT = 64 * 1024       # an empty project is a few KB; nothing larger is read to find out
 
-    def __init__(self, page):
-        super().__init__(page)
+
+def _blank_project(name: str) -> SubtitleProject:
+    number = name[len(BLANK_NAME):].strip()
+    project = SubtitleProject(media=StudioMedia(path="", display_name=name, duration_ms=0))
+    project.studio_state["project_name_origin"] = {"kind": "unnamed", "number": int(number) if number else None}
+    return project
+
+
+def new_blank_project() -> Path:
+    """Write the next 未命名工程 into the library: no media, no captions."""
+    library = project_library_root()
+    name = BLANK_NAME
+    index = 2
+    while (library / name / f"{name}{PROJECT_SUFFIX}").is_file():
+        name = f"{BLANK_NAME} {index}"
+        index += 1
+    project_dir = library / name
+    for child in ("source", "autosave", "cache", "preview", "backup", "exports"):
+        (project_dir / child).mkdir(parents=True, exist_ok=True)
+    return save_project(_blank_project(name), project_dir / f"{name}{PROJECT_SUFFIX}")
+
+
+def _never_used(path: Path) -> bool:
+    """The file still says what ``new_blank_project`` wrote, and no recovery copy says more."""
+    try:
+        if path.stat().st_size > _BLANK_FILE_LIMIT or any((path.parent / "autosave").iterdir()):
+            return False
+        from .studio_project import _isolated_recovery, _autosave_path_for_identity
+        if _isolated_recovery():
+            checkpoint = _autosave_path_for_identity("", path, None)
+            if checkpoint.exists() or any(checkpoint.parent.glob(f"{checkpoint.stem}.*{PROJECT_SUFFIX}")):
+                return False
+        found, blank = (project.to_dict() for project in (load_project(path), _blank_project(path.stem)))
+    except (OSError, ValueError, TypeError):
+        return False
+    for payload in (found, blank):
+        for key in ("project_id", "created_at", "updated_at"):
+            payload.pop(key, None)
+        for segment in payload["edit_sequence"].get("segments", ()):
+            segment.pop("id", None)     # drawn at random, like the project's own
+    return found == blank
+
+
+def unused_blank_project(records) -> Path | None:
+    """A recent 未命名工程 that was opened and left empty: it is taken again instead of making one more."""
+    library = project_library_root()
+    for record in records:
+        if not isinstance(record, dict) or record.get("cue_count") or record.get("source_media"):
+            continue
+        path = Path(str(record.get("path") or ""))
+        if (re.fullmatch(rf"{BLANK_NAME}(?: \d+)?", path.stem) and path.parent.parent == library
+                and _never_used(path)):
+            return path
+    return None
+
+
+class _QueuedExportSave(QObject):
+    """Brings the end of a queued export from the render queue's thread to the GUI thread.
+
+    2026-12-29: one for the whole program, never deleted. It used to be a child of the page; when the
+    page was deleted while that thread was sending the signal, the whole program crashed."""
+    completed = Signal(object, object, int)
+    _instance = None
+
+    @classmethod
+    def instance(cls):
+        if cls._instance is None:
+            cls._instance = cls()
+        return cls._instance
+
+    def __init__(self):
+        super().__init__()
         self.completed.connect(self.deliver, Qt.ConnectionType.QueuedConnection)
 
-    @Slot(object, int)
-    def deliver(self, project_ref, generation):
-        self.parent().project_controller.save_after_video_export(project_ref(), generation)
+    @Slot(object, object, int)
+    def deliver(self, page_ref, project_ref, generation):
+        from shiboken6 import isValid
+        page = page_ref()
+        if page is not None and isValid(page):
+            page.project_controller.save_after_video_export(project_ref(), generation)
+
+
+def _clear_recovery_notice(page):
+    notice = vars(page).pop('_recovery_notice', None)
+    if notice is not None:
+        notice.hide()
+        page._studio_command_layout.removeWidget(notice)
+        notice.deleteLater()
+
+
+def _show_recovery_notice(page, path, *, label='⚠ 打开时已回退'):
+    """Keep the fallback visible after player and save messages replace the status."""
+    bar = getattr(page, '_studio_command_layout', None)
+    if bar is None:
+        return
+    from PySide6.QtWidgets import QLabel
+    _clear_recovery_notice(page)
+    notice = QLabel(bar.parentWidget())
+    notice.setTextFormat(Qt.TextFormat.PlainText)
+    notice.setObjectName('studioFilename')  # Toolbar foreground follows the active theme.
+    bind_text(notice, label)
+    detail = f"{page.save_state.text()}\n{path}"
+    origin = getattr(page, 'project_path', None)
+    if origin:
+        detail += f"\n{tr('打开时的工程')}\n{origin}"
+    notice.setToolTip(detail)
+    notice.setAccessibleDescription(detail)
+    bar.insertWidget(bar.indexOf(page.save_state), notice)
+    page._recovery_notice = notice
+    notice.show()
+    fit = getattr(page, '_fit_studio_toolbar', None)
+    if fit is not None:
+        fit(True)
 
 
 class StudioProjectController:
@@ -135,21 +246,7 @@ class StudioProjectController:
         page = self.page
         if not self.dirty_guard.confirm("新建工程", on_saved=lambda: self.create_blank_project(focus_clip_assistant=focus_clip_assistant,on_ready=on_ready)):
             return
-        library = project_library_root()
-        base = "未命名工程"
-        name = base
-        index = 2
-        while (library / name / f"{name}{PROJECT_SUFFIX}").is_file():
-            name = f"{base} {index}"
-            index += 1
-        project_dir = library / name
-        for child in ("source", "autosave", "cache", "preview", "backup", "exports"):
-            (project_dir / child).mkdir(parents=True, exist_ok=True)
-        project = SubtitleProject(
-            media=StudioMedia(path="", display_name=name, duration_ms=0),
-        )
-        project.studio_state["project_name_origin"] = {"kind": "unnamed", "number": index - 1 if name != base else None}
-        target = save_project(project, project_dir / f"{name}{PROJECT_SUFFIX}")
+        target = new_blank_project()
         loading = getattr(page.window(), '_studio_loading_session', None)
         if loading is not None:
             loading.view.fresh_path = str(Path(target).resolve())
@@ -230,6 +327,11 @@ class StudioProjectController:
             recent = payload.get("recent_projects", []) if isinstance(payload, dict) else []
         except (OSError, ValueError, TypeError):
             recent = []
+        # The GUI thread (command palette) uses what the last library check found: the list
+        # holds every project outside the library, and an offline drive answers slowly.
+        on_gui = threading.current_thread() is threading.main_thread()
+        known = getattr(self.page, "_library_presence", None) or {}
+        present = FilePresence()
         records: list[dict[str, object]] = []
         for item in recent:
             record = dict(item) if isinstance(item, dict) else {"path": str(item)}
@@ -239,7 +341,7 @@ class StudioProjectController:
             record.setdefault("modified", "")
             record.setdefault("cue_count", 0)
             record.setdefault("cover_path", "")
-            if not path.is_file():
+            if not (known.get(str(path), (True,))[0] if on_gui else present(path)):
                 record["status"] = "工程文件已移动"
             else:
                 record.setdefault("status", "可打开")
@@ -267,7 +369,8 @@ class StudioProjectController:
             )
             project = self.session.project
             existing_cover = previous.get("cover_path", "")
-            canonical_cover = path.resolve().parent / "preview" / "project-cover.jpg"
+            from .project_cover import canonical_cover as cover_for
+            canonical_cover = cover_for(path)
             cover_path = str(canonical_cover) if canonical_cover.is_file() else existing_cover
             current = {
                 "path": resolved,
@@ -276,7 +379,7 @@ class StudioProjectController:
                 "name_custom": bool(project and project.studio_state.get("project_name") and not project.studio_state.get("project_name_automatic")),
                 "source_media": project.media.path if project else "",
                 "modified": project.updated_at if project else "",
-                "last_opened": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "last_opened": datetime.now(timezone.utc).isoformat(timespec="microseconds"),
                 "created_at": project.created_at if project else "",
                 "updated_at": project.updated_at if project else "",
                 "duration_ms": project.media.duration_ms if project else 0,
@@ -300,7 +403,8 @@ class StudioProjectController:
                 if str(item_path) != resolved:
                     retained.append(item)
             retained.sort(key=lambda item: not bool(item.get("pinned", False)) if isinstance(item, dict) else True)
-            payload["recent_projects"] = [current] + retained[:9]
+            from .studio_project import trim_recent_projects
+            payload["recent_projects"] = trim_recent_projects([current] + retained, 10)
             return current
 
         current = update_settings(settings_path, mutate, required=False)
@@ -465,7 +569,18 @@ class StudioProjectController:
         cancel_navigation_after_save(page)
         session = getattr(page.window(), '_studio_loading_session', None)
         explicit_load = session is not None and session.active
-        if explicit_load or (page.isVisible() and QApplication.platformName()!='offscreen'):
+        asynchronous = explicit_load or (page.isVisible() and QApplication.platformName() != 'offscreen')
+        # A second desktop request can refer to the very same name after another
+        # editor saved it. The synchronous path has no StudioReadiness dirty gate.
+        if (not asynchronous and not skip_dirty_guard and page.project is not None and self.session.project_path
+                and Path(path).resolve() == Path(self.session.project_path).resolve()):
+            from .unified_document import attached
+            if attached(page.project) is not None and not self.dirty_guard.confirm(
+                    "打开工程", on_saved=lambda: self.open_project_entry(
+                        path, single_shot_fn=single_shot_fn, on_ready=on_ready,
+                        expected_result_ref=expected_result_ref)):
+                return
+        if asynchronous:
             from ..studio.studio_readiness import StudioReadiness
             gate=getattr(page,'_readiness',None)
             if gate is None:gate=page._readiness=StudioReadiness(page)
@@ -482,7 +597,8 @@ class StudioProjectController:
             else:
                 gate.on_ready=on_ready
             return gate.begin(path,skip_dirty_guard=skip_dirty_guard,expected_result_ref=expected_result_ref)
-        result=self.open_project(path,single_shot_fn=single_shot_fn,skip_dirty_guard=skip_dirty_guard,expected_result_ref=expected_result_ref)
+        result=self.open_project(path,single_shot_fn=single_shot_fn,skip_dirty_guard=skip_dirty_guard,
+                                 expected_result_ref=expected_result_ref, library_view=getattr(on_ready, "library_view", None))
         loaded_path = self.session.project_path
         if (page.project is not None and page._project_view_state == 'open'
                 and loaded_path is not None and Path(loaded_path).resolve() == Path(path).resolve()):
@@ -504,10 +620,14 @@ class StudioProjectController:
             return None
         page = self.page
         try:
+            from ..studio.studio_finish_flow import run_scheme
             from .auto_pipeline import maybe_run_auto_pipeline
+            from .unified_document import attached
             receipt = maybe_run_auto_pipeline(
                 project,
                 is_new_delivery=bool(expected_result_ref),
+                run=None if attached(project) is None else
+                lambda rec, config, store: run_scheme(page, rec, config=config, store=store),
             )
         except Exception as exc:  # noqa: BLE001
             if hasattr(page, "_studio_trace"):
@@ -523,7 +643,7 @@ class StudioProjectController:
                 remaining_review=receipt.remaining_review_count,
             )
         if refresh_ui:
-            page._manual_text_baselines = {cue.id: cue.text for cue in project.cues}
+            page._manual_text_baselines = {cue.id: cue.text for cue in read_records_only(project)}
             if hasattr(page, "cue_model"):
                 page.cue_model.set_project(project)
             if hasattr(page, "timeline"):
@@ -542,14 +662,16 @@ class StudioProjectController:
     def open_project(
         self, path: str | os.PathLike[str], *, single_shot_fn,
         skip_dirty_guard: bool = False,
-        expected_result_ref=None,
+        expected_result_ref=None, recovery=True, library_view=None,
     ) -> None:
+        """``recovery=False``: the saved project itself, whatever recovery point there is."""
         from ..design.ui_motion import reveal_cue
         page = self.page
         # Contents already settle the visible splitters once. A second full
         # widget-tree pass here used to delay every project transition.
         result = self._open_project_contents(
-            path, single_shot_fn=single_shot_fn, skip_dirty_guard=skip_dirty_guard,expected_result_ref=expected_result_ref
+            path, single_shot_fn=single_shot_fn, skip_dirty_guard=skip_dirty_guard,expected_result_ref=expected_result_ref,
+            recovery=recovery, library_view=library_view,
         )
         if page.project is not None and page._project_view_state == "open":
             page._studio_trace("UI_READY", upper_sizes=page.upper_splitter.sizes(),
@@ -559,11 +681,12 @@ class StudioProjectController:
             mcp_handoff_done(page, path, committed=True)
         return result
 
-    def _open_project_contents(self, path, *, single_shot_fn, skip_dirty_guard=False,expected_result_ref=None):
+    def _open_project_contents(self, path, *, single_shot_fn, skip_dirty_guard=False,expected_result_ref=None, recovery=True, library_view=None):
         # Synchronous compatibility API for non-visible tools/tests. User
         # navigation consumes these same steps through StudioReadiness.
         for _ in self._open_project_steps(path, single_shot_fn=single_shot_fn,
-                                          skip_dirty_guard=skip_dirty_guard,expected_result_ref=expected_result_ref):
+                                          skip_dirty_guard=skip_dirty_guard,expected_result_ref=expected_result_ref,
+                                          recovery=recovery, library_view=library_view):
             pass
 
     def _open_project_steps(
@@ -576,6 +699,7 @@ class StudioProjectController:
         expected_result_ref=None,
         async_recovery=False,
         disk_reload=None,
+        recovery=True, library_view=None,
     ) -> None:
         from ..design.gui_slices import GuiSlice, GUI_YIELD
         _gui_slice = GuiSlice()
@@ -614,12 +738,11 @@ class StudioProjectController:
             return
         page._cancel_media_ingest()
         page._studio_trace("OPEN_REQUEST", project_path=str(requested_path))
-        page._studio_trace("OPEN_VALIDATE", exists=requested_path.is_file(), readable=os.access(requested_path, os.R_OK))
         if hasattr(page, "_close_export_workspace"):
             page._close_export_workspace()
         page._project_view_state = "loading"
         page._project_opening_path = str(requested_path.resolve())
-        project_id = str(requested_path.resolve())
+        project_id = page._project_opening_path
         if hasattr(page, "_studio_startup_begin"):
             page._studio_startup_begin(project_id=project_id)
             page._studio_mark_startup_milestone("PROJECT_LOAD_START", project_path=str(requested_path))
@@ -636,7 +759,7 @@ class StudioProjectController:
             if expected_result_ref:
                 from ..recognition.recognition_result import verify_result_reference
                 verify_result_reference(expected_result_ref, project=project, project_path=requested_path)
-            page._studio_trace("P74C_T0_PROJECT_SELECTED", project_path=str(requested_path.resolve()))
+            page._studio_trace("P74C_T0_PROJECT_SELECTED", project_path=project_id)
             page._studio_trace("PROJECT_DESERIALIZED", cue_count=len(read_records_only(project)), media_path=project.media.path)
             if hasattr(page, "_studio_mark_startup_milestone"):
                 page._studio_mark_startup_milestone("MEDIA_METADATA_READY", media_path=str(project.media.path or ""))
@@ -646,7 +769,7 @@ class StudioProjectController:
                 project_id=project_id,
                 media_path=str(project.media.path or ""),
             ):
-                if expected_result_ref or disk_reload:
+                if expected_result_ref or disk_reload or not recovery:
                     # Recognition completion names an exact committed revision.
                     # Autosave recovery belongs to explicit normal project open.
                     recovered_autosave = False
@@ -656,6 +779,8 @@ class StudioProjectController:
                             requested_path, project, single_shot_fn=single_shot_fn)
                     else:
                         project, recovered_autosave = page._resolve_project_recovery(requested_path, project)
+                    # The recovered copy is another document than the one bound above.
+                    bind_studio_reader(project)
             open_stage = "CONSISTENCY"
             from .subtitle_consistency import validate_project, SubtitleConsistencyError
             from .project_open_preparation import prepared
@@ -700,6 +825,7 @@ class StudioProjectController:
                 or int(primary_asset.duration_ms or 0) <= 0
                 or "has_video" not in primary_asset.video_metadata
                 or "has_audio" not in primary_asset.audio_metadata
+                or film_length_in_doubt(project)
             )
             if needs_contract_probe:
                 # A cold ffprobe can take seconds on long FLV recordings. It
@@ -772,24 +898,73 @@ class StudioProjectController:
         profile["工程反序列化"] = perf_counter() - profile_mark
         profile_mark = perf_counter()
         yield '建立时间轴'
+        if os.environ.get("TWOBYTE_UNIFIED_STUDIO") == "1":
+            # Recovery, consistency and media hydration have finished. Bind
+            # before replacing the live editor, including on disk reload.
+            try:
+                from ..studio.nested_sequence_ui import pictures_of_this_computer
+                from .unified_document import bind, bind_steps
+                pictures_of_this_computer(project)
+                project._rust_delivery_path = os.path.normcase(os.path.realpath(requested_path))
+                if async_recovery:
+                    # The window is polished meanwhile; what is done here is not done again below.
+                    from ..design.theme_scopes import prepare_steps
+                    polishing = prepare_steps(page, branch=page.workspace_splitter)
+                    for _ in bind_steps(project):
+                        next(polishing, None)
+                        yield GUI_YIELD
+                else:
+                    bind(project)
+            except Exception as exc:
+                page._project_view_state = previous_view_state if self.session.project is not None else "hub"
+                page._project_opening_path = ""
+                page._studio_trace("OPEN_FAILED", stage="RUST_DOCUMENT", message=str(exc))
+                raise RuntimeError(f"Rust 工程核心无法载入，未切换工程：{exc}") from exc
+            from .unified_document import attached, release
+            writer = attached(project)
+            if writer is not None and writer.unmatched and not disk_reload:
+                from .unmatched_history_ui import CONTENT, choose
+                what, other = choose(page, requested_path, writer.unmatched, recovered=bool(recovered_autosave))
+                page._studio_trace("OPEN_HISTORY_UNMATCHED", message=writer.unmatched, recovered=bool(recovered_autosave), decision=what)
+                if what != CONTENT:
+                    release(project, wait=False)
+                    page._project_view_state = previous_view_state if self.session.project is not None else "hub"
+                    page._project_opening_path = ""
+                    page._set_hub_toolbar_mode(self.session.project is None)
+                    page.hub_loading_label.hide()
+                    if what is not None:
+                        self._open_other_save(requested_path, other, single_shot_fn, skip_dirty_guard)
+                    return
+        # Everything that may still forbid the change is asked last, with no way back to the event loop
+        # before the editor is replaced: whatever happened while the writer started counts.
+        def abandon():
+            if os.environ.get("TWOBYTE_UNIFIED_STUDIO") == "1":
+                from .unified_document import release
+                release(project, wait=False)
         from ..studio.studio_readiness import mcp_handoff_allowed, mcp_handoff_done
         if not mcp_handoff_allowed(page, requested_path):
+            abandon()
             mcp_handoff_done(page, requested_path)
             page._project_view_state = previous_view_state
             page._project_opening_path = ""
             return
         if disk_reload:
             # Do not retire the current editor until the disk document has
-            # loaded and passed the normal consistency and media checks.
+            # loaded, passed the normal consistency and media checks and has its
+            # writer.
             from .studio_save import _reload_token
             from .project_dirty_guard import DirtyGuardChoice
             from .project_disk import check_version
-            if (disk_reload != _reload_token(self) or nested_navigation_pending(page)
-                    or getattr(page, '_save_conflict', None) != disk_reload[:2]):
-                raise RuntimeError(tr('工程状态已变化，当前修改已保留'))
-            check_version(requested_path, official_version)
-            if not self.dirty_guard.confirm('重新加载磁盘版本', choice_provider=lambda _: DirtyGuardChoice.DISCARD):
-                raise RuntimeError(tr('工程仍在保存，请稍后重新加载'))
+            try:
+                if (disk_reload != _reload_token(self) or nested_navigation_pending(page)
+                        or getattr(page, '_save_conflict', None) != disk_reload[:2]):
+                    raise RuntimeError(tr('工程状态已变化，当前修改已保留'))
+                check_version(requested_path, official_version)
+                if not self.dirty_guard.confirm('重新加载磁盘版本', choice_provider=lambda _: DirtyGuardChoice.DISCARD):
+                    raise RuntimeError(tr('工程仍在保存，请稍后重新加载'))
+            except BaseException:
+                abandon()
+                raise
         if self.session.project is not None:
             page._close_project_session("project_switch")
         # Never carry a generated ASS across project boundaries.
@@ -806,18 +981,35 @@ class StudioProjectController:
                 project.generation_metadata["speaker_recovery"] = load_candidate_snapshot(project)
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 project.generation_metadata["speaker_recovery_error"] = str(exc)
+        _clear_recovery_notice(page)
         page.project = project
+        if os.environ.get("TWOBYTE_UNIFIED_STUDIO") == "1":
+            # Range edits may be the first operation on an opened document.
+            # Bind the owner without forcing an eager history traversal.
+            from weakref import ref
+            vars(project)["_studio_history_ref"] = ref(self.session.undo_stack)
+        from .recognition_evidence_store import keep_while_open
+        keep_while_open(project)
         if official_version is not None:
             # Recovery loads a different file, but saves target the official version.
             project._studio_disk_version = official_version
             track_open(project, requested_path)
-        page._save_conflict = None
+        other_branch = recovered_autosave and vars(project).pop('_independent_recovery', False)
+        page._save_conflict = (id(project), self.session.generation) if other_branch else None
         page._formal_save_error = None
         if disk_reload:
             page.save_state.setToolTip('')
         # Reopening the same path on this page is a new recovery owner.
         from uuid import uuid4
         page._autosave_session_id = uuid4().hex
+        source = vars(project).get('_loaded_recovery_source') if recovered_autosave else None
+        if source is not None:
+            from .studio_project import continue_autosave_from, session_autosave_path
+            try:
+                continue_autosave_from(session_autosave_path(
+                    project.project_id, requested_path, page._autosave_session_id), source[0])
+            except OSError as exc:      # the file it came from is gone: nothing left to bring back
+                page._studio_trace('RECOVERY_SOURCE_NOT_NOTED', error=str(exc))
         page._subtitle_consistency_result = consistency
         page._manual_selection_hold = False
         visibility = project.studio_state.get("subtitle_track_visibility", {})
@@ -846,7 +1038,8 @@ class StudioProjectController:
         watch = getattr(page,'_watch_recognition_lyrics',None)
         if watch is not None:
             single_shot_fn(0,lambda path=self.session.project_path:watch(path))
-        if not expected_result_ref:
+        from .unified_document import attached
+        if not expected_result_ref and attached(project) is None:
             self._maybe_run_auto_pipeline(project, expected_result_ref=None, refresh_ui=False)
         yield from _gui_slice.checkpoint()
         self.session._cue_lookup = read_lookup(project)
@@ -859,7 +1052,12 @@ class StudioProjectController:
         # its visible controls in a single native transition.
         from ..design.theme_scopes import prepare_steps
         yield from prepare_steps(page, branch=page.workspace_splitter)
-        page._set_hub_toolbar_mode(False)
+        toolbar_steps = getattr(page, '_hub_toolbar_steps', None)
+        if toolbar_steps is None:
+            page._set_hub_toolbar_mode(False)
+        else:
+            for _ in toolbar_steps(False):
+                yield from _gui_slice.checkpoint()
         page.hub_loading_label.hide()
         yield from _gui_slice.checkpoint()
         page.studio_empty.hide()
@@ -873,14 +1071,8 @@ class StudioProjectController:
         project_canvas.refresh(page)
         yield from _gui_slice.checkpoint()
         mark_hydration("project_assignment")
-        # The rebuildable library index is merged and written on a worker
-        # (2026-11-19: 0.15 s of an atomic write on the GUI thread while opening).
-        self._remember_recent_project(self.session.project_path, background_index=True)
         if hasattr(page, '_queue_open_project_cover'):
-            page._queue_open_project_cover()  # no cover yet: take one in the background
-        owner = page.window().parentWidget() if page.window() is not None else None
-        if owner is not None and hasattr(owner, "_refresh_studio_entry_card"):
-            owner._refresh_studio_entry_card()
+            page._queue_open_project_cover()
         yield from _gui_slice.checkpoint()
         self.session.undo_stack.clear()
         self.session.undo_stack.setClean()
@@ -1032,9 +1224,11 @@ class StudioProjectController:
         # 在其后插入 yield 让就绪门有机会重绘进度/阶段，避免"只剩一个不动的转圈"。
         yield '恢复界面布局'
         yield '准备字幕'
-        saved_cue_id = str(studio_state.get("last_selected_cue") or "")
         from ..timeline.studio_edit_sequence import projected_cues
         view_cues = projected_cues(project)
+        if library_view is not None:
+            studio_state = library_view.prepare(project, self.session.project_path, studio_state, view_cues)
+        saved_cue_id = str(studio_state.get("last_selected_cue") or "")
         valid_cue_ids = {cue.id for cue in view_cues}
         yield from _gui_slice.checkpoint()
         getattr(page, '_select_cue_observation', page.select_cue)(
@@ -1105,7 +1299,7 @@ class StudioProjectController:
             source_out_ms=int(active_v1.source_out_ms if active_v1 is not None else 0),
         )
         page.timeline.set_playhead(playhead_ms)
-        if page._playhead_centered():
+        if page._playhead_centered() and library_view is None:
             page.timeline.center_playhead(playhead_ms, force=True)
         mark_hydration("timeline_window")
         yield from _gui_slice.checkpoint()
@@ -1289,11 +1483,18 @@ class StudioProjectController:
             single_shot_fn(1_000, lambda stale=stale_preview: stale.unlink(missing_ok=True))
         profile["窗口打开总计"] = perf_counter() - profile_started
         yield from _gui_slice.checkpoint()
+        import weakref
+        page._position_owner = weakref.ref(project)
         page.last_open_profile = profile
         page._studio_trace("OPEN_FINISHED", project_path=str(self.session.project_path), cue_count=len(read_records_only(project)), media_exists=media_exists)
         # A successful open settles any pending recognition reload; failures
         # keep it so the next Studio entry retries automatically.
+        if getattr(page, "_versions_enabled", False):
+            from .version_service import opened
+            opened(page, self.session.project_path)
         page._pending_recognition_reload = ""
+        if not expected_result_ref and attached(project) is not None:
+            self._maybe_run_auto_pipeline(project, refresh_ui=True)     # a step: there has to be a history to put it in
         if needs_contract_probe and media_exists and hasattr(page, "_schedule_project_media_probe"):
             page._schedule_project_media_probe(project, project_id)
         yield from _gui_slice.checkpoint()
@@ -1325,6 +1526,26 @@ class StudioProjectController:
         if consistency.warnings:
             from .subtitle_consistency_ui import show_alignment_warning
             show_alignment_warning(page, consistency)
+        from .unified_storage import newer_backup
+        if other_branch:
+            from .studio_save import show_save_conflict
+            show_save_conflict(page)
+        elif (unreadable := vars(project).pop('_unreadable_recovery_point', None)) is not None:
+            if vars(project).pop('_recovery_changed_during_choice', False):
+                bind_text(page.save_state, tr('选择期间工程或恢复点已改变，未采用或删除，请重新打开。'))
+            elif vars(project).pop('_recovery_owner_uncertain', False):
+                bind_text(page.save_state, tr('恢复点的来源不符或已改变，未采用，原文件已保留。'))
+            else:
+                bind_text(page.save_state, translate('较新的自动恢复点坏了，打开的是上次保存的内容', current_language()))
+            page.save_state.setToolTip(unreadable)
+            _show_recovery_notice(page, unreadable, label='⚠ 恢复需核对')
+        elif (short := vars(project).pop('_short_recovery_point', None)) is not None:
+            bind_text(page.save_state, translate('最后一次自动保存没有写完，已恢复到再前一次的内容', current_language()))
+            page.save_state.setToolTip(short)
+            _show_recovery_notice(page, short)
+        elif (later := newer_backup(self.session.project_path)) is not None:
+            bind_text(page.save_state, translate('这个工程文件比旁边的上一次保存还旧，可能被同步软件还原过', current_language()))
+            page.save_state.setToolTip(translate('较新的那份会保留在旁边：', current_language()) + str(later))
 
         def _rearm_timeline_thumbnails() -> None:
             # 2026-09-18 III：打开路径在首绘前禁用了缩略图请求（防 ffmpeg
@@ -1343,6 +1564,17 @@ class StudioProjectController:
             0,
             lambda: page.ensure_active_subtitle_renderer(reason="project_open"),
         )
+
+        if not async_recovery and page.project is project:
+            self.record_successful_open()
+
+    def record_successful_open(self):
+        """Only after final hydration (or after the visible readiness gate)."""
+        self._remember_recent_project(self.session.project_path, background_index=True)
+        window = self.page.window()
+        owner = window.parentWidget() if window is not None else None
+        if owner is not None and hasattr(owner, "_refresh_studio_entry_card"):
+            owner._refresh_studio_entry_card()
 
     def _recovery_choice(self, candidate: Path) -> str:
         from .project_recovery_dialog import RecoveryDialog, RecoveryChoice
@@ -1371,6 +1603,17 @@ class StudioProjectController:
             self._sync_recovery_request = None
             steps.close()
 
+    def _open_other_save(self, path, found, single_shot_fn, skip_dirty_guard):
+        """The user took another save of a project whose history and content disagree: ``found``, or the saved project itself."""
+        if found is not None:
+            from .damaged_project import put_back
+            try:
+                put_back(path, found)
+            except (OSError, ValueError) as exc:
+                QMessageBox.warning(self.page, tr('编辑历史和内容对不上'), tr('没有换成，原文件没有改动：{reason}', reason=str(exc)))
+                return
+        self.open_project(path, single_shot_fn=single_shot_fn, skip_dirty_guard=skip_dirty_guard, recovery=False)
+
     def _resolve_project_recovery_steps(self, project_path, official, *, single_shot_fn):
         from .project_recovery_dialog import RecoveryChoice, RecoveryCancelled
         page = self.page
@@ -1379,7 +1622,7 @@ class StudioProjectController:
             candidate = Path(inspection.candidate)
         else:
             inspection = None
-            candidate = recoverable_autosave(project_path, official=official)
+            candidate = recovery_to_offer(project_path, official=official)
         page._studio_trace(
             "RECOVERY",
             official_path=str(project_path),
@@ -1388,14 +1631,10 @@ class StudioProjectController:
         )
         if candidate is None:
             return official, False
-        # 快路径：新鲜指纹边车与官方内容一致 → 无需解析候选即可断定
-        # "自动保存不比正式新"（重复进入实测省 438-710ms/次）。
-        from .studio_project import autosave_fingerprint_sidecar, project_content_fingerprint
-        sidecar = autosave_fingerprint_sidecar(candidate)
+        from .studio_project import project_content_fingerprint
         official_fingerprint = (inspection.official_fingerprint if inspection is not None
                                 else project_content_fingerprint(official))
-        if (inspection is not None and inspection.equivalent
-                or sidecar and str(sidecar.get("content_fingerprint") or "") == official_fingerprint):
+        if inspection is not None and inspection.equivalent:
             page._studio_trace(
                 "RECOVERY",
                 official_path=str(project_path),
@@ -1408,28 +1647,47 @@ class StudioProjectController:
             page._studio_trace('RECOVERY_CANDIDATE_READ_BEGIN', autosave_path=str(candidate))
             if inspection is not None and inspection.invalid:
                 raise ProjectValidationError('自动恢复副本未通过读取检查')
-            recovered = inspection.recovered if inspection is not None else load_project(candidate)
+            recovered = inspection.recovered if inspection is not None else load_recovery_point(candidate, project_path)
             from .studio_project import autosave_effective_mtime_ns
             from .project_read_cache import identity
+            from .project_recovery_inspection import signature
+            files = signature(candidate)
+            if (getattr(recovered, "project_id", None) != getattr(official, "project_id", None)
+                    or files != getattr(recovered, '_loaded_recovery_signature', files)):
+                raise ProjectValidationError('恢复文件已发生变化')
             loaded_source = (candidate, identity(candidate), autosave_effective_mtime_ns(candidate))
-            page._studio_trace('RECOVERY_CANDIDATE_READ_END', cue_count=len(recovered.cues))
+            page._studio_trace('RECOVERY_CANDIDATE_READ_END', cue_count=len(read_records_only(recovered)))
             if inspection is None and project_content_fingerprint(recovered) == official_fingerprint:
                 page._studio_trace("RECOVERY", official_path=str(project_path), autosave_path=str(candidate), chosen_path=str(project_path), decision="official_unchanged")
                 return official, False
+            from .project_recovery_inspection import missing_saved_history
+            independent = missing_saved_history(project_path, official, candidate, recovered)
         except (OSError, ProjectValidationError):
             page._studio_trace("RECOVERY", official_path=str(project_path), autosave_path=str(candidate), chosen_path=str(project_path), decision="official_invalid_autosave")
+            official.__dict__['_unreadable_recovery_point'] = str(candidate)
             return official, False
         from ..app.application_settings import effective_recovery_policy
         policy = effective_recovery_policy(page._studio_preferences())   # 2026-11-15: "auto" unless chosen
+        # A copy or reload in this new window must not discard a peer's
+        # independently owned recovery point along with this window's drafts.
+        def accept_recovery():
+            if independent:
+                recovered._independent_recovery = True
+            else:
+                recovered._loaded_recovery_source = loaded_source
+            return recovered, True
+
         if policy == "auto":
-            recovered._loaded_recovery_source = loaded_source
             page._studio_trace("RECOVERY", official_path=str(project_path), autosave_path=str(candidate), chosen_path=str(candidate), decision="auto_recover")
             single_shot_fn(100, lambda: QToolTip.showText(QCursor.pos(), "已自动恢复较新的自动保存版本", page))
-            return recovered, True
+            return accept_recovery()
         if policy == "official":
             page._studio_trace("RECOVERY", official_path=str(project_path), autosave_path=str(candidate), chosen_path=str(project_path), decision="policy_official")
             single_shot_fn(100, lambda: QToolTip.showText(QCursor.pos(), "已按偏好打开正式保存版本", page))
             return official, False
+        from .project_recovery_inspection import checkpoint_listing
+        original = signature(project_path)
+        inventory = checkpoint_listing(project_path, official)
         error = ''
         while True:
             request = RecoveryChoice(candidate, project_path, error)
@@ -1437,19 +1695,23 @@ class StudioProjectController:
             choice = request.choice
             if choice == 'cancel':
                 raise RecoveryCancelled()
+            if (signature(candidate) != files or signature(project_path) != original
+                    or checkpoint_listing(project_path, official) != inventory):
+                official._unreadable_recovery_point = str(candidate)
+                official._recovery_changed_during_choice = True
+                return official, False
             if choice != 'ignore':
                 break
             try:
-                from .studio_project import discard_autosave
-                discard_autosave(candidate)
+                from .studio_project import decline_autosave
+                decline_autosave(candidate)
                 break
             except OSError as exc:
                 error = str(exc)
                 page._studio_trace('RECOVERY_DELETE_FAILED', error=error)
         if choice == "recover":
-            recovered._loaded_recovery_source = loaded_source
             page._studio_trace("RECOVERY", official_path=str(project_path), autosave_path=str(candidate), chosen_path=str(candidate), decision="recover")
-            return recovered, True
+            return accept_recovery()
         page._studio_trace("RECOVERY", official_path=str(project_path), autosave_path=str(candidate), chosen_path=str(project_path), decision="official")
         return official, False
 
@@ -1493,18 +1755,12 @@ class StudioProjectController:
 
     def bind_export_saves(self, workspace):
         """Queued jobs may outlive their export widget and the editing session."""
-        from shiboken6 import isValid
-
-        if not hasattr(self.page, '_queued_export_save'):
-            self.page._queued_export_save = _QueuedExportSave(self.page)
-        relay_ref = ref(self.page._queued_export_save)
-        project_ref = ref(self.session.project)
+        relay = _QueuedExportSave.instance()
+        page_ref, project_ref = ref(self.page), ref(self.session.project)
         generation = self.session.generation
 
         def queued_success():
-            relay = relay_ref()
-            if relay is not None and isValid(relay):
-                relay.completed.emit(project_ref, generation)
+            relay.completed.emit(page_ref, project_ref, generation)
 
         workspace.video_export_succeeded.connect(
             lambda _path: self.save_after_video_export(project_ref(), generation))

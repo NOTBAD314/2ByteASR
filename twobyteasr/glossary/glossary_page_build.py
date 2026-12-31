@@ -131,6 +131,15 @@ def _left_card(page) -> ListCard:
     page.game_list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
     page.game_list.currentItemChanged.connect(page.select_game)
     rows.addWidget(page.game_list, 1)
+    def memory():
+        from .adaptive_ui import open_memory
+        open_memory(page)
+
+    page.memory_button = PlateButton('兔白记忆', "fa5s.brain", width=180, pad=12)
+    page.memory_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    bind_text(page.memory_button, '查看纠错证据、管理本地学习和应用记录', property='toolTip')
+    page.memory_button.clicked.connect(memory)
+    rows.addWidget(page.memory_button)
     page.hub_button = PlateButton('用别人做好的', "fa5s.cloud-download-alt", width=180, pad=12)
     page.hub_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     bind_text(page.hub_button, '网上有别人整理好的词库，先看再装；也能把你的投稿上去', property='toolTip')

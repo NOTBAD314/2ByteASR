@@ -9,7 +9,7 @@ from __future__ import annotations
 import threading
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
                                QPushButton, QRadioButton, QVBoxLayout, QWidget)
 
 from ..design.typography import emphasized
@@ -63,6 +63,8 @@ class _Job(QObject):
     def __init__(self):
         super().__init__()
         self.key = self.text = self.error = ''
+        self.source = 'auto'
+        self.notice = ''
         self.percent = 0
         self._values = {}
         self._stop = threading.Event()
@@ -73,7 +75,7 @@ class _Job(QObject):
     def running(self) -> bool:
         return bool(self.key)
 
-    def start(self, key: str) -> None:
+    def start(self, key: str, *, choice='auto', archive=None, path=None) -> None:
         if self.running:
             return
         model = next((item for item in local.MODELS if item.key == key), None)
@@ -82,23 +84,39 @@ class _Job(QObject):
         self.text, self._values = '正在连接…', {}
         self._stop.clear()
 
+        self.notice = ''
+        stage = '引擎' if local.engine() is None or archive else '模型'
+
         def report(phase, done, source):
-            if phase == 'verify':
-                self._told.emit(99, '正在核对文件…', {})
-            else:
-                self._told.emit(min(99, int(100 * done / total)), '正在下载：{done} / {size} · {host}',
-                                dict(done=size_words(done), size=size_words(total), host=source))
+            nonlocal stage
+            part, _, action = phase.partition(' · ')
+            action = action or part
+            words = {'connect': '连接', 'resume': '从断点续传', 'download': '下载', 'verify': '核对 SHA-256',
+                     'retry': '连接中断，准备重试或切源', 'done': '已校验'}
+            stage = f'{part} · {words.get(action, action)} · {source}'
+            self._told.emit(min(99, int(100 * done / total)), '{step}　{done} / {size}',
+                            dict(step=stage, done=size_words(done) if done else '0 MB', size=size_words(total)))
 
         def work():
             try:
-                local.install(self, report, model)
-                local.choose(key)
+                if archive is not None:
+                    local.install(self, report, archive=archive)
+                elif model is not None and choice != 'auto':
+                    local.install(self, report, model, source=choice)
+                else:
+                    local.install(self, report, model)
+                self.check()
+                if path is not None:
+                    local.activate_file(path)
+                elif archive is None:
+                    local.choose(key)
                 self._ended.emit('')
             except CancelledError:
-                self._ended.emit('已停止，再点一次会从这里继续')
-            except Exception as exc:  # noqa: BLE001 - shown in the window
+                self._ended.emit('已停止，已下载部分保留，可继续下载或换源' if not archive else '已停止导入，原文件未改动')
+            except Exception as exc:  # noqa: BLE001
                 from ..providers.provider_diagnostics import redact_diagnostics
-                self._ended.emit(str(redact_diagnostics(str(exc)))[:300] or type(exc).__name__)
+                reason = str(redact_diagnostics(str(exc)))[:300] or type(exc).__name__
+                self._ended.emit(f'{stage} 失败 · {reason}')
         threading.Thread(target=work, name='local-translation-download', daemon=True).start()
         self.changed.emit()
 
@@ -109,6 +127,7 @@ class _Job(QObject):
 
     def stop(self) -> None:
         self._stop.set()
+        self.changed.emit()
 
     def words(self) -> str:
         return str(tr(self.text, **self._values)) if self.text else ''
@@ -118,6 +137,7 @@ class _Job(QObject):
         self.changed.emit()
 
     def _end(self, error):
+        self.notice = '' if error else ('引擎已就绪，请选择模型' if self.key == 'engine' else '本机翻译已就绪')
         self.key, self.error, self.text = '', error, ''
         self.changed.emit()
 
@@ -220,10 +240,30 @@ class TranslationEngineDialog(QDialog):
         layout.addSpacing(4)
         layout.addWidget(group)
         layout.addWidget(note)
+        source_row = QHBoxLayout()
+        label = QLabel()
+        bind_text(label, '权重来源')
+        source_row.addWidget(label)
+        self.source = QComboBox()
+        self.source.addItem(str(tr('自动测速')), 'auto')
+        self.source.addItem(str(tr('中国大陆 · ModelScope')), 'ModelScope')
+        self.source.addItem('Hugging Face', 'Hugging Face')
+        self.source.addItem('hf-mirror', 'hf-mirror')
+        self.source.setCurrentIndex(max(0, self.source.findData(self.job.source)))
+        self.source.currentIndexChanged.connect(self._source_changed)
+        source_row.addWidget(self.source, 1)
+        self.import_engine = QPushButton()
+        self.import_engine.setAutoDefault(False)
+        bind_text(self.import_engine, '导入引擎 ZIP')
+        self.import_engine.clicked.connect(self._import_engine)
+        source_row.addWidget(self.import_engine)
+        layout.addLayout(source_row)
+        self.engine_note = self._note('')
+        layout.addWidget(self.engine_note)
         for key in ORDER:
             model = self._model(key)
             card = self.cards[key] = _Card(model.title)
-            card.get.clicked.connect(lambda _=False, key=key: self.job.start(key))
+            card.get.clicked.connect(lambda _=False, key=key: self._download(key))
             card.other.clicked.connect(lambda _=False, key=key: self._delete(key))
             layout.addWidget(card)
         own = self.cards['file'] = _Card('用我自己的文件')
@@ -265,7 +305,7 @@ class TranslationEngineDialog(QDialog):
         self.done_button.clicked.connect(self.accept)
         foot.addWidget(self.done_button)
         layout.addLayout(foot)
-        self.setFixedWidth(520)
+        self.setFixedWidth(570)
         self._said = ''
         self.job.changed.connect(self.refresh)
         self.refresh()
@@ -286,6 +326,18 @@ class TranslationEngineDialog(QDialog):
     # -- what the window shows -----------------------------------------------------------------
     def refresh(self) -> None:
         use, busy = local.selected(), self.job.running
+        self.source.setEnabled(not busy)
+        self.source.setToolTip(str(tr('指定权重来源时只访问该权重站。自动测速会访问清单内的多个站点。')))
+        installed = local.engine() is not None
+        self.import_engine.setEnabled(not busy and not installed)
+        if installed:
+            bind_text(self.engine_note, '引擎 {version} 已安装 · 以上来源仅用于三个模型的 GGUF 权重', version=local.ENGINE)
+        else:
+            prefix = local.partial_bytes()
+            bind_text(self.engine_note, '先从 GitHub 下载引擎 {version}（{size}），再从所选来源下载权重。'
+                      '无法访问 GitHub 时，请先导入 {name}。本地 GGUF 也需要引擎。{resume}',
+                      version=local.ENGINE, size=size_words(local.ENGINE_BYTES), name=local.ENGINE_ARCHIVE,
+                      resume=(' 引擎可续传：' + size_words(prefix)) if prefix else '')
         self.cards[''].show_state(chosen=not use, usable=True)
         for key in ORDER:
             model, card = self._model(key), self.cards[key]
@@ -294,7 +346,11 @@ class TranslationEngineDialog(QDialog):
             bind_text(card.about, ABOUT[key], size=size_words(model.size))
             card.get.setVisible(not here)
             card.get.setEnabled(not busy)
-            bind_text(card.get, '正在下载' if self.job.key == key else '下载并使用')
+            action = '安装引擎并使用' if model.present else '下载并使用'
+            if not here and not model.present and not busy and (saved := local.partial_bytes(model)):
+                action = '续传并使用'
+                card.about.setText(card.about.text() + ' · ' + str(tr('已下载 {size}', size=size_words(saved))))
+            bind_text(card.get, '准备中' if self.job.key == key else action)
             card.other.setVisible(model.present)
             card.other.setEnabled(not busy)
             bind_text(card.other, '删除')
@@ -311,9 +367,16 @@ class TranslationEngineDialog(QDialog):
         self.progress_row.setVisible(busy)
         if busy:
             self.progress.setValue(self.job.percent)
-            self.progress_text.setText(self.job.words() + '\n' + str(tr('可以关掉这个窗口，下载会继续')))
-            self.stop_button.setEnabled(not self.job._stop.is_set())
-        self._say(self._said or self.job.error)
+            stopping = self.job._stop.is_set()
+            if stopping:
+                hint = tr('正在停止，请等待当前步骤结束…')
+            elif self.job.key == 'engine':
+                hint = tr('可以关掉这个窗口，导入会继续')
+            else:
+                hint = tr('可以关掉这个窗口，下载会继续')
+            self.progress_text.setText(self.job.words() + '\n' + str(hint))
+            self.stop_button.setEnabled(not stopping)
+        self._say(self._said or self.job.error or self.job.notice)
         self._fit()
 
     def _fit(self) -> None:
@@ -328,16 +391,17 @@ class TranslationEngineDialog(QDialog):
         self._fit()                              # the fonts and the title row are known only now
 
     def _say(self, text) -> None:
+        self.message.setTextFormat(Qt.TextFormat.PlainText)
         self.message.setVisible(bool(text) and not self.job.running)
         if text:
             self.message.setText(str(tr(text)))
-            self.message.setProperty('tone', 'bad')
+            self.message.setProperty('tone', 'bad' if self._said or self.job.error else '')
             self.message.style().unpolish(self.message)
             self.message.style().polish(self.message)
 
     # -- what can be done ----------------------------------------------------------------------
     def _choose(self, key) -> None:
-        self._said = self.job.error = ''
+        self._said = self.job.error = self.job.notice = ''
         local.choose(key)
         self.refresh()
 
@@ -347,7 +411,22 @@ class TranslationEngineDialog(QDialog):
 
     def _stop(self) -> None:
         self.job.stop()
-        self.stop_button.setEnabled(False)
+
+    def _source_changed(self, _index):
+        self.job.source = self.source.currentData()
+        self._said = ''
+        self.refresh()
+
+    def _download(self, key):
+        self._said = ''
+        self.job.start(key, choice=self.source.currentData())
+
+    def _import_engine(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, str(tr('选择固定版本引擎包')), '', f'{local.ENGINE_ARCHIVE} ({local.ENGINE_ARCHIVE})')
+        if path:
+            self._said = ''
+            self.job.start('engine', archive=path)
 
     def _pick_file(self) -> None:
         start = local.own_file()
@@ -357,16 +436,15 @@ class TranslationEngineDialog(QDialog):
             self.use_file(path)
 
     def use_file(self, path) -> None:
-        self._said = self.job.error = ''
+        self._said = self.job.error = self.job.notice = ''
         try:
-            local.remember_file(path)
-        except ValueError:
-            self._said = '这个文件不是 Hy-MT 翻译模型。别的本地模型请在「AI 文字服务」里填它的接口地址。'
-        else:
             if local.engine() is None:
-                self.job.start('file')           # the program that runs it, about 31 MB
+                local.validate_file(path)
+                self.job.start('file', path=path)
             else:
-                local.choose('file')
+                local.activate_file(path)
+        except (ValueError, OSError):
+            self._said = '这个文件不是 Hy-MT 翻译模型。别的本地模型请在「AI 文字服务」里填它的接口地址。'
         self.refresh()
 
     def _delete(self, key) -> None:

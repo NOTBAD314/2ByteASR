@@ -40,6 +40,10 @@ class SetSpeakerRolesCommand(QUndoCommand):
         self.after = copy.deepcopy(after)
         self.changed = changed
 
+    def journal_scope(self):
+        """The history compares this one field, not the project before and after."""
+        return (), {("studio_state", KEY)}
+
     def _apply(self, value):
         from ..timeline.studio_commands import _commit_mutation
         from ..projects.studio_runtime_state import DirtyDomain

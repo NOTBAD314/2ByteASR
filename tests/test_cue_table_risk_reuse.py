@@ -42,3 +42,28 @@ def test_bulk_ripple_keeps_persistent_rows_and_rejects_a_reorder():
     assert kept.isValid() and kept.row()==100 and model.row_for_cue_id('37')==37
     project.cues[100]=cues[100].with_interval(600,950)
     assert not model.refresh_ordered_splice({'100'})
+
+
+def test_reading_row_cached_geometry_matches_editor_and_hit_target():
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QFontMetrics
+    from PySide6.QtWidgets import QStyleOptionViewItem
+
+    app = QApplication.instance() or QApplication([])
+    project = SubtitleProject(media=StudioMedia(path='fixture.mp4', duration_ms=900),
+                              cues=[StudioCue('a', 0, 900, '正文')])
+    model = table.CueTableModel(project)
+    delegate = table.CueReadingDelegate()
+    option = QStyleOptionViewItem()
+    option.rect = QRect(0, 0, 390, 88)
+    for bold in (False, True):
+        font = app.font()
+        font.setBold(bold)
+        option.font = font
+        meta = delegate._font(font, 'meta')
+        assert meta == delegate.meta_font(font)
+        assert meta is delegate._font(font, 'meta')
+        height = max(22, QFontMetrics(meta).height() + 6)
+        width = QFontMetrics(delegate.mono_font(font)).horizontalAdvance('1') + 2
+        assert delegate._text_rect(option, height) == delegate._text_rect(option)
+        assert delegate._confirm_rect(option, model, 0, height, width) == delegate._confirm_rect(option, model, 0)

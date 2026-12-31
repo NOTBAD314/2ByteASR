@@ -759,14 +759,28 @@ def test_stale_background_results_return_to_debounce(tmp_path, monkeypatch):
         lambda *_args: (_ for _ in ()).throw(AssertionError("stale autosave restarted immediately")),
     )
 
-    page._ass_ready(3, str(tmp_path / "stale.ass"))
-    page._autosave_ready(6)
+    submitted = []
+    monkeypatch.setattr(page.video, "reload_subtitle", submitted.append)
+    try:
+        page._ass_ready(3, str(tmp_path / "stale.ass"))
+        page._ass_failed(3, "stale")
+        page._autosave_ready(6)
 
-    assert page._preview_timer.isActive()
-    assert page._autosave_timer.isActive()
-    page._preview_timer.stop()
-    page._autosave_timer.stop()
-    page.deleteLater()
+        # The ASS actor already owns generation 4. Only autosave re-enters
+        # through the timer. Neither old callback may displace generation 4.
+        assert page._ass_worker_running and not page._preview_timer.isActive()
+        assert not submitted
+        assert page._autosave_timer.isActive()
+        current = tmp_path / "current.ass"
+        current.write_text("[Script Info]", encoding="utf-8")
+        page._ass_ready(4, str(current))
+        assert submitted == [str(current)] and page._preview_path == current
+        assert not page._ass_worker_running
+    finally:
+        page._preview_timer.stop()
+        page._autosave_timer.stop()
+        page.close_page()
+        page.deleteLater()
 
 
 def test_open_project_recovers_newer_autosave_and_save_commits_it(tmp_path, monkeypatch):
@@ -2136,9 +2150,10 @@ def test_p212_ruler_and_middle_drag_pan_without_seeking():
     _app()
     timeline = WaveformTimeline()
     timeline.resize(1000, 300)
-    timeline.set_project(
-        SubtitleProject(media=StudioMedia(path="D:/video.mp4", duration_ms=120_000))
-    )
+    project = SubtitleProject(media=StudioMedia(path="D:/video.mp4", duration_ms=120_000))
+    project.validate()  # Materialize the playable primary track just as open_project does.
+    timeline.set_project(project)
+    assert timeline._duration_ms() == 120_000
     timeline.set_visible_window(30_000, 20_000)
     timeline.show()
     seeks = []

@@ -124,6 +124,41 @@ def _advanced_page(monkeypatch, tmp_path) -> tuple[SubtitleStudioPage, object, Q
     return page, snapshot, pixmap
 
 
+def _caption_player(page, monkeypatch) -> list[tuple[int, object]]:
+    """Stand in for the running player and keep what it was given.
+
+    The shared caption scene calls a caption visible only once a player took its pixels.
+    """
+    published: list[tuple[int, object]] = []
+    monkeypatch.setattr(
+        page.video,
+        "publish_compositor_overlay",
+        lambda overlay_id, image, _rect, **_kwargs: published.append((overlay_id, image)) or True,
+    )
+    page._empty_playback_state = False
+    return published
+
+
+def _drawn_captions(page, expected: list[tuple[str, str]], *, at: int = 500) -> dict:
+    """Wait until the scene shows exactly these (cue id, route) pairs with real pixels; return its trace.
+
+    Without a player the page puts the playhead back to 0 once after it opens, so keep it in place.
+    """
+    def current() -> dict:
+        if page.timeline.playhead_ms != at:
+            page.timeline.set_playhead(at)
+        return page.ensure_active_subtitle_renderer(reason="test_drawn")
+
+    def drawn() -> list[tuple[str, str]]:
+        return [(row["cue_id"], row["route"]) for row in current().get("cue_pixels", ()) if row["alpha_nonzero"]]
+
+    _wait_until(lambda: drawn() == expected and current()["visible"], timeout_ms=10_000)
+    trace = current()
+    assert drawn() == expected, trace
+    assert trace["visible"] is True and trace["owner"] == "caption_scene", trace
+    return trace
+
+
 def _wait_until(predicate, timeout_ms: int = 1500) -> bool:
     deadline = time.monotonic() + timeout_ms / 1000.0
     app = _app()
@@ -197,10 +232,9 @@ def test_project_open_does_not_regenerate_thumbnail():
 
 def test_existing_cue_visible_after_open(monkeypatch, tmp_path):
     page = _page(monkeypatch, tmp_path, show=True)
-    trace = page.ensure_active_subtitle_renderer(reason="test_open")
+    _caption_player(page, monkeypatch)
+    trace = _drawn_captions(page, [("cue", "native")])
     assert trace["cue_id"] == "cue"
-    assert trace["visible"] is True
-    assert trace["native_overlay_visible"] is True
     page.close_page()
 
 
@@ -221,21 +255,11 @@ def test_advanced_failure_never_reintroduces_native_foreground(monkeypatch, tmp_
     page.close_page()
 
 
-def test_restore_plain_retires_live_canvas_before_native_handoff(monkeypatch, tmp_path):
+def test_restore_plain_retires_the_effect_and_undo_brings_it_back(monkeypatch, tmp_path):
     page, _snapshot, _pixmap = _advanced_page(monkeypatch, tmp_path)
-    monkeypatch.setattr(page,'_caption_sample_ms',lambda:500)
-    monkeypatch.setattr(page,'_renderer_cue_at_playhead',lambda:page.project.cues[0])
-    page.ensure_active_subtitle_renderer(reason='fixture_advanced')
     canvas=page.advanced_cue_overlay
-    assert canvas.isVisible()
-    canvas.set_overlay_lifecycle_context(reason='fixture_active',cue_active=True)
-    slot=page.video.ADVANCED_OVERLAY_ID
-    page.video._active_compositor_overlays.add(slot)
-    page.video._compositor_overlay_contexts[slot]=canvas._overlay_context('fixture_active')
-    # A same-cue text refresh may already hide the Qt widget while the active
-    # cue guard keeps its mpv slot alive. A second hide emits no hideEvent.
-    canvas.hide()
-    assert slot in page.video.active_compositor_overlay_ids()
+    _caption_player(page, monkeypatch)
+    _drawn_captions(page, [('cue','remotion')], at=1500)
     stopped=[]
     worker=types.SimpleNamespace(stop=lambda:stopped.append(True),strip_key='old',_configuration_generation=1)
     page._web_live_worker=worker
@@ -247,13 +271,12 @@ def test_restore_plain_retires_live_canvas_before_native_handoff(monkeypatch, tm
     try:
         page._clear_advanced_style()
         assert page.session.runtime.subscriber_errors==errors
-        trace=page.ensure_active_subtitle_renderer(reason='restored_plain')
-        assert trace['foreground_owner']=='native',trace
+        _drawn_captions(page, [('cue','native')], at=1500)
         assert not canvas.isVisible()
-        assert slot not in page.video.active_compositor_overlay_ids()
-        assert page.video._native_subtitle_visible
         assert stopped and page._web_live_pending_frame is None
         assert not page._web_frame_is_current(late_frame)
+        page.undo_stack.undo()
+        _drawn_captions(page, [('cue','remotion')], at=1500)
     finally:
         page.close_page()
 
@@ -279,20 +302,13 @@ def test_transform_visible_when_paused_selected(monkeypatch, tmp_path):
 
 def test_transform_overlay_above_advanced_canvas(monkeypatch, tmp_path):
     page, _snapshot, _pixmap = _advanced_page(monkeypatch, tmp_path)
+    published = _caption_player(page, monkeypatch)
     page.position_edit_button.setChecked(True)
-    page._empty_playback_state = False
-    trace = page.ensure_active_subtitle_renderer(reason="test_stack")
-    assert trace["advanced_canvas_visible"] is True, (
-        trace,
-        page.isVisible(),
-        page._selected_cue_is_at_playhead(page.project.cues[0]),
-        page.advanced_cue_overlay._base_rect.getRect(),
-        page.advanced_cue_overlay._source.isNull(),
-        getattr(page.advanced_cue_overlay._snapshot, "cue_id", None),
-    )
+    trace = _drawn_captions(page, [("cue", "remotion")], at=1_500)
     assert trace["transform_visible"] is True
-    assert trace["z_order"] == "mpv V1 < bitmap V2+ < subtitle foreground < transform"
-    assert page.video.ADVANCED_OVERLAY_ID < page.video.TRANSFORM_OVERLAY_ID
+    # mpv draws a higher overlay number on top: picture < caption < position box.
+    assert page.video.ADVANCED_OVERLAY_ID in {overlay_id for overlay_id, _image in published}
+    assert page.video.VIDEO_OVERLAY_ID < page.video.ADVANCED_OVERLAY_ID < page.video.TRANSFORM_OVERLAY_ID
     assert page.advanced_cue_overlay.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
     assert not page.position_overlay.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
     page.close_page()
@@ -300,9 +316,9 @@ def test_transform_overlay_above_advanced_canvas(monkeypatch, tmp_path):
 
 def test_transform_mouse_drag_moves_subtitle(monkeypatch, tmp_path):
     page = _page(monkeypatch, tmp_path, show=True)
+    _caption_player(page, monkeypatch)
     page.position_edit_button.setChecked(True)
-    page._empty_playback_state = False
-    page.ensure_active_subtitle_renderer(reason="test_mouse_drag")
+    _drawn_captions(page, [("cue", "native")])
     overlay = page.position_overlay
     from PySide6.QtCore import QRectF
     # This command test supplies a measured-box fixture; headed tests verify real glyph bounds.
@@ -345,10 +361,11 @@ def test_transform_mouse_drag_moves_subtitle(monkeypatch, tmp_path):
     style = next(item for item in page.project.styles if item.id == page.project.cues[0].style_id)
     assert after != before
     cue = page.project.cues[0]
-    from twobyteasr.caption_style.style_resolution import resolve_cue_visual
-    resolved = resolve_cue_visual(page.project, cue).style
-    assert (round(cue.transform['position_x']), round(cue.transform['position_y'])) == after
-    assert (round(resolved.position_x), round(resolved.position_y)) == after
+    from twobyteasr.caption_style.caption_layer_transform import resolved_values
+    resolved = resolved_values(page.project, cue, 'original')
+    # A drag moves the dragged language layer only.
+    assert cue.transform['language_layers'] == {'original': {'position_x': after[0], 'position_y': after[1]}}
+    assert (round(resolved['position_x']), round(resolved['position_y'])) == after
     assert (style.position_x, style.position_y) == (None, None)
     assert page.undo_stack.count() == undo_count + 1
     page.close_page()
@@ -357,6 +374,7 @@ def test_transform_mouse_drag_moves_subtitle(monkeypatch, tmp_path):
 def test_clip_assistant_defaults_settings_without_candidates(monkeypatch, tmp_path):
     page = _page(monkeypatch, tmp_path)
     page.highlight_panel.reload_candidates([])
+    page.highlight_panel.set_tool("clips")  # the panel opens on the other tab, 剪掉多余的
     assert page.highlight_panel.active_stage() == "settings"
     # 三十一轮：候选区常驻（无候选显示占位），设置区折叠钮是唯一入口
     # 2026-10-24 (clip evidence ADR, Codex): this fixture sets project.media without a clip of it in the
@@ -461,8 +479,8 @@ def test_analysis_purpose_skips_expensive_final_stages():
         skip_reason='analysis_transcript') == []
     assert [event for event, _ in events] == ['MODEL_SKIPPED']
     assert events[0][1]['failure_reason'] == 'analysis_transcript'
-    assert "if not analysis_transcript:" in source
-    assert "not analysis_transcript\n        and legacy.RUNTIME_SETTINGS" in source
+    assert "if not analysis_transcript and not japanese_task" in source
+    assert "qwen_selected = bool(not analysis_transcript" in source
     assert "analysis_transcript_pipeline" in source
 
 
@@ -507,7 +525,8 @@ def test_ai_preview_real_motion(monkeypatch, tmp_path):
     page._play_ai_variant_motion(0,variants[0])
     timer=page._ai_variant_motion_timers[0]
     page._ai_variant_preview_generation+=1
-    assert _wait_until(lambda:not timer.isActive())
+    from shiboken6 import isValid
+    assert _wait_until(lambda: 0 not in page._ai_variant_motion_timers and not isValid(timer))
     page.close_page()
 
 
@@ -583,20 +602,16 @@ def test_ai_variant_diversity(monkeypatch):
 
 def test_gradient_visible_in_studio_integration(monkeypatch, tmp_path):
     page, snapshot, _pixmap = _advanced_page(monkeypatch, tmp_path)
-    published: list[tuple[int, object, object]] = []
-    monkeypatch.setattr(
-        page.video,
-        "publish_compositor_overlay",
-        lambda overlay_id, image, rect, **_kwargs: published.append((overlay_id, image, rect)) or True,
-    )
-    page.advanced_cue_overlay._last_mpv_publish_signature = None
-    page._empty_playback_state = False
-    trace = page.ensure_active_subtitle_renderer(reason="gradient_integration")
-    assert _wait_until(lambda: any(item[0] == page.video.ADVANCED_OVERLAY_ID for item in published))
+    published = _caption_player(page, monkeypatch)
+    _drawn_captions(page, [("cue", "remotion")], at=1_500)  # past the entrance
     fill = FillSpec.from_value(snapshot.fill).to_dict()
     assert [stop["color"] for stop in fill["stops"]] == ["#FFFFE45E", "#FF20D9FF"]
-    assert trace["renderer_route"] == "advanced"
-    assert trace["advanced_canvas_visible"] is True
+    # Both ends of the gradient are in the picture the player got.
+    image = [image for overlay_id, image in published if overlay_id == page.video.ADVANCED_OVERLAY_ID][-1]
+    solid = [color for y in range(0, image.height(), 2) for x in range(0, image.width(), 2)
+             if (color := image.pixelColor(x, y)).alpha() > 240]
+    near = lambda color, name: max(abs(a - b) for a, b in zip(color.getRgb()[:3], QColor(name).getRgb()[:3])) < 40
+    assert any(near(color, "#FFE45E") for color in solid) and any(near(color, "#20D9FF") for color in solid)
     page.close_page()
 
 
@@ -634,20 +649,8 @@ def test_native_cue_after_web_cue_stays_visible_without_selection_follow(
     # 选择钉在 web cue（模拟手动选择锁），播头已进入后一条普通 cue。
     page.select_cue("web")
     page.timeline.set_playhead(5_000)
-    calls: list[bool] = []
-    original = page.video.set_native_subtitle_visible
-
-    def _record(visible: bool) -> None:
-        calls.append(bool(visible))
-        original(visible)
-
-    page.video.set_native_subtitle_visible = _record
-    trace = page.ensure_active_subtitle_renderer(reason="playhead")
+    _caption_player(page, monkeypatch)
+    trace = _drawn_captions(page, [("native", "native")], at=5_000)
     assert trace["cue_id"] == "native"
-    assert trace["visible"] is True, trace
-    assert trace["native_track_visible"] is True, trace
-    assert calls and calls[-1] is True, (
-        "native visibility must be restored when the playhead sits in a "
-        f"native cue even though selection stayed behind (calls={calls})"
-    )
+    assert page.selected_cue_id == "web"
     page.close_page()

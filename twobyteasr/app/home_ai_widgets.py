@@ -210,6 +210,7 @@ class HomeAiCard(PlateMixin, QFrame):
         # 2026-10-15: the picture explainer for people who never heard of a key.
         self.help_button = button("API Key 是什么？", "ai", "fa5s.question-circle", self.help_requested)
 
+        bind_text(self.help_button, 'API Key 是什么？', property='toolTip')
         self.chevron = QLabel(self)      # SettingTile surface: there is none in this block
         self.chevron.hide()
         for child in (self.icon_label, self.title_label, self.service_label, self.state_chip, self.summary_label,
@@ -357,12 +358,40 @@ class HomeAiCard(PlateMixin, QFrame):
         shown = [b for b in (self.connect_button, self.test_button, self.settings_button, self.help_button)
                  if not b.isHidden()]
         face = min(56 * min(scale, 1.2), logical(self.height()) - 22)
-        for button, (x, w) in zip(shown, (thirds[2],) if len(shown) == 1 else halves[4:]):
-            button.pad = 18 if len(shown) == 1 else 8
-            button.text_size = fitted_size(button.text(), (18 if len(shown) == 1 else 15.5) * min(scale, 1.2), 12.5,
-                                           w - 2 * px(button.pad) - px(28))
-            high = px(face) + px(button.side_height)
-            button.setGeometry(x, (self.height() - high) // 2 + px(1), w, high)
+        self._place_actions(shown, thirds[2], halves[4:], face, scale)
+
+    def _place_actions(self, shown, column, slots, face, scale):
+        """Keep the column edges. A longer label can use its neighbour's spare space."""
+        pair = len(shown) == 2
+        stacked = False
+        pad = 8 if pair else 18
+        if pair:
+            from math import ceil
+            for button in shown:
+                button.text_size = 12.5
+            needed = [ceil(b._content_width(b.text())) + 2 * px(pad) + 1 for b in shown]
+            (left, first), (right, second) = slots
+            if sum(needed) <= first + second:
+                shift = max(needed[0] - first, min(0, second - needed[1]))
+                slots = [(left, first + shift), (right + shift, second - shift)]
+            else:
+                stacked = True
+                slots = [column, column]
+                pad = max(2, min(pad, int(logical(column[1] - max(needed) + 2 * px(pad)) / 2)))
+        else:
+            slots = [column]
+        for index, (button, (x, w)) in enumerate(zip(shown, slots)):
+            button.pad = pad
+            button.text_size = fitted_size(button.text(), (15.5 if pair else 18) * min(scale, 1.2), 12.5,
+                                           w - 2 * px(pad) - px(28))
+            if stacked:
+                gap = min(px(5), max(0, self.height() - 2 * px(28)))
+                high = (self.height() - gap - 2 * min(px(7), self.height() // 15)) // 2
+                top = (self.height() - 2 * high - gap) // 2 + index * (high + gap)
+            else:
+                high = px(face) + px(button.side_height)
+                top = (self.height() - high) // 2 + px(1)
+            button.setGeometry(x, top, w, high)
 
     # ---- painting, whole-block click and keyboard --------------------------------
     def paintEvent(self, event):  # noqa: N802 - Qt override

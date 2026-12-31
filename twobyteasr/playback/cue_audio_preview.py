@@ -17,6 +17,8 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -32,8 +34,15 @@ CHANNELS = 2
 MAX_PREVIEW_MS = 60_000
 
 
+LOG_BYTES = 1024 * 1024   # logs/proofread-preview.jsonl; one older file of at most this size is kept beside it
+
+
 class PreviewUnavailable(RuntimeError):
-    """The caption's audio cannot be resolved; never play something else."""
+    """The caption's audio cannot be resolved; never play something else. ``code`` names the case."""
+
+    def __init__(self, message, code=''):
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass
@@ -63,7 +72,7 @@ class CuePreviewPlan:
 
         return {"request_id": self.request_id, "project_id": self.project_id,
                 "project_revision": self.project_revision, "cue_id": self.cue_id,
-                "cue_text": self.cue_text, "cue_domain": self.cue_domain, "clock": self.clock,
+                "cue_domain": self.cue_domain, "clock": self.clock,
                 "cue_range_ms": list(self.cue_range_ms), "play_range_ms": list(self.play_range_ms),
                 "layers": [{key: layer.get(key) for key in (
                     "clip_id", "audio_clip_id", "asset_id", "track_id", "source_path", "original_source_path",
@@ -227,18 +236,38 @@ def preview_command(plan, ffmpeg, *, cancelled=None):
     compiles with the export/recognition mixer at the plan's start."""
     from ..exports.audio_export import compile_audio_mix
     from ..exports.timeline_media import resolve_audio_layers
-    layers, receipts = resolve_audio_layers(plan.layers, ffmpeg, cancelled=cancelled)
+    try:
+        layers, receipts = resolve_audio_layers(plan.layers, ffmpeg, cancelled=cancelled)
+        if any(layer.get("heard_clock") is not None for layer in layers):
+            from .listen_clock import place_layers
+            layers = place_layers(layers, ffmpeg, cancelled=cancelled)
+    except InterruptedError:
+        raise
+    except Exception as exc:
+        raise PreviewUnavailable(str(exc), 'clock_failed') from exc
     plan.layers = layers
     a, b = plan.play_range_ms
     duration = (b - a) / 1000
     job = SimpleNamespace(start_seconds=a / 1000, duration_seconds=duration, video_graph={"duration_ms": b})
     inputs, filters, label = compile_audio_mix(str(ffmpeg), job, layers)
     if not label:
-        raise PreviewUnavailable("这段素材没有可用的音轨")
+        raise PreviewUnavailable("这段素材没有可用的音轨", 'no_audio')
     return [str(ffmpeg), "-hide_banner", "-nostdin", "-v", "error",
             "-f", "lavfi", "-i", f"anullsrc=r={SAMPLE_RATE}:cl=stereo:d={duration:.6f}",
             *inputs, "-filter_complex_threads", "1", "-filter_complex", ";".join(filters), "-map", label,
             "-t", f"{duration:.6f}", "-ac", str(CHANNELS), "-ar", str(SAMPLE_RATE), "-f", "s16le", "-"], receipts
+
+
+def file_stamp(path):
+    """What this very file is on disk right now: size, modification time, file id, change clock.
+
+    Another file can be given the same size and the same modification time. The file system's own
+    change clock and the file id do not follow that, so sound decoded or hashed from one is never
+    taken for the other. Raises OSError when the file cannot be read."""
+    from ..system.preparation_cache import change_time
+    with open(path, "rb") as stream:
+        stat = os.fstat(stream.fileno())
+        return int(stat.st_size), int(stat.st_mtime_ns), int(stat.st_ino), change_time(stream)
 
 
 def preview_cache_key(plan):
@@ -252,10 +281,9 @@ def preview_cache_key(plan):
     for layer in plan.layers:
         path = Path(layer["source_path"])
         try:
-            stat = path.stat()
-            files.append((str(path.resolve()), stat.st_size, stat.st_mtime_ns))
+            files.append((str(path.resolve()), *file_stamp(path)))
         except OSError as exc:
-            raise PreviewUnavailable(f"找不到或无法读取素材文件：{path}") from exc
+            raise PreviewUnavailable(f"找不到或无法读取素材文件：{path}", 'unreadable') from exc
     value = {"decoder_policy": "original-graph-v2", "project": plan.project_id, "cue": plan.cue_id, "clock": plan.clock,
              "range": plan.play_range_ms, "layers": plan.layers, "files": files,
              "recognition_identity": plan.recognition_identity,
@@ -263,14 +291,37 @@ def preview_cache_key(plan):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
 
 
+_LOG_LOCK = threading.Lock()
+
+
+def _rotate(path):
+    """Past ``LOG_BYTES`` the newest part of the log becomes ``proofread-preview.1.jsonl`` (the one
+    before it is dropped) and a new file starts. A log that grew without a limit before shrinks too."""
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return
+    if size < LOG_BYTES:
+        return
+    with path.open("rb") as stream:
+        stream.seek(max(0, size - LOG_BYTES))
+        kept = stream.read()
+    if size > LOG_BYTES:
+        kept = kept[kept.find(b"\n") + 1:]             # only whole rows
+    path.with_name("proofread-preview.1.jsonl").write_bytes(kept)
+    path.unlink()
+
+
 def record_preview(row):
-    """Append one diagnostic row; never raises."""
+    """Append one diagnostic row; never raises. No caption text, and the paths only once per decode."""
     try:
         from ..runtime_paths import user_data_root
         path = user_data_root() / "logs" / "proofread-preview.jsonl"
-        path.parent.mkdir(parents=True, exist_ok=True)
         row = {"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **row}
-        with path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+        with _LOG_LOCK:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _rotate(path)
+            with path.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
     except Exception:
         pass

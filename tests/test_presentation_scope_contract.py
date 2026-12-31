@@ -223,7 +223,10 @@ def test_mouse_preview_is_published_inside_the_same_paused_clock_sample(monkeypa
     from twobyteasr.studio.studio_advanced_flow import StudioAdvancedFlowMixin
     calls=[]
     scene=SimpleNamespace(present=lambda cues,ms:calls.append((cues,ms)) or True)
+    from PySide6.QtCore import QRectF
     p=SimpleNamespace(project=object(),isVisible=lambda:True,_caption_scene=scene,
+        position_overlay=SimpleNamespace(_content_rect=lambda: QRectF(0,0,1280,720)),
+        _sync_canvas_selection=lambda: None,
         _caption_playhead_sample={},_caption_tick_time_ms=1200,_caption_transform_preview_serial=0,
         _revision_store=SimpleNamespace(render=SimpleNamespace(visual_revision=1,mapping_revision=1)),
         _caption_sample_ms=lambda:1200)

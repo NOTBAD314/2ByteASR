@@ -24,9 +24,7 @@ Anti-Clippy guardrails (mirrors ``bunny_events.py``):
 """
 from __future__ import annotations
 
-import json
 import os
-import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -59,11 +57,10 @@ def _store_path(base: str | os.PathLike[str] | None = None) -> Path:
 
 
 def _load_prefs(path: Path) -> dict[str, Any]:
+    from ..storage import kept_copy
     try:
-        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+        raw = kept_copy.load(path) or {}
     except (OSError, ValueError, TypeError):
-        raw = {}
-    if not isinstance(raw, dict):
         raw = {}
     return {
         "schema_version": SCHEMA_VERSION,
@@ -75,21 +72,8 @@ def _load_prefs(path: Path) -> dict[str, Any]:
 
 
 def _save_prefs(path: Path, data: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            json.dump(data, stream, ensure_ascii=False, indent=2)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(tmp_path, path)
-    except Exception:
-        try:
-            tmp_path.unlink()
-        except OSError:
-            pass
-        raise
+    from ..storage import kept_copy
+    kept_copy.write_json(path, data)
 
 
 class MicroUpgradeTracker:

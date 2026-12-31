@@ -361,8 +361,8 @@ class RecentFan(QWidget):
     picked = Signal(int)
     EDGE = 10       # room round a card's picture for its shadow and the ring of a picked one
 
-    FAN = {1: [(0, 0)], 2: [(-6, 2), (6, 2)], 3: [(-10, 4), (0, 0), (10, 4)],
-           4: [(-14, 8), (-5, 1), (5, 1), (14, 8)], 5: [(-16, 10), (-8, 2), (0, 0), (8, 2), (16, 10)]}
+    # Record indices always denote recency. Slots are independent of selection.
+    SLOTS = ((0, 0), (-8, 2), (8, 2), (-16, 10), (16, 10))
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -373,17 +373,20 @@ class RecentFan(QWidget):
         self._covers: dict = {}
         self.setMouseTracking(True)
         self.setMinimumSize(320, 260)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def set_entries(self, entries):
         self.entries = list(entries)[:5]
-        self.selected = len(self.entries) // 2 if self.entries else 0
+        self.selected = 0
         self.armed = False
+        self.chosen = False
         self._covers.clear()
         self.update()
 
     def set_armed(self, armed: bool, index: int | None = None):
         if index is not None:
             self.selected = index
+        self.chosen = True
         self.armed = bool(armed and self.entries)
         self.update()
 
@@ -401,8 +404,7 @@ class RecentFan(QWidget):
     def cards(self) -> list[dict]:
         """Each card from the lowest to the top one: its entry, the middle of it in the fan, and its angle."""
         width, height = self._card_size()
-        angles = self.FAN.get(len(self.entries), [])
-        return [dict(index=index, entry=self.entries[index], angle=float(angles[index][0]),
+        return [dict(index=index, entry=self.entries[index], angle=float(self.SLOTS[index][0]),
                      centre=transform.map(QPointF(width / 2, height / 2))) for index, transform in self._transforms()]
 
     def card_picture(self, index: int, ratio: float) -> QImage:
@@ -427,19 +429,18 @@ class RecentFan(QWidget):
 
     def _transforms(self):
         width, height = self._card_size()
-        angles = self.FAN.get(len(self.entries), [])
+        angles = self.SLOTS[:len(self.entries)]
         origin = QPointF(self.width() / 2, self.height() * .52 + height * 2.1)
         result = []
         for index, (angle, drop) in enumerate(angles):
-            lift = -24 if index == self.selected else 0
+            lift = max(-24, height / 2 + 4 - self.height() * .52) if index == self.selected else 0
             transform = QTransform()
             transform.translate(origin.x(), origin.y())
             transform.rotate(angle)
             transform.translate(-origin.x(), -origin.y())
             transform.translate(self.width() / 2 - width / 2, self.height() * .52 - height / 2 + drop + lift)
             result.append((index, transform))
-        centre = self.selected
-        return sorted(result, key=lambda item: (item[0] == centre, -abs(item[0] - centre)))
+        return sorted(result, key=lambda item: (item[0] == self.selected, -abs(angles[item[0]][0])))
 
     def _cover(self, index, size: QSize, ratio):
         key = (index, size.width(), size.height(), ratio)
@@ -528,11 +529,28 @@ class RecentFan(QWidget):
 
     def _hit(self, point):
         width, height = self._card_size()
+        face = _rounded(QRectF(0, 0, width, height), 22)
         for index, transform in reversed(self._transforms()):
             inverse, ok = transform.inverted()
-            if ok and QRectF(0, 0, width, height).contains(inverse.map(QPointF(point))):
+            if ok and face.contains(inverse.map(QPointF(point))):
                 return index
         return None
+
+    def keyPressEvent(self, event):
+        if not self.entries or event.modifiers() != Qt.KeyboardModifier.NoModifier:
+            return super().keyPressEvent(event)
+        key = event.key()
+        if key in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            order = sorted(range(len(self.entries)), key=lambda i: self.SLOTS[i][0])
+            offset = order.index(self.selected) + (1 if key == Qt.Key.Key_Right else -1)
+            if 0 <= offset < len(order):
+                self.set_armed(self.armed, order[offset])
+        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.set_armed(True)
+        else:
+            return super().keyPressEvent(event)
+        self.picked.emit(self.selected)
+        event.accept()
 
     def mouseMoveEvent(self, event):
         hit = self._hit(event.position())

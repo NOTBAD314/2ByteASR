@@ -31,3 +31,20 @@ def test_second_run_sends_only_unfinished_chunks(tmp_path,monkeypatch,failure):
     assert set(sends)==set(range(4))-paid
     sends.clear()
     assert len(run(dict(ep,style='verbatim')))==4 and set(sends)==set(range(4))
+
+
+def test_a_new_key_does_not_pay_for_the_same_sound_again(tmp_path):
+    """Running out of money is exactly when the key is changed. What was kept under the old address still counts."""
+    from twobyteasr.recognition.paid_asr_cache import PaidChunks
+    ep = dict(provider='openrouter_word', model='m', url='https://example.invalid', api_key='old')
+    audio = np.zeros(1600, dtype=np.float32)
+    before = PaidChunks(tmp_path, ep, 'names', 'zh')                                    # as it was kept until now
+    before.save(before.path(audio, 0, 0., .1, 0, 1600), response=dict(text='old'))
+    now = PaidChunks(tmp_path, ep, 'names', 'zh', same_account=False)
+    assert now.read(now.path(audio, 0, 0., .1, 0, 1600)) == dict(response=dict(text='old'))
+    now.save(now.path(audio, 1, 0., .1, 0, 1600), response=dict(text='new'))
+    other = PaidChunks(tmp_path, dict(ep, api_key='another'), 'names', 'zh', same_account=False)
+    assert other.read(other.path(audio, 1, 0., .1, 0, 1600)) == dict(response=dict(text='new'))
+    assert other.read(other.path(audio, 0, 0., .1, 0, 1600)) == {}
+    model = PaidChunks(tmp_path, dict(ep, model='m2'), 'names', 'zh', same_account=False)
+    assert model.read(model.path(audio, 1, 0., .1, 0, 1600)) == {}

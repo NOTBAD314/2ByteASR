@@ -424,6 +424,10 @@ STATE_FIELDS = {
     'cue_count': '工程字幕条数',
     'speakers': '说话人数',
     'playhead': '播放头',
+    # 2026-12-23 (bunny_tools.moment): read when the question left, never refreshed
+    'playhead_s': '小兔纸说这句话时播放头的秒数（「这里」）',
+    'seen': '那一刻看到的画面',
+    'selected_clip': '那一刻选中的画面片段（「这个」）',
     'selected': '选中的字幕',
     'in_out': '入出点',
     'range_check': '导出范围检查',      # 2026-11-22: length, can it export, where the picture ends
@@ -442,7 +446,7 @@ STATE_FIELDS = {
     'vision': '兔白看画面',
 }
 _STATE_VALUE_LIMIT = 160
-_STATE_LONG = {'vision': 320, 'recent': 700, 'range_check': 320, 'export': 320, 'screen': 700}     # the advice names the kinds of models that can see
+_STATE_LONG = {'vision': 320, 'recent': 700, 'range_check': 320, 'export': 320, 'screen': 700, 'seen': 320, 'selected_clip': 900}     # the advice names the kinds of models that can see
 
 
 def format_state(state: dict | None) -> str:

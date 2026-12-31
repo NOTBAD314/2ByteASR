@@ -15,6 +15,15 @@ from ..subtitle_rules.sentence_refine import build_replacement_cues, refine_cues
 from .studio_subtitle_tasks import StudioSubtitleTaskMixin
 
 
+def _register_refine_task(page, task):
+    # A QThread can have exited while its reply is still waiting in Qt's queue.
+    # Retire that task before the replacement takes the shared slot.
+    previous = getattr(page, '_refine_task', None)
+    if previous is not None and previous.ended is None:
+        previous.finish(cancelled=True, record_history=False)
+    page._refine_task = task
+
+
 class SentenceRefineWorker(QThread):
     finished_ok = Signal(object)
     failed = Signal(str)
@@ -52,15 +61,24 @@ class SentenceRefineWorker(QThread):
                             self._project.studio_state.setdefault(KEY, {}).setdefault('instances', {}).update(aligned)
                         except Exception as exc:
                             self._alignment_error = str(exc)[:300]
+                # A failed local schema reply ends this interactive request.
+                # A retry from the task panel owns a new request and fresh inputs.
+                from ..providers.ai_providers import _local_caption_schema
+                from ..providers.request_snapshot import endpoint_snapshot, freeze_request_settings
+                from ..subtitle_rules.sentence_refine import REFINE_SCHEMA
+                settings = freeze_request_settings(self._settings, 'group')
+                local = _local_caption_schema(endpoint_snapshot(settings, 'group'), 'sentence_refine', REFINE_SCHEMA)
+                if local:
+                    settings['models']['group_escalate_on_failure'] = False
                 outcome = refine_cues_with_llm(
                     self._cues,
                     project=self._project,
-                    runtime_settings=self._settings,
+                    runtime_settings=settings,
                     cancel_check=self.isInterruptionRequested,
                     on_progress=self.progress.emit,
                     boundary_only=True,
-                    max_attempts=3,
-                    max_extra_calls=min(32, max(4, len(self._cues) // 20 + 2)),
+                    max_attempts=1 if local else 3,
+                    max_extra_calls=0 if local else min(32, max(4, len(self._cues) // 20 + 2)),
                     max_extra_tokens=min(100000, max(14000, 160 * len(self._cues))),
                 )
                 if (project_language_tag(self._project).split('-')[0] == 'zh'
@@ -114,11 +132,26 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
             return set()
         from ..subtitle_rules.sentence_refine_ranges import input_version
         versions = state.get('processed_versions', {})
-        configuration = self._refine_configuration()
-        return {cue.id for cue in self.project.cues
-                if versions.get(cue.id) == input_version([cue], self.project, configuration)}
+        # What was noted before only the line-breaking role counted stays valid.
+        configuration, earlier = self._refine_configuration(), self._refine_configuration_of_all_models()
+        return {cue.id for cue in self.project.cues if cue.id in versions and (
+                versions[cue.id] == input_version([cue], self.project, configuration)
+                or versions[cue.id] == input_version([cue], self.project, earlier))}
 
     def _refine_configuration(self):
+        """Only the role that breaks lines: another correction service changes nothing here."""
+        from ..storage.settings import load_runtime_settings
+        from ..providers.asr_provider_snapshot import resolve_provider_snapshot
+        settings = load_runtime_settings()
+        configuration = self._refine_configuration_of_all_models()
+        try:
+            configuration[0] = resolve_provider_snapshot(
+                settings[0] if isinstance(settings, tuple) else settings, stage='group').public_identity()
+        except ValueError:
+            pass
+        return configuration
+
+    def _refine_configuration_of_all_models(self):
         from ..storage.settings import load_runtime_settings
         from ..subtitle_rules.sentence_refine_ranges import refine_glossary_snapshot
         from ..subtitle_rules.segmentation_profiles import project_language_tag, profile_for
@@ -132,6 +165,24 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
                 audio_graph_signature(self.project)[1:], self.project.media.path, self.project.media.duration_ms,
                 copy.deepcopy(self.project.styles), copy.deepcopy(self.project.style_recipes),
                 copy.deepcopy(self.project.render_settings), profile_for('en').fingerprint]
+
+    def _refine_run_version(self, task):
+        from ..subtitle_rules.sentence_refine_ranges import input_version
+        configuration = getattr(task, 'configuration', None)
+        return None if configuration is None else input_version([], self.project, configuration)
+
+    def _settle_refine_failures(self) -> None:
+        """What failed or was cancelled on another service is not open when the one set now has checked it."""
+        from ..subtitle_rules.sentence_refine_ranges import input_version
+        state = self.project.studio_state.get('ai_sentence_refine') or {}
+        noted, failed = state.get('failed_configuration'), set(state.get('failed_cue_ids') or ())
+        if not failed or noted in (None, input_version([], self.project, self._refine_configuration())):
+            return
+        left = failed - self._refined_cue_id_set()
+        if left != failed:
+            self.project.studio_state['ai_sentence_refine'] = {**state, 'failed_cue_ids': sorted(left),
+                'last_status': state.get('last_status') if left else 'completed'}
+            self._persist_refine_status()
 
     def _mark_refined_cue_ids(self, cue_ids, *, configuration=None) -> None:
         if not self.project or not cue_ids:
@@ -181,6 +232,13 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
         scoped.sort(key=lambda cue: cue.start_ms)
         return scoped
 
+    def _refine_unlocked(self, cues):
+        """The captions 断句 may cut or join, and the locked ones among these."""
+        from .studio_text_tools import split_locked
+        free, locked = split_locked(self.project, [cue.id for cue in cues], getattr(self, 'timeline', None), recut=True)
+        free = set(free)
+        return [cue for cue in cues if cue.id in free], locked
+
     def run_sentence_refine(self, *, whole_project: bool, retry_failed: bool = False, retry_ids=None) -> None:
         if self.project is None:
             return
@@ -193,6 +251,7 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
         cues = self._collect_refine_scope(whole_project)
         history = []
         if retry_failed:
+            self._settle_refine_failures()
             history = self._historical_refine_windows()
             from ..subtitle_rules.segmentation_review import retryable_refine_ids
             failed = retryable_refine_ids(self.project, (row['cue_ids'] for row in history))
@@ -203,6 +262,11 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
             unmapped = sum(row['status'] == 'unmapped' for row in history)
             message = f'AI 断句：{unmapped} 个历史范围尚未唯一定位' if unmapped else 'AI 断句：没有可处理的范围'
             bind_text(self.save_state, tr(message))
+            return
+        cues, locked = self._refine_unlocked(cues)
+        if not cues:
+            from .studio_text_tools import locked_reason
+            self.save_state.setText(locked_reason(self.project, locked, getattr(self, 'timeline', None), recut=True))
             return
         from ..storage.settings import load_runtime_settings
 
@@ -219,12 +283,14 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
         if not retry_failed and (not whole_project or retry_ids is not None):
             from ..subtitle_rules.sentence_refine_ranges import include_adjacent_context
             from ..subtitle_rules.segmentation_profiles import project_language_tag
-            cues = include_adjacent_context(cues, self.project, project_language_tag(self.project))
+            cues, _beside = self._refine_unlocked(
+                include_adjacent_context(cues, self.project, project_language_tag(self.project)))
         task = self._new_subtitle_task('AI 断句', cues)
         task.is_retry = bool(retry_failed or retry_ids)
+        task.locked_count = len(locked)
         task.historical_windows = history
         task.configuration = self._refine_configuration()
-        self._refine_task = task
+        _register_refine_task(self, task)
         self._refine_origin_project = self.project
         self._refine_origin_cues = {cue.id:(cue.text,cue.start_ms,cue.end_ms,cue.speaker_id) for cue in cues}
         from ..diagnostics.studio_events import background_ticket
@@ -251,16 +317,22 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
 
     def cancel_sentence_refine(self):
         worker = getattr(self, '_refine_worker', None)
-        if worker is not None and worker.isRunning():
-            task = getattr(self, '_refine_task', None)
-            if task:
-                self._cancel_subtitle_task(task.task_id)
-            else:
-                worker.requestInterruption()
-            bind_text(self.save_state, '正在取消 AI 断句…')
+        if worker is None:
+            return
+        task = getattr(self, '_refine_task', None)
+        if task is not None:
+            # A finished worker can still have a pending delivery in Qt.
+            if task.ended is not None or task.cancelled or task.project is not self.project:
+                return
+            self._cancel_subtitle_task(task.task_id)
+        elif worker.isRunning():
+            worker.requestInterruption()
+        else:
+            return
+        bind_text(self.save_state, '正在取消 AI 断句…')
 
     def _sentence_refine_failed(self, message: str, *, task=None) -> None:
-        if task is not None and task is not getattr(self, '_refine_task', None):
+        if task is not None and (task is not getattr(self, '_refine_task', None) or task.ended is not None):
             return
         self._refine_worker = None
         if task:
@@ -303,6 +375,7 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
             if key not in current or (current[key].text,current[key].start_ms,current[key].end_ms,current[key].speaker_id)!=value}
         background_result(ticket,self.project,decision="partially_accepted" if stale else "accepted",stale_ids=stale)
         cues = [cue for cue in cues if cue.id not in stale]
+        cues, _locked = self._refine_unlocked(cues)
         state = self.project.studio_state.setdefault('ai_sentence_refine', {})
         state.update(last_status=outcome.llm_status, requests=outcome.requests,
             failed_cue_ids=sorted(set(outcome.failed_cue_ids)|stale), last_error=outcome.llm_error)
@@ -346,19 +419,18 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
             bind_text(self.save_state, tr('AI 断句完成：无需调整 {value0}', value0=note))
             self._mark_refined_cue_ids([a.cue_id for a in outcome.actions if a.action == 'keep'])
             return
-        from ..timeline.studio_commands import SpliceCuesCommand
-        stack = self.undo_stack
-        stack.beginMacro(f"AI 断句优化（{len(replacements)} 条）")
+        from ..timeline.studio_commands import MutationOrigin, SpliceCuesCommand
+        from .rehearsal import one_step
         applied_new_ids: list[str] = []
-        # 索引降序下推：先 splice 会使其后 cue 的位置 +1，降序不受影响。
-        for index, replacement in sorted(replacements, key=lambda item: -item[0]):
-            stack.push(SpliceCuesCommand(
-                self.project, index, 1, replacement,
-                f"AI 断句：{replacement[0].text[:12]}…",
-                self._changed,
-            ))
-            applied_new_ids.extend(cue.id for cue in replacement)
-        stack.endMacro()
+        with one_step(self.undo_stack, self.project, f"AI 断句优化（{len(replacements)} 条）") as step:
+            # 索引降序下推：先 splice 会使其后 cue 的位置 +1，降序不受影响。
+            for index, replacement in sorted(replacements, key=lambda item: -item[0]):
+                step.push(SpliceCuesCommand(
+                    step.project, index, 1, replacement,
+                    f"AI 断句：{replacement[0].text[:12]}…",
+                    self._changed, origin=MutationOrigin.LLM,
+                ))
+                applied_new_ids.extend(cue.id for cue in replacement)
         self._mark_refined_cue_ids(applied_new_ids)
         state['failed_cue_ids'] = sorted(set(state['failed_cue_ids']) | {key for key, _ in timing_skipped})
         split_count = sum(1 for _i, rep in replacements if len(rep) > 1)
@@ -376,7 +448,7 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
     def _commit_sentence_refine_task(self, outcome, cues, task):
         from ..subtitle_rules.sentence_refine_ranges import input_version, build_range_replacement, rebind_speaker_only
         from ..subtitle_rules.sentence_refine_contract import RefineError
-        if task is not getattr(self, '_refine_task', None):
+        if task is not getattr(self, '_refine_task', None) or task.ended is not None:
             return
         self._refine_worker = None
         if not self._subtitle_task_current(task):
@@ -386,6 +458,7 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
                 state.update(
                     last_status='cancelled', failed_cue_ids=sorted(set(state.get('failed_cue_ids', ())) | set(task.cue_ids)),
                     range_results=list(task.rows.values()), requests=outcome.requests,
+                    failed_configuration=self._refine_run_version(task),
                     elapsed_seconds=task.elapsed)
                 self._persist_refine_status()
                 self.save_state.setText(task.summary())
@@ -420,6 +493,8 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
                         or [positions[cue.id] for cue in originals] != list(range(
                             positions[originals[0].id], positions[originals[0].id] + len(originals)))):
                     raise RefineError('原范围已删除或重新分段，请选当前范围重试', 'stale_input')
+                if self._refine_unlocked(originals)[1]:
+                    raise RefineError('运行期间锁定了这段，已保留原字幕；解锁后可重试', 'stale_input')
                 if input_version(originals, self.project) != record['input_version']:
                     try:
                         rebound = rebind_speaker_only(unit, originals, self.project, record['input_version'], action)
@@ -489,6 +564,7 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
         # Successful prior ranges remain retryable only through a new explicit scope.
         state.update(last_status='cancelled' if task.cancelled else 'partial' if failures else 'completed',
                      failed_cue_ids=failures, last_error=outcome.llm_error,
+                     failed_configuration=self._refine_run_version(task),
                      task_id=task.task_id, requests=outcome.requests, range_results=list(task.rows.values()),
                      elapsed_seconds=task.elapsed)
         if any(row['status'] == 'unmapped' for row in getattr(task, 'historical_windows', ())):
@@ -500,5 +576,6 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
         if replacements and 'command' in locals():
             command.refine_after = copy.deepcopy(self.project.studio_state['ai_sentence_refine'])
         self._persist_refine_status()
-        self.save_state.setText(task.summary() + ' · 点击任务进度查看详情')
+        from .studio_task_progress import skipped_note
+        self.save_state.setText(task.summary() + skipped_note(task) + ' · 点击任务进度查看详情')
         self._studio_trace('SentenceRefineTaskFinished', task_id=task.task_id, counts=task.counts())

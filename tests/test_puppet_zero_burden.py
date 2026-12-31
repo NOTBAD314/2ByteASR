@@ -3,8 +3,8 @@
 Starting the app imports nothing of ``twobyteasr.puppet``, nor the components page or the puppet
 entry module. Building the workbench and both menus starts no process at all, opens no connection,
 does not load the engine module and reads the component registry once, however often the menus
-are built: with nothing offered (today's builds, spelled out in tests/optional_component_locks.py)
-and with the core pack offered but not installed, until the user picks an entry and says 下载.
+are built: with nothing offered (spelled out in tests/optional_component_locks.py) and with the core
+pack offered but not installed (today's builds), until the user picks an entry and says 下载.
 """
 from __future__ import annotations
 
@@ -76,12 +76,12 @@ def _page(tmp_path, monkeypatch):
     return opened(save_project(project, tmp_path / 'zero.2byteproj'), monkeypatch)
 
 
-def test_the_shipped_lock_offers_no_component_yet():
-    """No build ships a component archive yet, so a user never sees the entries. Publishing the core
-    pack changes this test; the guards below spell out the states they check and stay as they are."""
+def test_the_shipped_lock_offers_the_core_pack_only():
+    """The core pack is published since 2026-12-15; the two AI components are not. Publishing one of them
+    changes this test; the guards below spell out the states they check and stay as they are."""
     section = json.loads((ROOT / 'dependencies.lock.json').read_text(encoding='utf-8'))['optional_components']
     assert sorted(section) == sorted(['puppet-core-pack', 'puppet-ai-decompose', 'puppet-ai-autorig'])
-    assert [key for key, entry in section.items() if 'archive' in entry] == []
+    assert [key for key, entry in section.items() if 'archive' in entry] == ['puppet-core-pack']
 
 
 def _without_media_probes(commands) -> list:
@@ -157,7 +157,7 @@ def test_building_menus_starts_loads_and_connects_nothing(tmp_path, monkeypatch,
         puppet_core = sorted(name for name in sys.modules if name.startswith('twobyteasr.puppet'))
     assert all('新建摄像机' in texts for texts in plus), plus
     assert len(shown) == 4 and all('3D 图层' in texts for texts in shown), shown
-    assert sum('做成木偶' in texts for texts in shown) == (2 if offered else 0)   # the picture's menu, twice
+    assert sum('做成木偶' in texts for texts in shown) == (4 if offered else 0)   # the picture's and the movie's, twice
     assert menus_started == [] and menus_connected == []
     assert loaded_by_menus == []
     assert menus_reads == 1                                  # one registry read, then the cached answer

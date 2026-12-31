@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from twobyteasr.exports import export_validation as receipts
+from twobyteasr.exports import export_validation as receipts, finished_film
 
 
 def job(output, *, overwrite=False):
@@ -120,7 +120,8 @@ def test_unsafe_metadata_is_rejected_before_the_file_is_published(tmp_path):
 
 def test_posix_publication_also_rejects_existing_output_atomically(tmp_path, monkeypatch):
     # Exercise the POSIX branch on Windows without changing pathlib's platform.
-    monkeypatch.setattr(receipts, 'os', SimpleNamespace(name='posix', link=os.link, replace=os.replace))
+    for module in (receipts, finished_film):
+        monkeypatch.setattr(module, 'os', SimpleNamespace(name='posix', link=os.link, replace=os.replace))
     final = tmp_path/'final.mp4'
     staged = tmp_path/'staged.mp4'; staged.write_bytes(b'first')
     receipts.publish_output(staged, final, job(final), {'format': {'duration': '2'}})
@@ -132,7 +133,8 @@ def test_posix_publication_also_rejects_existing_output_atomically(tmp_path, mon
 
 
 def test_cleanup_error_after_posix_commit_keeps_receipt(tmp_path, monkeypatch):
-    monkeypatch.setattr(receipts, 'os', SimpleNamespace(name='posix', link=os.link, replace=os.replace))
+    for module in (receipts, finished_film):
+        monkeypatch.setattr(module, 'os', SimpleNamespace(name='posix', link=os.link, replace=os.replace))
     final = tmp_path/'final.mp4'
     staged = tmp_path/'staged.mp4'; staged.write_bytes(b'verified')
     current = job(final)

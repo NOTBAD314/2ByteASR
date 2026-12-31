@@ -15,7 +15,7 @@ from functools import lru_cache
 
 from .ui_theme import ThemeDefinition, blend_hex, theme_definition
 
-BLACK, WHITE = "#000000", "#ffffff"
+BLACK = "#000000"
 
 
 @dataclass(frozen=True)
@@ -57,12 +57,13 @@ def _colours(theme: ThemeDefinition) -> TrayColours:
         window=window,
         ground=blend_hex(window, theme.text, 0.06) if light else blend_hex(window, BLACK, 0.30),
         tray_line=blend_hex(window, strong, 0.60),
-        card=theme.surface_elevated,
+        # 2026-12-23 (user: white boxes in the workbench): in light themes the raised surface is pure white.
+        card=surface if light else theme.surface_elevated,
         card_line=blend_hex(surface, strong, 0.45 if light else 0.50),
         lip=blend_hex(window, theme.text, 0.17) if light else blend_hex(window, BLACK, 0.55),
-        button=theme.surface_elevated,
+        button=theme.control_background,
         button_line=blend_hex(surface, strong, 0.80 if light else 0.85),
-        capsule=blend_hex(surface, WHITE, 0.55) if light else surface,
+        capsule=surface,
         capsule_line=blend_hex(surface, strong, 0.62 if light else 0.70),
         track=blend_hex(window, theme.text, 0.22) if light else blend_hex(window, theme.text, 0.26),
         accent=theme.accent,

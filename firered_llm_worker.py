@@ -25,7 +25,8 @@ def atomic_write(path, payload):
     try:
         with temporary.open("w", encoding="utf-8") as file:
             json.dump(payload, file, ensure_ascii=False, indent=2)
-        os.replace(temporary, output)
+        from twobyteasr.storage.atomic_files import replace_atomic
+        replace_atomic(temporary, output)      # waits while a virus scanner holds the last answer
     finally:
         if temporary.exists():
             temporary.unlink(missing_ok=True)
@@ -53,6 +54,29 @@ def _cuda_snapshot(torch):
     }
 
 
+def _batch_results(ids, values):
+    """Transcription may return features in length order, not manifest order."""
+    if len(values) != len(ids):
+        raise RuntimeError(f"FireRedASR2-LLM returned {len(values)} rows for {len(ids)} inputs.")
+    requested = {f"segment_{i}": i for i in ids}
+    by_id = {}
+    for value in values:
+        key = value.get("uttid") if isinstance(value, dict) else None
+        if not isinstance(key, str) or key not in requested or key in by_id:
+            raise RuntimeError("FireRedASR2-LLM returned an unknown or duplicate utterance ID")
+        if not isinstance(value.get("text"), str):
+            raise RuntimeError(f"Invalid FireRedASR2-LLM response for {key}")
+        by_id[key] = value["text"].strip()
+    return [{"segment_id": i, "text": by_id[key]} for key, i in requested.items()]
+
+
+def _check_transcripts(results, *, keep_empty):
+    # A deliberate empty listening result is useful for independent review.
+    # Do not discard successful neighbours of a quiet window.
+    if not keep_empty and not any(row["text"] for row in results):
+        raise RuntimeError("FireRedASR2-LLM returned empty text for all input windows")
+
+
 def main():
     args = parse_args()
     script_dir = Path(__file__).resolve().parent
@@ -71,7 +95,8 @@ def main():
     from fireredasr2s.fireredasr2 import FireRedAsr2, FireRedAsr2Config
 
     with open(args.manifest, "r", encoding="utf-8") as file:
-        jobs = list(json.load(file).get("jobs", []))
+        manifest = json.load(file)
+        jobs = list(manifest.get("jobs", []))
     if not jobs:
         atomic_write(args.output, {"results": []})
         return
@@ -106,16 +131,9 @@ def main():
                 [f"segment_{segment_id}" for segment_id in ids],
                 [str(job["path"]) for job in batch],
             )
-            if len(values) != len(batch):
-                raise RuntimeError(
-                    f"FireRedASR2-LLM returned {len(values)} rows for {len(batch)} inputs."
-                )
-            for segment_id, value in zip(ids, values):
-                if not isinstance(value, dict) or not isinstance(value.get("text"), str):
-                    raise RuntimeError(f"Invalid FireRedASR2-LLM response for segment {segment_id}")
-                text = value["text"].strip()
-                results.append({"segment_id": segment_id, "text": text})
+            results.extend(_batch_results(ids, values))
             _emit("batch", completed=min(offset + len(batch), len(jobs)), total=len(jobs))
+        _check_transcripts(results, keep_empty=manifest.get("keep_empty") is True)
         atomic_write(args.output, {"results": results})
         _emit(
             "transcribed",

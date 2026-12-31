@@ -38,7 +38,8 @@ def ripple_delete(page):
     selected = expand_linked_selection(project, selection)
     from ..timeline.studio_caption_timeline import DISABLED_KEY
     locks = locked_caption_speakers(project, page, timeline.locked_speakers)
-    locks.update(project.studio_state.get(DISABLED_KEY, ()))
+    from ..projects.document_read import read_value
+    locks.update(read_value(project,'studio_state',DISABLED_KEY,()))
     ranges = [(c.timeline_in_ms, c.timeline_out_ms)
               for tracks, ids in ((project.video_tracks, selected.video_ids),
                                   (project.audio_tracks, selected.audio_ids))
@@ -48,6 +49,9 @@ def ripple_delete(page):
         ranges.extend((c.start_ms, c.end_ms) for c in projected_cues(project)
                       if c.id in selected.cue_ids and c.speaker_id not in locks)
     try:
+        from .native_intent import ripple
+        if not locks and not selected.cue_ids and ripple(page,ranges):
+            return
         command = ripple_ranges_command(project, ranges, page=page, label="波纹删除",
                                         locked_speakers=locks, include_independent_audio=True)
     except (ValueError, KeyError) as exc:
@@ -66,8 +70,17 @@ def _jump_edge(page, end: bool) -> None:
     if not page.project:
         return
     from ..timeline.studio_edit_sequence import timeline_duration_ms
-    # One frame short of the end keeps the last picture on screen.
-    _seek_ms(page, max(0, timeline_duration_ms(page.project) - 40) if end else 0)
+    # The terminal seek resolves a closed cursor to its last retained
+    # picture. A fixed 40 ms offset skips two pictures at 60 fps.
+    if not end:
+        _seek_ms(page, 0)
+        return
+    duration = timeline_duration_ms(page.project)
+    video = getattr(page, "video", None)
+    if getattr(video, "_media_attached", False) and getattr(video, "_media_has_video", True):
+        _seek_ms(page, duration)
+    else:
+        _seek_ms(page, max(0, duration - 40))
 
 
 def _seek_by(page, delta_ms: int) -> None:
@@ -80,10 +93,11 @@ def _step_frames(page, frames: int) -> None:
     if not page.project:
         return
     from ..timeline.caption_frame_time import project_frame_rate
-    fps = float(project_frame_rate(page.project) or 25)
+    fps = project_frame_rate(page.project) or 25
     here = int(page.timeline.playhead_ms)
-    frame = round(here * fps / 1000.0) + int(frames)
-    _seek_ms(page, int(round(frame * 1000.0 / fps)))
+    frame = max(0, round(here * fps / 1000) + int(frames))
+    # Keep the rational frame grid until the final conversion to seconds.
+    page._seek(float(frame / fps))
 
 
 def _key_command(page, name: str):
@@ -150,7 +164,20 @@ def _paste_link(page):
 
 
 def extra_command_callbacks(page) -> dict:
+    from .quick_command_palette import editor_callbacks
+    from .workspace_store import WORKSPACES
+
     return {
+        **editor_callbacks(page),
+        **{'workspace_' + key: (lambda key=key: page.panel_layout.use(key)) for key, _, _ in WORKSPACES},
+        **{'workspace_focus_' + pane: (lambda pane=pane: page.panel_layout.focus_panel(pane))
+           for pane in ('list', 'tools', 'preview', 'timeline')},
+        'workspace_previous': lambda: page.panel_layout.restore_previous(),
+        'workspace_custom': lambda: page.panel_layout.cycle_saved(),
+        'workspace_maximize': lambda: page.panel_layout.maximize(),
+        'workspace_max_preview': lambda: page.panel_layout.maximize('preview'),
+        'workspace_max_timeline': lambda: page.panel_layout.maximize('timeline'),
+        'workspace_preview_window': lambda: page.panel_layout.toggle_preview(),
         'jump_start': lambda: _jump_edge(page, False),
         'jump_end': lambda: _jump_edge(page, True),
         'frame_left_5': lambda: _step_frames(page, -5),

@@ -1,9 +1,12 @@
-"""Measured title environments. The painted forms follow type, not a fixed header."""
-from random import Random
-from colorsys import rgb_to_hsv, hsv_to_rgb
-import re
+"""Measured title environments. The painted forms follow type, not a fixed header.
 
-SPACES={'pixel':('altar','gate'), 'voxel':('ground','quarry'),
+Only draws captions saved while the five fixed media existed (until 2026-12-31), so that they keep looking as they did.
+New captions never come here: see open_design and open_scene.
+"""
+from random import Random
+
+# The first of each is what saved scenes without a layout are drawn with.
+SPACES={'pixel':('altar','gate','terrace','skyline'), 'voxel':('ground','quarry','stack'),
         'tide':('corner','proscenium'), 'pop':('ripped','broadcast'), 'ink':('scroll','diagonal')}
 
 
@@ -11,62 +14,6 @@ def scheme(raw,mode):
     options=SPACES[mode]
     requested=raw.get('composition')
     return requested if requested in options else options[0]
-
-
-def source_colors(style,brief,row):
-    """Retain the nearest usable sampled hue in each material role.
-
-    Stone, growing surfaces and luminous tools have independent pigments.
-    A UI's brightly coloured buttons do not define the subject's cloth.
-    """
-    mode=row['medium']
-    swatches=[s.upper() for colors in brief.get('visual_palette',[]) for s in colors
-              if isinstance(s,str) and re.fullmatch('#[0-9a-fA-F]{6}',s)]
-    if not swatches or brief.get('reference_purpose') in ('shape','typography'):
-        return style
-    def best(hue,lo,hi,v,s,default):
-        options=[]
-        for color in swatches:
-            h,sat,val=rgb_to_hsv(*(i/255 for i in bytes.fromhex(color[1:])))
-            deg=h*360
-            if lo<=deg<=hi and sat>.18 and val>.23:
-                options.append((abs(deg-hue)/80+abs(val-v)+abs(sat-s)*.6,color))
-        return min(options)[1] if options else default
-    def enamel(hex_color, saturation, value):
-        h,s,v=rgb_to_hsv(*(p/255 for p in bytes.fromhex(hex_color[1:])))
-        return '#'+bytes(round(255*p) for p in hsv_to_rgb(h,max(saturation,s),value)).hex().upper()
-    out=dict(style)
-    if mode=='pixel':
-        out.update(light=best(42,30,61,1,.61,'#FFDF83'),
-                   accent=best(26,13,42,.97,.83,'#FF8B3E'),
-                   energy=best(9,0,21,.92,.78,'#E4523D'),
-                   metal=best(346,324,360,.54,.67,'#842C42'),
-                   deep='#170F22',lumen=best(137,95,180,.89,.74,'#54F995'))
-        # The lit edge, middle pigment and cut shadow are different values.
-        out.update(light=enamel(out['light'],.34,1),accent=enamel(out['accent'],.75,.99),
-                   energy=enamel(out['energy'],.78,.89),lumen=enamel(out['lumen'],.72,.94))
-    elif mode=='voxel':
-        out.update(energy=best(97,74,134,.72,.73,'#67B743'),
-                   metal=best(28,12,49,.47,.63,'#8B5E3F'),
-                   accent=best(185,164,201,.96,.8,'#32EDDB'),
-                   light='#F4F3ED',deep='#171721',lumen='#BD75FF')
-    elif mode=='tide':
-        out.update(energy=best(193,175,208,.97,.51,'#58DFFF'),
-                   metal=best(224,211,248,.68,.84,'#214BC5'),
-                   deep=best(230,218,251,.33,.84,'#0E1C63'),
-                   accent=best(40,25,55,.94,.42,'#F7D591'),light='#F5FCFF')
-        out.update(metal=enamel(out['metal'],.81,.66),accent=enamel(out['accent'],.36,1.))
-    elif mode=='pop':
-        out.update(deep='#0B0B10',light='#FFFFEC',
-                   energy='#FFD400',
-                   accent=best(14,5,23,.99,.96,'#FF491B'))
-        out['accent']=enamel(out['accent'],.91,1.)
-        out['energy']=enamel(out['energy'],.95,1.)
-        out['atmosphere']=dict(out['atmosphere'],color=out['energy'],accent=out['accent'])
-    if mode in ('pixel','voxel'):
-        out['atmosphere']=dict(out['atmosphere'],color=out['lumen'] if mode=='pixel' else '#BEF244',accent=out['energy'])
-    out['sourceSwatches']=list(dict.fromkeys(swatches))
-    return out
 
 
 def _squares(x,y,w,h):
@@ -115,6 +62,33 @@ def _stairs(row,c):
         path(green,f'M{x-12} 64h8v-9h9v9h8v16h-9v12h-8V80h-8Z')
         path(gold,_squares(x-13,-35,27,8))
     return ''.join(pieces)
+
+
+def _blocks(row,c):
+    """A plain ledge of blocks under the title, or a low skyline of them: no signs, fire or masonry."""
+    rng=Random(row['seed'])
+    d,m,e,a=(c[k] for k in ('deep','metal','energy','accent'))
+    lit,face,shade,edge,bits=[],[],[],[],[]
+    tall=row['composition']=='skyline'
+    for i in range(22):
+        x=-440+i*40
+        away=abs(i-10.5)/10.5
+        rows=1+(round(away*away*(3+row['density']))+rng.randrange(2) if tall else (1 if away>.72 else 0))
+        for j in range(rows):
+            y=150-j*40
+            edge.append(_squares(x-4,y-4,48,48))
+            face.append(_squares(x,y,40,40))
+            shade.append(_squares(x+30,y,10,40)+_squares(x,y+30,40,10))
+            bits.append(_squares(x+6+rng.randrange(3)*6,y+16+rng.randrange(2)*6,8,6))
+        lit.append(_squares(x,150-(rows-1)*40,40,10))
+    return ''.join(f'<path fill="{color}" opacity="{alpha}" d="{"".join(paths)}"/>' for color,alpha,paths in
+                   ((d,1,edge),(m,1,face),(d,.4,shade),(e,1,lit),(a,1,bits[::3])))
+
+
+def _dust(row,c):
+    rng=Random(row['seed']+7)
+    chips=[_squares(-520+i*52+rng.randrange(3)*8,-150+rng.randrange(9)*24,8,8) for i in range(21) if not 7<i<13]
+    return f'<path fill="{c["energy"]}" d="{"".join(chips[::2])}"/><path fill="{c["accent"]}" d="{"".join(chips[1::2])}"/>'
 
 
 def _embers(row,c):
@@ -192,8 +166,9 @@ def environment_svg(row,style,draw):
     companion=''
     dx,dy,zoom,angle=0,0,1,0
     if k=='pixel':
-        wing=_stairs(row,c)
-        detail=_embers(row,c)
+        plain=row['composition'] in ('terrace','skyline')
+        wing=(_blocks if plain else _stairs)(row,c)
+        detail=(_dust if plain else _embers)(row,c)
         dx,dy,zoom=side*337,94,.39
     elif k=='tide':
         wing=_ribbon(c)

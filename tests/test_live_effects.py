@@ -164,6 +164,26 @@ def test_both_sides_of_a_transition_are_decoded_from_its_first_frame(tmp_path):
     assert first.source_in_ms == 0, 'the project itself is not changed'
 
 
+@pytest.mark.parametrize('effects, warmed', [
+    ({}, False), ({'fxLayer': 'adjustment'}, True), ({'fxStack': [dict(id='vhs', enabled=True, params={})]}, True),
+    ({'blendMode': 'screen'}, True)])
+def test_the_picture_under_an_effect_layer_is_decoded_ahead(tmp_path, effects, warmed):
+    """A short effect was over before the picture it is drawn on had been decoded, and playing showed none of it."""
+    import copy
+    project, first, _ = film(tmp_path, {})
+    track = copy.deepcopy(project.video_tracks[0])
+    track.id, track.z_index, track.clips = 'above', 5, track.clips[:1]
+    layer, = track.clips
+    layer.id, layer.source_out_ms, layer.timeline_in_ms, layer.timeline_out_ms = 'layer', 450, 1200, 1650
+    layer.effects = dict(layer.effects or {}, **effects)
+    project.video_tracks.append(track)
+    rows = playback_plan(project).prewarm_at(500)
+    assert [row[2].id for row in rows] == ([first.id] if warmed else []) + ['layer']
+    if warmed:
+        assert rows[0][2].source_in_ms == rows[0][0] == 1200 and first.source_in_ms == 0
+    assert [row[2].id for row in playback_plan(project).prewarm_at(1300)] == []
+
+
 @pytest.fixture
 def scene(monkeypatch):
     from twobyteasr.playback import video_compositor
@@ -177,6 +197,9 @@ def scene(monkeypatch):
         def suspend(self): self.calls.append('suspend')
         def release(self, wait=True): self.calls.append(('release', wait))
         def deleteLater(self): self.calls.append('delete')
+        def set_preview_size(self, *_): pass
+        def prepare(self, path): self.path = path
+        def request_frame(self, *_, **__): pass
     monkeypatch.setattr(video_compositor, 'SecondaryVideoSource', Source)
     scene = video_compositor.VideoCompositionScene()
     yield scene, made
@@ -204,6 +227,32 @@ def test_another_film_waits_until_two_decoders_are_idle(scene):
     assert len(made) == 2, 'one idle decoder is kept for seeking back'
     third = scene._player_for('c', 'third.mp4', {'c'})
     assert len(made) == 2 and third in made
+
+
+def coming(*rows):
+    return [dict(clip_id=name, source_path=path, source_ms=0, track_id=name, timeline_in_ms=start) for name, path, start in rows]
+
+
+def test_the_next_clip_does_not_take_the_decoder_of_one_that_starts_now(scene):
+    """The clock reaches a layer: what comes after it is prepared first, and only then is the layer itself shown."""
+    scene, made = scene
+    scene.prewarm(coming(('film', 'film.mp4', 1000), ('effect', 'effect.mkv', 1000), ('old', 'old.mkv', 1000)))
+    ready = dict(scene._players)
+    scene.prewarm(coming(('next', 'film.mp4', 2400)))
+    assert {name: scene._players.get(name) for name in ready} == ready and len(made) == 4
+    scene.prewarm(coming(('next', 'film.mp4', 2400)))
+    assert set(scene._players) == {'effect', 'old', 'next'}, 'one tick later what was not shown is let go'
+
+
+def test_layers_that_start_together_are_all_prepared(scene):
+    scene, _ = scene
+    scene.prewarm(coming(*((f'layer{n}', f'{n}.mkv', 1000) for n in range(4)),
+                         ('title', 'title.mkv', 1500), ('later', 'later.mkv', 1600)))
+    assert set(scene._players) == {'layer0', 'layer1', 'layer2', 'layer3', 'title'}, 'and one more'
+    scene.prewarm([])
+    scene.prewarm([])
+    scene.prewarm(coming(*((f'apart{n}', f'{n}.mkv', 3000 + n) for n in range(5))))
+    assert {name for name in scene._players if name.startswith('apart')} == {'apart0', 'apart1', 'apart2'}
 
 
 def test_ending_a_decoder_does_not_wait_on_the_gui_thread(scene):

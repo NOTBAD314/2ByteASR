@@ -93,11 +93,12 @@ def test_source_missing_only_remaining_media_is_protected(tmp_path, storage):
     target=folder/'optimized.mp4';target.write_bytes(b'unique available copy')
     (folder/'ready.json').write_text(json.dumps(dict(source=str(source),container='mp4')))
     cache=IndexedMediaCache(tmp_path/'cache')
-    assert cache.resolve(str(source)) == str(target)
+    assert cache._resolve_blocking(str(source)) == str(source)
+    assert cache.optimized_target(str(source)) is None
     item=next(i for i in storage.scan(include_models=False).items if i.path==str(target))
     assert not item.cleanable and item.reason
     outcome=storage.clean([item])
-    assert target.is_file()
+    assert target.is_file() and target.read_bytes()==b'unique available copy'
 
 
 def test_overlay_buffer_reuses_bounded_file_and_close_removes_bytes(tmp_path, storage):

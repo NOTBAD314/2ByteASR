@@ -571,15 +571,6 @@
     ]
   },
   {
-    "name": "opencv-python-headless",
-    "version": "4.11.0.86",
-    "license": "Apache 2.0",
-    "license_files": [
-      "licenses/python/opencv-python-headless-4.11.0.86/LICENSE-3RD-PARTY.txt",
-      "licenses/python/opencv-python-headless-4.11.0.86/LICENSE.txt"
-    ]
-  },
-  {
     "name": "opentelemetry-api",
     "version": "1.45.1",
     "license": "Apache-2.0",
@@ -1233,6 +1224,23 @@
     "license": "MIT",
     "license_files": [
       "licenses/python/tomlkit-0.14.0/licenses/LICENSE"
+    ]
+  },
+  {
+    "name": "torch",
+    "version": "2.11.0+cu128",
+    "license": "BSD-3-Clause",
+    "license_files": [
+      "licenses/python/torch-2.11.0+cu128/LICENSE",
+      "licenses/python/torch-2.11.0+cu128/NOTICE"
+    ]
+  },
+  {
+    "name": "torchaudio",
+    "version": "2.11.0+cu128",
+    "license": null,
+    "license_files": [
+      "licenses/python/torchaudio-2.11.0+cu128/licenses/LICENSE"
     ]
   },
   {

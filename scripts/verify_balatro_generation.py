@@ -45,9 +45,8 @@ def main():
     from twobyteasr.providers.provider_registry import GLOBAL_PROVIDER_REGISTRY
     selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
     from twobyteasr.caption_design.caption_creative_pipeline import ThemeLedger
-    from twobyteasr.caption_design.caption_style_reference import attach_reference
     from twobyteasr.caption_design.authored_prompt import assemble
-    ledger=ThemeLedger(out/'preflight',PROMPT);attach_reference(ledger)
+    ledger=ThemeLedger(out/'preflight',PROMPT)
     ledger.value.update(requested_candidates=3,component_drafts=not args.full_source,
         creative_context=dict(subtitle_text='这种就属于是点了自动战斗'))
     prompt,receipt=assemble(ledger)

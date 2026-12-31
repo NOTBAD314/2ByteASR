@@ -11,6 +11,7 @@ from threading import Lock
 from time import monotonic
 from weakref import ref
 from PySide6.QtCore import QTimer, Qt, QObject, Signal, Slot
+from ..timeline.clip_time_mapper import preview_source_seconds
 from ..timeline.studio_edit_sequence import (sequence_of, timeline_duration_ms)
 from .studio_helpers import _format_ms, format_timeline_timecode
 from ..playback.transport_coordinator import Forwarded, TransportCoordinator, clock_domain_of, transport_of
@@ -18,6 +19,103 @@ from ..timeline.studio_sequence_mapper import (source_to_timeline, timeline_to_s
 from .studio_widgets import _icon
 from ..caption_style.style_recipe import (recipe_payload_for_style, route_recipe)
 from ..rendering.visual_runtime import VisualOwner
+
+
+def _picture_signature(item):
+    return tuple(item.get(k) for k in ('track_id', 'clip_id', 'asset_id', 'source_path',
+                                        'source_in_ms', 'source_out_ms'))
+
+
+def _linear_playing_picture(item, video, point):
+    from ..playback.frame_readiness import same_media_path
+    if (item.get('mode') != 'primary' or item.get('playback_rate') != 1
+            or item.get('transition_active') or item.get('one_frame') or item.get('hold_tail')
+            or not same_media_path(item.get('source_path'), video._media_path)):
+        return False
+    start, end, first, stop, source = (item.get(k) for k in (
+        'timeline_in_ms', 'timeline_out_ms', 'source_in_ms', 'source_out_ms', 'source_ms'))
+    return (all(type(x) is int for x in (start, end, first, stop, source))
+            and start <= point < end and end - start == stop - first
+            and source == first + point - start)
+
+
+def _display_playhead_time(page, milliseconds):
+    """Use the logical cursor for both displays, preserving an active timecode edit."""
+    text = format_timeline_timecode(milliseconds)
+    label = getattr(page, 'position_label', None)
+    if label is not None and label.text() != text:
+        label.setText(text)
+    field = getattr(page, 'timecode_input', None)
+    if field is not None and not field.hasFocus() and field.text() != text:
+        field.setText(text)
+
+
+def _retained_preview_ms(plan, position):
+    """A closed cursor can name the end. No decoder may sample that endpoint."""
+    end = getattr(plan, 'graph_duration_ms', 0)
+    if 0 < end <= position and plan.video_at(end - 1):
+        return end - 1
+    return None
+
+
+def _terminal_picture_time(controller, target, project_ms, seconds):
+    """Keep even the last fraction of a frame when its exact PTS is available."""
+    latest = getattr(controller, 'final_sample_start', None)
+    end = target.get('source_out_ms')
+    if (not callable(latest) or target.get('mode') != 'primary'
+            or target.get('timeline_out_ms') != project_ms + 1
+            or type(end) is not int or target.get('transition_active') or target.get('one_frame')):
+        return seconds
+    pts = latest(target.get('source_path'), end)
+    if isinstance(pts, (int, float)) and seconds < pts < end / 1000.:
+        return pts
+    return seconds
+
+
+def _step_at_edit(page, backwards):
+    """Seek directly across a proven boundary, before a raw step can expose a cut."""
+    video = page.video
+    if (getattr(page, '_playback_mode', None) != 'mapped' or not video._paused
+            or not getattr(page, 'project', None)):
+        return None
+    piece = page._mapped_sequence_segment()
+    point = page.timeline.playhead_ms
+    if piece is None or not piece.timeline_in_ms <= point < piece.timeline_out_ms:
+        return None
+    if backwards and point == piece.timeline_in_ms:
+        return max(0, point - 1)
+
+    actor = video.controller
+    owns = getattr(actor, 'owns_video_picture', None)
+    if callable(owns):
+        if not owns(piece.source_path):
+            return None
+        frame = actor.observed_property('video-frame-info') or {}
+        generation = video._playback_clock.generation
+        if actor.source_epoch != generation or frame.get('generation') != generation:
+            return None
+        pts, end = frame.get('pts'), frame.get('end')
+        position = actor.observed_position().get('position')
+    else:
+        from ..playback.frame_readiness import same_media_path, video_frame_witness
+        witness = video_frame_witness(video)
+        if not witness['ready'] or not same_media_path(witness.get('path'), piece.source_path):
+            return None
+        info = witness.get('frame_info') or {}
+        pts, duration = info.get('pts'), info.get('duration')
+        if not isinstance(pts, (float, int)) or not isinstance(duration, (float, int)):
+            return None
+        end = pts + duration
+        position = witness.get('position')
+    from math import isfinite
+    if (not all(isinstance(t, (float, int)) and isfinite(t) for t in (pts, position, end))
+            or not 0 <= pts <= position < end):
+        return None
+    if backwards and pts <= piece.source_in_ms / 1000. < end:
+        return max(0, piece.timeline_in_ms - 1)
+    if not backwards and pts < piece.source_out_ms / 1000. <= end:
+        return piece.timeline_out_ms
+    return None
 
 
 class _CaptionFrameBridge(QObject):
@@ -93,12 +191,24 @@ class StudioPlaybackFlowMixin:
         video=self.video
         # Activation never navigates or reloads media, and never changes the
         # user's play/pause intent. Consume only this controller's cache.
-        if not video._navigation_visible:return
+        if not video._navigation_visible or getattr(video, '_recovery_blocked', False):return
         if not video._sync_timer.isActive():video._sync_timer.start()
         if not video._timer.isActive():video._timer.start()
         video._reconcile_position()
-        self._playhead_ui_pending=None
-        self._position_changed(video.visual_position(), _bypass_throttle=True)
+        if video.controller is None and not getattr(video, '_clock_only', False):
+            # A detached timeline still owns a playhead in project time.
+            # Restore its viewport now, before a newly started audio drag.
+            # Neither startup nor decoder recovery owns a usable sample.
+            if (getattr(self, '_loading_project_media', False)
+                    or getattr(video, '_startup_state', 'READY') != 'READY'
+                    or getattr(video, '_initial_player_request', None) is not None
+                    or getattr(video, '_recovery_request', None) is not None):
+                return
+            self._playhead_ui_pending = None
+            self._apply_project_playhead(self.timeline.playhead_ms)
+        else:
+            self._playhead_ui_pending = None
+            self._position_changed(video.visual_position(), _bypass_throttle=True)
         self.timeline.restore_transport_paint()
         self._studio_trace('FOREGROUND_TRANSPORT_RESTORED',
             generation=video._playback_clock.generation, paused=video._paused,
@@ -338,7 +448,8 @@ class StudioPlaybackFlowMixin:
         if self.video._paused:
             return True  # EOF must never override an explicit user pause
         if getattr(self, '_playback_mode', 'source') == 'cut_preview':
-            self._advance_project_boundary(timeline_duration_ms(self.project))
+            kept = getattr(getattr(self, '_cut_preview', None), 'map', None)
+            self._advance_project_boundary(kept.until if kept is not None else timeline_duration_ms(self.project))
             return True
         bound = getattr(self, '_decoder_cut_stop', None)
         if (bound and bound[:2] == (id(self.project), id(self.video.controller))
@@ -346,13 +457,25 @@ class StudioPlaybackFlowMixin:
             from ..timeline.caption_frame_time import project_frame_rate
             fps = project_frame_rate(self.project)
             remaining = bound[2] - 1000 * float(observation['position'])
-            if fps and -1 <= remaining <= 1000 / float(fps) + 1:
+            segment = self._mapped_sequence_segment()
+            picture = max(1000 / float(fps), self._source_frame_ms(segment) if segment is not None else 0) if fps else 0
+            if fps and -1 <= remaining <= picture + 1:
                 # The stop can cover several contiguous razor pieces. A
                 # genuine early source EOF still takes the audio-tail path.
                 self._advance_project_boundary(bound[3])
                 return True
         if self._audio_tail_waiting():
             return True  # a resumed tail waits for this epoch's unpaused PCM
+        resume=getattr(getattr(self,'audio_engine',None),'release_video_wait',None)
+        if callable(resume):
+            try:
+                if resume(generation=clock.generation,source=str(getattr(self,'_active_video_preview_source_path','')),
+                          rate=self.video._playback_rate*getattr(self.video,'_source_rate_multiplier',1.)):
+                    return True
+            except RuntimeError as exc:
+                self.video.set_paused(True)
+                self._show_video_error(str(exc))
+                return True
         if self._refresh_audio_tail_clock() or self._begin_audio_tail():
             return True
         active = getattr(self, '_active_video_preview_clip_id', '')
@@ -410,7 +533,10 @@ class StudioPlaybackFlowMixin:
         Razor cuts (contiguous successor) and the last piece keep their paths.
         """
         from ..timeline.studio_sequence_mapper import contiguous_successor
-        segment = next((s for s in sequence.segments if s.id == mapped.segment_id), None)
+        runtime = getattr(self.project, '_edit_sequence_runtime', None)
+        segment = (runtime.segment_by_id.get(mapped.segment_id)
+                   if runtime is not None and runtime.sequence is sequence
+                   else next((s for s in sequence.segments if s.id == mapped.segment_id), None))
         clock = self.video._playback_clock
         if (segment is None or clock.exact_seek_pending or not self.video.controller
                 or getattr(clock.snapshot(), 'source', '') == 'frame_step'
@@ -439,10 +565,247 @@ class StudioPlaybackFlowMixin:
         self._studio_trace('PLAYBACK_CUT_PREDICTED', boundary_ms=int(boundary_ms))
         self._advance_project_boundary(boundary_ms)
 
+    def _arm_list_handover(self, milliseconds):
+        """Leave an older edit list just before the place where the film differs from it."""
+        cut = getattr(self, '_cut_preview', None)
+        kept = getattr(cut, 'map', None)
+        clock = self.video._playback_clock
+        if (kept is None or cut.whole() or clock.exact_seek_pending
+                or getattr(self.video, '_seek_hold_active', False)):
+            return
+        remaining = (kept.until - milliseconds) / max(.01, float(self.video._playback_rate))
+        token = (id(self.project), clock.generation, ('list', kept.until, kept.shift))
+        if not 0 < remaining <= self.PREDICTED_CUT_WINDOW_MS or not transport_of(self).arm_cut(token):
+            return
+        QTimer.singleShot(max(0, round(remaining) - self.PREDICTED_CUT_LEAD_MS), self,
+                          lambda: self._fire_list_handover(token))
+
+    def _fire_list_handover(self, token):
+        if not transport_of(self).take_cut(token):
+            return
+        clock = self.video._playback_clock
+        kept = getattr(getattr(self, '_cut_preview', None), 'map', None)
+        if (self.project is None or getattr(self, '_close_requested', False) or self.video._paused
+                or kept is None or clock.exact_seek_pending
+                or token != (id(self.project), clock.generation, ('list', kept.until, kept.shift))
+                or getattr(getattr(self, '_caption_seek_preparation', None), 'pending', None) is not None):
+            return
+        self._studio_trace('PLAYBACK_LIST_HANDOVER', boundary_ms=kept.until)
+        self._advance_project_boundary(kept.until)
+
+    def _continue_on_list(self, cut):
+        """The sample playing now is still in the film, and so is what the player holds after it.
+
+        Only its project time changed: the clock and the map move together.
+        The player gets no command and the sound no new epoch.
+        """
+        video, engine = self.video, self.audio_engine
+        prior = engine._last_payload
+        if (not prior or prior.get('paused') or not prior.get('project_pcm') or prior.get('source_path') != cut.bound[2]
+                or prior.get('transport_generation', (None,))[0] != video._playback_clock.generation
+                or prior.get('session_generation') != engine._session_generation
+                or engine._av_sync_map_payload or not engine.ready_for_playback()):
+            return False
+        # The clip on screen says where its sample went. The same shot used twice must not be taken for it.
+        from ..timeline.studio_edit_sequence import runtime_of
+        position = video.visual_position() * 1000
+        moved = 0
+        name, source_in, timeline_in = cut.on_screen or ('', 0, 0)
+        clip = runtime_of(self.project).segment_by_id.get(name)
+        if clip is not None and clip.source_in_ms <= source_in + position - timeline_in < clip.source_out_ms:
+            moved = clip.timeline_in_ms - clip.source_in_ms - timeline_in + source_in
+        # Otherwise only the film's own picture at this very moment counts: a razor leaves it in a new clip.
+        kept = cut.follow(position, moved)
+        if kept is None:
+            return False
+        transport_of(self).cancel_cut()
+        self._playhead_ui_pending = None
+        before = cut.shift
+        moved = cut.use(kept)
+        video.move_project_clock(before - kept.shift)
+        point = int(video.visual_position() * 1000)
+        cut.note_clip(point)
+        self.timeline.set_playhead(point)
+        self._apply_project_playhead(point, defer_follow=True)
+        if moved:
+            cut.captions_moved()
+        self._studio_trace('LIVE_EDIT_CONTINUED', project_ms=point, source_ms=point + kept.shift,
+                           generation=video._playback_clock.generation)
+        return True
+
+    def _live_history_sample(self):
+        """Capture the playing clip before undo changes the graph; never locate by file alone."""
+        video = self.video
+        if (self._playback_mode not in ('mapped', 'source') or video._paused
+                or video._project_time_mapping_enabled or getattr(video, '_av_sync_map', None)
+                or getattr(video, '_seek_hold_active', False) or getattr(video, '_playback_source_dead', False)
+                or getattr(self, '_owned_audio_tail', None) or len(self.project.video_tracks) != 1):
+            return None
+        point = self._live_split_cursor(None)
+        if point is None:
+            return None
+        actor = video.controller
+        observation = getattr(actor, 'observed_position', lambda: {})()
+        epoch = video._playback_clock.generation
+        position = observation.get('position')
+        if (observation.get('source_generation') != epoch or observation.get('seeking')
+                or observation.get('paused', True) or not isinstance(position, (float, int))):
+            return None
+        picture = self._multitrack_preview_layers(point)
+        if len(picture) != 1:
+            return None
+        item = picture[0]
+        clip = item.get('clip_id')
+        if (not clip or self._active_video_preview_clip_id != clip
+                or not _linear_playing_picture(item, video, point)
+                or not item['source_in_ms'] <= position * 1000 < item['source_out_ms']):
+            return None
+        return (id(self.project), actor, epoch, _picture_signature(item), item['source_ms'])
+
+    def _live_history_cursor(self, sample, fallback):
+        """A ripple can move an unchanged later clip. Rebind sound at its new coordinate."""
+        from ..timeline.studio_edit_sequence import runtime_of
+        project_id, actor, epoch, identity, source = sample
+        video = self.video
+        if (id(self.project) != project_id or video.controller is not actor or video._paused
+                or video._playback_clock.generation != epoch or video._playback_clock.exact_seek_pending
+                or getattr(video, '_seek_hold_active', False)):
+            return fallback
+        piece = runtime_of(self.project).segment_by_id.get(identity[1])
+        if (piece is None or piece.duration_ms != piece.source_duration_ms
+                or not piece.source_in_ms <= source < piece.source_out_ms):
+            return fallback
+        point = piece.timeline_in_ms + source - piece.source_in_ms
+        picture = self._multitrack_preview_layers(point)
+        if (len(picture) != 1 or _picture_signature(picture[0]) != identity
+                or not _linear_playing_picture(picture[0], video, point)
+                or picture[0]['source_ms'] != source):
+            return fallback
+        return point
+
+    def _live_split_cursor(self, fallback):
+        """A pure split changes clip ownership but not project time.
+
+        If the audio graph must be rebuilt, do not replay the historical
+        cursor stored when the razor first ran. Never retain an unproven
+        sound buffer. The ordinary refresh still rebuilds the active graph.
+        """
+        from math import ceil, isfinite
+        from ..playback.frame_readiness import same_media_path
+        video = self.video
+        if (video._paused or not video.controller or not video._media_attached
+                or video._startup_state != 'READY' or video._clock_only
+                or video._playback_clock.exact_seek_pending
+                or getattr(self, '_timeline_scrub_active', False)
+                or getattr(self, '_review_playback', None)
+                or getattr(self, '_loop_enabled', False)
+                or getattr(getattr(self, '_caption_seek_preparation', None), 'pending', None)):
+            return fallback
+        cursor = int(self.timeline.playhead_ms)
+        if (self._playback_mode not in ('mapped', 'source') or video._project_time_mapping_enabled
+                or getattr(video, '_av_sync_map', None)):
+            return cursor
+        # The ruler is updated on a different tick than the decoder. Rounding
+        # a fresher observed PTS down to its millisecond can repeat a frame.
+        observation = getattr(video.controller, 'observed_position', lambda: {})()
+        position = observation.get('position')
+        if (observation.get('source_generation') != video._playback_clock.generation
+                or observation.get('seeking') or observation.get('paused', True)
+                or not isinstance(position, (float, int)) or not isfinite(position)):
+            return cursor
+        layers = self._multitrack_preview_layers(cursor)
+        if len(layers) != 1:
+            return cursor
+        item = layers[0]
+        if (item.get('mode') != 'primary' or item.get('transition_active') or item.get('one_frame')
+                or not same_media_path(item.get('source_path'), video._media_path)):
+            return cursor
+        start, end, first, stop, reported = (item.get(k) for k in (
+            'timeline_in_ms', 'timeline_out_ms', 'source_in_ms', 'source_out_ms', 'source_ms'))
+        rate = float(item.get('playback_rate') or 1.)
+        if (not all(type(x) is int for x in (start, end, first, stop, reported))
+                or not start <= cursor < end or not 0 < rate <= 8
+                or not first <= position * 1000 < stop
+                or abs(reported - first - (cursor - start) * rate) > 1):
+            return cursor
+        live = start + ceil((position * 1000 - first) / rate - 1e-7)
+        return min(end - 1, max(cursor, live))
+
+    def _continue_live_edit(self, *, split):
+        """Retain playback only when the current source sample survives a native edit.
+
+        Undo of a razor partition must not replay the film from the old cursor.
+        A ripple may move the current interval, but the decoder stays in source
+        time. A removed sample, shortened PCM tail or changed route needs a seek.
+        """
+        video, project = self.video, self.project
+        transport = getattr(getattr(video, 'controller', None), 'transport', None)
+        if transport is not None:
+            transport.timeline(project)
+        if (video._paused or not video.controller or not video._media_attached
+                or video._startup_state != 'READY' or video._clock_only
+                or video._playback_clock.exact_seek_pending
+                or getattr(self, '_loop_enabled', False) or getattr(self, '_review_playback', None)
+                or getattr(self, '_timeline_scrub_active', False) or getattr(self, '_owned_audio_tail', None)
+                or getattr(getattr(self, '_caption_seek_preparation', None), 'pending', None)
+                or len(project.video_tracks) != 1):
+            return False
+        cut = getattr(self, '_cut_preview', None)
+        if self._playback_mode == 'cut_preview':
+            return bool(getattr(cut, 'automatic', False) and cut.bound is not None and self._continue_on_list(cut))
+        if (video._playback_rate != 1 or video._project_time_mapping_enabled
+                or self._playback_mode not in ('source', 'mapped') or len(project.audio_tracks) != 1):
+            return False
+        from ..playback.audio_engine import can_keep_live_pcm
+        from ..timeline.studio_edit_sequence import runtime_of
+        engine = self.audio_engine
+        prior = engine._last_payload
+        if (not prior or prior.get('paused') or prior.get('transport_generation', (None,))[0] != video._playback_clock.generation
+                or prior.get('session_generation') != engine._session_generation
+                or prior.get('project_ms') is None or prior.get('source_ms') is None
+                or engine._av_sync_map_payload or not engine.ready_for_playback()):
+            return False
+        runtime = runtime_of(project)
+        source = prior['source_ms']
+        point = prior['project_ms']
+        if not split:
+            current = runtime.segment_by_id.get(prior.get('clip_id'))
+            if (current is None or current.duration_ms != current.source_duration_ms
+                    or not current.source_in_ms <= source < current.source_out_ms):
+                return False
+            point = current.timeline_in_ms + source - current.source_in_ms
+        picture = self._multitrack_preview_layers(point)
+        sound = self._multitrack_audio_layers(point)
+        if len(picture) != 1 or len(sound) != 1 or not can_keep_live_pcm(prior, sound[0]):
+            return False
+        base = picture[0]
+        if (base['mode'] != 'primary' or base['playback_rate'] != 1 or base.get('one_frame')
+                or base.get('transition_active') or base['source_ms'] != source
+                or base['source_path'] != video._media_path or base['source_path'] != prior['source_path']
+                or base['clip_id'] != sound[0]['clip_id'] or base['asset_id'] != sound[0]['asset_id']):
+            return False
+        transport_of(self).cancel_cut()
+        self._playhead_ui_pending = None
+        self.timeline.set_playhead(point)
+        retained = (base['track_id'], (base['clip_id'],), base['source_path'], source,
+                    video._media_path, video.controller, video._playback_clock.generation)
+        engine._retaining_live_pcm = prior
+        try:
+            self._sync_multitrack_preview_at(point, retained_sample=retained)
+        finally:
+            engine._retaining_live_pcm = None
+        self._apply_project_playhead(point, defer_follow=True)
+        self._studio_trace('LIVE_EDIT_CONTINUED', project_ms=point, source_ms=source,
+                           generation=video._playback_clock.generation)
+        return True
+
     def _mapped_sequence_segment(self):
         from ..timeline.studio_edit_sequence import segment_at
         sequence = sequence_of(self.project)
         active = getattr(self, "_active_video_preview_clip_id", "")
+        runtime = getattr(self.project, '_edit_sequence_runtime', None)
+        if runtime is not None and runtime.sequence is sequence:
+            return runtime.segment_by_id.get(active) or runtime.segment_at(int(self.timeline.playhead_ms))
         return next((s for s in sequence.segments if s.id == active), None) or segment_at(
             sequence, int(self.timeline.playhead_ms))
 
@@ -477,6 +840,12 @@ class StudioPlaybackFlowMixin:
             return
         preparing=getattr(self,'_caption_seek_preparation',None)
         request=getattr(preparing,'pending',None)
+        if (request and request.get('phase') == 'dispatch' and request.get('transport_first')
+                and getattr(self.video, '_seek_hold_entering', False)):
+            # Pausing the old frame synchronously publishes its old clock.
+            # The committed seek immediately below the hold owns the new
+            # graph. Remapping here would issue a second, stale decoder seek.
+            return
         if request is not None and request.get('phase')=='prepare':
             self.timeline.set_playhead(request['target'])
             return  # Keep input feedback separate from the held media clock.
@@ -547,6 +916,20 @@ class StudioPlaybackFlowMixin:
                     and (milliseconds < current_segment.source_in_ms or milliseconds >= current_segment.source_out_ms)
                     and self._step_across_mapped_boundary(sequence, current_segment, milliseconds)):
                 return
+            if (current_segment is not None and self.video._paused and clock is not None
+                    and getattr(self, '_paused_piece_start', None) == (
+                        id(self.project), clock.generation, current_segment.id,
+                        current_segment.timeline_in_ms, current_segment.source_in_ms)
+                    and clock.snapshot().source != 'frame_step'
+                    and 0 < milliseconds - current_segment.source_in_ms < self._source_frame_ms(current_segment)):
+                # The first decoded PTS can be later than the requested cut.
+                # Keep its exact PCM origin when the paused preview rebinds.
+                milliseconds = current_segment.source_in_ms
+            if (current_segment is not None
+                    and 0 < current_segment.source_in_ms - milliseconds < self._source_frame_ms(current_segment)):
+                # The picture that covers the first moment of a piece begins before it: an exact seek there
+                # answers with that picture's own time. Asking again brings the same picture, and never ends.
+                milliseconds = current_segment.source_in_ms
             mapped = source_to_timeline(sequence, milliseconds, segment=current_segment)
             if (mapped is None and current_segment is not None
                     and milliseconds >= current_segment.source_out_ms):
@@ -572,9 +955,64 @@ class StudioPlaybackFlowMixin:
             if clock is not None and not self.video._paused:
                 self._arm_predicted_cut_jump(sequence, mapped, milliseconds)
             milliseconds = mapped.timeline_ms
+        elif playback_mode == 'cut_preview' and clock is not None:
+            begin = getattr(getattr(self, '_cut_preview', None), 'begins_after', None)
+            if callable(begin):
+                milliseconds = begin(milliseconds)
+            if not self.video._paused:
+                self._arm_list_handover(milliseconds)
         if not defer_follow and self._restart_cue_loop_at(milliseconds):
             return
         self._apply_project_playhead(milliseconds, defer_follow=defer_follow)
+
+    def _recording_seek_target(self, runtime, piece, source, target):
+        """A sub-frame remainder can contain no new PTS before the decoder's end mark."""
+        from math import ceil, isfinite
+        from ..playback.frame_readiness import first_picture_seconds, same_media_path, video_frame_witness
+        end = piece.source_out_ms
+        if (not piece.source_in_ms <= target * 1000 <= end
+                or not same_media_path(piece.source_path or self.project.media.path, source)):
+            return target
+        following = runtime.segment_at(piece.timeline_out_ms)
+        # At EOF segment_at may return this same piece. Only a distinct
+        # contiguous successor makes rounding up to the next PTS safe.
+        if (following is not None and following is not piece
+                and piece.source_out_ms == following.source_in_ms
+                and same_media_path(following.source_path or self.project.media.path, source)):
+            return target
+        frame = self._source_frame_ms(piece)
+        if not isfinite(frame) or frame <= 0 or end - target * 1000 >= frame:
+            return target
+        # Prefer a matching observed presentation interval, including VFR.
+        # No file reads, synchronous IPC or media scan on the GUI thread.
+        witness = video_frame_witness(self.video, settling_seek=True)
+        if witness['ready'] and same_media_path(witness.get('path'), source):
+            info = witness.get('frame_info') or {}
+            pts, duration = info.get('pts'), info.get('duration')
+            if (isinstance(pts, (int, float)) and isinstance(duration, (int, float))
+                    and 0 <= pts <= target < end / 1000 <= pts + duration):
+                return pts
+        # Without a measured interval use the recording's own first timestamp
+        # and frame grid. A time rounded onto the out point is already excluded.
+        origin = (first_picture_seconds(self.project, source) or 0.) * 1000
+        # The final in-range PTS can be under half a millisecond before the
+        # integral boundary. Rounding that PTS to a millisecond loses a frame.
+        from math import nextafter, inf
+        last = ceil(nextafter((end - origin) / frame, -inf)) - 1
+        pts_ms = origin + last * frame
+        if last < 0 or not piece.source_in_ms <= pts_ms < end:
+            return target
+        if (target * 1000 >= end - 1 and (following is None or following is piece
+                or getattr(self, '_frame_step_boundary_target', None) == piece.timeline_out_ms - 1)):
+            return pts_ms / 1000
+        return min(target, pts_ms / 1000)
+
+    def _source_frame_ms(self, segment) -> float:
+        """How long one picture of the piece's recording stands."""
+        from ..playback.playback_plan import frame_duration_ms
+        path = segment.source_path or self.project.media.path
+        asset = next((asset for asset in self.project.media_pool if asset.canonical_source == path), None)
+        return frame_duration_ms((asset.video_metadata or {}).get('fps') if asset is not None else 0)
 
     def _corrective_seek_allowed(self, target_ms: int) -> bool:
         """Circuit breaker for automatic (non-user) re-seeks.
@@ -694,7 +1132,7 @@ class StudioPlaybackFlowMixin:
                 try:
                     if not bool(target.get("switch_seek_posted")):
                         self.video.seek(
-                            int(target["source_ms"]) / 1000.0,
+                            preview_source_seconds(target, milliseconds),
                             accurate=True,
                             project_ms=milliseconds,
                         )
@@ -710,13 +1148,7 @@ class StudioPlaybackFlowMixin:
                          now >= getattr(self, '_playback_labels_due', 0.))
         if update_labels:
             self._playback_labels_due = now + .1
-            display_time = format_timeline_timecode(milliseconds)
-            if self.position_label.text() != display_time:
-                self.position_label.setText(display_time)
-            timecode_input = getattr(self, "timecode_input", None)
-            if timecode_input is not None and not timecode_input.hasFocus():
-                if timecode_input.text() != display_time:
-                    timecode_input.setText(display_time)
+            _display_playhead_time(self, milliseconds)
         self._update_active_cues(milliseconds)
         deferred_follow = bool(
             defer_follow
@@ -869,8 +1301,8 @@ class StudioPlaybackFlowMixin:
     def _sync_timeline_duration_label(self, duration_ms: int) -> None:
         """播放头 tick 上的廉价同步：文本变化才 setText。
 
-        总时长用去毫秒短形态（hh:mm:ss / mm:ss）：当前时间已带毫秒，总时长
-        只需定位参照，紧凑排版把传输条占用压到最小（窄窗口友好）。
+        一分钟内保留非零毫秒，避免短片变速后总时长被显示为零。
+        较长工程仍用紧凑读数，给窄窗口留出空间。
         """
         label = getattr(self, "timeline_duration_label", None)
         if label is None:
@@ -888,6 +1320,8 @@ class StudioPlaybackFlowMixin:
         hours, remainder = divmod(seconds, 3600)
         minutes, secs = divmod(remainder, 60)
         text = f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+        if duration_ms < 60_000 and int(duration_ms) % 1000:
+            text += f".{int(duration_ms) % 1000:03d}"
         label.setText(f"/ {text}")
 
     def _finish_deferred_seek_feedback(self, milliseconds: int) -> None:
@@ -899,7 +1333,7 @@ class StudioPlaybackFlowMixin:
         self.ensure_active_subtitle_renderer(reason="deferred_seek")
 
     def _follow_playhead_selection(self, milliseconds: int) -> None:
-        """Clock activity and editing target, including paused seeks."""
+        """What plays now and which caption the playhead is at, including paused seeks."""
         self._update_active_cues(milliseconds)
 
     @measured('active_cues')
@@ -916,7 +1350,8 @@ class StudioPlaybackFlowMixin:
         candidates = runtime.cues_at(milliseconds) if runtime is not None else ()
         from ..subtitle_rules.display_continuity import visible_display_cues
         candidates = visible_display_cues(self.project, candidates) if self.project is not None else ()
-        ids = frozenset(cue.id for cue in candidates)
+        from ..playback.playback_plan import visible_cue_ids_at
+        ids = visible_cue_ids_at(self.project, milliseconds, candidates)
         previous = self._cue_lookup.get(session.active_cue_id)
         active = next((cue for cue in candidates if previous and cue.speaker_id == previous.speaker_id), None)
         active = active or next(iter(candidates), None)
@@ -930,7 +1365,7 @@ class StudioPlaybackFlowMixin:
         if callable(prepare): prepare(milliseconds)
 
     def _timeline_cue_clicked(self, cue_id: str) -> None:
-        """Manual selection remains usable until the clock target changes."""
+        """A choice of the user: it stays while the film plays on."""
         self._manual_selection_hold = True
         cue = self._cue_lookup.get(cue_id)
         if cue:
@@ -968,8 +1403,13 @@ class StudioPlaybackFlowMixin:
         if hasattr(cut_preview, 'request_play') and cut_preview.session is not None:
             cut_preview.abandon()
         transport_of(self).cancel_cut()
-        target_ms = self.timeline._bounded_time_ms(round(seconds * 1000))
-        seconds = target_ms / 1000.0
+        requested_ms = round(seconds * 1000)
+        target_ms = self.timeline._bounded_time_ms(requested_ms)
+        if not accurate or requested_ms != target_ms or seconds < 0:
+            seconds = target_ms / 1000.0
+        hint = getattr(self, 'navigation_preview', None)
+        if hint is not None and (accurate or cut_jump):
+            hint.emit(target_ms, 'cut' if cut_jump else 'seek')
         if not cut_jump and accurate and getattr(self, '_loop_enabled', False):
             self._cue_loop_entered = False
             # Retire the loop on committed navigation only. An intermediate
@@ -998,7 +1438,41 @@ class StudioPlaybackFlowMixin:
             if masks and masks.opened and self.video._paused:
                 masks.paused_edit_ms = round(seconds * 1000)
             self.timeline.set_playhead(round(seconds * 1000))
-        preparing = getattr(getattr(self, '_caption_seek_preparation', None), 'pending', None)
+        recovery = getattr(self.video, '_recovery_request', None)
+        intent = recovery.get('intent') if recovery is not None else None
+        if intent is not None and intent['project'] is self.project:
+            # Defer mapping until the replacement owns a live controller.
+            # A drag or an edit can move across source/clip boundaries.
+            intent['timeline_ms'] = target_ms
+            return
+        preparation = getattr(self, '_caption_seek_preparation', None)
+        preparing = getattr(preparation, 'pending', None)
+        intended = getattr(self.video, 'playback_intended', False)
+        if (not cut_jump and target_ms > 0 and self.project is not None
+                and (intended or (accurate and getattr(self.video, '_media_attached', False)))):
+            from ..playback.playback_plan import playback_plan
+            plan = playback_plan(self.project)
+            end = plan.duration_ms
+            # A paused W, delete or redo can leave the old file attached. A
+            # caption beyond the last video can also extend the project clock.
+            # The displayed sample still belongs to the last retained clip.
+            retained = _retained_preview_ms(plan, target_ms)
+            if retained is not None or (intended and target_ms >= end > 0):
+                if preparing is not None:
+                    preparation.cancel()
+                self._playhead_ui_pending = None
+                if intended:
+                    self.video.set_paused(True, align_position=False)
+                lookup = retained if retained is not None else end - 1
+                self._seek_immediate(lookup / 1000, accurate=True, terminal_edit=True)
+                # The decoder uses the last interior instant; the transport
+                # and ruler still show the closed cursor, including caption tails.
+                self._shown_playhead_ms = min(target_ms, end)
+                self.timeline.set_playhead(self._shown_playhead_ms)
+                _display_playhead_time(self, self._shown_playhead_ms)
+                self.video._eof_reached = target_ms >= end
+                self._sync_play_button(True)
+                return
         if cut_jump and preparing is None and not self.video._paused:
             self._studio_trace('PLAYBACK_CUT_JUMP', target_ms=round(seconds * 1000))
             StudioPlaybackFlowMixin._seek_immediate(self, seconds, accurate=accurate, cut_jump=True)
@@ -1009,7 +1483,8 @@ class StudioPlaybackFlowMixin:
         if moved and self._playhead_centered():
             self.timeline.center_playhead(round(seconds * 1000), force=True)
 
-    def _seek_immediate(self, seconds: float, *, accurate: bool = True, cut_jump: bool = False) -> None:
+    def _seek_immediate(self, seconds: float, *, accurate: bool = True, cut_jump: bool = False,
+                        terminal_edit: bool = False) -> None:
         if getattr(self, "_empty_playback_state", False) or not self.video.controller:
             return
         timeline_ms = round(seconds * 1000)
@@ -1030,15 +1505,23 @@ class StudioPlaybackFlowMixin:
             self._next_decoder_cut_stop = None
             previous_audio_preflight = getattr(self,'_cut_audio_preflight',False)
             self._cut_audio_preflight = previous_audio_preflight or cut_jump
+            # A gap/audio-only bind publishes position_changed synchronously.
+            # That sample is from the binding step, before the seek has picked
+            # its final clock. Publish captions and the cursor once below.
+            prior_dispatch=getattr(self,'_dispatching_project_seek',False)
+            self._dispatching_project_seek=True
             try:
                 preview = self._activate_multitrack_preview(timeline_ms)
             finally:
+                self._dispatching_project_seek=prior_dispatch
                 self._explicit_project_seek = False
                 self._cut_audio_preflight = previous_audio_preflight
             source_seconds = seconds
             if preview is not None:
                 target, _switched = preview
-                source_seconds = int(target["source_ms"]) / 1000.0
+                source_seconds = preview_source_seconds(target, timeline_ms, requested_seconds=seconds)
+                if terminal_edit or getattr(self, '_frame_step_boundary_target', None) == timeline_ms:
+                    source_seconds = _terminal_picture_time(self.video.controller, target, timeline_ms, source_seconds)
                 record_clip_time_trace(
                     ClipTimeTrace(
                         project_target_ms=int(timeline_ms),
@@ -1048,8 +1531,9 @@ class StudioPlaybackFlowMixin:
                         source_in_ms=int(target.get("source_in_ms") or 0),
                         playback_rate=float(target.get("playback_rate") or 1.0),
                         computed_source_ms=int(target["source_ms"]),
-                        decoder_requested_ms=(timeline_ms if getattr(self, '_playback_mode', 'source') == 'cut_preview'
-                                              else int(target["source_ms"])),
+                        decoder_requested_ms=(timeline_ms + getattr(getattr(self, '_cut_preview', None), 'shift', 0)
+                                              if getattr(self, '_playback_mode', 'source') == 'cut_preview'
+                                              else source_seconds * 1000),
                         decoder_reported_ms=None,
                         frame_pts_ms=None,
                         presentation_ms=int(timeline_ms),
@@ -1064,8 +1548,9 @@ class StudioPlaybackFlowMixin:
                 if mapped is not None:
                     source_seconds = mapped.source_ms / 1000.0
             prepared = getattr(self, '_playback_mode', 'source') == 'cut_preview'
+            cut = getattr(self, '_cut_preview', None)
             if prepared:
-                source_seconds = seconds
+                source_seconds = seconds + getattr(cut, 'shift', 0) / 1000.0
             self._defer_next_video_position_follow = True
             from time import perf_counter
             seek_begun = perf_counter()
@@ -1073,9 +1558,30 @@ class StudioPlaybackFlowMixin:
             previous_dispatch = getattr(self, '_dispatching_project_seek', False)
             self._dispatching_project_seek = True
             try:
-                self.video.seek(source_seconds, accurate=accurate or short_preview, project_ms=timeline_ms)
+                # A terminal W can replace the EDL with the original recording.
+                # switch_media_at_async has just posted loadfile with that exact
+                # source PTS. A second seek revokes the first eligible epoch.
+                loaded = (terminal_edit and not prepared and preview is not None and _switched
+                          and target.get('switch_seek_posted') and target.get('mode') == 'primary'
+                          and getattr(self, '_playback_mode', None) == 'mapped'
+                          and getattr(self.video.controller, 'owned_frames', None) is not None
+                          and self.video._paused and not self.video.playback_intended
+                          and not getattr(self.video, '_seek_hold_active', False)
+                          and not getattr(self.video, '_av_sync_map', None)
+                          and not getattr(self.video, '_media_streaming', False)
+                          and not getattr(self, '_next_decoder_cut_stop', None))
+                if not loaded and not (prepared and getattr(cut, 'take_seek', lambda: False)()):
+                    self.video.seek(source_seconds, accurate=accurate or short_preview, project_ms=timeline_ms)
             finally:
                 self._dispatching_project_seek = previous_dispatch
+            self._paused_piece_start = None
+            if (accurate and preview is not None and target.get('mode') == 'primary'
+                    and getattr(self, '_playback_mode', '') == 'mapped'
+                    and self.video._paused and not getattr(self.video, 'playback_intended', False)
+                    and timeline_ms == target.get('timeline_in_ms')
+                    and target.get('source_ms') == target.get('source_in_ms')):
+                self._paused_piece_start = (id(self.project), self.video._playback_clock.generation,
+                                            target['clip_id'], timeline_ms, target['source_ms'])
             pending_end = getattr(self,'_next_decoder_cut_stop',None)
             self._next_decoder_cut_stop = None
             if pending_end and pending_end[0] is self.video.controller:
@@ -1089,6 +1595,8 @@ class StudioPlaybackFlowMixin:
             if self._defer_next_video_position_follow:
                 self._defer_next_video_position_follow = False
                 self._apply_project_playhead(timeline_ms, defer_follow=True)
+            if getattr(self, '_composition_owed', False):
+                self._sync_video_compositor(timeline_ms)
         except RuntimeError as exc:
             self._defer_next_video_position_follow = False
             self._next_decoder_cut_stop = None
@@ -1303,7 +1811,14 @@ class StudioPlaybackFlowMixin:
 
     @observed('player.toggle')
     def _toggle_playback(self) -> None:
-        if getattr(self, "_empty_playback_state", False) or not self.video.controller:
+        recovery = getattr(self.video, '_recovery_request', None)
+        if recovery is not None and recovery.get('intent') is not None:
+            paused = bool(recovery['intent']['playing'])
+            self.video.set_paused(paused)
+            self._sync_play_button(paused)
+            return
+        if (getattr(self, "_empty_playback_state", False)
+                or not self.video.controller and not getattr(self.video, 'playback_source_dead', False)):
             return
         if getattr(self, '_review_playback', None) is not None:
             # Transport play/pause is ordinary playback: the selection follows
@@ -1330,16 +1845,14 @@ class StudioPlaybackFlowMixin:
         try:
             if getattr(self, '_loop_enabled', False) and self.video._paused:
                 self._exit_cue_loop_for_navigation(int(self.timeline.playhead_ms))
-            duration = timeline_duration_ms(self.project) if self.project else 0
-            if self.video.at_eof and duration and int(self.timeline.playhead_ms) >= duration - 1:
-                # Timeline 0, not source 0: a head-trimmed sequence must
-                # restart at the first retained frame instead of the deleted
-                # head (which would immediately trigger the gap re-seek).
-                self._seek(0.0)
-                self.video.set_paused(False)
-                self._sync_play_button(False)
-                return
             if self.video.at_eof:
+                duration = timeline_duration_ms(self.project) if self.project else 0
+                if duration and int(self.timeline.playhead_ms) >= duration - 1:
+                    # Restart at the timeline's first retained frame after a head trim.
+                    self._seek(0.0)
+                    self.video.set_paused(False)
+                    self._sync_play_button(False)
+                    return
                 self._seek(self.timeline.playhead_ms / 1000.0)
             paused = bool(self.video.playback_position_snapshot().paused)
             cut = getattr(self, '_cut_preview', None)
@@ -1406,7 +1919,12 @@ class StudioPlaybackFlowMixin:
             masks = getattr(self.video, 'object_masks', None)
             if masks:
                 masks.paused_edit_ms = None
-            self.video.frame_step(backwards, repeat=getattr(self, '_shortcut_is_repeat', False))
+            boundary = _step_at_edit(self, backwards)
+            if boundary is not None:
+                self._frame_step_boundary_target = boundary
+                self._seek(boundary / 1000.)
+            else:
+                self.video.frame_step(backwards, repeat=getattr(self, '_shortcut_is_repeat', False))
             self._sync_play_button(True)
 
     def _defer_frame_step(self, backwards, seek_request):
@@ -1565,6 +2083,8 @@ class StudioPlaybackFlowMixin:
 
     @observed('player.state')
     def _playback_state_changed(self, paused: bool) -> None:
+        if not paused:
+            self._paused_piece_start = None
         if getattr(self, '_closing_project', False):
             return
         if hasattr(self, 'timeline'):
@@ -1586,12 +2106,7 @@ class StudioPlaybackFlowMixin:
                 self._sync_video_compositor(int(self.timeline.playhead_ms))
             return
         if paused and self.project is not None and hasattr(self,'position_label'):
-            text = format_timeline_timecode(self.timeline.playhead_ms)
-            if self.position_label.text() != text:
-                self.position_label.setText(text)
-            field = getattr(self,'timecode_input',None)
-            if field is not None and not field.hasFocus() and field.text()!=text:
-                field.setText(text)
+            _display_playhead_time(self, self.timeline.playhead_ms)
         if (paused and self.project is not None and not getattr(self, '_review_mode', False)
                 and not getattr(self, '_manual_selection_hold', False)):
             # Paused in a gap: show the caption Q/W would edit (nearest boundary).
@@ -1613,6 +2128,9 @@ class StudioPlaybackFlowMixin:
             selection_state()
         self._sync_play_button(paused)
         self._resource_governor.set_playback(not paused)
+        settle = getattr(getattr(self, '_cut_preview', None), 'settle', None)
+        if paused and callable(settle):
+            settle()
         from .playback_selection_boxes import playback_state_changed as boxes_follow_playback
         boxes_follow_playback(self, paused)   # boxes show while paused only (2026-12-09)
         if paused and self.selected_cue_id and getattr(self, '_selection_needs_hydration', False):
@@ -1652,6 +2170,9 @@ class StudioPlaybackFlowMixin:
             current = self.video.visual_position()
             target = max(0.0, current + seconds)
             route_ms = round(target * 1000)
+            if getattr(getattr(self, '_cut_preview', None), 'shift', 0):
+                self._seek(target)               # the list's own times are not the film's
+                return
             if getattr(self, "_playback_mode", "source") == "mapped" and self.project:
                 # visual_position() is source-domain; the visual route prep
                 # expects a timeline position. Translate before preparing.
@@ -1726,6 +2247,11 @@ class StudioPlaybackFlowMixin:
                     self.speed_box.blockSignals(False)
             if self.video.controller:
                 self.video.set_speed(value)
+            else:
+                recovery = getattr(self.video, '_recovery_request', None)
+                intent = recovery.get('intent') if recovery is not None else None
+                if intent is not None and intent['project'] is self.project:
+                    intent['speed'] = float(value)
             if self.project:
                 self._sync_video_compositor(int(self.timeline.playhead_ms))
             if resume:
@@ -1778,5 +2304,7 @@ class StudioPlaybackFlowMixin:
             self._show_video_error(str(exc))
 
     def _show_video_error(self, message: str) -> None:
-        self.save_state.setText(message if message.startswith(('播放器通信', '播放器重新初始化')) else '视频预览不可用')
+        # The preview's own sentences say what happened and what to do; an exception's text does not.
+        plain = message.startswith(('播放器', '预览播放器', '媒体', '显卡')) and message.endswith('。')
+        self.save_state.setText(message if plain else '视频预览不可用')
         self.video.setToolTip(message)

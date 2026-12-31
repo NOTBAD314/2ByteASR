@@ -12,6 +12,7 @@ from ..timeline.interval_end_index import IntervalEndIndex
 from bisect import bisect_left, bisect_right
 from collections import OrderedDict
 from collections.abc import Iterable
+from contextlib import contextmanager
 from dataclasses import replace
 from functools import wraps
 from math import ceil
@@ -100,7 +101,7 @@ from .timeline_pointer_press import TimelinePointerPressMixin
 from .timeline_pointer_motion import TimelinePointerMotionMixin
 from .timeline_keyboard import TimelineKeyboardMixin
 from .timeline_static_damage import TimelineStaticDamageMixin
-from .timeline_static_pan import TimelineStaticPanMixin
+from .timeline_static_pan import PAN_SETTLE_MS, TimelineStaticPanMixin
 from .timeline_static_ripple import TimelineStaticRippleMixin
 from .timeline_static_zoom import TimelineStaticZoomMixin
 
@@ -125,6 +126,12 @@ class WaveformTimeline(
     TimelineFeedbackMixin,
     QWidget,
 ):
+    # Asked for in every paint, set only when used (see SubtitleStudioPage: a name Qt does not know is slow).
+    _track_gain_drag = _gain_previews = _clip_gain_previews = _file_drop_preview = _media_drop_preview = None
+    _timing_paint_input = _shot_layer = owns_shortcut = _wave_arrivals = None
+    _track_resize_near = _caption_layout_pending = _caption_transform_active = _gain_line_click = False
+    _track_gain_row = ''
+
     # The visible length or the project length changed (the toolbar zoom slider follows it).
     view_changed = Signal()
     cue_selected = Signal(str)
@@ -347,6 +354,7 @@ class WaveformTimeline(
         self._group_lane_count = 1
         self._project_duration_ms = 0
         self._text_layout_cache: dict[str, tuple[tuple, str]] = {}
+        self._text_layout_hits = self._text_layout_misses = 0
         self._visible_cue_window_key: tuple[int, int] | None = None
         self._visible_cue_window: list[StudioCue] = []
         self._dense_cue_span_cache: dict[
@@ -396,6 +404,7 @@ class WaveformTimeline(
     def refresh_theme_palette(self) -> None:
         """Called by apply_application_theme after a theme switch."""
         self._timeline_palette_cache = None
+        self._retained_headers = None
         self.update()
 
     def set_tool_mode(self, mode: str) -> None:
@@ -423,10 +432,11 @@ class WaveformTimeline(
         )
         if normalized=='track_forward':
             pixmap=QPixmap(30,22);pixmap.fill(Qt.transparent)
-            painter=QPainter(pixmap);painter.setRenderHint(QPainter.Antialiasing)
-            path=QPainterPath();path.moveTo(2,11);path.lineTo(23,11);path.moveTo(15,4);path.lineTo(23,11);path.lineTo(15,18)
-            painter.setPen(QPen(QColor('#17121d'),6,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin));painter.drawPath(path)
-            painter.setPen(QPen(QColor('#FFD8F0'),3,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin));painter.drawPath(path);painter.end()
+            with QPainter(pixmap) as painter:
+                painter.setRenderHint(QPainter.Antialiasing)
+                path=QPainterPath();path.moveTo(2,11);path.lineTo(23,11);path.moveTo(15,4);path.lineTo(23,11);path.lineTo(15,18)
+                painter.setPen(QPen(QColor('#17121d'),6,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin));painter.drawPath(path)
+                painter.setPen(QPen(QColor('#FFD8F0'),3,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin));painter.drawPath(path)
             self._forward_cursor=QCursor(pixmap,2,11);self.setCursor(self._forward_cursor)
         else:self.setCursor(cursor)
         if had_preview_state:
@@ -450,9 +460,14 @@ class WaveformTimeline(
     def event(self, event) -> bool:
         if event.type()==QEvent.Type.ToolTip and event.pos().y()<6 and event.pos().x()>=self.TRACK_HEADER_WIDTH:
             area=getattr(self,'_render_work_area',None)
-            if area is not None and area.starts:
+            if area is not None and (area.starts or area.pending):
                 from ..i18n import tr
-                QToolTip.showText(event.globalPos(),area.error or tr('绿色：需要缓存；蓝灰色：已渲染，实时播放足够快'),self)
+                QToolTip.showText(event.globalPos(),area.error or tr('红色：需要预渲染　黄色：处理中　绿色：可用　蓝灰色：可用，实时播放流畅'),self)
+                return True
+        if event.type() == QEvent.Type.ToolTip and event.pos().y() <= self.RULER_HEIGHT and event.pos().x() < self.TRACK_HEADER_WIDTH:
+            note = self.range_note()
+            if note:
+                QToolTip.showText(event.globalPos(), note, self)
                 return True
         if (event.type() == QEvent.Type.NativeGesture
                 and event.gestureType() == Qt.NativeGestureType.ZoomNativeGesture):
@@ -462,29 +477,39 @@ class WaveformTimeline(
                 self._zoom_at(event.position().x(), 1.0 / scale)
                 event.accept()
                 return True
-        if event.type() in {QEvent.Type.WindowDeactivate, QEvent.Type.Hide} and getattr(self, '_track_gain_drag', None):
-            from .timeline_track_gain import finish
-            finish(self, cancel=True)
-        if (event.type() in {QEvent.Type.WindowDeactivate, QEvent.Type.UngrabMouse}
-                and getattr(self, '_scrub_drag', False)):
+        if (event.type() in (QEvent.Type.WindowDeactivate, QEvent.Type.UngrabMouse, QEvent.Type.FocusOut)
+                and hasattr(self, '_clip_scroll_timer')):
+            self.cancel_selection_gesture(interrupted=True)
             # Hiding can deliver deactivate/ungrab before hideEvent. Let
             # hideEvent cancel first, so navigation never resumes playback.
-            self._scrub_interrupt_timer.start(0)
+            if self._scrub_drag:
+                self._scrub_interrupt_timer.start(0)
         return super().event(event)
 
     def set_project(self, project: SubtitleProject | None) -> None:
         self.waveform_timing.cancel()
+        # Rebinding the same project also retires inspector drafts.
+        self._selection_binding = object()
         new_project = project is not self.project
         if new_project:
-            from .timeline_track_gain import finish
-            finish(self, cancel=True)
+            self._native_lanes = self._native_caption = None
+            self._retained_headers = None
+            self._moving_patch_surface = None
+            self._previous_wheel_pan = self._wheel_picture = None
+            self._wheel_pan_pending = False
+            self._last_navigation_click = self._selection_before_press = None
+            self._rough_audition = None
+            self._rough_ranges = ()
+            self.cancel_selection_gesture(interrupted=True, replacing=True)
             self.finish_scrub(commit=False)
             # Invalidate in-flight demand immediately, including while the
             # next project is hidden and has not painted its viewport yet.
             # Valid content-addressed images remain reusable in memory.
-            self._thumbnails.set_view(())
+            self._thumbnails.retire_project()
+            worker = getattr(self, "_waveform_tile_worker", None)
+            if worker is not None:
+                worker.retire_project()
             self._manual_view_hold = False
-            self._range_release(cancel=True)
             self._clear_media_razor()
             self._clear_razor_preview()
             self._media_edge_hover = None
@@ -507,6 +532,8 @@ class WaveformTimeline(
             self._thumbnails.image_failed.connect(self._image_failed)
         self.cancel_timing_edit()
         if project is not self.project:
+            if getattr(self._thumbnails,'index_link',None):
+                self._thumbnails.index_link.reset()
             self._unified_selection = False
             self.selected_audio_clip_ids.clear()
             self.selected_segment_ids.clear()
@@ -564,6 +591,8 @@ class WaveformTimeline(
                       == str(getattr(previous.metadata, 'source_path', '')))
         self.cache = cache
         if self.project and cache:
+            from ..projects.unified_document import attached
+            written = attached(self.project) is not None        # a length of its content comes in a step, not from a drawing
             source = _resolved_source(cache.metadata.source_path)
             target = next(
                 (
@@ -575,9 +604,9 @@ class WaveformTimeline(
             if target is not None:
                 stream = int(getattr(cache.metadata, "audio_stream", 0) or 0)
                 self.waveform_caches[waveform_cache_slot(target.asset_id, stream)] = cache
-                if not target.duration_ms:
+                if not target.duration_ms and not written:
                     target.duration_ms = cache.metadata.duration_ms
-            if (_resolved_source(self.project.media.path) == source
+            if (not written and _resolved_source(self.project.media.path) == source
                     and int(self.project.media.duration_ms or 0) <= 0):
                 # Waveform buckets round up to their block boundary. They are
                 # display data, not a replacement for the saved media clock.
@@ -607,6 +636,7 @@ class WaveformTimeline(
             self._media_refinement_pending=True
             return
         if (self._scrub_drag or self._range_drag is not None or self._clip_drag is not None
+                or self._drag or self._marquee_origin is not None or self._group_drag
                 or (self.tool_mode == 'razor' and perf_counter() - getattr(self, '_feedback_motion_at', 0) < .10)):
             if not self._feedback_refinement_timer.isActive():
                 self._feedback_refinement_timer.start()
@@ -680,7 +710,8 @@ class WaveformTimeline(
     def _thumbnail_refinement_ready(self, *_):
         # Decode results can arrive after a gesture has suspended the worker.
         # Keep the latest cells; don't repaint behind the moving cursor.
-        if self._scrub_drag or self._clip_drag is not None:
+        if (self._scrub_drag or self._clip_drag is not None or self._drag
+                or self._marquee_origin is not None or self._group_drag):
             self._media_refinement_ready(scope='filmstrip')
             return
         # A thumbnail changes video lane pixels, not the ruler, headers or waveforms.
@@ -690,7 +721,10 @@ class WaveformTimeline(
         now = perf_counter()
         from ..playback.playback_gc_budget import recent_gui_interaction
         since = getattr(self, '_filmstrip_held_since', None)
-        selecting = now < getattr(self, '_caption_input_until', 0.)
+        moving = (getattr(self, '_view_motion', False) and self.isVisible()
+                  and now - self._last_view_input < .10)
+        selecting = (now < getattr(self, '_caption_input_until', 0.) or moving
+                     or now < getattr(self,'_filmstrip_edit_until',0.))
         if ((selecting or (since is not None and recent_gui_interaction(.1)))
                 and (since is None or now - since < 2.) and not self._following()):
             if since is None:
@@ -707,7 +741,8 @@ class WaveformTimeline(
         cached=getattr(self,'_static_timeline_cache',None)
         if (not cached or self._following() or self._static_timeline_dirty or self._static_damage is not None
                 or getattr(self,'_partition_repaint',False) or getattr(self,'_refinement_repaint',None)
-                or cached[3][0]!=self.visible_start_ms or cached[3][3] or getattr(self,'_caption_transform_active',False)):
+                or cached[3][:2] != (self.visible_start_ms, self.visible_duration_ms)
+                or cached[3][3] or getattr(self,'_caption_transform_active',False)):
             self._media_refinement_ready(throttle=True, scope="filmstrip")
             return
         # FilmstripCache coalesces decoder replies for 16 ms. One pass
@@ -722,7 +757,9 @@ class WaveformTimeline(
         if not rows:
             return
         image = cached[1]
-        if not self._paint_static_rects(image, self._timeline_palette(), image.devicePixelRatioF(), rows, cached[3][4]):
+        with self._timeline_paint_pass():
+            patched = self._paint_static_rects(image, self._timeline_palette(), image.devicePixelRatioF(), rows, cached[3][4])
+        if not patched:
             self._media_refinement_ready(throttle=True, scope="filmstrip")
             return
         region = QRegion()
@@ -737,6 +774,11 @@ class WaveformTimeline(
             self.update()
 
     def refresh_media_graph(self, *, unchanged_caption_token=None, runtime=None, retained_partition=None) -> None:
+        # The immediate graph paint already requests all visible frames.
+        # Collect newly decoded cells during the same gesture for one patch.
+        if runtime is not None and self.isVisible():
+            self._filmstrip_edit_until=perf_counter()+.08
+        self._pointer_geometry_cache = None
         self._clear_razor_preview()
         if self.project and not any(
             track.id == self.selected_video_track_id for track in self.project.video_tracks
@@ -761,6 +803,16 @@ class WaveformTimeline(
                 pending = getattr(self, '_partition_repaint', None)
                 self._partition_repaint = (min(pending[0], retained_partition[0]),
                                            max(pending[1], retained_partition[1])) if pending else retained_partition
+                view = self._picture_view()
+                if (view and not view[3] and not view[4] and not self._following()
+                        and view[:3] == (self.visible_start_ms, self.visible_duration_ms, self._content_right())):
+                    # A cut can cross the dense LOD threshold, changing every
+                    # visible media card. The caption rows stay untouched.
+                    with self._in_picture(view):
+                        rows = self._media_repaint_region()
+                    if not rows.isEmpty():
+                        QWidget.update(self, rows)
+                        return
                 QWidget.update(self)
             else:
                 self.update()
@@ -901,6 +953,8 @@ class WaveformTimeline(
         self.subtitle_layer_changed.emit(layer)
 
     def update(self, *args):
+        self._pointer_geometry_cache = None
+        self._exact_zoom_view = None
         # A whole-widget update invalidates the static timeline. A partial
         # one (a rect or region) only records damage that the next paint
         # redraws into the cached picture (timeline_static_damage), unless
@@ -922,6 +976,8 @@ class WaveformTimeline(
         super().update(*args)
 
     def closeEvent(self,event):
+        self._moving_patch_surface = None
+        self._retained_headers = None
         self._thumbnails.close()
         super().closeEvent(event)
 
@@ -969,7 +1025,8 @@ class WaveformTimeline(
         if without_clock_selection and not self._clock_selection_is_dynamic():
             return None
         moved = self.visible_start_ms - start
-        if moved == 0:
+        if moved == 0 or (self._at_panned_picture(view) and not getattr(self, '_refinement_repaint', None)
+                          and not getattr(self, '_partition_repaint', False)):
             return 0
         if moved < 0 or extra <= 0:
             return None
@@ -990,7 +1047,15 @@ class WaveformTimeline(
                 self._wave_reveals = []
         selection = (self.selected_id, self.selected_ids, self.selection_scope)
         duration, overscan = self.visible_duration_ms, self._render_extra_px
-        if without:
+        # The marquee is drawn entirely in the dynamic pass, including selected
+        # media. A refinement or resize must not bake a transient choice in.
+        media_selection = None
+        if self._marquee_origin is not None:
+            media_selection = (self.selected_segment_id, self.selected_segment_ids,
+                               self.selected_video_clip_id, self.selected_audio_clip_ids)
+            self.selected_segment_id, self.selected_segment_ids = "", set()
+            self.selected_video_clip_id, self.selected_audio_clip_ids = "", set()
+        if without or media_selection is not None:
             self.selected_id, self.selected_ids, self.selection_scope = "", set(), SelectionScope.empty()
         try:
             if extra:
@@ -1008,21 +1073,42 @@ class WaveformTimeline(
             self._render_extra_px = overscan
             self.visible_duration_ms = duration
             self.selected_id, self.selected_ids, self.selection_scope = selection
+            if media_selection is not None:
+                (self.selected_segment_id, self.selected_segment_ids,
+                 self.selected_video_clip_id, self.selected_audio_clip_ids) = media_selection
 
-    def _paint_timeline(self, event):
+    @contextmanager
+    def _timeline_paint_pass(self):
+        """Share layout within one raster pass, including decoder callbacks.
+
+        Fractional row edges can involve neighbouring waveforms. Keep their
+        misses on the tile worker even when painting outside paintEvent.
+        """
+        previous_geometry = getattr(self, '_paint_geometry_cache', None)
+        previous_jobs = getattr(self, '_waveform_tile_jobs', None)
         self._paint_geometry_cache = {}
-        self._waveform_tile_jobs = {}
+        jobs = self._waveform_tile_jobs = {}
         try:
-            self._paint_timeline_frame(event)
+            yield
         finally:
-            self._paint_geometry_cache = None
-        if self._waveform_tile_jobs:
+            self._paint_geometry_cache = previous_geometry
+            self._waveform_tile_jobs = previous_jobs
+        if jobs:
             worker = getattr(self, '_waveform_tile_worker', None)
             if worker is None:
                 from .waveform_tiles import WaveformTileWorker
                 self._waveform_tile_worker = worker = WaveformTileWorker(self)
                 worker.ready.connect(self._waveform_tile_ready)
-            worker.submit(self._waveform_tile_jobs,self.project)
+            worker.submit(jobs, self.project)
+
+    def draws_an_edit(self) -> bool:
+        """The next paint makes the picture of the film anew, not only the playhead."""
+        return bool(getattr(self, '_static_timeline_dirty', False) or self._ripple_shift is not None
+                    or self._static_damage is not None)
+
+    def _paint_timeline(self, event):
+        with self._timeline_paint_pass():
+            self._paint_timeline_frame(event)
 
     def prepare_static_picture(self) -> bool:
         """Build the static picture now, without painting the widget.
@@ -1035,19 +1121,8 @@ class WaveformTimeline(
         """
         if self.project is None or self.width() <= 0 or self.height() <= 0:
             return False
-        self._paint_geometry_cache = {}
-        self._waveform_tile_jobs = {}
-        try:
+        with self._timeline_paint_pass():
             self._static_picture(self._timeline_palette(), self.devicePixelRatioF())
-        finally:
-            self._paint_geometry_cache = None
-        if self._waveform_tile_jobs:
-            worker = getattr(self, '_waveform_tile_worker', None)
-            if worker is None:
-                from .waveform_tiles import WaveformTileWorker
-                self._waveform_tile_worker = worker = WaveformTileWorker(self)
-                worker.ready.connect(self._waveform_tile_ready)
-            worker.submit(self._waveform_tile_jobs, self.project)
         return True
 
     def _paint_timeline_frame(self, event):
@@ -1062,6 +1137,7 @@ class WaveformTimeline(
         cached = getattr(self, "_static_timeline_cache", None)
         self._paint_item_counts = {'viewport_height': self.height()}
         self._paint_envelope_hits = self._paint_envelope_misses = 0
+        wheel_extra = self._wheel_overscan(cached, dpr)
         shift = None
         if cached is not None and cached[0] == key and not getattr(self, '_static_timeline_dirty', False):
             shift = self._static_shift(cached[3] if len(cached) > 3 else None, dpr)
@@ -1086,7 +1162,7 @@ class WaveformTimeline(
             if preview is not None:
                 self._last_paint_stats = {**cached[2], 'static_cache_hit': False, 'static_zoom_preview': True}
                 return preview, 0
-        if (shift is None and cached is not None and cached[0] == key
+        if (shift is None and not wheel_extra and cached is not None and cached[0] == key
                 and not getattr(self, '_static_timeline_dirty', False)
                 and not refinement and not getattr(self, '_partition_repaint', False)):
             # A pan at the same zoom scrolls the picture (timeline_static_pan).
@@ -1128,10 +1204,13 @@ class WaveformTimeline(
             began = perf_counter()
             if (shift == 0 and self._static_damage is None
                     and cached[3][0] == self.visible_start_ms and not cached[3][3] and not cached[3][4]
-                    and not self._following() and getattr(self,'_partition_cached_selection',None) == self._media_selection_key()
+                    and not self._following()
+                    and getattr(self, '_partition_cached_selection', None) == self._drawn_media_selection()
                     and self._patch_media_rows(cached[1], palette, dpr, span, cached[2].get('video_dense_lod'))):
                 counts = {**cached[2], **self._paint_item_counts}
                 self._static_timeline_cache = (key, cached[1], counts, cached[3])
+                self._static_layout_sig = self._static_layout_signature()
+                self._static_media_edges = self._media_row_edges()
                 self._static_rendered_at = perf_counter()
                 self._static_render_seconds = self._static_rendered_at-began
                 self._last_paint_stats = {**counts, 'static_cache_hit':False, 'retained_media_repaint':True}
@@ -1148,25 +1227,58 @@ class WaveformTimeline(
         if shift is None:
             following = self._following()
             content = self._content_right() - self.TRACK_HEADER_WIDTH
-            extra = round(content * self.FOLLOW_OVERSCAN) if following and content > 1 else 0
+            extra = wheel_extra or (round(content * self.FOLLOW_OVERSCAN) if following and content > 1 else 0)
             size = (max(1, round((self.width() + extra) * dpr)), max(1, round(self.height() * dpr)))
             if cached is not None and cached[0] == key and (cached[1].width(), cached[1].height()) == size:
                 image = cached[1]
             else:
                 image = QPixmap(*size)
                 image.setDevicePixelRatio(dpr)
+            # First paint can install fallback fonts while drawing icons.
+            header_key = self._edit_header_key(key) if cached is not None else None
+            retained = self._retained_headers
+            fixed_headers = self._fixed_headers_for_zoom(cached, key, dpr)
+            if retained is not None and retained[0] == header_key:
+                fixed_headers = retained[1]
             image.fill(Qt.GlobalColor.transparent)
             render_started = perf_counter()
-            backing = QPainter(image)
-            backing.setFont(self.font())
             without = self._clock_selection_is_dynamic()
-            view = (self.visible_start_ms, self.visible_duration_ms, self._content_right(), extra, without)
-            self._render_static(backing, palette, extra, without)
-            backing.end()
+            current = origin = self.visible_start_ms
+            if wheel_extra:
+                # Centre the current view within the same overscan playback
+                # uses. Only the raster moves; hit tests keep the real clock.
+                origin = max(self._scroll_minimum(), current - round(self.visible_duration_ms * extra / (2 * content)))
+            view = (origin, self.visible_duration_ms, self._content_right(), extra, without)
+            self._using_fixed_headers = fixed_headers is not None
+            backing = QPainter(image)
+            try:
+                self.visible_start_ms = origin
+                backing.setFont(self.font())
+                self._render_static(backing, palette, extra, without)
+                if fixed_headers is not None:
+                    backing.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+                    backing.drawPixmap(0, 0, fixed_headers)
+                    self._paint_item_counts['fixed_headers_reused'] = True
+            finally:
+                self.visible_start_ms = current
+                self._using_fixed_headers = False
+                backing.end()
+            if header_key is not None and fixed_headers is None:
+                column = image.copy(0, 0, round((self.TRACK_HEADER_WIDTH - 4) * dpr), image.height())
+                self._retained_headers = None if column.isNull() else (header_key, column)
             self._static_timeline_cache = (key, image, dict(self._paint_item_counts), view)
-            self._partition_cached_selection = self._media_selection_key()
+            self._moving_patch_surface = None
+            self._partition_cached_selection = self._drawn_media_selection()
             self._static_timeline_dirty = False
             self._static_damage = None
+            # An edit, resize or theme change can already have replaced
+            # the approximate pan/zoom/ripple with this exact raster. Its
+            # pending settle must not invalidate the same picture again.
+            if self._static_pan_settle is not None:
+                self._static_pan_settle.stop()
+            self._wheel_picture = view if wheel_extra else None
+            if wheel_extra:
+                self._schedule_static_settle(PAN_SETTLE_MS)
             self._end_zoom_preview()
             self._ripple_settling = False
             self._static_media_edges = self._media_row_edges()
@@ -1178,7 +1290,7 @@ class WaveformTimeline(
             self._static_media_duration = self._duration_ms()
             self._finish_static_refresh(render_started)
             self._last_paint_stats = {**self._paint_item_counts, 'static_cache_hit': False}
-            shift = 0
+            shift = self._static_shift(view, dpr) if wheel_extra else 0
         else:
             image = cached[1]
             self._last_paint_stats = {**cached[2], 'static_cache_hit': not slid, 'static_shift_px': shift}
@@ -1198,22 +1310,24 @@ class WaveformTimeline(
         patch.setDevicePixelRatio(dpr)
         patch.fill(Qt.GlobalColor.transparent)
         offset = top / dpr
-        backing = QPainter(patch)
-        backing.setFont(self.font())
-        backing.translate(0, -offset)
         visible_start = self.visible_start_ms
         # Paint in the cache's coordinates. During playback its overscan
         # still covers the current view, which is displayed with `shift`.
+        backing = QPainter(patch)
         try:
+            backing.setFont(self.font())
+            backing.translate(0, -offset)
             self.visible_start_ms = view[0]
             self._render_static(backing, palette, view[3], view[4], media_partition="pinned")
         finally:
             self.visible_start_ms = visible_start
             backing.end()
         backing = QPainter(image)
-        backing.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
-        backing.drawPixmap(QPointF(0, offset), patch)
-        backing.end()
+        try:
+            backing.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+            backing.drawPixmap(QPointF(0, offset), patch)
+        finally:
+            backing.end()
         return True
 
     def _finish_static_refresh(self, started):
@@ -1231,6 +1345,18 @@ class WaveformTimeline(
 
     def _paint_timeline_present(self, event, image, shift, palette, dpr):
         painter = QPainter(self)
+        try:
+            outlined = getattr(self, '_outlined_media', None), getattr(self, '_media_outline_region', QRegion())
+            self._draw_timeline_layers(painter, image, shift, palette, dpr)
+        finally:
+            painter.end()
+        if outlined != (self._outlined_media, self._media_outline_region):
+            # Whoever changed the choice may have asked for another part of the lanes only.
+            missed = (outlined[1] | self._media_outline_region) - event.region()
+            if not missed.isEmpty():
+                QWidget.update(self, missed)
+
+    def _draw_timeline_layers(self, painter, image, shift, palette, dpr):
         if shift == 0 and image.width() == round(self.width() * dpr):
             painter.drawPixmap(0, 0, image)
         else:
@@ -1258,21 +1384,51 @@ class WaveformTimeline(
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawRoundedRect(rect.adjusted(-2, -2, 2, 2), 6, 6)
                 painter.restore()
+        self._outlined_media = self._media_selection_key()
+        if self._marquee_rect is not None:
+            self._media_outline_region = QRegion()          # drawn with the box, on ground the box repaints
+        else:
+            zoomed = self._last_paint_stats.get('static_zoom_preview')
+            with self._in_picture(None if zoomed else view):
+                # On the grid of the picture: rounding to device pixels must not move an outline off its card.
+                painter.save()
+                painter.setClipRect(QRect(self.TRACK_HEADER_WIDTH, 0,
+                                          max(0, self._content_right() - self._render_extra_px - self.TRACK_HEADER_WIDTH),
+                                          self.height()), Qt.ClipOperation.IntersectClip)
+                painter.translate(-shift / dpr, 0)
+                self._media_outline_region = self._paint_media_selection(painter, palette).translated(-round(shift / dpr), 0)
+                painter.restore()
         self._paint_item_counts = {'viewport_height': self.height()}
         if (self._drag or self.waveform_timing.gesture or self._rehearsing) and self._timing_preview:
             speaker_rects,translation,_waveform=self._track_layout()
             rows=list(speaker_rects.values())+([translation] if translation else [])
             if rows:
                 top=min(row.top() for row in rows);bottom=max(row.bottom() for row in rows)
-                region=QRect(0,max(self.RULER_HEIGHT,round(top)),self.width(),max(1,round(bottom-top)+2))
+                # Paint only visible caption content. Headers, the ruler, and
+                # lanes below a vertically scrolled row stay in the base.
+                region = self._track_viewport().intersected(
+                    QRectF(self.TRACK_HEADER_WIDTH, top, self._content_right()-self.TRACK_HEADER_WIDTH,
+                           bottom-top+2))
                 painter.save()
                 painter.setClipRect(region)
-                self._paint_timeline_contents(painter,QPaintEvent(region),palette,timing_only=True)
+                self._paint_timeline_contents(painter,QPaintEvent(region.toAlignedRect()),palette,timing_only=True)
                 painter.restore()
             self._paint_timing_guides(painter,palette)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         self._paint_active_cues(painter, palette)
-        preview_range = getattr(self, '_highlight_preview_range', None)
+        ranges = getattr(self, "_rough_ranges", ())
+        if ranges and self.project is not None:
+            from bisect import bisect_left
+            first = bisect_left(ranges, self.visible_start_ms, key=lambda r: r[1])
+            for i in range(first, len(ranges)):
+                start, end = ranges[i]
+                left = max(self.TRACK_HEADER_WIDTH, self._time_to_x(start))
+                if left >= self._content_right():
+                    break
+                right = min(self._content_right(), self._time_to_x(end))
+                if right > left:
+                    painter.fillRect(QRectF(left, self.RULER_HEIGHT-5, right-left, 5), QColor("#ed6854"))
+        preview_range = getattr(self, "_rough_audition", None) or getattr(self, "_highlight_preview_range", None)
         if preview_range:
             start, end = preview_range
             left=max(self.TRACK_HEADER_WIDTH,self._time_to_x(start))
@@ -1304,6 +1460,11 @@ class WaveformTimeline(
             painter.setPen(QPen(QColor(palette.clip_selected_border), 1, Qt.PenStyle.DashLine))
             painter.drawRect(rect)
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, tr('空白 · {key} 闭合', key=self._delete_key_text()))
+        if self._group_drag and self._group_drag.get('moved'):
+            self._paint_selection_feedback(painter, palette, moving=True)
+        if self._marquee_rect is not None:
+            self._paint_selection_feedback(painter, palette)
+            self._paint_marquee(painter, palette)
         self._paint_edge_feedback(painter, palette)
         self.waveform_timing.paint(painter, palette)
         from .timeline_track_gain import paint_line
@@ -1324,7 +1485,6 @@ class WaveformTimeline(
         elif self.tool_mode == "merge":
             from . import timeline_merge
             timeline_merge.paint(self, painter, palette, self._merge_preview_state())
-        painter.end()
 
     def _patch_waveform_rows(self, cached, palette, dpr):
         image, view = cached[1], cached[3]
@@ -1409,35 +1569,49 @@ class WaveformTimeline(
         if not dirty.isEmpty():
             QWidget.update(self, dirty)
 
+    def _media_repaint_region(self):
+        region = QRegion()
+        for rect in (*self._lanes_with_rows().values(), *self._audio_track_rects().values()):
+            region |= QRegion(rect.toAlignedRect().intersected(self.rect()))
+        return region
+
     def _patch_media_rows(self, image, palette, dpr, span, prior_lod):
         # Several existing lane painters replace their clip. Render to a
         # private device, then blit only the video and audio rows into the
         # previous correct static picture.
-        region = QRegion()
-        for rect in (*self._lanes_with_rows().values(), *self._audio_track_rects().values()):
-            region |= QRegion(rect.toAlignedRect().intersected(self.rect()))
+        region = self._media_repaint_region()
         if region.isEmpty():
             return False
         # Repaint the whole original clip, its outer joins and the track
         # header. Time mapping and the neighbours' full shapes stay exact.
         left = math.floor(self._time_to_x(span[0])) - 32
         right = math.ceil(self._time_to_x(span[1])) + 32
-        if (right < self.TRACK_HEADER_WIDTH or left > self._content_right()
-                or right - left > (self._content_right() - self.TRACK_HEADER_WIDTH) * .6):
-            return False
         left, right = max(0,left), min(self.width(),right)
         columns = QRegion(QRect(0,0,self.TRACK_HEADER_WIDTH,self.height()))
-        columns |= QRegion(QRect(left,0,max(1,right-left+1),self.height()))
+        if right >= self.TRACK_HEADER_WIDTH and left <= self._content_right():
+            columns |= QRegion(QRect(left,0,max(1,right-left+1),self.height()))
+        else:
+            # An off-screen split still changes the track's header count.
+            left = right = self.TRACK_HEADER_WIDTH
         region &= columns
         # A narrow clip can still have a rounded cap or join wider than its
         # true interval. Include neighbours beyond the copied columns.
-        scratch = QPixmap(image.size())
+        # A long original clip may fill the viewport. It still does not
+        # invalidate the captions. Crop the device on whole pixel boundaries.
+        bounds = region.boundingRect()
+        top = max(0, math.floor((bounds.top() - 32) * dpr))
+        end = min(image.height(), math.ceil((bounds.bottom() + 33) * dpr))
+        width = min(image.width(), math.ceil((bounds.right() + 33) * dpr))
+        scratch = QPixmap(width, end - top)
+        if scratch.isNull():
+            return False
         scratch.setDevicePixelRatio(dpr)
         scratch.fill(Qt.transparent)
         painter = QPainter(scratch)
         try:
             self._partition_time_window = (self._x_to_time(left-32)-1, self._x_to_time(right+32)+1)
             painter.setFont(self.font())
+            painter.translate(0, -top / dpr)
             # Keep the sample windows of untouched rows as well. Their
             # progressive updates still have to invalidate the backing.
             self._paint_timeline_contents(painter, QPaintEvent(self.rect()), palette, media_partition=True)
@@ -1449,7 +1623,7 @@ class WaveformTimeline(
         painter = QPainter(image)
         try:
             painter.setClipRegion(region)
-            painter.drawPixmap(0, 0, scratch)
+            painter.drawPixmap(QPointF(0, top / dpr), scratch)
         finally:
             painter.end()
         return True
@@ -1518,7 +1692,9 @@ class WaveformTimeline(
             shift = (round(-delta * self.visible_duration_ms * .12 / 120)
                      if not angle.isNull() else
                      round(-delta * self.visible_duration_ms / max(1, self._content_right()-self.TRACK_HEADER_WIDTH)))
-            self.set_visible_window(self.visible_start_ms + shift, self.visible_duration_ms)
+            before = self.visible_start_ms
+            self.set_visible_window(before + shift, self.visible_duration_ms)
+            self._note_wheel_pan(before)
         if self.tool_mode == "razor" and self._razor_drag is None:
             # Keep the hover cut under the pointer after zooming/scrolling.
             self._update_razor_hover(event.position(), event.modifiers())
@@ -1531,7 +1707,7 @@ class WaveformTimeline(
         # otherwise multiplies the zoom on every return.
         old_width = event.oldSize().width() - self.TRACK_HEADER_WIDTH - self.vertical_scrollbar.width()
         new_width = self._content_right() - self.TRACK_HEADER_WIDTH
-        if getattr(self, '_preserve_zoom_on_resize', False):
+        if getattr(self, '_preserve_zoom_on_resize', False) or getattr(self, '_workspace_resizing', False):
             pass
         elif old_width > 1 and new_width > 1 and self._view_mode == 'manual':
             self.visible_duration_ms = max(1000, round(self.visible_duration_ms * new_width / old_width))

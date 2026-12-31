@@ -5,6 +5,8 @@ Part of ``WaveformTimeline`` (see ``studio_timeline.py``).
 
 from __future__ import annotations
 
+from bisect import bisect_left
+from operator import attrgetter
 from time import perf_counter
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
@@ -13,6 +15,38 @@ from ..timeline.studio_edit_sequence import sequence_of
 from .studio_video_track import paint_project_video_track, paint_video_track, paint_video_track_header
 from ..design.timeline_theme import TimelinePalette
 from ..i18n import tr
+
+
+_CLIP_ORDER = attrgetter('timeline_in_ms', 'timeline_out_ms', 'id')
+
+
+def _aligned_picture(clips, item, identity):
+    """Validated lanes are sorted by interval then ID, even on overlapping tracks."""
+    index = bisect_left(clips, (item.timeline_in_ms, item.timeline_out_ms, identity), key=_CLIP_ORDER)
+    if index < len(clips) and clips[index].id == identity:
+        return clips[index]
+    return None
+
+
+def _visible_effects(clips, segments, rates=None):
+    """Read only the effects paint_video_track can ask for on a long primary lane."""
+    if segments is not None and len(segments) * 8 < len(clips):
+        result = {}
+        for segment in segments:
+            clip = _aligned_picture(clips, segment, segment.id)
+            if clip is None:
+                break  # Legacy geometry or an in-flight drag may not be aligned.
+            result[clip.id] = clip.effects
+            if rates is not None and clip.playback_rate != 1.:
+                rates[clip.id] = clip.playback_rate
+        else:
+            return result
+    result = {}
+    for clip in clips:
+        result[clip.id] = clip.effects
+        if rates is not None and clip.playback_rate != 1.:
+            rates[clip.id] = clip.playback_rate
+    return result
 
 
 class TimelineMediaLanesMixin:
@@ -121,10 +155,7 @@ class TimelineMediaLanesMixin:
         from ..timeline.studio_clip_edit import trim_bounds, media_edit_limit
         from ..timeline.studio_media_pool import asset_by_id
         x = event.position().x()
-        distance, edge = min((abs(x-self._time_to_x(clip.timeline_in_ms)), 'trim_left'),
-                             (abs(x-self._time_to_x(clip.timeline_out_ms)), 'trim_right'))
-        radius = self._trim_radius(clip)
-        mode = edge if radius and distance <= radius else 'move'
+        mode = self._clip_zone(clip, x) or 'move'
         asset = asset_by_id(self.project, clip.asset_id)
         low, high = trim_bounds(clip, media_edit_limit(asset), asset)
         self._snap_target = None
@@ -135,9 +166,15 @@ class TimelineMediaLanesMixin:
             preview_out=clip.timeline_out_ms, min_in=low, max_out=high,
             target_track_id=track_id, swap_target_id='', moved=False, new_track_index=None,
             origin_pointer_ms=self._x_to_time(x), pointer=QPointF(event.position()), modifiers=Qt.NoModifier)
-        self._clip_drag['group_intervals'] = {c.id:(c.timeline_in_ms,c.timeline_out_ms)
-            for t in self.project.video_tracks if t.id == track_id for c in t.clips
-            if c.id in self.selected_segment_ids and mode == 'move'}
+        intervals = {}
+        if mode == 'move':
+            if self.selected_segment_ids == {clip.id}:
+                intervals[clip.id] = clip.timeline_in_ms, clip.timeline_out_ms
+            else:
+                intervals = {c.id: (c.timeline_in_ms, c.timeline_out_ms)
+                             for t in self.project.video_tracks if t.id == track_id for c in t.clips
+                             if c.id in self.selected_segment_ids}
+        self._clip_drag['group_intervals'] = intervals
         self.interaction_changed.emit(True)
 
     def _begin_edge_trim(self, edge, event):
@@ -154,6 +191,7 @@ class TimelineMediaLanesMixin:
         drag = self._clip_drag
         if not drag:
             return
+        drag.pop('local_selection', None)
         started = perf_counter()
         drag['pointer'], drag['modifiers'] = QPointF(point), modifiers
         delta = self._x_to_time(point.x()) - drag['origin_pointer_ms']
@@ -238,9 +276,13 @@ class TimelineMediaLanesMixin:
                 drag['snapshot'] = None
                 drag['new_track_index'] = None
                 drag['invalid'] = str(exc)
-        self.setCursor(Qt.CursorShape.ForbiddenCursor if drag.get('invalid') else
-                       Qt.SizeHorCursor if mode != 'move' else Qt.ClosedHandCursor)
-        self.setToolTip(str(drag.get('invalid') or drag.get('limit') or ''))
+        cursor = (Qt.CursorShape.ForbiddenCursor if drag.get('invalid') else
+                  Qt.SizeHorCursor if mode != 'move' else Qt.ClosedHandCursor)
+        if self.cursor().shape() != cursor:
+            self.setCursor(cursor)
+        tip = str(drag.get('invalid') or drag.get('limit') or '')
+        if self.toolTip() != tip:
+            self.setToolTip(tip)
         at_edge = point.x() < self.TRACK_HEADER_WIDTH + 24 or point.x() > self._content_right() - 24
         if drag['moved'] and at_edge and not drag.get('limit'):
             self._clip_scroll_timer.start()
@@ -517,7 +559,14 @@ class TimelineMediaLanesMixin:
                     focus=sin+max(0,min(tout-tin,self.playhead_ms-tin))*(sout-sin)/(tout-tin)
                     token=f'{id(self.project):x}:{self.project.project_id}:{track_id}:{owner}'
                     views.append(FilmstripView(path,visible,nearby,int(focus),token,int(sin),int(sout),lod))
-            for segment in sequence.segments:
+            # The paint window includes the filmstrip prefetch margin.
+            # A temporary drag sequence has no committed index of its own.
+            from ..timeline.studio_edit_sequence import runtime_of
+            runtime = runtime_of(self.project) if not snapshot and self.project else None
+            visible_sources = (runtime.visible_segments(fetch_start,fetch_end)
+                               if runtime is not None and runtime.sequence is sequence
+                               else sequence.segments)
+            for segment in visible_sources:
                 if segment.timeline_out_ms<fetch_start or segment.timeline_in_ms>fetch_end:
                     continue
                 if (segment.source_path or sequence.source_path) in offline_sources:
@@ -543,7 +592,11 @@ class TimelineMediaLanesMixin:
         from ..timeline.clip_matte import Links
         from ..timeline.held_pictures import made_layer
         mattes = cache(lambda: Links(tracks))       # 2026-12-11: worked out only when a clip shown has a matte mark
+        # Zoom and pan patches copy the fixed column from the exact picture.
+        # Avoid laying out labels and drawing controls outside the area copied back.
+        paint_header = self._patch_needs_headers()
         if primary is not None and primary_id in video_rects and self._patch_intersects(video_rects[primary_id]):
+            rates = {}
             paint_video_track(
                 painter,
                 sequence,
@@ -568,11 +621,14 @@ class TimelineMediaLanesMixin:
                     if self._hover_header_action and self._hover_header_action[0] == f"video:{primary_id}"
                     else ""
                 ),
-                role_label=self._video_header_role(primary_id),
+                paint_header=paint_header,
+                outline=False,
+                role_label=self._video_header_role(primary_id) if paint_header else "",
                 paint_stats=getattr(self, '_paint_item_counts', None),
                 offline_sources=offline_sources,
                 damage=getattr(self, '_partition_time_window', None),
-                effects={clip.id: clip.effects for clip in primary.clips},
+                effects=_visible_effects(primary.clips, visible_segments, rates),
+                rates=rates,
                 mattes=mattes,
                 folds=self._puppet_fold,
                 names={asset.canonical_source: asset.display_name for asset in self.project.media_pool if made_layer(asset)},
@@ -592,7 +648,6 @@ class TimelineMediaLanesMixin:
                 self._time_to_x,
                 visible_clips=lane_index(track).window(self.visible_start_ms-1,
                     self.visible_start_ms+self.visible_duration_ms+1),
-                selected_clip_id=self.selected_video_clip_id,
                 thumbnails=thumbnails,
                 request_missing_thumbnails=self.thumbnail_requests_enabled,
                 clip_preview={},
@@ -601,7 +656,8 @@ class TimelineMediaLanesMixin:
                     if self._hover_header_action and self._hover_header_action[0] == f"video:{track.id}"
                     else ""
                 ),
-                role_label=self._video_header_role(track.id),
+                paint_header=paint_header,
+                role_label=self._video_header_role(track.id) if paint_header else "",
                 paint_stats=getattr(self, '_paint_item_counts', None),
                 mattes=mattes,
                 folds=self._puppet_fold,

@@ -178,11 +178,20 @@ class CanvasTransportMixin:
             self._startup_play_requested = not bool(paused)
             return
         if not self.controller.running:
+            if self._replace_ended_player():
+                self._apply_requested_pause(paused)
+                return
             self._enter_playback_source_dead("mpv_process_exited")
             self._startup_play_requested = not bool(paused)
             return
         if self._startup_state != "READY":
             self._startup_play_requested = not bool(paused)
+            if self._startup_state == 'RECOVERING':
+                # Supersede a queued unpause. Keep the new play intent in
+                # the canvas until both video and PCM are ready again.
+                from ..playback.studio_mpv import MpvController
+                if isinstance(self.controller, MpvController) and self.controller.requested_pause() is not True:
+                    self.controller.post_set_paused(True)
             return
         if (not paused and self._paused and callable(self.playback_ready) and not buffers_prepared
                 and not getattr(page,'_original_can_start',lambda:False)()):
@@ -220,6 +229,12 @@ class CanvasTransportMixin:
         except TypeError:
             posted = callable(post) and post(paused)
         if not posted:
+            from ..playback.studio_mpv import MpvController
+            if isinstance(self.controller, MpvController):
+                self._request_player_recovery('pause_submission_rejected')
+                if self._recovery_request is not None:
+                    self._apply_requested_pause(paused)
+                return
             self.controller.set_paused(paused)
         if not paused:
             self._eof_reached = False
@@ -232,8 +247,18 @@ class CanvasTransportMixin:
         if not paused:
             self._end_seek_hold(resumed=True)
 
+    def _replace_ended_player(self) -> bool:
+        """An order found the process gone before the page's next look did: the next player gets the order."""
+        from ..playback.studio_mpv import MpvController
+        return (isinstance(self.controller, MpvController) and bool(self._media_path) and not self._playback_source_dead
+                and self._request_player_recovery('mpv_process_exited') and self._recovery_request is not None)
+
     def set_speed(self, value: float) -> None:
         if not self.controller:
+            self._keep_for_recovery(speed=value)
+            return
+        if not self.controller.running and self._replace_ended_player():
+            self._keep_for_recovery(speed=value)
             return
         resume = not self._paused or self._buffered_play_pending
         changing = abs(float(value)-self._playback_rate) > .001
@@ -249,8 +274,14 @@ class CanvasTransportMixin:
         current = self.visual_position()
         post = getattr(self.controller, "post_set_speed", None)
         decoder_speed=self._decoder_speed(value)
-        if not callable(post) or not post(decoder_speed):
+        if callable(post):
+            if not post(decoder_speed):
+                self._request_player_recovery('speed_submission_rejected')
+                return
+        else:
             self.controller.set_speed(decoder_speed)
+        from .canvas_clock import sync_monitor_limit
+        sync_monitor_limit(self, float(value), decoder_speed)
         # The command is asynchronous. Reading the actor cache here returns the
         # previous speed and leaves PlaybackClock running at 2x after a 1x
         # reset until the next mpv property event. The requested rate is the

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 import re
 import struct
@@ -127,6 +128,12 @@ def windows_font_family_names() -> tuple[str, ...]:
     return tuple(dict.fromkeys(names))
 
 
+@lru_cache(maxsize=1)
+def _bundled_heavy() -> str:
+    # Asked for by every caption added; following the links of the folder took 5-15 ms each time.
+    return str(Path(__file__).resolve().parents[2] / 'assets/fonts/SourceHanSansSC-Heavy.otf')
+
+
 def resolve_source_han_heavy(
     inventory: Iterable[SystemFontEntry | str] | None = None,
 ) -> ResolvedFontFace:
@@ -136,9 +143,8 @@ def resolve_source_han_heavy(
 
         # The bundled exact face had precedence in the full inventory too.
         # A built-in preset should not enumerate every installed system font.
-        path = Path(__file__).resolve().parents[2] / 'assets/fonts/SourceHanSansSC-Heavy.otf'
         try:
-            face = next((face for face in read_faces(str(path))
+            face = next((face for face in read_faces(_bundled_heavy())
                          if face.family == 'Source Han Sans SC' and face.weight == 900), None)
         except (OSError, KeyError, struct.error, ValueError):
             face = None

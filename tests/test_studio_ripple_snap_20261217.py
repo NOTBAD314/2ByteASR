@@ -70,7 +70,7 @@ def test_actual_workbench_qw_from_active_shell_without_focus_and_auto_caption(ap
     page = open_studio(_video(tmp_path, subtitle=True))
     timeline = page.timeline
     timeline.set_playhead(7000)
-    page.cue_controller._mirror_clock_selection('caption')
+    page.cue_controller._select_lightly('caption')
     assert page.session.selected_cue_id == 'caption' and not page._manual_selection_hold
     assert not timeline.selected_track_header and not timeline.selected_video_clip_id
     original = _span(page.project.video_tracks[0].clips[0])

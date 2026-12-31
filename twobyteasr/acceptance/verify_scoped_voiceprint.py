@@ -41,6 +41,8 @@ def main():
     protected={str(args.project.resolve()):sha(args.project),str(media.resolve()):sha(media)}
     out.mkdir(parents=True)
     shutil.copy2(args.project,out/'project.2byteproj')
+    for evidence in args.project.parent.glob('recognition_evidence.*'):      # the project names these files beside it
+        shutil.copy2(evidence,out/evidence.name)
     shutil.copytree(args.model,out/'models'/'spkrec-ecapa-voxceleb')
     env=os.environ.copy()
     env.update(TWOBYTEASR_TEST_ROOT=str(out),TWOBYTEASR_ACCEPTANCE_DIR=str(out),

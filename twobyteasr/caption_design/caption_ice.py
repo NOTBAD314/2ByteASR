@@ -164,10 +164,3 @@ def compose(value):
                 palette=dict(primary=c['accent'], text=c['ink']),
                 motionSpec=dict(version=2, runtime='gsap', buildMs=c['buildMs'],
                                 resolveMs=c['resolveMs'], tracks=tracks))
-
-
-def capability_text():
-    return '''冰封组件 version:7：PARAMETERS.components；HTML/CSS/STAGE_CSS留空，宿主一次展开可编辑HTML/SVG/CSS/MotionSpec，同源用于采用/改字/保存重开/导出。v6仅旧稿兼容。
-components:{version:7,geometry:shelf|facet,frost:rime|snow,lettering:carved|clear,motion:crystallize|lock,wiggle:off|weak|medium|strong,wiggleSeed:0..2147483647,fontFamily:打包字体,fontSize:40..100,ink/paper/accent/edge:#RRGGBB,emphasis:[真实重点字组],buildMs:180..650,resolveMs:120..400}。
-同空间12片包含厚冰、独立后置字影/倒角、非重复冰霜纹理填字、跨字框的局部前壳与已有裂缝；入场短距刚性归位，阅读低强度整组wiggle/一次短冷颤/局部反射，退场沿相同片组连字与壳一起脱离，无中心展开、拉伸或通栏扫光。短cue减少壳层结晶与冷颤，不借邻句时间；<=700ms直接阅读态。wiggle是2Byte自有MotionSpec扩展，不是HyperFrames API。参数控制实际承载文字的独立wrapper，不覆盖宿主定位；噪声只按cueTime+seed采样，随机seek可复现。
-例：{version:7,geometry:"facet",frost:"rime",lettering:"carved",motion:"crystallize",wiggle:"weak",wiggleSeed:1703,fontSize:64}。这些轴独立组合，仍可自创安全HTML/CSS/MotionSpec并自由组合入场/阅读/强调/退场；组件不是所有主题的固定模板。内部冰层合成不等于未知后方游戏视频折射。'''

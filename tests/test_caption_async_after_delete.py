@@ -6,7 +6,7 @@ from twobyteasr.subtitle_rules import subtitle_translation as st
 from twobyteasr.timeline.studio_commands import delete_cues_command
 
 
-def test_late_translation_cannot_resurrect_deleted_or_undone_entity():
+def test_late_translation_cannot_resurrect_a_deleted_caption_and_finds_it_again_after_undo():
     p = make_project(['アリスが来た'])
     result = st.translate(st.translation_source(p), ['c0'], FakeProvider(), target='zh-Hans', retry_wait=lambda _: True)
     assert 'c0' in result.translations
@@ -18,5 +18,5 @@ def test_late_translation_cannot_resurrect_deleted_or_undone_entity():
     stack.undo()
     st.apply_translation_result(p, undo_result)
     assert p.cues[0].text == 'アリスが来た'
-    assert 'c0' in undo_result.discarded
-    assert 'c0' not in p.generation_metadata.get('translations', {})
+    assert not undo_result.discarded         # 2026-12-24: same caption, same words, already paid for
+    assert p.generation_metadata['translations']['c0'] == undo_result.translations['c0'].text

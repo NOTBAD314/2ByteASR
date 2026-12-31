@@ -35,9 +35,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import json
-import os
 import re
-import tempfile
 import time
 import unicodedata
 from dataclasses import dataclass, field, replace
@@ -173,9 +171,33 @@ def _slug(name: str) -> str:
     return slug[:60] or 'profile'
 
 
+def _words(raw: bytes) -> tuple[str, bool]:
+    """The file's words in the encoding it has, and whether every byte of it was understood.
+
+    Notepad may have saved it as UTF-16 or in the Chinese code page. Nearly all of the latter is wrong as UTF-8; a
+    UTF-8 file with one damaged letter has one wrong letter, and must not be read as the other, which "works"."""
+    if raw[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        return raw.decode('utf-16', 'replace'), len(raw) % 2 == 0
+    try:
+        return raw.decode('utf-8-sig'), True
+    except UnicodeDecodeError:
+        text = raw.decode('utf-8-sig', 'replace')
+    wrong = text.count('\ufffd')
+    if wrong * 4 > sum(letter > '\x7f' for letter in text):
+        try:
+            return raw.decode('gb18030'), True
+        except UnicodeDecodeError:
+            pass
+    return text, False
+
+
+def read(path) -> str:
+    return _words(Path(path).read_bytes())[0]
+
+
 def load(path: Path) -> Profile:
     path = Path(path)
-    return parse(path.read_text(encoding='utf-8', errors='replace'), path, mtime_ns=path.stat().st_mtime_ns)
+    return parse(read(path), path, mtime_ns=path.stat().st_mtime_ns)
 
 
 _LOADED: dict[str, Profile] = {}      # path -> profile, re-read when the file's mtime changes
@@ -202,15 +224,15 @@ def load_all() -> list[Profile]:
 
 
 def _atomic_write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp = tempfile.mkstemp(prefix='.kb-', suffix='.md', dir=str(path.parent))
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as handle:
-            handle.write(text)
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
+    from ..storage import kept_copy
+    from ..storage.atomic_files import write_bytes_atomic, write_text_atomic
+    if path.is_file():
+        raw = path.read_bytes()
+        if _words(raw)[1]:
+            write_bytes_atomic(kept_copy.good_path(path), raw)
+        else:
+            kept_copy.set_aside(path, raw)              # the letters nobody could read are only in here
+    write_text_atomic(path, text)
 
 
 def create(kind: str, name: str, *, summary: str = '') -> Profile:
@@ -240,7 +262,8 @@ def save(profile: Profile, text: str | None = None) -> Profile:
 
 
 def delete(profile: Profile) -> None:
-    Path(profile.path).unlink(missing_ok=True)
+    from ..storage import kept_copy
+    kept_copy.forget(profile.path)
 
 
 # ---------------------------------------------------------------- binding and injection
@@ -461,7 +484,7 @@ def diff(old: str, new: str, name: str = 'profile.md') -> str:
 def write_back(profile: Profile, proposals: Sequence[Proposal]) -> tuple[Profile, str]:
     """Merge accepted proposals into the file as it is now; returns (profile, diff written)."""
     path = Path(profile.path)
-    current = path.read_text(encoding='utf-8', errors='replace') if path.exists() else profile.text()
+    current = read(path) if path.exists() else profile.text()
     merged = apply(current, proposals)
     change = diff(current, merged, path.name)
     if change:

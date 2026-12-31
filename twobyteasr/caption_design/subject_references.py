@@ -26,7 +26,7 @@ PAGE_BYTES = 700_000
 _STYLE_WORD = r'(?:的)?(?:像素|复古|復古|卡通|特效|游戏|遊戲|动漫|動漫)?(?:风格|風格|风味|風味|画风|畫風|同款|主题|主題|スタイル|风|風)'
 _LEAD = re.compile(r'^(?:请|請|麻烦|麻煩|帮我|幫我|帮忙|幫忙|给我|給我|把|将|將|让|讓|我想要|我想|我要|想要|想做|做成|做个|做個|做一个|做一個|做|'
                    r'设计成|設計成|设计一个|設計一個|设计个|设计|設計|生成一个|生成一個|生成个|生成|来一个|來一個|来个|來個|来|來|弄成|弄个|换成|換成|'
-                   r'改成|用|要|一个|一個|一款|一种|一種|一套|字幕|文字|特效字幕|特效文字|特效字|特效|标题|標題|这个|這個|整体|整體|它|成|像|类似|類似|的)+')
+                   r'改成|用|要|一个|一個|一款|一种|一種|一套|字幕|文字|特效字幕|特效文字|特效字|特效|标题|標題|这个|這個|整体|整體|它|成|像(?!素)|类似|類似|的)+')
 _A_WISH = re.compile(r'做得|好看|一点|一點|大些|小些|这|這|那|字幕|文字|画面|畫面|感$')
 _NOT_A_SUBJECT = re.compile(r'^(?:这种|這種|那种|那種|什么|什麼|某种|某種|原来|原來|现在|現在|之前|默认|默認|同样|同樣|统一|統一|整体|整體|'
                             r'其他|其它|自己|喜欢|喜歡|任意|随便|隨便|好看|高级|高級)(?:的)?$')
@@ -40,9 +40,20 @@ _CITATION = re.compile(r'\bdoi\b|ISBN|ISSN|Retrieved|Archived|原始内容存档
                        r'\bet al\b|Proceedings|Symposium|Journal of|\bVol\. ?\d', re.I)
 # Wikipedia's own notes above an article, not the article.
 _HATNOTE = re.compile(r'^(?:For |This (?:article|page|section)|Not to be confused|"?[^"]{1,60}"? redirects? here|See also|Coordinates|'
-                      r'本(?:条目|條目|页|頁)|此(?:条目|條目)|关于|關於|提示：|維基百科|维基百科)|may refer to|remove this message', re.I)
+                      r'本(?:条目|條目|页|頁)|此(?:条目|條目)|关于|關於|.{0,80}重(?:定向|新導向|新导向)至(?:此|本)|提示：|維基百科|维基百科)|may refer to|remove this message|^Media related to', re.I)
 _SKIP_HOST = re.compile(r'youtube|bilibili|facebook|instagram|tiktok|douyin|twitter|x\.com|pinterest|amazon|taobao|jd\.com|apk|stock|finance|tradingview|reddit', re.I)
-_AGENT = {'User-Agent': 'Mozilla/5.0 (compatible; StyleReference/1.0)', 'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8'}
+_OF_A_WORK = re.compile(r'\s*(?:里的|裡的|中的|的角色|的)?\s*(?!'+_STYLE_WORD+r')([\w·]{2,12}?)(?:'+_STYLE_WORD+r'|\s*(?:$|[，,。.!！?？;；]))')
+
+
+def character_of(request_text: str) -> tuple[str, str]:
+    """(title, name) when a request names someone or something of a work: 《原神》芙宁娜风格 → (原神, 芙宁娜); else ('', '')."""
+    from .subject_facts import FORM, is_technique
+    marked = re.search(r'《([^《》]{1,%d})》' % MAX_SUBJECT, str(request_text or ''))
+    named = marked and _OF_A_WORK.match(request_text, marked.end())
+    if (not named or is_technique(named[1]) or not FORM.sub('', named[1]) or _NOT_A_SUBJECT.match(named[1]) or _A_WISH.search(named[1])
+            or len(marked[1].strip()+named[1]) > MAX_SUBJECT):
+        return '', ''
+    return marked[1].strip(), named[1]
 
 
 def subject_of(request_text: str) -> str:
@@ -54,12 +65,7 @@ def subject_of(request_text: str) -> str:
         return ''
     marked = re.search(r'《([^《》]{1,%d})》' % MAX_SUBJECT, text)
     if marked:
-        title = marked.group(1).strip()
-        # Keep public character names following the franchise title.
-        suffix = re.match(r'\s*的?\s*(冰之魔神|冰之女皇|至冬女皇|沃[茲兹]|WOZ|ウォズ)',text[marked.end():],re.I)
-        if suffix and len(title+suffix[1]) <= MAX_SUBJECT:
-            return title+suffix[1]
-        return title
+        return ''.join(character_of(text)) or marked.group(1).strip()
     english = re.search(r"\b([A-Za-z0-9][A-Za-z0-9'&:.\- ]{1,30}?)[ -](?:style|styled|themed|theme|inspired|aesthetic)\b", text, re.I)
     if english:
         words = re.sub(r"^(?:(?:please|make|design|create|give|me|it|in|the|an?|some|do|with|use)\s+)+", '', english.group(1).strip(), flags=re.I)
@@ -149,50 +155,29 @@ class _Budget:
 
 
 def _get(url: str, budget: _Budget, limit: int = PAGE_BYTES) -> str:
-    """One public page; redirects are followed only to other public addresses."""
-    import requests
-    from urllib.parse import urljoin
-    from ..glossary.smart_glossary import is_safe_web_url
-    from ..providers.network_policy import ca_bundle
-    verify, _origin = ca_bundle()
-    for _hop in range(4):
-        if budget.spent():
-            raise TimeoutError('reference lookup out of time')
-        if not is_safe_web_url(url)[0]:
-            raise ValueError('not a public address')
-        wait_s = max(.5, min(6., budget.left()))
-        with requests.get(url, timeout=(min(4., wait_s), wait_s), verify=verify, allow_redirects=False, stream=True,
-                          headers=_AGENT) as response:
-            if response.status_code in (301, 302, 303, 307, 308):
-                url = urljoin(url, response.headers.get('Location', ''))
-                continue
-            response.raise_for_status()
-            body = bytearray()
-            for chunk in response.iter_content(32768):
-                body += chunk
-                if len(body) >= limit or budget.spent():
-                    break
-            encoding = response.encoding if 'charset' in response.headers.get('Content-Type', '').lower() else 'utf-8'
-            return bytes(body).decode(encoding or 'utf-8', 'replace')
-    raise ValueError('too many redirects')
+    """The start of one public page."""
+    from . import web_reach
+    if budget.spent():
+        raise TimeoutError('reference lookup out of time')
+    return web_reach.get(url, seconds=max(.5, min(8., budget.left())), limit=limit, cut=True, abort=budget.cancelled).text()
 
 
 def _encyclopedia(subject: str, budget: _Budget, *, get=None) -> tuple[str, list[dict]]:
     """(the subject's English name or '', its article's look passages)."""
+    from .subject_facts import FORM, near_name
     get = get or _get
     chinese = bool(re.search(r'[一-鿿]', subject))
     language = 'zh' if chinese else 'en'
     ask = f'https://{language}.wikipedia.org/w/api.php?' + urlencode(dict(
-        action='query', format='json', generator='search', gsrsearch=subject, gsrlimit=3, prop='langlinks|info',
+        action='query', format='json', generator='search', gsrsearch=FORM.sub('', subject) or subject, gsrlimit=3, prop='langlinks|info',
         lllang='en', lllimit=10, redirects=1, converttitles=1))
     pages = sorted((json.loads(get(ask, budget)).get('query', {}).get('pages') or {}).values(), key=lambda row: row.get('index', 9))
-    page = pages[0] if pages else None
+    # The search always offers something, also for a name nobody knows.
+    page = next((row for row in pages if near_name(row.get('title', ''), subject)), None)
     if page is None:
         return '', []
     linked = next((row.get('*', '') for row in page.get('langlinks', ()) if row.get('lang') == 'en'), '')
     english = re.sub(r'\s*\([^)]*\)$', '', linked if chinese else page.get('title', ''))
-    if not chinese and subject.lower() not in page.get('title', '').lower():
-        return '', []
     rows = []
     for lang, title in ((('en', linked), ('zh', page['title'])) if linked else ((language, page['title']),)):
         if budget.spent():
@@ -201,10 +186,10 @@ def _encyclopedia(subject: str, budget: _Budget, *, get=None) -> tuple[str, list
             text = _plain(get(f'https://{lang}.wikipedia.org/wiki/'+quote(title.replace(' ', '_')), budget))
         except Exception:  # noqa: BLE001 - one article missing is not the lookup failing
             continue
-        about = _what_it_is(text, (title, subject))
+        about = _what_it_is(text, (re.sub(r'\s*\([^)]*\)$', '', title), subject))
         kept = [about] * bool(about) + [row for row in look_passages(text, 800) if row not in about]
         if kept:
-            rows.append(dict(title=title, site=f'{lang}.wikipedia.org', passages=kept))
+            rows.append(dict(title=title, named=page['title'], site=f'{lang}.wikipedia.org', passages=kept))
             break
     return english, rows
 
@@ -245,6 +230,15 @@ def _deepseek_key(settings) -> str:
     except Exception:  # noqa: BLE001 - no usable text AI: the public route is used
         return ''
     return str(endpoint.get('api_key') or '') if deepseek_tools.supports(endpoint) else ''
+
+
+def named_search(settings):
+    """``search(query)`` with DeepSeek's own key, or None. The same service and switch as ``look_up``."""
+    key = _deepseek_key(settings)
+    if not key:
+        return None
+    from ..providers import deepseek_tools
+    return lambda query: deepseek_tools.search(key, query, count=5, timeout=5., retries=0)
 
 
 def _read(rows, budget, reader) -> list[dict]:
@@ -341,9 +335,14 @@ def for_design(request_text: str, settings, *, progress=lambda _text: None, canc
 
 
 def prompt_notes(found: dict, limit: int = NOTES_CHARS) -> str:
-    """The notes as quoted data, whole lines up to ``limit`` characters; '' without any."""
+    """The notes as quoted data, whole lines up to ``limit`` characters; that nothing was found when a subject was
+    looked up in vain; '' when none was named."""
+    found = found or {}
+    if found.get('subject') and (not found.get('notes') or found.get('sources') == []):
+        from .subject_facts import nothing_found
+        return nothing_found(found['subject'])
     lines, used = [], 0
-    for line in str((found or {}).get('notes') or '').split('\n'):
+    for line in str(found.get('notes') or '').split('\n'):
         if used + len(line) > limit:
             break
         lines.append(line)

@@ -1,8 +1,8 @@
 """Pictures the export decoder hands on are freed while the export runs (2026-12-13).
 
 PyAV 17 ties a frame whose side data was read (the display matrix) to its side-data container in a reference cycle.
-Only Python's cycle collector frees such a frame, and frames on their way through the painters reach the oldest
-generation, which is seldom collected: a 4K export decoded on the CPU grew past 16 GB.
+Only Python's cycle collector frees such a frame, and the program keeps automatic collection off: a 4K export decoded
+on the CPU grew past 16 GB. The matrix is read through a container of its own now, which leaves no cycle, so a picture goes when its reader has done with it.
 """
 import gc
 from fractions import Fraction
@@ -32,13 +32,12 @@ def _frames_alive():
     return sum(1 for item in gc.get_objects() if type(item) is av.VideoFrame)
 
 
-def test_read_pictures_do_not_wait_for_the_oldest_generation(tmp_path, monkeypatch):
+def test_read_pictures_do_not_wait_for_the_collector(tmp_path):
     film = tmp_path / 'film.mp4'
     _film(film)
-    monkeypatch.setattr(effect_stream, '_UNCOLLECTED_BYTES', 320 * 240 * 4)     # collect every few pictures
     gc.collect()
     before = _frames_alive()
-    gc.disable()        # as when the oldest generation is not due: only the decoder's own collections run
+    gc.disable()        # as in the program
     try:
         decoder = effect_stream.WindowDecoder(str(film), None, 'cpu')
         try:

@@ -165,17 +165,15 @@ def new_camera(stack, project, start_ms, end_ms, *, focal_length=camera3d.FOCAL_
     create = CreateGeneratorCommand(project, GeneratorSpec('adjustment', width=project.media.width or 1920,
                                                            height=project.media.height or 1080, duration_ms=end-start),
                                     start, '', directory=directory)
-    stack.beginMacro(text)
-    try:
-        stack.push(create)
-        track_id, clip_id = next((track.id, clip.id) for track in project.video_tracks for clip in track.clips
+    from ..studio.rehearsal import one_step
+    with one_step(stack, project, text) as step:
+        step.push(create)
+        track_id, clip_id = next((track.id, clip.id) for track in step.project.video_tracks for clip in track.clips
                                  if clip.id not in clips)
 
         def dress(working):
             set_clip_effect_keys(working, track_id, clip_id, effects)
             if track_id not in tracks:
                 track_by_id(working, track_id).name = '摄像机'
-        stack.push(media_graph_command(project, text, dress))
-    finally:
-        stack.endMacro()
+        step.push(media_graph_command(step.project, text, dress))
     return track_id, clip_id

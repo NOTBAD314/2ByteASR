@@ -27,7 +27,6 @@ from pathlib import Path
 
 DEFAULT_STYLE = 'default'
 OVERLAY_TRACK = '叠加'
-STILL_MS = 5000                         # a picture's length when none is given
 FITS = ('contain', 'cover', 'stretch')
 UNSET = object()                        # ``theme`` not mentioned: the style keeps the theme it has
 _COLOR = re.compile(r'^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$')
@@ -419,17 +418,18 @@ def _pair(value, name, low, high, problems):
     return None if None in pair else tuple(pair)
 
 
-def _free_track(working, name, start, end):
-    """The first track called ``name`` (then ``name 2`` ...) with nothing from start to end; a new one on top."""
+def _free_track(working, name, start, end, sound=False):
+    """The first track called ``name`` (then ``name 2`` ...) with nothing from start to end; a new one on top.
+    ``sound``: the clip brings its own, so the track's sound may not be locked either."""
     from .studio_clip_edit import video_track_locked
-    from .studio_media_pool import create_video_track
+    from .studio_media_pool import create_video_track, linked_sound_locked
     number = 1
     while True:
         wanted = name if number == 1 else f'{name} {number}'
         track = next((item for item in working.video_tracks if item.name == wanted), None)
         if track is None:
             return create_video_track(working, wanted, synchronize=False)
-        if not video_track_locked(working, track) and not any(
+        if not video_track_locked(working, track) and not (sound and linked_sound_locked(working, track.id)) and not any(
                 clip.timeline_in_ms < end and start < clip.timeline_out_ms for clip in track.clips):
             return track
         number += 1
@@ -440,7 +440,8 @@ def overlay_command(project, path, *, start_s=0., duration_s=None, in_s=0., posi
     """``(command, info)``: one undoable step that puts a video or picture on the overlay track.
 
     ``position`` is the centre as canvas fractions (0.5 = middle), ``scale`` 1 = fitted to the canvas by ``fit``.
-    Without ``duration_s`` a video plays from ``in_s`` to its end, a picture lasts 5 s."""
+    Without ``duration_s`` a video plays from ``in_s`` to its end, a picture lasts as long as every new still
+    (``still_length``: 3 s, a setting)."""
     from ..media.media_ingest import alpha_notice
     from ..media.media_service import GLOBAL_MEDIA_SERVICE
     from ..projects.studio_project import VideoClip, sync_linked_av_contract
@@ -471,7 +472,8 @@ def overlay_command(project, path, *, start_s=0., duration_s=None, in_s=0., posi
     start_ms, in_ms = round(start * 1000), (0 if still else round(source_in * 1000))
     duration_ms, video, audio_info = _metadata(source, identity.to_dict())
     if still:
-        length_ms = round(length * 1000) if length else STILL_MS
+        from .still_length import default_still_ms
+        length_ms = round(length * 1000) if length else default_still_ms()
     else:
         if in_ms >= duration_ms:
             raise HandoffError(f'in_s 超过了「{source.name}」的长度（{duration_ms / 1000:g} 秒）')
@@ -493,7 +495,7 @@ def overlay_command(project, path, *, start_s=0., duration_s=None, in_s=0., posi
         asset = add_media_asset(working, source, fingerprint=str(identity.fingerprint or ''), duration_ms=duration_ms,
                                 video_metadata=video, audio_metadata=audio_info, materialize_audio=False,
                                 lookup=MediaAssetLookup(working.media_pool))
-        lane = _free_track(working, track.strip(), start_ms, start_ms + length_ms)
+        lane = _free_track(working, track.strip(), start_ms, start_ms + length_ms, sound=with_sound)
         clip = VideoClip('clip-' + uuid.uuid4().hex[:12], asset.asset_id, in_ms, in_ms + length_ms, start_ms,
                          start_ms + length_ms, audio_enabled=with_sound)
         clip.transform.position_x, clip.transform.position_y = where

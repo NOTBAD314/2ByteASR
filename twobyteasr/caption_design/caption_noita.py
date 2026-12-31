@@ -10,31 +10,27 @@ VERSION = 'noita-caption-1'
 DIRECTIONS = ('tablet', 'scroll', 'reaction', 'warning')
 
 
-def is_noita(prompt):
-    return bool(re.search(r'(?<![a-z])noita(?![a-z])|诺伊塔|諾伊塔', str(prompt), re.I))
-
-
 def normalize(value):
     allowed = {'version', 'direction', 'fontSize', 'fontFamily', 'emphasis', 'ink', 'paper', 'accent', 'edge', 'buildMs', 'resolveMs'}
     if not isinstance(value, dict) or value.get('version') != 8 or set(value) - allowed:
-        raise ValueError('Noita组件需要version=8及已公布参数')
+        raise ValueError('像素字牌需要version=8及已公布参数')
     c = dict(version=8, direction='reaction', fontSize=66, fontFamily='Cubic 11',
              emphasis=[], ink='#F4EBCB', paper='#211F1B', accent='#B8CF72', edge='#9D8551', buildMs=300, resolveMs=240)
     c.update(value)
     if c['direction'] not in DIRECTIONS:
-        raise ValueError('Noita方向需要tablet/scroll/reaction/warning')
+        raise ValueError('像素字牌direction需要tablet/scroll/reaction/warning')
     for key, low, high in [('fontSize', 44, 88), ('buildMs', 150, 450), ('resolveMs', 120, 320)]:
         n = c[key]
         if type(n) not in (float, int) or not math.isfinite(n) or not low <= n <= high:
-            raise ValueError('Noita参数超范围：' + key)
+            raise ValueError('像素字牌参数超范围：' + key)
     from .web_theme_fonts import FONT_FILES
     if c['fontFamily'] not in FONT_FILES:
-        raise ValueError('Noita字体必须已打包')
+        raise ValueError('像素字牌字体必须已打包')
     for key in ('ink', 'paper', 'accent', 'edge'):
         if not isinstance(c[key], str) or not re.fullmatch('#[0-9a-fA-F]{6}', c[key]):
-            raise ValueError('Noita颜色需要#RRGGBB')
+            raise ValueError('像素字牌颜色需要#RRGGBB')
     if not isinstance(c['emphasis'], list) or len(c['emphasis']) > 4 or any(not isinstance(t, str) or not 1 <= len(t) <= 24 or '|' in t for t in c['emphasis']):
-        raise ValueError('Noita重点词需要最多4个短文本')
+        raise ValueError('像素字牌重点词需要最多4个短文本')
     return c
 
 
@@ -126,7 +122,3 @@ def compose(value):
                 appearance=dict(fontFamily=c['fontFamily'], fontSize=c['fontSize'], fontWeight=400 if c['fontFamily']=='Cubic 11' else 900),
                 palette=dict(primary=c['accent'], text=c['ink']),
                 motionSpec=dict(version=2, runtime='gsap', buildMs=c['buildMs'], resolveMs=c['resolveMs'], tracks=tracks))
-
-
-def capability_text():
-    return '''Noita原创像素炼金组件version:8；沿用HTML+MotionSpec2，非官方资源。参数direction=tablet/scroll/reaction/warning，fontFamily默认Cubic 11（已打包），fontSize=44..88默认66，emphasis最多4真实短词；ink/paper/accent/edge=#RRGGBB；buildMs=150..450默认300，resolveMs=120..320默认240。示例{"version":8,"direction":"reaction","fontSize":66,"emphasis":["法杖"]}。独立一层实心正文、阶梯暗底、原创药瓶沉淀/刻符/火星；召唤点亮→正文稳定与局部低频反应→封印回收。reaction日常长短句首选，tablet厚石碑、scroll焦纸、warning危险铭牌有不同结构/材料。可以改颜色/字/时间/重点，编译源码可继续编辑，不导入游戏贴图。不要为像素感加SVG噪声/玻璃滤镜或复制多套正文。'''

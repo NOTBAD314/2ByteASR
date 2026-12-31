@@ -51,6 +51,14 @@ def cloud_request_hints(endpoint, settings, requested_language=None):
                                           language=requested_language)
         hints.update(qwen_diarize_hint(endpoint, settings))
         return hints
+    from . import qwen4_asr
+    if endpoint.get('model') == qwen4_asr.MODEL:
+        return dict(qwen4_asr.request_hints(endpoint, recognition_hotwords(runtime_snapshot())),
+                    **qwen_diarize_hint(endpoint, settings))
+    from .recording_catalog import SERVICES
+    if endpoint.get('protocol') in SERVICES:
+        terms = list(recognition_hotwords(runtime_snapshot()))
+        return dict(recording_terms=terms, hint_counts={'available': len(terms)})
     if endpoint.get('model') == MOSI_MODEL:
         return keyterm_hints(recognition_hotwords(runtime_snapshot()))
     from .mai_transcribe import is_mai_endpoint
@@ -65,9 +73,12 @@ def qwen_diarize_hint(endpoint, settings):
 
     2026-11-12 (user): its speaker labels were poor, so the model picker turns
     them off by default (``models.qwen_audio_diarize``). Bailian keeps asking
-    for them as before.
+    for them as before. Qwen-Audio-4-ASR has a switch of its own, on by default
+    (2027-01-01, user): with speakers on, the service only gives sentence times.
     """
-    from .qwen31_asr import FILETRANS
+    from .qwen31_asr import FILETRANS, QWEN4
+    if endpoint.get('model') == QWEN4:
+        return {'filetrans_diarize': bool(((settings or {}).get('models') or {}).get('qwen_audio_4_diarize', True))}
     if endpoint.get('provider') != 'qwen_cloud_filetrans' or endpoint.get('model') != FILETRANS:
         return {}
     models = (settings or {}).get('models', {}) or {}
@@ -81,6 +92,18 @@ def cache_hint_signature(endpoint, settings, requested_language=None, *, expecte
     from .mosi_asr import MODEL as MOSI_MODEL
     from .asr_language_control import policy
     language_control=policy(endpoint,requested_language)
+    from .recording_catalog import SERVICES
+    if endpoint.get('protocol') in SERVICES:
+        hints = cloud_request_hints(endpoint, settings, requested_language)
+        from .recording_catalog import options
+        hints.update(language=language_control, protocol=endpoint['protocol'],
+                     options=options(endpoint['protocol'], (settings or {}).get('models', {})))
+        return {'recording_v1': hashlib.sha256(json.dumps(hints, sort_keys=True).encode()).hexdigest()}
+    from . import qwen4_asr
+    if endpoint.get('model') == qwen4_asr.MODEL:
+        own = qwen4_asr.options((settings or {}).get('models'))
+        hints = dict(cloud_request_hints(dict(endpoint, **own), settings, requested_language), **own, language=language_control)
+        return {'api_hints_v2': hashlib.sha256(json.dumps(hints, ensure_ascii=False, sort_keys=True).encode('utf8')).hexdigest()}
     if is_filetrans_model(endpoint.get('model')):
         hints = cloud_request_hints(endpoint, settings, requested_language)
         return {'api_hints_v2': hashlib.sha256(json.dumps(hints, ensure_ascii=False, sort_keys=True).encode('utf8')).hexdigest()}
@@ -88,6 +111,15 @@ def cache_hint_signature(endpoint, settings, requested_language=None, *, expecte
     mai = is_mai_endpoint(endpoint)
     if endpoint.get('model') != MOSI_MODEL and not mai:
         signature = {'source_language_constraint':language_control['request_language']} if language_control['parameter_sent'] else {}
+        protocol = endpoint.get('protocol', 'dashscope_multimodal')
+        # Keep old chat profiles distinct too. Endpoint validation still rejects
+        # short-audio chat models that cannot supply usable timestamps.
+        if protocol in {'dashscope_multimodal', 'openai_transcription', 'azure_transcription'} or (
+                protocol == 'openai_chat' and str(endpoint.get('model')).startswith('qwen3-asr')):
+            from ..recognition.asr import effective_qwen_hotwords
+            text = effective_qwen_hotwords(protocol)
+            if text:
+                signature['prompt_hotwords'] = hashlib.sha256(text.encode('utf8')).hexdigest()
         return signature
     hints = cloud_request_hints(endpoint, settings, requested_language)
     keep = {k: hints.get(k) for k in ('filetrans_language', 'mosi_keyterms', 'mosi_diarize', 'azure_phrases') if k in hints}
@@ -110,7 +142,6 @@ def transcribe(audio_path,chunks,*,publish_primary=False,cache_root=None,storage
     from ..recognition.cache import record_run_event
     from .llm_config import qwen_asr_endpoint_from_settings, validate_qwen_asr_endpoint
     from ..recognition.run_context import get_runtime_context
-    from ..runtime_paths import detect_install_root
     context=get_runtime_context()
     settings=context.asr_settings_snapshot or asr._legacy_runtime_value('RUNTIME_SETTINGS',asr.RUNTIME_SETTINGS)
     endpoint=dict(context.asr_endpoint_snapshot or qwen_asr_endpoint_from_settings(settings))
@@ -156,13 +187,22 @@ def transcribe(audio_path,chunks,*,publish_primary=False,cache_root=None,storage
         record_run_event('cloud_request_hints', model=endpoint['model'], **endpoint['hint_counts'],
                          language=endpoint.get('filetrans_language') or '')
     from .cloud_asr_jobs import FLASH_MODELS, SPARK, worker_timeout
-    native_job=endpoint['model'] in FLASH_MODELS | {SPARK,MOSI_MODEL} or is_filetrans_model(endpoint['model'])
+    from .recording_catalog import SERVICES
+    native_job=endpoint.get('protocol') in SERVICES or endpoint['model'] in FLASH_MODELS | {SPARK,MOSI_MODEL} or is_filetrans_model(endpoint['model'])
     # Cloud recognition never needs the local model runtime (PyTorch etc.):
     # the packaged app runs the worker with its own executable.
     from .cloud_api_worker import cloud_worker_command, remote_cancel_receipt
-    command=cloud_worker_command(detect_install_root())
+    command=cloud_worker_command()
     rows={row['id']:row for row in context.asr_provisional_cues}
     uploads=set()
+    prompts=[]
+    def own_words(found):
+        from ..recognition.prompt_echo import without_prompt
+        echoed=0
+        for prompt in prompts:
+            found,more=without_prompt(found,prompt)
+            echoed+=more
+        return found,echoed
     def forward(event):
         kind,payload=event['kind'],event['payload']
         if kind=='remote_submission_intent':uploads.add(payload.get('client_request_id'))
@@ -170,10 +210,15 @@ def transcribe(audio_path,chunks,*,publish_primary=False,cache_root=None,storage
             record_run_event(kind, **payload)
             return
         asr._raise_if_queue_cancelled()
+        if kind == 'asr_shard_ready' and payload.get('rows'):
+            # A long film is grouped from these before the whole answer is here.
+            payload=dict(payload,rows=own_words(payload['rows'])[0])
         if kind == 'asr_shard_ready' and publish_primary and callable(context.primary_ready_callback):
             context.primary_ready_callback(payload)
             record_run_event(kind, **{key:value for key,value in payload.items() if key != 'rows'})
             return
+        if kind=='cue_delta' and payload.get('cues'):
+            payload=dict(payload,cues=own_words(payload['cues'])[0])
         if kind=='cue_delta' and publish_primary:
             context.asr_manifest_key=payload['manifest_key']
             rows.update((row['id'],row) for row in payload['cues'])
@@ -201,9 +246,9 @@ def transcribe(audio_path,chunks,*,publish_primary=False,cache_root=None,storage
             audio.flush();del audio
         from .llm_config import read_oss_credentials
         if storage_credentials is None:
-            storage_credentials = read_oss_credentials() if is_filetrans_model(endpoint['model']) else ()
+            storage_credentials = read_oss_credentials() if endpoint.get('protocol') == 'seed_standard' or is_filetrans_model(endpoint['model']) else ()
         request=dict(source_path=str(audio_path),audio_array=str(array),output=str(output),chunks=manifest,
-            endpoint=endpoint,context='' if context.language_guard_repair else asr.build_qwen_asr_context(audio_path),settings=settings,
+            endpoint=endpoint,context='' if context.language_guard_repair or endpoint.get('protocol') in SERVICES else asr.build_qwen_asr_context(audio_path),settings=settings,
             native_job=native_job,speaker_source=endpoint['speaker_source'],
             cancel_file=str(root/'cancel'),
             job_id=context.job_id,requested_language=context.requested_language,
@@ -211,6 +256,12 @@ def transcribe(audio_path,chunks,*,publish_primary=False,cache_root=None,storage
                                    getattr(context.long_pipeline,'recording_mode',False)),
             publish_primary=publish_primary,workers=max(1,min(6,int(asr.CLOUD_BATCH_WORKERS))))
         if prepared_source is not None:request['prepared_source']=prepared_source
+        from ..recognition.film_cache import earlier_wordings
+        # An answer from before the film was renamed may repeat the prompt of that time.
+        film=asr.media_cache_context(audio_path) if request['context'] and Path(audio_path).is_file() else None
+        prompts[:]=[request['context'],*earlier_wordings(request['context'],film)]
+        from .qwen4_asr import own_context
+        prompts+=own_context(endpoint)
         if storage_credentials: request['storage_credentials'] = storage_credentials
         # Set only for one run after the user confirmed resubmission (retry dialog).
         if (settings or {}).get('models', {}).get('cloud_resubmit_confirmed') is True:
@@ -228,7 +279,10 @@ def transcribe(audio_path,chunks,*,publish_primary=False,cache_root=None,storage
             input_text=json.dumps(request,ensure_ascii=False),event_handler=forward,
             timeout_seconds=worker_timeout(endpoint['model'],shape),
             cancel_handler=lambda:(root/'cancel').write_text('local cancellation requested','utf8'))
-        rows=payload['results']
+        rows,echoed=own_words(payload['results'])
+        if echoed:
+            record_run_event('qwen_prompt_echo',backend='api',provider=endpoint.get('provider'),
+                model=endpoint['model'],rows_left_out=echoed)
         if endpoint['model']==MOSI_MODEL and publish_primary and rows and not uploads:
             # 2026-12-21 (user: 「看着没有缓存」): the step looks the same when every
             # request was finished or already with MOSI, so say it was not sent again.

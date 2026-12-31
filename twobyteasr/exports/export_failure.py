@@ -87,9 +87,10 @@ def ffmpeg_failure(code, output, *, encoder, stage='encode', fps=None):
         errors=fallback.errors
     reason = next(iter(errors), None)
     reason = reason or 'FFmpeg 中途退出，未返回具体错误；请查看完整 stderr 和进程日志。'
-    text = '\n'.join(errors or [str(output)]).lower()
+    text = '\n'.join(errors).lower()
     category, advice, retry = 'ffmpeg', '查看完整诊断日志，核对输入媒体和输出磁盘后重新导出。', False
-    if any(x in text for x in ('no space left', 'disk full', 'permission denied', 'access is denied', 'read-only file system')):
+    if any(x in text for x in ('no space left', 'disk full', 'permission denied', 'access is denied', 'read-only file system')) or any(
+            'error opening output' in line and 'no such file or directory' in line for line in text.splitlines()):
         category, advice = 'output_io', '检查输出磁盘剩余空间、目录权限和文件占用后重试。'
     elif any(x in text for x in ('could not find tag', 'codec not currently supported', 'muxer does not support')):
         category, advice, stage = 'audio_mux', '源流与容器不兼容；如错误指向音频，可返回设置选择 AAC 后重试。', 'mux'
@@ -100,7 +101,9 @@ def ffmpeg_failure(code, output, *, encoder, stage='encode', fps=None):
             'qsv', 'amf', 'mft', 'no capable', 'device setup', 'cannot load', 'device lost', 'device removed',
             'error initializing', 'function not implemented', 'format negotiation failed'))):
         category, advice, retry = 'hardware_encoder', '检查显卡驱动和占用，或选择“改用 CPU 编码重试”。', True
-    elif any(x in text for x in ('error submitting packet to decoder', 'invalid data found', 'error during demuxing', 'corrupt decoded frame')):
+    elif any(x in text for x in ('error submitting packet to decoder', 'invalid data found', 'error during demuxing',
+                                 'corrupt decoded frame', 'error while decoding stream', 'error decoding a frame',
+                                 'invalid nal unit size', 'packet corrupt')):
         category, advice = 'input_media', '检查对应时间附近的源视频是否可完整解码，再重新导出。'
     progress=getattr(output,'progress',{})
     try:
@@ -112,6 +115,24 @@ def ffmpeg_failure(code, output, *, encoder, stage='encode', fps=None):
         returncode=code, progress=getattr(output, 'progress', {}), suggestion=advice,
         retry_cpu=retry, stderr_tail=str(output), first_errors=errors,
         termination=getattr(output, 'termination', None))
+
+
+def can_retry_render_route(error):
+    """A lost child, disk failure or stalled encoder cannot be fixed by changing filters."""
+    if not isinstance(error, ExportFailure):
+        return True
+    evidence = error.evidence
+    if evidence.get('category') in {'output_io', 'stuck', 'audio_mux', 'command_length'}:
+        return False
+    # Vulkan pictures the driver will not hand to CUDA: that step is the effect route's own, and the encoder never started.
+    if any('cuimportexternal' in line.lower() for line in evidence.get('first_errors') or ()):
+        return True
+    if evidence.get('retry_cpu'):
+        return False
+    # Unknown nonzero exits (including Windows TerminateProcess) have no
+    # renderer evidence. In particular never infer NVENC failure from an
+    # informational banner that merely names the configured encoder.
+    return evidence.get('returncode') is None or bool(evidence.get('first_errors'))
 
 
 def renderer_failure(code, output):

@@ -7,7 +7,11 @@ pypinyin==0.55.0
 requests==2.33.0
 websockets==16.1.1
 jieba==0.42.1
+# The Rust document session, project files and the timing journal read and write JSON with it.
+orjson==3.11.9
 PySide6==6.9.2
+# Studio multi-rule previews require bounded regular-expression matching.
+regex==2026.7.19
 QtAwesome==1.4.0
 # Caption layout and project delivery use PIL.ImageFont in the GUI/queue.
 # Pillow 12.3 supports Python >=3.10, including Windows x64 and macOS arm64.

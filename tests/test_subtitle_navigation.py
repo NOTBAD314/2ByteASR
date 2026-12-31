@@ -30,6 +30,7 @@ class Page(StudioSubtitleNavigationMixin):
         self.session=StudioSession(project=self.project)
         self.selected_cue_id='a';self.selection_model=SimpleNamespace(scope=SelectionScope.explicit(('a',),'a'))
         self._cue_lookup={c.id:c for c in self.project.cues}
+        self.cue_controller=SimpleNamespace(current_cue_id=lambda:'')
         self.selection_center_toggle=QCheckBox();self.selection_center_toggle.setChecked(True)
         self.video=SimpleNamespace(_playback_clock=SimpleNamespace(exact_seek_pending=False))
         self.seeks=[];self.hints=[]
@@ -182,13 +183,14 @@ def test_manual_identity_is_retained_by_clock_even_with_center_mode_disabled(tim
     from twobyteasr.studio.studio_cue_controller import StudioCueController
     p=Page(timeline);p.selection_center_toggle.setChecked(False)
     p.session.selected_cue_id='a';p._remember_subtitle_navigation('a')
-    mirrors=[]
+    changed=[]
     class Controller(StudioCueController):
-        def _mirror_clock_selection(self, cue_id, **kwargs):
-            mirrors.append(cue_id)
-    controller=Controller(p,p.session)
+        def _select_lightly(self, cue_id):
+            changed.append(cue_id)
+    controller=p.cue_controller=Controller(p,p.session)
+    p._sync_jump_position=lambda:None
     controller.sync_playhead_target(14000,force=True)
-    assert p._held_subtitle_navigation() and not mirrors
+    assert p._held_subtitle_navigation() and not changed and p.session.selected_cue_id=='a'
     timeline.set_playhead(14000);p._jump_current_subtitle_boundary()
     assert p.seeks[-1][0]==10.0
     p._jump_current_subtitle_boundary();assert p.seeks[-1][0]==13.0

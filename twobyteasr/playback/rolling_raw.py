@@ -106,5 +106,6 @@ class RawMux:
 
     def signature(self):
         from PIL import Image
-        rgb = Image.fromarray(self.last_frame.to_ndarray(format="rgb24", src_colorspace="ITU709", src_color_range="MPEG"))
+        from .video_decode_worker import EXACT
+        rgb = Image.fromarray(self.last_frame.to_ndarray(format="rgb24", src_colorspace="ITU709", src_color_range="MPEG", interpolation=EXACT))
         return rgb.crop((0, rgb.height//8, rgb.width, rgb.height)).resize((32, 18), Image.Resampling.BOX).tobytes().hex()
