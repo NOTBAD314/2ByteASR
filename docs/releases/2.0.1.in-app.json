@@ -1,0 +1,4 @@
+{
+  "zh": "· 精华重剪：字幕、说话人和译文跟着原片走，保留手动改过或清空的内容。\n· 极速导出：多剪口影片按可用资源安排并行编码，支持双进程。\n· 字幕重做：换个设计方向时按新要求创作，草稿在后台保存。\n· 断句和人名：连续数数不再让整份断句作废，人名优先参考术语库。\n· 长片配音：分开的配音达到 99 句也能压低原声。",
+  "en": "Recutting highlights keeps captions, speakers, translations and manual edits with the footage. Turbo export can run two processes on supported hardware. Caption redesign follows your new brief and saves drafts in the background. Spoken numbers no longer invalidate line breaks throughout a recording, and audio ducking works with 99 or more dubbed lines."
+}
