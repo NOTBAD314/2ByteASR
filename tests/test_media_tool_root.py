@@ -1,5 +1,7 @@
 """The metadata worker must probe using the same installed tools as exports."""
+import os
 import ast
+from twobyteasr.playback.waveform_cache import WaveformPublication
 import copy
 from pathlib import Path
 import threading
@@ -29,6 +31,8 @@ def test_metadata_honours_install_root_and_explicit_override(tmp_path, monkeypat
 
 @pytest.mark.parametrize('windows', [False, True])
 def test_waveform_worker_uses_installed_platform_tool(tmp_path, monkeypatch, windows):
+    from twobyteasr import runtime_paths
+    monkeypatch.setattr(runtime_paths, '_CACHE', None)
     from twobyteasr.system import platform_media
     from twobyteasr.system.resource_governor import ResourceKind
     installed = tmp_path/'installed'
@@ -53,7 +57,7 @@ def test_waveform_worker_uses_installed_platform_tool(tmp_path, monkeypatch, win
             self.target()
 
     namespace = dict(__package__='twobyteasr.studio', __file__=str(tmp_path/'unrelated/twobyteasr/studio/media.py'),
-        Path=Path, ResourceKind=ResourceKind,
+        Path=Path, os=os, WaveformPublication=WaveformPublication, ResourceKind=ResourceKind,
         threading=SimpleNamespace(Event=threading.Event, Thread=Worker, current_thread=lambda: active[0]),
         split_waveform_job=lambda path: (path, 0), waveform_job=lambda path, stream: path,
         stream_time_mapping=lambda *args: {},

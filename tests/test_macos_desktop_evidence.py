@@ -170,12 +170,16 @@ def test_export_workspace_probes_tool_from_relocated_install_root(tmp_path, monk
     settings = QSettings(str(tmp_path/'settings.ini'), QSettings.IniFormat)
     monkeypatch.setattr(studio_export_ui, 'QSettings', lambda *args: settings)
     monkeypatch.setattr(studio_export_ui, 'load_user_presets', lambda: [])
-    monkeypatch.setattr(studio_render, 'load_encoder_capabilities', lambda path: None)
+    monkeypatch.setattr(studio_export_ui, 'load_encoder_capabilities', lambda path: None)
     seen = []
     def encoders(path):
         assert Path(path) == executable and Path(path).is_file()
         seen.append(Path(path))
         return {'libx264'}
+    def start_scan(path, *, on_ready):
+        assert callable(on_ready)
+        encoders(path)
+    monkeypatch.setattr(studio_render, 'start_encoder_capability_scan', start_scan)
     monkeypatch.setattr(studio_render, 'available_encoders', encoders)
     monkeypatch.setattr(studio_render, 'probe_encoder', lambda *args: True)
     project = SubtitleProject(media=StudioMedia(path=str(tmp_path/'video.mp4'), duration_ms=1000))

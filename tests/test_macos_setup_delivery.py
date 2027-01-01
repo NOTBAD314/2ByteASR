@@ -102,10 +102,19 @@ def test_dmg_delivery_preserves_archive_and_enforces_mount_cleanup(tmp_path, mon
                 state['mounted'] = False
         return SimpleNamespace(returncode=code, stdout=stdout, stderr=b'')
 
+    from scripts import macos_studio_core
+    def check_copy(installed, identity, directory):
+        assert installed != app and dmg.inventory(installed) == original
+        assert identity == dmg.app_identity(installed)
+        assert directory == output / 'studio-check'
+        return {'passed': True, 'fixture': 'mock native commands'}
+    monkeypatch.setattr(macos_studio_core, 'verified_install', check_copy)
     monkeypatch.setattr(dmg.subprocess, 'run', native_command)
     assert dmg.main(['--app', str(app), '--output', str(output)]) == (1 if failure else 0)
     record = json.loads((output/'dmg-result.json').read_text('utf8'))
     assert record['passed'] is (failure is None)
+    if failure is None:
+        assert record['validation']['studio']['fixture'] == 'mock native commands'
     if failure:
         assert record.get('error') or record.get('detach_error')
     assert isinstance(record['artifact'], dict)
