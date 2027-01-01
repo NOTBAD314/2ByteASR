@@ -176,6 +176,10 @@ def main(argv=None) -> int:
         receipt['installed_executable'] = str(installed/'Contents/MacOS/2ByteASR')
         if app_identity(installed) != identity or inventory(app) != expected:
             raise RuntimeError('Installed identity or original built app changed during packaging')
+        from scripts.macos_studio_core import verified_install
+        receipt['validation']['studio'] = verified_install(installed, identity, output/'studio-check')
+        match(installed, 'after_studio_check')
+        receipt['compatibility']['execution_verified'] = True
         receipt['validation']['source_app_unchanged'] = True
     except Exception:
         receipt['error'] = traceback.format_exc()

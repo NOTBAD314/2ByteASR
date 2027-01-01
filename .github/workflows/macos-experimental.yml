@@ -456,7 +456,7 @@ jobs:
           # Only the external checker needs QColor to create its empty-project
           # fixture. App launch environments deliberately omit this venv.
           python -m venv "$RUNNER_TEMP/tmp/checker-runtime"
-          "$RUNNER_TEMP/tmp/checker-runtime/bin/python" -m pip install --only-binary=:all: PySide6==6.9.2
+          "$RUNNER_TEMP/tmp/checker-runtime/bin/python" -m pip install --only-binary=:all: PySide6==6.9.2 orjson==3.11.9 regex==2026.9.29
           dmg=$(find "$RUNNER_TEMP/tmp/candidate-input" -name '*.dmg' -type f)
           test -f "$dmg"
           python scripts/macos_display_mode_probe.py "$RUNNER_TEMP/tmp/display-other" "$RUNNER_TEMP/tmp/checker-runtime/bin/python" scripts/macos_verify_candidate.py --dmg "$dmg" --receipt "$RUNNER_TEMP/tmp/candidate-receipts/dmg/dmg-result.json" --source-sha "$SOURCE_SHA" --output "$RUNNER_TEMP/tmp/q101-other"

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from hashlib import sha256
 import os
+import sys
 from pathlib import Path
 
 _daily = False
@@ -114,8 +115,31 @@ def activate_release(app: Path) -> None:
     after moving AppData to another disk. So the place is not checked, only that every part is there."""
     global _daily, _released
     os.environ.pop('TWOBYTE_UNIFIED_HOME', None)
-    _use_core(app, redirected=True)
+    if sys.platform == 'darwin':
+        _use_mac_core(app)
+    else:
+        _use_core(app, redirected=True)
     _daily = _released = True
+
+
+def _use_mac_core(app: Path) -> None:
+    """Resolve signed arm64 components under Contents/Frameworks, including PyInstaller links."""
+    native = app / 'native'
+    engine, = native.glob('twobyte_gpu*.so')
+    paths = dict(TWOBYTE_DOCUMENT_EXE=native/'twobyte-document',
+                 TWOBYTE_RENDER_WORKER=native/'twobyte-render-worker',
+                 TWOBYTE_TIMELINE_DLL=native/'libtwobyte_timeline.dylib',
+                 TWOBYTEASR_GPU_ENGINE=engine, TWOBYTEASR_MPV=app/'tools/mpv/mpv')
+    for path in (*paths.values(), native/'tubai-proxy', native/'subsearch',
+                 app/'twobyteasr/projects/project_fields.json', app/'rust-render/snapshot.py'):
+        if not path.is_absolute() or not path.is_file() or not path.resolve().is_relative_to(app.parent):
+            raise FileNotFoundError(path)
+    for key in ('TUBAI_PROXY_EXE', 'TUBAI_PROXY_CACHE', 'TWOBYTE_MEDIA_INDEX', 'TWOBYTE_OWNED_PREVIEW',
+                'TWOBYTE_PREVIEW_DLL', 'TWOBYTE_SUBTITLE_INDEX', 'TWOBYTEASR_SUBTITLE_SEARCH'):
+        os.environ.pop(key, None)
+    os.environ.update({key: str(path) for key, path in paths.items()})
+    # The optional journal offset scanner is a Windows DLL. Keep the portable reader on the Mac.
+    os.environ.update(TWOBYTE_UNIFIED_STUDIO='1', TUBAI_JOURNAL_MODE='python')
 
 
 def _use_core(app: Path, *, redirected: bool) -> None:

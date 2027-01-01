@@ -35,8 +35,19 @@ binaries=[(native['native_tools']['node']['path'],'tools/node'),
           (native['native_tools']['mpv']['path'],'tools/mpv'),
           (native['native_tools']['ffmpeg']['path'],'tools/ffmpeg/bin'),
           (native['native_tools']['ffprobe']['path'],'tools/ffmpeg/bin')]
+# Use the exact declared products, never a recursive Cargo build directory.
+from scripts.macos_studio_core import PRODUCTS, digest
+studio = native['studio_build']
+for name in PRODUCTS:
+    binary = Path(studio['folder']) / name
+    if digest(binary) != studio['files'][name]:
+        raise RuntimeError('Changed Studio input: ' + name)
+    binaries.append((str(binary), 'native'))
+datas.append((str(ROOT/'rust-render/snapshot.py'), 'rust-render'))
 # Compositing kernel (scripts/macos_build.py builds it into the snapshot); gpu_engine looks in <bundle>/native.
 binaries.extend((str(path),'native') for path in (ROOT/'native/twobyte_engine/artifacts').glob('twobyte_gpu*.so'))
+# Subtitle search, built the same way; caption_search looks in the same folder.
+binaries.extend((str(path),'native') for path in (ROOT/'native/subtitle_search/artifacts').glob('subsearch'))
 # mpv's standard FFmpeg dependency shares these basenames. Explicit selected
 # full-build libraries precede discovered dependencies in Analysis's TOC.
 selected=selected_media_libraries(Path(native['native_tools']['ffmpeg']['path']))
@@ -64,7 +75,7 @@ for path in ROOT.iterdir():
 datas.append((str(ROOT/'twobyteasr/environment_probe.py'),'.'))
 excluded=['torch','torchaudio','transformers','funasr','modelscope','librosa','numba','scipy','sklearn','speechbrain','accelerate','qwen_asr','PySide6.QtWebEngineCore','PySide6.QtWebEngineWidgets','PySide6.QtWebEngineQuick','PySide6.QtDataVisualization','qtpy.QtDataVisualization']
 a=Analysis([str(ROOT/'scripts/macos_launch.py')],pathex=[str(ROOT)],binaries=binaries,datas=datas,
-           hiddenimports=['PySide6.QtNetwork','PySide6.QtMultimedia','PIL.Image','PIL.GifImagePlugin','PIL.PngImagePlugin','sqlite3','qtawesome','oss2','oss2.defaults','crcmod',*mcp_hidden],
+           hiddenimports=['orjson','regex','regex._regex','PySide6.QtNetwork','PySide6.QtMultimedia','PIL.Image','PIL.GifImagePlugin','PIL.PngImagePlugin','sqlite3','qtawesome','oss2','oss2.defaults','crcmod',*mcp_hidden],
            hookspath=[],hooksconfig={},runtime_hooks=[],excludes=excluded,noarchive=False,optimize=1)
 # Analysis prefers a wheel's top-level symlink to the explicit library above (force_top_level).
 a.binaries,a.datas=force_top_level(a.binaries,a.datas,tool_libraries)

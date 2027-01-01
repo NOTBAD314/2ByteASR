@@ -44,7 +44,8 @@ def native_host_problem() -> str:
 
 def input_paths(root: Path) -> list[Path]:
     selected=[]
-    trees=("twobyteasr","scripts","packaging","renderer","assets","licenses","lexicons","third_party","docs/design","docs/api-setup","installer","native/twobyte_engine")
+    trees=("twobyteasr","scripts","packaging","renderer","assets","licenses","lexicons","third_party","docs/design","docs/api-setup","installer","native/twobyte_engine","native/subtitle_search",
+           "rust-document","rust-subtitles","rust-render","rust-timeline","rust-proxy")
     for directory in trees:
         parent=root/directory
         if not parent.exists(): continue
@@ -52,7 +53,7 @@ def input_paths(root: Path) -> list[Path]:
             if not path.is_file(): continue
             parts=set(path.relative_to(root).parts)
             if parts & {"node_modules",".git","__pycache__","tmp","logs","reports",".pytest_cache"}: continue
-            if directory.startswith("native") and parts & {"artifacts","target"}: continue
+            if directory.startswith(("native", "rust-")) and parts & {"artifacts","target"}: continue
             if path.suffix.casefold() in {".pyc",".pyo",".exe",".dll",".pyd",".whl",".log",".2byteproj",".2byteasr"}: continue
             if path.name.casefold() in {"secrets.json","secrets.dat",".env"}: continue
             selected.append(path)
@@ -296,6 +297,29 @@ def build_native_engine(source: Path,output: Path) -> dict:
     return dict(passed=False,path=str(module),sha256=sha256(module),rustc=rustc)
 
 
+def build_subtitle_search(source: Path,output: Path) -> dict:
+    """The program behind 智能查找, from the sealed snapshot. Optional like the kernel: without it the find card has no such option."""
+    from twobyteasr.system.macos_compatibility import MINIMUM_MACOS
+    log=output/"subtitle-search.log"
+    try:
+        run([sys.executable,"-X","utf8",source/"scripts/build_subtitle_search.py","--target-dir",output/"subtitle-search"],
+            cwd=source,env=dict(os.environ,MACOSX_DEPLOYMENT_TARGET=MINIMUM_MACOS),log=log)
+        program=source/"native/subtitle_search/artifacts/subsearch"
+        return dict(passed=False,path=str(program),sha256=sha256(program))
+    except (OSError,RuntimeError,subprocess.SubprocessError) as exc:
+        return dict(passed=False,error=str(exc),log=log.name)
+
+
+def verify_packaged_search(app: Path,record: dict) -> dict:
+    """The program inside the app answers; PyInstaller signs what it copies, so its bytes differ from the built ones."""
+    if record.get("error"): return record
+    from scripts.build_subtitle_search import check
+    program=app/"Contents/Frameworks/native/subsearch"
+    try: about=check(program)
+    except (OSError,ValueError,subprocess.SubprocessError,SystemExit) as exc: return dict(record,error=str(exc))
+    return dict(record,passed=True,packaged=program.relative_to(app).as_posix(),packaged_sha256=sha256(program),**about)
+
+
 def verify_packaged_engine(app: Path,record: dict) -> dict:
     """The kernel inside the app loads and draws. Without a graphics adapter (a build machine) only the CPU half."""
     if record.get("error"): return record
@@ -324,7 +348,7 @@ def main(argv=None):
         print(json.dumps({"executed":False,"target":"darwin-arm64","lock":lock,
                           "output":str(args.output),"source_sha":args.source_sha,
                           "required_native_actions":["install pinned Python dependencies","verify native media","download hash-locked Node",
-                          "npm ci and native Chromium","compositing kernel (Rust, maturin)","fresh PyInstaller .app","bundle architecture/relocation checks","packaged startup smoke"]},ensure_ascii=False,indent=2))
+                          "npm ci and native Chromium","compositing kernel (Rust, maturin)","subtitle search (Rust)","Studio workers and timeline (cargo --locked)","fresh PyInstaller .app","bundle architecture/relocation checks","packaged startup smoke"]},ensure_ascii=False,indent=2))
         return 0
     problem=native_host_problem()
     if problem: raise SystemExit(problem)
@@ -342,6 +366,10 @@ def main(argv=None):
     from twobyteasr.diagnostics.build_identity import create_build_metadata
     build_id=version+"-macos-arm64-"+args.source_sha[:12]
     identity=create_build_metadata(ROOT,channel=build_id)
+    if identity["git_sha"] != head or identity.get("git_dirty") is not False:
+        raise RuntimeError("Studio must come from a clean, fixed checkout")
+    identity["studio_tree"]=subprocess.check_output(["git","rev-parse","HEAD^{tree}"],cwd=ROOT,
+                                                   text=True,timeout=30).strip()
     metadata=output/"2byteasr_build.json"
     metadata.write_text(json.dumps(identity,ensure_ascii=False,indent=2)+"\n",encoding="utf8")
     receipt={"source_identity":identity,"build_id":build_id,"target":"darwin-arm64","macos":platform.mac_ver()[0],
@@ -400,7 +428,10 @@ def main(argv=None):
     tools["node"]={"path":str(node),"sha256":sha256(node),"version":lock["node"]["version"]}
     receipt["native_tools"]=tools
     receipt["app_icon"]=native_brand_icon(source,output)
+    from scripts import macos_studio_core
+    receipt["studio_build"]=macos_studio_core.build(source,output,identity,run)
     receipt["native_engine"]=build_native_engine(source,output)
+    receipt["subtitle_search"]=build_subtitle_search(source,output)
     receipt["resolved_python_packages"]=subprocess.check_output([sys.executable,"-m","pip","freeze","--all"],text=True).splitlines()
     receipt["native_validation"]["native_dependencies_prepared"]=True
     receipt_path=output/"native-build-inputs.json"
@@ -432,6 +463,11 @@ def main(argv=None):
         raise RuntimeError('Final app has incompatible native dependencies; see binary-compatibility.json')
     receipt['native_validation']['binary_compatibility']={'passed':True,'minimum_macos':MINIMUM_MACOS,'execution_verified':False}
     receipt["native_engine"]=verify_packaged_engine(app,receipt["native_engine"])
+    receipt["subtitle_search"]=verify_packaged_search(app,receipt["subtitle_search"])
+    receipt["studio_core"]=macos_studio_core.inspect(app/"Contents/Frameworks/native",identity)
+    if not receipt["subtitle_search"]["passed"] or not receipt["native_engine"]["passed"]:
+        receipt_path.write_text(json.dumps(receipt,ensure_ascii=False,indent=2),encoding="utf8")
+        raise RuntimeError("Bundled subtitle search and compositing kernel must both pass")
     receipt["native_validation"].update(app_built=True,architecture_and_external_linkage_checked=True)
     # Preserve a real built .app before later model/desktop QA. A failed smoke
     # must not discard a usable artifact or turn it into an empty placeholder.

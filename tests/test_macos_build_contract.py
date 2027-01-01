@@ -155,13 +155,13 @@ def test_real_app_spec_selects_arm64_and_does_not_claim_universal_or_developer_i
     assert "BUNDLE(coll,name='2ByteASR.app'" in text
 
 
-@pytest.mark.parametrize('failed', ['embedded_preview', 'studio_perf', 'edit_save', 'cold_save', 'waveform_stability', 'full_waveform', 'caret_split', 'stable_captions', 'chinese_complete_expression', 'speaker_board', 'timeline_cue_pill'])
+@pytest.mark.parametrize('failed', ['studio_core', 'studio_install', 'subtitle_search', 'embedded_preview', 'studio_perf', 'edit_save', 'cold_save', 'waveform_stability', 'full_waveform', 'caret_split', 'stable_captions', 'chinese_complete_expression', 'speaker_board', 'timeline_cue_pill'])
 def test_final_gate_rejects_failed_native_pixels_or_requested_studio_perf_even_when_other_steps_succeed(tmp_path, failed):
     from scripts.macos_ci_status import main
     root = tmp_path/'tmp/qa'
     receipts = root/'artifacts/receipts'; receipts.mkdir(parents=True)
     (receipts/'artifact-selection.json').write_text(json.dumps({'files': [{'path': 'dmg/real.dmg'}]}))
-    record = dict.fromkeys(['runtime_identity','media','app','relocation','startup','dmg','blank_project',
+    record = dict.fromkeys(['studio_core','studio_install','subtitle_search','runtime_identity','media','app','relocation','startup','dmg','blank_project',
                            'edit_save','caret_split','cold_save','waveform_stability','full_waveform','embedded_preview','renderer','studio_perf', 'stable_captions', 'chinese_complete_expression', 'speaker_board', 'timeline_cue_pill'], 'passed')
     record.update(model_requested=False, cloud_mlx_requested=False, studio_perf_requested=True, test_step='success')
     status = root/'ci-status.json'; status.write_text(json.dumps(record))

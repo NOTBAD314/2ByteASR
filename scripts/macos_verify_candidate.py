@@ -53,6 +53,8 @@ def main(argv=None):
         audit=audit_tree(app,arch='arm64',target=MINIMUM_MACOS)
         (out/'build/binary-compatibility.json').write_text(json.dumps(audit,indent=2)+'\n','utf8')
         if not audit['passed']:raise RuntimeError('Installed native compatibility audit failed')
+        from scripts.macos_studio_core import verified_install
+        result['studio'] = verified_install(app, expected['source_identity'], out/'build/studio-check')
         for label,finder in (('direct',False),('finder',True)):
             result[label]=probe(app,out/(label+'-profile'),out/('build/startup-'+label+'.log'),finder=finder,
                                 environment=finder_environment(out/(label+'-profile')),cwd=out)

@@ -263,7 +263,8 @@ def test_dmg_delivery_keeps_install_receipts_and_omits_duplicate_zip(tmp_path):
 def test_setup_gate_requires_native_blank_checks_and_downloadable_installer(tmp_path):
     from scripts.macos_ci_status import main as status_main
     root=tmp_path/'tmp/qa'; root.mkdir(parents=True)
-    record=dict(runtime_identity='passed', media='passed', app='passed', relocation='passed',
+    record=dict(studio_core='passed', studio_install='passed', subtitle_search='passed',
+                runtime_identity='passed', media='passed', app='passed', relocation='passed',
                 startup='passed', dmg='passed', blank_project='failed', edit_save='passed', caret_split='passed', cold_save='passed', waveform_stability='passed', full_waveform='passed', embedded_preview='passed', model_requested=False,
                 stable_captions='passed', chinese_complete_expression='passed',
                 speaker_board='passed', timeline_cue_pill='passed', test_step='success')

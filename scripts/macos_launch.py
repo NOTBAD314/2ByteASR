@@ -181,6 +181,11 @@ def main() -> int:
     if len(sys.argv) == 3 and sys.argv[1] == "--macos-media-smoke":
         from twobyteasr.acceptance.macos_media_smoke import main as media_smoke
         return media_smoke(sys.argv[2])
+    from twobyteasr.system.studio_mode import activate_release
+    activate_release(ROOT)
+    if len(sys.argv) == 3 and sys.argv[1] == '--macos-studio-smoke':
+        from scripts.macos_studio_smoke import main as studio_smoke
+        return studio_smoke(ROOT, sys.argv[2])
     if smoke_output is not None:
         output = smoke_output
         from PySide6.QtWidgets import QApplication
@@ -197,7 +202,10 @@ def main() -> int:
                        "normal_entry_main_window_visible": bool(main_windows),
                        "resources": {p: (ROOT/p).is_file() for p in required},
                        "playback_recognition_export_verified": False}
-            receipt["passed"] = bool(main_windows) and all(receipt["resources"].values())
+            from twobyteasr.system import studio_mode
+            receipt["studio_release"] = studio_mode.released() and os.getenv("TWOBYTE_UNIFIED_STUDIO") == "1"
+            receipt["passed"] = (bool(main_windows) and all(receipt["resources"].values())
+                                 and receipt["studio_release"])
             (output/"result.json").write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+"\n",encoding="utf8")
             for index,window in enumerate(windows):
                 window.grab().save(str(output/f"window-{index}.png"))

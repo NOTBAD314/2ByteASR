@@ -33,6 +33,9 @@ def summarize(root: Path) -> dict:
         full_waveform=status(read('full-waveform/edit-save-summary.json')),
         startup=status(validation.get('packaged_normal_entry_startup_smoke',{})),
         kernel=status(build.get('native_engine',{})),
+        subtitle_search=status(build.get('subtitle_search',{})),
+        studio_core=status(build.get('studio_core',{})),
+        studio_install=status(read('dmg/dmg-result.json').get('validation',{}).get('studio',{})),
         kernel_tests={'success':'passed','failure':'failed'}.get(os.environ.get('KERNEL_TEST_OUTCOME'),'not_executed'),
         model_preparation=status(read('desktop-flow/workshop-result.json')),
         home_studio=status(read('desktop-flow/result.json')),
@@ -68,6 +71,7 @@ def main(argv=None):
         required.extend(['stable_captions', 'chinese_complete_expression', 'speaker_board', 'timeline_cue_pill'])
         if record.get('studio_perf_requested'):required.append('studio_perf')
         required.extend(name for name in ('renderer','kernel','kernel_tests') if name in record)
+        required.extend(['studio_core','studio_install','subtitle_search'])
         if 'glossary_worker' in record:required.append('glossary_worker')
         selection_path=args.qa_root/'artifacts/receipts/artifact-selection.json'
         selection=json.loads(selection_path.read_text('utf8')) if selection_path.is_file() else {}
