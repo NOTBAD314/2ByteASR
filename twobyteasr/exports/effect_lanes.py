@@ -11,7 +11,7 @@ it encodes, and the packets of the later ones follow.
 import os
 from pathlib import Path
 
-from .cuda_effect_route import Lane, Pump, Unsupported, _Decoder, caption_ranges, forced_lanes, frame_pose
+from .cuda_effect_route import Lane, Pump, Unsupported, _Decoder, caption_ranges, forced_lanes, frame_pose, picture_at
 from .static_caption_lanes import OwnLoop, Pumps, own_contexts, run_lanes
 
 SWITCH = 'TWOBYTEASR_EFFECT_LANES'
@@ -58,7 +58,7 @@ class EffectLane(OwnLoop, Lane):
     def open_decoder(self, halted):
         try:
             self.first_pose = frame_pose(self.pump.spec, self.first)
-            self.decoder = _Decoder(self.pump.spec['path'], self.first_pose[2], halted, self.pump.driver)
+            self.decoder = _Decoder(self.pump.spec['path'], picture_at(self.pump.spec, self.first), halted, self.pump.driver)
         except BaseException as error:      # noqa: BLE001 - raised by run_lanes
             self.failure.append(error)
 

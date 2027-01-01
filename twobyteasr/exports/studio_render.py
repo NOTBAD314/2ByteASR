@@ -8,6 +8,7 @@ import json
 import math
 import re
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -17,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable
 from .cut_frames import HALF, frame_count
+from ..playback.unified_render import enabled as unified_enabled
 from .export_preview import PREVIEW_SCALE
 from .export_failure import can_retry_render_route
 from .export_scratch import scratch_folder
@@ -102,6 +104,8 @@ def _encoder_devices():
 
 def encoder_device_arguments(encoder: str) -> list[str]:
     """Options that keep an encoder on the GPU (probe and render alike)."""
+    if encoder.endswith('_videotoolbox'):
+        return ['-allow_sw', '0']
     return ["-hw_encoding", "1"] if str(encoder).endswith("_mf") else []
 
 
@@ -114,7 +118,7 @@ def encoder_accepts_profile_level(encoder: str) -> bool:
 def encoder_pixel_format(encoder: str, pixel_format: str) -> str:
     # Both formats are 8-bit 4:2:0. Some hardware MFTs accept only the
     # semiplanar NV12 layout even though FFmpeg also advertises yuv420p.
-    if encoder.endswith("_mf") and pixel_format == "yuv420p":
+    if encoder.endswith(("_mf", "_videotoolbox")) and pixel_format == "yuv420p":
         return "nv12"
     return pixel_format
 
@@ -395,13 +399,29 @@ def validate_export_config(job: RenderJob) -> None:
             raise ValueError("duration_seconds must be positive")
 
 
-@lru_cache(maxsize=8)
+def _session_probe(command, *, media=False, **kwargs):
+    """Cache only static capability or stream queries, never live device load."""
+    from .export_probes import session
+    probes = session()
+    if probes is None:
+        return _run_probe(command, **kwargs)
+    return probes.get(command, _run_probe, media=media, **kwargs)
+
+
 def available_encoders(ffmpeg_path: str | os.PathLike[str]) -> set[str]:
+    from .export_probes import session
+    if session() is not None:
+        return _list_encoders(ffmpeg_path)
+    return _available_outside_export(ffmpeg_path)
+
+
+@lru_cache(maxsize=8)
+def _available_outside_export(ffmpeg_path):
     return _list_encoders(ffmpeg_path)
 
 
 def _list_encoders(ffmpeg_path, cancelled=None):
-    completed = _run_probe(
+    completed = _session_probe(
         [str(ffmpeg_path), "-hide_banner", "-encoders"],
         timeout=20, cancelled=cancelled,
     )
@@ -522,7 +542,7 @@ def probe_encoder_detail(
     try:
         if cancelled is not None and cancelled():
             raise InterruptedError("encoder capability scan cancelled")
-        completed = _run_probe(command, purpose="ffmpeg encoder probe", cancelled=cancelled)
+        completed = _session_probe(command, purpose="ffmpeg encoder probe", cancelled=cancelled)
         result["returncode"] = completed.returncode
         result["stderr"] = (completed.stderr or "")[-2000:]
         result["functional"] = completed.returncode == 0
@@ -540,8 +560,15 @@ def probe_encoder_detail(
     return result
 
 
-@lru_cache(maxsize=32)
 def probe_encoder(ffmpeg_path: str, encoder: str) -> bool:
+    from .export_probes import session
+    if session() is not None:
+        return bool(probe_encoder_detail(ffmpeg_path, encoder, include_driver=False).get("functional"))
+    return _probe_outside_export(ffmpeg_path, encoder)
+
+
+@lru_cache(maxsize=32)
+def _probe_outside_export(ffmpeg_path, encoder):
     return bool(probe_encoder_detail(ffmpeg_path, encoder, include_driver=False).get("functional"))
 
 
@@ -578,15 +605,15 @@ def scan_encoder_capabilities(
 
     path = str(Path(ffmpeg_path).resolve())
     ensure_active()
-    version = _run_probe([path, "-hide_banner", "-version"], cancelled=cancelled)
+    version = _session_probe([path, "-hide_banner", "-version"], cancelled=cancelled)
     if version.returncode != 0:
         raise RuntimeError(version.stderr[-1200:])
     ensure_active()
-    muxers = _run_probe([path, "-hide_banner", "-muxers"], cancelled=cancelled)
+    muxers = _session_probe([path, "-hide_banner", "-muxers"], cancelled=cancelled)
     ensure_active()
     encoders = _list_encoders(path, cancelled) if cancelled else available_encoders(path)
     ensure_active()
-    hwaccels = _run_probe([path, "-hide_banner", "-hwaccels"], cancelled=cancelled)
+    hwaccels = _session_probe([path, "-hide_banner", "-hwaccels"], cancelled=cancelled)
     available_by_codec: dict[str, list[str]] = {}
     failures: dict[str, str] = {}
     probes: dict[str, dict[str, object]] = {}
@@ -642,6 +669,27 @@ def cancel_encoder_scans():
     return workers
 
 
+def pending_auto_nvenc(ffmpeg_path, cancelled=None):
+    """A submitted H.264 turbo request may race the page's first scan.
+
+    Join that scan on the export worker only, never launch a second scan
+    or cancel the one serving other windows. Recheck the binary on return.
+    """
+    key = str(_capability_cache_path()), str(Path(ffmpeg_path).resolve())
+    with _ENCODER_SCAN_LOCK:
+        scan = _ENCODER_SCANS.get(key)
+    if scan and threading.current_thread() not in (threading.main_thread(), scan[0]):
+        deadline = time.monotonic() + 20.
+        while scan[0].is_alive() and time.monotonic() < deadline:
+            if cancelled and cancelled():
+                raise InterruptedError('export cancelled during encoder detection')
+            scan[0].join(.1)
+    if cancelled and cancelled():
+        raise InterruptedError('export cancelled during encoder detection')
+    choices = cached_encoder_choices(ffmpeg_path, 'h264') or []
+    return next((item for item in choices if not item.startswith('lib')), '') == 'h264_nvenc'
+
+
 def start_encoder_capability_scan(ffmpeg_path, *, cancel_event=None, on_ready=None):
     """Share one scan per binary/profile; notify open workspaces when it completes."""
     cached = load_encoder_capabilities(ffmpeg_path)
@@ -683,6 +731,12 @@ def start_encoder_capability_scan(ffmpeg_path, *, cancel_event=None, on_ready=No
 
 
 def select_encoder(ffmpeg_path: str | os.PathLike[str], settings: RenderSettings) -> str:
+    if (sys.platform == 'darwin' and unified_enabled() and settings.codec in ('h264', 'hevc')
+            and settings.encoder == settings.codec + '_videotoolbox'):
+        if (settings.encoder in available_encoders(ffmpeg_path)
+                and probe_encoder(str(Path(ffmpeg_path).resolve()), settings.encoder)):
+            return settings.encoder
+        raise RuntimeError(f"encoder is not available: {settings.encoder}")
     if settings.encoder != "auto":
         # A concrete selection needs one functional probe, not discovery of
         # every other vendor. In particular two workers must not concurrently
@@ -701,15 +755,21 @@ def select_encoder(ffmpeg_path: str | os.PathLike[str], settings: RenderSettings
     return choices[0]
 
 
-def media_has_audio(ffmpeg_path: str | os.PathLike[str], media_path: str | os.PathLike[str]) -> bool:
+def media_has_audio(ffmpeg_path: str | os.PathLike[str], media_path: str | os.PathLike[str], *, cancelled=None) -> bool:
+    if cancelled and cancelled():
+        raise InterruptedError('audio probe cancelled')
+    from .export_probes import session
+    probes = session()
+    if probes is not None and probes.known_pcm(media_path):
+        return True
     probe = Path(ffmpeg_path).with_name("ffprobe.exe" if os.name == "nt" else "ffprobe")
     if not probe.is_file():
         return True
-    completed = _run_probe(
+    completed = _session_probe(
         [
             str(probe), "-v", "error", "-select_streams", "a",
             "-show_entries", "stream=index", "-of", "csv=p=0", str(media_path),
-        ]
+        ], media=True, cancelled=cancelled, purpose="export audio stream presence",
     )
     return bool(str(getattr(completed, "stdout", "") or "").strip())
 
@@ -779,7 +839,7 @@ def _filter_path(path: str | os.PathLike[str]) -> str:
 def encoder_preset(encoder: str, preset: str) -> str:
     """Return a ``-preset`` value the selected encoder accepts ("" = encoder default)."""
     value = str(preset or "").strip()
-    if str(encoder).endswith("_mf"):
+    if str(encoder).endswith(("_mf", "_videotoolbox")):
         return ""  # Media Foundation has no speed presets.
     if encoder != "libsvtav1" or not value:
         return value
@@ -792,6 +852,15 @@ def encoder_preset(encoder: str, preset: str) -> str:
 
 def _quality_arguments(encoder: str, settings: RenderSettings) -> list[str]:
     mode = settings.quality_mode
+    if encoder.endswith('_videotoolbox'):
+        if mode in {'cq', 'crf'}:
+            return ['-q:v', str(max(1, round(100*(51-float(settings.quality))/51)))]
+        args = ['-b:v', f'{settings.bitrate_kbps}k']
+        if mode in {'limited', 'vbr'}:
+            args.extend(['-maxrate', f'{settings.max_bitrate_kbps}k'])
+        if mode == 'cbr':
+            args.extend(['-constant_bit_rate', '1'])
+        return args
     if encoder.endswith("_nvenc"):
         if mode in {"cq", "crf"}:
             return ["-rc", "vbr", "-cq", str(settings.quality), "-b:v", "0"]
@@ -966,8 +1035,9 @@ def build_render_command(
         audio_map = '0:a?'
         if raw:
             # Composed frames arrive on stdin; the prepared PCM track is input 1.
-            command.extend(['-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f"{int(raw['width'])}x{int(raw['height'])}",
-                            '-framerate', f"{float(raw['fps']):.9f}", '-thread_queue_size', '64', '-i', 'pipe:0'])
+            command.extend(['-f', 'rawvideo', '-pix_fmt', raw.get('wgpu_format', 'bgra'), '-s',
+                            f"{int(raw['width'])}x{int(raw['height'])}", '-framerate', f"{float(raw['fps']):.9f}",
+                            '-thread_queue_size', '4' if 'wgpu_format' in raw else '64', '-i', 'pipe:0'])
             if raw.get('audio'):
                 command.extend(['-i', str(media)])
                 audio_map = '1:a?'
@@ -990,7 +1060,12 @@ def build_render_command(
         if raw:
             origin += int(HALF * 1_000_000)
         filters.append(f'settb=AVTB,setpts=PTS+{origin}')
-        if raw:
+        if raw and raw.get('wgpu_format') in ('nv12', 'yuv420p'):
+            # Already converted on the GPU. A second RGB/YUV pass would
+            # resample chroma and could override the source matrix.
+            _, matrix, primaries, transfer = job.export_context['_roughcut_color']
+            filters.append(f'setparams=range=limited:colorspace={matrix}:color_primaries={primaries}:color_trc={transfer}')
+        elif raw:
             from .native_frame_windows import painter_yuv
             filters.append(painter_yuv(job) + 'format=yuv444p')
         filters.append(ass_filter)
@@ -1025,6 +1100,9 @@ def build_render_command(
                 command.extend([option, str(int(value))])
     if settings.pixel_format:
         pixel_format = "cuda" if "-hwaccel_output_format" in command and job.export_context.get("native_windows") and not job.export_context["native_windows"]["geometry"] else encoder_pixel_format(encoder, settings.pixel_format)
+        if ((job.export_context.get('raw_video_input') or {}).get('wgpu_format') == 'nv12'
+                and pixel_format == 'yuv420p' and encoder.endswith(('_nvenc', '_qsv', '_amf'))):
+            pixel_format = 'nv12'  # Already interleaved. Do not split and re-interleave chroma.
         native = job.export_context.get('native_windows') or {}
         if native.get('batch') and not native.get('caption_hwdecode'):
             pixel_format = 'cuda'
@@ -1122,7 +1200,8 @@ def render_fallback_job(job: RenderJob, error: BaseException) -> tuple[RenderJob
         if preset.startswith('p') and preset[1:].isdigit():
             preset = 'fast'
         return (
-            replace(job, settings=replace(job.settings, encoder=software,
+            replace(job, export_context=dict(job.export_context, cpu_retry_from=encoder),
+                settings=replace(job.settings, encoder=software,
                 preset=encoder_preset(software, preset))),
             f"硬件编码不可用，可选择改用 {software}。",
         )
@@ -1237,6 +1316,12 @@ def _encode_to_partial(ffmpeg_path, job, output, temporary, progress, cancelled,
         elif '-c:a' in command:
             audio = 'copy' if command[command.index('-c:a')+1]=='copy' else 'mix'
             metadata['audio_plan'] = audio_plan(audio, job.direct_video_graph or job.video_graph or {})
+        if (job.export_context.get('raw_video_input') or {}).get('wgpu_format'):
+            from .video_export import check_raster_sources, composed_video_frame_count
+            check_raster_sources(feeder)
+            stream = next(s for s in metadata['streams'] if s['codec_type'] == 'video')
+            if stream.get('nb_frames') not in (None, 'N/A') and int(stream['nb_frames']) != composed_video_frame_count(job):
+                raise RuntimeError('统一渲染的成片帧数与剪口时钟不一致，已停止发布')
         if trace: trace('validated_output',metadata)
         from .smart_gop import remember_output
         remember_output(temporary, ffmpeg_path, job, cancelled)
@@ -1319,6 +1404,11 @@ def run_render_job(
             job = replace(job, export_context=dict(job.export_context, delivery_mode='full'))
         if job.settings.encoder == 'auto':
             job = replace(job, settings=replace(job.settings, encoder=select_encoder(ffmpeg_path, job.settings)))
+        if os.environ.get("TWOBYTEASR_MEDIA_RUNTIME") == "1":
+            from .unified_export import attempt_runtime
+            result = attempt_runtime(ffmpeg_path, job, progress=progress, cancelled=cancelled, trace=trace)
+            if result is not None:
+                return result
         from .gpu_flv_index import sources_to_index, prepare_indexes
         flvs = sources_to_index(job,graph)
         if flvs:
@@ -1340,9 +1430,22 @@ def run_render_job(
                         try:
                             result = run_render_job(ffmpeg_path, native, progress=progress, cancelled=cancelled, trace=trace)
                         except (ExportFailure, NativeRouteUnavailable) as error:
+                            prepared_spec = native.export_context['native_windows']
+                            from .gpu_window_command import transfer_failure
+                            if (transfer_failure(prepared_spec, error) and not (cancelled and cancelled())
+                                    and not job.completion_metadata.get('published_monotonic')):
+                                from .export_run_log import note_export
+                                reason = str(error)[:500]
+                                retry_spec = dict(prepared_spec, host_bridge=True)
+                                retry = replace(native, export_context=dict(native.export_context,
+                                                                            native_windows=retry_spec))
+                                note_export('gpu_effect_transfer_retry', dict(reason=reason))
+                                job.completion_metadata['gpu_effect_transfer'] = dict(
+                                    host_bridge=True, fallback=True, reason=reason)
+                                return run_render_job(ffmpeg_path, retry, progress=progress,
+                                                      cancelled=cancelled, trace=trace)
                             if not can_retry_render_route(error):
                                 raise
-                            prepared_spec = native.export_context['native_windows']
                             if (('caption_layers' in prepared_spec or 'cut_blends' in prepared_spec)
                                     and not (cancelled and cancelled())):
                                 # Captions laid on the card did not work here: the usual libass route, unchanged.
@@ -1416,6 +1519,13 @@ def run_render_job(
             if exported is not None:
                 job.export_context.pop('gpu_effects_notice', None)
                 return exported
+            if unified_enabled() and not delta_seam:
+                # Match the original graph, before the legacy effect route
+                # splits it into clean sources and sparse raster windows.
+                from .unified_export import attempt as unified_attempt
+                result = unified_attempt(ffmpeg_path, job, graph, progress=progress, cancelled=cancelled, trace=trace)
+                if result is not None:
+                    return result
             notice = job.export_context.pop('gpu_effects_notice', '')
             if notice:
                 # The GPU effect route was wanted and could not be used: say so on the export page.
@@ -1508,6 +1618,11 @@ def run_render_job(
         from .video_export import prepared_video_job
         if cancelled and cancelled():
             raise InterruptedError('render cancelled before raster preflight')
+        if unified_enabled() and not job.export_context.get('effects_prepared'):
+            from .unified_export import attempt as unified_attempt
+            result = unified_attempt(ffmpeg_path, job, job.video_graph, progress=progress, cancelled=cancelled, trace=trace)
+            if result is not None:
+                return result
         # Native captions burn in the same final encode: stream composed
         # frames into it instead of writing and re-reading a lossless file.
         with prepared_video_job(ffmpeg_path, job, cancelled=cancelled, progress=progress, stream=True) as prepared:

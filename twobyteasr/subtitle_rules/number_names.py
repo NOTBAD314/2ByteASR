@@ -12,6 +12,16 @@ import re
 CN = '零〇一二两三四五六七八九十百千万亿'
 SMALL = '一二三四五六七八九'
 
+# Complete expressions take precedence over counters, including when a model
+# used digits. Do not take the end of a larger number (e.g. 三十分严重失常).
+NAMED_EXPRESSIONS = re.compile(
+    rf"(?<![{CN}0-9])(?:"
+    r"(?:十二|12)星[宫宮座]|(?:三十六|36)天罡|(?:七十二|72)地煞|(?:一百零八|108)星宿"
+    r"|(?:五|5)[条條]悟|(?:十|10)分[严嚴]重|(?:三十六|36)[计計]|(?:七十二|72)[变變]"
+    r"|(?:八|8)[门門]遁甲|(?:七|7)[圣聖]召[唤喚]|(?:三|3)[国國][杀殺])"
+)
+
+
 # Words with a numeral in front of a character that also counts (元, 段, 连, 星, 分, 把). Mostly jieba's
 # entries tagged as a word or a name; the ones that are normally written with a digit (4号线, 4位数) are left out.
 WORDS = re.compile(

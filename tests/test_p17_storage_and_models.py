@@ -21,7 +21,7 @@ def _app():
     return QApplication.instance() or QApplication([])
 
 
-def test_advanced_models_use_pinned_official_metadata_and_remain_unselectable():
+def test_advanced_models_use_pinned_official_metadata_and_declared_adapters():
     lock = json.loads((ROOT / "dependencies.lock.json").read_text(encoding="utf-8"))
     by_key = {model.key: model for model in MODELS}
     expected = {
@@ -36,7 +36,8 @@ def test_advanced_models_use_pinned_official_metadata_and_remain_unselectable():
         spec = lock["models"][key]
         assert model.role == "primary"
         assert model.download_key == key
-        assert model.runtime_available is (key == "firered_llm")
+        assert model.runtime_available is (key != "omni_asr_llm_7b")
+        assert (("primary", key) in model.adapter_bindings) is model.runtime_available
         assert spec["repository"] == repository
         assert spec["download_bytes"] == size
         assert spec["runtime_environment"] == environment
@@ -45,7 +46,7 @@ def test_advanced_models_use_pinned_official_metadata_and_remain_unselectable():
 
 def test_advanced_models_reuse_existing_source_resolver():
     firered = resolve_from_lock("firered_llm", "model.pth.tar", "AUTO", lock_path=ROOT / "dependencies.lock.json")
-    assert [item.mode for item in firered] == ["MODELSCOPE", "HF_MIRROR", "HF_OFFICIAL"]
+    assert [item.mode for item in firered] == ["MODELSCOPE", "HF_OFFICIAL", "HF_MIRROR"]
     for key, file_name in {
         "glm_asr_nano": "model.safetensors",
         "canary_qwen": "model.safetensors",
@@ -53,12 +54,20 @@ def test_advanced_models_reuse_existing_source_resolver():
     }.items():
         resolved = resolve_from_lock(key, file_name, "AUTO", lock_path=ROOT / "dependencies.lock.json")
         assert [item.mode for item in resolved] == [
-            "MODELSCOPE", "HF_MIRROR", "HF_OFFICIAL",
+            "MODELSCOPE", "HF_OFFICIAL", "HF_MIRROR",
         ]
         assert all(item.revision for item in resolved)
 
 
-def test_storage_scan_counts_model_and_shared_runtime_separately(tmp_path):
+def _use_fixture_models(tmp_path, monkeypatch):
+    from functools import partial
+    from twobyteasr.local_models import model_storage
+    monkeypatch.setattr(model_storage, "scan_model_registry",
+                        partial(model_storage.scan_model_registry, model_root=tmp_path / "models"))
+
+
+def test_storage_scan_counts_model_and_shared_runtime_separately(tmp_path, monkeypatch):
+    _use_fixture_models(tmp_path, monkeypatch)
     models = [model for model in MODELS if model.key in {"firered", "firered_llm"}]
     payload = {
         "models": {
@@ -114,7 +123,8 @@ def test_residual_scan_requires_receipted_staging_and_preserves_development_tmp(
         outside.unlink(missing_ok=True)
 
 
-def test_storage_verification_requires_locked_files(tmp_path):
+def test_storage_verification_requires_locked_files(tmp_path, monkeypatch):
+    _use_fixture_models(tmp_path, monkeypatch)
     payload = {"models": {"demo": {"path": "models/demo", "required_files": ["a.bin"]}}}
     (tmp_path / "dependencies.lock.json").write_text(json.dumps(payload), encoding="utf-8")
     ok, message = verify_model_files(tmp_path, "demo")
@@ -133,17 +143,20 @@ def test_current_model_protection_covers_all_roles(monkeypatch):
         "firered_asr_backend": "local",
         "qwen_asr_backend": "local",
     }})
-    assert page._current_model_keys() == {"moss", "firered", "qwen_local"}
-    for key in ADVANCED_KEYS - {"firered_llm"}:
+    assert page._current_model_keys() == {
+        "moss", "firered", "qwen_local", "speaker_embedding", "firered_aed", "firered_vad", "qwen_asr",
+    }
+    for key in sorted(ADVANCED_KEYS):
         model = page._cards[key].model
         assert page._model_state(model, "primary") == "missing"
-        page._installed.add(model.download_key)
-        assert page._model_state(model, "primary") == "downloaded"
-        assert page._action_text(model, "downloaded") == ("已下载 · 接入中", False)
-    firered_llm = page._cards["firered_llm"].model
-    page._installed.add(firered_llm.download_key)
-    assert page._model_state(firered_llm, "primary") == "installed"
-    assert page._action_text(firered_llm, "installed") == ("使用", True)
+        page._installed.update(model.install_keys)
+        state = page._model_state(model, "primary")
+        if key == "omni_asr_llm_7b":
+            assert state == "unsupported_role"
+            assert page._action_text(model, state) == ("此用途不支持", False)
+        else:
+            assert state == "installed"
+            assert page._action_text(model, state) == ("使用", True)
     page.deleteLater()
     app.processEvents()
 
@@ -153,10 +166,9 @@ def test_omni_download_warns_on_sub_17_gib_gpu_but_allows_override(monkeypatch):
     from twobyteasr.system import vram_check
     app = _app()
     monkeypatch.setattr("twobyteasr.local_models.model_workshop.installed_model_keys", lambda _root: set())
-    monkeypatch.setattr(vram_check, "read_gpu_inventory",
-                        lambda **_kwargs: vram_check.GpuInventory("nvidia", "RTX Test", 16 * 1024))
     monkeypatch.setattr(vram_check, "_ACKNOWLEDGED", set())
     page = ModelWorkshopPage(ROOT, {"models": {}})
+    page._vram_checked("done", vram_check.GpuInventory("nvidia", "RTX Test", 16 * 1024))
     model = page._cards["omni_asr_llm_7b"].model
     downloads = []
     monkeypatch.setattr(page, "download_combination", lambda keys, name: downloads.append((keys, name)))

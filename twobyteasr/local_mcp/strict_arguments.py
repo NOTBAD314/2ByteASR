@@ -17,9 +17,14 @@ def check(server) -> None:
     run = server.call_tool
 
     async def call_tool(name, arguments, context=None):
-        tool = next((tool for tool in await server.list_tools() if tool.name == name), None)
-        if tool is not None:                                # an unknown tool is the SDK's to refuse
-            _refuse_unknown(name, arguments or {}, list(tool.input_schema.get("properties", {})))
+        # Use the SDK's live registration, without formatting the entire
+        # discovery catalog for every call. Older SDKs only expose list_tools.
+        lookup = getattr(server, "_tool_input_schema", None)
+        schema = lookup(name) if callable(lookup) else None
+        if schema is None:
+            schema = next((tool.input_schema for tool in await server.list_tools() if tool.name == name), None)
+        if schema is not None:                              # an unknown tool is the SDK's to refuse
+            _refuse_unknown(name, arguments or {}, list(schema.get("properties", {})))
         return await run(name, arguments, context)
 
     server.call_tool = call_tool

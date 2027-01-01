@@ -39,7 +39,9 @@ INSTRUCTIONS = (
     "To edit a video, call get_editing_guide first: it holds the steps, the order of the tools and the user's own "
     "preferences. Say in `why` what each edit is for; the user reads it, sees every edit in the app and can take back "
     "one at a time, lock it, or leave notes on the film: list_notes reads them, answer_notes answers. "
-    "A tool refuses arguments it does not have and lists the ones it takes."
+    "A tool refuses arguments it does not have and lists the ones it takes. "
+    "For focused discovery read tubai://tools/catalog, then tubai://tools/group/{group} "
+    "or tubai://tools/detail/{name}. A group is a topic, never a permission."
 )
 
 
@@ -117,20 +119,23 @@ def _call(method: str, ctx=None, **params) -> dict:
 
 def build_server(call=None):
     from . import strict_arguments
-    server = _registered_server(call or _call)
+    server = _registered_server(_call if call is None else call)
     if call is None:  # Bunny's internal server has its own chat permissions and preview controls.
         from .huazi_tools import register_huazi_tools
         register_huazi_tools(server, _call)
+        from .director_harness_tools import register_director_tools
+        register_director_tools(server, _call)
+    server.register_catalog()
     strict_arguments.check(server)
     return server
 
 
 def _registered_server(_call):
-    from mcp.server.mcpserver import MCPServer
+    from .tool_catalog import CatalogServer
     from mcp.types import ToolAnnotations
     from ..diagnostics.build_identity import load_build_identity
-    server = MCPServer(name="2byteasr", title="兔白字幕 2ByteASR", instructions=INSTRUCTIONS,
-                       version=str(load_build_identity().app_version or ""))
+    server = CatalogServer(name="2byteasr", title="兔白字幕 2ByteASR", instructions=INSTRUCTIONS,
+                           version=str(load_build_identity().app_version or ""))
     read = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
     plan = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
     write = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False)

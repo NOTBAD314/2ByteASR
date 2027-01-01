@@ -356,16 +356,30 @@ def test_presence_check_asks_an_offline_drive_once(desk, monkeypatch):
             super().__init__()
             made.append(self)
     monkeypatch.setattr(hub, "FilePresence", Counted)
-    signal = SimpleNamespace(connect=lambda *a: None, emit=lambda *a: None)
-    timer = SimpleNamespace(setSingleShot=lambda *a: None, start=lambda *a: None,
-                            timeout=SimpleNamespace(connect=lambda *a: None))
-    monkeypatch.setattr(hub, "QTimer", lambda *a: timer)
-    page = SimpleNamespace(_library_presence_generation=0, _library_presence_cancel=threading.Event(),
-                           _library_presence_thread=None, library_presence_ready_signal=signal,
-                           _library_presence_ready=None, _check_library_presence=Hub._check_library_presence)
-    Hub._start_library_presence(page, [{"path": str(desk.base / f"{i}.2byteproj")} for i in range(5)])
+    from PySide6.QtCore import QObject, Signal
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    replies = []
+    class Page(Hub, QObject):
+        library_presence_ready_signal = Signal(object, int)
+
+        def _library_presence_ready(self, values, token):
+            self._library_presence_timer.stop()
+            replies.append((values, token))
+
+    page = Page()
+    page._library_presence_generation = 0
+    page._library_presence_cancel = threading.Event()
+    page._library_presence_thread = None
+    rows = [{"path": str(desk.base / f"{i}.2byteproj")} for i in range(5)]
+    page._start_library_presence(rows)
     page._library_presence_thread.join(10)
+    assert not page._library_presence_thread.is_alive()
+    app.processEvents()
     assert len(made) == 1
+    assert len(replies) == 1 and replies[0][1] == 1
+    assert set(replies[0][0]) == {row["path"] for row in rows}
+    page.deleteLater()
 
 
 def test_a_share_that_reports_an_error_is_offline():
@@ -384,12 +398,22 @@ def test_a_share_that_reports_an_error_is_offline():
 def test_a_card_never_asks_for_its_file_on_the_gui_thread(desk, monkeypatch):
     path = desk.base / "offline-drive" / "a.2byteproj"
     probes = _offline(monkeypatch, "offline-drive")
-    told = threading.Event()
+    from PySide6.QtCore import QObject
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    told = []
+    class Page(Hub, QObject):
+        def _display_name_ready(self, name, value):
+            told.append((name, value, threading.get_ident()))
+            super()._display_name_ready(name, value)
 
-    class Relay:
-        ready = SimpleNamespace(connect=lambda *a: None, emit=lambda *a: told.set())
-    monkeypatch.setattr(hub, "_NameRelay", lambda *a: Relay)
-    page = SimpleNamespace(_display_name_ready=None)
-    Hub._queue_display_name(page, {"path": str(path), "name": "a"}, None, None)
-    assert told.wait(10) and probes
-    page._hub_name_queue.put(None)
+    page = Page()
+    page._queue_display_name({"path": str(path), "name": "a"}, page,
+                             lambda _: pytest.fail("offline, keep the provisional name"))
+    job = page._hub_name_job
+    job.thread.join(10)
+    assert not job.thread.is_alive() and probes
+    app.processEvents()
+    assert told == [(str(path), "", threading.main_thread().ident)]
+    assert page._hub_name_job is None and not page._hub_name_waiting
+    page.deleteLater()

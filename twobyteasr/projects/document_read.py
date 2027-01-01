@@ -631,12 +631,14 @@ def read_fields(project, name):
 
 
 def read_records(project):
-    meta=read_fields(project,'generation_metadata')
-    container=meta.get('translation_records')
-    return container.get('records',{}) if isinstance(container,Mapping) else {}
+    """Translation records, by ID. Never borrow the writable metadata bank."""
+    container = read_value(project, 'generation_metadata', 'translation_records')
+    records = container.get('records') if isinstance(container, Mapping) else None
+    return records if isinstance(records, Mapping) else {}
 
 
 def read_value(project, name, key, default=None):
     if project is None:return default
     data=_read_bank(project, name)
+    if data is None:return default
     return data.peek(key,default) if isinstance(data,FieldDirectory) else data.get(key,default)

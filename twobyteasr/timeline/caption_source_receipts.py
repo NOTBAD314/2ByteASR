@@ -20,6 +20,27 @@ def source_span(cue, project):
         result_revision=reference.get('result_revision', ''), instances=instances)
 
 
+def translation_stamp(project):
+    """A compact guard for returning to the pre-recognition manuscript after reopening.
+
+    A user can approve or clear the translation without touching the original text.
+    Keep only a digest, excluding dates, provider state and transient history.
+    """
+    from hashlib import sha256
+    import json
+    from ..projects.document_read import read_fields
+
+    metadata = read_fields(project, 'generation_metadata')
+    view = metadata.get('translations') or {}
+    records = (metadata.get('translation_records') or {}).get('records') or {}
+    if not view and not records:
+        return ''
+    values = sorted((key, view.get(key), record.get('text'), record.get('source_sha'),
+                     record.get('origin'), bool(record.get('cleared')))
+                    for key in view.keys() | records.keys() for record in [records.get(key) or {}])
+    return sha256(json.dumps(values, ensure_ascii=False).encode('utf8')).hexdigest()
+
+
 def initialize_recognition_receipts(project, result):
     """New task cues are already in captured timeline time, not old source time."""
     from ..recognition.cue_word_alignment import cue_words
@@ -34,8 +55,10 @@ def initialize_recognition_receipts(project, result):
             word_base_alignment=reason)
         # Task cues and their evidence share the captured timeline clock.
         instances[cue.id][CLOCK] = 0
-    project.studio_state[KEY] = dict(version=1, instances=instances,
-        source_archive=[asdict(cue) for cue in result.cues])
+    timeline = dict(version=1, instances=instances, source_archive=[asdict(cue) for cue in result.cues])
+    if project.generation_metadata.get('timeline_recognition'):
+        timeline['translation_stamp'] = translation_stamp(result)
+    project.studio_state[KEY] = timeline
     project.render_settings['_cue_domain'] = 'timeline'
 
 

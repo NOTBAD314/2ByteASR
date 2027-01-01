@@ -128,6 +128,9 @@ class CutPanel(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        from .rough_cut_lifetime import install, panel_destroyed
+        install()
+        self.destroyed.connect(panel_destroyed)
         self.setObjectName("cutPanel")
         self.project = None
         self.has_key = True
@@ -154,6 +157,19 @@ class CutPanel(QWidget):
         self.tune.linked_toggled.connect(self.linked_toggled)
         self.tune.host_wanted.connect(self.host_wanted)
         self._ask_changed()
+
+    # A standalone panel may lose its last Python owner on an analysis thread.
+    # Retain the GUI-thread disposal and close-without-delete semantics here.
+    from .rough_cut_lifetime import retire as _dispose
+
+    def closeEvent(self, event):
+        super().closeEvent(event)
+        if event.isAccepted():
+            from .rough_cut_lifetime import panel_closed
+            panel_closed(self)
+
+    def __del__(self):
+        self._dispose()
 
     # ---------------------------------------------------------------- the first page
     def _ask_page(self):
@@ -586,6 +602,7 @@ class CutPanel(QWidget):
         if self.reminders._job is not None:
             self.reminders._job.cancel()
         self.project = project
+        self.tune.set_host({}, "")
         self._creator_decision = None
         self.also, self.notes, self.warning = set(), (), None
         self._say_left(0)

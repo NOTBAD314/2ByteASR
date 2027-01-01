@@ -137,6 +137,7 @@ class BunnyAway:
 
     def close(self) -> None:
         self.render = None
+        self.showing = False
         helper, self.helper = self.helper, None
         if helper is not None:
             helper.close()
@@ -156,14 +157,16 @@ class _Helper:
         self._shown = threading.Event()
         self.last_presentation_ms = ()
         self._lock = threading.Lock()
+        self._writing = threading.Lock()
+        self._closed = threading.Event()
 
     def alive(self) -> bool:
         process = self.process
-        return process is None or process.poll() is None     # None: being started by load()
+        return not self._closed.is_set() and (process is None or process.poll() is None)
 
     def ready(self, key) -> bool:
         process = self.process
-        return process is not None and process.poll() is None and self._loaded == key
+        return process is not None and self.alive() and self._loaded == key
 
     def _start(self) -> None:
         import subprocess
@@ -178,6 +181,9 @@ class _Helper:
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.DEVNULL, creationflags=0x08000000)    # NO_WINDOW
         self.process = process
+        # A shutdown may end our daemon reaper before the helper exits.
+        from ..system.process_job import end_with_this_program
+        end_with_this_program(process)
 
         def listen():
             try:
@@ -203,6 +209,7 @@ class _Helper:
                 pass
             finally:
                 self._loaded = None
+                process.stdout.close()
 
         threading.Thread(target=listen, name='bunny-loop-helper', daemon=True).start()
 
@@ -220,6 +227,8 @@ class _Helper:
 
     def load(self, loop) -> None:
         """Write the pictures (on a thread) and have the helper read them."""
+        if self._closed.is_set():
+            return
         from ..design import bunny_loop
         self._number += 1
         number = self._number
@@ -228,21 +237,34 @@ class _Helper:
         meta = dict(width=loop.size[0], height=loop.size[1], frames=len(frames), blinks=sorted(blinks),
                     fps=bunny_loop.FPS, loop_s=bunny_loop.LOOP_S)
 
-        def write():
+        def write_files():
             try:
                 base = os.path.join(self.folder, f'loop-{number}')
                 with open(base + '.bin', 'wb') as handle:
                     for picture in frames:
+                        if self._closed.is_set():
+                            return
                         handle.write(picture)
                     for k in meta['blinks']:
                         handle.write(blinks[k])
                 with open(base + '.json', 'w', encoding='utf-8') as handle:
                     json.dump(meta, handle)
+                if self._closed.is_set():
+                    return
                 if self.process is None:
                     self._start()
-                self._send(f'load {number}')
+                return True
             except Exception:  # noqa: BLE001 - without the helper she stands still while loading
                 self.process = self.process or _Dead()
+
+        def write():
+            # Do not race two launches, or leave a new helper behind after
+            # close() observed an in-progress Popen with no process yet.
+            with self._writing:
+                if self._closed.is_set() or number != self._number or not write_files():
+                    return
+            if not self._closed.is_set() and number == self._number:
+                self._send(f'load {number}')
 
         threading.Thread(target=write, name='bunny-loop-write', daemon=True).start()
 
@@ -259,17 +281,34 @@ class _Helper:
         self._send('hide')
 
     def close(self) -> None:
-        process = self.process
-        self._send('quit')
-        if process is not None and not isinstance(process, _Dead):
-            try:
-                process.wait(.5)
-            except Exception:  # noqa: BLE001
+        if self._closed.is_set():
+            return
+        self._closed.set()
+        threading.Thread(target=self._reap, name='bunny-loop-reap', daemon=True).start()
+
+    def _reap(self) -> None:
+        import subprocess
+        with self._writing:
+            process = self.process
+        try:
+            if process is None or isinstance(process, _Dead):
+                return
+            # EOF also releases the child's blocking stdin reader during
+            # interpreter shutdown. Never wait on a wedged writer in the UI.
+            if self._lock.acquire(timeout=.05):
                 try:
-                    process.kill()
-                except OSError:
+                    process.stdin.close()
+                except (OSError, ValueError):
                     pass
-        self._directory.cleanup()
+                finally:
+                    self._lock.release()
+            try:
+                process.wait(timeout=.5)
+            except (subprocess.TimeoutExpired, OSError):
+                from ..system.processes import stop_process_tree
+                stop_process_tree(process, deadline_monotonic=time.monotonic() + 3)
+        finally:
+            self._directory.cleanup()
 
 
 class _Dead:

@@ -1,4 +1,25 @@
 """Workers that live on a ``QThread``."""
+import atexit
+import time
+
+
+_stopping = set()
+
+
+def _finish_stopping_threads():
+    """Keep Qt alive while already detached workers finish their own shutdown.
+
+    A standalone page may be the last thing in a process. Closing the page is
+    bounded, but an audio subprocess can still be unwinding after that wait.
+    The queued finished signal will not run again once the GUI loop is gone.
+    """
+    if not _stopping:
+        return
+    import shiboken6
+    deadline = time.monotonic() + 10.
+    for thread in tuple(_stopping):
+        if shiboken6.isValid(thread):
+            thread.wait(max(0, round((deadline - time.monotonic()) * 1000)))
 
 
 def delete_after(thread, worker):
@@ -30,14 +51,25 @@ def outlives(thread, owner):
     if thread.isFinished():
         return
     thread.setParent(None)
+    if not _stopping:
+        # Register after PySide's own cleanup, so this runs first at exit.
+        atexit.register(_finish_stopping_threads)
+    _stopping.add(thread)
 
     def ended():
+        if thread not in _stopping:
+            return
         thread.wait()
+        _stopping.discard(thread)
+        if not _stopping:
+            atexit.unregister(_finish_stopping_threads)
         if shiboken6.isValid(owner):
             thread.setParent(owner)
         else:
             thread.deleteLater()
     thread.finished.connect(ended, Qt.ConnectionType.QueuedConnection)
+    if thread.isFinished():     # it could have ended while we were connecting
+        ended()
 
 
 def native_action(context, callback):

@@ -31,6 +31,8 @@ class CudaRuntimeStatus:
     torch_version: str = ""
     cuda_version: str = ""
     driver_version: str = ""
+    # Display adapters can explain a failed CUDA probe. Never expose them as CUDA devices.
+    display_adapters: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -43,13 +45,51 @@ class TorchAudioRuntimeStatus:
     torchaudio_version: str = ""
 
 
+def windows_display_adapters() -> tuple[str, ...]:
+    """Physical display adapter names for diagnostics only. Do not infer a codec or compute API."""
+    if sys.platform != "win32":
+        return ()
+    import ctypes
+    from ctypes import wintypes
+
+    class DisplayDevice(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("name", wintypes.WCHAR*32), ("label", wintypes.WCHAR*128),
+                    ("flags", wintypes.DWORD), ("device_id", wintypes.WCHAR*128), ("key", wintypes.WCHAR*128)]
+
+    names = []
+    try:
+        for number in range(64):
+            device = DisplayDevice()
+            device.cb = ctypes.sizeof(device)
+            if not ctypes.windll.user32.EnumDisplayDevicesW(None, number, ctypes.byref(device), 0):
+                break
+            if device.flags & 8:   # DISPLAY_DEVICE_MIRRORING_DRIVER
+                continue
+            if not any(code in device.device_id.upper() for code in ("VEN_1002", "VEN_8086", "VEN_10DE")):
+                continue
+            name = device.label.strip()
+            if name and name not in names:
+                names.append(name)
+    except (AttributeError, OSError):
+        return ()
+    return tuple(names)
+
+
+def default_nvidia_device() -> str:
+    """The first visible GPU for an inventory query. Runtime probes use torch's logical device 0."""
+    device = os.environ.get("CUDA_VISIBLE_DEVICES", "0").split(",", 1)[0].strip()
+    return device if device.isdigit() or device.startswith(("GPU-", "MIG-")) else ""
+
+
 def _visible_nvidia_gpu() -> tuple[str, int]:
-    if not shutil.which("nvidia-smi"):
+    device = default_nvidia_device()
+    if not device or not shutil.which("nvidia-smi"):
         return "", 0
     try:
         result = run_hidden_subprocess(
             [
                 "nvidia-smi",
+                f"--id={device}",
                 "--query-gpu=name,memory.total",
                 "--format=csv,noheader,nounits",
             ],
@@ -61,10 +101,10 @@ def _visible_nvidia_gpu() -> tuple[str, int]:
             check=False,
         )
         first = result.stdout.strip().splitlines()[0] if result.stdout.strip() else ""
-        if not first:
+        if result.returncode or "," not in first:
             return "", 0
         name, _, memory = first.rpartition(",")
-        return name.strip() or first.strip(), int(memory.strip()) if memory.strip().isdigit() else 0
+        return name.strip(), int(memory.strip()) if memory.strip().isdigit() else 0
     except (OSError, subprocess.SubprocessError, ValueError):
         return "", 0
 
@@ -176,7 +216,8 @@ try:
     result["cuda_version"] = str(getattr(torch.version, "cuda", "") or "")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
-        result["available"] = bool(torch.cuda.is_available())
+        # A ROCm wheel exposes torch.cuda too. Its devices do not establish NVIDIA CUDA support.
+        result["available"] = bool(torch.cuda.is_available()) and not getattr(torch.version, "hip", None)
         result["device_count"] = int(torch.cuda.device_count()) if result["available"] else 0
         if result["available"]:
             props = torch.cuda.get_device_properties(0)
@@ -228,7 +269,7 @@ print(marker + json.dumps(result, ensure_ascii=False))
             env=sanitized_child_environment(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        return {"imported": False, "error": str(exc)}
+        return {"imported": False, "probe_failed": True, "error": str(exc)}
     for line in reversed(completed.stdout.splitlines()):
         if line.startswith(_TORCH_PROBE_MARKER):
             try:
@@ -246,6 +287,7 @@ print(marker + json.dumps(result, ensure_ascii=False))
     return {
         "imported": False,
         "error": detail or "Torch probe returned no result",
+        "probe_failed": True,
         "probe_interpreter": interpreter,
         "probe_cwd": _probe_cwd(),
         "parent_sys_path_hash_before": _sys_path_hash(parent_path),
@@ -377,15 +419,22 @@ def detect_cuda_runtime(probe: dict | None = None) -> CudaRuntimeStatus:
     gpu_name, memory_mb = _visible_nvidia_gpu()
     driver_version = _nvidia_driver_version()
     probe = _probe_torch_runtime() if probe is None else probe
+    adapters = windows_display_adapters() if not gpu_name and not probe.get("usable") else ()
+    display = (" / ".join(adapters) + " · ") if adapters else ""
     if not probe.get("imported"):
         exc = probe.get("error", "PyTorch is not installed")
+        if probe.get("probe_failed") or (probe.get("runtime_context") or {}).get("torch_spec_origin"):
+            return CudaRuntimeStatus(False, "probe_failed", display + "显卡检查失败，无法确认 CUDA 是否可用。",
+                                     f"请检查驱动与 PyTorch，或选用支持 CPU 的识别方式。诊断：{exc}",
+                                     gpu_name, memory_mb, driver_version=driver_version, display_adapters=adapters)
         return CudaRuntimeStatus(
             False,
             "torch_missing",
-            "Python 环境缺少 PyTorch，无法运行 MOSS。",
+            display + "Python 环境缺少 PyTorch，无法运行 MOSS。",
             f"请关闭 2ByteASR 后运行“配置或修复 2ByteASR”。诊断：{exc}",
             gpu_name,
             memory_mb,
+            display_adapters=adapters,
         )
 
     torch_version = str(probe.get("torch_version", "unknown"))
@@ -412,13 +461,14 @@ def detect_cuda_runtime(probe: dict | None = None) -> CudaRuntimeStatus:
         return CudaRuntimeStatus(
             False,
             "gpu_or_driver_missing",
-            "未检测到可用的 NVIDIA CUDA GPU，MOSS 无法运行。",
+            display + "未检测到可用的 NVIDIA CUDA GPU，MOSS 无法运行。",
             "请确认电脑具有 NVIDIA CUDA 显卡并安装/更新 NVIDIA 显卡驱动。"
             "普通 VMware 虚拟机看不到宿主机 GPU；需要配置 GPU 直通/vGPU，或在宿主机运行 2ByteASR。"
             "通常不需要另外安装完整 CUDA Toolkit，2ByteASR 配置器会安装 CUDA 版 PyTorch。",
             torch_version=torch_version,
             cuda_version=cuda_version,
             driver_version=driver_version,
+            display_adapters=adapters,
         )
 
     cpu_build = "+cpu" in torch_version.lower() or not cuda_version

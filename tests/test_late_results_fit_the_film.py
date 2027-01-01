@@ -34,7 +34,7 @@ def test_a_dub_is_mixed_again_after_a_cut(qapp, tmp_path, monkeypatch):  # noqa:
     dialog = ui.DubbingDialog(page, runner=runner, folder=tmp_path / 'work')
     dialog.engine.setCurrentIndex(dialog.engine.findData('elevenlabs'))
     dialog.key.setText('xi-test')
-    dialog.bed.set_value('none')
+    dialog.bed.setCurrentIndex(dialog.bed.findData('none'))
     dialog._generate()
     finish(dialog, qapp)
     assert page.undo_stack.count() == 1, dialog.status.text()
@@ -63,7 +63,7 @@ def test_a_cut_does_not_speak_the_lines_of_a_cloned_voice_again(qapp, tmp_path, 
     dialog.engine.setCurrentIndex(dialog.engine.findData('cosyvoice'))
     for row in range(dialog.table.rowCount()):
         dialog.table.item(row, ui.CLONE).setCheckState(ui.Qt.CheckState.Checked)
-    dialog.bed.set_value('none')
+    dialog.bed.setCurrentIndex(dialog.bed.findData('none'))
     dialog._generate()
     finish(dialog, qapp)
     assert page.undo_stack.count() == 1, dialog.status.text()
@@ -86,7 +86,7 @@ def texts(qapp, tmp_path):  # noqa: F811
             meanwhile.pop()()
         return [ot.OnscreenItem('BOSS', 5000 - shift, 6000 - shift, (.6, .6, .2, .1), 5000 - shift, '')]
     dialog = ui.OnscreenTextDialog(page, scanner=scanner)
-    dialog.plate.set_value('none')
+    dialog.plate_segments.buttons[dialog.plate.findData('none')].click()
     yield page, dialog, meanwhile, read
     dialog.close()
 

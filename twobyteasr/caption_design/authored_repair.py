@@ -709,7 +709,8 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
                 raise ValueError('无法安全定位局部修复范围：'+str(candidate_issues))
             record['allowed_paths']=allowed_paths
             brief=dict(candidate_index=index,candidate_id=working['candidates'][index]['id'],
-                requested_theme=ledger.value['raw_user_prompt'],**compact_patch_context([i for i in issues if i['candidate_index']==index]),
+                requested_theme=ledger.value.get('creative_context',{}).get('artwork_brief') or ledger.value['raw_user_prompt'],
+                **compact_patch_context([i for i in issues if i['candidate_index']==index]),
                 visibility_policy='composed-timeline-v2',allowed_paths=allowed_paths,
                 original_candidate=working['candidates'][index])
             raw=regenerate_request(brief,request_id,AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items']);check()

@@ -864,11 +864,47 @@ def _recovery_clock(row, left, *, word=False):
     return shifted
 
 
+def _recovery_model(backend, settings, owner):
+    """Only effective speech inference inputs. Never serialize credentials or UI settings."""
+    models = settings.get('models', {})
+    if backend == 'api':
+        from ..providers.asr_api_process import cache_hint_signature
+        from ..providers.asr_provider_snapshot import endpoint_identity
+        endpoint = owner.asr_endpoint_snapshot or {}
+        service = {k: endpoint[k] for k in (
+            'provider', 'protocol', 'model', 'model_version', 'revision', 'version', 'style',
+            'speaker_source', 'acoustic_scene', 'recording_context', 'recording_app_id', 'app_id',
+            'numbers_format', 'secondary_language_codes', 'deployment', 'temperature', 'prompt',
+        ) if k in endpoint}
+        service['url'] = endpoint_identity(endpoint.get('url') or endpoint.get('base_url', ''))
+        service['speaker_source'] = getattr(owner, 'speaker_source', None) or endpoint.get('speaker_source', 'single')
+        service.update(cache_hint_signature(endpoint, settings, owner.requested_language,
+                                            expected_speakers=getattr(owner, 'expected_speakers', None)))
+        return service
+
+    from ..local_models.model_registry import _load_lock
+    from ..runtime_paths import get_runtime_paths
+    key = {'firered': 'firered_aed', 'qwen_local': 'qwen_asr', 'mlx_qwen3_asr': 'mlx_qwen3_asr_0_6b',
+           'haas_ja': 'haas_ja_' + str(models.get('haas_quantization', 'q8_0'))}.get(backend, backend)
+    spec = _load_lock(get_runtime_paths().install_root)['models'].get(key, {})
+    model = dict(model=spec.get('repository') or key, revision=spec.get('revision') or spec.get('version'),
+                 language=getattr(owner, 'task_language', '') or owner.requested_language)
+    if backend == 'haas_ja':
+        from .haas_backend import RUNTIME_REVISION, configuration
+        config = configuration(settings)
+        model.update(device=config.device, variant=config.model_key, runtime=RUNTIME_REVISION,
+                     diarization=models.get('haas_diarization'))
+    if backend == 'qwen_local':
+        model.update(configured=models.get('qwen_asr_model'))
+    return model
+
+
 class RecoveryWindowRows(list):
+    outcome = 'needs_confirmation'
     cache_hit = False
 
 
-def transcribe_recovery_window(backend, media_path, pcm, start, end, cache_context, owner, legacy):
+def transcribe_recovery_window(backend, media_path, pcm, start, end, cache_context, owner, legacy, *, retry_empty=False):
     """Recognize local-clock PCM. Translate validated rows back exactly once."""
     import hashlib
     import json
@@ -896,22 +932,42 @@ def transcribe_recovery_window(backend, media_path, pcm, start, end, cache_conte
     if language_repair:
         from .language_guard import VERSION
         identity['context_policy'] = VERSION
-    context = legacy.build_qwen_asr_context(media_path) if backend == 'api' and not language_repair else ''
-    def key_of(prompt):
-        return hashlib.sha256(json.dumps([identity, settings, owner.asr_endpoint_snapshot, prompt],
-            ensure_ascii=False, sort_keys=True, default=str).encode()).hexdigest()
+    build = getattr(legacy, 'build_qwen_asr_context', None)
+    context = build(media_path) if build and backend in ('api', 'qwen_local') and not language_repair else ''
+    request = dict(identity, version=2, inference=_recovery_model(backend, settings, owner))
+    request.pop('media')  # the exact PCM, range and effective prompt already identify this input
+    policy = (getattr(owner, 'recognition_snapshot', {}) or {}).get('language_recovery_policy') or {}
+    retry_empty = (retry_empty or getattr(owner, 'retry_incomplete', False)
+                   or getattr(owner, 'force_refresh_api_cache', False) or policy.get('explicit_retry'))
+
+    def key_of(fields):
+        return hashlib.sha256(json.dumps(fields, ensure_ascii=False, sort_keys=True, default=str).encode()).hexdigest()
+
     from .film_cache import earlier_wordings
-    key = key_of(context)
+    prompts = (context, *earlier_wordings(context, cache_context))
+    keys = [key_of([request, prompt]) for prompt in prompts]
+    # The old digest is opaque. Look up the exact old request, including former film names,
+    # then copy a validated hit forward so future UI changes no longer lose it.
+    keys.extend(key_of([identity, settings, owner.asr_endpoint_snapshot, prompt])
+                for prompt in (prompts if backend == 'api' else ('',)))
+    key = keys[0]
     path = Path(cache_context['cache_dir'])/'speech-recovery'/f'{key}.json'
     rows, local_reviews = None, []
     capture = getattr(legacy, "capture_review_items", None)
     extend = getattr(legacy, "extend_review_items", None)
     own_reviews = backend != "api" and callable(capture) and callable(extend)
-    for asked in (key, *map(key_of, earlier_wordings(context, cache_context))):
+    outcome = 'needs_confirmation'
+    for asked in keys:
         try:
             saved = json.loads(path.with_name(f'{asked}.json').read_bytes())
             if (saved['key'] == asked and isinstance(saved['rows'], list)
-                    and (saved['rows'] or saved.get('outcome') == 'empty_success')):
+                    and (saved['rows'] or saved.get('outcome') in {
+                        'empty_success', 'model_empty', 'confirmed_silence', 'needs_confirmation'})):
+                outcome = 'transcribed' if saved['rows'] else saved.get('empty_status') or saved['outcome']
+                if outcome == 'empty_success':
+                    outcome = 'needs_confirmation'
+                if not saved['rows'] and retry_empty and outcome != 'confirmed_silence':
+                    continue
                 rows = saved['rows']
                 if own_reviews:
                     local_reviews = saved.get("local_reviews") or []
@@ -970,14 +1026,20 @@ def transcribe_recovery_window(backend, media_path, pcm, start, end, cache_conte
                 # Preserve the failure with this window so the other gaps and
                 # the independent-recognizer pass can still run.
                 result = RecoveryWindowRows()
+                result.outcome = 'failed'
                 result.failure = dict(category=category, error=redact_diagnostics(error)[:300])
                 return result
             raise
     if any(not 0 <= float(r['start']) < float(r['end']) <= duration + .002 for r in rows):
         raise ValueError('缺口识别返回时间超出实际音频窗口')
-    if not reused and not any(r.get('cloud_gap') for r in rows):
+    if not reused:
+        # A model saying nothing over nonzero samples is not evidence of silence.
+        outcome = 'transcribed' if rows else 'model_empty' if any(audio) else 'confirmed_silence'
+    if any(r.get('cloud_gap') for r in rows):
+        outcome = 'failed'
+    if (not reused or asked != key) and outcome != 'failed':
         path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_json(path, dict(key=key, rows=rows, outcome='transcribed' if rows else 'empty_success',
+        atomic_write_json(path, dict(key=key, rows=rows, outcome=outcome,
                                      **({"local_reviews": local_reviews} if local_reviews else {})))
     if own_reviews and local_reviews:
         extend([dict(r, timestamp=left/16000 + float(r["timestamp"])) if "timestamp" in r else dict(r)
@@ -986,11 +1048,12 @@ def transcribe_recovery_window(backend, media_path, pcm, start, end, cache_conte
         legacy.record_run_event('pipeline_work_progress', work_id=work_id, label='补识别：局部音频',
             phase='speech_recovery', state='completed', done=1, total=1)
     legacy.record_run_event('speech_recovery_window', **identity, cache_key=key,
-        exact_window_cache_hit=reused, source_offset=left/16000, elapsed_seconds=round(time.monotonic()-started, 3),
+        recognition_outcome=outcome, exact_window_cache_hit=reused, source_offset=left/16000, elapsed_seconds=round(time.monotonic()-started, 3),
         outcome='blocked' if any(row.get('cloud_gap') for row in rows) else 'transcribed' if rows else 'empty_success',
         returned_rows=[dict(start=r['start'], end=r['end'], text=r.get('text','')) for r in rows])
     result = RecoveryWindowRows()
     result.cache_hit = reused
+    result.outcome = outcome
     for r in rows:
         offset = left / 16000
         shifted = _recovery_clock(r, left)
@@ -1169,6 +1232,7 @@ def recover(state, rows, runner, *, source, cancel=lambda: None, max_requests=24
                         raise
                     error = str(exc)[:300]
                     gap['error_category'] = getattr(exc, 'category', type(exc).__name__)
+                recognition_outcome = getattr(candidates, 'outcome', '')
                 reused, failed_window = bool(getattr(candidates, 'cache_hit', False)), getattr(candidates, 'failure', None)
                 if context_seconds and source == 'api':
                     hole, previous_text, next_text = _hole_around(result, cursor, end, state['duration'])
@@ -1193,6 +1257,8 @@ def recover(state, rows, runner, *, source, cancel=lambda: None, max_requests=24
                 update_gap(gap, accepted, source=source, elapsed=time.monotonic()-before,
                            error='' if optional else error, request_count=int(not reused))
                 gap['attempts'][-1].update(window=[a, b], exact_window_cache_hit=reused)
+                if recognition_outcome:
+                    gap['attempts'][-1]['recognition_outcome'] = recognition_outcome
                 if unconfirmed:
                     gap['attempts'][-1]['unconfirmed_text'] = unconfirmed[:120]
                 if optional and error:

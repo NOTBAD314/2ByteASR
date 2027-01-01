@@ -19,7 +19,7 @@ from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, 
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPen, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
-from . import space_composer
+from . import space_composer, unified_render
 
 
 _RESOLVED_PATHS: dict[str, Path] = {}
@@ -218,6 +218,8 @@ class VideoCompositionScene(QWidget):
     context_menu_requested = Signal(object)
     # The graphics adapter was opened on another thread: a frame with 3D layers can be drawn properly now.
     _space_engine_opened = Signal()
+    _caption_tiles_ready = Signal(object)
+    _caption_submitted = Signal(object)
 
     HANDLE_SIZE = 14.0
     # 渲染合帧下限：多轨播放时每个播放器独立供帧（2x 下合计可达 N×120 次/秒），
@@ -232,6 +234,9 @@ class VideoCompositionScene(QWidget):
         self._mattes = matte_paint.Mattes('preview', wait=False, ready=self._space_engine_opened.emit)
         self.matte_frame = None         # the mattes of the frame on screen, for the raster over the captions
         self._space_engine_opened.connect(self._redraw_space_frame)
+        self._caption_track = self._caption_posted = None
+        self._caption_tiles_ready.connect(self._adopt_caption_tiles)
+        self._caption_submitted.connect(self._caption_presented, Qt.ConnectionType.QueuedConnection)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.setMouseTracking(True)
@@ -372,8 +377,12 @@ class VideoCompositionScene(QWidget):
             # Marked before the call: a picture the canvas queued is on its way even
             # when the call reports nothing shown yet.
             self._published_slots.add(slot)
-            publish(slot, frame, self.geometry(), source_bounds=self._handle_bounds(frame) if slot == VIDEO_TRANSFORM_OVERLAY_ID else frame.rect(),
+            accepted = publish(slot, frame, self.geometry(), source_bounds=self._handle_bounds(frame) if slot == VIDEO_TRANSFORM_OVERLAY_ID else frame.rect(),
                     context={"caller": "video_compositor", "project_ms": self._project_ms})
+            if (slot == VIDEO_OVERLAY_ID and accepted and self._caption_track is not None
+                    and self._caption_posted is not self._caption_track
+                    and getattr(self, '_painted_track', None) is self._caption_track):
+                self._caption_submitted.emit(self._caption_track)
         self._last_native_publish = perf_counter()
         self._native_publish_times.append(self._last_native_publish)
         self._native_publish_ms.append((self._last_native_publish - start) * 1000)
@@ -471,7 +480,7 @@ class VideoCompositionScene(QWidget):
             self.update()
 
     def _redraw_space_frame(self) -> None:
-        if not space_composer.wants(self._layers):
+        if not space_composer.wants(self._layers) and not unified_render.enabled():
             return
         if self.isVisible() and callable(getattr(self.parentWidget(), 'publish_compositor_overlay', None)):
             self._render_dirty = True
@@ -479,6 +488,27 @@ class VideoCompositionScene(QWidget):
                 self._render_timer.start(2)
         else:
             self.update()
+
+    def _adopt_caption_tiles(self, result):
+        from .unified_captions import accept
+        accept(self, result)
+
+    def _caption_presented(self, track):
+        if self._caption_track is not track or self._caption_posted is track or not self.isVisible():
+            return
+        self._caption_posted = track
+        page = getattr(self.parentWidget(), '_studio_page', lambda: None)()
+        if page is not None and not getattr(page, '_close_requested', False):
+            page.ensure_active_subtitle_renderer(reason='unified_caption_submitted')
+
+    def release_caption_track(self):
+        if self._caption_track is not None:
+            self._caption_track = self._caption_posted = None
+            worker = self._async_compositor
+            if worker is not None and worker.state:
+                worker.configure(dict(worker.state, caption_track=None))
+            elif self._paused:
+                self._redraw_now()
 
     def _redraw_now(self) -> None:
         """Compose the paused frame again on the next turn of the event loop, once however often asked.
@@ -878,6 +908,7 @@ class VideoCompositionScene(QWidget):
         mpv_path: str = "",
         seek_generation: int | None = None,
         mpv_binding: tuple[str, str, str] | None = None,
+        caption_track=None,
     ) -> None:
         all_layers = [dict(layer) for layer in layers]
         self._project_ms = int(project_ms)
@@ -942,8 +973,21 @@ class VideoCompositionScene(QWidget):
             self._composes_base = False
         if getattr(self,'_verify_block',None):
             self._composes_base=True
+        unified = (self._composes_base and unified_render.enabled() and not self._backdrop and not self._chapter_bar
+                   and not getattr(self, '_verify_block', None) and not unified_render.preview_reason(all_layers))
         if self._composes_base:
             overlays = all_layers
+            if caption_track is None and unified and all(layer.get('render_source') for layer in overlays):
+                page = getattr(self.parentWidget(), '_studio_page', lambda: None)()
+                if page is not None and getattr(page, 'project', None) is not None:
+                    from .playback_plan import playback_plan
+                    from .unified_captions import for_page
+                    caption_track = for_page(page, self, playback_plan(page.project), overlays)
+        self._caption_track = (caption_track if unified and caption_track is not None
+                               and caption_track.size == self.raster_size().toTuple()
+                               else None)
+        if self._caption_track is not self._caption_posted:
+            self._caption_posted = None
         # The base picture's box is shown paused only (2026-12-09, see above).
         base_selected = (
             paused and self._base_layer is not None
@@ -1004,15 +1048,20 @@ class VideoCompositionScene(QWidget):
                     # Keep the original sampling floor when a camera/parent is in motion.
                     scale=max(scale,projected)
             sampling = density * scale * self._preview_scale
+            if unified and layer.get('render_source'):
+                # The shader crops and samples the original texture. Do not
+                # scale it down once more merely because it is an inset.
+                sampling = max(sampling, density * self._preview_scale)
             runtime.set_preview_size(round(self.width()*sampling), round(self.height()*sampling))
             source_path = str(layer.get("source_path") or "")
             if source_path and runtime.state in {SourceState.IDLE, SourceState.FAILED, SourceState.RELEASED}:
                 runtime.prepare(source_path)
             elif source_path and runtime._pending_path != str(Path(source_path)):
                 runtime.prepare(source_path)
+            demand = unified_render.demand(layer, project_ms) if unified else None
             runtime.request_frame(
-                int((not layer.get('cut_preview') and layer.get('final_source_edge_ms'))
-                    or layer.get("source_ms") or 0),
+                demand if demand is not None else int((not layer.get('cut_preview') and layer.get('final_source_edge_ms'))
+                                                      or layer.get("source_ms") or 0),
                 paused=paused,
                 rate=rate * float(layer.get("playback_rate") or 1.0),
                 volume=0.0,
@@ -1022,9 +1071,11 @@ class VideoCompositionScene(QWidget):
                                else layer.get('source_out_ms')),
                 seek=bool(seeking),
                 seek_token=seek_generation,
+                **({'render_planes': True} if demand is not None else {}),
             )
         self._layers = overlays
         owner = self.parentWidget()
+        self._render_fps = overlays[0].get('render_fps') if overlays else None
         self._async_video_active = bool(not paused and overlays and callable(getattr(owner,'queue_video_raster',None)))
         if self._async_video_active:
             if self._async_compositor is None:
@@ -1039,6 +1090,10 @@ class VideoCompositionScene(QWidget):
                 publication_epoch=int(owner._video_overlay_epoch),
                 display_rect=(round(rect.x()*dpr),round(rect.y()*dpr),round(rect.width()*dpr),round(rect.height()*dpr)),
                 layers=[])
+            if unified_render.enabled():
+                state.update(render_fps=self._render_fps, caption_track=self._caption_track,
+                             unified_stack=unified and all(row.get('render_source') for row in overlays),
+                             caption_submitted=self._caption_submitted.emit)
             held=[]
             for layer in overlays:
                 runtime=self._players.get(str(layer['clip_id']))
@@ -1093,6 +1148,7 @@ class VideoCompositionScene(QWidget):
             self.update()
 
     def suspend(self) -> None:
+        self._caption_track = self._caption_posted = None
         if not getattr(self, '_keeping_native_geometry', False):
             self._native_motion([], None)
         self._async_video_active=False
@@ -1125,6 +1181,10 @@ class VideoCompositionScene(QWidget):
         self.hide()
 
     def clear(self) -> None:
+        self._caption_posted = self._painted_track = None
+        self._caption_track = self._prepared_captions = self._caption_key = None
+        if getattr(self, '_caption_pending', None):
+            self._caption_pending[1].set()
         self._native_motion([], None)
         self._async_video_active=False
         if self._async_compositor is not None:
@@ -1207,8 +1267,14 @@ class VideoCompositionScene(QWidget):
         raster_size = self.raster_size()
         raster_scale = QTransform.fromScale(raster_size.width()/max(1, self.width()),
                                            raster_size.height()/max(1, self.height()))
-        frame = QImage(raster_size, QImage.Format.Format_ARGB32_Premultiplied)
-        frame.fill(Qt.GlobalColor.black if self._composes_base else Qt.GlobalColor.transparent)
+        enabled = unified_render.enabled()
+        unified = unified_render.paused(self, raster_size.toTuple()) if enabled else None
+        if not enabled and hasattr(self, '_unified_route'):
+            self._unified_frame = None
+            self._unified_route = ('pause', 'legacy: off')
+        frame = unified if unified is not None else QImage(raster_size, QImage.Format.Format_ARGB32_Premultiplied)
+        if unified is None:
+            frame.fill(Qt.GlobalColor.black if self._composes_base else Qt.GlobalColor.transparent)
         painter = QPainter(frame)
         selected_polygon = None
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
@@ -1257,7 +1323,7 @@ class VideoCompositionScene(QWidget):
                 within_frame = bool(layer.get("one_frame")) or pts <= requested < int(getattr(runtime, 'frame_end_ms', 0))
                 old_epoch = getattr(runtime, "_published_epoch", None) != getattr(runtime, "_epoch", None)
                 waiting = self._paused and (holding_seek or old_epoch) and not within_frame
-                if not waiting and (within_frame or delta <= max(tolerance, 42) or pts < 0
+                if unified is not None or not waiting and (within_frame or delta <= max(tolerance, 42) or pts < 0
                                     or (frame_fresh and not self._paused) or paused_fallback or holding_seek):
                     visible = True
                     painted_overlays += 1
@@ -1296,18 +1362,21 @@ class VideoCompositionScene(QWidget):
                         if layer.get("one_frame") and effects.get("redactions") and made_of is not puppet_layer.UNCACHED:
                             made_of = made_of, redaction.places(effects, requested)
                         image = self._chroma_keyed_image(clip_id, image, chroma, pts, extra=made_of)
-                    image = layer_crop.picture(image, layer)
+                    if unified is None:
+                        image = layer_crop.picture(image, layer)
                     blend = _BLEND_COMPOSITION_MODES.get(
                         str((effects or {}).get("blendMode") or "normal")
                     )
-                    transition_fx = layer.get("transition_fx")
+                    transition_fx = layer.get("transition_fx") if unified is None else None
                     if transition_fx:
                         from .live_effects import LiveEffects, staged
                         if self._live is None:
                             self._live = LiveEffects(playing=False)
                         transition_fx = staged(layer, lambda stage: dict(stage, live=self._live))["transition_fx"]
                     mode = blend or QPainter.CompositionMode.CompositionMode_SourceOver
-                    if mattes is not None and mattes.paint(
+                    if unified is not None:
+                        pass  # Selection geometry, telemetry and handles are still owned by this widget.
+                    elif mattes is not None and mattes.paint(
                             painter, layer, as_matte, image, local, matrix * raster_scale, mode=mode, fx=transition_fx or None,
                             opacity=float(transform.get("opacity", 1.0)), stamp=(pts, generation), space=space):
                         pass
@@ -1387,7 +1456,10 @@ class VideoCompositionScene(QWidget):
         painter.end()
         space_handle = None
         if space is not None:
-            space.finish(frame)
+            if unified is not None:
+                space.unified_outlines(self._unified_frame, self._layers)
+            else:
+                space.finish(frame)
             for clip_id, polygon in space.outlines.items():
                 # Where the picture is on screen through the camera: clicks select what is seen.
                 if puppet_shown:
@@ -1411,6 +1483,8 @@ class VideoCompositionScene(QWidget):
         if self._chapter_bar is not None and self._composes_base and painted_overlays:
             from .chapter_progress_bar import paint_on
             paint_on(frame, self._chapter_bar, float(self._project_ms))
+        if unified is None and self._caption_track is not None:
+            self._caption_track.paint(frame, self._project_ms)
         boxed = bool(selected_polygon) and self._paused
         cropping, facing = self._crop_editing(), self._face_editing()
         handle_key = (self.width(), self.height(), self._selected_clip_id, boxed,
@@ -1442,13 +1516,14 @@ class VideoCompositionScene(QWidget):
         # Splitting a layer can change its ID without changing the picture.
         # Keep the old base only at the same instant, source, epoch and size.
         binding = (self._project_ms, getattr(self, "_render_model_epoch", None), self._composes_base,
-                   self.width(), self.height(),
+                   self.width(), self.height(), self._caption_track,
                    tuple((l.get("asset_id"), l.get("source_path"), l.get("source_ms"),
                           l.get("clip_id") if not self._composes_base else None) for l in self._layers))
         if pending and self._rendered_frames is not None and binding == getattr(self, "_rendered_binding", None):
             picture = self._rendered_frames[0]
         else:
             self._rendered_binding = binding
+        self._painted_track = self._caption_track if not pending else None
         self._native_frames = (picture, handles)
         self._rendered_frames = self._native_frames
         self._composition_render_ms.append((perf_counter() - render_start) * 1000)
@@ -1791,3 +1866,8 @@ class VideoCompositionScene(QWidget):
 
 
 __all__ = ["CompositionSample", "VideoCompositionScene"]
+
+
+if os.environ.get("TWOBYTEASR_NATIVE_PLAYBACK") == "1" or os.environ.get("TWOBYTEASR_MEDIA_RUNTIME") == "1":
+    from .native_scene import scene_type
+    VideoCompositionScene = scene_type(VideoCompositionScene)

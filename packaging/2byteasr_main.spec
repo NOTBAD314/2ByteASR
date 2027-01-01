@@ -393,6 +393,11 @@ if _pin_root:
         if len(str(_origin.get('git_sha', ''))) != 40 or _origin.get('git_dirty'):
             raise RuntimeError('Fixed snapshot requires a clean producing commit')
     print('Validated native/Tcl inputs pinned before collection:', _pin_root)
+# Pinning can reintroduce files. Filter loose DATA only after Analysis and
+# before COLLECT, with the actual module list used to construct the PYZ.
+from scripts.frozen_payload import omit_data
+_compiled = {name for name, _source, kind in a.pure if kind.startswith("PYMODULE")}
+a.datas = [entry for entry in a.datas if not omit_data(entry[0], _compiled)]
 pyz = PYZ(a.pure)
 
 exe = EXE(

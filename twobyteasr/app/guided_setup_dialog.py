@@ -26,6 +26,23 @@ from ..system.hardware import detect_cuda_runtime
 from ..design.typography import emphasis_qss
 
 
+def vram_reminder(parent, assessment):
+    """The three recognition entry points use the same opaque, themed warning surface."""
+    from PySide6.QtWidgets import QMessageBox
+    from ..design.theme_manager import theme_key
+    from ..design.ui_theme import theme_definition
+    from ..system.vram_check import warning_text
+
+    title, body = warning_text(assessment)
+    box = QMessageBox(QMessageBox.Icon.Warning, title, body, QMessageBox.StandardButton.NoButton, parent)
+    box.setObjectName("vramReminder")
+    # The enclosing dialog makes child widget backgrounds transparent. This is a separate window.
+    theme = theme_definition(theme_key())
+    box.setStyleSheet(f"QMessageBox#vramReminder {{ background-color: {theme.surface}; color: {theme.text}; }}"
+                      f"QMessageBox#vramReminder QLabel {{ color: {theme.text}; }}")
+    return box
+
+
 class GuidedSetupDialog(SpringDialog):
     """First-run model-combination chooser. Nothing is downloaded implicitly."""
 
@@ -59,6 +76,7 @@ class GuidedSetupDialog(SpringDialog):
         self.auto_download = False
         self._applying_preset = False
         self._cuda_status = None
+        self._cuda_answered = False
         self._cuda_probe = None
         # Presets follow this computer (2026-10-13): Apple Silicon gets the MLX
         # plan instead of the CUDA one; an Intel Mac has no local plan.
@@ -252,6 +270,7 @@ class GuidedSetupDialog(SpringDialog):
             name="2ByteASR-CUDA-probe")
 
     def _cuda_probe_ready(self, status):
+        self._cuda_answered = True
         self._cuda_status = status
         self._selection_changed()
 
@@ -296,10 +315,21 @@ class GuidedSetupDialog(SpringDialog):
                 "qwen_asr_backend": review,
             }
         }
+        from ..system import vram_check
         required = selected_cuda_components(settings)
+        self._needs_cuda = bool(required and sys.platform != "darwin")
+        pending = self._needs_cuda and not self._cuda_answered
+        self.install_button.setEnabled(not pending)
+        if pending:
+            bind_text(self.install_button, '正在检查显卡…')
+        self.gpu_info.setToolTip(vram_check.recognition_scope())
         if not required:
             self.gpu_info.setObjectName("statusGood")
             bind_text(self.gpu_info, '这套组合不强制要求 NVIDIA CUDA，可在 CPU 或在线模式下开始。')
+        elif self._cuda_status is None and self._cuda_answered:
+            self.gpu_info.setObjectName("statusWarn")
+            bind_text(self.gpu_info, '{reason} {models} 需要 NVIDIA CUDA，可选轻量本机识别（CPU）。',
+                      reason=vram_check.cuda_reason(None), models='、'.join(required))
         elif self._cuda_status is None:
             self.gpu_info.setObjectName("muted")
             bind_text(self.gpu_info, '正在后台检查 CUDA；需要 CUDA 的组件：{value0}。选择组合时无需等待检查完成。', value0='、'.join(required))
@@ -310,14 +340,16 @@ class GuidedSetupDialog(SpringDialog):
             # A fresh install has no PyTorch yet; one-click install brings the CUDA build.
             self.gpu_info.setObjectName("statusGood")
             bind_text(self.gpu_info, '已检测到 NVIDIA 显卡：{value0}。一键安装会同时装好 CUDA 版 PyTorch。需要 CUDA 的组件：{value1}', value0=self._cuda_status.gpu_name, value1='、'.join(required))
-        elif getattr(self._cuda_status, "code", "") == "torch_missing":
+        elif not self._cuda_status.gpu_name:
             self.gpu_info.setObjectName("statusBad")
-            bind_text(self.gpu_info, '未检测到 NVIDIA 显卡或驱动，{value0} 需要 NVIDIA CUDA。可换成轻量/在线组合，或安装/更新 NVIDIA 显卡驱动后再安装。', value0='、'.join(required))
+            bind_text(self.gpu_info, '{reason} {models} 需要 NVIDIA CUDA，可选轻量本机识别（CPU）。',
+                      reason=vram_check.cuda_reason(self._cuda_status), models='、'.join(required))
         else:
             self.gpu_info.setObjectName("statusBad")
-            bind_text(self.gpu_info, '当前设备还不能运行：{value0}。可换成轻量/在线组合，或修复 NVIDIA 驱动与 PyTorch。', value0='、'.join(required))
+            bind_text(self.gpu_info, '当前设备还不能运行 {models}。{reason} 可选轻量组合或修复驱动与 PyTorch。',
+                      reason=vram_check.cuda_reason(self._cuda_status), models='、'.join(required))
         assessment = self._vram_assessment()
-        if (required and self.gpu_info.objectName() == "statusGood" and assessment is not None
+        if (self.gpu_info.objectName() == "statusGood" and assessment is not None
                 and assessment.level in {"insufficient", "tight", "unknown"}):
             # The card is there; its memory may not be (2026-10-15, RTX 2060 6 GB report).
             from ..system.vram_check import inline_text
@@ -396,19 +428,18 @@ class GuidedSetupDialog(SpringDialog):
 
     def _vram_assessment(self):
         """How the selected local models fit this graphics card; None until the probe ends."""
-        if self._cuda_status is None or sys.platform == "darwin":
+        if not self._cuda_answered or sys.platform == "darwin":
             return None
         from ..system import vram_check
-        return vram_check.assess(self.selected_download_keys(),
-                                 vram_check.inventory_from_cuda_status(self._cuda_status))
+        inventory = vram_check.inventory_from_cuda_status(self._cuda_status)
+        if not self._needs_cuda and inventory.status != "nvidia":
+            return None
+        return vram_check.assess(self.selected_download_keys(), inventory)
 
     def _ask_vram(self, assessment) -> str:
         """'online' (改用 MOSS Pro 云端), 'keep' (仍然安装) or 'cancel'."""
         from PySide6.QtWidgets import QMessageBox
-        from ..system.vram_check import warning_text
-        title, body = warning_text(assessment)
-        box = QMessageBox(QMessageBox.Icon.Warning, title, body, QMessageBox.StandardButton.NoButton, self)
-        box.setObjectName("vramReminder")
+        box = vram_reminder(self, assessment)
         online = box.addButton(tr("改用 MOSS Pro 云端"), QMessageBox.ButtonRole.AcceptRole)
         keep = box.addButton(tr("仍然安装"), QMessageBox.ButtonRole.ActionRole)
         box.addButton(tr("返回"), QMessageBox.ButtonRole.RejectRole)
@@ -419,6 +450,8 @@ class GuidedSetupDialog(SpringDialog):
     def _accept_install(self):
         # 2026-10-15: remind before one-click install when the card is too
         # small, has no readable memory, or is not NVIDIA. Only a reminder.
+        if self._needs_cuda and not self._cuda_answered:
+            return
         from ..system import vram_check
         keys = self.selected_download_keys()
         assessment = self._vram_assessment()

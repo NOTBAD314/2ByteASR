@@ -526,7 +526,7 @@ def _display_text_cues(project: SubtitleProject, view=None, *, preview=False, la
     bilingual draft needs; a forced translation layer keeps translated cues only.
     """
     from ..caption_style.bilingual_layout import settings_from_state
-    from ..subtitle_rules.subtitle_translation import translation_view
+    from ..subtitle_rules.subtitle_translation import container_target, translation_view
     from ..subtitle_rules.punctuation_style import math_enabled, project_mode, style_translation, protected_terms_of
     if view is None:
         view = _export_view_cues(project)
@@ -539,17 +539,18 @@ def _display_text_cues(project: SubtitleProject, view=None, *, preview=False, la
         from ..caption_style.subtitle_visibility import layer_visible
         return display_text_cues(project, [c for c in view if c.text.strip() and layer_visible(project,c,'original')])
     terms = protected_terms_of(project)
+    target = container_target(project)
     if preview:
         from ..timeline.studio_edit_sequence import source_cue_id_of
         keys = {key for c in view for key in (c.id, source_cue_id_of(c.id))}
-        records = translation_view(project, cue_ids=keys, include_status=False)
+        records = translation_view(project, target=target, cue_ids=keys, include_status=False)
     else:
         records = scope_translations(project)
     mode, math = project_mode(project), math_enabled(project)
     from ..subtitle_rules.punctuation_style import translation_verbatim
     translations = {key: dict(info, text=style_translation(info.get("text", ""),
                     mode, math=math, verbatim=translation_verbatim(project.studio_state,project.generation_metadata,key), protected_terms=terms)) for key, info in records.items()}
-    result, missing, _ = layer_cues(view, translations, settings.mode,
+    result, missing, _ = layer_cues(view, translations, settings.mode, target=target,
                                    translation_first=settings.order == "translation_first",project=project)
     if settings.mode == "translation" and layer is None:
         missing_ids = set(missing)
@@ -798,6 +799,44 @@ def _layer_suffixes(project):
     return suffix
 
 
+def _target_view(project, requested=None):
+    """Filter the detached export copy before splitting by speaker or format."""
+    from ..subtitle_rules import subtitle_translation as st
+    meta = project.generation_metadata
+    bank = meta.get(st.RECORDS_KEY) or {}
+    records = bank.get('records') or {}
+    legacy = meta.get(st.RENDER_KEY) or {}
+    default = bank.get('target') or st.DEFAULT_TARGET
+    target = st.normalize_target(requested) if requested else st.container_target(project)
+    blocked = set()
+    for cue_id in records.keys() | legacy.keys():
+        record = records.get(cue_id) or {}
+        if record.get('cleared') or st.record_target(record.get('target'), default) != target:
+            blocked.add(cue_id)
+    changed = {}
+    for cue in project.cues:
+        group = cue.appearance_override.get('translation_group')
+        if not group:
+            continue
+        locale = group.get('target') or (records.get(cue.id) or {}).get('target') or default
+        if cue.id in blocked or st.record_target(locale) != target:
+            clone = copy.copy(cue)
+            clone.appearance_override = dict(cue.appearance_override)
+            clone.appearance_override.pop('translation_group')
+            changed[cue.id] = clone
+    if not blocked and not changed and target == st.container_target(project):
+        return project
+    view = copy.copy(project)
+    view.__dict__.pop('_export_translation_info', None)
+    if changed:
+        view.cues = [changed.get(c.id, c) for c in project.cues]
+    selected = {key: row for key, row in records.items() if key not in blocked}
+    view.generation_metadata = dict(meta, translation_records=dict(bank, version=st.RECORDS_VERSION,
+                                    target=target, records=selected),
+                                    translations={key: value for key, value in legacy.items() if key not in blocked})
+    return view
+
+
 def _translated_cues(project, cues):
     """Cues that have a visible translation; the 译文 layer leaves the others out, as the SRT layer does."""
     from ..caption_style.bilingual_layout import translation_for_cue, translations_of
@@ -887,7 +926,7 @@ def export_subtitle_artifacts(
     options: SubtitleExportOptions,
 ) -> tuple[SubtitleExportArtifact, ...]:
     options.validate()
-    project = _with_export_punctuation(copy.copy(owned_export_project(project)), options.punctuation_mode)
+    project = _target_view(_with_export_punctuation(copy.copy(owned_export_project(project)), options.punctuation_mode))
     from ..caption_style.export_caption_metrics import ExportCaptionMetrics
     project._export_caption_metrics = ExportCaptionMetrics()
     # Before any scope is laid out: a large one is compiled ahead of its turn (ExportDisplayProjection.start).
@@ -955,6 +994,11 @@ def export_subtitle_artifacts(
                 if format_name == "ass"
                 else verification.cue_count != artifact.cue_count
             )
+            if format_name == "jianying":
+                from .subtitle_formats_extra import valid_draft_pair
+                if not valid_draft_pair(candidate.read_text(encoding="utf-8"),
+                                        companion[0].read_text(encoding="utf-8"), target.parent):
+                    raise OSError(f"剪映草稿内容和伴档不一致：{target.parent.name}")
             if not verification.valid or count_invalid:
                 raise SubtitleVerificationError(target, speaker_id, verification)
             if format_name == "srt":
@@ -968,8 +1012,13 @@ def export_subtitle_artifacts(
             checkpoint(artifacts)
             from .own_exports import publish
             try:
-                artifact.path.parent.mkdir(parents=True, exist_ok=True)
-                kept = publish(candidate, artifact.path)
+                if artifact.format == "jianying":
+                    from .subtitle_formats_extra import publish_draft
+                    kept = publish_draft(candidate.parent, artifact.path.parent)
+                    companion = None  # Both files moved together.
+                else:
+                    artifact.path.parent.mkdir(parents=True, exist_ok=True)
+                    kept = publish(candidate, artifact.path)
             except OSError as exc:
                 raise SubtitlePublicationError(artifact.path, artifacts, exc) from exc
             artifact = dataclasses.replace(artifact, kept=kept)
@@ -1273,6 +1322,7 @@ def layer_cues(
     *,
     translation_first: bool = True,
     project=None,
+    target: str | None = None,
 ) -> tuple[list[StudioCue], tuple[str, ...], tuple[str, ...]]:
     """Cue copies carrying one language layer's text.
 
@@ -1291,7 +1341,14 @@ def layer_cues(
         translated = ""
         if layer != "original":
             info = _lookup_translation(translations, cue.id) or {}
-            translated = _srt_lines((cue.appearance_override.get('translation_group') or {}).get('text') or info.get("text", ""))
+            group = cue.appearance_override.get('translation_group') or {}
+            # Split captions can carry the previous language in an appearance override.
+            # Keep the mismatched record as a tombstone so projected IDs cannot fall
+            # through to a different source translation.
+            if target is None or info.get('target') == target:
+                from ..subtitle_rules.subtitle_translation import record_target
+                use_group = target is None or record_target(group.get('target'), target) == target
+                translated = _srt_lines((group.get('text') if use_group else '') or info.get("text", ""))
             if not translated.strip():
                 missing.append(cue.id)
             elif info.get("status") == "needs_update":
@@ -1408,10 +1465,8 @@ def export_language_layers(
     if speaker_mode not in SPEAKER_EXPORT_MODES:
         raise ValueError("unsupported speaker export mode")
     resolved_target = normalize_target(target) if target else container_target(project)
-    translations = translation_view(project, target=resolved_target if target else None)
-    # A previous language's text is not a translation into the selected target.
-    translations = {key: info for key, info in translations.items()
-                    if str(info.get("target") or "").split("-", 1)[0] == resolved_target.split("-", 1)[0]}
+    project = _target_view(project, resolved_target)
+    translations = translation_view(project, target=resolved_target)
     from ..subtitle_rules.punctuation_style import MODE_ADD, math_enabled, project_mode, style_translation, protected_terms_of
     math = math_enabled(project)
     if (project_mode(project) != MODE_ADD or math) and translations:
@@ -1469,7 +1524,8 @@ def export_language_layers(
                     format_name = "json"
                 else:
                     expected.cues, missing, stale = layer_cues(
-                        view, translations, layer, translation_first=translation_first,project=scoped_project)
+                        view, translations, layer, translation_first=translation_first,
+                        project=scoped_project, target=resolved_target)
                     from ..caption_style.speaker_names import display_text_cues
                     expected.cues = display_text_cues(scoped_project, expected.cues)
                     format_name = "srt"

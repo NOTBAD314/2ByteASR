@@ -43,8 +43,15 @@ from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, Q
 
 
 from ..i18n import bind_text, join_text, tr
+from ..projects.document_read import read_records_only
 from ..studio.studio_find_replace import PreviewBinding
 from ..app.lazy_pages import existing_page
+from . import proofread_state as _state
+from .proofread_state import (
+    LOCAL_KINDS, TERM_KINDS, _ARROW, _CJK, _DASH, _ITEM_SPLIT, _context, _map_position, _occurs,
+    _short_names, adopt_text, issue_key, recorded_revisions, relocate_issue, replace_spans,
+    row_effective_text, row_source_text,
+)
 from .proofread_policy import pending_issue, proposal_changes, repetition_cleanup, whole_repetition
 from .proofread_actions import PageActions
 from .proofread_blocks import moves_of
@@ -92,9 +99,6 @@ ENABLED_MESSAGE = "已重新启用 {count} 个词条（{names}），正在重新
 UNDONE_MESSAGE = "已撤销上一次词库修改，正在重新匹配全片。"
 
 
-def _short_names(names, limit=4):
-    names = list(names)
-    return "、".join(names[:limit]) + ("…" if len(names) > limit else "")
 _SPLIT_ITEMS = re.compile(r"[\n、，,；;]+")
 _SPLIT_ALIAS = re.compile(r"\s*(?:→|->|=>|=)\s*")
 _REPEAT_HINT = re.compile(r"([一-鿿]{1,4})[ ，,、]?\1")
@@ -104,93 +108,23 @@ _REPEAT_HINT = re.compile(r"([一-鿿]{1,4})[ ，,、]?\1")
 # Glossary input: "古龙 - 骨龙", "古龙 骨龙", Tab columns, arrows, one word
 # --------------------------------------------------------------------------
 
-_ITEM_SPLIT = re.compile(r"[\n、，,；;]+")
-_ARROW = re.compile(r"\s*(?:→|->|=>|＝|=)\s*")
-_DASH = re.compile(r"\s+[-–—－]+\s+")
-_CJK = re.compile(r"[㐀-鿿豈-﫿]")
-
-
 def parse_term_entry(item):
     """One typed entry → dict(alias, canonical, how, ambiguous).
 
     Left is the wrong spelling / alias, right the standard spelling. Names
     keep their own hyphens and inner spaces ("Spider-Man", "Lord of Fire")."""
-    item = str(item or "").strip()
-    if not item:
-        return None
-    if "\t" in item:
-        parts = [part.strip() for part in item.split("\t") if part.strip()]
-        how = "tab"
-    elif _ARROW.search(item):
-        parts = [part.strip() for part in _ARROW.split(item) if part.strip()]
-        how = "arrow"
-    elif _DASH.search(item):
-        parts = [part.strip() for part in _DASH.split(item) if part.strip()]
-        how = "dash"
-    else:
-        words = item.split()
-        if len(words) == 2 and (_CJK.search(words[0]) or _CJK.search(words[1])
-                                or words[0].casefold() == words[1].casefold()):
-            parts, how = words, "space"
-        elif len(words) >= 2 and all(_CJK.search(word) for word in words):
-            parts, how = words, "space"
-        elif len(words) >= 2:
-            # Latin words with spaces are usually one name; ask, never guess.
-            return dict(alias=None, canonical=item, how="name", ambiguous=True, pair=(words[0], words[-1]))
-        else:
-            parts, how = [item], "single"
-    if not parts:
-        return None
-    canonical = parts[-1]
-    aliases = [part for part in parts[:-1] if part != canonical]
-    if how == "tab" and len(parts) > 2:
-        canonical, aliases = parts[1], [parts[0]] if parts[0] != parts[1] else []
-    return dict(alias=aliases[0] if aliases else None, aliases=tuple(aliases), canonical=canonical, how=how,
-                ambiguous=False)
+    return _state.parse_term_entry(item, arrow=_ARROW, dash=_DASH, cjk=_CJK)
 
 
 def parse_term_input(text, overrides=None):
     """Entries in input order without duplicates; ``overrides`` flips
     ambiguous lines ({line: "pair"|"name"})."""
-    overrides = dict(overrides or {})
-    entries, seen = [], set()
-    for line in str(text or "").splitlines():
-        items = [line] if "\t" in line else _ITEM_SPLIT.split(line)
-        for item in items:
-            entry = parse_term_entry(item)
-            if entry is None:
-                continue
-            key = item.strip()
-            if entry.get("ambiguous") and overrides.get(key) == "pair":
-                alias, canonical = entry["pair"]
-                entry = dict(alias=alias, aliases=(alias,), canonical=canonical, how="space", ambiguous=False,
-                             flipped=True)
-            elif entry.get("ambiguous") and overrides.get(key) == "name":
-                entry = dict(entry, ambiguous=False, confirmed=True)
-            entry["source"] = key
-            pairs = [(alias, entry["canonical"]) for alias in entry.get("aliases") or ()] or [(None, entry["canonical"])]
-            for pair in pairs:
-                if pair in seen:
-                    continue
-                seen.add(pair)
-                entries.append(dict(entry, alias=pair[0]))
-    return entries
+    return _state.parse_term_input(text, overrides, parse_entry=parse_term_entry, split=_ITEM_SPLIT)
 
 
 def parse_term_lines(text):
     """[(alias_or_None, canonical)] — kept for callers of the old format."""
     return [(entry["alias"], entry["canonical"]) for entry in parse_term_input(text)]
-
-
-def _occurs(key, texts, fold=None):
-    """Cues containing ``key`` with the resolver's ASCII word edges; ``fold``
-    (a 繁體 project, 2026-10-19) compares both sides 简/繁 folded."""
-    fold = fold or (lambda text: text)
-    key = fold(key)
-    edge = r"(?<![A-Za-z0-9_])" if re.match(r"[A-Za-z0-9_]", key[:1]) else ""
-    tail = r"(?![A-Za-z0-9_])" if re.match(r"[A-Za-z0-9_]", key[-1:]) else ""
-    pattern = re.compile(edge + re.escape(key) + tail, re.I | re.ASCII)
-    return sum(1 for text in texts if pattern.search(fold(str(text or ""))))
 
 
 def _reading_stamp(legacy, ids, script, texts):
@@ -329,12 +263,6 @@ def inherited_library_ids(project):
     return applied_library_ids(project)
 
 
-def recorded_revisions(project):
-    snapshot = (getattr(project, "generation_metadata", None) or {}).get("terminology_snapshot") or {}
-    return {str(row.get("id")): str(row.get("revision") or "") for row in snapshot.get("libraries", ())
-            if isinstance(row, dict) and row.get("id")}
-
-
 NAME_OPENERS = "可如光"  # ordinary words that also open names: 可莉, 如懿, 光启
 
 
@@ -421,69 +349,12 @@ def _issue(kind, span, original, replacement, *, checked, reason="", hit=None, o
                 stale=False, reviewed=False, ignored=False, proposal_id=uuid4().hex)
 
 
-def issue_key(row_id, issue):
-    return (row_id, issue["kind"] if issue["kind"] != "near" else "term", issue["span"], issue["original"],
-            issue["replacement"])
-
-
-def row_source_text(row):
-    return row["base"]
-
-
-def row_effective_text(row, stutter=True):
-    """The caption as it is in the project. Every action on the page is
-    written at once (2026-10-10), so nothing is waiting to be applied."""
-    return row["base"]
-
-
-def relocate_issue(issue, text):
-    """Re-anchor ``issue`` to ``text`` or mark it stale (never reuse old indices).
-
-    A name marker whose word is gone was answered by the edit itself."""
-    a, b = issue["span"]
-    if text[a:b] == issue["original"] and issue["original"]:
-        return True
-    hits = [m.start() for m in re.finditer(re.escape(issue["original"]), text)] if issue["original"] else []
-    if len(hits) == 1:
-        issue["span"] = (hits[0], hits[0] + len(issue["original"]))
-        return True
-    issue["stale"], issue["checked"] = True, False
-    return False
-
-
-TERM_KINDS = {"term", "near", "ai", "ai_review", "association", "consistency", "evidence"}
-# Proposals from the page's own background checks, not from the glossary match.
-LOCAL_KINDS = {"stutter", "merge", "consistency", "evidence"}
-
-
 def resolve_overlaps(row):
     """One ticked proposal per character span; the higher-priority one wins.
 
     A stammer guess yields to any glossary/AI candidate on the same
     characters (对又又盾 may be 优优盾): it stays available, unticked."""
-    for issue in row["issues"]:
-        if issue["kind"] == "stutter" and issue["checked"] and not issue["reviewed"]:
-            a, b = issue["span"]
-            if any(other["kind"] in TERM_KINDS and not other["stale"] and other["span"][0] < max(b, a + 1) + 1
-                   and a - 1 < other["span"][1] for other in row["issues"]):
-                issue["checked"] = False
-    taken = []
-    for issue in sorted(row["issues"], key=lambda item: PRIORITY.get(item["kind"], 8)):
-        if not issue["checked"] or issue["stale"] or issue["kind"] == "suspect":
-            continue
-        a, b = issue["span"]
-        if any(x < b and a < y or (a == b == x) for x, y in taken):
-            issue["checked"] = False
-            continue
-        taken.append((a, max(b, a + 1) if a == b else b))
-
-
-def replace_spans(text, spans, new):
-    """``text`` with each [start, end) replaced by ``new`` exactly as typed;
-    right to left, so earlier positions never shift."""
-    for start, end in sorted(spans, reverse=True):
-        text = text[:start] + new + text[end:]
-    return text
+    return _state.resolve_overlaps(row, priority=PRIORITY, term_kinds=TERM_KINDS)
 
 
 def suggestion_mark(text, issue):
@@ -955,22 +826,34 @@ def _review_copy(project, cue_ids=None):
     replaced, never edited in place, by text edits (2026-10-10: the former
     to_dict/from_dict round trip blocked the window ~1 s per match)."""
     from dataclasses import fields
+    from ..projects.document_read import IndexedDictionary, read_cues, read_fields, read_selected
     from ..projects.project_snapshot import copy_json_value
     view = object.__new__(type(project))
-    view.__dict__.update({field.name: getattr(project,field.name) for field in fields(project)})
-    view.cues = [copy.copy(cue) for cue in project.cues if cue_ids is None or cue.id in cue_ids]
-    view.studio_state = dict(project.studio_state or {})
-    view.generation_metadata = dict(project.generation_metadata or {})
+    view.__dict__.update({field.name: getattr(project,field.name) for field in fields(project)
+                          if field.name not in ('cues', 'studio_state', 'generation_metadata')})
+    cues = read_cues(project)
+    if (cue_ids is not None and len(cue_ids) * 12 < len(cues)
+            and getattr(getattr(cues, 'tree', None), 'original_ranks', None) is None):
+        cues = read_selected(project, cue_ids)
+    view.cues = [copy.copy(cue) for cue in cues if cue_ids is None or cue.id in cue_ids]
+    view.studio_state = dict(read_fields(project, 'studio_state') or {})
+    view.generation_metadata = dict(read_fields(project, 'generation_metadata') or {})
     view.asr_evidence = dict(project.asr_evidence or {})
+
+    def selected(bank):
+        # A post-edit local check often requests one row. Iteration of a lazy
+        # directory would unpack every stored word even for that one lookup.
+        if cue_ids is not None and isinstance(bank, IndexedDictionary):
+            return copy_json_value({key: bank[key] for key in cue_ids if key in bank})
+        return copy_json_value({k: v for k, v in (bank or {}).items() if cue_ids is None or k in cue_ids})
+
     for key in ('manual_caption_text','term_word_overrides'):
         value = view.studio_state.get(key)
         if isinstance(value,dict):
-            view.studio_state[key] = copy_json_value({k:v for k,v in value.items() if cue_ids is None or k in cue_ids})
+            view.studio_state[key] = selected(value)
     timeline = view.studio_state.get('caption_timeline')
     if isinstance(timeline,dict):
-        view.studio_state['caption_timeline'] = dict(timeline,
-            instances=copy_json_value({k:v for k,v in (timeline.get('instances') or {}).items()
-                       if cue_ids is None or k in cue_ids}))
+        view.studio_state['caption_timeline'] = dict(timeline, instances=selected(timeline.get('instances')))
     for key in ('translations','translation_records','asr_cue_states'):
         value=view.generation_metadata.get(key)
         if isinstance(value,dict):view.generation_metadata[key]=copy_json_value(value)
@@ -1193,31 +1076,6 @@ def _ui_font(widget, px, weight):
     return font
 
 
-def _map_position(opcodes, position, *, end=False, before_insert=False):
-    """Index in the new text for ``position`` of the old text.
-
-    At an insertion point the position has two places; ``before_insert``
-    picks the one in front of the inserted text."""
-    for tag, i1, i2, j1, j2 in opcodes:
-        if before_insert and tag == "insert" and position == i1 and not end:
-            return j1
-        if tag == "equal":
-            if i1 <= position < i2 or end and i1 < position <= i2:
-                return j1 + (position - i1)
-        elif tag in {"replace", "delete"}:
-            if i1 <= position < i2:
-                return j2 if end else j1
-            if end and position == i2:
-                return j2
-        elif tag == "insert" and position == i1 and not end:
-            continue
-    return opcodes[-1][4] if opcodes else position
-
-
-def _context(text, a, b, size=2):
-    return text[max(0, a - size):a], text[b:b + size]
-
-
 def rebase_issue(issue, old_text, new_text, opcodes=None):
     """Follow ``issue`` from ``old_text`` to ``new_text``.
 
@@ -1225,89 +1083,16 @@ def rebase_issue(issue, old_text, new_text, opcodes=None):
     writes from this page, Studio, undo and redo all land in the same state:
     the original wording at its place = not adopted, the replacement there =
     adopted; neither = stale (never reuse old indices)."""
-    original, replacement = issue["original"], issue["replacement"]
-    a, b = issue["span"]
-    current = replacement if issue["checked"] else original
-    left, right = issue.get("context") or _context(old_text, a, b)
-    if old_text == new_text:
-        return True
-    opcodes = opcodes if opcodes is not None else SequenceMatcher(None, old_text, new_text, autojunk=False).get_opcodes()
-    start = _map_position(opcodes, a)
-    end = _map_position(opcodes, b, end=True) if b > a else start
-    starts = list(dict.fromkeys((start, _map_position(opcodes, a, before_insert=True))))
-
-    def place(position, applied):
-        length = len(replacement if applied else original)
-        issue["span"] = (position, position + length)
-        issue["checked"] = applied
-        issue["context"] = _context(new_text, position, position + length)
-        issue["stale"] = False
-        issue.pop("anchor", None)
-        return True
-
-    # 1) The same place with its neighbours: decide adopted / not adopted.
-    order = sorted((True, False), key=lambda flag: -len(replacement if flag else original))
-    for applied in order:
-        word = replacement if applied else original
-        for candidate in starts:
-            anchor = candidate - len(left)
-            if anchor >= 0 and new_text.startswith(left + word + right, anchor):
-                return place(candidate, applied)
-    # 2) The place itself, without neighbours (a neighbour changed too).
-    # A diff can align either surviving copy of a repeated fragment.
-    ambiguous = bool(current and old_text.count(current) > 1 and old_text.count(current) != new_text.count(current))
-    for applied in order:
-        word = replacement if applied else original
-        for candidate in starts:
-            unchanged = any(tag == 'equal' and x1 <= a and b <= x2
-                            and candidate == y1+a-x1 for tag,x1,x2,y1,y2 in opcodes)
-            if word and new_text.startswith(word, candidate) and (unchanged and not ambiguous or applied and word != current):
-                return place(candidate, applied)
-    if not replacement and original and start == end and current == original:
-        return place(start, True)  # the characters this deletion named are gone
-    # A unique word elsewhere alone does not establish its identity.
-    for applied, word in ((False, original), (True, replacement)):
-        if not word:
-            continue
-        hits = [m.start() for m in re.finditer(re.escape(word), new_text)]
-        if len(hits) == 1 and (left or right) and new_text[max(0,hits[0]-len(left)):hits[0]+len(word)+len(right)] == left+word+right:
-            return place(hits[0], applied)
-    # Keep the text it was last valid in: undo/redo may bring that back.
-    issue["anchor"] = (old_text, issue["checked"])
-    issue["stale"], issue["checked"] = True, False
-    return False
+    return _state.rebase_issue(issue, old_text, new_text, opcodes, matcher=SequenceMatcher,
+                               map_position=_map_position, context=_context)
 
 
 def rebase_issues(issues, old_text, new_text):
     """``rebase_issue`` for a caption's proposals. A stale one is checked
     again against the text it was last valid in, so a replacement that is
     undone (or redone) shows the proposal as it was, not as expired."""
-    opcodes = SequenceMatcher(None, old_text, new_text, autojunk=False).get_opcodes()
-    for issue in issues:
-        if not issue["stale"]:
-            rebase_issue(issue, old_text, new_text, opcodes)
-            continue
-        anchor = issue.get("anchor")
-        if anchor is None:
-            continue
-        anchor_text, checked = anchor
-        issue["stale"], issue["checked"] = False, checked
-        if anchor_text == new_text:
-            issue.pop("anchor", None)
-        else:
-            rebase_issue(issue, anchor_text, new_text)
-    issues[:] = [issue for issue in issues if issue['stale'] or proposal_changes(issue, new_text)]
-
-
-def adopt_text(text, issues, adopt=True):
-    """``text`` with ``issues`` adopted (or reverted), right to left."""
-    for issue in sorted(issues, key=lambda item: item["span"][0], reverse=True):
-        a, b = issue["span"]
-        if adopt and not issue["checked"] and text[a:b] == issue["original"]:
-            text = text[:a] + issue["replacement"] + text[b:]
-        elif not adopt and issue["checked"] and text[a:a + len(issue["replacement"])] == issue["replacement"]:
-            text = text[:a] + issue["original"] + text[a + len(issue["replacement"]):]
-    return text
+    return _state.rebase_issues(issues, old_text, new_text, proposal_changes=proposal_changes,
+                                rebase=rebase_issue, matcher=SequenceMatcher)
 
 
 def issue_pair(row, issue):
@@ -1317,54 +1102,14 @@ def issue_pair(row, issue):
     line: whole words (like 记住), never a lone character that would replace
     every 古 in the project. None for deletions, and for a lone character no
     name can be found around."""
-    if not issue["replacement"]:
-        return None
-    key = (row["base"], issue["checked"], issue["span"])
-    cached = issue.get("_pair")
-    if cached is not None and cached[0] == key:
-        return cached[1]
-    text = row["base"]
-    before, after = ((adopt_text(text, [issue], adopt=False), text) if issue["checked"]
-                     else (text, adopt_text(text, [issue], adopt=True)))
-    pair = single_replacement(before, after) if before != after else None
-    own = issue["original"], issue["replacement"]
-    if pair is None or issue["kind"] in ("term", "near") and pair[0] in own[0]:
-        pair = own if len(own[0]) > 1 else None  # what the glossary found is the whole name already
-    issue["_pair"] = (key, pair)
-    return pair
+    return _state.issue_pair(row, issue, single_replacement=single_replacement, adopt_text=adopt_text)
 
 
 def group_pair(row, group):
     """(old, new) for a batch replace started from a proposal group: the
     whole name when the group belongs to one (魔草巫灵 → 魔草乌灵), else the
     whole word (古龙 → 骨龙); never a lone character. None for deletions."""
-    if group is None or group["options"] or group["after"] is None:
-        return None
-    before, after = group["before"], group["after"]
-    changes = text_changes(before, after)
-    if not changes:
-        return None
-    if len(group["parts"]) == 1 and not (group["name"] or group["formed"]):
-        return issue_pair(row, row["issues"][group["parts"][0]])
-    i1, i2, j1, j2 = changes[0][0], changes[-1][1], changes[0][2], changes[-1][3]
-    for name, text, (x1, x2) in ((group["name"], before, (i1, i2)), (group["formed"], after, (j1, j2))):
-        if not name:
-            continue
-        at = text.find(name)
-        while at >= 0:
-            if at <= x1 and x2 <= at + len(name):
-                # The text around the changes is the same on both sides.
-                left, right = x1 - at, at + len(name) - x2
-                left = min(left, i1, j1)
-                right = min(right, len(before) - i2, len(after) - j2)
-                i1, i2, j1, j2 = i1 - left, i2 + right, j1 - left, j2 + right
-                break
-            at = text.find(name, at + 1)
-        break
-    old, new = before[i1:i2], after[j1:j2]
-    if not old or not new:
-        return None
-    return old, new
+    return _state.group_pair(row, group, text_changes=text_changes, issue_pair=issue_pair)
 
 
 class GlossaryProofreadPage(PageActions, QWidget):
@@ -2059,8 +1804,7 @@ class GlossaryProofreadPage(PageActions, QWidget):
     @staticmethod
     def _keep_applied(row, kinds):
         """Proposals already written stay attached while their check reruns."""
-        return [issue for issue in row["issues"] if issue["kind"] in kinds
-                and (issue.get('application_parts') or issue["checked"] and not issue["stale"])]
+        return _state.keep_applied(row, kinds)
 
     def _set_evidence(self, found, texts=None, scope=None):
         """Two-recognizer readings, anchored to the caption as it is now."""
@@ -2149,15 +1893,7 @@ class GlossaryProofreadPage(PageActions, QWidget):
         candidate is something to look at, not a proposal."""
         if groups is None:
             groups = self._groups(row)
-        current = any(group['state'] != 'adopted' and not group['reviewed'] for group in groups)
-        if current and not row.get('review_dismissed'):
-            row['review_retained'] = True
-        moves = bool(moves_of(row))
-        suggested = bool(current) and not row.get('review_dismissed') or moves
-        pending = moves or any(group["state"] != "adopted" and not group["reviewed"] for group in groups) or any(
-            issue["kind"] == "suspect" and not issue["stale"] and not issue["reviewed"] for issue in row["issues"])
-        changed = row["base"] != row["origin"]
-        return suggested, pending, changed
+        return _state.row_state(row, groups, moves_of=moves_of)
 
     def _needle(self):
         text = self.search.text()
@@ -2207,10 +1943,9 @@ class GlossaryProofreadPage(PageActions, QWidget):
     def _filter_clicked(self, *_args):
         """Picking a filter (even the current one) is moving on: held rows go."""
         self._held = (None, set())
-        self._filter_context = None
-        self._apply_filter()
+        self._apply_filter(reselect=True)
 
-    def _apply_filter(self, *_args, cue_ids=None, committed_rows=()):
+    def _apply_filter(self, *_args, cue_ids=None, committed_rows=(), reselect=False):
         self._filter_timer.stop()
         order = tuple(row['cue_id'] for row in self._rows) if cue_ids is None else None
         if order is not None and order != getattr(self, '_row_order', order):
@@ -2230,7 +1965,25 @@ class GlossaryProofreadPage(PageActions, QWidget):
         if held_context != (key, raw):
             held = set()
             self._held = ((key, raw), held)
-        context = (key, self.stutter_toggle.isChecked(), frozenset(self._hidden_speakers), project_hidden)
+        context = (key, self.stutter_toggle.isChecked(), frozenset(self._hidden_speakers), project_hidden,
+                   self._terms.version, edit_policy['punctuation'], id(project))
+        # Edits and new proposals update the row index below. Picking another tab only
+        # changes which indexed flags to show. Re-checking proposals here also used to
+        # rewrite review records, even when the user had only asked to look at them.
+        if (reselect and self._filter_context and context[1:] == self._filter_context[1:]
+                and self._filter_counts and len(self._row_states) == len(self._rows)):
+            self._filter_context = context
+            self._scope_held_only.clear()
+            if key == 'all':
+                self._scope_members = set(range(len(self._rows)))
+            else:
+                flag = ('suggested', 'pending', 'changed').index(key)
+                self._scope_members = {i for i, row in enumerate(self._rows) if self._row_states[row['cue_id']][flag]}
+            for name, button in self.filter_buttons.items():
+                button.setVisible(name in FILTER_SHORT or button.isChecked())
+            self._apply_search_view()
+            self._batch_update()
+            return
         incremental = cue_ids is not None and context == self._filter_context and bool(self._filter_counts)
         counts = dict(self._filter_counts) if incremental else dict(all=0, suggested=0, pending=0, changed=0)
         totals = dict(self._proposal_totals) if incremental else dict(captions=len(self._rows), proposals=0,
@@ -2281,16 +2034,10 @@ class GlossaryProofreadPage(PageActions, QWidget):
                 record = row_record(row)
                 if record != saved_rows.get(identity):
                     records[identity] = record
-            summary = dict(proposals=len(groups), adopted=sum(g['state'] == 'adopted' for g in groups),
-                remaining=sum(g['state']!='adopted' and not g['reviewed'] for g in groups),
-                asked=sum(g['pending'] and g['state'] != 'adopted' and not g['reviewed'] for g in groups),
-                suspects=sum(i['kind'] == 'suspect' and not i['stale'] for i in row['issues']),
-                changed=int(row['base'] != row['origin']), ignored=int(bool(row.get('review_dismissed')) or any(i.get('ignored') for i in row['issues'])))
+            summary, sure = _state.row_summary(row, groups)
             for label, value in summary.items():
                 totals[label] += value
-            self._row_summaries[identity] = dict(summary, sure=0 if row.get('review_dismissed') else sum(
-                group['state'] != 'adopted' and not group['reviewed'] and not group['options'] and not group['pending']
-                and all(row['issues'][part]['kind'] != 'merge' for part in group['parts']) for group in groups))
+            self._row_summaries[identity] = dict(summary, sure=sure)
             suggested, pending, changed = self._row_states[identity]
             hidden = self._speaker_hidden(row) or row.get("speaker_id") in project_hidden
             self._filter_included[identity] = not hidden
@@ -2309,17 +2056,8 @@ class GlossaryProofreadPage(PageActions, QWidget):
         if len(self._group_indices) != len(self._rows):
             # Only linked bilingual rows need de-duplication. For one text
             # per caption the incremental counters above are already exact.
-            counted = {'all': set(), 'suggested': set(), 'pending': set(), 'changed': set()}
-            for row in self._rows:
-                identity = row['cue_id']
-                group = row.get('group_id', identity)
-                if self._filter_included.get(identity, False):
-                    counted['all'].add(group)
-                    for label, flag in zip(('suggested','pending','changed'), self._row_states.get(identity,(False,False,False))):
-                        if flag: counted[label].add(group)
-            counts = {label: len(values) for label, values in counted.items()}
-            totals['changed'] = len({r.get('group_id',r['cue_id']) for r in self._rows if r['base'] != r['origin']})
-            totals['ignored'] = len({r.get('group_id',r['cue_id']) for r in self._rows if self._row_summaries.get(r['cue_id'],{}).get('ignored')})
+            counts, totals['changed'], totals['ignored'] = _state.grouped_counts(
+                self._rows, self._filter_included, self._row_states, self._row_summaries)
         totals['captions'] = len(self._group_indices)
         if records and project is not None:
             from ..projects.studio_runtime_state import state_for, DirtyDomain
@@ -2362,12 +2100,10 @@ class GlossaryProofreadPage(PageActions, QWidget):
 
     def _apply_search_view(self, *, changed_ids=None):
         """Project the current literal query over existing review rows."""
-        from bisect import bisect_left
-
         if self._filter_context is None:
             return
         key = self._filter_context[0]
-        raw, visible, hidden, gaps = self._needle(), set(), [], {}
+        raw, visible, hidden = self._needle(), set(), []
         needle = raw.casefold()
         aliases = self._search_aliases.get(needle, ())
         sticky_needle, sticky = self._sticky
@@ -2387,14 +2123,8 @@ class GlossaryProofreadPage(PageActions, QWidget):
             elif row.get('group_first', True):
                 hidden.append(index)
         self.list.held_ids = frozenset(kept)
-        shown = sorted(i for group in visible for i in self._group_indices.get(group, ()))
-        for index in sorted(hidden):
-            row = self._rows[index]
-            gap = gaps.setdefault(bisect_left(shown, index), dict(count=0, names=[], speakers=[], search=bool(needle)))
-            gap['count'] += 1
-            if row.get('speaker_id', '') not in gap['speakers']:
-                gap['speakers'].append(row.get('speaker_id', ''))
-                gap['names'].append(row['speaker'][0] or tr('未标说话人'))
+        shown, gaps = _state.sorted_groups(self._rows, self._group_indices, visible, hidden,
+                                          searching=bool(needle), unnamed=tr('未标说话人') if hidden else '')
         empty = {"all": tr("这个工程没有字幕"),
                  "suggested": tr("目前没有修改建议；可点击AI校对"),
                  "pending": tr("没有需要你确认的地方"), "changed": tr("本页还没有修改")}
@@ -2406,10 +2136,14 @@ class GlossaryProofreadPage(PageActions, QWidget):
         self.list.find = dict(needle=raw, replace=self._replace_preview(), current=self.list.find.get("current"),
                               excluded=frozenset(getattr(self, "_excluded", ())), locked=self._locked_hits())
         # What matches is read among the sentences around it.
-        pool = None if key == "all" and not needle else sorted(
-            index for group in {self._rows[i].get('group_id', self._rows[i]['cue_id']) for i in range(len(self._rows))
-                                if self._filter_included.get(self._rows[i]['cue_id'], False)}
-            for index in self._group_indices.get(group, ()))
+        if key == "all" and not needle:
+            pool = None
+        elif len(self._filter_included) == len(self._rows) and all(self._filter_included.values()):
+            pool = range(len(self._rows))
+        else:
+            pool = sorted(index for group in {row.get('group_id', row['cue_id']) for row in self._rows
+                                              if self._filter_included.get(row['cue_id'], False)}
+                          for index in self._group_indices.get(group, ()))
         self.list.set_visible(shown, gaps, changed_ids=changed_ids, pool=pool)
         self.list._restore_anchor(anchor)
         if self._batch_selected:
@@ -2491,19 +2225,9 @@ class GlossaryProofreadPage(PageActions, QWidget):
 
     def _batch_choices(self, row):
         unresolved = self._unresolved(row)
-        chosen, confirm = [], False
-        for group in self._groups(row) if unresolved else ():
-            issues = [row['issues'][index] for index in group['parts']]
-            pending = [issue for issue in issues if issue in unresolved]
-            if not pending:
-                continue
-            if (group['options'] or group['after'] in (None, row['base'])
-                    or any(issue['kind'] == 'merge' for issue in issues)
-                    or group['pending'] and row['cue_id'] in self._batch_auto):
-                confirm = True
-            else:
-                chosen.extend(pending)
-        return chosen, confirm or bool(unresolved and not chosen)
+        if not unresolved:
+            return [], False
+        return _state.batch_choices(row, self._groups(row), unresolved, self._batch_auto)
 
     def _batch_update(self):
         from .proofread_groups import subtitle_count
@@ -2783,7 +2507,9 @@ class GlossaryProofreadPage(PageActions, QWidget):
             # Undo/redo here or in Studio: re-read every caption it touched.
             from .proofread_retention import review_state
             project, _ = self._live_project()
+            review_row = getattr(self._live_stack(), 'review_row', None)
             if project is not None and review_state(project)['round_id'] != getattr(self, '_review_round_id', ''):
+                review_row = None
                 # Undo/redo of a whole round can leave every cue unchanged.
                 # Invalidate queued signals even if the worker has just exited.
                 self._generation += 1
@@ -2805,7 +2531,10 @@ class GlossaryProofreadPage(PageActions, QWidget):
                 self._term_conflicts = []
                 self.term_conflicts_button.hide()
                 self._build_rows(project, start_checks=False)
-            self._sync_from_project(refresh_unchanged=True)
+            if review_row and review_row in self._by_id and self.text_targets.mode_value() == 'original':
+                self._sync_from_project({review_row}, single_review=True)
+            else:
+                self._sync_from_project(refresh_unchanged=True)
             project, studio = self._live_project()
             if project is not None:
                 # Studio already scheduled the edit from its document delta.
@@ -2818,7 +2547,7 @@ class GlossaryProofreadPage(PageActions, QWidget):
                     self._persist_soon(project, studio)
         self._update_undo_buttons()
 
-    def _sync_from_project(self, cue_ids=None, *, prepared=None, refresh_unchanged=False):
+    def _sync_from_project(self, cue_ids=None, *, prepared=None, refresh_unchanged=False, single_review=False):
         """Follow the project's text: rows, proposals and their state."""
         project, _studio = self._live_project()
         if project is None:
@@ -2829,18 +2558,22 @@ class GlossaryProofreadPage(PageActions, QWidget):
         self._term_setting_refs = refs
         if refs != previous:
             prepared = None
+            if single_review:
+                single_review, cue_ids, refresh_unchanged = False, None, True
             source_changed = refs[1:] != previous[1:]
             translation_changed = refs[0] != previous[0]
             layers = (None if source_changed and (translation_changed or 'translation_terminology' not in project.generation_metadata)
                       else {'translation'} if translation_changed else {'original'})
             self._fill_libraries(project, keep=project.glossary_ids)
             self._reset_library_proposals(layers=layers)
-        # Only our own verified text-only command guarantees stable membership.
-        # External changes and undo must still detect added/removed subtitles.
-        scoped = bool(prepared) and cue_ids is not None and not refresh_unchanged
+        # A checked write or its single-row history receipt cannot change membership.
+        # Other signals must still detect added and removed captions.
+        scoped = (bool(prepared) or single_review) and cue_ids is not None and not refresh_unchanged
         targets = self._text_lookup(project, scope=cue_ids if scoped else None)
         if scoped and set(targets) != set(cue_ids):
             scoped = False
+            if single_review:
+                cue_ids, refresh_unchanged = None, True
             targets = self._text_lookup(project)
         texts = {key: entry.text for key, entry in targets.items()}
         if not scoped and set(texts) != set(self._by_id):
@@ -3254,7 +2987,7 @@ class GlossaryProofreadPage(PageActions, QWidget):
         from .proofread_rules import DECISIONS_KEY, decision_for
         from .proofread_decisions import IgnoreProofreadRowCommand
         project, studio = self._live_project()
-        if project is None or next((c.text for c in project.cues if c.id == cue_id), None) != row["base"]:
+        if project is None or next((c.text for c in read_records_only(project) if c.id == cue_id), None) != row["base"]:
             self._sync_from_project()
             return
         unresolved = self._unresolved(row)
@@ -3298,7 +3031,7 @@ class GlossaryProofreadPage(PageActions, QWidget):
         from .proofread_rules import DECISIONS_KEY, decision_for
         from .proofread_decisions import IgnoreProofreadGroupCommand
         project, studio = self._live_project()
-        if project is None or next((c.text for c in project.cues if c.id == cue_id), row["base"]) != row["base"]:
+        if project is None or next((c.text for c in read_records_only(project) if c.id == cue_id), row["base"]) != row["base"]:
             self._sync_from_project()
             return
         previous = (project.studio_state.get(DECISIONS_KEY) or {}).get(cue_id, ())
@@ -4223,7 +3956,7 @@ class GlossaryProofreadPage(PageActions, QWidget):
         self.translation_term_libraries.refresh()
         self.library_list.blockSignals(True)
         self.library_list.clear()
-        catalog = sorted(legacy.glossary_catalog(), key=lambda row: (str(row["id"]) not in chosen, str(row["name"]).casefold()))
+        catalog = _state.ordered_libraries(legacy.glossary_catalog(), chosen)
         self._catalog = {str(row["id"]): str(row["name"]) for row in catalog}
         for row in catalog:
             item = QListWidgetItem(str(row["name"]))
@@ -5231,7 +4964,7 @@ class GlossaryProofreadPage(PageActions, QWidget):
         project, _ = self._live_project()
         if project is None:
             return []
-        positions = {cue.id: (cue.speaker_id or '', cue.start_ms, cue.end_ms) for cue in project.cues}
+        positions = {cue.id: (cue.speaker_id or '', cue.start_ms, cue.end_ms) for cue in read_records_only(project)}
         visible = set(self._shown_cue_ids()) if self._hidden_speakers else set(wanted)
         return [row for row in request_lines(self, visible.intersection(wanted))
                 if row[1:4] == positions.get(row[0]) and row[-1] == texts.get(row[0]) and
@@ -5844,30 +5577,14 @@ class GlossaryProofreadPage(PageActions, QWidget):
                 # Changed after the run started: keep what still anchors, add nothing.
                 row["issues"] = keep + [issue for issue in row["issues"] if issue not in keep]
                 continue
-            new = []
-            seen = {issue_key(row['cue_id'], issue) for issue in keep if issue['checked'] or issue.get('application_parts')}
-            for issue in sorted(fresh.get(row["cue_id"], ()), key=lambda item: PRIORITY.get(item["kind"], 8)):
-                key = issue_key(row["cue_id"], issue)
-                if key in seen:
-                    continue
-                if issue['kind'] in {'suspect', 'merge'}:
-                    seen.add(key)
-                issue["context"] = _context(row["base"], *issue["span"])
-                new.append(issue)
-            new.sort(key=lambda item: (item["span"][0], PRIORITY.get(item["kind"], 8)))
-            candidates = [issue for issue in new + keep if issue['stale'] or proposal_changes(issue, row['base'])]
+            ordered = _state.ordered_proposals(row, fresh.get(row["cue_id"], ()), keep,
+                                               priority=PRIORITY, key_of=issue_key, context=_context)
+            candidates = [issue for issue in ordered if issue['stale'] or proposal_changes(issue, row['base'])]
             row['issues'] = []
             for index, parts in distinct_proposals(row['base'], candidates, range(len(candidates))).items():
                 issue = candidates[index]
                 if len(parts) > 1:
-                    issue['source_kinds'] = proposal_kinds(candidates, parts)
-                    sources = []
-                    for part in parts:
-                        provenance = dict(candidates[part].get('provenance') or {})
-                        for source in provenance.pop('sources', []) + [provenance]:
-                            if source and source not in sources:
-                                sources.append(source)
-                    issue['provenance'] = dict(issue.get('provenance') or {}, sources=sources)
+                    _state.merge_sources(candidates, parts, issue, proposal_kinds=proposal_kinds)
                 row['issues'].append(issue)
             self._apply_decisions(row, decisions)
         if use_ai:
@@ -6120,4 +5837,4 @@ class GlossaryProofreadPage(PageActions, QWidget):
 
 
 def project_cue_start(project, cue_id):
-    return next((cue.start_ms for cue in project.cues if cue.id == cue_id), 0)
+    return next((cue.start_ms for cue in read_records_only(project) if cue.id == cue_id), 0)

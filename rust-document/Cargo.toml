@@ -5,6 +5,9 @@ edition = "2024"
 publish = false
 license = "GPL-3.0-only"
 
+[features]
+in-process = []
+
 [dependencies]
 anyhow = "1"
 serde = { version="1", features=["derive", "rc"] }

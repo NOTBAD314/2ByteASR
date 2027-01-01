@@ -9,6 +9,8 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from tests.studio_page_lifetime import dispose_test_pages  # noqa: F401
+
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication
 

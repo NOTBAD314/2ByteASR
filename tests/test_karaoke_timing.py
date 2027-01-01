@@ -139,8 +139,8 @@ def test_editor_drag_preview_save_undo_and_mismatch(app, monkeypatch):
     monkeypatch.setattr(kt, "recognition_words", lambda _project, _cue: list(WORDS))
     page = fake_page(project)
     dialog = ui.open_karaoke_editor(page, "c0", exec_dialog=False)
-    assert dialog.timing["source"] == "words" and dialog.split.value() == "char"
-    dialog.split.buttons["kana"].click()
+    assert dialog.timing["source"] == "words" and dialog.split.currentData() == "char"
+    dialog.split_segments.buttons[dialog.split.findData("kana")].click()
     assert len(dialog.timing["spans"]) == 7 and dialog.ass_preview.text().startswith("{\\k10}{\\kf40}きょ")
     dialog.resize(700, 300)
     dialog.show()

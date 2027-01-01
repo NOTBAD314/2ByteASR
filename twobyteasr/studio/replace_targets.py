@@ -1,5 +1,4 @@
 """Shared rules for the find and proofreading replacement controls."""
-from ..projects.document_read import read_value
 from ..subtitle_rules.subtitle_translation import clean_translation
 
 
@@ -9,8 +8,8 @@ def replacement_locks(project, page):
         return lambda target: False
     from ..timeline.caption_locks import locked_ids
     ids = locked_ids(project, page)
-    tracks = set(read_value(project, 'studio_state', 'locked_speakers') or ())
-    tracks.update(getattr(getattr(page, 'timeline', None), 'locked_speakers', ()) or ())
+    from ..timeline.studio_caption_timeline import locked_caption_speakers
+    tracks = locked_caption_speakers(project, page)
     translations = 'translation' in tracks
 
     def blocked(target):

@@ -1,6 +1,7 @@
 """Studio entry: freeze the existing full-frame route, then edit static assets."""
 from pathlib import Path
 import os
+import sys
 import tempfile
 import time
 
@@ -9,13 +10,24 @@ from PySide6.QtGui import QWindow
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMenu, QToolButton, QWidget
 
 from .cover_document import CoverDocument
-from .cover_editor import CoverEditor, CoverJob
-from .cover_render import CoverRenderer
 
 from ..i18n import bind_text
 from ..projects.project_display_name import display_project_name
 
 from ..i18n import tr
+
+
+def __getattr__(name):
+    """Load editor types on the first actual preparation, preserving public aliases."""
+    if name in {"CoverEditor", "CoverJob"}:
+        from .cover_editor import CoverEditor, CoverJob
+        globals().update(CoverEditor=CoverEditor, CoverJob=CoverJob)
+        return globals()[name]
+    if name == "CoverRenderer":
+        from .cover_render import CoverRenderer
+        globals()[name] = CoverRenderer
+        return CoverRenderer
+    raise AttributeError(name)
 
 
 class StudioCoverController(QObject):
@@ -113,7 +125,7 @@ class StudioCoverController(QObject):
             self._prepare_timer.start(250)
             return
         if self._preparing_editor is None:
-            self._preparing_editor = CoverEditor(None, self.page.window(), prepare_in_slices=True)
+            self._preparing_editor = sys.modules[__name__].CoverEditor(None, self.page.window(), prepare_in_slices=True)
         self._advance_editor_preparation()
 
     def _preparation_busy(self):
@@ -147,7 +159,7 @@ class StudioCoverController(QObject):
             self._prepare_timer.start(1)
 
     def _build_editor(self, document):
-        editor = CoverEditor(document, self.page.window())
+        editor = sys.modules[__name__].CoverEditor(document, self.page.window())
         self._configure_editor(editor)
         return editor
 
@@ -319,7 +331,7 @@ class StudioCoverController(QObject):
             self.busy = False
             bind_text(self.page.save_state, '制作封面失败：{value0}', value0=str(exc))
             return
-        job = CoverJob(self)
+        job = sys.modules[__name__].CoverJob(self)
         def work():
             from ..exports.frame_export import save_project_frame
             from ..system.platform_media import ffmpeg_tool
@@ -340,7 +352,7 @@ class StudioCoverController(QObject):
                                    milliseconds=milliseconds, subtitles=subtitles,
                                    captured_at=document.created_at, decode=receipt['decode'])
             document.add_image(data, '冻结当前帧.png', (document.width, document.height), background=True)
-            return document, receipt, CoverRenderer(preview=True).prepare(document)
+            return document, receipt, sys.modules[__name__].CoverRenderer(preview=True).prepare(document)
         def complete(result):
             self.busy = False
             job.deleteLater()

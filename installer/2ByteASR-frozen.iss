@@ -49,7 +49,10 @@ OutputDir={#ReleaseDir}
 SetupIconFile=..\assets\app_icon.ico
 UninstallDisplayIcon={app}\2ByteASR.exe
 LicenseFile={#PayloadDir}\LICENSE
-Compression=lzma2/fast
+; Deduplicate identical fonts across the UI, renderer and verified prebuild.
+; Keep all three installed paths and their component inventories.
+MergeDuplicateFiles=yes
+Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 SetupLogging=yes

@@ -348,6 +348,7 @@ def main():
     published_pts = -1
     next_publish = last_heartbeat = 0.
     failed_epoch = None
+    coded = None
     previous_transport = None
     gif = None
     gif_path = ''
@@ -430,6 +431,7 @@ def main():
                     if container is not None: container.close()
                     start = time.perf_counter()
                     container,stream,backend_stats=open_decoder(request['path'],os.environ.get('TWOBYTEASR_VIDEO_DECODE_BACKEND','auto'))
+                    coded = None
                     stats.update(backend_stats)
                     path = request['path']
                     stats.update(opens=stats['opens']+1, open_ms=(time.perf_counter()-start)*1000,
@@ -496,9 +498,13 @@ def main():
                 candidates = [item for item in frames if item[0] <= target_ms]
                 # A stream can begin a fraction of a frame after container zero.
                 # Show its true first image, without claiming a fabricated PTS=0.
-                if not candidates and frames and target_ms == 0:
+                planes_requested = bool(request.get('render_planes'))
+                first = False
+                if not candidates and frames and (target_ms == 0 or planes_requested and (
+                        target_ms <= .54 or frames[0][1].pts == stream.start_time)):
                     candidates = [frames[0]]
-                if candidates and (candidates[-1][0], request.get("max_size")) != published_pts and (
+                    first = True
+                if candidates and (candidates[-1][0], request.get("max_size"), planes_requested) != published_pts and (
                         request['paused'] or now >= next_publish):
                     pts, frame, codec_decoded_at = candidates[-1]
                     sar = float(stream.sample_aspect_ratio or 1)
@@ -514,7 +520,33 @@ def main():
                     due_before = next_publish
                     due_after = (now+1/60 if request['paused'] else
                                  next_publication_deadline(due_before,now))
+                    render = {}
+                    if planes_requested:
+                        stop = next((item[0] for item in frames if item[0] > pts), None)
+                        if stop is None and getattr(frame, 'duration', 0) and frame.time_base:
+                            stop = pts + float(frame.duration * frame.time_base * 1000)
+                        render['render_info'] = dict(pts=pts, end=stop, first=first,
+                                                     matrix=sdr_matrix(frame.colorspace, frame.height),
+                                                     full=frame.color_range == 2)
+                        if (not preview and (width, height) == (frame.width, frame.height)
+                                and width*height*6 <= 64*1024*1024):
+                            from twobyteasr.playback.unified_planes import location, stream_metadata, pack
+                            try:
+                                if coded is None:
+                                    coded = stream_metadata(path)
+                                phase = location(coded)
+                                if phase not in ('left', 'center', 'topleft') or not coded:
+                                    raise ValueError('unknown chroma location')
+                                raw = pack(frame, sar, coded=coded.get('pix_fmt'))
+                                if raw is not None:
+                                    pixels += raw.pixels
+                                    render['render_info']['layout'] = raw.layout
+                                    render['render_info']['chroma_location'] = phase
+                            except (ValueError, OSError, RuntimeError) as error:
+                                # An optional download must never take the fallback image with it.
+                                render['render_info']['plane_error'] = str(error)[:200]
                     publish(dict(epoch=epoch, generation=request['generation'], path=path,
+                        **render,
                         requested_ms=target_ms, pts_ms=round(pts), raw_pts=frame.pts, raw_dts=frame.dts,
                         time_base=str(frame.time_base), width=width, height=height, opaque=without_alpha(frame),
                         decoded_at=now, codec_decoded_at=codec_decoded_at,
@@ -528,7 +560,7 @@ def main():
                                    budget_due_before=due_before, budget_due_after=due_after,
                                    paused=bool(request['paused']), rate=request['rate'])}
                               if request.get('capture_pixel_costs') else None), pixels)
-                    published_pts = (pts, request.get("max_size"))
+                    published_pts = (pts, request.get("max_size"), planes_requested)
                     next_publish = due_after
                 elif now-last_heartbeat > .5:
                     publish(dict(epoch=epoch, heartbeat=True))

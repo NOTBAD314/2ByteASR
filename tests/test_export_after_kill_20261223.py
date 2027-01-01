@@ -105,7 +105,13 @@ def test_a_killed_program_s_folder_goes_at_the_next_start(tmp_path):
         held.update(json.loads(note.read_text(encoding='utf-8')), **GONE)
         kept = note.read_bytes()
     assert not folder.exists() and not note.exists()
-    folder.mkdir(); (folder / 'deep').mkdir(); (folder / 'deep' / 'piece.mkv').write_bytes(b'1')
+    folder.mkdir()
+    # gpu_window_command and gpu_shader_cache create a hook and its private programs.
+    shader = folder / 'tmp1a2b3c4d.hook'
+    shader.write_bytes(b'shader')
+    programs = shader.with_suffix('.spv')
+    programs.mkdir()
+    (programs / 'program-0123456789abcdef').write_bytes(b'1')
     info = folder.lstat()
     note.write_text(json.dumps(dict(held, identity=[info.st_dev, info.st_ino])), encoding='utf-8')
     export_scratch.recover(notes=notes)

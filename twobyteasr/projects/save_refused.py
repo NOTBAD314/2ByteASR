@@ -71,10 +71,20 @@ def still_editing(page) -> None:
     QTimer.singleShot(0, page, tell)
 
 
+def drop_uncommitted(page) -> bool:
+    """The archived document cannot recover text still in an editor or IME."""
+    if not _shown(page):
+        return False
+    from ..design.soft_message import soft_question
+    return soft_question(page.window(), tr('还有未确认的字幕文字'),
+                         tr('版本历史只保留已提交的内容。要丢弃编辑框里的草稿吗？'),
+                         accept_text=tr('丢弃草稿'), reject_text=tr('返回编辑'), destructive=True)
+
+
 def drop_anyway(page) -> bool:
     """The question before said the edits can be brought back later. This time they cannot: ask again."""
     if not _shown(page):
-        return True
+        return False
     from ..design.soft_message import soft_question
     return soft_question(page.window(), tr('这次的修改没能留进版本历史'),
                          tr('现在选「不保存」，之后就找不回来了。'),

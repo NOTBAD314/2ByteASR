@@ -54,6 +54,7 @@ class Checked:
     issues: tuple
     advanced: bool
     seconds: float
+    subtitle_revision: object = None
 
 
 def prepare(revision, layout, progress, cancelled):
@@ -100,7 +101,9 @@ def prepare(revision, layout, progress, cancelled):
     source._export_input_versions = submission_versions(source, layout.start, layout.end, check_cancelled)
     preview = output_canvas(render_snapshot(source, cues=source.cues), layout.width, layout.height)
     advanced = project_requires_advanced(preview)
-    return Checked(revision, source, preview, issues, advanced, perf_counter() - started)
+    # Preserve the already verified, immutable full caption data for the
+    # separate subtitle-files preview. The video snapshot may be range-cut.
+    return Checked(revision, source, preview, issues, advanced, perf_counter() - started, frozen)
 
 
 def _worker(revision, layout, cancel, messages):
@@ -173,6 +176,7 @@ class Preflight(QObject):
         bind_text(w.delivery_summary, message)
         bind_text(w.summary, message)
         if w.page.subtitles is not None:
+            w.page.subtitles.clear_preview()
             bind_text(w.subtitle_export_status, message)
         bind_text(w.renderer_badge, '预检失败' if self.error else '正在预检')
         for button in self._issue_buttons():
@@ -201,6 +205,13 @@ class Preflight(QObject):
         self._status('预检失败，请查看预检错误')
         self._buttons()
         self.parent()._export_trace('EXPORT_PREFLIGHT_FAILED', reason=str(error))
+
+    def recheck_preview(self):
+        """A changed editor stamp must never force a synchronous preview read."""
+        w = self.parent()
+        if not w._released and not self.pending:
+            self.key = None
+            w._target_changed()
 
     def _verify(self, result):
         """A first read of an unexposed field also invalidates SaveOwner's proof.

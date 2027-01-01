@@ -326,6 +326,10 @@ class TimelineHitTestingMixin:
         self.interaction_changed.emit(True)
         self._refresh_razor_preview()
 
+    def _snap_cues(self, value, threshold, moving_id, held):
+        """Candidate provider only. Ranking and overlap policy stay here."""
+        return self._cues_intersecting(value - threshold * 2, value + threshold * 2)
+
     def _snap_time(self, value: int, moving_id: str) -> int:
         if not self.snap_enabled or self._snap_bypass:
             self._snap_target = None
@@ -341,7 +345,7 @@ class TimelineHitTestingMixin:
         from .shot_overlay import near
         candidates.extend(SnapPoint(t, label) for t, label in near(self, value, threshold * 1.75))
         if self.project:
-            for cue in self._cues_intersecting(value - threshold * 2, value + threshold * 2):
+            for cue in self._snap_cues(value, threshold, moving_id, held):
                 if cue.id != moving_id and cue.id not in self._drag_originals:
                     name = _speaker_name(self.project, cue.speaker_id)
                     source = ('subtitle', cue.speaker_id)

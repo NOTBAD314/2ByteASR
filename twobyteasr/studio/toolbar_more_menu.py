@@ -6,7 +6,20 @@ so shortcuts, undo and what other modules call are the same as before.
 """
 from __future__ import annotations
 
-from ..i18n import tr
+from ..i18n import bind_text, tr
+
+
+def describe_picture_tools(page):
+    """The preview strip and the playback row share the same menu."""
+    minimal = getattr(page, '_minimal_workspace', False)
+    foot = page.preview_foot_bar
+    for button, title in (
+        (foot.fold_button, '代理、标尺、3D 视图和截图' if foot.proxy_button is not None else '标尺、3D 视图和截图'),
+        (getattr(page, 'picture_more_button', None), '画面工具：标尺、3D 视图和截图；窗口窄时画质和音量也在这里'),
+    ):
+        if button is not None:
+            for name in ('toolTip', 'accessibleName'):
+                bind_text(button, '画面工具' if minimal else title, property=name)
 
 
 def cue_header(page) -> str:
@@ -227,7 +240,7 @@ def fill_picture_menu(page, menu, *, layouts=False, whole=False) -> None:
         capture.menu().setTitle(tr('截图'))
         menu.addMenu(capture.menu())
     grid = getattr(page, 'space_views', None)
-    if grid is not None:
+    if grid is not None and not getattr(page, '_minimal_workspace', False):
         menu.addSeparator()
         add_header(menu, tr('3D 视图'))
         for count, label in VIEW_COUNTS:

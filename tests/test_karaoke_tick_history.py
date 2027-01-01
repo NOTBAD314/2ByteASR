@@ -78,6 +78,11 @@ def test_equal_visible_marks_in_one_dialog(timeline, operation, expected, tmp_pa
     visible = kt.timing_of(project.cues[0])
     assert visible['marks'] == [0, 37, 125]
     if operation == 'locked':
+        from twobyteasr.design import studio_theme
+        # The fixture's page is a namespace, not a QMessageBox parent.
+        warnings = []
+        monkeypatch.setattr(studio_theme, 'studio_message_box',
+                            lambda parent, icon, title, text: warnings.append(text))
         project.studio_state['locked_cue_ids'] = ['line']
 
     def save(dialog):
@@ -97,6 +102,7 @@ def test_equal_visible_marks_in_one_dialog(timeline, operation, expected, tmp_pa
     ui.open_karaoke_editor(page, 'line')
     assert kt.timing_of(project.cues[0]) == visible
     if operation == 'locked':
+        assert len(warnings) == 1 and '锁定' in warnings[0]
         assert stack.index() == previous
         del project.studio_state['locked_cue_ids']
     if operation in ('locked', 'untouched'):

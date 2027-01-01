@@ -38,6 +38,9 @@ REASONS = {
 def writer_family(segment):
     """The model that wrote the line, or None when the row does not say."""
     from ..subtitle_rules.polishing import _api_family, _recorded_family
+    models = (getattr(segment, 'caption_arbitration', None) or {}).get('source_models')
+    if models is not None:
+        return _recorded_family(models.get('primary'))
     source = str(getattr(segment, 'primary_source', '') or '').split('+')[0]
     if source.startswith('moss'):
         return 'moss'
@@ -52,12 +55,24 @@ def writer_family(segment):
 def slot_families():
     """(model in the timeline slot, model in the review slot) as they really are."""
     import subtitle_core as core
-    from ..subtitle_rules.polishing import _MODEL_FAMILY, _review_family
+    from ..subtitle_rules.polishing import _recorded_family, _review_family
     timeline = str(getattr(core, 'FIRERED_ASR_BACKEND', '') or '').strip()
     # 'local' is FireRed here and Qwen in the review slot; aligners repeat the
     # line's own text and never reach this slot as text.
-    timeline = 'firered' if timeline in ('', 'local') else _MODEL_FAMILY.get(timeline, timeline)
+    timeline = 'firered' if timeline in ('', 'local') else _recorded_family(timeline)
     return timeline, _review_family()
+
+
+def evidence_families(segment, defaults=None):
+    from ..subtitle_rules.polishing import _recorded_family
+    models = (getattr(segment, 'caption_arbitration', None) or {}).get('source_models')
+    if models is not None:
+        return _recorded_family(models.get('timeline')), _recorded_family(models.get('review'))
+    timeline, review = defaults or slot_families()
+    coverage = (getattr(segment, 'caption_arbitration', None) or {}).get('source_coverage') or {}
+    if len(coverage) == 1:
+        review = _recorded_family(next(iter(coverage)))
+    return timeline, review
 
 
 def _window_share(segment):
@@ -102,9 +117,13 @@ class ReviewGate:
         writer = writer_family(segment)
         texts, notes = {}, {}
         seen = {writer}
-        for slot, family in (('firered', self.timeline_family), ('qwen', self.review_family)):
+        families = evidence_families(segment, (self.timeline_family, self.review_family))
+        for slot, family in zip(('firered', 'qwen'), families):
             text = str(evidence.get(slot) or '')
-            if text and family in seen:
+            if text and (not family or family in ('review', 'off')):
+                notes[slot] = 'unverified_model'
+                text = ''
+            elif text and family in seen:
                 notes[slot] = 'same_model_as_the_line' if family == writer else 'same_model_as_the_other_witness'
                 text = ''
             elif text and slot == 'qwen':

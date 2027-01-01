@@ -37,12 +37,17 @@ def _points_back(value, retired, depth=1):
 
 
 def _release_view(page, widgets):
+    # The native page and cleanup thread have already finished here. Its
+    # standalone teardown guard would otherwise retain the dead page until GC.
+    vars(page).pop('_history_page_lifetime', None)
+    # An interrupted warm-up may own an unfinished branch, never an edit.
+    vars(page).pop('_artwork_steps', None)
     # Only private adapters created for this page. Other views, the document,
     # the undo history and background jobs are not ours to dismantle.
     for helper in (page.project_controller, page.cue_controller, page.style_controller,
                    getattr(page.style_controller, '_motion_workflow', None),
                    page.video_motion_list.gestures, page.layer_cards.editor,
-                   page.shape_card.editor, page.video_pixel_position,
+                   getattr(vars(page).get('shape_card'), 'editor', None), page.video_pixel_position,
                    page.video_key_preview, page.editor_shuttle):
         if getattr(helper, 'page', None) is page:
             helper.page = None

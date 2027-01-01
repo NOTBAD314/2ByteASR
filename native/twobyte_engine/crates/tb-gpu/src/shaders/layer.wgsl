@@ -25,8 +25,6 @@ struct VertexOut {
     @location(3) @interpolate(flat) mode: u32,
 }
 
-@group(0) @binding(0) var layer_texture: texture_2d<f32>;
-@group(0) @binding(1) var layer_sampler: sampler;
 @group(1) @binding(0) var backdrop: texture_2d<f32>;
 
 const MODE_MULTIPLY: u32 = 2u;
@@ -87,7 +85,7 @@ fn coverage(edge: vec2<f32>) -> f32 {
 // Normal and Screen: the GPU's own blending finishes the job.
 @fragment
 fn fs_source(in: VertexOut) -> @location(0) vec4<f32> {
-    let source = textureSample(layer_texture, layer_sampler, in.uv);
+    let source = sample_card(in.uv, in.position.xy);
     return source * (in.opacity * coverage(in.edge));
 }
 
@@ -341,7 +339,7 @@ fn computed(mode: u32, source: vec4<f32>, under: vec4<f32>) -> vec4<f32> {
 // blending cannot give it, so it reads a copy of the frame.
 @fragment
 fn fs_blend(in: VertexOut) -> @location(0) vec4<f32> {
-    let source = textureSample(layer_texture, layer_sampler, in.uv);
+    let source = sample_card(in.uv, in.position.xy);
     let amount = in.opacity * coverage(in.edge);
     let under = textureLoad(backdrop, vec2<i32>(in.position.xy), 0);
 

@@ -152,7 +152,8 @@ def test_a_window_surface_is_created_resized_and_released_before_the_window_goes
     assert spin(lambda: view.frames_shown() >= 1), view.failure()
     assert view.mode() == 'surface' and view.paintEngine() is None
     created = next(call for call in engine.calls if call[0] == 'create_surface')
-    assert created[2] == int(view.winId()) and created[3] > 0 and created[4] > 0
+    assert view._target.parent() is view.windowHandle()
+    assert created[2] == int(view._target.winId()) and created[3] > 0 and created[4] > 0
 
     host.resize(500, 320)
     assert spin(lambda: 'resize_surface' in engine.names())
@@ -249,3 +250,63 @@ def test_whether_windows_can_be_presented_to_is_tried_once_on_a_throwaway_engine
     gpu_engine.configure('auto')
     assert gpu_engine.presents_to_windows('win32', 1234) is True
     assert [call[0] for call in opened[0].calls] == ['create_surface', 'render_to_surface', 'destroy_surface']
+
+
+@pytest.mark.parametrize('stop', ['hide', 'close', 'delete_parent'])
+@pytest.mark.parametrize('stall', ['create', 'render', 'destroy'])
+def test_delayed_native_work_keeps_original_window_until_worker_returns(app, monkeypatch, stop, stall):
+    import shiboken6
+    from twobyteasr.studio import gpu_viewport
+
+    entered = threading.Event()
+    finish = threading.Event()
+
+    class Delayed(Recorder):
+        def create_surface(self, *args, **kwargs):
+            if stall == 'create':
+                entered.set()
+                assert finish.wait(5)
+            return super().create_surface(*args, **kwargs)
+
+        def render_to_surface(self, *args, **kwargs):
+            if stall == 'render':
+                entered.set()
+                assert finish.wait(5)
+            return super().render_to_surface(*args, **kwargs)
+
+        def destroy_surface(self, surface):
+            if stall == 'destroy':
+                entered.set()
+                assert finish.wait(5)
+            return super().destroy_surface(surface)
+
+    monkeypatch.setattr(gpu_viewport, 'RELEASE_SECONDS', 0.05)
+    engine = Delayed()
+    view = GpuViewportWidget(engine=engine, mode='surface')
+    host = shown(view)
+    view.show_scene(Scene(64, 36))
+    try:
+        assert spin(lambda: entered.is_set() if stall != 'destroy' else view.frames_shown() > 0)
+        target, thread = view._target, view._thread
+        original = int(target.winId())
+        before = time.monotonic()
+        if stop == 'hide':
+            view.hide()
+            view.show()
+            assert view.failure()
+        elif stop == 'close':
+            view.close()
+        host.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+        assert time.monotonic() - before < 1
+        assert not shiboken6.isValid(host)
+        assert entered.is_set() and thread.is_alive()
+        assert shiboken6.isValid(target) and int(target.winId()) == original
+        assert target.parent() is None and not target.isVisible()
+        assert 'destroy_surface' not in engine.names()
+    finally:
+        finish.set()
+    assert spin(lambda: not thread.is_alive() and not gpu_viewport._retiring)
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+    assert not shiboken6.isValid(target)
+    assert engine.names().count('create_surface') == engine.names().count('destroy_surface') == 1

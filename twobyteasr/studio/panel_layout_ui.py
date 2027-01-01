@@ -396,6 +396,10 @@ def fill_workspace_menu(layout: PanelLayout, menu: QMenu) -> None:
         action.setEnabled(key != 'dual' or bool(other_screens))
         action.triggered.connect(lambda _checked=False, key=key: layout.use(key))
 
+    from .workspace_store import MODES
+    for key, _name, _layout in MODES:
+        profile(menu, key)
+    menu.addSeparator()
     for key in ('default', 'captions', 'edit', 'highlights', 'style', 'audio', 'dual', 'picture'):
         profile(menu, key)
     if store.saved:
@@ -538,6 +542,8 @@ def _menu_button(layout: PanelLayout, name: str, parent=None) -> QToolButton:
 def install(page) -> PanelLayout:
     """Built once at the end of the workbench: headers to drag, their menus, and the layout of last time."""
     layout = page.panel_layout = PanelLayout(page)
+    from .workspace_modes import install_modes
+    install_modes(page, layout)
     button = page.workspace_menu_button
     for control in (button, page.workspace_more_button, page.cue_list_toggle_button,
                     page.context_expand_button, page.context_fold_button):
@@ -560,7 +566,9 @@ def install(page) -> PanelLayout:
         return 'list' if point.y() < tabs.tabBar().geometry().bottom() else None
 
     def tool_header(point):
-        return 'tools' if point.y() < page.context_tools.geometry().top() else None
+        # A collapsed tab strip may never have been laid out, e.g. when a
+        # saved subtitle workspace is restored in a new process.
+        return 'tools' if page.context_header.geometry().contains(point) else None
 
     layout.drag.watch(tabs.tabBar(), list_header)
     layout.drag.watch(tabs, above_the_pages)

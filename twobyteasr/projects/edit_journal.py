@@ -63,6 +63,16 @@ def history_value(value):
     return value.unpack() if isinstance(value, HistoryJSON) else value
 
 
+def same_cue_order(old, new):
+    """An equal-length permutation is still a splice. A rank and a spelling
+    cannot identify a copied caption when opening a saved history branch.
+    """
+    def identity(cue):
+        return cue.get('id') if isinstance(cue, dict) else cue.id
+
+    return len(old) == len(new) and all(a is b or identity(a) == identity(b) for a, b in zip(old, new))
+
+
 def changes(old, new, path, out):
     """Append the records that turn ``old`` into ``new``."""
     if old == new:
@@ -87,7 +97,7 @@ def changes(old, new, path, out):
             else:
                 changes(old[key], new[key], path + [key], out)
     elif isinstance(old, list) and isinstance(new, list):
-        if len(old) == len(new):
+        if len(old) == len(new) and (path != ['cues'] or same_cue_order(old, new)):
             for index, (previous, current) in enumerate(zip(old, new)):
                 changes(previous, current, path + [index], out)
         else:

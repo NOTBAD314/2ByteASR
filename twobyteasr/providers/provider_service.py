@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any, Callable, Mapping, Sequence
 
+from ..storage.half_characters import whole, whole_reply
 from .ai_providers import (
     AIProvider,
     AIProviderError,
@@ -107,9 +108,15 @@ class ProviderRequestHandle:
     trace: dict[str, Any] = field(default_factory=dict)
     waited_seconds: float = 0.              # for the same request of another run, on top of its own time
 
+    absolute_deadline: float | None = None
+
     def waited(self, seconds: float) -> None:
-        self.deadline_monotonic += seconds
-        self.waited_seconds += seconds
+        # A journal wait may extend the queue allowance, never the owner's absolute budget.
+        until = self.deadline_monotonic + seconds
+        if self.absolute_deadline is not None:
+            until = min(until, self.absolute_deadline)
+        self.waited_seconds += until - self.deadline_monotonic
+        self.deadline_monotonic = until
 
     def cancel(self) -> None:
         self._cancelled.set()
@@ -151,6 +158,19 @@ def _says_stop(check: Callable[[], bool] | None) -> bool:
         return bool(check())
     except Exception:  # noqa: BLE001 - whatever it raises, it does not want to go on
         return True
+
+
+@dataclass(frozen=True)
+class _KeptCancellation:
+    """The owner can revoke permission to send/deliver while we still collect a paid reply."""
+    owner_stopped: Callable[[], bool]
+    shutdown: Callable[[], bool]
+
+    def __call__(self):
+        return self.shutdown()
+
+    def send_stopped(self):
+        return self.shutdown() or self.owner_stopped()
 
 
 class AIClient(AIProvider):
@@ -367,11 +387,17 @@ class AIClient(AIProvider):
         if ai_journal.asked() is not None or cancel_check is not None:
             end = time.monotonic() + limit
             while not handle._event.wait(.05) and time.monotonic() < end + handle.waited_seconds:
+                if handle.absolute_deadline is not None and time.monotonic() >= handle.absolute_deadline:
+                    handle.cancel()
+                    raise AIProviderError("AI 请求超时。", category=handle.timeout_category)
                 if _says_stop(cancel_check):
                     handle.cancel()
                     raise AIProviderError("AI 请求已取消。", category="cancelled")
             limit = 0.
-        return handle.result(limit)
+        result = handle.result(limit)
+        if handle.cancelled or _says_stop(cancel_check):
+            raise AIProviderError("AI 请求已取消。", category="cancelled")
+        return result
 
     def submit(
         self,
@@ -1020,6 +1046,8 @@ class ProviderService:
         priority: int = 0,
         **kwargs: Any,
     ) -> ProviderRequestHandle:
+        # A project saved before replies were cleaned may hold half an emoji: it cannot be measured or sent.
+        messages = whole(list(messages))
         # Validate operation budgets before queueing, including any implicit
         # HTTP readiness probe performed by _execute. Adapters repeat the
         # deterministic check at their own direct-call boundary.
@@ -1051,9 +1079,11 @@ class ProviderService:
         )
         from ..diagnostics.event_bridge import runtime_context_fields
         handle._diagnostic_context = runtime_context_fields()
-        absolute_deadline=getattr(policy,'deadline_monotonic',None)
-        if absolute_deadline is not None:
-            handle.deadline_monotonic=min(handle.deadline_monotonic,absolute_deadline)
+        for absolute_deadline in (getattr(policy, 'deadline_monotonic', None), kwargs.get('_total_deadline')):
+            if absolute_deadline is not None:
+                handle.absolute_deadline = (absolute_deadline if handle.absolute_deadline is None
+                                            else min(handle.absolute_deadline, absolute_deadline))
+                handle.deadline_monotonic = min(handle.deadline_monotonic, absolute_deadline)
         callbacks = {
             name: callback
             for name in ("on_start", "on_delta", "on_usage", "on_complete", "on_error")
@@ -1172,8 +1202,11 @@ class ProviderService:
         ticket = ai_journal.take(request.keep, request.messages, request.schema, request.kwargs, runtime.adapter, runtime.transport,
                                  seconds=self._time_left(request), stopped=stopped, waited=handle.waited)
         if ticket is not None and ticket.reused:
-            if stopped():
+            expired = time.monotonic() >= handle.deadline_monotonic
+            if stopped() or expired:
                 ai_journal.settle(lambda: ticket.give_back(request.keep.run))
+                if expired:
+                    raise AIProviderError("AI 请求超时。", category=handle.timeout_category)
                 raise AIProviderError('AI 请求已取消。', category='cancelled')
             return ticket.answer
         if ticket is None:
@@ -1289,16 +1322,21 @@ class ProviderService:
                 health = ProviderHealth(ProviderHealthState.UNAVAILABLE, runtime.configuration_error, time.monotonic())
                 runtime.health = health
             else:
+                import inspect
+                # Check the signature before calling a legacy probe. A TypeError inside
+                # a live probe cannot tell us that it is safe to issue a second POST.
+                stopped = lambda: handle.cancelled or _says_stop(request.external_cancel)
+                options = dict(timeout=min(1.5, handle.deadline_monotonic - time.monotonic()),
+                               cancel_check=stopped, use_cache=True)
+                if stopped():
+                    raise AIProviderError("AI 请求已取消。", category="cancelled")
+                if options['timeout'] <= 0:
+                    raise AIProviderError("AI 请求超时。", category=handle.timeout_category)
                 try:
-                    status = runtime.adapter.validate(
-                        timeout=1.5,
-                        cancel_check=lambda: handle.cancelled or (
-                            request.external_cancel is not None and request.external_cancel()
-                        ),
-                        use_cache=True,
-                    )
+                    inspect.signature(runtime.adapter.validate).bind(**options)
                 except TypeError:
-                    status = runtime.adapter.validate(timeout=1.5)
+                    options = dict(timeout=options['timeout'])
+                status = runtime.adapter.validate(**options)
                 state = self._health_from_status(status)
                 if state is ProviderHealthState.UNKNOWN:
                     invalidate = getattr(runtime.adapter, "invalidate_status_cache", None)
@@ -1320,9 +1358,8 @@ class ProviderService:
         policy = request.kwargs.get("_timeout_policy")
         if policy is not None:
             handle.deadline_monotonic = time.monotonic() + policy.total
-            absolute_deadline=getattr(policy,'deadline_monotonic',None)
-            if absolute_deadline is not None:
-                handle.deadline_monotonic=min(handle.deadline_monotonic,absolute_deadline)
+            if handle.absolute_deadline is not None:
+                handle.deadline_monotonic = min(handle.deadline_monotonic, handle.absolute_deadline)
             handle.timeout_category = "total_timeout"
             diagnostics = request.kwargs.get("request_diagnostics")
             if diagnostics is not None:
@@ -1343,15 +1380,15 @@ class ProviderService:
             if remaining <= 0:
                 raise AIProviderError("AI 请求超时。", category="timeout")
             stopped = lambda: handle.cancelled or _says_stop(request.external_cancel)
-            cancel_check = (lambda: handle.cancelled or (request.external_cancel is not None and request.external_cancel())) if ticket is None \
-                else lambda: self._closed != closed or not ticket.sent and stopped()
+            cancel_check = stopped if ticket is None else _KeptCancellation(stopped, lambda: self._closed != closed)
             kwargs = dict(request.kwargs)
             kwargs.pop("_timeout_policy", None)
             kwargs.pop('_task_failure_scope', None)
             review_ids = kwargs.pop('_review_ids', None)
             kwargs["timeout"] = (min(policy.connect, remaining), min(policy.read_idle, remaining)) if policy is not None and runtime.transport is AITransport.OPENAI_COMPATIBLE else remaining
-            if policy is not None:
+            if policy is not None or runtime.transport is AITransport.OPENAI_COMPATIBLE:
                 kwargs["_total_deadline"] = handle.deadline_monotonic
+            if policy is not None:
                 cleanup_deadline = getattr(policy, 'cleanup_deadline_monotonic', None)
                 if cleanup_deadline is not None and kwargs.get('request_diagnostics') is not None:
                     kwargs['request_diagnostics']['cleanup_deadline_monotonic'] = cleanup_deadline
@@ -1360,16 +1397,23 @@ class ProviderService:
             diagnostics = kwargs.get('request_diagnostics')
             if diagnostics is not None:
                 diagnostics['request_id'] = handle.request_id
+            native_reply = kwargs.get('native_reply')
+            if isinstance(native_reply, dict):
+                kwargs['native_reply'] = {}
             stream_callback=kwargs.get('on_stream_event')
             if stream_callback:
-                stream_callback('request_identity', json.dumps({'provider_request_id':handle.request_id,
+                def deliver(*args):
+                    if not stopped() and time.monotonic() < handle.deadline_monotonic:
+                        stream_callback(*args)
+                kwargs['on_stream_event'] = deliver
+                deliver('request_identity', json.dumps({'provider_request_id':handle.request_id,
                     'attempt':retry_count+1,'transport':runtime.transport.value}))
             try:
                 if failure_scope is not None:
                     failure_scope[0].raise_if_rejected(*failure_scope[1:])
+                if stopped():
+                    raise AIProviderError('AI 请求已取消。', category='cancelled')
                 if ticket is not None:
-                    if stopped():
-                        raise AIProviderError('AI 请求已取消。', category='cancelled')
                     ticket.leaves()
                 if request.schema is not None:
                     value = adapter.structured_complete(
@@ -1377,11 +1421,16 @@ class ProviderService:
                     )
                 else:
                     value = adapter.complete(request.messages, **kwargs)
+                # Every AI reply passes here: half an emoji would end up in the project and in every file made from it.
+                value = whole_reply(value)
                 if review_ids is not None:
                     from .response_json import check_review_ids
                     check_review_ids(value, review_ids)
                 if ticket is not None:
-                    ai_journal.settle(lambda: ticket.received(value, ai_journal.usage(diagnostics), handed=not stopped()))
+                    ai_journal.settle(lambda: ticket.received(value, ai_journal.usage(diagnostics),
+                        handed=not stopped() and time.monotonic() < handle.deadline_monotonic))
+                if time.monotonic() >= handle.deadline_monotonic:
+                    raise AIProviderError("AI 请求超时。", category=handle.timeout_category)
                 if stopped():
                     raise AIProviderError('AI 请求已取消，丢弃迟到结果。' if ticket is None else 'AI 请求已取消，答案已留下。',
                                           category='cancelled')
@@ -1406,6 +1455,12 @@ class ProviderService:
                     "status": "OK",
                     "fallback": False,
                 })
+                if stopped():
+                    raise AIProviderError("AI 请求已取消。", category="cancelled")
+                if time.monotonic() >= handle.deadline_monotonic:
+                    raise AIProviderError("AI 请求超时。", category=handle.timeout_category)
+                if isinstance(native_reply, dict):
+                    native_reply.update(kwargs['native_reply'])
                 if callback := request.callbacks.get("on_complete"):
                     callback(value)
                 return value
@@ -1432,7 +1487,7 @@ class ProviderService:
                 retryable = category in {
                     "connection", "server_error", "transient", "rate_limit", "rate_limited",
                 }
-                if (policy is not None or design_operation or not retryable or retry_count >= 1 or handle.cancelled
+                if (policy is not None or design_operation or not retryable or retry_count >= 1 or stopped()
                         or self._asked_again_after_refusal(request, adapter, category)
                         or not self._wait_before_repeat(exc, handle, stopped)):
                     break

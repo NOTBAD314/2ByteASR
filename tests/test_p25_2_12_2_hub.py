@@ -1,4 +1,5 @@
 import json
+import time
 import shutil
 import uuid
 from pathlib import Path
@@ -17,6 +18,8 @@ from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleP
 from twobyteasr.studio.hub_shelf import ShelfView
 from twobyteasr.studio.studio_hub import StudioHubMixin
 from twobyteasr.studio.studio_sentence_refine_ui import StudioSentenceRefineMixin
+from twobyteasr.studio.studio_subtitle_tasks import StudioSubtitleTaskMixin
+from twobyteasr.app import application_settings
 from twobyteasr.studio.studio_review_ui import StudioReviewMixin
 from twobyteasr.studio.studio_ui import SubtitleStudioPage
 
@@ -36,6 +39,9 @@ HUB_METHODS = (
 )
 
 STUDIO_SIGNALS = {
+    "navigation_preview", "workspace_built", "workspace_build_progress", "workspace_build_failed",
+    "manual_save_finished", "glossary_proofread_requested", "library_presence_ready_signal",
+    "danmaku_discovery_signal", "subtitle_task_signal",
     "ai_provider_progress_signal",
     "library_records_ready_signal",
     "library_cover_ready_signal",
@@ -76,6 +82,10 @@ STUDIO_SIGNALS = {
 }
 
 STUDIO_SIGNAL_SIGNATURES = {
+    "navigation_preview(int,QString)", "workspace_built()", "workspace_build_progress(QString)",
+    "workspace_build_failed(QString)", "manual_save_finished()", "glossary_proofread_requested()",
+    "library_presence_ready_signal(PyObject,int)", "danmaku_discovery_signal(QString,PyObject)",
+    "subtitle_task_signal(PyObject)",
     "return_requested()",
     "cover_ready_signal(QString,QString)",
     "waveform_ready_signal(int,QString,QString,PyObject)",
@@ -96,6 +106,7 @@ STUDIO_SIGNAL_SIGNATURES = {
 def _patch_hub_settings(monkeypatch, settings):
     project_root = settings.parent / "projects"
     project_root.mkdir(exist_ok=True)
+    monkeypatch.setattr(application_settings, "studio_settings_path", lambda: settings)
     monkeypatch.setattr(studio_hub, "studio_settings_path", lambda: settings)
     monkeypatch.setattr(studio_hub, "project_library_root", lambda: project_root)
     monkeypatch.setattr(studio_project, "studio_settings_path", lambda: settings)
@@ -131,14 +142,16 @@ def test_project_hub_behavior_mixin_structure_and_resolution():
         and not name.isupper()  # 类常量（如 _LIBRARY_BUILD_BATCH 分批大小）
     }
     assert issubclass(SubtitleStudioPage, QWidget)
-    assert SubtitleStudioPage.__mro__[:4] == (
+    assert SubtitleStudioPage.__mro__[:5] == (
         SubtitleStudioPage,
         StudioHubMixin,
         StudioSentenceRefineMixin,
+        StudioSubtitleTaskMixin,
         StudioReviewMixin,
     )
     assert QWidget in SubtitleStudioPage.__mro__
-    assert not (set(HUB_METHODS) & set(SubtitleStudioPage.__dict__))
+    # The sole page wrapper publishes the initial index from the scan thread.
+    assert set(HUB_METHODS) & set(SubtitleStudioPage.__dict__) == {"_project_library_records"}
     assert not (set(HUB_METHODS) & set(dir(QWidget)))
     assert {
         name
@@ -147,7 +160,8 @@ def test_project_hub_behavior_mixin_structure_and_resolution():
     } == STUDIO_SIGNALS
     for name in HUB_METHODS:
         assert callable(getattr(SubtitleStudioPage, name))
-        assert getattr(SubtitleStudioPage, name) is getattr(StudioHubMixin, name)
+        implementation = super(SubtitleStudioPage, SubtitleStudioPage) if name == "_project_library_records" else SubtitleStudioPage
+        assert getattr(implementation, name) is getattr(StudioHubMixin, name)
 
     app = studio_ui.QApplication.instance() or studio_ui.QApplication([])
     page = SubtitleStudioPage()
@@ -159,6 +173,41 @@ def test_project_hub_behavior_mixin_structure_and_resolution():
         if meta.indexOfSignal(signature) >= 0
     } == STUDIO_SIGNAL_SIGNATURES
     page.close_page()
+
+
+def test_index_seed_wrapper_delegates_each_scan_and_only_seeds_one_worker(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import get_ident
+
+    app = studio_ui.QApplication.instance() or studio_ui.QApplication([])
+    page = SubtitleStudioPage()
+    seed, actual, received = [{"name": "indexed"}], [{"name": "full"}], []
+    gui = get_ident()
+    def scan(owner):
+        assert owner is page
+        received.append(("full", get_ident()))
+        return actual
+    try:
+        monkeypatch.setattr(StudioHubMixin, "_project_library_records", scan)
+        monkeypatch.setattr(page, "_library_records_from_index", lambda: seed)
+        monkeypatch.setattr(page, "_offer_library_names",
+                            lambda rows, gen: received.append((rows, gen, get_ident())))
+        page._hub_seed_on_worker = page._hub_scan_pending = True
+        page._hub_scan_active_generation = 7
+        assert page._project_library_records() is actual and page._hub_seed_on_worker
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            thread_id = worker.submit(get_ident).result(3)
+            assert thread_id != gui
+            for _ in range(2):
+                assert worker.submit(page._project_library_records).result(3) is actual
+        assert received == [("full", gui), (seed, 7, thread_id),
+                            ("full", thread_id), ("full", thread_id)]
+        assert not page._hub_seed_on_worker
+    finally:
+        page._hub_scan_pending = False
+        page.close_page()
+        page.deleteLater()
+        app.processEvents()
 
 
 def test_recent_cards_real_mouse_click_open_five_projects(
@@ -264,15 +313,24 @@ def test_missing_project_card_prioritizes_project_status(
     )
     _patch_hub_settings(monkeypatch, settings)
     page = SubtitleStudioPage()
-    page.show_project_hub()
-    app.processEvents()
-    # 2026-12-20: the card is painted by the shelf; ``shown()`` says what its state tag reads.
-    cards = page.project_shelf.shown()
-    assert cards
-    card = cards[0]
-    assert "工程文件已移动" in card["status"]
-    assert "素材离线" not in card["status"]
-    page.close_page()
+    try:
+        page.show_project_hub()
+        # Presence is resolved off the UI thread. Do not mistake its first
+        # "checking" frame for the final availability of either file.
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            app.processEvents()
+            cards = page.project_shelf.shown()
+            if cards and "正在检查" not in cards[0]["status"]:
+                break
+            time.sleep(.008)
+        assert cards
+        card = cards[0]
+        assert "工程文件已移动" in card["status"]
+        assert "素材离线" not in card["status"]
+    finally:
+        page.close_page()
+        page.deleteLater()
 
 
 def test_project_hub_uses_one_searchable_scrollable_library(tmp_path, monkeypatch):
@@ -303,6 +361,7 @@ def test_hub_preference_save_keeps_reduce_motion_and_startup_page(tmp_path, monk
     # reduce_motion / startup_page written by Application Settings.
     monkeypatch.setenv("2BYTEASR_USER_DATA_ROOT", str(tmp_path / "data"))
     settings = studio_project.studio_settings_path()
+    assert application_settings.studio_settings_path() == settings
     settings.parent.mkdir(parents=True)
     settings.write_text(json.dumps({"recent_projects": [], "studio_preferences": {
         "reduce_motion": True, "startup_page": "project_library", "autosave_enabled": True,

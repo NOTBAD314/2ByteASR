@@ -26,7 +26,7 @@ import time
 import uuid
 
 SLOTS = 4                       # files a frame can be in: drawn, on its way to mpv, and two to spare
-MAX_PIXELS = 1_260_000          # caption_scene.pixel_size stays below 1.2 million
+MAX_PIXELS = 1_260_000          # slot capacity, including for a cropped native 4K overlay
 HOLD_S = .25                    # how far a motion goes on without hearing from the GUI thread
 FRAME_S = 1/60
 MAX_LEAD_S = .06
@@ -148,6 +148,10 @@ class _Painter:
     # -- messages ---------------------------------------------------------------------------------
     def keep(self, key, snapshot):
         self.snapshots[key] = snapshot
+        if (os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1"
+                and getattr(snapshot, "word_animation", None)):
+            from .native_caption_fx import prepare_playback_caption
+            prepare_playback_caption(snapshot, key)
 
     def forget(self, keys):
         for key in keys:
@@ -232,8 +236,18 @@ class _Painter:
         wrong = next((row for row in rows if row['status'] != 'rendered'), None)
         if wrong is not None:
             raise RuntimeError(wrong.get('error') or wrong['status'])
-        bounds, count = alpha_metrics(image)
+        region = getattr(image, "_caption_fx_region", None)
+        if size[0]*size[1] > MAX_PIXELS and region is None:
+            raise ValueError("native viewport unavailable, retry on the application worker")
+        if region is not None:
+            from .native_caption_fx import cropped_alpha
+            bounds, count = cropped_alpha(image, region)
+        else:
+            bounds, count = alpha_metrics(image)
         x, y, width, height = bounds or (0, 0, 1, 1)
+        if width*height > MAX_PIXELS or width*height*4 > len(pixels):
+            # The application worker handles large overlays without this slot.
+            raise ValueError("caption region exceeds the shared frame slot")
         view = np.ndarray((image.height(), image.width(), 4), np.uint8, buffer=image.constBits(),
                           strides=(image.bytesPerLine(), 4, 1))
         np.ndarray((height, width, 4), np.uint8, buffer=pixels)[...] = view[y:y+height, x:x+width]
@@ -494,7 +508,12 @@ class CaptionMotionSession:
     def show(self, owner, folder, items, size, *, stacking, fps, window):
         """These captions move from now on. Returns the scene's number (0: not possible, draw it yourself)."""
         if not 0 < size[0]*size[1] <= MAX_PIXELS:
-            return 0
+            if (os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") != "1" or min(size) <= 0
+                    or max(size) > 4096 or size[0]*size[1] > 3840*2160):
+                return 0
+            from .native_caption_fx import native_viewport
+            if not native_viewport(items):
+                return 0
         with self.lock:
             if self.state != 'ready':
                 return 0

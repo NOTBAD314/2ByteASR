@@ -111,6 +111,14 @@ def history_key(job,device,ffmpeg):
         input=[stat.st_size,stat.st_mtime_ns],clock=[s.width,s.height,s.fps,round(job.duration_seconds or 0,2)],
         encode=[s.encoder,s.codec,s.preset,s.quality_mode,s.quality,s.bitrate_kbps,s.pixel_format,
                 s.audio_codec,s.audio_bitrate_kbps],graph=bool(job.direct_video_graph))
+    if job.export_context.get('_split_command') and job.direct_video_graph:
+        # A long uncut recording and a dense edit of the same file and length
+        # have very different startup costs. Keep the two sets of timings apart.
+        workload['split_cuts'] = [(clip.get('timeline_in_ms'), clip.get('timeline_out_ms'),
+                                   clip.get('source_in_ms'), clip.get('playback_rate', 1))
+                                  for track in job.direct_video_graph.get('video_tracks', ())
+                                  for clip in track.get('clips', ())]
+        workload['burn'] = bool(job.ass_path)
     native = job.export_context.get('native_windows')
     if native:
         mask = native.get('mask') or native.get('caption_guard') or {}

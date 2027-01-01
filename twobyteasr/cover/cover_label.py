@@ -9,7 +9,7 @@ letterbox strips a plain scaled-contents QLabel would show.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QLabel
 
@@ -60,19 +60,16 @@ class CoverPreviewLabel(QLabel):
             if self._fit == "contain"
             else Qt.AspectRatioMode.KeepAspectRatioByExpanding
         )
-        scaled = self._cover.scaled(
-            target.size() if not target.isEmpty() else QSize(16, 16),
-            mode,
-            Qt.TransformationMode.SmoothTransformation,
-        )
-        offset = QPoint(
-            target.center().x() - scaled.width() // 2,
-            target.center().y() - scaled.height() // 2,
-        )
+        # The decoder can supply a device-scaled pixmap. Draw into an explicit
+        # logical rectangle so Qt does not shrink the fitted image by its DPR.
+        fitted = self._cover.size().scaled(target.size(), mode)
+        destination = QRect(0, 0, fitted.width(), fitted.height())
+        destination.moveCenter(target.center())
         painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         if self._radius > 0:
             path = QPainterPath()
             path.addRoundedRect(QRect(target), self._radius, self._radius)
             painter.setClipPath(path)
-        painter.drawPixmap(offset, scaled)
+        painter.drawPixmap(destination, self._cover, self._cover.rect())
         painter.end()

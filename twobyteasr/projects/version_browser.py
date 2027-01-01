@@ -85,11 +85,12 @@ class Center(QDialog):
         button(top,"刷新",self.refresh)
         button(top,"检查损坏文件…",self.inspect)
         button(top,"备份设置",self.settings)
+        self.space_button = button(top, "磁盘空间…", self.disk_space)
         if self.studio:
             button(top,"＋ 重要版本",self.create)
         split=QSplitter(Qt.Orientation.Vertical)
         self.table=QTreeWidget()
-        self.table.setHeaderLabels(["时间","来源","版本名称 / 操作","字幕","视频片段","音轨","时长","备份大小","状态"])
+        self.table.setHeaderLabels(["时间","来源","版本名称 / 操作","字幕","视频片段","音轨","时长","内容大小","状态"])
         self.table.setRootIsDecorated(False)
         self.table.setStyleSheet("QTreeWidget::item { min-height: 28px; }")
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
@@ -198,6 +199,7 @@ class Center(QDialog):
                 f"{t//3600}:{t//60%60:02d}:{t%60:02d}",f'{d["size"]/1024:.1f} KB',"待校验"])
             item.setData(0,Qt.ItemDataRole.UserRole,r)
             item.setToolTip(2,label+" · "+d["head"])
+            item.setToolTip(7,"此版本引用的压缩数据量。共享数据和两份库的实际占用见“磁盘空间”。")
             self.table.addTopLevelItem(item)
             self.other.addItem(stamp(r)+" · "+label,r["id"])
         if self.table.topLevelItemCount():
@@ -268,7 +270,11 @@ class Center(QDialog):
         path,_=QFileDialog.getOpenFileName(self,"只读检查工程或自动保存文件")
         if path:
             self.location.setCurrentIndex(0)
-            self.run(lambda:inspect_file(Vault(),path),lambda _:self.switch())
+            from .version_service import enqueue
+            task = enqueue(lambda vault: inspect_file(vault, path))
+            if task is None:
+                raise ValueError("备份队列已满，请稍后再试")
+            self.run(task.result, lambda _: self.switch())
 
     def partial(self):
         if not self.parts.currentData() or self.vault.file!=Vault().file:
@@ -302,6 +308,13 @@ class Center(QDialog):
         Vault().options(dict(reviewed=self.opened_at))
         self.accept()
 
+    def disk_space(self):
+        from .version_space_ui import DiskSpaceDialog
+        dialog = DiskSpaceDialog(self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.open()
+        return dialog
+
     def settings(self):
         v=Vault()
         opts=v.options()
@@ -324,7 +337,8 @@ class Center(QDialog):
         choose=QPushButton("外部位置…")
         choose.clicked.connect(lambda:folder.setText(QFileDialog.getExistingDirectory(dlg) or folder.text()))
         layout.addRow(choose,folder)
-        layout.addRow(QLabel("留空关闭外部备份。仅清理本机专用库，重要版本、每天代表版本和最新版本可超出目标。"))
+        layout.addRow(QLabel("容量目标包括主库和保护副本。重要版本、每日代表版本、最新和待复制版本可超出目标。"))
+        layout.addRow(QLabel("留空关闭外部备份。已指定磁盘的旧版本只会重试原盘上的原文件夹。"))
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(dlg.accept)
         buttons.rejected.connect(dlg.reject)
@@ -340,5 +354,8 @@ class Center(QDialog):
                 self.switch()
             else:
                 v.options(opts)
+            if opts["external"]:
+                from .version_service import schedule_retry
+                schedule_retry(Vault())
             if self.studio:
                 self.page._version_timer.start(opts["minutes"]*60000)

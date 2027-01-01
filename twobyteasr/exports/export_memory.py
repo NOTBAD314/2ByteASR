@@ -27,6 +27,7 @@ HD = 1920 * 1080
 # With 740 MiB one lane at 1080p finished every time, with 690 every other time, with 640 never.
 FIRST, MORE = 760 * MIB, 280 * MIB
 FIRST_4K, MORE_4K = 1240 * MIB, 680 * MIB
+PROCESS = 512 * MIB          # a second process with half of the lanes (``lane_process``): Python, PyAV, Qt and the card's driver
 SLOW, SLOW_CUT = 800 * MIB, 28 * MIB            # the processor's route at 1080p, and every cut that is open; twice that at 4K
 BATCH = 8
 OUT_OF_MEMORY = ('cannot allocate memory', 'out of memory', 'memoryerror', '0x8007000e', 'not enough memory', 'bad allocation', 'winerror 1455',
@@ -57,6 +58,11 @@ def decide(pixels, wanted, available, commit=None):
         return dict(step='none', lanes=0, need=0, room=room)
     lanes = min(wanted, 1 + (room - KEEP - first) // (KEEP + more))
     return dict(step='lanes' if lanes == wanted else 'fewer', lanes=lanes, need=first + (lanes - 1) * more, room=room)
+
+
+def second_process(lanes, pixels, available):
+    """Whether ``lanes`` lanes and the modules and driver of another process fit, with the same room left for everything else."""
+    return decide(pixels, lanes, available - PROCESS)['lanes'] >= lanes
 
 
 def open_at_once(pixels, cuts, available):

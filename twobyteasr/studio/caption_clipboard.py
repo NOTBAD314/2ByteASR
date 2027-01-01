@@ -50,7 +50,8 @@ def _offer(held):
     clipboard = QApplication.clipboard()
     clipboard.setMimeData(mime)
     held.changes = _changes()
-    return _captions_in(clipboard.mimeData()) == held.raw
+    held.pending = _captions_in(clipboard.mimeData()) != held.raw
+    return not held.pending
 
 
 def _offer_later(page, held, tries=50):
@@ -79,9 +80,11 @@ def _copied_last(page):
     raw = _captions_in(mime)
     if raw or held is None or mime is None:
         return raw
-    # Captions named with nothing behind them are a copy of ours that failed; the same words alone are left by a
-    # program that keeps only the text of whatever is copied.
-    return held.raw if mime.hasFormat(MIME) or held.text and mime.text().split() == held.text.split() else b''
+    # An unsuccessful Windows offer can leave our format named but empty.
+    # Text alone carries no object identity, even when every character matches.
+    if getattr(held, 'pending', False) and mime.hasFormat(MIME) and not mime.text():
+        return held.raw
+    return b''
 
 
 def _say_replaced(page):
@@ -141,7 +144,7 @@ def paste_captions(page):
     outcome = command.outcome
     page.undo_stack.push(command)
     if not outcome['applied']:
-        page.save_state.setText(outcome['error'] or '字幕复制未提交')
+        page.save_state.setText(str(outcome['error'] or '字幕复制未提交'))
         return True
     page.timeline._publish_clip_selection(command.copied_selection)
     return True

@@ -140,6 +140,11 @@ def test_private_worker_command_and_identity(tmp_path, monkeypatch):
     monkeypatch.setattr(processes, "sys", SimpleNamespace(frozen=True, executable=str(app / "2ByteASR.exe")))
     monkeypatch.setenv("TWOBYTEASR_RC1_AUDIT_ROOT", str(tmp_path))
     command = ["python.exe", "-I", "-B", "-X", "utf8", str(worker)]
+    # The audit bootstrap only runs in a marked, unified profile. Neither
+    # marker by itself should redirect a normal daily Python worker.
+    monkeypatch.delenv("TWOBYTE_UNIFIED_HOME", raising=False)
+    assert processes.canonical_subprocess_command(command) == command
+    monkeypatch.setenv("TWOBYTE_UNIFIED_HOME", str(tmp_path))
     assert processes.canonical_subprocess_command(command) == [*command[:-1], str(runner), str(worker)]
     with pytest.raises(PermissionError):
         processes.canonical_subprocess_command([*command[:-1], str(tmp_path / worker.name)])

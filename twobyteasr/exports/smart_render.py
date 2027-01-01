@@ -60,11 +60,50 @@ def _adapter():
     return module
 
 
+def _dry_audio(effects, rate):
+    """Only versioned, validated unity pitch is transparent to the v1 worker."""
+    from ..playback.clip_pitch import KEY, pitch_key
+    if not isinstance(effects, dict) or effects.keys() - {KEY}:
+        raise Incompatible('音频片段包含未知效果', 'unknown')
+    if KEY not in effects:
+        return
+    pitch = effects[KEY]
+    if not isinstance(pitch, dict) or pitch.keys() - {'mode', 'cents', 'formant'}:
+        raise Incompatible('音高设置包含未知字段', 'unknown')
+    try:
+        value = pitch_key(effects)
+    except ValueError as exc:
+        raise Incompatible('无法确认音高设置', 'unknown') from exc
+    if rate != 1 or (value and (value[1] or value[2])):
+        raise Incompatible('变速、变调或共振峰处理需要完整渲染')
+
+
+def _guard_inputs(doc):
+    # capture_video_graph moves the audible owner's pitch off the picture
+    # track. Check the detached original too, before the v1 picture guard.
+    from ..playback.clip_pitch import KEY
+
+    def picture(clip):
+        fx = clip.get('effects', {})
+        if not isinstance(fx, dict):
+            raise Incompatible('无法确认画面设置', 'unknown')
+        if KEY not in fx:
+            return clip
+        _dry_audio({KEY: fx[KEY]}, clip.get('playback_rate', 1))
+        return dict(clip, effects={k: v for k, v in fx.items() if k != KEY})
+
+    for lane in doc.get('audio_tracks', ()):
+        for clip in lane.get('clips', ()):
+            _dry_audio(clip.get('effects', {}), clip.get('playback_rate', 1))
+    return dict(doc, video_tracks=[dict(lane, clips=[picture(c) for c in lane.get('clips', ())])
+                                  for lane in doc.get('video_tracks', ())])
+
+
 def _check_schema(graph):
     common = {'id', 'asset_id', 'source_in_ms', 'source_out_ms', 'timeline_in_ms',
               'timeline_out_ms', 'playback_rate', 'enabled'}
     video = common | {'audio_enabled', 'transform', 'effects'}
-    audio = common | {'stream_index', 'linked_video_clip_id', 'link_group_id', 'gain_db'}
+    audio = common | {'stream_index', 'linked_video_clip_id', 'link_group_id', 'gain_db', 'effects'}
     transform = {'position_x', 'position_y', 'scale_x', 'scale_y', 'rotation',
                  'opacity', 'anchor_x', 'anchor_y', 'fit_mode'}
     known = {'media_pool', 'audio_mix', 'clip_transitions', 'canvas_background', 'chapter_bar',
@@ -77,8 +116,10 @@ def _check_schema(graph):
            'timeline_out_ms', 'source_in_ms', 'source_out_ms', 'audio_envelopes', 'playback_rate',
            'gain_db', 'project_gain_db', 'audio_enabled', 'track_muted', 'audio_only',
            'audio_only_source', 'primary_media'}
-    if any(row.keys() - mix for row in graph.get('audio_mix', ())):
-        raise Incompatible('混音包含未知字段', 'unknown')
+    for row in graph.get('audio_mix', ()):
+        _dry_audio(row.get('effects', {}), row.get('playback_rate', 1))
+        if row.keys() - mix - {'effects'}:
+            raise Incompatible('混音包含未知字段', 'unknown')
     for key, allowed in (('video_tracks', video), ('audio_tracks', audio)):
         for track in graph.get(key, ()):
             extra = {'linked_video_track_id', 'stream_ordinal'} if key == 'audio_tracks' else set()
@@ -89,8 +130,15 @@ def _check_schema(graph):
             for clip in track['clips']:
                 if clip.keys() - allowed or clip.get('transform', {}).keys() - transform:
                     raise Incompatible('片段包含未知字段', 'unknown')
-                if clip.get('effects', {}).keys() - {'blendMode', 'chromaKey'}:
+                effects = clip.get('effects', {})
+                if key == 'audio_tracks':
+                    _dry_audio(effects, clip.get('playback_rate', 1))
+                elif not isinstance(effects, dict) or effects.keys() - {'blendMode', 'chromaKey'}:
                     raise Incompatible('蒙版、关键帧或其他画面效果需要完整渲染', 'unknown')
+                elif (effects.get('blendMode', 'normal') != 'normal'
+                      or not isinstance(effects.get('chromaKey', {}), dict)
+                      or effects.get('chromaKey', {}).get('enabled')):
+                    raise Incompatible('混合或抠像需要完整渲染')
 
 
 def display_requires_advanced(project):
@@ -165,6 +213,20 @@ def _verified_ass(job):
     return raw
 
 
+def _bundled_faces():
+    # Application fonts registered in Qt do not follow us into FFmpeg.
+    # Only accept aliases read from the bytes we actually ship to libass.
+    from ..caption_style.font_metadata import read_faces
+    names = set()
+    for font in (ROOT / 'assets/fonts').glob('*'):
+        if font.suffix.lower() in ('.ttf', '.ttc', '.otf'):
+            try:
+                names.update(name.casefold() for face in read_faces(str(font)) for name in face.aliases)
+            except (ValueError, OSError):
+                continue
+    return names
+
+
 def plan(job):
     """Pure selection over a detached, already projected document and frozen ASS."""
     s, graph = job.settings, job.video_graph
@@ -208,6 +270,7 @@ def plan(job):
     if ass:
         from PySide6.QtGui import QFontDatabase
         families = {name.casefold(): name for name in QFontDatabase.families()}
+        bundled = None
         for row in ass.splitlines():
             if row.startswith('Style:'):
                 family = row.split(',')[1].strip()
@@ -217,7 +280,10 @@ def plan(job):
                     for i, char in enumerate(family) if char == ' '
                     for base, face in [(family[:i].casefold(), family[i+1:].casefold())]
                 ):
-                    raise Incompatible('无法确认字幕字体 ' + family, 'unknown')
+                    if bundled is None:
+                        bundled = _bundled_faces()
+                    if family.casefold() not in bundled:
+                        raise Incompatible('无法确认字幕字体 ' + family, 'unknown')
         if any(x.get('font_file') for x in doc.get('styles', ())) or r'\fn' in ass:
             raise Incompatible('外置或逐字切换字体需要完整渲染')
     payload.update(ass=ass, encoder=s.encoder, bitrate_k=s.bitrate_kbps, maxrate_k=s.max_bitrate_kbps)
@@ -230,6 +296,16 @@ def plan(job):
 
 
 def _probe_origins(ffmpeg, payload, cancelled):
+    if payload['ass']:
+        result = _run_probe([str(worker_path()), '--studio-build-info'], timeout=5,
+                            cancelled=cancelled, purpose='studio font support')
+        try:
+            info = json.loads(result.stdout)
+        except ValueError:
+            info = None
+        if (result.returncode or not isinstance(info, dict) or info.get('role') != 'render'
+                or info.get('studio_fonts') is not True):
+            raise Incompatible('当前快速引擎不能确认随附字幕字体', 'unknown')
     probe = Path(ffmpeg).with_name('ffprobe.exe' if os.name == 'nt' else 'ffprobe')
     for index, asset in enumerate(payload['assets']):
         result = _run_probe([str(probe), '-v', 'error', '-protocol_whitelist', 'file',
@@ -281,7 +357,7 @@ def _execute(ffmpeg, payload, folder, progress, cancelled):
     snapshot = folder / 'plan.json'
     snapshot.write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False), encoding='utf-8')
     movie = folder / 'movie.mp4'
-    env = dict(os.environ, TWOBYTE_RENDER_PIPE='1',
+    env = dict(os.environ, TWOBYTE_RENDER_PIPE='1', TWOBYTE_RENDER_FONTS=str(ROOT / 'assets/fonts'),
                PATH=str(Path(ffmpeg).resolve().parent) + os.pathsep + os.environ.get('PATH', ''))
     if cancelled and cancelled():
         raise InterruptedError('已取消导出')
@@ -405,7 +481,8 @@ def render_studio_job(ffmpeg, job, runner, *, advanced=False, progress=None, can
             raise ValueError('不能覆盖输入素材或工程')
 
     def record(engine, status, reason):
-        decision = dict(mode=mode, engine=engine, status=status, reason=reason)
+        decision = dict(mode=mode, engine=engine, status=status, reason=reason,
+                        fallback=mode == 'auto' and engine in ('native', 'advanced'))
         job.completion_metadata['studio_route'] = decision
         job.export_context['studio_route'] = decision
         note_export('studio_route', decision)
@@ -434,6 +511,10 @@ def render_studio_job(ffmpeg, job, runner, *, advanced=False, progress=None, can
                 record('rust', 'native', '快速引擎支持当前设置和效果，素材由引擎复核')
             if progress:
                 progress(export_progress('prepare_project', stage_label='快速引擎', encoder=payload['encoder']))
+            from ..playback.unified_render import enabled as unified_enabled
+            if unified_enabled():
+                from .unified_export import record as record_wgpu
+                record_wgpu(job, trace, 'rust-render', 'direct worker accepts the original graph')
             return _render_worker(ffmpeg, job, payload, progress, cancelled)
         except Incompatible as exc:
             if mode == 'rust':

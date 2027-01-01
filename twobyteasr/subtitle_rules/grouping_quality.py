@@ -117,7 +117,7 @@ def limits():
     try:
         from .segmentation_profiles import current_profile
     except ImportError:
-        from subtitle_core import MAX_SUBTITLE_CHARS, MAX_SUBTITLE_SECONDS, MIN_SUBTITLE_SECONDS
+        from ..recognition.pipeline_defaults import MAX_SUBTITLE_CHARS, MAX_SUBTITLE_SECONDS, MIN_SUBTITLE_SECONDS
         return MAX_SUBTITLE_CHARS, MAX_SUBTITLE_SECONDS, MIN_SUBTITLE_SECONDS
     profile = current_profile()
     return int(profile.hard_max), profile.max_seconds, profile.min_seconds
@@ -275,7 +275,7 @@ class BoundaryQuality:
         self._intact = {}
         self.name_interiors = set()          # seams inside names of this film (see names_in_film)
         self.min_seconds = min_seconds if min_seconds is not None else defaults[2]
-        from subtitle_core import MIN_SUBTITLE_SECONDS
+        from ..recognition.pipeline_defaults import MIN_SUBTITLE_SECONDS
         self.display_floor = min(self.min_seconds, MIN_SUBTITLE_SECONDS)
         self.units = list(units)
         if self.units and len(self.units) != self.total:
@@ -1617,7 +1617,7 @@ def cues_from_quality(segments, boundaries, tokens=(), *, protected=(), record=N
             "UNCONFIRMED" in s.speaker and any(other.speaker==s.speaker and
                 max(other.start,s.start)<min(other.end,s.end) for other in segments[:i])]
         if unresolved:
-            from subtitle_core import add_review_item
+            from ..recognition.review_items import add_review_item
             source_ids=[s.segment_id for s in segments]
             record("grouping_overlap_source_retained",source_segment_ids=source_ids,
                    reason="unresolved_speaker_overlap_preserved")
@@ -1628,7 +1628,7 @@ def cues_from_quality(segments, boundaries, tokens=(), *, protected=(), record=N
     # its final answer; the issues themselves are returned unchanged.
     reviewed = issues if review_filter is None else review_filter(issues)
     if reviewed:
-        from subtitle_core import add_review_item
+        from ..recognition.review_items import add_review_item
         for issue in reviewed:
             position = min(issue["start"], max(0, quality.total-1))
             add_review_item(quality.units[position].start, "断句约束待复核",

@@ -49,7 +49,7 @@ _native_browser_launch = len(sys.argv) >= 2 and (
     or sys.argv[1].lower().replace("\\", "/").endswith("/browser-helper-host-firefox.json"))
 
 if len(sys.argv) >= 2 and (_native_browser_launch or sys.argv[1] in {
-        '--mcp-stdio', '--playback-diagnostic', '--launch-motion', '--studio-audio-worker',
+        '--batch', '--director', '--mcp-stdio', '--playback-diagnostic', '--launch-motion', '--studio-audio-worker',
         '--studio-render-cache', '--prepare-haas',
         '--download-repository-artifact', '--mascot-audio', '--bunny-loop'}):
     # No ordinary startup log before these isolated/windowless entry points.
@@ -269,6 +269,12 @@ def _tolerant_console() -> None:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ['--director']:
+        from twobyteasr.automation.director_cli import main as director_main
+        return director_main(sys.argv[2:])
+    if sys.argv[1:2] == ['--batch']:
+        from twobyteasr.automation.cli import main as batch_main
+        return batch_main(sys.argv[2:])
     if _native_browser_launch:
         from twobyteasr.app.browser_native_host import run
         return run(application_root(), sys.argv[1:])
@@ -566,8 +572,16 @@ def main() -> int:
                 _append_startup_log(line)
             return identity
 
+        build_identity = None
+
+        def finish_identity():
+            nonlocal build_identity
+            if build_identity is None:
+                build_identity = record_identity()
+                _startup_mark("IDENTITY_READY")
+
         if packaged:
-            build_identity = record_identity()
+            finish_identity()
         try:
             from pathlib import Path
             from twobyteasr.app.recognition_entry import RecognitionEntry
@@ -576,11 +590,9 @@ def main() -> int:
                 PIPELINE_BUILD_ID, on_verified=_write_setup_marker,
             )
             from twobyteasr.app.ui import after_startup_idle, run_desktop_app  # type: ignore
-        finally:
-            # On source launches the actual file scan overlaps imports. Its
-            # result is recorded even when an import fails, before showing UI.
-            if not packaged:
-                build_identity = record_identity()
+        except BaseException:
+            finish_identity()
+            raise
 
         def write_runtime_fingerprint():
             for line in runtime_fingerprint_lines(build_identity):
@@ -602,15 +614,20 @@ def main() -> int:
 
         _startup_mark("BOOTLOADER_DONE")
         _append_startup_log("imports ok; calling run_desktop_app (real cold-start path)")
-        rc = run_desktop_app(
-            services.legacy,
-            services.pipeline,
-            None,
-            select_media=False,
-            initial_paths=media_arguments,
-            browser_request=browser_request,
-            instance_guard=instance_guard,
-        )
+        try:
+            rc = run_desktop_app(
+                services.legacy,
+                services.pipeline,
+                None,
+                select_media=False,
+                initial_paths=media_arguments,
+                browser_request=browser_request,
+                instance_guard=instance_guard,
+                before_present=finish_identity if not packaged else None,
+            )
+        finally:
+            # Keep the identity receipt even if building Home failed before show().
+            finish_identity()
         _append_startup_log(f"run_desktop_app returned {rc}")
         launch_picture.flush()          # the picture kept at closing is on disk before the process ends
         if diagnostic_session is not None:

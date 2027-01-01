@@ -438,7 +438,9 @@ impl Session {
             );
             let head = q["head"].as_str().context("missing head")?.to_owned();
             self.studio = Some(crate::studio::Studio::new(head));
-            return Ok(self.studio.as_ref().unwrap().status());
+            let mut ready = self.studio.as_ref().unwrap().status();
+            ready["field_intents_v1"] = json!(true);
+            return Ok(ready);
         }
         if let Some(studio) = self.studio.as_mut() {
             ensure!(q["revision"] == studio.revision, "stale Studio revision");
@@ -487,6 +489,7 @@ impl Session {
                         studio.status(),
                         studio.history_proof.clone(),
                         q["storage"] == true,
+                        q.get("known_cues"),
                     );
                 }
                 "studio_restore" => {

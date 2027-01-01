@@ -7,14 +7,12 @@ from collections.abc import Mapping
 from pathlib import Path
 import os
 import time as _time
-from PySide6.QtCore import QThread
-from PySide6.QtCore import Signal
 from PySide6.QtGui import QColor, QCursor, QPixmap
 from PySide6.QtWidgets import (QInputDialog)
 from ..diagnostics.playback_probe import measured
 from ..media.animated_gif import is_one_picture
 from ..playback.audio_playback_graph import solo_track_ids, tracks_with_solo
-from ..timeline.studio_edit_commands import (delete_video_segments_command, razor_video_command, set_video_lock_command)
+from ..timeline.studio_edit_commands import set_video_lock_command
 from ..timeline.studio_clip_edit import video_track_locked
 from ..timeline.studio_edit_sequence import (sequence_of, timeline_duration_ms)
 from ..projects.studio_project import SubtitleProject
@@ -24,7 +22,6 @@ from ..design.studio_theme import create_studio_menu
 from .studio_widgets import _icon
 from ..playback.transport_coordinator import Forwarded, TransportCoordinator, clock_domain_of, transport_of
 from ..rendering.visual_runtime import VisualOwner
-from .studio_analysis_request import begin_request, current_request, retain_worker
 from .studio_rough_cut_marks import edit_marks
 
 from ..i18n import bind_text
@@ -202,186 +199,18 @@ class StudioVideoFlowMixin:
             if not getattr(self,'_last_clip_edit_skipped_captions',False):
                 bind_text(self.save_state, '已闭合空白，参与波纹的轨道与字幕已同步')
 
-    # -------------------------------------------- 自动剪口播气口（四十四轮）
-
-    def _detect_autocut_silence(self, min_silence_s: float, padding_s: float) -> None:
-        """Analyze a detached, edited audio graph; applying is a separate action."""
-        project = self.project
-        panel = getattr(self, "highlight_panel", None)
-        if project is None or panel is None:
-            return
-        player = getattr(self, '_autocut_player', None)
-        if player is not None:player.stop()
-        import copy, tempfile
-        snapshot = copy.deepcopy(project)
-        mode = panel.autocut_mode.currentData()
-        audio_track = panel.autocut_audio_track.currentData()
-        host_reference = dict(getattr(panel, "autocut_reference", {}))
-        # Don't share a mutable cache with an in-flight or cancelled analysis.
-        previous_cache = getattr(self, "_autocut_cache", {})
-        work = Path(tempfile.mkdtemp(prefix='2byte-autocut-'))
-        request = begin_request(self, "autocut")
-        self._autocut_preview_request = None
-        self._autocut_preview_ranges = ()
-        panel.show_autocut_result("正在检测…")
-        panel.set_autocut_busy(True, "准备分析当前时间轴音频…")
-
-        class _AutocutWorker(QThread):
-            finished_ok = Signal(object)
-            failed = Signal(str)
-            progress = Signal(str, float, float)
-
-            def run(self):
-                try:
-                    from .studio_speech_cut import analyze_speech_pauses
-                    self.cache = copy.deepcopy(previous_cache)
-                    ranges = analyze_speech_pauses(snapshot, work, mode=mode,
-                        host_reference=host_reference, audio_cache=self.cache, locked_auditions=True,
-                        minimum_s=min_silence_s,padding_s=padding_s,audio_track_id=audio_track,
-                        request=request,progress=self.progress.emit)
-                    if not request.is_cancelled:
-                        self.finished_ok.emit(ranges)
-                except Exception as exc:  # noqa: BLE001 - 线程必须回报可读错误
-                    self.failed.emit(" ".join(str(exc).split())[:200])
-
-        worker = _AutocutWorker()
-
-        def _accepted():
-            if current_request(self, "autocut", request):
-                return True
-            if getattr(self, "_autocut_request", None) is request:
-                self._autocut_request = None
-                if self.project is request.project and not getattr(self, "_close_requested", False):
-                    panel.set_autocut_busy(False)
-                    panel.show_autocut_result("工程已修改，已丢弃过期检测，请重新检测。")
-            return False
-
-        def _ok(analysis):
-            if not _accepted():
-                return
-            timeline_ranges = [(c['start_ms'],c['end_ms']) for c in analysis['candidates']]
-            self._autocut_preview_request = request
-            self._autocut_cache = worker.cache
-            self._autocut_preview_ranges = tuple(r for r,c in zip(timeline_ranges,analysis["candidates"])
-                                                  if not c.get("readonly"))
-            total = sum(b - a for a, b in timeline_ranges)
-            self._autocut_analysis = analysis
-            panel.set_autocut_busy(False)
-            panel.show_autocut_preview(timeline_ranges, total, analysis['duration_ms'],analysis=analysis)
-
-        def _fail(message):
-            if not _accepted():
-                return
-            self._autocut_request = None
-            panel.show_autocut_result(f"检测失败：{message}")
-            panel.set_autocut_busy(False)
-
-        worker.finished_ok.connect(_ok)
-        worker.failed.connect(_fail)
-        worker.progress.connect(lambda stage,done,total: panel.set_autocut_busy(True,
-            f'{stage} · {done:.1f} / {total:.1f} 秒 · 可取消') if current_request(self,'autocut',request) else None)
-        self._autocut_worker = worker
-        retain_worker(self, worker)
-        worker.start()
-
-    def _apply_autocut(self, timeline_ranges) -> None:
-        """应用气口剪切（波纹删除+字幕位移，可撤销）。"""
-        project = self.project
-        panel = getattr(self, "highlight_panel", None)
-        if project is None or panel is None:
-            return
-        request = getattr(self, "_autocut_preview_request", None)
-        if not current_request(self, "autocut", request):
-            panel.show_autocut_result("检测已过期，请在当前工程重新检测。")
-            return
-        ranges = [(int(a), int(b)) for a, b in (timeline_ranges or []) if int(b) > int(a)]
-        if not ranges or not set(ranges) <= set(getattr(self, "_autocut_preview_ranges", ())):
-            return
-        from ..timeline.studio_clip_edit import ripple_ranges_command
-
-        if (getattr(self, "_rough_cut_seam_session", None) or {}).get("gap"):
-            self._stop_rough_cut_seam_preview()
-        count = len(ranges)
-        try:
-            command = ripple_ranges_command(project, ranges, page=self)
-        except (ValueError,KeyError) as exc:
-            panel.autocut_status.setText(str(exc))
-            return
-        before = timeline_duration_ms(project)
-        self._autocut_preview_request = self._autocut_request = None
-        self.undo_stack.push(command)
-        after = timeline_duration_ms(project)
-        panel.show_autocut_result(
-            f"已应用 {count} 处停顿，剪辑区间共 {sum(b-a for a,b in ranges)/1000:.2f} 秒；"
-            f"工程实际缩短 {(before-after)/1000:.2f} 秒，当前 {after/1000:.2f} 秒。Ctrl+Z 一次撤销整批。"
-        )
-
-    def _cancel_autocut(self):
-        if (getattr(self, "_rough_cut_seam_session", None) or {}).get("gap"):
-            self._stop_rough_cut_seam_preview()
-        player = getattr(self, '_autocut_player', None)
-        if player is not None:player.stop()
-        from .studio_analysis_request import cancel_request
-        cancel_request(self,'autocut')
-        self._autocut_preview_request = None
-        self._autocut_preview_ranges = ()
-        self.highlight_panel.set_autocut_busy(False)
-        self.highlight_panel.show_autocut_result('检测已取消，时间轴未修改。')
-
-    def _preview_autocut_seam(self, start, end):
-        """Audition original and post-cut PCM, without changing project transport."""
-        if not current_request(self, 'autocut', getattr(self, '_autocut_preview_request', None)):
-            bind_text(self.highlight_panel.autocut_status, '检测已过期，请重新检测后试听。')
-            return
-        if self._autocut_analysis.get("mode") == "gaps":
-            session = getattr(self, "_rough_cut_seam_session", None)
-            if session and session.get("gap"):
-                self._stop_rough_cut_seam_preview()
-                bind_text(self.highlight_panel.autocut_status, "已停止原片试听。")
-            else:
-                self._toggle_rough_cut_seam_preview(True, (start,end), gap=True)
-                bind_text(self.highlight_panel.autocut_status, "正在查看原片空白区间，再按试听可停止。")
-            return
-        from .studio_speech_cut import make_seam_preview
-        from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
-        from PySide6.QtCore import QUrl
-        try:
-            path = make_seam_preview(self._autocut_analysis['audio_path'],start,end)
-        except (OSError,ValueError,KeyError) as exc:
-            bind_text(self.highlight_panel.autocut_status, '试听不可用：{exc}', exc=exc)
-            return
-        self.video.set_paused(True)
-        if not hasattr(self,'_autocut_player'):
-            self._autocut_player=QMediaPlayer(self)
-            self._autocut_audio=QAudioOutput(self)
-            self._autocut_player.setAudioOutput(self._autocut_audio)
-        self._autocut_player.setSource(QUrl.fromLocalFile(str(path)))
-        self._autocut_player.play()
-        bind_text(self.highlight_panel.autocut_status, '正在试听：原剪口两侧 → 短间隔 → 压缩后剪口。时间轴未应用。再次检测或切换工程会停止试听。')
-
-    # -------------------------------------------- AI 文稿粗剪（任务包 4）
-
-    def _rough_cut_bar(self):
-        from .studio_analysis_request import highlight_surface
-        panel = highlight_surface(self)
-        return getattr(panel, "rough_cut_bar", None) if panel is not None else None
+    # ---- Shared cut marks, the caption context menu and CutPanel audition.
 
     def _refresh_rough_cut_ui(self, cue_ids=None) -> None:
         self._rough_cut_ranges_cache = None
-        bar = self._rough_cut_bar()
         from .studio_cut_flow import panel_of, refresh as refresh_cut_panel
         ranges = None
         if panel_of(self) is not None:
-            # 剪掉多余的 shows the marks now: one plan serves it and the timeline, the old bar waits unseen.
+            # The list and timeline use the same protected ranges.
             from .studio_cut_flow import display_plan
             plan = display_plan(self.project)
             ranges = tuple(plan.cut_ranges)
             refresh_cut_panel(self, plan)
-        if bar is not None and (ranges is None or bar.isVisible()):
-            bar.refresh_from_project(self.project)
-            ranges = bar.cut_ranges
-        elif bar is not None:
-            bar._deferred = True
         if ranges is not None and hasattr(self, "timeline"):
             self.timeline._rough_ranges = ranges
             self.timeline.update()
@@ -405,10 +234,6 @@ class StudioVideoFlowMixin:
         from .ai_rough_cut import set_linked_video_cut_enabled
 
         set_linked_video_cut_enabled(project, bool(enabled))
-        bar = self._rough_cut_bar()
-        if bar is not None:
-            bar.set_note("")
-            bar.refresh_from_project(project)
 
     def _toggle_rough_cut_cue(self, cue_id: str, reason: str = "手动划除") -> None:
         project = self.project
@@ -418,198 +243,30 @@ class StudioVideoFlowMixin:
 
         edit_marks(self, project, toggle_cue_cut_mark, str(cue_id), reason=reason, refresh_ids=[str(cue_id)])
 
-    def _run_ai_rough_cut(self, tightness: str = "tight") -> None:
-        from ..projects.version_service import snapshot
-        snapshot(self, "AI 粗剪前")
-        project = self.project
-        bar = self._rough_cut_bar()
-        if project is None or bar is None:
-            return
-        from .ai_rough_cut import (
-            HIGHLIGHT_PAD_MS, analyze_cues_with_ai, compute_speaker_cut_marks, has_text_ai_key, merge_analysis_result,
-        )
-        from .rough_cut_timeline import capture
-        from .studio_analysis_request import cancel_request, connect_result
-
-        if tightness == "cancel":
-            cancel_request(self, "rough_cut")
-            bar.set_busy(False, tr("已取消，保留之前的标记。"))
-            return
-
-        settings = dict(getattr(self, "runtime_settings", {}) or {})
-        if not has_text_ai_key(settings):
-            bar.set_note(
-                tr("未配置文字 AI 密钥，请先在设置中填写；本地静音、只留高光和手动划除可直接用。"),
-                warn=True,
-            )
-            return
-
-        from .rough_cut_timeline import INTERVALS
-        retry = None
-        if tightness == "retry":
-            retry = getattr(bar, "retry_data", None) or project.studio_state.get(INTERVALS)
-            if not retry or not retry.get("failed"):
-                return
-            tightness = retry.get("mode", bar._tightness)
-        from .rough_paragraphs import model_settings
-        paragraph_mode = "paragraphs" in retry if retry else bar.analysis_level.currentIndex() == 1
-        try:
-            settings = model_settings(settings,bar.model_choice.currentData())
-        except ValueError as exc:
-            bar.set_note(str(exc),warn=True)
-            return
-        if paragraph_mode and not retry and bar.card_hl.picked:
-            tightness = "highlights"
-        highlights_only = bool(retry.get("pad")) if retry else bar.card_hl.picked
-        background_enabled = bar.card_bg.picked
-        background_ids = ()
-        if bar.card_bg.picked:
-            background_ids = tuple(compute_speaker_cut_marks(project, [bar._bg_target] if bar._bg_target else None))
-        pauses = None
-        if current_request(self, "autocut", getattr(self, "_autocut_preview_request", None)):
-            pauses = self._autocut_analysis
-        caches = getattr(self.timeline, "waveform_caches", {}).values()
-        snapshot = capture(project, highlight_pad=HIGHLIGHT_PAD_MS if highlights_only else 0, caches=caches)
-        request = begin_request(self, "rough_cut")
-        bar.set_busy(True, tr("正在分析字幕和无字幕片段…"))
-
-        class _RoughCutWorker(QThread):
-            finished_ok = Signal(object)
-            failed = Signal(str)
-            progress = Signal(str, int)
-
-            def run(self):
-                try:
-                    result = analyze_cues_with_ai(
-                        snapshot,
-                        runtime_settings=settings,
-                        pause_analysis=pauses,
-                        highlights_only=highlights_only,
-                        background_ids=background_ids,
-                        background_enabled=background_enabled,
-                        retry_intervals=retry,
-                        paragraph_mode=paragraph_mode,
-                        tightness=tightness,
-                        cancel_check=lambda: request.is_cancelled,
-                        progress=self.progress.emit,
-                    )
-                    if not request.is_cancelled:
-                        self.finished_ok.emit(result)
-                except Exception as exc:  # noqa: BLE001
-                    self.failed.emit(" ".join(str(exc).split())[:180])
-
-        worker = _RoughCutWorker()
-
-        def _finish():
-            if getattr(self, "_rough_cut_request", None) is not request:
-                return False
-            valid = current_request(self, "rough_cut", request)
-            self._rough_cut_request = None
-            bar.set_busy(False)
-            if not valid:
-                bar.set_note(tr("工程已变化，未采用旧分析。请重新标记。"), warn=True)
-            return valid
-
-        def _done(result) -> None:
-            if not _finish():
-                return
-            bar.retry_data = None
-            if not result.ok and result.intervals and result.intervals.get("failed"):
-                bar.retry_data = result.intervals
-                bar.review.show()
-                bar.review.retry.show()
-            if result.ok and result.intervals:
-                self._stop_rough_cut_seam_preview()
-                edit_marks(self, project, merge_analysis_result, result)
-            bar.set_note(result.message, warn=bool(result.warnings or not result.ok))
-
-        def _fail(message: str) -> None:
-            if _finish():
-                bar.set_note(tr("AI 分析失败：{msg}", msg=message), warn=True)
-
-        connect_result(self, worker, worker.finished_ok, _done, owner=bar)
-        connect_result(self, worker, worker.failed, _fail, owner=bar)
-        connect_result(self, worker, worker.progress,
-                       lambda stage, pct: bar.set_note(f"{stage} ({pct}%)")
-                       if current_request(self, "rough_cut", request) else None, owner=bar)
-        self._rough_cut_worker = worker
-        retain_worker(self, worker)
-        worker.start()
-
-    def _rough_cut_keep_highlights(self) -> None:
-        project = self.project
-        bar = self._rough_cut_bar()
-        if project is None:
-            return
-        from .ai_rough_cut import compute_keep_highlights_marks, merge_suggested_marks
-
-        cuts, keep_ranges = compute_keep_highlights_marks(project)
-        if not keep_ranges:
-            if bar is not None:
-                bar.set_note(tr("尚未检出高光段，可先在下方点「分析录播」或手动 I/O 选段"), warn=True)
-            return
-        edit_marks(self, project, merge_suggested_marks, cuts)
-        if bar is not None:
-            bar.set_note(
-                tr("保留 {k} 段高光（前后各留 2 秒），标灰 {n} 句待剪", k=len(keep_ranges), n=len(cuts))
-            )
-
     def _rough_cut_background_speaker(self, speaker_id: str = "") -> None:
         project = self.project
-        bar = self._rough_cut_bar()
         if project is None:
             return
-        from .ai_rough_cut import compute_speaker_cut_marks, merge_suggested_marks
+        from .ai_rough_cut import compute_speaker_cut_marks
+        from .rough_cut_timeline import INTERVALS, analyze_background, capture, merge_background_result
 
         targets = [speaker_id] if str(speaker_id or "").strip() else None
         cuts = compute_speaker_cut_marks(project, targets)
-        if bar is not None and bar.card_hl.picked and not bar.card_ai.picked and bar.card_bg.picked:
-            from .ai_rough_cut import compute_keep_highlights_marks
-            outside, protected = compute_keep_highlights_marks(project)
-            if protected:
-                cuts = {cid: reason for cid, reason in cuts.items() if cid in outside}
-        from .rough_cut_timeline import INTERVALS, analyze_background, capture, merge_background_result
         old = project.studio_state.get(INTERVALS, {})
-        pauses = None
-        if current_request(self, "autocut", getattr(self, "_autocut_preview_request", None)):
-            pauses = self._autocut_analysis
         snapshot = capture(project, highlight_pad=old.get("pad", 0))
         if old and old.get("stamp") != snapshot.stamp:
-            if bar:
-                bar.set_note(tr("已有粗剪标记已过期，请先重新分析或清除标记。"), warn=True)
+            self._show_studio_hint(tr("已有粗剪标记已过期，请先重新分析或清除标记。"))
             return
-        result = analyze_background(snapshot, set(cuts), pause_analysis=pauses)
+        result = analyze_background(snapshot, set(cuts))
         if result.ok:
             self._stop_rough_cut_seam_preview()
             edit_marks(self, project, merge_background_result, result)
-        if bar is not None:
-            note = f"背景字幕建议 {len(result.suggestions)} 条。无字幕人声请试听确认，勾选会剪掉整段画面。"
-            if not pauses:
-                note += "先做口播检测可定位无字幕人声。"
-            bar.set_note(note if result.ok else result.message, warn=not result.ok)
-
-    def _change_rough_selection(self, changes):
-        from .rough_review import change_selection
-        from .rough_cut_timeline import INTERVALS, capture
-        project = self.project
-        if project is None:
-            return
-        data = project.studio_state.get(INTERVALS, {})
-        if data.get("stamp") != capture(project, highlight_pad=data.get("pad", 0)).stamp:
-            self._refresh_rough_cut_ui()
-            return
-        if getattr(self, "_rough_cut_seam_session", None):
-            self._stop_rough_cut_seam_preview()
-        ids = [r["cue_id"] for r in data.get("records", ()) if r["id"] in changes and r.get("cue_id")]
-        edit_marks(self, project, change_selection, changes, refresh_ids=ids)
+        elif result.message:
+            self._show_studio_hint(result.message)
 
     def _stop_rough_cut_seam_preview(self) -> None:
         session = getattr(self, "_rough_cut_seam_session", None)
         self._rough_cut_seam_session = None
-        bar = self._rough_cut_bar()
-        if bar is not None:
-            bar.set_seam_preview_active(False)
-            bar.review.pause.setText("暂停")
         if session is not None and session.get("tell"):
             session["tell"](None)
         if session is not None and hasattr(self, "timeline"):
@@ -619,63 +276,6 @@ class StudioVideoFlowMixin:
                 self.video.set_paused(True)
                 self._seek(session["origin"] / 1000)
                 self.video.set_paused(session["paused"])
-
-    def _audition_rough_row(self, action):
-        bar = self._rough_cut_bar()
-        if bar is None or self.project is None:
-            return
-        review = bar.review
-        if action == "pause":
-            if getattr(self, "_rough_cut_seam_session", None):
-                paused = not self.video._paused
-                self.video.set_paused(paused)
-                review.pause.setText("继续" if paused else "暂停")
-            return
-        if action in ("prev", "next"):
-            view = review.list
-            i = view.currentIndex().row() + (1 if action == "next" else -1)
-            if not 0 <= i < review.model.rowCount():
-                return
-            view.setCurrentIndex(review.model.index(i))
-        row = review.current()
-        if row:
-            self._toggle_rough_cut_seam_preview(True, (row["start_ms"], row["end_ms"]))
-
-    def _toggle_rough_cut_seam_preview(self, active: bool, single=None, *, gap=False) -> None:
-        project = self.project
-        bar = self._rough_cut_bar()
-        if not active or project is None or bar is None:
-            self._stop_rough_cut_seam_preview()
-            return
-        from .ai_rough_cut import build_seam_preview_steps, plan_project_rough_cut
-        plan = plan_project_rough_cut(project)
-        duration = timeline_duration_ms(project)
-        ranges = [single] if single else plan.cut_ranges
-        if single and not gap and bar.review.mode.currentIndex() in (0,1):
-            # For an already checked row use the actual guarded cut, including margins.
-            current = bar.review.current()
-            if current and any(r["id"] in bar.review.model.selected for r in current.get("members",[current])) and (
-                    bar.review.mode.currentIndex()==0 or current.get("paragraph")):
-                ranges = [(a,b) for a,b in plan.cut_ranges if a < single[1] and b > single[0]]
-                if bar.review.mode.currentIndex()==1:
-                    ranges = [(max(a,single[0]),min(b,single[1])) for a,b in ranges]
-        steps = build_seam_preview_steps(ranges, window_ms=round(bar.review.pad.value()*1000),
-                                         timeline_duration_ms=duration)
-        if not steps or (not gap and plan.stale):
-            self._stop_rough_cut_seam_preview()
-            bar.set_note(tr("没有可试听的有效区间"), warn=True)
-            return
-        old = getattr(self, "_rough_cut_seam_session", None)
-        if old and old["project"] is not project:
-            old = None
-        self._rough_cut_seam_session = {
-            "steps": steps, "project": project, "mode": 2 if gap else bar.review.mode.currentIndex(), "gap": gap,
-            "origin": old["origin"] if old else self.timeline.playhead_ms,
-            "paused": old["paused"] if old else self.video._paused,
-        }
-        bar.set_seam_preview_active(True)
-        bar.review.pause.setText("暂停")
-        self._start_rough_step(0)
 
     def _start_rough_step(self, index):
         session = self._rough_cut_seam_session
@@ -688,10 +288,6 @@ class StudioVideoFlowMixin:
         session.update(index=index, phase=phase, last_seek_ms=start, seeking_since=_time.monotonic())
         self.timeline._rough_audition = (step.cut_start_ms, step.cut_end_ms)
         self.timeline.update()
-        bar = self._rough_cut_bar()
-        if bar:
-            bar.review.highlight(step.cut_start_ms, step.cut_end_ms)
-            bar.set_note(f"试听 {index+1}/{len(session['steps'])}")
         if session.get("tell"):
             session["tell"](step)
         self._seek(start / 1000)
@@ -733,9 +329,7 @@ class StudioVideoFlowMixin:
                 if not -100 <= pos - session["last_seek_ms"] <= 400:
                     if _time.monotonic() - session["seeking_since"] > 3:
                         self._stop_rough_cut_seam_preview()
-                        bar = self._rough_cut_bar()
-                        if bar:
-                            bar.set_note(tr("试听定位超时，已返回原位。"), warn=True)
+                        self._show_studio_hint(tr("试听定位超时，已返回原位。"))
                     return True
                 session.pop("seeking_since")
             steps = session["steps"]
@@ -757,10 +351,7 @@ class StudioVideoFlowMixin:
             if session["phase"] == "post" and pos >= end - 25:
                 next_idx = idx + 1
                 if next_idx >= len(steps):
-                    bar = self._rough_cut_bar()
                     self._stop_rough_cut_seam_preview()
-                    if bar is not None:
-                        bar.set_note(tr("已连播完 {total} 处剪口", total=len(steps)))
                     return True
                 self._start_rough_step(next_idx)
                 return True
@@ -783,42 +374,6 @@ class StudioVideoFlowMixin:
         self._seek(target / 1000.0)
         return True
 
-    def _apply_rough_cut(self) -> None:
-        from ..projects.version_service import snapshot
-        snapshot(self, "应用粗剪前")
-        project = self.project
-        bar = self._rough_cut_bar()
-        if project is None:
-            return
-        self._stop_rough_cut_seam_preview()
-        from .ai_rough_cut import plan_project_rough_cut
-        from .studio_autocut import rough_cut_apply_command
-
-        plan = plan_project_rough_cut(project)
-        if not plan.cut_ranges:
-            if bar is not None:
-                bar.set_note(tr("当前没有可裁剪的有效区间（可能已受呼吸余量保护）"), warn=True)
-            return
-        try:
-            cmd = rough_cut_apply_command(
-                project, plan.cut_ranges, cue_ids=plan.marked_cue_ids, page=self,
-                changed=getattr(self, "_sequence_changed", None),
-            )
-        except (ValueError, KeyError) as exc:
-            if bar is not None:
-                bar.set_note(str(exc), warn=True)
-            return
-        before = timeline_duration_ms(project)
-        self.undo_stack.push(cmd)
-        self._refresh_rough_cut_ui()
-        if hasattr(self, "timeline"):
-            self.timeline.update()
-        if bar is not None:
-            bar.set_note(
-                tr("已剪 {n} 处 · 实际缩短 {s:.1f} 秒 · Ctrl+Z 撤销", n=len(plan.cut_ranges),
-                   s=(before-timeline_duration_ms(project))/1000)
-            )
-
     def _clear_rough_cut_marks(self) -> None:
         project = self.project
         if project is None:
@@ -827,9 +382,6 @@ class StudioVideoFlowMixin:
         from .ai_rough_cut import clear_rough_cut_marks
 
         edit_marks(self, project, clear_rough_cut_marks)
-        bar = self._rough_cut_bar()
-        if bar is not None:
-            bar.set_note("")
 
     def _show_rough_cut_cue(self, cue_id: str) -> None:
         """Go to a marked caption. Paused: playing would jump over it, as it does over everything marked."""
@@ -842,33 +394,6 @@ class StudioVideoFlowMixin:
         self.select_cue(cue.id)
         self._seek(cue.start_ms / 1000.0)
 
-    def _keep_rough_cut_cues(self, cue_ids) -> None:
-        """「保留」 of the reminders: these captions are not cut after all."""
-        if self.project is None:
-            return
-        from .ai_rough_cut import set_cues_cut_marks
-        self._stop_rough_cut_seam_preview()
-        kept = edit_marks(self, self.project, set_cues_cut_marks, cue_ids, marked=False, refresh_ids=cue_ids)
-        bar = self._rough_cut_bar()
-        if bar is not None and kept:
-            bar.set_note(tr("已保留 {n} 句 · Ctrl+Z 撤销", n=kept))
-
-    def _toggle_rough_cut_gap(self, gap_id, marked):
-        if self.project is None:
-            return
-        from .ai_rough_cut import set_gap_cut
-        self._stop_rough_cut_seam_preview()
-        edit_marks(self, self.project, set_gap_cut, gap_id, marked)
-
-    def _toggle_rough_cut_reason(self, reason: str, enabled: bool) -> None:
-        """2026-11-26 (draft A): a reason chip holds that kind of cut back for now, or brings it back."""
-        project = self.project
-        if project is None:
-            return
-        self._stop_rough_cut_seam_preview()
-        from .ai_rough_cut import set_reason_enabled
-
-        edit_marks(self, project, set_reason_enabled, reason, bool(enabled))
     def _append_rough_cut_context_actions(self, menu, cue_id: str) -> None:
         project = self.project
         if project is None or not cue_id:
@@ -905,7 +430,7 @@ class StudioVideoFlowMixin:
             )
         menu.addAction(
             tr("剪此说话人"),
-            lambda spk=cue.speaker_id: self._rough_cut_background_speaker(spk),
+            lambda _checked=False, spk=cue.speaker_id: self._rough_cut_background_speaker(spk),
         )
         if active_cut_cue_ids(project):
             menu.addSeparator()
@@ -3173,6 +2698,7 @@ class StudioVideoFlowMixin:
                     and getattr(self, '_explicit_project_seek', False) and not getattr(self, '_cut_audio_preflight', False)):
                 cut.seek_first(int(timeline_ms))
             if placed:
+                self._active_video_preview_asset_id = target.get("asset_id") if target else None
                 if target is not None:
                     self._active_video_preview_key = str(target['key'])
                     self._active_video_preview_track_id = str(target['track_id'])
@@ -3205,6 +2731,7 @@ class StudioVideoFlowMixin:
             self._active_video_preview_track_id = str(target['track_id'])
             self._active_video_preview_clip_id = str(target['clip_id'])
             self._active_video_preview_source_path = str(target['source_path'])
+            self._active_video_preview_asset_id = target.get("asset_id")
             self._active_video_preview_source_in_ms = 0
             self._active_video_preview_timeline_in_ms = 0
             transport_of(self).enter_project_time()
@@ -3283,6 +2810,7 @@ class StudioVideoFlowMixin:
                 self._active_video_preview_track_id = ""
                 self._active_video_preview_clip_id = ""
                 self._active_video_preview_source_path = ""
+                self._active_video_preview_asset_id = None
                 self._active_video_preview_volume = None
                 self.video.enter_timeline_gap(timeline_ms, timeline_duration_ms(self.project))
                 self._studio_trace('TIMELINE_GAP_ENTER', project_ms=int(timeline_ms),
@@ -3375,6 +2903,7 @@ class StudioVideoFlowMixin:
             self._active_video_preview_track_id = str(target['track_id'])
             self._active_video_preview_clip_id = str(target['clip_id'])
             self._active_video_preview_source_path = source_path
+            self._active_video_preview_asset_id = target.get("asset_id")
             self._active_video_preview_source_in_ms = int(target['source_in_ms'])
             self._active_video_preview_timeline_in_ms = int(target['timeline_in_ms'])
             transport_of(self).enter_project_time()  # canvas publishes project time
@@ -3488,6 +3017,7 @@ class StudioVideoFlowMixin:
         # Several edits on V1 share the "primary" transport key. Keep the
         # instance identity current even when no media reload is needed.
         self._active_video_preview_clip_id = str(target["clip_id"])
+        self._active_video_preview_asset_id = target.get("asset_id")
         self._active_video_preview_source_in_ms = int(target["source_in_ms"])
         self._active_video_preview_timeline_in_ms = int(target["timeline_in_ms"])
         target["switch_seek_posted"] = switch_seek_posted
@@ -3528,10 +3058,12 @@ class StudioVideoFlowMixin:
         gray. Like the export (``snap_subframe_gap``) the seam shows the next
         clip's first frame: return that clip's in-point to resolve instead.
         """
-        from ..timeline.caption_frame_time import project_frame_rate
+        from ..playback.playback_plan import source_rates
         from ..timeline.clip_time_mapper import frame_tolerance_ms
         try:
-            frame_ms = frame_tolerance_ms(project_frame_rate(self.project))
+            # A gap has no active decoder. Use the reference picture as
+            # before, without substituting the export frame rate.
+            frame_ms = frame_tolerance_ms(source_rates(self.project, self.project.media.path)[0])
         except (AttributeError, TypeError, ValueError):
             frame_ms = 42
         following = self._multitrack_preview_target(int(timeline_ms) + frame_ms)
@@ -3696,11 +3228,12 @@ class StudioVideoFlowMixin:
             for item in (project.studio_state.get("av_sync_overrides") or [])
             if isinstance(item, dict)
         ]
-        hint = "；".join(existing[-3:]) if existing else "无"
+        hint = "；".join(existing[-3:]) if existing else tr("无")
         text, ok = QInputDialog.getText(
             self,
             tr('音画同步校正'),
-            tr('偏移毫秒数（正值：画面延后；负值：画面提前）。\n从当前播放头 {value0:.1f}s 起生效；输入 0 清除全部手动校正。\n已有校正：{value1}', value0=playhead_ms / 1000, value1=hint)
+            tr('从播放头 {value0:.1f} 秒起，按毫秒调整预览画面，声音不动。\n输入 +100 取后面 100 毫秒的画面，-100 取前面 100 毫秒的画面。\n多次校正会叠加，输入 0 清除全部手动校正。已有校正为 {value1}',
+               value0=playhead_ms / 1000, value1=hint)
             + '\n\n' + tr('只校正预览。导出的成片还是原来的画面和声音，不会跟着改。'),
         )
         if not ok:

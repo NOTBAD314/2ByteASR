@@ -326,6 +326,81 @@ class _FollowEnabled(QObject):
         return False
 
 
+def register_context_wheels(page, panel, area):
+    if not hasattr(page, "_wheel_scroll_owners"):
+        page._wheel_scroll_owners = {}
+    for control_type in (QComboBox, QAbstractSpinBox, QSlider):
+        for control in panel.findChildren(control_type):
+            control.installEventFilter(page)
+            page._wheel_scroll_owners[control] = area
+
+
+def prepare_title_hit_test(page, scene):
+    from ..timeline.content_text import has_text
+    visible = {row.get('clip_id') for row in scene._layers if not row.get('track_locked')}
+    if visible and any(clip.id in visible and has_text(clip.effects)
+                       for track in page.project.video_tracks for clip in track.clips):
+        page.text_card.refresh()
+
+
+def _artwork_steps(page, kind):
+    """Retain the original order of mounting, wheel handling and translation."""
+    from ..design.theme_scopes import prepare_steps
+    from ..i18n import current_language
+    layout = page.video_clip_controls.layout()
+    if kind == 'shape':
+        from .shape_card import ShapeCard
+        control = ShapeCard(page, layout, deferred=True)
+    else:
+        from .text_card import TextCard
+        control = TextCard(page)
+    yield from control.build(layout)
+    area = page.context_drawer.widget(page.video_transform_tab_index)
+    register_context_wheels(page, control.card, area)
+    yield from prepare_steps(page, branch=control.card, language=current_language())
+    return control
+
+
+def artwork_card(page, kind, *, idle=False):
+    """One GUI owner. A click finishes the exact generator that idle preparation started."""
+    name = kind + '_card'
+    if name in vars(page):
+        return vars(page)[name]
+    pending = vars(page).setdefault('_artwork_steps', {})
+    if name not in pending:
+        pending[name] = _artwork_steps(page, kind)
+    steps = pending[name]
+    try:
+        while True:
+            next(steps)
+            if idle:
+                return None
+    except StopIteration as built:
+        pending.pop(name)
+        vars(page)[name] = built.value
+        return built.value
+    except Exception:
+        pending.pop(name, None)
+        raise
+
+
+def prepare_artwork_cards(page):
+    for kind in ('text', 'shape'):
+        while artwork_card(page, kind, idle=True) is None:
+            yield
+
+
+def refresh_artwork_cards(page):
+    """Also refresh a previously visible editor on deselection, to commit its draft."""
+    clip = page._selected_video_clip()[1] if page.project is not None else None
+    content = (clip.effects or {}).get('contentLayer') if clip is not None else None
+    kind = content.get('kind') if isinstance(content, dict) else None
+    if kind == 'shape' or 'shape_card' in vars(page):
+        page.shape_card.refresh()
+    if kind == 'text' or 'text_card' in vars(page):
+        page.text_card.refresh()
+
+
 class StudioWorkspaceBuilder:
     """Build the workspace while retaining all widget fields on the page."""
 
@@ -810,7 +885,7 @@ class StudioWorkspaceBuilder:
                                                page.speaker_manager_button, page.report_problem_button,
                                                page.cue_list_toggle_button,
                                                page.context_expand_button,
-                                               page.object_mask_button, page.workspace_menu_button)
+                                               page.workspace_menu_button, page.object_mask_button)
         # Collapsible like the rest, but still shown in the project-free Hub header,
         # and back on the bar whenever the commands that had to go left room for it.
         page._studio_hub_commands = (page.report_problem_button,)
@@ -1472,7 +1547,7 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
         context_header = QHBoxLayout()
         context_header.setContentsMargins(10, 5, 6, 0)
-        context_title = QLabel("工具面板")
+        context_title = page.context_title = QLabel("工具面板")
         context_title.setObjectName("sectionTitle")
         yield from _gui_slice.checkpoint()
         context_header.addWidget(context_title)
@@ -1534,7 +1609,7 @@ class StudioWorkspaceBuilder:
         page.video_transform_tab_index = page.context_drawer.addTab(video_scroll, QIcon(), "视频")
         yield from _gui_slice.checkpoint()
         yield from self._video_transform_panel_steps(inspector)
-        self._register_context_wheels(inspector, video_scroll)
+        register_context_wheels(page, inspector, video_scroll)
         yield '视频面板'
         from .studio_highlight_ui import HighlightAssistantPanel
         highlight = page._highlight_surface = HighlightAssistantPanel(deferred=True)
@@ -1574,7 +1649,8 @@ class StudioWorkspaceBuilder:
         install_tab_management(page, page.context_tools)
         page.context_tools.picked.connect(page._tool_page_picked)
         context_layout.addWidget(page.context_tools)
-        page.context_stack.currentChanged.connect(lambda _index:page.context_tools.setVisible(page.context_stack.currentWidget() is page.context_drawer))
+        page.context_stack.currentChanged.connect(lambda _index: page.context_tools.show_for_drawer(
+            page.context_stack.currentWidget() is page.context_drawer))
         page.context_stack.addWidget(page.context_drawer)
         page.context_stack.setCurrentWidget(page.context_drawer)
         yield from _gui_slice.checkpoint()
@@ -2223,7 +2299,11 @@ class StudioWorkspaceBuilder:
         # The transport pill sits under the video, not the bar's middle.
         from .studio_toolbar_layout import centre_on
         centre_on(page, page.video)
-        page.timeline = WaveformTimeline()
+        if os.environ.get("TWOBYTEASR_NATIVE_TIMELINE") == "1":
+            from .native_timeline_widget import create_timeline
+            page.timeline = create_timeline(WaveformTimeline)
+        else:
+            page.timeline = WaveformTimeline()
         page.timeline._fx_page = page
         page.timeline.setAcceptDrops(True)
         page.timeline.set_center_playhead_mode(page._playhead_centered())
@@ -2274,7 +2354,7 @@ class StudioWorkspaceBuilder:
         page.timeline.transition_length_committed.connect(lambda key, ms: set_length(page, key, ms))
         yield from _gui_slice.checkpoint()
         from .timeline_scrub import TimelineScrub
-        page._timeline_scrub = TimelineScrub(page)
+        page._timeline_scrub = getattr(page.timeline, 'scrub_controller', TimelineScrub)(page)
         page.timeline.seek_requested.connect(page._timeline_scrub.request)
         page.timeline.scrub_finished.connect(page._timeline_scrub.finish)
         yield from _gui_slice.checkpoint()
@@ -2359,29 +2439,8 @@ class StudioWorkspaceBuilder:
         highlight.xml_unbind_requested.connect(page._unbind_danmaku_xml)
         highlight.add_mark_in_out_requested.connect(page._add_io_candidate)
         yield from _gui_slice.checkpoint()
-        # 四十四轮：自动剪口播气口。
-        highlight.autocut_detect_requested.connect(page._detect_autocut_silence)
-        highlight.autocut_apply_requested.connect(page._apply_autocut)
-        highlight.autocut_cancel_requested.connect(page._cancel_autocut)
-        highlight.autocut_preview_requested.connect(page._preview_autocut_seam)
-        # 任务包 4：AI 文稿粗剪控制栏接通。
-        rc_bar = highlight.rough_cut_bar
-        rc_bar.linked_cut_toggled.connect(page._on_rough_cut_linked_toggled)
-        rc_bar.ai_analyze_requested.connect(page._run_ai_rough_cut)
-        rc_bar.keep_highlights_requested.connect(page._rough_cut_keep_highlights)
-        rc_bar.cut_background_requested.connect(page._rough_cut_background_speaker)
-        rc_bar.seam_preview_toggled.connect(page._toggle_rough_cut_seam_preview)
-        rc_bar.apply_cut_requested.connect(page._apply_rough_cut)
-        rc_bar.clear_marks_requested.connect(page._clear_rough_cut_marks)
-        rc_bar.reason_toggled.connect(page._toggle_rough_cut_reason)
-        rc_bar.selection_requested.connect(page._change_rough_selection)
-        rc_bar.audition_requested.connect(page._audition_rough_row)
-        rc_bar.gap_toggled.connect(page._toggle_rough_cut_gap)
         from .studio_cut_flow import connect as connect_cut_panel
         connect_cut_panel(page, highlight)
-        rc_bar.reminders.jump_requested.connect(page._show_rough_cut_cue)
-        rc_bar.reminders.keep_requested.connect(page._keep_rough_cut_cues)
-        rc_bar.reminders.use_ai(lambda: getattr(page, "runtime_settings", None) or {})
         yield from _gui_slice.checkpoint()
         page.timeline.text_edit_committed.connect(page._timeline_text_edited)
         # 2026-10-22: Ctrl+Enter in the inline editor splits at the text cursor.
@@ -2477,6 +2536,11 @@ class StudioWorkspaceBuilder:
         CueBadgeDelegate = self._cue_badge_delegate_type
         CueIndexDelegate = self._cue_index_delegate_type
         CueTableModel = self._cue_table_model_type
+        if os.environ.get("TWOBYTEASR_NATIVE_TIMELINE") == "1":
+            from .virtual_caption_list import VirtualCueTableModel as CueTableModel
+            from .virtual_caption_list import VirtualCaptionDelegate as CueReadingDelegate
+        else:
+            from .studio_cue_table import CueReadingDelegate
         panel = QFrame()
         panel.setObjectName("cueListPanel")
         # 1920px at 175% DPI is only ~1097 logical px. Keep all three major
@@ -2489,8 +2553,10 @@ class StudioWorkspaceBuilder:
         scroll = QScrollArea(panel)
         scroll.setObjectName("cueListScroll")
         scroll.viewport().setObjectName("cueListViewport")
-        scroll.setStyleSheet("QScrollArea#cueListScroll, QWidget#cueListViewport, "
-                             "QWidget#cueListContent { background: transparent; }")
+        native_style = os.environ.get("TWOBYTEASR_NATIVE_STYLE") == "1"
+        if not native_style:
+            scroll.setStyleSheet("QScrollArea#cueListScroll, QWidget#cueListViewport, "
+                                 "QWidget#cueListContent { background: transparent; }")
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -2501,6 +2567,11 @@ class StudioWorkspaceBuilder:
         content.setMinimumWidth(0)
         content.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         scroll.setWidget(content)
+        if native_style:
+            # QScrollArea turns the content background on in setWidget().
+            # A transparent local sheet would also pin inherited label colors.
+            for layer in (scroll, scroll.viewport(), content):
+                layer.setAutoFillBackground(False)
         # 2026-10-25: a double-clicked media-pool source previews in this slot
         # (studio_source_monitor, page 1, built on first use).
         page.cue_list_stack = QStackedWidget(panel)
@@ -2601,7 +2672,10 @@ class StudioWorkspaceBuilder:
         page.cue_search.setObjectName("cueSearch")
         bind_text(page.cue_search, '搜索文本、说话人...', property='placeholderText')
         page.cue_search.setClearButtonEnabled(True)
-        page.cue_search.setToolTip(tr("直接输入查当前显示文字。~ 多词繁简匹配并忽略标点，@ 说话人，原: 原文，译: 译文，跨: 跨相邻两句的原文。"))
+        # Search operators are literal input, even when the surrounding tip is translated.
+        bind_text(page.cue_search, "直接输入查当前显示文字。~ 多词繁简匹配并忽略标点，@ 说话人，"
+                  "{original_prefix} 原文，{translated_prefix} 译文，{pair_prefix} 跨相邻两句的原文。",
+                  original_prefix="原:", translated_prefix="译:", pair_prefix="跨:", property='toolTip')
         from ..design.themed_icons import colored_icon as _colored_icon
         from ..design.theme_manager import theme_key as _theme_key
         from ..design.ui_theme import theme_definition as _theme_definition
@@ -2680,7 +2754,6 @@ class StudioWorkspaceBuilder:
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             page.cue_table.setColumnWidth(column, width)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        from .studio_cue_table import CueReadingDelegate
         from PySide6.QtCore import QSettings
         from PySide6.QtWidgets import QStyledItemDelegate
         yield from budget.checkpoint()
@@ -3203,15 +3276,10 @@ class StudioWorkspaceBuilder:
         # 2026-12-09: 裁剪 for a picture, 调整图层 for an adjustment layer; only one of them shows.
         from .layer_cards import LayerCards
         page.layer_cards = LayerCards(page, clip_layout)
-        # 2026-12-10 (motion workbench M1): 形状 for a shape layer, with the pen on the picture.
-        from .shape_card import ShapeCard
-        page.shape_card = ShapeCard(page, clip_layout)
+        # The text and shape cards insert themselves before video_motion_card
+        # on first selection or creation. The paint card also owns live strokes
+        # during save and close, so it remains attached throughout the session.
         yield from _gui_slice.checkpoint()
-        # 2026-12-11 (motion workbench M2): 文字 for a text layer, typed on the picture itself.
-        from .text_card import TextCard
-        page.text_card = TextCard(page)
-        for _part in page.text_card.build(clip_layout):
-            yield from _gui_slice.checkpoint()
         # 2026-12-11 (motion workbench M3): 画笔 for a paint layer, drawn on the picture with a pen or the mouse.
         from .paint_card import PaintCard
         page.paint_card = PaintCard(page)
@@ -3330,8 +3398,7 @@ class StudioWorkspaceBuilder:
             for row in page._video_slider_rows:
                 row.sync()
             page.layer_cards.refresh()
-            page.shape_card.refresh()
-            page.text_card.refresh()
+            refresh_artwork_cards(page)
             page.paint_card.refresh()
             page.puppet_card.refresh()
             page.code_card.refresh()
@@ -3431,17 +3498,8 @@ class StudioWorkspaceBuilder:
         area.setMinimumWidth(0)
         area.setFrameShape(QFrame.Shape.NoFrame)
         area.setWidget(panel)
-        self._register_context_wheels(panel, area)
+        register_context_wheels(page, panel, area)
         return area
-
-    def _register_context_wheels(self, panel, area):
-        page = self.page
-        if not hasattr(page, "_wheel_scroll_owners"):
-            page._wheel_scroll_owners = {}
-        for control_type in (QComboBox, QAbstractSpinBox, QSlider):
-            for control in panel.findChildren(control_type):
-                control.installEventFilter(page)
-                page._wheel_scroll_owners[control] = area
 
     def _self_scrolling_context_panel(self, panel: QWidget, area: QScrollArea) -> QWidget:
         """A tab whose panel owns its scroll regions (no outer scroll around them).

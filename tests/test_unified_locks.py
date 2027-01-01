@@ -197,3 +197,128 @@ def test_translation_locked_after_preview_rejects_mixed_selection(desk, monkeypa
                         lambda *a, **k: pytest.fail('locked selection reached materialization'))
     assert apply_occurrences(desk, hits, title='test') == (0, 0)
     assert snapshot(desk) == before
+
+@pytest.mark.parametrize('field', ['locked_speakers', 'subtitle_track_locks'])
+@pytest.mark.parametrize('stored', ['record', 'cleared', 'group'])
+@pytest.mark.parametrize('count', [2, 3])
+def test_merge_rechecks_every_kind_of_translation_link_at_first_redo(desk, field, stored, count):
+    from twobyteasr.studio.studio_text_tools import locked_translations, split_locked
+    from twobyteasr.subtitle_rules import subtitle_translation as st
+    p = desk.project
+    if stored == 'group':
+        p.cues[1].appearance_override['translation_group'] = {'id':'g', 'text':'a shared line'}
+    else:
+        st.set_manual(p, 'c1', 'Translated')
+        if stored == 'cleared':
+            st.set_manual(p, 'c1', '')
+        p.generation_metadata.pop('translations', None)
+    keys = [c.id for c in p.cues[:count]]
+    cmd = commands.merge_cues_command(p, keys)
+    p.studio_state[field] = ['translation']
+    assert locked_translations(p, p.cues[:count])
+    assert 'c1' not in split_locked(p, keys, recut=True)[0]
+    before = snapshot(desk)
+    desk.undo_stack.push(cmd)
+    assert snapshot(desk) == before
+    with pytest.raises(ToolError, match='锁定'):
+        bunny._merge_cues(None, {'from': 1, 'to': 2})
+    assert snapshot(desk) == before
+
+
+def test_legacy_track_lock_protects_bunny_replace_and_batch_script_until_explicit_unlock(desk):
+    from twobyteasr.studio.unified_caption_lock import _SetCaptionLocks
+    p = desk.project
+    p.studio_state['subtitle_track_locks'] = ['S00']
+    orig = [c.text for c in p.cues]
+    message, _ = bunny._replace_text(None, dict(find='头发', replace='小兔', scope='all'))
+    assert '跳过锁定的字幕 2 条' in message and [c.text for c in p.cues[:2]] == orig[:2]
+    desk.undo_stack.undo()
+    assert script.convert_project(desk, TRADITIONAL)
+    assert [c.text for c in p.cues] == [HANS, HANS, HANT]
+    desk.undo_stack.undo()
+    desk.undo_stack.push(_SetCaptionLocks(p, None, [], False))
+    assert len(script.plan_conversion(p, TRADITIONAL)) == 3
+    desk.undo_stack.undo()
+    assert 'locked_speakers' not in p.studio_state
+    assert p.studio_state['subtitle_track_locks'] == ['S00']
+
+
+def test_source_conversion_cannot_reconcile_a_locked_translation_or_erase_another_view(desk):
+    from twobyteasr.subtitle_rules import subtitle_translation as st
+    p = desk.project
+    st.set_manual(p, 'c0', '国语')
+    p.generation_metadata['translations']['detached'] = '保留记录'
+    before = st.snapshot(p)
+    p.studio_state['locked_speakers'] = ['translation']
+    assert script.convert_project(desk, TRADITIONAL)
+    assert st.snapshot(p) == before
+    desk.undo_stack.undo()
+    p.studio_state['locked_speakers'] = []
+    assert script.convert_project(desk, TRADITIONAL, layer='translation', cue_ids=['c0'])
+    assert p.generation_metadata['translations'] == {'c0':'國語', 'detached':'保留记录'}
+    desk.undo_stack.undo()
+    assert st.snapshot(p) == before
+
+
+def test_new_translation_lock_also_protects_source_hash_refresh(desk):
+    from twobyteasr.subtitle_rules import subtitle_translation as st
+    st.set_manual(desk.project, 'c0', 'Translated')
+    command = script.ConvertChineseScriptCommand(desk.project, TRADITIONAL)
+    desk.project.studio_state['subtitle_track_locks'] = ['translation']
+    before = snapshot(desk)
+    desk.undo_stack.push(command)
+    assert snapshot(desk) == before
+
+
+def test_proofreader_refuses_merge_before_writing_review_records(desk):
+    from twobyteasr.glossary import proofread_structure
+    from twobyteasr.subtitle_rules import subtitle_translation as st
+    st.set_manual(desk.project, 'c1', 'second')
+    desk.timeline.locked_speakers.add('translation')
+    statuses = []
+    rows = {c.id: dict(target=SimpleNamespace(storage='cue', layer='original', cue_id=c.id), base=c.text)
+            for c in desk.project.cues}
+    review = SimpleNamespace(_live_project=lambda: (desk.project, desk), _by_id=rows,
+                            _set_status=statuses.append)
+    original = snapshot(desk)
+    assert proofread_structure.join(review, ['c0','c1']) == ''
+    assert '译文轨已锁定' in statuses[-1] and snapshot(desk) == original
+
+
+@pytest.mark.parametrize('cleared', [False, True])
+def test_translation_lock_at_paste_time_rejects_a_copied_record_but_not_plain_cues(desk, cleared):
+    from twobyteasr.timeline.caption_copy_command import capture_captions, PasteCaptionsCommand
+    from twobyteasr.subtitle_rules import subtitle_translation as st
+    st.set_manual(desk.project, 'c0', 'one')
+    if cleared:
+        st.set_manual(desk.project, 'c0', '')
+    cmd = PasteCaptionsCommand(desk.project, capture_captions(desk.project, ['c0']), 14000)
+    desk.project.studio_state['locked_speakers'] = ['translation']
+    before = snapshot(desk)
+    desk.undo_stack.push(cmd)
+    assert snapshot(desk) == before
+    plain = PasteCaptionsCommand(desk.project, capture_captions(desk.project, ['c2']), 14000)
+    desk.undo_stack.push(plain)
+    assert desk.undo_stack.count() == 1
+
+
+def test_held_caption_follows_current_speaker_lock_and_offers_translation_in_dialog():
+    from tests.test_highlight_recut_state import recording, second
+    from twobyteasr.subtitle_rules import subtitle_translation as st
+    from twobyteasr.timeline.studio_edit_commands import restore_full_sequence_command
+    p = recording()
+    st.set_manual(p, 'pass1', '这里说话')
+    second(p).redo()
+    assert not any(c.id == 'pass1' for c in p.cues)
+    assert script._has_chinese_translation(p)
+    from tests.test_a_speaker_set_aside_comes_back_in_place import give
+    give(p, ('PASSER', 'merge:HOST'))
+    assert 'PASSER' not in {speaker.id for speaker in p.speakers}
+    p.studio_state['locked_speakers'] = ['HOST']
+    for layer in ['original', 'translation']:
+        assert 'pass1' not in {c.cue_id for c in script.plan_conversion(p, TRADITIONAL, layer=layer)}
+    script.ConvertChineseScriptCommand(p, TRADITIONAL).redo()
+    p.studio_state['locked_speakers'] = []
+    restore_full_sequence_command(p).redo()
+    row = next(c for c in p.cues if c.id == 'pass1')
+    assert row.speaker_id == 'HOST' and row.text == '看这边'

@@ -9,6 +9,7 @@ import copy
 import marshal
 import uuid
 from dataclasses import asdict, replace
+from fractions import Fraction
 from pathlib import Path
 from PySide6.QtGui import QUndoCommand
 
@@ -77,6 +78,46 @@ def independent_captions(project):
     return project.render_settings.get('_cue_domain') == 'timeline'
 
 
+class CaptionPathMismatch(ValueError):
+    """The edit decision list no longer identifies the caption manuscript."""
+
+
+def _check_empty_projection(project):
+    from ..projects.studio_project import _normalized_media_source as source
+    from .studio_edit_sequence import caption_projection_sequence
+    sequence = caption_projection_sequence(project)
+    if sequence.empty_timeline or not sequence.segments:
+        return
+    captured = (project.generation_metadata.get('timeline_recognition') or {}).get('sequence') or {}
+    previous = captured.get('segments', ())
+    if previous:
+        # Recognition matches exact paths and clip ancestry. A surviving clip
+        # with no speech says nothing about a different, renamed source.
+        from ..recognition.recognition_input import matching_recognition_segments
+        covered = [old for old in previous if any(
+            cue.start_ms < old['timeline_out_ms'] and cue.end_ms > old['timeline_in_ms']
+            for cue in project.cues)]
+        known = {row['id'] for row in previous}
+        def cut_out(old):
+            related = [row for row in sequence.segments if row.id == old['id']
+                       or old['id'] in sequence.segment_lineage.get(row.id, ())]
+            if related:
+                return all(row.source_path == old['source_path'] for row in related)
+            if any(matching_recognition_segments(sequence, previous, old)):
+                return True
+            # All surviving instances came from other captured clips.
+            return all(row.id in known or known.intersection(sequence.segment_lineage.get(row.id, ()))
+                       for row in sequence.segments)
+        if covered and all(map(cut_out, covered)):
+            return
+    elif any(source(row.source_path or sequence.source_path) == source(project.media.path)
+             for row in sequence.segments):
+        return  # Same material, but the cuts removed all of its captions.
+    raise CaptionPathMismatch(
+        f'旧工程有 {len(project.cues)} 条字幕，剪辑中的素材路径与字幕来源不符。'
+        '已停止迁移并保留原稿。请在原版本重新链接素材，或用字幕救援保存原稿副本。')
+
+
 def ensure_independent_captions(project):
     """Idempotently freeze actual visible positions, never replay a historic cut."""
     if project is None or independent_captions(project):
@@ -85,6 +126,8 @@ def ensure_independent_captions(project):
     from ..recognition.cue_word_alignment import cue_words, evidence_tokens, TokenAlignmentIndex
     original = copy.deepcopy(project.cues)
     visible = copy.deepcopy(projected_cues(project))
+    if original and not visible:
+        _check_empty_projection(project)
     sources = {c.id: c for c in original}
     instances = {}
     nest_hosts = None
@@ -318,9 +361,10 @@ def recover_caption_words(project, *, allow_realign=True):
 
 def locked_caption_speakers(project, page=None, explicit=()):
     from ..projects.document_read import read_value
-    locked = set(explicit) | set(read_value(project,'studio_state','locked_speakers',()))
+    locked = set(explicit) | set(read_value(project, 'studio_state', 'locked_speakers') or ())
+    locked.update(read_value(project, 'studio_state', 'subtitle_track_locks') or ())
     if page is not None:
-        locked.update(getattr(getattr(page, 'timeline', None), 'locked_speakers', ()))
+        locked.update(getattr(getattr(page, 'timeline', None), 'locked_speakers', ()) or ())
     return locked
 
 
@@ -729,6 +773,9 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
                 if basis:
                     bind_part(project, basis, item, lo, offset, source_span(
                         project, basis, item.start_ms-offset, item.end_ms-offset), cut_word)
+                if receipt.get('semantic_use'):
+                    from .semantic_recut import mark_fragment
+                    mark_fragment(project.studio_state[KEY]['instances'][item.id], receipt, item, lo, hi)
                 output.append(item); kept += 1
             if kept:
                 continue
@@ -750,6 +797,9 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
             _remember(project, item, cue, words, reason, CUT_REVIEW + review)
             child = project.studio_state[KEY]['instances'][item.id]
             child[SPLICED] = True
+            if receipt.get('semantic_use'):
+                from .semantic_recut import mark_fragment
+                mark_fragment(child, receipt, item, 0, len(cue.text))
             if retime_clock.REMAINDERS in child:
                 retime_clock.fragment(child, item, [], [], 0, min(begin, start),
                                       finish - delta if finish > end else start)
@@ -766,20 +816,33 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
 STASH_KEY = 'generated_edit_caption_stash'
 
 
+def _segment_rate(segment):
+    """Keep fractional source positions exact until the final project ms.
+
+    A float can put the last whole word just beyond the clip's end. The
+    common 1x path needs only integer additions and subtractions.
+    """
+    source, duration = segment.source_duration_ms, max(1, segment.duration_ms)
+    return 1 if source == duration else Fraction(source, duration)
+
+
 def _to_source(sequence, time_ms, *, end=False):
     """(segment, source ms) for a project time on V1; ``end`` closes the interval."""
     for segment in sequence.segments:
         inside = (segment.timeline_in_ms < time_ms <= segment.timeline_out_ms if end
                   else segment.timeline_in_ms <= time_ms < segment.timeline_out_ms)
         if inside:
-            rate = segment.source_duration_ms / max(1, segment.duration_ms)
+            rate = _segment_rate(segment)
             return segment, segment.source_in_ms + (time_ms - segment.timeline_in_ms) * rate
     return None, None
 
 
 def _to_time(segment, source_ms):
-    rate = segment.source_duration_ms / max(1, segment.duration_ms)
-    return round(segment.timeline_in_ms + (source_ms - segment.source_in_ms) / rate)
+    rate = _segment_rate(segment)
+    if not rate:
+        raise CaptionPathMismatch('定格片段的来源时刻不能唯一确定字幕位置，已停止重剪。')
+    delta = source_ms - segment.source_in_ms
+    return round(segment.timeline_in_ms + (delta if rate == 1 else delta / rate))
 
 
 def _source_of(sequence, segment):
@@ -816,7 +879,7 @@ def _without_seams(sequence):
     for segment in sorted(sequence.segments, key=lambda s: (s.timeline_in_ms, s.id)):
         last = joined[-1] if joined else None
         if (last is not None and last.timeline_out_ms == segment.timeline_in_ms
-                and last.source_out_ms == segment.source_in_ms
+                and last.source_out_ms == segment.source_in_ms and last.source_duration_ms
                 and _source_of(sequence, last) == _source_of(sequence, segment)
                 and last.source_duration_ms * segment.duration_ms == segment.source_duration_ms * last.duration_ms):
             joined[-1] = replace(last, source_out_ms=segment.source_out_ms, timeline_out_ms=segment.timeline_out_ms)
@@ -828,7 +891,7 @@ def _without_seams(sequence):
 
 def _source_clock(segment):
     """Project time -> source time on the clock of one V1 segment, also a little outside it."""
-    rate = segment.source_duration_ms / max(1, segment.duration_ms)
+    rate = _segment_rate(segment)
     return lambda time_ms: round(segment.source_in_ms + (time_ms - segment.timeline_in_ms) * rate)
 
 
@@ -1004,7 +1067,7 @@ def _silent_pieces(cue, before, after, targets):
         lo = max(cue.start_ms, segment.timeline_in_ms)
         hi = min(cue.end_ms, segment.timeline_out_ms)
         if hi > lo:
-            rate = segment.source_duration_ms / max(1, segment.duration_ms)
+            rate = _segment_rate(segment)
             spans.append((segment, segment.source_in_ms + (lo - segment.timeline_in_ms) * rate,
                           segment.source_in_ms + (hi - segment.timeline_in_ms) * rate))
 
@@ -1042,7 +1105,35 @@ def _caption_pieces(cue, words, before, after, targets):
             and cue.text[slice(*piece['chars'])].strip()], crossed
 
 
-def _carry_caption(project, cue, before, after, targets, output, *, taken=(), held=(), names=(), kept=False):
+def _project_edits(pieces, spans):
+    """Map the chosen source characters to their edited spelling. No new observation is created."""
+    claimed = set()
+    for piece in pieces:
+        lo, hi = piece['chars']
+        start, end = lo, hi
+        for a, b, c, d in spans:
+            if a < hi and lo < b:
+                piece['words'] = []  # edited text is indivisible and needs review
+            if b <= lo:
+                start = d + lo - b
+            elif a <= lo < b:
+                # Two disjoint cuts can touch one indivisible rewrite. Only
+                # the first carries it, but the second may have a real tail.
+                start = d if (a, b) in claimed and lo > a else c
+            if a < hi and lo < b:
+                claimed.add((a, b))
+            if b <= hi:
+                end = d + hi - b
+            elif a < hi < b:
+                end = d
+        piece['chars'] = (start, end)
+        for word in piece['words']:
+            word['char_start'] += start - lo
+            word['char_end'] += start - lo
+    return [piece for piece in pieces if piece['chars'][0] < piece['chars'][1]]
+
+
+def _carry_caption(project, cue, before, after, targets, output, *, taken=(), held=(), names=(), kept=False, edits=()):
     """Put one caption where ``after`` plays its sound, adding the rows to ``output``.
 
     Returns ``(entry, left_out)``. ``entry`` is None when the caption came through
@@ -1061,6 +1152,17 @@ def _carry_caption(project, cue, before, after, targets, output, *, taken=(), he
     receipts = project.studio_state[KEY]['instances']
     words, reason = _words(project, cue)
     pieces, crossed = _caption_pieces(cue, words, before, after, targets)
+    if crossed and not pieces and words:
+        # A clip can contain only half a word. Show the protected sentence once,
+        # mark it for listening and keep its full measurements in the source stash.
+        pieces, _ = _caption_pieces(cue, [], before, after, targets)
+    alignment = reason
+    if edits and not words and (raw := (receipts.get(cue.id) or {}).get('text')):
+        measured = replace(cue, text=raw)
+        observed, alignment = _words(project, measured)
+        if observed:
+            pieces, crossed = _caption_pieces(measured, observed, before, after, targets)
+            pieces = _project_edits(pieces, edits)
     came_whole = len(pieces) == 1 and pieces[0]['whole']
     entry = None if came_whole else _whole_caption(project, cue, before, words)
     typed, basis = is_typed(project.studio_state.get(TYPED), cue.id), part_basis(project, cue)
@@ -1091,16 +1193,31 @@ def _carry_caption(project, cue, before, after, targets, output, *, taken=(), he
             for word in adjusted:
                 word['char_start'] -= lo; word['char_end'] -= lo
             review = None
-            if words:
-                review = 'word_crosses_generated_cut' if crossed else None
+            if adjusted:
+                if crossed and not piece['whole']:
+                    review = 'word_crosses_generated_cut'
+                elif lo or hi != len(cue.text):
+                    review = '剪口截断了整句，请核对保留的字词'
             elif not piece['whole']:
-                review = 'generated_edit_cut_requires_manual_text_review:' + reason
-            _remember(project, item, cue, adjusted, reason, review, clock_delta=piece['moved'])
-            if not words and not piece['whole']:
+                review = ('剪口仅保留了部分发音，需听原声确认' if crossed else
+                          'generated_edit_cut_requires_manual_text_review:' + reason)
+            previous = receipts.get(cue.id) or {}
+            _remember(project, item, cue, adjusted, alignment if adjusted else reason, review, clock_delta=piece['moved'])
+            if not words and piece['whole'] and previous.get('words') and previous.get('text') != cue.text:
+                # These measurements belong to the earlier spelling. Keep the
+                # observation on its new clock, without labelling the edit as
+                # measured or letting an invalid source pass the word reader.
+                observed = copy.deepcopy(previous['words'])
+                source_clock = _source_clock(piece['origin'])
+                _retime(observed, lambda time: _to_time(target, source_clock(time)))
+                previous_alignment = previous.get('word_alignment', reason)
+                receipts[item.id].update(text=previous['text'], words=observed, word_alignment=previous_alignment,
+                                         word_base_words=copy.deepcopy(observed), word_base_alignment=previous_alignment)
+            if not adjusted and not piece['whole']:
                 receipts[item.id].pop(CLOCK, None)
             origin, clock = clip_names(before, piece['origin']), _source_clock(piece['origin'])
             _hang_on(receipts[item.id], origin, target.id)
-            if words:
+            if adjusted:
                 starts = basis and [dict(start, **{key: _to_time(target, start[key]) for key in ('start_ms', 'end_ms') if key in start})
                                     for start in starts_on(clock, basis[1], basis[0])]
                 bind_part(project, basis and (basis[0], starts), item, lo, 0, piece['source'], crossed,
@@ -1130,7 +1247,71 @@ def _carry_caption(project, cue, before, after, targets, output, *, taken=(), he
     return dict(entry, parts=list(shown), shown=shown, **({'typed': True} if typed else {})), left_out
 
 
-def remap_captions_to_sequence(project, before, after, *, locked=(), originals=None):
+def _frozen_offsets(project, before, after, locked=(), protected=()):
+    """Check holds before touching receipts. A still has no inverse source clock.
+
+    Follow a unique, same-length hold by its local time. A cut through the
+    caption or a missing/ambiguous hold cannot safely produce a source stash.
+    """
+    holds = [s for s in before.segments if s.source_in_ms == s.source_out_ms and s.duration_ms]
+    if not holds:
+        return {}
+    if not independent_captions(project) and project.cues:
+        raise CaptionPathMismatch('定格片段上的旧版字幕仍使用来源时间，请先转为独立字幕再重剪。')
+    unchanged = before.source_path == after.source_path and before.segments == after.segments
+    blocked = set(locked) | set(project.studio_state.get(DISABLED_KEY, ()))
+
+    def key(sequence, clip):
+        return _source_of(sequence, clip), clip.source_in_ms, clip.duration_ms
+
+    targets = {}
+    for segment in after.segments:
+        if segment.source_in_ms == segment.source_out_ms and segment.duration_ms:
+            targets.setdefault(key(after, segment), []).append(segment)
+    # Match both ways. One destination can name two old clips in its
+    # lineage; accepting those independently would stack both sets of words.
+    origins = {}
+    for hold in holds:
+        origins.setdefault(key(before, hold), []).append(hold)
+    moves = {}
+    for signature, old in origins.items():
+        candidates = targets.get(signature, ())
+        for origin in old:
+            matches = [s for s in candidates if origin.id in clip_names(after, s)] or candidates
+            if len(matches) == 1:
+                target, = matches
+                owners = [s for s in old if s.id in clip_names(after, target)] or old
+                if len(owners) == 1 and owners[0] is origin:
+                    moves[id(origin)] = target.timeline_in_ms - origin.timeline_in_ms
+    offsets = {}
+    for cue in project.cues:
+        words, _ = _words(project, cue)
+        start = min([cue.start_ms] + [word['start_ms'] for word in words])
+        end = max([cue.end_ms] + [word['end_ms'] for word in words])
+        touched = [s for s in holds if start < s.timeline_out_ms and s.timeline_in_ms < end]
+        if not touched:
+            continue
+        if unchanged or cue.speaker_id in blocked or cue.id in protected:
+            offsets[cue.id] = 0
+            continue
+        origin = touched[0]
+        if (len(touched) == 1 and id(origin) in moves
+                and origin.timeline_in_ms <= start and end <= origin.timeline_out_ms):
+            offsets[cue.id] = moves[id(origin)]
+            continue
+        raise CaptionPathMismatch(f'定格片段上的字幕 {cue.id} 无法唯一定位，已停止重剪并保留原稿。')
+    return offsets
+
+
+def _move_frozen_cue(project, cue, delta):
+    if not delta:
+        return cue
+    moved = copy.deepcopy(cue)
+    shift_caption(project, moved, delta)
+    return moved
+
+
+def remap_captions_to_sequence(project, before, after, *, locked=(), originals=None, protected=()):
     """Carry independent captions from one V1 arrangement to another.
 
     Used when a whole sequence is replaced (generate from the clip bin, return
@@ -1144,6 +1325,8 @@ def remap_captions_to_sequence(project, before, after, *, locked=(), originals=N
     show them; ``originals`` receives these and every caption that only lost
     some of its time. Locked or ripple-disabled caption tracks are not moved.
     """
+    locked, protected = frozenset(locked), frozenset(protected)
+    frozen = _frozen_offsets(project, before, after, locked, protected)
     ensure_independent_captions(project)
     skipped = caption_ripple_skipped(project, locked)
     before = _without_seams(before)
@@ -1151,8 +1334,8 @@ def remap_captions_to_sequence(project, before, after, *, locked=(), originals=N
     project.studio_state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
     output, dropped = [], []
     for cue in project.cues:
-        if cue.speaker_id in skipped:
-            output.append(cue)
+        if cue.speaker_id in skipped or cue.id in protected or cue.id in frozen:
+            output.append(_move_frozen_cue(project, cue, frozen.get(cue.id)))
             continue
         entry, left_out = _carry_caption(project, cue, before, after, targets, output)
         if entry is None:
@@ -1175,23 +1358,6 @@ def stash_generated_edit_captions(project, entries):
         assets = {path: asset for asset, path in media_paths(project).items()}
         entries = [dict(entry, anchor=dict(anchor, asset_id=assets.get(anchor['source_path'], '')))
                    if (anchor := entry.get('anchor')) else entry for entry in entries]
-        # Losing a row on the timeline must not lose its approved text.
-        # Preserve manual clears as records too, even though they have no visible text.
-        from ..subtitle_rules import subtitle_translation as st
-        records = st.read_records(project)
-        visible = project.generation_metadata.get(st.RENDER_KEY) or {}
-        confirmation = (project.generation_metadata.get('speaker_organization') or {}).get(
-            'single_speaker_confirmation') or {}
-        origins = confirmation.get('cue_origins') or {}
-        for entry in entries:
-            key = entry['cue']['id']
-            if key in origins and entry['cue']['speaker_id'] == confirmation.get('target'):
-                entry['cue'] = dict(entry['cue'], speaker_id=origins[key])
-            if 'translation' not in entry and key in records:
-                entry['translation'] = records[key]
-            elif 'translation' not in entry and visible.get(key):
-                entry['translation'] = st._record(visible[key], entry['cue']['text'],
-                    origin=st.ORIGIN_MANUAL, target=st.container_target(project), legacy=True)
         stash['entries'].extend(_json_snapshot(list(entries)))
 
 
@@ -1288,30 +1454,12 @@ def restore_generated_edit_captions(project, media_path, returned=None, *, clip=
         receipts.pop(part, None)
     cues = [cue for cue in project.cues if cue.id not in gone]
     used = {cue.id for cue in cues}
-    from ..subtitle_rules import subtitle_translation as st
-    confirmation = (project.generation_metadata.get("speaker_organization") or {}).get(
-        "single_speaker_confirmation") or {}
-    roles = (project.generation_metadata.get("speaker_recovery") or {}).get("roles") or {}
-    returned_records = {}
     for entry in back:
         cue = StudioCue(**entry['cue'])
-        if confirmation:
-            source = (confirmation.get("cue_origins") or {}).get(cue.id, cue.speaker_id)
-            if roles.get(source) == "merge:" + str(confirmation.get("target")):
-                cue.speaker_id = confirmation["target"]
-            elif source in roles and roles[source] in ("main", "game"):
-                cue.speaker_id = source
         take_back_review_mark(project, cue.id, entry)
         if cue.id in used:
             cue.id += '-part-' + uuid.uuid4().hex[:10]
         used.add(cue.id)
-        saved = entry.get('translation')
-        if isinstance(saved, dict):
-            if st.normalize_target(saved.get('target') or st.DEFAULT_TARGET) != st.container_target(project):
-                raise ValueError("返回原片前请先切回留存译文的语言，保存内容未变")
-            current = st.read_records(project).get(cue.id)
-            if current is None:
-                returned_records[cue.id] = saved
         if entry.get('receipt'):
             receipt = receipts[cue.id] = entry['receipt']
             follow_again(project, entry['cue'], receipt)
@@ -1331,8 +1479,6 @@ def restore_generated_edit_captions(project, media_path, returned=None, *, clip=
         if returned is not None:
             returned.append((cue, entry['cue']['id']))
     project.cues = sorted(cues, key=lambda c: (c.start_ms, c.end_ms, c.id))
-    if returned_records:
-        project._returned_caption_records = returned_records
     return len(back)
 
 

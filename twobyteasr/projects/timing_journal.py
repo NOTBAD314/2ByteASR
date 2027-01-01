@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import time
 import queue
@@ -24,6 +25,7 @@ from pathlib import Path
 
 from .studio_runtime_state import DirtyDomain
 
+_LOG = logging.getLogger(__name__)
 FOLDER = "timing-journal"
 _TIMING_WORK = DirtyDomain.CUE_TIMING | DirtyDomain.CUE_MODEL | DirtyDomain.TIMELINE_INDEX | DirtyDomain.SEQUENCE_STRUCTURE
 
@@ -59,9 +61,17 @@ class _Request:
     done: threading.Event | None = None
     stop: bool = False
     result: str | None = None
+    slot: bool = False
+    overflow: int = 0
+    report: str | None = None
 
 
 class TimingJournal:
+    # Room for bursts of small edits when a slow disk occupies all the full-project
+    # slots. Bound the extra scalar columns as well as the number of requests.
+    _overflow_limit = 128
+    _overflow_rows = 65536
+
     def __init__(self, project, project_path=None, *, frozen_cues=None):
         self.project = project
         self._path = project_path if callable(project_path) else (lambda: project_path)
@@ -79,6 +89,10 @@ class TimingJournal:
         # A managed request pins an existing root; mutable snapshots still
         # have a bounded number of in-flight column buffers.
         self._snapshot_slots = threading.BoundedSemaphore(16)
+        self._gate = threading.Lock()
+        self._overflow_count = self._overflow_size = 0
+        self._lost = self._write_error = self._timeout_error = None
+        self._stop_request = None
         self._process = None
         self._process_failed = False
         self._remote_tree = None
@@ -88,13 +102,50 @@ class TimingJournal:
         self._writer = None
         self._stopping = threading.Event()
 
-    def _submit(self, request, timeout=None):
-        if self._writer is None:
-            self._writer = threading.Thread(target=self._run, name="caption-timing-journal", daemon=True)
-            self._writer.start()
-        if self._buffered(request):
-            self._snapshot_slots.acquire()
-        self._requests.put(request)
+    @property
+    def last_error(self):
+        """A missing revision stays visible. A transient disk failure clears on retry."""
+        return self._lost or self._write_error or self._timeout_error
+
+    def _refuse(self, batch, reason):
+        if self._lost is None:
+            self._lost = f"字幕时间日志没有记录第 {batch.revision} 次修改，{reason}"
+            if threading.current_thread() is self._writer:
+                _LOG.error(self._lost)
+            else:
+                # Logging handlers may block on disk. Only enqueue the first
+                # lost revision while the producer owns the gate.
+                self._requests.put(_Request(None, report=self._lost))
+        return False
+
+    def _submit(self, request):
+        # Only enqueue and reserve under the gate. The consumer never holds it
+        # during a wait, a file operation or a call into the helper process.
+        with self._gate:
+            if self._stopping.is_set():
+                return False
+            if request.stop:
+                self._stop_request = request
+                self._stopping.set()
+                if self._writer is None:
+                    request.done.set()
+                    return True
+            if self._writer is None:
+                self._writer = threading.Thread(target=self._run, name="caption-timing-journal", daemon=True)
+                self._writer.start()
+            if self._buffered(request):
+                request.slot = self._snapshot_slots.acquire(blocking=False)
+                if not request.slot:
+                    batch = request.batch
+                    size = max(1, len(batch.ids), len(batch.rows) if batch.frozen_revision else len(batch.rows[0]))
+                    if (self._overflow_count >= self._overflow_limit
+                            or self._overflow_size + size > self._overflow_rows):
+                        return self._refuse(batch, "待写入的修改过多")
+                    request.overflow = size
+                    self._overflow_count += 1
+                    self._overflow_size += size
+            self._requests.put(request)
+            return True
 
     @staticmethod
     def _buffered(request):
@@ -134,7 +185,7 @@ class TimingJournal:
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         fence=getattr(self.project,'_caption_paint_fence',None)
         painted=fence[1] if fence and fence[0]==delta.revision and frozen else None
-        self._submit(_Request(self._path(), _Batch(delta.revision, delta.action_id, stamp, ids, keys, rows,
+        return self._submit(_Request(self._path(), _Batch(delta.revision, delta.action_id, stamp, ids, keys, rows,
                                                    frozen, painted, root)))
 
     def _record(self, batch, path):
@@ -267,39 +318,61 @@ class TimingJournal:
     def _run(self):
         while True:
             request = self._requests.get()
+            if request.report:
+                _LOG.error(request.report)
+                continue
             try:
                 if request.batch is not None:
-                    self._prepare(request.batch, request.path)
-                request.result = self._persist(request.path)
-            except OSError:
-                pass  # Retain pending rows at the original destination for retry.
+                    try:
+                        self._prepare(request.batch, request.path)
+                    except Exception as error:
+                        self._refuse(request.batch, str(error))
+                try:
+                    request.result = self._persist(request.path)
+                    self._write_error = None
+                except Exception as error:
+                    # _persist retains pending rows at their original destinations.
+                    message = f"字幕时间日志写入失败，保留待重试：{error}"
+                    if self._write_error != message:
+                        _LOG.error(message)
+                    self._write_error = message
             finally:
-                if self._buffered(request):
+                if request.slot:
                     self._snapshot_slots.release()
+                elif request.overflow:
+                    with self._gate:
+                        self._overflow_count -= 1
+                        self._overflow_size -= request.overflow
+                if request.stop and self._process is not None:
+                    try:
+                        self._process.close()
+                    except Exception as error:
+                        self._write_error = f"字幕时间日志辅助进程关闭失败：{error}"
+                        _LOG.error(self._write_error)
+                    finally:
+                        self._process = None
                 if request.done is not None:
                     request.done.set()
-            if request.stop or (self._stopping.is_set() and self._requests.empty()):
-                if self._process is not None:
-                    self._process.close()
-                    self._process = None
+            if request.stop:
                 return
 
     def _barrier(self, wait, timeout, stop):
-        if self._writer is None or self._stopping.is_set():
+        if not stop and (self._writer is None or self._stopping.is_set()):
             return None
         deadline = time.monotonic() + timeout
-        request = _Request(self._path(), done=threading.Event() if wait else None, stop=stop)
-        try:
-            self._submit(request, timeout)
-        except queue.Full:
-            if stop:
-                self._stopping.set()
-            return None
-        if stop:
-            self._stopping.set()
+        request = self._stop_request
+        if request is None:
+            request = _Request(self._path(), done=threading.Event() if wait else None, stop=stop)
+            if not self._submit(request):
+                if not stop:
+                    return None
+                request = self._stop_request
         if wait:
-            request.done.wait(max(0, deadline-time.monotonic()))
-        return request.result
+            if not request.done.wait(max(0, deadline-time.monotonic())):
+                self._timeout_error = "字幕时间日志仍在等待写入或关闭"
+                return None
+            self._timeout_error = None
+        return request.result if not self.last_error else None
 
     def flush(self, wait=True, timeout=3.0):
         return self._barrier(wait, timeout, False)

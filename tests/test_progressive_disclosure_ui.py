@@ -216,6 +216,7 @@ def test_only_workflow_recommended_models_get_recommendation_badge():
     assert {model.key for model in MODELS if model.recommended} == {
         "mai_latest",
         "mosi_moss_pro",
+        "qwen_audio_4",  # 2026-12-31 (user): in the place of Qwen Audio 3.1
         "moss",
         "firered",
         "qwen_local",

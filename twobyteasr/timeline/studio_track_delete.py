@@ -5,6 +5,8 @@ import copy
 from PySide6.QtGui import QUndoCommand
 from PySide6.QtWidgets import QApplication
 
+from ..projects.settings_by_id import (STREAM_LANES_FOLDED, put_back_speaker_settings, speaker_setting_paths, state_without_tracks,
+                                       take_speaker_settings)
 from ..projects.studio_runtime_state import DirtyDomain as D, state_for
 from .studio_commands import SpliceCuesCommand
 from .studio_edit_sequence import sequence_of, replace_runtime_sequence
@@ -28,7 +30,8 @@ class AddSubtitleTrackCommand(QUndoCommand):
         dirty = D.CUE_MODEL | D.CUE_TIMING | D.TIMELINE_INDEX | D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW | D.AUTOSAVE | D.TIMELINE_PIXELS
         with state_for(project).transaction(project, action_id=self.text(), dirty=dirty):
             if forward:
-                project.speakers.append(copy.deepcopy(self.speaker))
+                # A new list: after undo and redo the current one is held by the previous command.
+                project.speakers = [*project.speakers, copy.deepcopy(self.speaker)]
                 project.studio_state['speaker_track_order'] = self.before_order+[self.speaker.id]
                 ensure_speaker_names(project)
             else:
@@ -80,8 +83,9 @@ class DeleteTrackCommand(QUndoCommand):
         if self.media_only:
             from .studio_transitions import KEY as transition_key
             fields = read_fields(project, 'studio_state')
-            touched = ('audio_solo_track_ids', 'audio_track_gain_db', 'primary_video_track_id',
-                       'audio_master_track_id', 'audio_master_mode', transition_key)
+            touched = ('audio_solo_track_ids', 'audio_track_gain_db', 'audio_keyframes', 'audio_stem_replacements',
+                       'speaker_audio_sources', 'primary_video_track_id', 'audio_master_track_id', 'audio_master_mode',
+                       transition_key)
             self.before_state = {key: copy.deepcopy(fields[key]) for key in touched if key in fields}
             self.after_state = copy.deepcopy(self.before_state)
         else:
@@ -164,10 +168,15 @@ class DeleteTrackCommand(QUndoCommand):
                 for clip in sound.clips:
                     clip.linked_video_clip_id = '';clip.link_group_id = ''
         self.after['av_track_groups'] = [g for g in self.after['av_track_groups'] if g.video_track_id not in videos and g.audio_track_id not in audios]
-        self.after_state['audio_solo_track_ids'] = [key for key in self.after_state.get('audio_solo_track_ids', []) if key not in videos | audios]
-        gains = self.after_state.get('audio_track_gain_db')
-        if isinstance(gains, dict):
-            for key in videos | audios:gains.pop(key,None)
+        # The lanes with a video track's further sound streams go with it (validation drops them).
+        gone = videos | audios | {t.id for t in project.audio_tracks if t.stream_ordinal >= 0 and t.linked_video_track_id in videos}
+        self.after_state.update(state_without_tracks(self.after_state, gone))
+        # Folding is a view choice outside the undo history: only the deleted track's own fold is taken out and put back.
+        self._folded = videos.intersection(read_fields(project, 'studio_state').get(STREAM_LANES_FOLDED) or ())
+        # A source remembers the video tracks it has given its stream lanes to and gives them only once.
+        self._stream_lanes_for = {a.asset_id: list(a.audio_metadata['stream_lanes_for']) for a in project.media_pool
+                                  if videos.intersection(a.audio_metadata.get('stream_lanes_for') or ())}
+        self._videos = videos
         if primary_video_track_id(project) in videos:
             from .studio_edit_sequence import VideoSegment
             new_primary = next(iter(self.after['video_tracks']), None)
@@ -180,7 +189,7 @@ class DeleteTrackCommand(QUndoCommand):
             self.sequence_changed = True
         # Removal of an explicitly chosen old owner ends that exclusive
         # choice; undo restores it. A remaining offline Solo stays Solo.
-        if self.after_state.get('audio_master_track_id') in videos | audios:
+        if self.after_state.get('audio_master_track_id') in gone:
             self.after_state['audio_master_track_id'] = ''
             self.after_state['audio_master_mode'] = 'mix_all'
         if not self.after['video_tracks'] and not self.after['audio_tracks']:
@@ -225,6 +234,18 @@ class DeleteTrackCommand(QUndoCommand):
     def video_tracks_after(self):
         return self.after['video_tracks']
 
+    def _stream_lane_records(self, undo):
+        project = self.project
+        if self._folded:
+            folded = set(project.studio_state.get(STREAM_LANES_FOLDED) or ())
+            project.studio_state[STREAM_LANES_FOLDED] = sorted(folded | self._folded if undo else folded - self._folded)
+        for asset in project.media_pool:
+            given = self._stream_lanes_for.get(asset.asset_id)
+            if given is not None:
+                now = asset.audio_metadata.get('stream_lanes_for') or []
+                now = [*given, *(key for key in now if key not in given)] if undo else [key for key in now if key not in self._videos]
+                asset.audio_metadata = {**asset.audio_metadata, 'stream_lanes_for': now}
+
     def _apply(self, undo):
         project = self.project
         fields = self.before if undo else self.after
@@ -234,7 +255,8 @@ class DeleteTrackCommand(QUndoCommand):
         try:
             with state_for(project).transaction(project, action_id=self.text(), dirty=self.dirty,
                                                 selection_after=selected,
-                                                studio_state_keys=self.state_keys if self.media_only else None,
+                                                studio_state_keys=({*self.state_keys, *([STREAM_LANES_FOLDED] if self._folded else ())}
+                                                                   if self.media_only else None),
                                                 replace_media=self.media_only and state_for(project)._active is None) as transaction:
                 if self.media_only:
                     transaction.preserved_captions = vars(project).get('_caption_revision')
@@ -242,6 +264,7 @@ class DeleteTrackCommand(QUndoCommand):
                 for key in self.state_keys:
                     if key in state:project.studio_state[key]=copy.deepcopy(state[key])
                     else:project.studio_state.pop(key,None)
+                self._stream_lane_records(undo)
                 if self.sequence_changed:
                     replace_runtime_sequence(project,copy.deepcopy(self.before_sequence if undo else self.after_sequence))
         finally:
@@ -304,11 +327,11 @@ class DeleteSubtitleTracksCommand(SpliceCuesCommand):
 
     Keep the removed captions and display edges. Publish a fresh list of speaker
     references and a fresh track order on each replay so a later append cannot
-    change the stored history. Before, a click copied the whole project eight times
+    change the stored history. The speakers' own settings go with them: a number is handed
+    out again, and the next speaker would take them over. Before, a click copied the whole project eight times
     (0.45 s on 340 captions) and replaced every project setting on undo.
     """
     also_dirty = D.PROJECT_METADATA | D.ADVANCED_PREVIEW | D.CUE_SELECTION
-    also_state_keys = ('speaker_track_order',)
 
     def __init__(self, project, track_ids, page=None, *, text='删除字幕轨道', refreshed=None):
         ids = set(track_ids)
@@ -330,6 +353,9 @@ class DeleteSubtitleTracksCommand(SpliceCuesCommand):
         self._orders = order, None if order is None else [key for key in order if key not in ids]
         self._edges = uncovered_display_edges(project, self._before_cues, self._speakers[1])
         self.also_cue_ids = frozenset(self._edges)
+        self._setting_paths, self._settings = speaker_setting_paths(project, ids), []
+        self.also_state_keys = ('speaker_track_order', *{path[1] for path in self._setting_paths if path[0] == 'studio_state'})
+        self.also_generation_keys = tuple({path[1] for path in self._setting_paths if path[0] == 'generation_metadata'})
         timeline = getattr(page, 'timeline', None)
         self._focus = {key: copy.deepcopy(getattr(timeline, key)) for key in _TIMELINE_FOCUS if hasattr(timeline, key)}
 
@@ -339,7 +365,7 @@ class DeleteSubtitleTracksCommand(SpliceCuesCommand):
         Not the removed captions' word evidence: a deletion leaves it as it is, and copying it
         twice was most of what a click still cost."""
         removed = [cue.id for cue in self._before_cues]
-        paths = {('speakers',), ('studio_state', 'speaker_track_order')}
+        paths = {('speakers',), ('studio_state', 'speaker_track_order'), *self._setting_paths}
         if self._translations is not None:
             for key in removed:
                 paths.update([('generation_metadata', 'translations', key),
@@ -362,6 +388,10 @@ class DeleteSubtitleTracksCommand(SpliceCuesCommand):
             project.studio_state.pop('speaker_track_order', None)
         else:
             project.studio_state['speaker_track_order'] = list(order)
+        if forward:
+            self._settings = take_speaker_settings(project, self._setting_paths, self.track_ids)
+        else:
+            put_back_speaker_settings(project, self._settings)
 
     def _apply(self, *args, **kwargs):
         project, speakers, cues = self.project, self.project.speakers, self.project.cues
@@ -380,6 +410,14 @@ class DeleteSubtitleTracksCommand(SpliceCuesCommand):
         def show(undone):
             if page is not None and page.project is project:
                 timeline = page.timeline
+                # The page keeps its own copy of the eyes; the captions it lists and draws go by that one.
+                eyes = getattr(page, '_subtitle_track_visibility', {})
+                saved = project.studio_state.get('subtitle_track_visibility') or {}
+                for key in tracks | {'speaker:' + key for key in tracks}:
+                    if key in saved:
+                        eyes[key] = bool(saved[key])
+                    else:
+                        eyes.pop(key, None)
                 if not undone:
                     timeline.selected_track_header = None
                     timeline.selected_video_clip_id = ''

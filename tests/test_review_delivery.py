@@ -28,6 +28,9 @@ def project(n=100):
 
 def test_recovery_keeps_large_review_detached_even_when_words_change(tmp_path):
     p = project()
+    # These word intervals belong to the edited timeline. Current readers
+    # reject ambiguous old recordings instead of inferring a coordinate system.
+    p.render_settings['_cue_domain'] = 'timeline'
     p.studio_state[REVIEW_KEY] = dict(version=1, round_id='round',
         rows={c.id: dict(base=c.text, issues=[dict(reason='候选'*32)]) for c in p.cues})
     p.studio_state['caption_timeline'] = dict(instances={'0': dict(words=[])})

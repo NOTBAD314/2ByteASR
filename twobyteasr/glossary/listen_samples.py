@@ -978,12 +978,17 @@ class Store:
 
     # ---- optional short sound -------------------------------------------------------------------
 
-    def put_audio(self, sample, data, *, format="pcm_s16le_16k_mono", seconds=None):
+    def put_audio(self, sample, data, *, format="pcm_s16le_16k_mono", seconds=None, require_consent=False, decision_id=None):
         """Keep one short clip for a sample. False when it is too long or the sample is gone."""
         if not data or len(data) > AUDIO_CLIP_BYTES:
             return False
         with self.transaction() as db:
-            if db.execute("SELECT 1 FROM samples WHERE id=? AND died IS NULL", (sample,)).fetchone() is None:
+            if require_consent:
+                options = self.settings()
+                if options.get("keep_audio") is not True or options.get("enabled", True) is not True:
+                    return False
+            if db.execute("""SELECT 1 FROM samples WHERE id=? AND died IS NULL AND valid=1 AND disabled=0
+                             AND (? IS NULL OR decision_id=?)""", (sample, decision_id, decision_id)).fetchone() is None:
                 return False
             db.execute("INSERT OR REPLACE INTO audio VALUES(?,?,?,?,?,?)",
                        (sample, format, seconds, len(data), sqlite3.Binary(data), now()))

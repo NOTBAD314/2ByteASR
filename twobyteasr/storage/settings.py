@@ -17,7 +17,7 @@ DEFAULT_SETTINGS = {
         "primary_asr_backend": "moss",
         "qwen_asr_backend": "api",
         "haas_quantization": "q8_0",
-        "haas_device": "cpu",
+        "haas_device": "auto",
         "haas_diarization": False,
         "qwen_asr_model": "Qwen/Qwen3-ASR-1.7B",
         "qwen_asr_api_provider": "qwen31_filetrans",
@@ -403,7 +403,7 @@ def _merge_known_settings(defaults, payload):
     }
     allowed_backends["qwen_alignment_profile"]={"official-v1","ultra-v5"}
     allowed_backends["haas_quantization"] = {"q8_0", "f16", "q4_k"}
-    allowed_backends["haas_device"] = {"cpu", "cuda"}
+    allowed_backends["haas_device"] = {"auto", "cpu", "cpu_only", "cuda"}  # "cpu": the old default, same as "auto"
     for key, allowed in allowed_backends.items():
         value = result["models"][key]
         if value not in allowed:

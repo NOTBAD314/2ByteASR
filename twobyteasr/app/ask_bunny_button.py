@@ -10,7 +10,7 @@ colour now and the other places to go are pale, so this one still stands out, in
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QElapsedTimer, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QEasingCurve, QElapsedTimer, QEvent, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap, QRegion
 from PySide6.QtWidgets import QPushButton, QSizePolicy
 
@@ -45,12 +45,26 @@ class AskBunnyButton(QPushButton):
         self._breath_clock = QElapsedTimer()
         self._curve = QEasingCurve(QEasingCurve.Type.OutCubic)
 
-    def _breathe(self) -> None:
-        window = self.window()
-        if window is not None and not window.isActiveWindow():
+    def _sync_breath(self) -> None:
+        if self.isVisible() and self.window().isActiveWindow():
+            if not self._breath.isActive():
+                self._breath.start()
+        else:
+            self._breath.stop()
             if self._phase:
                 self._phase = 0.
                 self._update_halo()
+
+    def event(self, event):
+        # Qt forwards WindowActivate / WindowDeactivate to visible children.
+        # ActivationChange itself is sent only to the top-level owner.
+        if event.type() in (QEvent.Type.WindowActivate, QEvent.Type.WindowDeactivate):
+            self._sync_breath()
+        return super().event(event)
+
+    def _breathe(self) -> None:
+        if not self.window().isActiveWindow():
+            self._sync_breath()
             return
         self._phase = self._curve.valueForProgress((self._breath_clock.elapsed() % BREATH_MS) / BREATH_MS)
         self._update_halo()
@@ -84,7 +98,7 @@ class AskBunnyButton(QPushButton):
         super().showEvent(event)
         if not self._breath_clock.isValid():
             self._breath_clock.start()
-        self._breath.start()
+        self._sync_breath()
 
     def queue_prewarm(self):
         # 兔白's pictures for the chat card and the save question, prepared while nothing happens,

@@ -199,7 +199,9 @@ def test_single_cue_uses_scene_only_for_raster_only_backend(app,native_supported
     page._revision_store = SimpleNamespace(render=None)
     page.position_overlay = SimpleNamespace(_content_rect=lambda:QRectF())
     scene = CaptionScene(page)
-    assert scene.present([SimpleNamespace(id='ordinary',effect_id='none')],500) is expected
+    from twobyteasr.projects.studio_project import StudioCue
+    cue = StudioCue('ordinary', 0, 1000, 'plain', effect_id='none')
+    assert scene.present([cue], 500) is expected
     assert scene.active is expected
     assert bool(calls) is expected
     scene.close()

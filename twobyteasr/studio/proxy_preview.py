@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QLabel, QMenu, QToolButton
 
 from ..playback.playback_plan import own_raster, playback_plan
 from ..rendering.caption_scene import active_cues
+from ..i18n import tr
 from .proxy_engine import Engine
 
 
@@ -76,7 +77,7 @@ class Preview(QObject):
         self.stats = deque(maxlen=1024)
         self.events = deque(maxlen=256)
         self.button = QToolButton(page)
-        self.button.setText("代理")
+        self.button.setText(tr("代理"))
         self.button.setPopupMode(QToolButton.InstantPopup)
         self.menu = QMenu(self.button)
         self.button.setMenu(self.menu)
@@ -100,7 +101,7 @@ class Preview(QObject):
             ("检查缓存", "list"),
             ("清除代理并停用", "clear"),
         ):
-            self.menu.addAction(label, lambda checked=False, k=op: self.control(k))
+            self.menu.addAction(tr(label), lambda checked=False, k=op: self.control(k))
         self.watch = QTimer(self)
         self.watch.setInterval(12)
         self.watch.setTimerType(Qt.PreciseTimer)
@@ -108,7 +109,7 @@ class Preview(QObject):
         page.navigation_preview.connect(self.request)
         page.destroyed.connect(lambda *_: self._unwatch())
         page.destroyed.connect(lambda *_: self.engine.close())
-        self.note("智慧代理")
+        self.note(tr("智慧代理"))
         self.idle = QTimer(self)
         self.idle.setInterval(250)
         self.idle.timeout.connect(self.prepare)
@@ -149,7 +150,8 @@ class Preview(QObject):
         if op == "rebuild":
             self.reset()
         self.engine.control(op)
-        self.note(f"{op} · 背景补全 {self.engine.fill}")
+        background = tr("后台补全已开启") if self.engine.fill else tr("后台补全已关闭")
+        self.note(f"{op} · {background}")
         if op in ("auto", "fast", "rebuild"):
             self.request(int(self.page.timeline.playhead_ms), "seek")
 

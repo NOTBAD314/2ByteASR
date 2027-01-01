@@ -87,7 +87,9 @@ def run(lines, *, maintain=None, service_factory=None):
     heard = threading.Event()
     threading.Thread(target=listen, args=(lines, busy, cancel, heard), name='storage-maintenance-pipe',
                      daemon=True).start()
-    if not heard.wait(FIRST_WORD_TIMEOUT_S) or cancel.is_set() or busy.is_set():
+    if not heard.wait(FIRST_WORD_TIMEOUT_S):
+        raise TimeoutError('No maintenance command')
+    if cancel.is_set() or busy.is_set():
         return None
     if service_factory is None:
         from .storage_service import StorageService
@@ -123,9 +125,18 @@ def main():
     os.environ['TWOBYTEASR_PROCESS_ROLE'] = 'storage-maintenance'
     try:
         status = run(_stdin_lines())
+        if status is None:
+            # The window went busy, stopped or closed the pipe before the
+            # first scan. Leave a fresh receipt so this is never mistaken
+            # for a completed pass (or a missing result after a crash).
+            from .storage_service import StorageService
+            status = 'interrupted'
+            StorageService().write_state_json('maintenance-result.json', dict(time=time.time(), status=status))
     except Exception:
         return 1
-    return 0 if status == 'completed' else 2
+    # A cooperative stop is normal. Only the receipt grants the long
+    # interval, while real partial failures remain visible to diagnostics.
+    return 0 if status in ('completed', 'interrupted') else 2
 
 
 if __name__ == '__main__':

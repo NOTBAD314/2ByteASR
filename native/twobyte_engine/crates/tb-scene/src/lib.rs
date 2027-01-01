@@ -11,10 +11,12 @@
 //!
 //! This crate knows nothing about the GPU or about Python.
 
+mod frame;
 mod graph;
 mod ir;
 mod runs;
 
+pub use frame::*;
 pub use graph::{MAX_SIDE, ResolvedCamera, SceneError};
 pub use ir::*;
 pub use runs::{RenderRun, RunKind};

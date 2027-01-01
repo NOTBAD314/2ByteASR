@@ -376,12 +376,27 @@ class StudioProjectFlowMixin:
         """
         bar = getattr(self, "studio_toolbar", None)
         order = tuple(getattr(self, "_studio_toolbar_collapse_order", ()))
-        # Keep the existing audio menu next to Workspace in a narrow audio layout.
+        switch = getattr(self, 'workspace_modes', None)
+        if switch is not None:
+            switch.setVisible(editing)
+            switch.fit(self.width())
+            simple = editing and switch.minimal
+            self.output_add_button.setVisible(not hub and not simple)
+            if simple:
+                # Hidden by the mode, not by lack of room. Resizing and the
+                # return pass must never put these back on the main bar.
+                optional = {self.object_mask_button, self.audio_process_button}
+                for widget in optional:
+                    widget.hide()
+                order = tuple(widget for widget in order if widget not in optional)
+        # The preset switch stays on the bar. Its full menu is the first
+        # entry in overflow, so keep the mask command, or audio in its own
+        # layout, available for editing as long as there is room.
         audio = getattr(self, 'audio_process_button', None)
         owner = getattr(self, 'panel_layout', None)
         if editing and audio in order and owner is not None and owner.store.active == 'audio':
             order = tuple(button for button in order if button is not audio)
-            order = (*order[:-1], audio, *order[-1:])
+            order = (*order, audio)
         fallbacks = []
         if editing:
             for name in ('bilingual_toggle_button', 'studio_export_button'):
@@ -467,7 +482,9 @@ class StudioProjectFlowMixin:
             if needed() <= available:
                 break
             widget.setVisible(False)
-            collapsed.append(widget)
+            # Export and bilingual controls are the last to leave. Promote
+            # them ahead of the less frequent view commands in the menu.
+            collapsed.insert(0, widget)
 
     def dragEnterEvent(self, event) -> None:
         from .studio_source_monitor import read_media_part

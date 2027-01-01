@@ -45,9 +45,12 @@ def mix(a, b, share):
 def readable(style):
     """The same style with an edge its letters can be read against."""
     need = PLATED if style.get('plate', 'none') != 'none' else LETTERS
-    if need == LETTERS and style.get('edge', 3) < THIN:
-        style = dict(style, edge=THIN)      # with no plate the rim is all that separates the words from the video
     letters, edge = style['light'], style['deep']
+    # On dark footage, dark lettering has only its light rim. Three design
+    # pixels leave one visible pixel outside the glyph in a 640-wide player.
+    minimum = 3. if luminance(letters) < .18 else THIN
+    if need == LETTERS and style.get('edge', 3) < minimum:
+        style = dict(style, edge=minimum)
     if contrast(letters, edge) >= need:
         return style
     darker = luminance(edge) <= luminance(letters)

@@ -1,7 +1,7 @@
 """Closed video GOPs and a continuous audio track, private to final exports."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict
 from fractions import Fraction
 from hashlib import sha256
@@ -21,9 +21,9 @@ def fingerprint(value):
     return sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
 
 
-def transfer(path, cancelled, target=None):
+def transfer(path, cancelled, target=None, *, source=None):
     digest = sha256()
-    with Path(path).open('rb') as stream:
+    with (Path(path).open('rb') if source is None else nullcontext(source)) as stream:
         while block := stream.read(1024 * 1024):
             _check_cancelled(cancelled)
             digest.update(block)
@@ -78,12 +78,32 @@ def captions(raw, parts, rate, origin, *, scoped_styles=False):
     return fingerprint(header), [fingerprint(lines) for lines in rows]
 
 
+def _audio_program(layers, inputs):
+    """Keep every mix instruction and the verified bytes in input order.
+
+    A retimed clip is staged under a fresh private name on each attempt.
+    The canonical source, exact derived audio, demux format and timing
+    identify that input, not its random scratch directory. Validation
+    still reopens both actual paths at finish.
+    """
+    program = []
+    for row in layers:
+        source = Path(row['source_path']).absolute()
+        primary = Path(row.get('original_source_path') or source).absolute()
+        program.append((dict(row, source_path=str(primary)), inputs[str(primary)],
+                        source.suffix.lower(), inputs[str(source)]))
+    return program
+
+
 def _picture_inputs(graph, video, files):
+    # Unscoped inputs have no range proof. Keep unknown assets in the key.
     # Ignore only proven sound-only assets. A file also used on any video
     # track (including muted, disabled or linked clips) stays a picture input.
     if not graph.get('video_tracks'):
         return files
     used = {clip['asset_id'] for track in graph['video_tracks'] for clip in track.get('clips', ())}
+    if all(asset.get("asset_id") in used for asset in graph["media_pool"]):
+        return files
     pool, sounds, visible = [], set(), set()
     for asset in graph['media_pool']:
         audio_only = (asset.get('asset_id') not in used
@@ -224,15 +244,25 @@ class SegmentIndex:
             edges = [0] + [b for _,b in self.parts if not any(a < b < z for a,z in spans)]
             self.parts = list(zip(edges, edges[1:]))
         graph = job.direct_video_graph
-        video = {k:v for k,v in graph.items() if k not in ('audio_mix', 'audio_tracks')}
-        self.media_files = {str(Path(a['canonical_source']).resolve()) for a in graph['media_pool']}
-        audio = graph.get('audio_mix', [])
-        self.audio_files = {str(Path(a['source_path']).resolve()) for a in audio}
+        from .render_inputs import render_inputs
+        active = render_inputs(graph, job)
+        handles = None
+        self.media_files = set(active.picture)
+        if transition:
+            # The clean graph need not contain the pictures on both seam handles.
+            original = dict(graph, video_tracks=transition['tracks'], clip_transitions=transition['seams'])
+            handles = render_inputs(original, job)
+            self.media_files.update(handles.picture)
+        video = active.video_key(graph, handles=handles)
+        audio = active.layers
+        self.audio_files = active.audio
+        self.digest_work = dict(hits=0, scans=0, read_bytes=0)
         self.files = {str(Path(ffmpeg).resolve())}
         if transition:
             self.files.add(str(Path(__file__).with_name('effect_stream.py').resolve()))
         # A renderer update changes bitstream provenance even with identical FFmpeg settings.
-        for module in ('delta_export', 'export_checkpoints', 'studio_render', 'export_filtergraph', 'parallel_video_export',
+        for module in ('delta_export', 'render_inputs', 'render_digest', 'export_checkpoints', 'studio_render',
+                       'export_filtergraph', 'parallel_video_export',
                        'native_frame_windows', 'parallel_audio_export', 'audio_export', 'static_caption_timeline'):
             source = Path(__file__).with_name(module+'.py')
             if source.exists():
@@ -289,7 +319,7 @@ class SegmentIndex:
             if not driver:
                 raise ValueError('unknown NVENC driver')
             devices = [*devices, driver, os.environ.get('CUDA_VISIBLE_DEVICES')]
-        visual_sources = self.inputs[0] if transition else _picture_inputs(graph, video, self.inputs[0])
+        visual_sources = self.inputs[0] if transition else _picture_inputs(video, video, self.inputs[0])
         self.base = dict(source=fingerprint(visual_sources), timeline=fingerprint([common, video, transition]),
                          encoder=fingerprint([settings, devices, context.get('decode_backend'), context.get('_split_color')]),
                          styles=fingerprint([header, self.inputs[1]]))
@@ -315,8 +345,8 @@ class SegmentIndex:
                          and not graph.get('canvas_background') and not context.get('static_ffmpeg')
                          and all(_plain_cut(clip) for clip in clips))
         self.rows = rows
-        self.keys['audio'] = fingerprint([common, audio, audio_settings, self.inputs[2],
-                                         self.inputs[0]])
+        self.keys['audio'] = fingerprint([common, _audio_program(audio, self.inputs[2]), audio_settings,
+                                         {k: self.inputs[0][k] for k in self.tools}])
         self.old = {}
         self.hits = set()
         self.restored = {}
@@ -356,10 +386,12 @@ class SegmentIndex:
             lock.unlock()
 
     def identities(self):
-        fonts = sorted({str(p) for root in self.fonts for p in root.glob('*') if p.is_file()})
+        from .render_digest import verified_digest
+        # Re-enumerate the directory at finish. Adding a face can alter glyph fallback.
+        fonts = sorted({str(p.absolute()) for root in self.fonts for p in root.glob('*') if p.is_file()})
         records = {}
         for name in sorted(self.files | self.audio_files | set(fonts)):
-            records[name] = transfer(name, self.cancelled)
+            records[name] = verified_digest(name, self.cancelled, transfer, self.digest_work)
         return [{n:records[n] for n in group} for group in (self.files, fonts, self.audio_files)]
 
     def bind_command(self, index, job, command):
@@ -467,8 +499,14 @@ class SegmentIndex:
 
     def finish(self, files, audio):
         from .parallel_video_export import SourceChanged
-        if (self.identities() != self.inputs or
-                (self.ass_path and transfer(self.ass_path, self.cancelled) != self.ass)):
+        try:
+            changed = (self.identities() != self.inputs or
+                       (self.ass_path and transfer(self.ass_path, self.cancelled) != self.ass))
+        except InterruptedError:
+            raise
+        except OSError as exc:
+            raise SourceChanged('导出所用文件无法复核，保留原成片') from exc
+        if changed:
             raise SourceChanged('来源、字幕或字体已改变，保留原成片')
         paths = {str(i):p for i,p in enumerate(files)}
         if audio:
@@ -486,7 +524,8 @@ class SegmentIndex:
         if self.hits and self.reason == '首次建立索引':
             self.reason = '已从断点继续'
         summary = f'重编 {len(encoded)} 段，复用 {len(reused)} 段 · {sound} · 重新封装 · {self.reason}'
-        return dict(summary=summary, reason=self.reason, reused=reused, encoded=encoded, audio=sound, mux='copy')
+        return dict(summary=summary, reason=self.reason, reused=reused, encoded=encoded, audio=sound, mux='copy',
+                    dependency_checks=dict(self.digest_work))
 
 
 def render_stills(job, ffmpeg, sparse, native_filter, ass, encoder, width, height, fps,

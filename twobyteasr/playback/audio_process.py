@@ -78,6 +78,7 @@ class AudioProcessBridge(QObject):
         self.process = self.connection = None
         self._stderr = None
         self._closed = False
+        self._shutdown_deadline = None
         self._session = 0
         self._endpoint_generation = 0
         self._broken = False
@@ -107,12 +108,16 @@ class AudioProcessBridge(QObject):
         connection,process = self.connection,self.process
         self.connection = self.process = None
         self._ack_pending = False
-        if process is not None:
-            self._diagnostic('exit', child_pid=process.pid, exit_code=process.poll(),
-                termination='child_exit' if process.poll() is not None else 'parent_retire')
-            from ..system.processes import stop_process_tree
-            stop_process_tree(process)
-        if connection is not None:connection.close()
+        try:
+            if process is not None:
+                self._diagnostic('exit', child_pid=process.pid, exit_code=process.poll(),
+                    termination='child_exit' if process.poll() is not None else 'parent_retire')
+                from ..system.processes import stop_process_tree
+                if stop_process_tree(process, deadline_monotonic=self._shutdown_deadline) is False:
+                    self._diagnostic('shutdown_timeout', child_pid=process.pid)
+        finally:
+            if connection is not None:
+                connection.close()
         if self._stderr is not None:
             collector, reader = self._stderr
             self._stderr = None
@@ -370,25 +375,34 @@ class AudioProcessBridge(QObject):
         _send(self.connection, {'kind':'capture','payload':payload})
 
     def prepare_shutdown(self):
+        if self._shutdown_deadline is None:
+            self._shutdown_deadline = time.monotonic() + 8.
         self.cancel_pending_io()
 
     @Slot()
     def shutdown(self):
         self._closed = True
-        if self._watchdog is not None:self._watchdog.stop()
+        if self._shutdown_deadline is None:
+            self._shutdown_deadline = time.monotonic() + 8.
         try:
+            if self._watchdog is not None:
+                self._watchdog.stop()
             if self.connection is not None:
                 _send(self.connection, {'kind':'shutdown'})
             if self.process is not None:
-                try: self.process.wait(timeout=1.5)
-                except subprocess.TimeoutExpired:
-                    from ..system.processes import stop_process_tree
-                    stop_process_tree(self.process)
-        except (OSError, EOFError):
+                grace = max(0., min(1.5, self._shutdown_deadline - time.monotonic()))
+                self.process.wait(timeout=grace)
+        except (OSError, EOFError, subprocess.TimeoutExpired):
             pass
         finally:
-            self._retire()
-            QThread.currentThread().quit()
+            # Retire owns the single stop of the process tree. Even a failed
+            # pipe close must allow the audio thread's event loop to exit.
+            try:
+                self._retire()
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                self._diagnostic('shutdown_error', error_code=type(exc).__name__)
+            finally:
+                QThread.currentThread().quit()
 
 
 def main(args=None):

@@ -331,15 +331,19 @@ def translate_runtime_cues(cues, runtime_context, legacy, *, provider=None, prio
         for key in selected:
             fake.generation_metadata["translation_records"]["records"].pop(key)
     snapshot = (getattr(runtime_context, "provider_snapshots", {}) or {}).get("polish")
+    choice = getattr(runtime_context, 'local_translator', None)
+    if provider is None and choice is not None:
+        from ..local_models.local_translation import LocalTranslator
+        provider = LocalTranslator(choice)
     if provider is None:
         from ..local_models.local_translation import translation_provider
         from ..providers.asr_provider_snapshot import resolve_provider_snapshot
         from ..providers.llm_adapter import post_chat_completion
         settings = getattr(runtime_context, "asr_settings_snapshot", None) or getattr(legacy, "RUNTIME_SETTINGS", {})
-        snapshot = (getattr(runtime_context, "provider_snapshots", {}) or {}).get("polish")
         if snapshot is None:
             snapshot = resolve_provider_snapshot(settings, stage="polish")
-        provider = translation_provider(snapshot.execution_settings(), sender=post_chat_completion)
+        provider = translation_provider(snapshot.execution_settings(), sender=post_chat_completion,
+                                        engine_identity=getattr(runtime_context, 'translation_engine', ''))
     from ..providers.provider_service import AIClient
     if isinstance(provider,AIClient):
         provider=provider.concurrent_client()

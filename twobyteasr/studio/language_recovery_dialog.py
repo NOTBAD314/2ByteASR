@@ -1,11 +1,84 @@
 """Review preserved source candidates, then dispatch an explicit recovery."""
 from __future__ import annotations
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QObject, Qt, QTimer, Slot
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel,
     QListWidget, QPushButton, QVBoxLayout)
 
 from ..i18n import tr
+
+
+class _CandidateAudition(QObject):
+    """Only the audition that started this playback may pause it."""
+
+    def __init__(self, dialog, page):
+        super().__init__(dialog)
+        self.page, self.project, self.video = page, page.project, page.video
+        self.session = getattr(page, 'session', None)
+        self.session_generation = getattr(self.session, 'generation', None)
+        self.generation = 0
+        self.timer = None
+        dialog.finished.connect(self.finish)
+        navigation = getattr(page, 'navigation_preview', None)
+        if navigation is not None:
+            navigation.connect(self._navigated)
+        playback = getattr(self.video, 'playback_state_changed', None)
+        if playback is not None:
+            playback.connect(self._playback_changed)
+
+    def current(self):
+        return (self.page.project is self.project and self.page.video is self.video
+                and getattr(self.page, 'session', None) is self.session
+                and getattr(self.session, 'generation', None) == self.session_generation)
+
+    @Slot(int, str)
+    def _navigated(self, _position, kind):
+        if kind != 'cut':
+            self.cancel()
+
+    @Slot(bool)
+    def _playback_changed(self, paused):
+        if paused and not getattr(getattr(self.video, 'seek_hold', None), 'active', False):
+            self.cancel()
+
+    def cancel(self):
+        self.generation += 1
+        if self.timer is not None:
+            self.timer.stop()
+            self.timer.deleteLater()
+            self.timer = None
+        if getattr(self.page, '_language_audition', None) is self:
+            self.page._language_audition = None
+
+    def play(self, start, end):
+        previous = getattr(self.page, '_language_audition', None)
+        if previous is not None:
+            previous.cancel()
+        self.page._seek(start)
+        self.video.set_paused(False)
+        self.generation += 1
+        generation = self.generation
+        self.page._language_audition = self
+        self.timer = QTimer(self)
+        self.timer.setObjectName('languageCandidateStop')
+        self.timer.setSingleShot(True)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.timer.timeout.connect(lambda: self._stop(generation))
+        self.timer.start(max(1, round(min(12., end - start) * 1000)))
+
+    def _stop(self, generation):
+        if generation != self.generation or getattr(self.page, '_language_audition', None) is not self:
+            return
+        self.cancel()
+        if self.current():
+            self.video.set_paused(True)
+
+    @Slot()
+    def finish(self):
+        self._stop(self.generation)
+        if getattr(self.page, '_language_candidate_dialog', None) is self.parent():
+            self.page._language_candidate_dialog = None
+            self.page._language_candidate_controls = {}
 
 
 def show_candidates(page, region, requested):
@@ -13,6 +86,8 @@ def show_candidates(page, region, requested):
     rows = region.get('raw_rows') or []
     dialog = QDialog(page)
     dialog.setObjectName('languageCandidateReview')
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    audition = _CandidateAudition(dialog, page)
     dialog.setWindowTitle(tr('核对转写候选与输入音频'))
     dialog.resize(820, 560)
     layout = QVBoxLayout(dialog)
@@ -21,7 +96,10 @@ def show_candidates(page, region, requested):
     reusable=region.get('reusable',True)
     note = QLabel(tr('已按你选择的源语言处理；以下候选疑似其他语言，可试听核对或主动重新识别。文字观察不能证明真实音频语言。' if advisory else '旧审核保留了此范围候选。可以按原手动选择继续处理；修改源语言前请主动核对。'))
     if region.get('reason')=='user_requested_review':
-        note.setText(tr('请试听输入并核对源语言。候选错误时可直接重新识别，不需要确认错误候选正确。' + (' 以下是已保存的工程字幕，不是原始云端候选，不能直接复用。' if reference_only else '')))
+        text = tr('请试听输入并核对源语言。候选错误时可直接重新识别，不需要确认错误候选正确。')
+        if reference_only:
+            text += ' ' + tr('以下是已保存的工程字幕，不是原始云端候选，不能直接复用。')
+        note.setText(text)
     note.setWordWrap(True)
     layout.addWidget(note)
     source = QLabel(tr('范围 {start:.3f}–{end:.3f} 秒 · 候选 {count} 段 · 远端任务 {remote}',
@@ -82,7 +160,7 @@ def show_candidates(page, region, requested):
         layout.addWidget(mixed)
 
         def confirm_mixed():
-            if page.project is project and not getattr(page, '_recognition_running', False):
+            if audition.current() and not getattr(page, '_recognition_running', False):
                 from ..timeline.language_review_commands import ConfirmMixedLanguageCommand
                 page.undo_stack.push(ConfirmMixedLanguageCommand(project, region['id'], page._changed))
                 dialog.accept()
@@ -103,19 +181,17 @@ def show_candidates(page, region, requested):
     can_continue()
 
     def listen_row():
-        if page.project is not project:
+        if not audition.current():
+            audition.cancel()
             problem.setText(tr('工程已变化，请重新打开恢复入口。'))
             return
         index = candidates.currentRow()
         start = rows[index]['start'] if 0 <= index < len(rows) else region['start']
         end = rows[index]['end'] if 0 <= index < len(rows) else region['end']
-        page._seek(start)
-        page.video.set_paused(False)
-        QTimer.singleShot(round(min(12., end-start)*1000), lambda: page.video.set_paused(True)
-                          if page.project is project else None)
+        audition.play(start, end)
 
     def dispatch(mode):
-        if page.project is not project or getattr(page, '_recognition_running', False):
+        if not audition.current() or getattr(page, '_recognition_running', False):
             problem.setText(tr('工程已变化或正在识别，请重新打开恢复入口。'))
             return
         if normalize_language(language.currentData())!=normalize_language(requested) and not (source_confirmed.isChecked() or confirmed.isChecked()):

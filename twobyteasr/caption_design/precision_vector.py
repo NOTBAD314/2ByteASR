@@ -364,6 +364,10 @@ def _crystal_sections(row, color):
     return pieces
 
 
+class VectorBudgetExceeded(ValueError):
+    """The geometry is valid but its SVG exceeds the player's fixed limits."""
+
+
 def vector_layers(rows, palette, *, refined=False):
     if (not isinstance(rows,list) or not 1 <= len(rows) <= 32 or
             len(rows)>24 and not all(isinstance(r,dict) and r.get('kind')=='path' for r in rows)):
@@ -503,5 +507,5 @@ def vector_layers(rows, palette, *, refined=False):
           +'<defs>'+''.join(defs)+'</defs>'+''.join(backing+output)+'</svg>')
     if (html.count('<path')+html.count('<use')>240 or len(html)>13700
             or len(re.findall(r'<[A-Za-z]',html))>380):
-        raise ValueError('请将复杂刻度简化为 ticks 或减少重复层数')
+        raise VectorBudgetExceeded('请简化笔画飞白、用 ticks 代替重复刻度，或减少重复层数')
     return html,features

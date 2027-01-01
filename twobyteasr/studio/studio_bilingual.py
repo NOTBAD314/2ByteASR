@@ -367,13 +367,14 @@ def open_style_dialog(page) -> None:
 class ApplyTranslationSnapshotCommand(QUndoCommand):
     """One undo step for translation records + render view (AI batch or manual edit)."""
 
-    def __init__(self, project, before, after, cue_ids=(), label="翻译字幕", changed=None, *, display_settings=None, refresh_text_ids=()):
+    def __init__(self, project, before, after, cue_ids=(), label="翻译字幕", changed=None, *, display_settings=None, refresh_text_ids=(), beside=()):
+        """``beside``: captions that are not on the timeline, of ignored speakers, whose records change as well."""
         super().__init__(label)
         from ..projects.document_read import read_selected, read_fields
         self.project = project
         self._caption_revision = getattr(getattr(project, '_studio_state_runtime', None), 'revision', 0)
         self.before, self.after = copy.deepcopy(before), copy.deepcopy(after)
-        self.cue_ids = tuple(str(item) for item in cue_ids)
+        self.cue_ids, self.beside = tuple(str(item) for item in cue_ids), frozenset(beside)
         self.changed = changed
         from ..caption_style.text_marks import translation_text_override
         previous = (before.get('translation_records') or {}).get('records', {})
@@ -401,6 +402,8 @@ class ApplyTranslationSnapshotCommand(QUndoCommand):
         from ..subtitle_rules.subtitle_translation import restore_snapshot
         def mutate():
             restore_snapshot(self.project, state)
+            if stored := getattr(self, '_stored_script', None):
+                stored.apply(self.project, state is self.after)
             appearance = self.appearance_after if state is self.after else self.appearance_before
             for cue in self.project.cues:
                 if cue.id in appearance: cue.appearance_override = copy.deepcopy(appearance[cue.id])
@@ -474,7 +477,7 @@ class ManualTranslationCommand(QUndoCommand):
         self.target = st.container_target(project)
         if target is not None and st.normalize_target(target) != self.target:
             raise ValueError('译文语言已切换，请重新选择字幕后编辑')
-        self._describe(copy.deepcopy(st.records_of(project).get(cue.id)), cue, value)
+        self._describe(copy.deepcopy(st.read_records(project).get(cue.id)), cue, value)
         self.had_container = st._valid_container(meta.get(st.RECORDS_KEY))
         self.had_render = st.RENDER_KEY in meta
         self.before_render = meta.get(st.RENDER_KEY, {}).get(cue.id)

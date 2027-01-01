@@ -21,6 +21,18 @@ from ..caption_style.style_recipe import (recipe_payload_for_style, route_recipe
 from ..rendering.visual_runtime import VisualOwner
 
 
+def _source_rates(page, path=None):
+    """Nominal source rate for tolerances, CFR grid only for direct observations."""
+    from ..playback.playback_plan import source_rates
+    project = page.project
+    active = getattr(page, "_active_video_preview_source_path", "")
+    source = (path or active or getattr(page.video, "_media_path", "")
+              or getattr(getattr(project, "media", None), "path", ""))
+    render = getattr(getattr(page, "_revision_store", None), "render", None)
+    return source_rates(project, source, mapping_revision=getattr(render, "mapping_revision", None),
+                        asset_id=getattr(page, "_active_video_preview_asset_id", None) if active else None)
+
+
 def _picture_signature(item):
     return tuple(item.get(k) for k in ('track_id', 'clip_id', 'asset_id', 'source_path',
                                         'source_in_ms', 'source_out_ms'))
@@ -134,6 +146,7 @@ class _CaptionFrameBridge(QObject):
             bridge=weak_bridge()
             if bridge is not None:
                 bridge.offer(observation)
+        self._notify = notify
         controller._position_observer=notify
 
     def offer(self, observation):
@@ -162,6 +175,8 @@ class _CaptionFrameBridge(QObject):
         with self._lock:
             self._latest=None
             self._retired=True
+        if getattr(self.controller, "_position_observer", None) is self._notify:
+            self.controller._position_observer = None
         self.controller=None
         self.deleteLater()
 
@@ -454,8 +469,7 @@ class StudioPlaybackFlowMixin:
         bound = getattr(self, '_decoder_cut_stop', None)
         if (bound and bound[:2] == (id(self.project), id(self.video.controller))
                 and observation.get('position') is not None):
-            from ..timeline.caption_frame_time import project_frame_rate
-            fps = project_frame_rate(self.project)
+            fps, _ = _source_rates(self)
             remaining = bound[2] - 1000 * float(observation['position'])
             segment = self._mapped_sequence_segment()
             picture = max(1000 / float(fps), self._source_frame_ms(segment) if segment is not None else 0) if fps else 0
@@ -809,6 +823,14 @@ class StudioPlaybackFlowMixin:
         return next((s for s in sequence.segments if s.id == active), None) or segment_at(
             sequence, int(self.timeline.playhead_ms))
 
+    def _caption_clock_rate(self):
+        # EDL and secondary layers already report project time. Even a CFR
+        # source need not start on its original grid after a trim or retime.
+        if (self._playback_mode in ("cut_preview", "multitrack")
+                or getattr(self.video, "_project_time_mapping_enabled", False)):
+            return None
+        return _source_rates(self)[1]
+
     def _caption_sample_ms(self, milliseconds=None):
         """Use the Clock's observed frame for captions and smooth time for UI."""
         preparing=getattr(self,'_caption_seek_preparation',None)
@@ -820,18 +842,17 @@ class StudioPlaybackFlowMixin:
         value=self.timeline.playhead_ms if milliseconds is None else milliseconds
         video=self.video;clock=getattr(video,'_playback_clock',None)
         if (clock is None or video._paused or clock.exact_seek_pending
-                or not getattr(video,'_media_has_video',True)):return value
-        from ..timeline.caption_frame_time import project_frame_rate
-        cache=getattr(self,'_caption_rate_cache',None)
-        store=getattr(self,'_revision_store',None)
-        key=(id(self.project),getattr(getattr(store,'render',None),'mapping_revision',0))
-        if cache is None or cache[0]!=key:
-            cache=self._caption_rate_cache=(key,project_frame_rate(self.project))
-        value=clock.media_frame_ms(cache[1])
-        if getattr(self,'_playback_mode','source')=='mapped' and self.project:
-            mapped=source_to_timeline(sequence_of(self.project),int(value),segment=self._mapped_sequence_segment())
-            if mapped is not None:value=mapped.timeline_ms
-        return value
+                or not getattr(video, "_media_has_video", True) or getattr(video, "_clock_only", False)
+                or getattr(self, "_audio_only_subtitle_active", False)):
+            return value
+        observed = clock.media_frame_ms(self._caption_clock_rate())
+        if self._playback_mode == "mapped" and self.project:
+            from ..timeline.caption_frame_time import observed_project_ms
+            mapped = observed_project_ms(self._mapped_sequence_segment(), observed)
+            # An old clip can still report a PTS while its successor loads.
+            # Never reinterpret this source position as a project time.
+            return value if mapped is None else mapped
+        return observed
 
     @measured('qt_position')
     def _position_changed(self, seconds: float, *, defer_follow: bool = False, _bypass_throttle: bool = False) -> None:
@@ -1011,8 +1032,7 @@ class StudioPlaybackFlowMixin:
         """How long one picture of the piece's recording stands."""
         from ..playback.playback_plan import frame_duration_ms
         path = segment.source_path or self.project.media.path
-        asset = next((asset for asset in self.project.media_pool if asset.canonical_source == path), None)
-        return frame_duration_ms((asset.video_metadata or {}).get('fps') if asset is not None else 0)
+        return frame_duration_ms(_source_rates(self, path)[0])
 
     def _corrective_seek_allowed(self, target_ms: int) -> bool:
         """Circuit breaker for automatic (non-user) re-seeks.
@@ -1189,6 +1209,28 @@ class StudioPlaybackFlowMixin:
         # Playback never enters the formal editor selection/transaction path.
         # Follow affects the timeline viewport only, never cue-list scrolling.
 
+    def _retire_caption_clock(self):
+        self._caption_boundary_deadline = self._caption_waiting_observation = None
+        self._checked_caption_observation = self._caption_interval = None
+        self._active_video_preview_asset_id = None
+        timer = getattr(self, "_caption_boundary_timer", None)
+        if timer is not None:
+            timer.stop()
+        bridge = getattr(self, "_caption_frame_bridge", None)
+        if bridge is not None:
+            bridge.retire()
+            self._caption_frame_bridge = None
+
+    def _caption_boundary_owner(self):
+        runtime = getattr(getattr(self, "session", None), "runtime", None)
+        render = getattr(getattr(self, "_revision_store", None), "render", None)
+        return (id(self.project), id(runtime), getattr(runtime, "revision", None),
+                getattr(runtime, "playback_revision", None), getattr(render, "mapping_revision", None),
+                self.video._playback_clock.generation, self._playback_mode,
+                getattr(self, "_active_video_preview_clip_id", ""),
+                getattr(self, "_active_video_preview_asset_id", None),
+                getattr(self, "_active_video_preview_source_path", ""))
+
     def _arm_caption_boundary(self, milliseconds):
         """One boundary deadline samples the same Clock, never extends a cue.
 
@@ -1196,9 +1238,13 @@ class StudioPlaybackFlowMixin:
         The deadline carries no independent advancing position and is checked
         again after seeks, pauses, project replacement and clock corrections.
         """
+        if getattr(self, "_close_requested", False) or getattr(self, "_closing_project", False):
+            return
         clock=getattr(self.video,'_playback_clock',None)
         runtime=getattr(getattr(self,'session',None),'runtime',None)
-        if clock is None or runtime is None or self.video._paused:return
+        if (clock is None or runtime is None or self.video._paused or getattr(self.video, "_clock_only", False)
+                or not getattr(self.video, "_media_has_video", True) or getattr(self, "_audio_only_subtitle_active", False)):
+            return
         controller=getattr(self.video,'controller',None)
         if controller is not None and hasattr(controller,'observed_position'):
             bridge=getattr(self,'_caption_frame_bridge',None)
@@ -1207,7 +1253,7 @@ class StudioPlaybackFlowMixin:
                     bridge.retire()
                 self._caption_frame_bridge=_CaptionFrameBridge(self,controller)
         sample=self._caption_sample_ms(milliseconds)
-        generation=(id(self.project),id(runtime),getattr(runtime,'revision',None),clock.generation)
+        generation = self._caption_boundary_owner()
         prior=getattr(self,'_caption_interval',None)
         if prior and prior[0]==generation and prior[1]<=sample<prior[2]:
             boundary=prior[2]
@@ -1218,23 +1264,18 @@ class StudioPlaybackFlowMixin:
             if not times:return
             boundary=min(times)
             self._caption_interval=(generation,sample,boundary)
-        from ..timeline.caption_frame_time import first_frame_ms,project_frame_rate
-        frame_rate=project_frame_rate(self.project)
-        boundary=first_frame_ms(boundary,frame_rate)
-        if getattr(self,'_playback_mode','source') == 'mapped':
+        # Wake at the exact half-open edit boundary. The decoder observation,
+        # not the export FPS, determines which picture first reaches it.
+        frame_rate = self._caption_clock_rate()
+        if self._playback_mode == "mapped":
+            from ..timeline.media_edit_time import source_at
             current_segment = self._mapped_sequence_segment()
-            if current_segment is not None and boundary >= current_segment.timeline_out_ms:
-                # A later edit segment may run backwards in source time. Its
-                # caption deadline is armed after the transport crosses the cut.
+            if (current_segment is None or
+                    not current_segment.timeline_in_ms <= boundary < current_segment.timeline_out_ms):
+                # The following piece can jump backwards in the same file.
                 return
-            mapped_boundary=timeline_to_source(sequence_of(self.project),round(boundary))
-            if mapped_boundary is None:
-                return
-            # The cue index is in edit time while this mpv clock is in source
-            # time. Mixing them made every future caption look overdue and
-            # rearmed a 1 ms timer throughout non-contiguous playback.
-            boundary=mapped_boundary.source_ms
-        key=(id(self.project),clock.generation,boundary,float(self.video._playback_rate))
+            boundary = source_at(current_segment, boundary)
+        key = (id(self.project), clock.generation, boundary, float(self.video._playback_rate), generation)
         if key==getattr(self,'_caption_waiting_observation',None):return
         timer=getattr(self,'_caption_boundary_timer',None)
         if timer is None:
@@ -1257,7 +1298,10 @@ class StudioPlaybackFlowMixin:
         key=getattr(self,'_caption_boundary_deadline',None)
         clock=getattr(self.video,'_playback_clock',None)
         if (key is None or clock is None or self.video._paused or getattr(self,'_close_requested',False)
-                or observation.get('source_generation')!=clock.generation):return
+                or getattr(self, "_closing_project", False)
+                or observation.get('source_generation') != clock.generation
+                or key[4] != self._caption_boundary_owner()):
+            return
         # Queued notifications can refer to a sample already consumed from
         # the actor's latest-value store. A new deadline or sample must
         # always be checked, including a short real gap between two cues.
@@ -1269,8 +1313,7 @@ class StudioPlaybackFlowMixin:
                     and sequence<=previous[1]):
                 return
         self.video._observe_cached_video_clock()
-        from ..timeline.caption_frame_time import project_frame_rate
-        if clock.media_frame_ms(project_frame_rate(self.project))>=key[2]:
+        if clock.media_frame_ms(self._caption_clock_rate()) >= key[2]:
             self._caption_boundary_due()
         elif sequence is not None:
             self._checked_caption_observation=(key,clock.snapshot().actor_sequence)
@@ -1280,13 +1323,16 @@ class StudioPlaybackFlowMixin:
         key=getattr(self,'_caption_boundary_deadline',None)
         self._caption_boundary_deadline=None
         self._caption_waiting_observation=None
+        if getattr(self, "_close_requested", False) or getattr(self, "_closing_project", False):
+            return
         clock=getattr(self.video,'_playback_clock',None)
         if (key is None or clock is None or self.video._paused or id(self.project)!=key[0]
-                or clock.generation!=key[1]):return
+                or clock.generation != key[1] or key[4] != self._caption_boundary_owner()):
+            return
         self.video._observe_cached_video_clock()
-        from ..timeline.caption_frame_time import project_frame_rate
-        frame_rate=project_frame_rate(self.project)
-        if clock.media_frame_ms(frame_rate)<key[2]:
+        if key[4] != self._caption_boundary_owner() or clock.exact_seek_pending:
+            return
+        if clock.media_frame_ms(self._caption_clock_rate()) < key[2]:
             # The estimate is due but the decoder has not presented that frame.
             # The existing observation callback resumes it; do not spin a 1ms
             # timer or publish a future cue and roll back on the next frame.
@@ -1892,8 +1938,7 @@ class StudioPlaybackFlowMixin:
             import math
             fps=getattr(self.video.controller,'observed_property',lambda *a:0)('container-fps',0)
             if previous.source_path != current.source_path:
-                asset=next((a for a in self.project.media_pool if a.canonical_source==previous.source_path),None)
-                fps=(getattr(asset,'video_metadata',{}) or {}).get('fps',0)
+                fps = _source_rates(self, previous.source_path)[0]
             try:fps=float(Fraction(str(fps)))
             except (ValueError,ZeroDivisionError):return False
             if not math.isfinite(fps) or fps<=0:return False
@@ -2105,6 +2150,10 @@ class StudioPlaybackFlowMixin:
             if self.project and hasattr(self, "timeline"):
                 self._sync_video_compositor(int(self.timeline.playhead_ms))
             return
+        if paused and getattr(self, "_find_preparation_waiting", False):
+            self._find_preparation_waiting = False
+            if getattr(self, "_preparing_find_dialog", None) is not None and not self._close_requested:
+                QTimer.singleShot(150, self, self._advance_find_preparation)
         if paused and self.project is not None and hasattr(self,'position_label'):
             _display_playhead_time(self, self.timeline.playhead_ms)
         if (paused and self.project is not None and not getattr(self, '_review_mode', False)

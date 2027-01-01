@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Mapping
 
+from ..projects.document_read import read_records_only, read_value
+
 REQUEST, MISSING, ECHO, LANGUAGE = 'request_failed', 'not_returned', 'copied_source', 'wrong_language'
 NUMBER, UNSURE, TERM, MEANING = 'number_changed', 'number_unsure', 'term_mismatch', 'other_check'
 MANUAL, STALE = 'manual_kept', 'source_changed'
@@ -97,7 +99,7 @@ class _Rules:
     def names(self) -> frozenset:
         if self._names is None:
             from .translation_language import known_names
-            self._names = known_names([cue.text for cue in self.project.cues],
+            self._names = known_names([cue.text for cue in read_records_only(self.project)],
                                       [speaker.name for speaker in getattr(self.project, 'speakers', None) or ()])
         return self._names
 
@@ -106,7 +108,7 @@ class _Rules:
             from ..glossary.translation_terms import effective_policy, freeze, policy_of
             from .subtitle_translation import normalize_glossary
             policy = freeze(policy_of(self.project))
-            pairs = normalize_glossary((self.project.generation_metadata or {}).get('translation_glossary', ()))
+            pairs = normalize_glossary(read_value(self.project, 'generation_metadata', 'translation_glossary', ()))
             self._terms = policy, pairs, effective_policy(policy, pairs, self.language, self.target)
         return self._terms
 
@@ -160,11 +162,11 @@ def failure_rows(project, *, target: str | None = None, attempted: Iterable[str]
     ``kept`` the earlier translation that is still shown, if any. A caption whose text was edited since has
     the kind ``source_changed`` and no candidate: the answer was for the old text.
     """
-    from .subtitle_translation import failed_translations, records_of, source_sha
+    from .subtitle_translation import failed_translations, read_records, source_sha
     failed = failed_translations(project, target=target, attempted=attempted)
     if not failed:
         return []
-    records, texts = records_of(project), {cue.id: str(cue.text) for cue in project.cues}
+    records, texts = read_records(project), {cue.id: str(cue.text) for cue in read_records_only(project)}
     rules, rows = None, []
     for cue_id, reason in failed.items():
         record, text, kind = records[cue_id], texts[cue_id], kind_of(reason)
@@ -193,15 +195,15 @@ def review_rows(project, *, target: str | None = None) -> list[dict]:
 
     The note of the run is read again with today's rules, so a line they can judge now is not listed.
     """
-    from .subtitle_translation import ORIGIN_MANUAL, FAILED, _source_cue_ids, normalize_target, records_of, source_sha
-    records = records_of(project)
+    from .subtitle_translation import ORIGIN_MANUAL, FAILED, _source_cue_ids, normalize_target, read_records, source_sha
+    records = read_records(project)
     noted = {key for key, record in records.items() if isinstance(record, Mapping) and record.get('number_review')
              and record.get('origin') != ORIGIN_MANUAL and record.get('status') != FAILED and str(record.get('text') or '').strip()
              and (not target or record.get('target') in (None, '', normalize_target(target)))}
     if not noted:
         return []
     eligible, rows, rules = _source_cue_ids(project), [], {}
-    for cue in sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id)):
+    for cue in sorted(read_records_only(project), key=lambda cue: (cue.start_ms, cue.end_ms, cue.id)):
         if cue.id not in noted or cue.id not in eligible or records[cue.id].get('source_sha') != source_sha(cue.text):
             continue
         record = records[cue.id]
@@ -222,8 +224,8 @@ def recheck(project, *, target: str | None = None, commit=True) -> tuple[dict, d
     Manual translations and captions on a locked track stay as they are. ``commit=False`` as in ``set_manual``.
     """
     from . import subtitle_translation as st
-    before, records, locked = st.snapshot(project), st.records_of(project), _locked(project)
-    waiting = [cue for cue in project.cues if candidate_of(records.get(cue.id)) and records[cue.id].get('origin') != st.ORIGIN_MANUAL
+    before, records, locked = st.snapshot(project), st.read_records(project), _locked(project)
+    waiting = [cue for cue in read_records_only(project) if candidate_of(records.get(cue.id)) and records[cue.id].get('origin') != st.ORIGIN_MANUAL
                and (records[cue.id].get('status') == st.FAILED or st._kept_failure(records[cue.id], cue.text))
                and not locked & {'translation', cue.speaker_id}]
     if not waiting:
@@ -260,8 +262,8 @@ def keep_present(project, cue_ids: Iterable[str], *, commit=True) -> tuple[dict,
     text; nothing on a locked track is touched.
     """
     from . import subtitle_translation as st
-    before, records, locked, wanted = st.snapshot(project), st.records_of(project), _locked(project), set(map(str, cue_ids))
-    ids = tuple(cue.id for cue in sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+    before, records, locked, wanted = st.snapshot(project), st.read_records(project), _locked(project), set(map(str, cue_ids))
+    ids = tuple(cue.id for cue in sorted(read_records_only(project), key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
                 if cue.id in wanted and not locked & {'translation', cue.speaker_id} and st._kept_failure(records.get(cue.id), cue.text)
                 and records[cue.id].get('status') != st.FAILED and str(records[cue.id].get('text') or '').strip())
     if not ids:
@@ -285,13 +287,13 @@ def adopt(project, cue_id: str, text: str | None = None, *, commit=True) -> tupl
     """
     from . import subtitle_translation as st
     before = st.snapshot(project)
-    cue = next((cue for cue in project.cues if cue.id == str(cue_id)), None)
+    cue = next((cue for cue in read_records_only(project) if cue.id == str(cue_id)), None)
     if cue is None:
         raise KeyError(cue_id)
     if _locked(project) & {'translation', cue.speaker_id}:
         return before, before
     if text is None:
-        record = st.records_of(project).get(cue.id) or {}
+        record = st.read_records(project).get(cue.id) or {}
         text = _shown_candidate(cue.text, record)
         if not text and record.get('number_review') and record.get('source_sha') == st.source_sha(cue.text):
             text = str(record.get('text') or '')

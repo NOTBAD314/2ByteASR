@@ -8,7 +8,6 @@ from pathlib import Path
 
 from ..recognition.haas_backend import RUNTIME_REVISION, RUNTIME_VERSION, runtime_environment, runtime_executable
 from ..runtime_paths import get_runtime_paths
-from ..system.runtime_package_download import WheelDownload
 
 SOURCE = f'https://github.com/CrispStrobe/CrispASR/releases/download/v{RUNTIME_VERSION}'
 ARCHIVES = {
@@ -68,6 +67,7 @@ def _stage_crt(stage, bundled, downloads):
         for name in CRT_FILES:
             shutil.copy2(bundled / name, stage / name)
         return
+    from ..system.runtime_package_download import WheelDownload
     wheel = WheelDownload(downloads, CRT_WHEEL, [CRT_WHEEL_SHA256],
                           [dict(label='PyPI', url=CRT_WHEEL_DIRECTORY, official=True)], family='CrispASR')
     wheel.fetch()
@@ -137,6 +137,7 @@ def _prepare_locked(device, base, bundled):
         return found
     filename, expected = ARCHIVES[device]
     downloads = base / 'downloads'
+    from ..system.runtime_package_download import WheelDownload
     download = WheelDownload(downloads, filename, [expected],
                              [dict(label='CrispASR GitHub', url=SOURCE, official=True)],
                              family='CrispASR')

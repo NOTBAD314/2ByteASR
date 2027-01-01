@@ -2,6 +2,8 @@
 import json
 import re
 
+from ..storage.half_characters import whole
+
 
 class AmbiguousResponse(ValueError):
     """Never retry by selecting another key, nested object or strict-tool path."""
@@ -93,8 +95,8 @@ def http_json(response):
     """Read the original bytes before a client can discard duplicate keys."""
     raw = getattr(response, "content", None)
     if isinstance(raw, (str, bytes, bytearray)):
-        return loads(raw)
-    return response.json()
+        return whole(loads(raw))        # a whole reply; one piece of a stream may end inside an emoji
+    return whole(response.json())
 
 
 def task_identifier(payload, *, expected=None, aliases=("task_id",)):

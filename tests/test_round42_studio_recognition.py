@@ -123,7 +123,7 @@ def test_recognition_sheet_rejects_reentry_and_allows_retry(monkeypatch, tmp_pat
         # dashscope filetrans 工作台域名（奇异 /transcription 单数后缀）。
         (
             "https://llm-v4zdjopess7u3ohb.cn-beijing.maas.aliyuncs.com/api/v1/services/audio/asr/transcription",
-            "https://llm-v4zdjopess7u3ohb.cn-beijing.maas.aliyuncs.com/api/v1/services/audio/asr/v1/models",
+            "https://llm-v4zdjopess7u3ohb.cn-beijing.maas.aliyuncs.com/api/v1/services/audio/asr/models",
         ),
         # 原有行为不回归：挂载点直接 +/models，裸域名 +/v1/models。
         ("https://api.deepseek.com/v1", "https://api.deepseek.com/v1/models"),
@@ -451,7 +451,19 @@ def test_studio_recognition_start_failure_lands_on_chip(monkeypatch, tmp_path):
         win.studio_page._create_blank_studio()
         win.studio_page.project.media.path = str(media)
         win.studio_page.project_path = project_path
-        monkeypatch.setattr(win.studio_page, "save", lambda: None)
+        # The Studio waits for the save callback before starting recognition.
+        # An invalid stub signature would open an unrelated blocking error box.
+        saved = []
+        def save(*, on_finished):
+            saved.append(project_path)
+            on_finished(project_path, None)
+            return project_path
+
+        monkeypatch.setattr(win.studio_page, "save", save)
+        def unexpected_message(_owner, title, detail, *args, **kwargs):
+            pytest.fail(f"undismissed dialog: {title} / {detail}")
+        monkeypatch.setattr("twobyteasr.app.ui.QMessageBox.critical", unexpected_message)
+        monkeypatch.setattr("twobyteasr.app.ui.QMessageBox.warning", unexpected_message)
         monkeypatch.setattr(
             win.studio_page,
             "recognition_request_options",
@@ -479,6 +491,7 @@ def test_studio_recognition_start_failure_lands_on_chip(monkeypatch, tmp_path):
                             lambda *a, **kw: {'fixture': 'api-start-failure'})
         win._handle_studio_recognition_request("start_final", str(media), str(project_path))
         _app().processEvents()
+        assert saved == [project_path]
         assert win._studio_recognition_context is not None
         # 云端方案（Studio 选项接管主页状态）；没存 MOSS Pro Key 时提醒去填。
         assert win.primary_asr_backend.currentData() == "api"
@@ -635,3 +648,31 @@ def test_language_badges_put_the_interface_language_first_and_count_the_rest():
     assert len(shown) == 4 and more_text == "+12"
     shown, more_text = row.layout_badges(row.minimumSizeHint().width())
     assert shown == [("zh", "strong")] and more_text == "+15"
+
+def test_open_sheet_tracks_the_selected_local_engine(monkeypatch, tmp_path):
+    from twobyteasr.design.combo_items import choice_enabled
+    from twobyteasr.local_models import local_translation as local
+    from twobyteasr.studio.translation_engine_dialog import download_job
+    from twobyteasr.providers import ai_connection_record as record
+    monkeypatch.setattr(record, 'service_gate', lambda *_a, **_k: 'no_key')
+    page = _page(monkeypatch, tmp_path)
+    page._subtitle_language_options = lambda: {'recognition_language': 'en', 'subtitle_output': 'original'}
+    selected = [None]
+    monkeypatch.setattr(local, 'chosen', lambda: selected[0])
+    monkeypatch.setattr(local, 'engine', lambda: tmp_path / 'llama-server.exe')
+    controls = _open_sheet(page, tmp_path)
+    combo = controls['translation']
+    assert not choice_enabled(combo, 1)
+    model = tmp_path / 'test.gguf'
+    model.write_bytes(b'fixture')
+    selected[0] = local.Chosen('Hy-MT3', model)
+    download_job().selection_changed.emit()
+    QTest.qWait(20)
+    assert all(choice_enabled(combo, i) for i in range(3))
+    combo.setCurrentIndex(combo.findData('bilingual'))
+    assert not controls['translation_target'].isHidden() and 'Hy-MT3' in combo.toolTip()
+    model.unlink()
+    download_job().selection_changed.emit()
+    QTest.qWait(20)
+    assert combo.currentData() == 'original' and not choice_enabled(combo, 2)
+    page.close_page()

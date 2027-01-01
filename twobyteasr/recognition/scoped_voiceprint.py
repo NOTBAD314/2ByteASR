@@ -1053,6 +1053,10 @@ def _merge(project, report, groups, *, reviewed_by):
             from ..projects.studio_project import speaker_record
             originals[speaker.id] = speaker_record(speaker)
             display[speaker.id] = speaker.name or speaker.id
+    from ..timeline.set_aside_captions import left_out
+    for entry in left_out(result):          # a highlight left these out; they are on their way back
+        if entry['cue']['speaker_id'] in sources:
+            saved.setdefault(entry['cue']['speaker_id'], []).append(dict(entry['cue']))
     for cue in result.cues:
         if cue.speaker_id in sources:
             label = cue.speaker_id

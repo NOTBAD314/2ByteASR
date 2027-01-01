@@ -23,7 +23,9 @@ def test_conservative_window_clustering_and_exact_words():
     before=copy.deepcopy(source)
     output=assign_identities(source,labelled)
     assert source==before and ''.join(r['text'] for r in output)=='人工文字'
-    assert [r['tokens'][0] for r in output]==source[0]['tokens']
+    # Each word now also carries its character span in its own new row.
+    assert [r['tokens'] for r in output] == [[dict(word, char_start=0, char_end=len(word['text']))]
+                                             for word in source[0]['tokens']]
     assert all(r['custom']=='kept' for r in output)
     assert len({r['speaker'] for r in output})==2
     # A text/word mismatch must preserve the authored sentence instead of
@@ -47,6 +49,10 @@ def test_fragment_merge_restore_exact_cues_is_idempotent(tmp_path):
     from twobyteasr.projects.speaker_organization import apply_new_project_policy
     apply_new_project_policy(p)
     assert [c.id for c in p.cues]==['main','fragment']
+    assert [c.speaker_id for c in p.cues] == ['S01', 'S08']
+    # The primary model's lanes survive until an explicit editorial merge.
+    from twobyteasr.projects.speaker_organization import organize
+    p = organize(p, {'S01', 'S08'}, 'single')
     assert {c.speaker_id for c in p.cues}=={'SUBTITLES'}
     state=p.generation_metadata['speaker_recovery']
     assert len(state['cue_cache']['S08'])==1

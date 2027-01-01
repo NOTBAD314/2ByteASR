@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "tb_hwencode"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "GPL-3.0-only"
+publish = false
+description = "Direct D3D12 texture input to hardware video encoders"
+
+[features]
+hardware-test = []
+
+[dependencies]
+wgpu = { version = "=31.0.1", default-features = false, features = ["std", "dx12", "wgsl"] }
+
+[dev-dependencies]
+pollster = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation", "Win32_Graphics_Direct3D12",
+    "Win32_Graphics_Dxgi_Common", "Win32_Security", "Win32_System_Threading",
+] }
+pollster = "1"
+
+[build-dependencies]
+cc = "1"
+
+[profile.dev]
+debug = 0

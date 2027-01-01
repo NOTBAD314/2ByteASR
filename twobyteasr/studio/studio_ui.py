@@ -11,6 +11,7 @@ import os
 import json
 import copy
 import queue
+import sys
 import threading
 import time
 import uuid
@@ -18,6 +19,7 @@ import weakref
 from collections import deque
 from collections.abc import Mapping
 from datetime import datetime
+from functools import cached_property
 from time import perf_counter
 from pathlib import Path
 
@@ -127,7 +129,6 @@ from ..rendering.visual_runtime import (
     VisualOwner,
     VisualOwnershipStateMachine,
 )
-from ..exports.studio_export_ui import StudioExportWorkspace
 from ..design.studio_theme import (
     build_studio_qss,
     create_studio_menu,
@@ -230,6 +231,15 @@ def _no_change():
 
 # (path, mtime_ns, size) -> studio preferences of studio_settings_path().
 _STUDIO_PREFERENCES_CACHE: dict[str, tuple] = {}
+
+
+def __getattr__(name):
+    """Keep the public class alias for extensions without opening the export UI at startup."""
+    if name == "StudioExportWorkspace":
+        from ..exports.studio_export_ui import StudioExportWorkspace
+        globals()[name] = StudioExportWorkspace
+        return StudioExportWorkspace
+    raise AttributeError(name)
 
 
 class SubtitleStudioPage(
@@ -513,6 +523,7 @@ class SubtitleStudioPage(
         self._active_video_preview_track_id = ""
         self._active_video_preview_clip_id = ""
         self._active_video_preview_source_path = ""
+        self._active_video_preview_asset_id = None
         self._active_video_preview_source_in_ms = 0
         self._active_video_preview_timeline_in_ms = 0
         self._video_composition_generation = 0
@@ -816,6 +827,7 @@ class SubtitleStudioPage(
         self._active_video_preview_track_id = ""
         self._active_video_preview_clip_id = ""
         self._active_video_preview_source_path = ""
+        self._active_video_preview_asset_id = None
         self._active_video_preview_source_in_ms = 0
         self._active_video_preview_timeline_in_ms = 0
         self._active_video_preview_volume = None
@@ -1071,6 +1083,7 @@ class SubtitleStudioPage(
         self._active_video_preview_track_id = ""
         self._active_video_preview_clip_id = ""
         self._active_video_preview_source_path = ""
+        self._active_video_preview_asset_id = None
         self._active_video_preview_source_in_ms = 0
         self._active_video_preview_timeline_in_ms = 0
         self._active_video_preview_volume = None
@@ -1215,6 +1228,18 @@ class SubtitleStudioPage(
             pass
         self._finish_workspace_initialization()
 
+    # The generated-layer tools attach live canvas editors and hundreds of
+    # controls. Ordinary subtitle projects need neither until a layer is used.
+    @cached_property
+    def shape_card(self):
+        from .studio_workspace import artwork_card
+        return artwork_card(self, 'shape')
+
+    @cached_property
+    def text_card(self):
+        from .studio_workspace import artwork_card
+        return artwork_card(self, 'text')
+
     def resume_workspace_construction(self):
         if not self._workspace_ready and self._workspace_steps is not None and not self._close_requested:
             self._workspace_build_timer.start(0)
@@ -1295,7 +1320,9 @@ class SubtitleStudioPage(
                     self.workspace_build_progress.emit(stage)
                 if perf_counter() - turn >= 0.004 or self._workspace_steps is None or self._close_requested:
                     break
-            self._workspace_build_timer.start(12 if idle_allowed is not None else 1)
+            # A 1 ms Windows timer can cost a whole scheduler tick per slice.
+            # A single-shot zero timer still yields to queued input and paints.
+            self._workspace_build_timer.start(12 if idle_allowed is not None else 0)
         except StopIteration:
             try:
                 self._finish_workspace_initialization()
@@ -1980,6 +2007,14 @@ class SubtitleStudioPage(
                     or state.get('panel_layout') and self.panel_layout.view.changing)):
                 # A layout action does not submit the caption float or the timeline editor.
                 return False
+            if (event_type == QEvent.Type.MouseButtonDblClick and watched is state.get('video_compositor')
+                    and event.button() == Qt.MouseButton.LeftButton and watched.text_editor is None
+                    and self.project is not None and not self._close_requested):
+                # A title can be double-clicked through another layer *before*
+                # it is selected. Leave hit testing and event ownership to the
+                # normal canvas handler, with the editor present for this click.
+                from .studio_workspace import prepare_title_hit_test
+                prepare_title_hit_test(self, watched)
             if watched in {
                 state.get('studio_toolbar', None),
                 state.get('filename', None),
@@ -3061,7 +3096,14 @@ class SubtitleStudioPage(
         if self._close_requested:
             self._preparing_find_dialog = None
             dialog.deleteLater()
-        elif perf_counter() - getattr(self, '_last_editor_input', 0.0) < .15:
+        elif not getattr(self.video, "_paused", True):
+            # The pause signal resumes the hidden form. No polling while a
+            # film plays, and explicit Ctrl+F still owns the existing form.
+            self._find_preparation_waiting = True
+        elif (getattr(self.video, "_startup_play_requested", False)
+              or getattr(self.video, "playback_intended", False)
+              or getattr(getattr(self, "_cut_preview", None), "pending_start", None) is not None
+              or perf_counter() - getattr(self, '_last_editor_input', 0.0) < .15):
             # Building the hidden search form can polish a whole Qt subtree.
             # Explicit Ctrl+F can still finish it synchronously at any time.
             QTimer.singleShot(150, self, self._advance_find_preparation)
@@ -4679,7 +4721,7 @@ class SubtitleStudioPage(
         self._export_interaction_before = self.video_compositor._interaction_enabled
         create_started = perf_counter()
         try:
-            self.export_workspace = StudioExportWorkspace(
+            self.export_workspace = sys.modules[__name__].StudioExportWorkspace(
                 self.project,
                 str(self._preview_path or ""),
                 project_path=self.project_path,
@@ -4943,6 +4985,7 @@ class SubtitleStudioPage(
         close_desk(self)
         self._listen_shutdown()
         self._close_requested = True
+        self._retire_caption_clock()
         self._retire_ai_variant_previews(project_closed=True)
         self._retire_project_panels()
         panels = getattr(self, 'panel_layout', None)

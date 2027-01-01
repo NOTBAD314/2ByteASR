@@ -438,7 +438,7 @@ class SequentialExportDecoder:
             if self.current is not None and self.current.pts==expected:break
         return start
 
-    def read(self, seconds, *, context=None, fit=None, fit_key=None):
+    def read(self, seconds, *, context=None, fit=None, fit_key=None, planes=None):
         """Exact frame at ``seconds``; ``fit(display_w, display_h)`` bounds only its BGRA size."""
         if self.gif is not None:
             _check_cancel(self.cancelled)
@@ -485,10 +485,14 @@ class SequentialExportDecoder:
                     raise ValueError(f'decoded frame does not match full index PTS {expected}')
             self.last_target=target
             pts=self.current.pts
-            if self.cached_pts != (pts, fit_key):
-                self.cached=display_bgra(self.current,float(self.stream.sample_aspect_ratio or 1),
-                    fit or (max(self.current.width,self.current.height)*16,)*2, copy=False)
-                self.cached_pts=(pts, fit_key)
+            cache_key = (pts, fit_key) if planes is None else (pts, fit_key, planes)
+            if self.cached_pts != cache_key:
+                sar = float(self.stream.sample_aspect_ratio or 1)
+                raw = planes(self.current, sar) if planes is not None else None
+                self.cached = ((self.current.width, self.current.height, raw) if raw is not None else
+                               display_bgra(self.current, sar, fit or (max(self.current.width,self.current.height)*16,)*2,
+                                            copy=False))
+                self.cached_pts = cache_key
             source_format = self.current.format
             source_opaque = not source_format.has_palette and not any(
                 component.is_alpha for component in source_format.components

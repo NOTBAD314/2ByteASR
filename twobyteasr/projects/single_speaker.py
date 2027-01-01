@@ -4,31 +4,7 @@ from __future__ import annotations
 import copy
 from dataclasses import asdict, replace
 
-import re
-
-STASH_KEY = "generated_edit_caption_stash"
-_PIECE = re.compile(r'(?:-split-[0-9a-f]{8}|-part-[0-9a-f]{10}|#[^#]*)$')
-
-
-def belongs(cue_id, own, apart=()):
-    """Whether a caption is one of ``own`` or was cut from one, unless its part was given away (``apart``)."""
-    while cue_id not in apart:
-        if cue_id in own:
-            return True
-        shorter = _PIECE.sub('', cue_id)
-        if shorter == cue_id:
-            break
-        cue_id = shorter
-    return False
-
-
-def left_out(project):
-    """The captions highlights left out: ``cue`` as it was, and its place in the recording."""
-    from ..projects.document_read import read_value
-    return (read_value(project, 'studio_state', STASH_KEY) or {}).get('entries', [])
-
-
-
+from ..timeline.set_aside_captions import _PIECE, belongs, left_out
 
 
 def _known(cue_id, among):
@@ -95,6 +71,7 @@ def confirm_single_speaker_command(project, *, target_id=None, changed=None):
     Only small identity metadata branches are copied; ASR/translation archives
     are never rewritten or materialized by this operation.
     """
+    from ..recognition.speaker_recovery import ignored_track
     from ..timeline.studio_commands import SpeakerStateCommand
     if not project.speakers:
         raise ValueError('当前工程没有说话人标签。')
@@ -116,7 +93,11 @@ def confirm_single_speaker_command(project, *, target_id=None, changed=None):
     target = replace(speakers[target_id],is_host=True)
     recovery = project.generation_metadata.get('speaker_recovery') or {}
     organization = project.generation_metadata.get('speaker_organization') or {}
-    labels = set(speakers) | set(recovery.get('roles') or {})
+    kept = recovery.get('roles') or {}
+    # Somebody the user ignored is not one of the current speakers: their captions stay away, and can come back.
+    away = {label:role for label,role in kept.items()
+            if label not in speakers and ignored_track(kept,label) not in {None,*speakers}}
+    labels = set(speakers) | set(kept) - set(away)
     decisions = dict(organization.get('decisions') or {})
     decisions.update({label:'main' if label==target_id else 'merge:'+target_id for label in labels})
     originals = dict(organization.get('original_speakers') or {})
@@ -132,7 +113,7 @@ def confirm_single_speaker_command(project, *, target_id=None, changed=None):
         source = _known(cue.id,known) if cue.speaker_id==earlier.get('target') else None
         holders[cue.id] = known[source] if source else cue.speaker_id
     changes = {
-        ('speaker_recovery','roles'):{label:'main' if label==target_id else 'merge:'+target_id for label in labels},
+        ('speaker_recovery','roles'):{**away,**{label:'main' if label==target_id else 'merge:'+target_id for label in labels}},
         ('speaker_recovery','confirmed_by'):'user_single_speaker',
         ('speaker_recovery','needs_confirmation'):False,
         ('speaker_recovery','unconfirmed_candidates'):[],

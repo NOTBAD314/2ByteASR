@@ -63,6 +63,9 @@ class RuntimeContext:
     identity_task_active: bool = False
     provider_snapshot: Any | None = None
     provider_snapshots: dict[str, Any] = field(default_factory=dict)
+    # Private to this run and its workers, including dataclasses.replace() copies.
+    local_translator: Any | None = field(default=None, repr=False)
+    translation_engine: str = ""
     # Task-private audio-ASR credential snapshot; never persisted to projects.
     asr_endpoint_snapshot: dict[str, Any] = field(default_factory=dict,repr=False)
     asr_settings_snapshot: dict[str, Any] = field(default_factory=dict,repr=False)

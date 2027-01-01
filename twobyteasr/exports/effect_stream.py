@@ -481,8 +481,9 @@ def attach_stream(inputs, filters, timeline, job, fps, width, height):
         gates.append(f'gte(n,{a})*lt(n,{b})')
         packed += b-a
         previous = b
-    gate = '+'.join(gates)
-    timing = f"settb=1/({fps}),setpts='N+{'+'.join(shifts)}',settb=AVTB"
+    from .gpu_caption_strip import any_of
+    gate = any_of(gates)
+    timing = f"settb=1/({fps}),setpts='N+{any_of(shifts)}',settb=AVTB"
     filters.append(f'[{index}:v]{timing}' + (',split[effectrgb][effectalpha]' if info['shield'] else '[effectrgb]'))
     from .native_frame_windows import painter_yuv
     filters.append('[effectrgb]'+painter_yuv(job)+'format=yuv444p[opaqueeffect]')

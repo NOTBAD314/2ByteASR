@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import uuid
+import weakref
 from dataclasses import asdict, replace
 from types import SimpleNamespace
 
@@ -16,6 +17,30 @@ from .studio_commands import _commit_mutation
 
 def _id(prefix):
     return prefix + '-' + uuid.uuid4().hex
+
+
+_origins = {}
+
+
+def _origin(project):
+    """One opaque token per open project. Copies and reopened files can share project_id."""
+    key = id(project)
+    entry = _origins.get(key)
+    if entry is None or entry[0]() is not project:
+        ref = weakref.ref(project, lambda _ref: _origins.pop(key, None))
+        _origins[key] = entry = (ref, uuid.uuid4().hex)
+    return entry[1]
+
+
+def _independent_receipt(receipt):
+    """Carry editable timings, leaving all pointers into the source recording behind."""
+    kept = {name: receipt[name] for name in ('text', 'words', 'word_alignment', 'word_base_words',
+            'word_base_interval', 'word_base_alignment', 'word_clock_offset_ms', 'translation_parent_ids')
+            if name in receipt}
+    for key in ('words', 'word_base_words'):
+        for word in kept.get(key, ()):
+            word['evidence_ref'] = ''
+    return kept
 
 
 def _remap(value, ids):
@@ -83,7 +108,8 @@ def capture_captions(project, cue_ids, *, layer='original'):
             record=copy.deepcopy(records.get(cue.id)) if layer == 'original' else None,
             source=copy.deepcopy(sources.get(cue.id)), track=copy.deepcopy(tracks.get(cue.speaker_id)),
             term_override=copy.deepcopy(read_fields(project, 'studio_state').get('term_word_overrides', {}).get(cue.id))))
-    return dict(version=1, layer=layer, project_id=project.project_id, target=st.container_target(project), rows=rows,
+    return dict(version=1, layer=layer, project_id=project.project_id, origin=_origin(project),
+        target=st.container_target(project), rows=rows,
         speakers=[asdict(s) for s in project.speakers if any(c.speaker_id == s.id for c in cues)],
         styles=[asdict(s) for s in project.styles], recipes=copy.deepcopy(project.style_recipes))
 
@@ -92,7 +118,8 @@ class PasteCaptionsCommand(QUndoCommand):
     """Only inserted entities/associations are owned; unrelated cues stay live."""
     def caption_writes(self):
         from .caption_locks import CaptionWrites
-        return CaptionWrites(destinations={cue.speaker_id for cue in self.cues})
+        linked = set(self.records) | {c.id for c in self.cues if c.appearance_override.get('translation_group')}
+        return CaptionWrites(translations=linked, destinations={cue.speaker_id for cue in self.cues})
 
     def __init__(self, project, payload, playhead_ms, *, changed=None, speakers=None):
         """``speakers``: source caption ID -> the existing track its copy goes to. Others keep their own track."""
@@ -113,6 +140,7 @@ class PasteCaptionsCommand(QUndoCommand):
                 raise ValueError('请先在工作台确认字幕时间范围，再粘贴')
             self.first_timeline = preview.studio_state['caption_timeline']
         data = copy.deepcopy(payload)
+        same_document = data.get('project_id') == project.project_id and data.get('origin') == _origin(project)
         ids = {row['cue']['id']: _id('cue') for row in data['rows']}
         # A partial split group must not remain joined to its source group.
         for row in data['rows']:
@@ -183,14 +211,13 @@ class PasteCaptionsCommand(QUndoCommand):
             # follow the newly authored objects.
             receipt = copy.deepcopy(row['receipt'])
             if 'translation_parent_ids' in receipt:
-                receipt['translation_parent_ids'] = _remap(receipt['translation_parent_ids'], ids)
-            if data.get('project_id') != project.project_id:
+                parents = receipt['translation_parent_ids']
+                if not same_document:
+                    parents = [key for key in parents if key in ids]
+                receipt['translation_parent_ids'] = _remap(parents, ids)
+            if not same_document or data['layer'] == 'translation':
                 cue.evidence_refs = []
-                for key in ('source_cue_id', 'source_cue_ids', 'source_spans', 'evidence_refs', 'source_path'):
-                    receipt.pop(key, None)
-                for key in ('words', 'word_base_words'):
-                    for word in receipt.get(key, ()):
-                        word['evidence_ref'] = ''
+                receipt = _independent_receipt(receipt)
             for key in ('words', 'word_base_words'):
                 for word in receipt.get(key, ()):
                     word['start_ms'] += delta; word['end_ms'] += delta
@@ -205,9 +232,11 @@ class PasteCaptionsCommand(QUndoCommand):
                 self.sources[cue.id] = _remap(row['source'], ids)
             if row.get('record'):
                 self.records[cue.id] = _remap(row['record'], ids)
-            if row.get('term_override'):
+            if data['layer'] == 'original' and row.get('term_override'):
                 term = _remap(row['term_override'], ids)
                 for word in term.get('words', ()):
+                    if not same_document:
+                        word['evidence_ref'] = ''
                     word['start_ms'] += delta; word['end_ms'] += delta
                 self.terms[cue.id] = term
         self.ids = {c.id for c in self.cues}
@@ -309,6 +338,9 @@ class PasteCaptionsCommand(QUndoCommand):
             raise
 
     def redo(self):
+        from .caption_locks import begin_caption_edit
+        if not begin_caption_edit(self):
+            return
         self.outcome.update(applied=False, error=None)
         try:
             self._apply(True)

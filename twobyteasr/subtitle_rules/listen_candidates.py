@@ -138,6 +138,12 @@ def context(project):
                   language=str(language or ''),
                   primary_model=str((models.get('qwen_asr_api_model') if api else models.get('primary_asr_backend')) or ''),
                   glossary_ids=list(getattr(project, 'glossary_ids', ()) or ()))
+    from ..glossary import listen_learning
+    options = listen_learning.settings()
+    if options['enabled'] and options['use_streamer']:
+        name = listen_learning.project_streamer(result['project_id'])
+        if name:
+            result['streamer'] = name
     version = models.get('primary_asr_version') or models.get('qwen_asr_api_version')
     if version:
         result['primary_version'] = str(version)
@@ -1088,6 +1094,25 @@ class ListenItems:
                     totals[group] += 1
             self._counts = totals
         return self._counts
+
+    def sync_learning(self, active_samples, changed=None):
+        """Overlay local receipts without rewriting any saved project decisions or the undo history."""
+        rows = (self.items if changed is None else
+                [self.by_id[key] for key in changed if key in self.by_id])
+        decided = [item for item in rows if item.get('decision')]
+        if not decided or active_samples is None:
+            return []
+        live = active_samples(item['decision'] for item in decided)
+        updated = []
+        for item in decided:
+            status = ('learned' if item['decision'] in live else
+                      'unheard' if item['learn'] == 'unheard' else 'excluded')
+            if item['learn'] != status:
+                item['learn'] = status
+                updated.append(item['id'])
+        if updated:
+            self._selected, self._counts = {}, None
+        return updated
 
     def refresh(self, project, cue_ids=None):
         from ..projects.document_read import find_cue, read_cues, read_value

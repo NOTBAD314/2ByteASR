@@ -11,8 +11,7 @@ def start(window,out):
     from ..timeline.studio_edit_sequence import timeline_duration_ms,sequence_of
     from ..projects.studio_runtime_state import state_for
     from ..studio.studio_track_header import button_rect
-    from ..studio.studio_analysis_request import begin_request
-    out=Path(out);page=window.studio_page;started=time.monotonic()
+    out=Path(out);page=None;started=time.monotonic()
     report={'passed':False,'checks':{},'identity':load_build_identity().to_dict(),'samples':[],'provider_calls':0}
     config=json.loads((out/'config.json').read_text('utf8'))
 
@@ -293,47 +292,86 @@ def start(window,out):
                 seek(0);play_until(timeline_duration_ms(page.project),timeline_duration_ms(page.project)/1000+90)
                 check('full real edited project reaches end',page.video._paused)
             if config.get('detect') or (out/'analysis.json').exists():
-                panel=page.highlight_panel
-                if config.get('detect'):
-                    page.context_drawer.setCurrentIndex(page.highlight_tab_index)
-                    panel.config_toggle.setChecked(True);pump(.2)
-                    scroll=page.context_drawer.widget(page.highlight_tab_index)
-                    scroll.ensureWidgetVisible(panel.autocut_detect_button);pump(.2)
-                    before=copy.deepcopy(page.project.video_tracks)
-                    QTest.mouseClick(panel.autocut_detect_button,Qt.LeftButton);pump(.2)
-                    QTest.mouseClick(panel.autocut_cancel_button,Qt.LeftButton)
-                    wait(lambda:page._autocut_worker is None,30);pump(.2)
-                    check('detect cancel unchanged',page.project.video_tracks==before and not page._autocut_preview_ranges)
-                    QTest.mouseClick(panel.autocut_detect_button,Qt.LeftButton)
-                    wait(lambda:page._autocut_worker is None,180);pump(.5)
-                    check('real detector offers candidates',bool(page._autocut_preview_ranges))
-                    analysis=page._autocut_analysis
-                    (out/'actual-analysis.json').write_text(json.dumps(analysis,ensure_ascii=False,indent=2),'utf8')
-                    capture('speech-candidates')
-                else:
-                    analysis=json.loads((out/'analysis.json').read_text('utf8'))
-                    request=begin_request(page,'autocut');page._autocut_preview_request=request
-                    page._autocut_analysis=analysis
-                ranges=[(c['start_ms'],c['end_ms']) for c in analysis['candidates']]
-                page._autocut_preview_ranges=tuple(ranges)
-                panel.show_autocut_preview(ranges,analysis['removed_ms'],analysis['duration_ms'],analysis=analysis)
-                panel._autocut_select_all(False);check('candidate deselect all',not panel._autocut_selected_ranges())
-                panel._autocut_select_all(True)
-                if ranges:
+                from ..studio import cut_list, studio_speech_cut
+                from ..studio.ai_rough_cut import plan_project_rough_cut
+                from ..studio.cut_panel import LEAVE, TAKE
+                from PySide6.QtWidgets import QScrollArea
+                page._show_context_panel()
+                page.context_drawer.setCurrentIndex(page.highlight_tab_index)
+                page.highlight_panel.set_tool("pauses")
+                panel = page.highlight_panel.cut_panel
+                for kind, option in panel.kinds.items():
+                    option.setChecked(kind == cut_list.PAUSE)
+                panel.tune.only_good.setChecked(False)
+                pump(.2)
+                before = copy.deepcopy(page.project.video_tracks)
+                original = studio_speech_cut.analyze_speech_pauses
+                recorded = []
+                def listen(*args, **kwargs):
+                    value = original(*args, **kwargs) if config.get('detect') else json.loads((out/'analysis.json').read_text('utf8'))
+                    recorded.append(copy.deepcopy(value))
+                    return value
+                studio_speech_cut.analyze_speech_pauses = listen
+                try:
                     if config.get('detect'):
-                        panel.autocut_results.setCurrentRow(0)
-                        audition=next(b for b in panel.autocut_review_controls.findChildren(QPushButton) if b.text()=='试听当前剪口')
-                        scroll.ensureWidgetVisible(audition);pump(.1)
-                        capture('speech-review')
-                        unchanged=copy.deepcopy(page.project.video_tracks)
-                        QTest.mouseClick(audition,Qt.LeftButton);pump(1)
-                        check('candidate audition plays real PCM without edits',
-                            hasattr(page,'_autocut_player') and page._autocut_player.position()>0
-                            and page.project.video_tracks==unchanged)
-                        page._autocut_player.stop()
-                    panel.autocut_results.item(0).setCheckState(Qt.Unchecked)
-                    check('candidate excludes one',len(panel._autocut_selected_ranges())==len(ranges)-1)
-                    panel.autocut_results.item(0).setCheckState(Qt.Checked)
+                        QTest.mouseClick(panel.find_button, Qt.LeftButton)
+                        QTest.mouseClick(panel.cancel_button, Qt.LeftButton)
+                        wait(lambda: not getattr(page, '_rough_cut_worker', None), 30)
+                        check('detect cancel unchanged', page.project.video_tracks == before and not panel.list.rows)
+                    QTest.mouseClick(panel.find_button, Qt.LeftButton)
+                    wait(lambda: not getattr(page, '_rough_cut_worker', None), 180)
+                finally:
+                    studio_speech_cut.analyze_speech_pauses = original
+                pump(.2)
+                check('detector offers candidates', bool(recorded and panel.list.rows))
+                if config.get('detect'):
+                    (out/'actual-analysis.json').write_text(json.dumps(recorded[-1],ensure_ascii=False,indent=2),'utf8')
+                    capture('speech-candidates')
+                panel.batch(LEAVE)
+                check('candidate deselect all', not any(r.cut for r in panel.list.rows))
+                panel.batch(TAKE)
+                if panel.list.rows:
+                    view = panel.list
+                    row = next(i for i, r in enumerate(view.rows) if r.cut)
+                    area = panel.findChild(QScrollArea, 'cutListArea')
+                    area.ensureWidgetVisible(view)
+                    view.ensure_visible(row)
+                    def press(part):
+                        pump(.1)
+                        pos = view._parts(row)[part].center().toPoint()
+                        check(part + ' visible', view.viewport().visibleRegion().contains(pos))
+                        QTest.mouseClick(view.viewport(), Qt.LeftButton, Qt.NoModifier, pos)
+                    capture('speech-review')
+                    unchanged = copy.deepcopy(page.project.video_tracks)
+                    origin, paused = page.timeline.playhead_ms, page.video._paused
+                    press("play")
+                    session = page._rough_cut_seam_session
+                    check('audition started', bool(session))
+                    consumed = {}
+                    def audio_advanced():
+                        if (page._rough_cut_seam_session is not session or page.video._paused
+                                or page.video._playback_clock.exact_seek_pending):
+                            return False
+                        sample = page.audio_engine.telemetry_snapshot()
+                        generation = json.dumps([sample.get(key) for key in (
+                            'session_generation', 'transport_generation', 'device_endpoint_generation')], sort_keys=True)
+                        count = int(sample.get('sink_consumed_bytes') or 0)
+                        first = consumed.setdefault(generation, count)
+                        report['audition_pcm'] = dict(generation=generation, before=first, after=count)
+                        return count > first + 4096
+                    wait(audio_advanced, 10)
+                    check('candidate audition consumes real PCM without edits',page.project.video_tracks==unchanged)
+                    page._stop_rough_cut_seam_preview()
+                    wait(lambda: not page.video._playback_clock.exact_seek_pending, 10)
+                    check('audition restores transport', page.video._paused == paused
+                          and abs(page.timeline.playhead_ms - origin) < 100)
+                    count = sum(r.cut for r in view.rows)
+                    press("keep")
+                    check('candidate excludes one', sum(r.cut for r in view.rows)==count-1)
+                    press("cut")
+                    plan = plan_project_rough_cut(page.project)
+                    ranges = plan.cut_ranges
+                    check('checked pauses produce safe cut ranges', bool(ranges) and panel.apply_button.isEnabled())
                     before=copy.deepcopy(page.project.video_tracks);before_end=timeline_duration_ms(page.project)
                     # Choose a real V2 pause, and export across its NEW join.
                     # Exporting an arbitrary early range would not test a cut.
@@ -346,9 +384,11 @@ def start(window,out):
                     report['seam_reference']={'source':asset.canonical_source,'rate':rate,'join_ms':join,
                         'source_before_ms':source_clip.source_in_ms+(a-source_clip.timeline_in_ms)*rate,
                         'source_after_ms':source_clip.source_in_ms+(b-source_clip.timeline_in_ms)*rate}
-                    panel._autocut_apply_clicked();pump(.5)
+                    QTest.mouseClick(panel.apply_button, Qt.LeftButton)
+                    wait(lambda: not getattr(page, '_rough_cut_worker', None), 90)
+                    pump(.5)
                     after_end=timeline_duration_ms(page.project)
-                    check('real batch applied exact duration',before_end-after_end==analysis['removed_ms'])
+                    check('real batch applied exact duration',before_end-after_end==plan.total_cut_ms)
                     links('real batch');report['batch_removed_ms']=before_end-after_end
                     key(Qt.Key_Z,Qt.ControlModifier)
                     check('real batch one undo',page.project.video_tracks==before)
@@ -360,9 +400,16 @@ def start(window,out):
                     export('real-edited-seam-export',(join-2000,join+2000))
 
     def run():
+        nonlocal page
         try:
-            wait(lambda:page.project is not None and page._readiness.ready)
-            if config.get('real_only') and not config.get('detect'):
+            wait(lambda: window.built_page("studio") is not None)
+            page = window.built_page("studio")
+            wait(lambda:page.project is not None and page._readiness.ready
+                 and not window._studio_loading_session.active)
+            with_analysis = (out/'analysis.json').is_file()
+            if config.get('real_only') or config.get('detect') or with_analysis:
+                check('isolated project is present', (out/'user.2byteproj').is_file())
+            if config.get('real_only') and not config.get('detect') and not with_analysis:
                 opened('user');seek(0)
                 report['seek_debug']={'playhead':page.timeline.playhead_ms,'mode':page._playback_mode,
                     'duration':page.video._duration,'mapping':page.video._project_time_mapping_enabled,
@@ -383,10 +430,13 @@ def start(window,out):
             try:capture('failure')
             except Exception:pass
         finally:
-            report['final_transport']={'playhead':page.timeline.playhead_ms,'mode':getattr(page,'_playback_mode',''),
-                'duration':page.video._duration,'mapping':page.video._project_time_mapping_enabled,
-                'clock':str(page.video._playback_clock.snapshot()),'traces':page.video.seek_latency_traces()[-4:]}
+            if page is not None:
+                report['final_transport']={'playhead':page.timeline.playhead_ms,'mode':getattr(page,'_playback_mode',''),
+                    'duration':page.video._duration,'mapping':page.video._project_time_mapping_enabled,
+                    'clock':str(page.video._playback_clock.snapshot()),'traces':page.video.seek_latency_traces()[-4:]}
+                page.video.set_paused(True)
+                page.undo_stack.setClean()
             report['elapsed_seconds']=time.monotonic()-started
             (out/'result.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,default=str),'utf8')
-            page.video.set_paused(True);page.undo_stack.setClean();QTimer.singleShot(100,window.close)
+            QTimer.singleShot(100,window.close)
     QTimer.singleShot(500,run)

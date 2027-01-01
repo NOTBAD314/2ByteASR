@@ -416,13 +416,9 @@ QPlainTextEdit#aiStreamConsole {{
 QPushButton#studioPrimary {{ background: {theme.accent}; border-color: {theme.accent}; color: {theme.text_on_accent}; }}
 QPushButton#studioPrimary:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; }}
 QPushButton#studioPrimary:pressed {{ background: {theme.accent_pressed}; border-color: {theme.accent_pressed}; }}
-QFrame#studioEmptyState, QScrollArea#projectLibraryScroll, QWidget#projectLibraryViewport,
-QWidget#projectLibraryPage, QWidget#projectGridHost, QWidget#projectListHost {{
+QFrame#studioEmptyState {{
     background: {theme.app_background}; color: {theme.text};
 }}
-QLabel#projectLibraryBrand {{ color: {theme.text}; font-size: 32px; font-weight: 850; }}
-QLabel#projectLibraryBrand, QLabel#projectLibraryTitle, QLabel#projectLibrarySectionTitle,
-QLabel#resumeProjectTitle, QLabel#projectCardTitle, QLabel#projectListTitle {{ color: {theme.text}; }}
 QToolButton#studioWindowControl, QToolButton#studioWindowControlClose {{
     background: transparent; color: {theme.text}; border: 0; border-radius: 6px;
 }}
@@ -431,37 +427,15 @@ QToolButton#studioWindowControl:pressed {{ background: {theme.border}; color: {t
 QToolButton#studioWindowControl:disabled {{ color: {theme.disabled}; }}
 QToolButton#studioWindowControlClose:hover {{ background: {theme.danger}; color: #ffffff; }}
 QToolButton#studioWindowControlClose:pressed {{ background: {theme.danger}; color: #ffffff; }}
-QPushButton#projectLibraryHome {{
-    background: transparent; color: {theme.text}; border: 1px solid {theme.border};
-    border-radius: 8px; padding: 6px 12px; font-size: 13px; font-weight: 650;
-}}
-QPushButton#projectLibraryHome:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
-QLabel#projectLibraryBrandMeta, QLabel#projectLibrarySubtitle, QLabel#resumeProjectMeta,
-QLabel#projectCardMeta, QLabel#projectListMeta {{ color: {theme.text_muted}; }}
-QLabel#projectLibraryEyebrow, QLabel#resumeProjectEyebrow {{ color: {theme.accent}; }}
-QFrame#resumeProjectCard, QFrame#projectCard,
-QToolButton#projectListRow, QFrame#projectCardMedia {{ background: {theme.surface}; border-color: {theme.border}; }}
-QToolButton#projectListRow:hover {{ background: {theme.control_background}; border-color: {theme.accent}; }}
-QLabel#projectListTitle {{ color: {theme.text}; }}
 QComboBox#projectSort {{ background: {theme.input_surface}; color: {theme.text}; border-color: {theme.border_strong}; }}
 QComboBox#projectSort:hover {{ border-color: {theme.accent}; }}
 QLineEdit#projectLibrarySearch {{ background: {theme.input_surface}; color: {theme.text}; border-color: {theme.border_strong}; }}
 QLineEdit#projectLibrarySearch:focus {{ border-color: {theme.accent}; }}
-QFrame#projectViewSwitcher {{ background: {theme.panel}; border-color: {theme.border}; }}
-QFrame#resumeProjectPreview {{ background: transparent; border: 0; }}
-QLabel#resumeProjectPreviewImage, QLabel#projectCardCover {{ background: {theme.media}; }}
-QToolButton#projectViewButton {{ color: {theme.text_muted}; }}
-QToolButton#projectViewButton:hover, QToolButton#projectViewButton:checked {{
-    background: {theme.selected}; color: {theme.text}; border-color: {theme.accent};
-}}
-QPushButton#hubPrimary, QPushButton#projectCardOpen {{ color: {theme.text_on_accent}; font-weight: 600; }}
+QPushButton#hubPrimary {{ color: {theme.text_on_accent}; font-weight: 600; }}
 QPushButton#hubPrimary {{ background: {theme.accent}; border-color: {theme.accent}; }}
 QPushButton#hubPrimary:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; }}
-QPushButton#projectCardOpen {{ background: {theme.accent}; border-color: {theme.accent}; color: {theme.text_on_accent}; }}
-QPushButton#projectCardOpen:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; color: {theme.text_on_accent}; }}
 QPushButton#hubSecondary {{ color: {theme.accent}; border-color: {theme.border}; }}
 QPushButton#hubSecondary:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
-QLabel#projectCardStatus {{ background: {theme.selected}; color: {theme.text}; border-color: {theme.border}; }}
 /* 2026-10-23: the 剪辑 panel (tabs B, cards A, candidate cards C) is styled in design/soft_qss.py. */
 """
 
@@ -517,17 +491,23 @@ def create_studio_menu(parent: QWidget | None = None, *, theme_on_show: bool = F
 class StudioComboBox(QComboBox):
     """A consistently sized and themed popup across Windows DPI settings."""
 
+    _defer_popup = False
+
     def __init__(self, parent=None):
         super().__init__(parent)
         from .combo_popup import MAX_ROWS
         self.setMaxVisibleItems(MAX_ROWS)
+        if not self._defer_popup:
+            self._prepare_view()
+        self.refresh_theme_palette()
+
+    def _prepare_view(self):
         # 2026-10-23: a styled delegate so the list rows take the soft popup
         # style (rounded rows, the chosen one in the accent wash).
         self.setItemDelegate(QStyledItemDelegate(self.view()))
         self.view().setUniformItemSizes(True)
         self.view().setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.view().setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.refresh_theme_palette()
 
     def refresh_theme_palette(self) -> None:
         from .theme_manager import theme_key
@@ -554,7 +534,8 @@ class StudioComboBox(QComboBox):
             QColor(theme.disabled),
         )
         self.setPalette(palette)
-        self.view().setPalette(palette)
+        if not self._defer_popup:
+            self.view().setPalette(palette)
         if self.lineEdit() is not None:
             self.lineEdit().setPalette(palette)
 
@@ -563,13 +544,16 @@ class StudioComboBox(QComboBox):
         # are shared by every dropdown (combo_popup, 2026-10-26). The theme
         # filter does this on show; a box used without it still gets it here.
         from .combo_popup import place_native_popup, prepare_combo
+        if self._defer_popup:
+            self._defer_popup = False
+            self._prepare_view()
         self.refresh_theme_palette()
         prepare_combo(self)
         super().showPopup()
         place_native_popup(self.view().window())
 
     def wheelEvent(self, event) -> None:
-        if self.hasFocus() or self.view().isVisible():
+        if self.hasFocus() or (not self._defer_popup and self.view().isVisible()):
             super().wheelEvent(event)
             return
         event.ignore()
@@ -823,31 +807,7 @@ QToolButton#studioWindowControlClose:pressed {{ background: {CORAL}; color: #fff
 
 /* Project Library / Plum Hub */
 QFrame#studioEmptyState {{ background: {HUB_BACKGROUND}; color: {HUB_TEXT}; border: 0; }}
-QScrollArea#projectLibraryScroll, QWidget#projectLibraryViewport,
-QWidget#projectLibraryPage, QWidget#projectGridHost, QWidget#projectListHost {{
-    background: transparent; color: {HUB_TEXT}; border: 0;
-}}
-QFrame#projectLibraryHeader {{ background: transparent; border: 0; }}
-QLabel#projectLibraryBrand {{ color: {HUB_TEXT}; font-size: 32px; font-weight: 850; letter-spacing: 0.4px; }}
-QLabel#projectLibraryBrandMeta {{ color: {HUB_TEXT_MUTED}; font-size: 13px; }}
-QLabel#projectLibraryEyebrow {{ color: {HUB_CORAL}; font-size: 11px; font-weight: 800; letter-spacing: 1px; }}
-QLabel#projectLibraryTitle {{ color: {HUB_TEXT}; font-size: 27px; font-weight: 800; }}
 QLabel#projectLibrarySubtitle {{ color: {HUB_TEXT_MUTED}; font-size: 13px; }}
-QFrame#resumeProjectCard {{
-    background: {HUB_SURFACE}; border: 1px solid {HUB_BORDER}; border-radius: 14px;
-}}
-QFrame#resumeProjectInfo {{ background: transparent; border: 0; }}
-QLabel#resumeProjectEyebrow {{ color: {HUB_CORAL}; font-size: 13px; font-weight: 800; letter-spacing: 0.6px; }}
-QLabel#resumeProjectTitle {{ color: {HUB_TEXT}; font-size: 34px; font-weight: 850; }}
-QLabel#resumeProjectMeta {{ color: {HUB_TEXT_MUTED}; font-size: 16px; font-weight: 650; }}
-QLabel#resumeProjectStatus {{ color: {HUB_SUCCESS}; font-size: 15px; font-weight: 750; }}
-QFrame#resumeProjectPreview {{ background: transparent; border: 0; }}
-QLabel#resumeProjectPreviewImage {{ background: {HUB_SURFACE_MUTED}; border: 0; border-radius: 10px; padding: 0; }}
-QToolButton#resumeProjectPreviewPlay {{
-    background: {HUB_SURFACE_ELEVATED}; color: {HUB_TEXT}; border: 1px solid {HUB_BORDER};
-    border-radius: 17px; min-width: 34px; max-width: 34px; min-height: 34px; max-height: 34px; padding: 0;
-}}
-QToolButton#resumeProjectPreviewPlay:hover {{ background: {HUB_CORAL}; border-color: {HUB_CORAL}; }}
 QPushButton#hubPrimary {{
     background: {HUB_CORAL}; color: white; border: 1px solid {HUB_CORAL}; border-radius: 9px;
     min-height: 42px; padding: 4px 20px; font-weight: 800; font-size: 13px;
@@ -864,13 +824,6 @@ QPushButton#hubToolbarButton {{
     min-height: 42px; padding: 4px 16px; font-weight: 700; font-size: 13px;
 }}
 QPushButton#hubToolbarButton:hover {{ background: {HUB_SELECTED}; color: {HUB_TEXT}; border-color: {HUB_CORAL}; }}
-QToolButton#projectViewButton {{
-    background: transparent; color: {HUB_TEXT}; border: 1px solid transparent; border-radius: 8px;
-    min-width: 36px; max-width: 36px; min-height: 36px; max-height: 36px; padding: 0;
-}}
-QToolButton#projectViewButton:hover {{ background: {HUB_SELECTED}; color: {HUB_TEXT}; }}
-QToolButton#projectViewButton:checked {{ background: {HUB_CORAL}; color: white; border-color: {HUB_CORAL}; }}
-QFrame#projectViewSwitcher {{ background: {HUB_SURFACE_MUTED}; border: 1px solid {HUB_BORDER}; border-radius: 10px; }}
 QComboBox#projectSort {{
     background: {HUB_INPUT}; color: {HUB_TEXT}; border: 1px solid {HUB_BORDER};
     border-radius: 10px; min-height: 40px; padding: 0 12px; font-weight: 600;
@@ -882,33 +835,4 @@ QLineEdit#projectLibrarySearch {{
     min-height: 40px; padding: 0 12px; selection-background-color: {HUB_CORAL}; font-size: 13px;
 }}
 QLineEdit#projectLibrarySearch:focus {{ border-color: {HUB_CORAL}; }}
-QLabel#projectLibrarySectionTitle {{ color: {HUB_TEXT}; font-size: 16px; font-weight: 800; }}
-QFrame#projectCard {{ background: {HUB_SURFACE}; border: 1px solid {HUB_BORDER}; border-radius: 10px; }}
-QFrame#projectCard:hover {{ background: {HUB_SURFACE_ELEVATED}; border-color: {HUB_CORAL}; }}
-QToolButton#recentProjectCard {{ background: {HUB_SURFACE}; color: {HUB_TEXT}; border: 1px solid {HUB_BORDER}; border-radius: 10px; padding: 0; text-align: left; }}
-QToolButton#recentProjectCard:hover {{ background: {HUB_SURFACE_ELEVATED}; border-color: {HUB_CORAL}; }}
-QToolButton#recentProjectCard:pressed {{ background: {HUB_SELECTED}; border-color: {HUB_CORAL}; }}
-QLabel#projectCardCover {{ background: {HUB_SURFACE_MUTED}; border: 0; border-radius: 7px; }}
-QLabel#projectCardStatus {{ background: {HUB_SELECTED}; color: {HUB_TEXT}; border: 1px solid {HUB_BORDER}; border-radius: 5px; padding: 2px 6px; font-size: 10px; font-weight: 800; }}
-QLabel#projectCardStatus[status="ready"] {{ background: #477158; color: white; border-color: #6f9a7d; }}
-QLabel#projectCardStatus[status="offline"] {{ background: #725a66; color: {HUB_TEXT}; }}
-QLabel#projectCardStatus[status="missing"] {{ background: #745246; color: #fff2ed; }}
-QLabel#projectCardTitle {{ color: {HUB_TEXT}; font-size: 15px; font-weight: 650; }}
-QLabel#projectCardMeta {{ color: {HUB_TEXT_MUTED}; font-size: 12px; }}
-QPushButton#projectCardOpen {{
-    background: {HUB_CORAL}; color: white; border: 1px solid {HUB_CORAL}; border-radius: 7px;
-    min-height: 34px; padding: 2px 14px; font-size: 13px; font-weight: 800;
-}}
-QPushButton#projectCardOpen:hover {{ background: {HUB_CORAL_HOVER}; border-color: {HUB_CORAL_HOVER}; color: white; }}
-QPushButton#projectCardOpen:pressed {{ background: {HUB_CORAL_PRESSED}; border-color: {HUB_CORAL_PRESSED}; color: white; }}
-QToolButton#projectCardMore {{ background: transparent; color: {HUB_TEXT_MUTED}; border: 0; min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; padding: 0; }}
-QToolButton#projectCardMore:hover {{ background: {HUB_SELECTED}; color: {HUB_TEXT}; border-radius: 5px; }}
-QToolButton#projectListRow {{
-    background: {HUB_SURFACE}; border: 1px solid {HUB_BORDER}; border-radius: 10px; padding: 0;
-    text-align: left; min-height: 76px;
-}}
-QToolButton#projectListRow:hover {{ background: {HUB_SURFACE_ELEVATED}; border-color: {HUB_CORAL}; }}
-QToolButton#projectListRow:pressed {{ background: {HUB_SELECTED}; }}
-QLabel#projectListTitle {{ color: {HUB_TEXT}; font-size: 15px; font-weight: 650; }}
-QLabel#projectListMeta {{ color: {HUB_TEXT_MUTED}; font-size: 12px; }}
 """

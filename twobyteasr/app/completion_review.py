@@ -1,7 +1,10 @@
 """Exactly the project-relative items counted on the completion page."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QVBoxLayout, QTabWidget, QTreeWidget, QTreeWidgetItem, QPushButton, QLabel
+from PySide6.QtWidgets import QHBoxLayout, QDialog, QVBoxLayout, QTabWidget, QTreeWidget, QTreeWidgetItem, QPushButton, QLabel
 from ..i18n import tr
+
+
+PAGE_SIZE = 100
 
 
 def open_current_review(window):
@@ -34,7 +37,30 @@ def open_current_review(window):
         tree.setHeaderLabels([tr('位置'), tr('原因'), tr('当前字幕 / 说明')])
         tree.setColumnWidth(0, 110)
         tree.setColumnWidth(1, 160)
-        for row in rows:
+        tree.review_rows = rows
+        tree.review_page = 0
+        tabs.addTab(tree, f'{title} · {len(rows)}')
+    controls = QHBoxLayout()
+    previous, following = QPushButton(tr('上一页')), QPushButton(tr('下一页'))
+    page = QLabel()
+    controls.addStretch()
+    for widget in (previous, page, following):
+        controls.addWidget(widget)
+    layout.addLayout(controls)
+
+    def show_page(delta=0):
+        tree = tabs.currentWidget()
+        rows = tree.review_rows
+        pages = max(1, (len(rows) + PAGE_SIZE - 1) // PAGE_SIZE)
+        tree.review_page = max(0, min(tree.review_page + delta, pages - 1))
+        first = tree.review_page * PAGE_SIZE
+        for widget in (previous, page, following):
+            widget.setVisible(pages > 1)
+        previous.setEnabled(first > 0)
+        following.setEnabled(tree.review_page + 1 < pages)
+        page.setText(f'{tree.review_page + 1} / {pages}')
+        tree.clear()
+        for row in rows[first:first + PAGE_SIZE]:
             ids = [key for key in row.get('cue_ids', ()) if key in cues]
             text = ' / '.join(cues[key].text for key in ids) or str(row.get('detail') or row.get('text') or '')
             at = cues[ids[0]].start_ms/1000 if ids else row.get('timestamp')
@@ -46,7 +72,10 @@ def open_current_review(window):
             entry.setData(0, Qt.ItemDataRole.UserRole, row)
             entry.setToolTip(2, str(row.get('detail') or text))
             tree.addTopLevelItem(entry)
-        tabs.addTab(tree, f'{title} · {len(rows)}')
+    previous.clicked.connect(lambda: show_page(-1))
+    following.clicked.connect(lambda: show_page(1))
+    tabs.currentChanged.connect(lambda _index: show_page())
+    show_page()
     button = QPushButton(tr('打开并定位所选内容'))
     layout.addWidget(button)
 

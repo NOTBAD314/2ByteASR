@@ -129,6 +129,7 @@ def test_noninteractive_cloud_disclosure_refuses_unconfirmed_without_storing(mon
         def value(self, key, default=None, type=None): return self.get(key, default)
     store = Store()
     shell = SimpleNamespace(_run_settings_snapshot=lambda: {}, _asr_values=lambda: {},
+        _subtitle_language_options=lambda: {'recognition_language': 'auto'},
         _append_console_line=lambda *_: None, _progress_settings=lambda: store)
     monkeypatch.setattr(choices, 'disclosure_text', lambda settings: '云服务')
     monkeypatch.setattr(choices, 'run_disclosure', lambda settings: {'engine': 'fixture', 'uploads': ['音频 fixture']})
@@ -140,19 +141,30 @@ def test_noninteractive_cloud_disclosure_refuses_unconfirmed_without_storing(mon
     store['cloud_upload_ack/' + signature] = True
     assert MainWindow._confirm_run_disclosure(shell, noninteractive=True) is True
 
-def test_noninteractive_missing_model_reports_configuration_without_dialog(monkeypatch):
+@pytest.fixture
+def start_button():
+    from PySide6.QtWidgets import QApplication, QPushButton
+    app = QApplication.instance() or QApplication([])
+    button = QPushButton("开始识别")
+    yield button
+    button.deleteLater()
+    app.processEvents()
+
+
+def test_noninteractive_missing_model_reports_configuration_without_dialog(monkeypatch, start_button):
     from twobyteasr.app import ui
-    class Button:
-        def setEnabled(self, _): pass
     shell = SimpleNamespace(_completion_retry_in_progress=False, _run_in_progress=False,
         _retry_run_options=None, _term_library_dialog=None, _prepare_glossary_for_task=lambda: True,
-        start_button=Button(), media_paths=['a.mp4'], primary_asr_backend=SimpleNamespace(currentData=lambda: 'none'))
+        legacy=SimpleNamespace(RUNTIME_SETTINGS={}), start_button=start_button,
+        media_paths=['a.mp4'], primary_asr_backend=SimpleNamespace(currentData=lambda: 'none'))
+    shell._prepare_recognition_run = ui.MainWindow._prepare_recognition_run.__get__(shell)
     shell._release_run_state = lambda: setattr(shell, '_run_in_progress', False)
     monkeypatch.setattr(ui, 'QMessageBox', lambda *_: pytest.fail('noninteractive opened a dialog'))
     ui.MainWindow._start_run(shell, noninteractive=True)
     assert shell._run_block_code == 'configuration_required'
     assert '主力转写模型' in shell._run_block_reason
     assert shell._run_in_progress is False
+    assert start_button.text() == '开始识别'
 
 
 def test_noninteractive_missing_media_returns_without_dialog(tmp_path, monkeypatch):
@@ -284,8 +296,9 @@ def test_handoff_guard_rejects_edit_during_async_load(tmp_path):
         _studio_recognition_context={'snapshot': {'project_id': project.project_id,
         'project_revision': project_content_revision(project.to_dict())},
         'handoff_guard': lambda: True, 'handoff_done': lambda committed: None})
+    shell._adopt_studio_recognition_result = MainWindow._adopt_studio_recognition_result.__get__(shell)
     MainWindow._finish_studio_recognition(shell, str(target))
-    assert opened and studio._mcp_project_handoff[1]() is True
+    assert opened == [(str(target),)] and studio._mcp_project_handoff[1]() is True
     project.cues[0].text = '人工修改'
     assert studio._mcp_project_handoff[1]() is False
 
@@ -316,6 +329,7 @@ def test_noninteractive_start_ignores_previous_page_options(tmp_path, monkeypatc
     selected = []
     shell = SimpleNamespace(studio_page=page, legacy=SimpleNamespace(RUNTIME_SETTINGS={
         'glossary': {'enable_domain_terms': True, 'enabled_glossary_ids': ['global']}}),
+        _subtitle_language_options=lambda: {'recognition_language': 'ja'},
         _ensure_recognition_page=lambda: None, recognition_mode_combo=combo,
         primary_asr_backend=None, firered_asr_backend=None, qwen_asr_backend=None,
         speaker_source=SimpleNamespace(currentData=lambda: 'native'),
@@ -327,26 +341,43 @@ def test_noninteractive_start_ignores_previous_page_options(tmp_path, monkeypatc
     context = shell._studio_recognition_context
     assert context['enabled_glossary_ids'] == ['current'] and context['enable_domain_terms'] is True
     assert context['recognition_plan'] == 'home' and context['models'] == {}
+    assert context['recognition_language'] == 'ja'
     assert 'recognition_range_ms' not in context and page._recognition_range is None
     assert selected == [{'noninteractive': True}]
 
-def test_interactive_start_keeps_explicit_page_request(tmp_path, monkeypatch):
+@pytest.mark.parametrize("enabled", [True, False])
+def test_interactive_start_keeps_explicit_page_request(tmp_path, monkeypatch, enabled):
     from twobyteasr.app.ui import MainWindow
     import twobyteasr.recognition.recognition_input as recognition_input
     media = tmp_path / 'a.mp4'; media.write_bytes(b'x')
     path = tmp_path / 'a.2byteproj'; path.write_text('{}')
     project = SimpleNamespace(project_id='p', media=SimpleNamespace(path=str(media)))
-    calls = []
-    page = SimpleNamespace(project=project, save=lambda: calls.append('save'),
-        recognition_request_options=lambda: {'enabled_glossary_ids': ['chosen'], 'recognition_plan': 'home'})
+    calls, pending = [], []
+    def save(*, on_finished):
+        calls.append('save')
+        pending.append(on_finished)
+        return 'save-1'
+    options = {'enabled_glossary_ids': ['chosen'], 'recognition_plan': 'home', 'recognition_language': 'en'}
+    if not enabled:
+        options['enable_domain_terms'] = False
+    page = SimpleNamespace(project=project, save=save, session=SimpleNamespace(generation=1),
+        undo_stack=SimpleNamespace(isClean=lambda: True), fail_recognition_runtime=pytest.fail,
+        recognition_request_options=lambda: options)
     shell = SimpleNamespace(studio_page=page, _ensure_recognition_page=lambda: None,
         recognition_mode_combo=SimpleNamespace(findData=lambda _: -1), primary_asr_backend=None,
         firered_asr_backend=None, qwen_asr_backend=None, speaker_source=SimpleNamespace(currentData=lambda: 'native'),
         _refresh_media_summary=lambda: None, _run_in_progress=True, _start_run=lambda: calls.append('start'))
+    shell._handle_studio_recognition_request = MainWindow._handle_studio_recognition_request.__get__(shell)
     monkeypatch.setattr(recognition_input, 'capture_recognition_snapshot', lambda *args, **kwargs: {})
     MainWindow._handle_studio_recognition_request(shell, 'start_final', str(media), str(path))
+    assert calls == ['save'] and not getattr(shell, '_studio_recognition_context', None)
+    completed, = pending
+    completed(path, None)
     assert shell._studio_recognition_context['enabled_glossary_ids'] == ['chosen']
-    assert 'enable_domain_terms' not in shell._studio_recognition_context
+    # The context now records a concrete launch choice. A selected library
+    # defaults to enabled, but the explicit off switch must always win.
+    assert shell._studio_recognition_context['enable_domain_terms'] is enabled
+    assert shell._studio_recognition_context['recognition_language'] == 'en'
     assert calls == ['save', 'start']
 
 def test_saved_ai_preflight_is_local_and_validates_enabled_stages(monkeypatch):
@@ -363,15 +394,13 @@ def test_saved_ai_preflight_is_local_and_validates_enabled_stages(monkeypatch):
     assert [kind for kind, _ in calls] == ['resolve', 'validate', 'resolve', 'validate']
 
 
-def test_noninteractive_start_does_not_save_or_probe_configuration(monkeypatch):
+def test_noninteractive_start_does_not_save_or_probe_configuration(monkeypatch, start_button):
     from twobyteasr.app import ui
     import twobyteasr.system.environment as environment
-    class Button:
-        def setEnabled(self, _): pass
     checked = []
     settings = {'models': {'primary_asr_backend': 'moss'}, 'switches': {}}
     shell = SimpleNamespace(_completion_retry_in_progress=False, _run_in_progress=False,
-        _retry_run_options=None, _term_library_dialog=None, start_button=Button(), media_paths=['a.mp4'],
+        _retry_run_options=None, _term_library_dialog=None, start_button=start_button, media_paths=['a.mp4'],
         primary_asr_backend=SimpleNamespace(currentData=lambda: 'moss'),
         legacy=SimpleNamespace(RUNTIME_SETTINGS=settings),
         _asr_values=lambda: settings['models'], _subtitle_language_options=lambda: {'recognition_language': 'auto'},
@@ -379,8 +408,9 @@ def test_noninteractive_start_does_not_save_or_probe_configuration(monkeypatch):
         _save_ai_configuration=lambda **kw: pytest.fail('must not save AI settings or probe provider'),
         _append_console_line=lambda *_: None, _confirm_run_limits=lambda **kw: False)
     shell._release_run_state = lambda: setattr(shell, '_run_in_progress', False)
+    shell._prepare_recognition_run = ui.MainWindow._prepare_recognition_run.__get__(shell)
     shell._studio_recognition_context = {'recognition_purpose': 'final'}
-    monkeypatch.setattr(ui, 'missing_selected_local_models', lambda *_: ())
+    monkeypatch.setattr(ui, 'missing_selected_local_models', lambda values, *, models: ())
     monkeypatch.setattr(ui, '_language_preflight_values', lambda values, *_: values)
     monkeypatch.setattr(ui, 'persist_asr_configuration', lambda *args, **kw: checked.append(('asr', kw)))
     monkeypatch.setattr(ui, '_validate_saved_text_ai_configuration', lambda value: checked.append(('ai', value)))
@@ -389,6 +419,7 @@ def test_noninteractive_start_does_not_save_or_probe_configuration(monkeypatch):
     assert checked[0] == ('asr', {'require_ready': True, 'dry_run': True})
     assert checked[1] == ('ai', settings)
     assert shell._run_in_progress is False
+    assert start_button.text() == '开始识别'
 
 
 def test_native_failure_keeps_real_error_and_classifies_without_secrets():

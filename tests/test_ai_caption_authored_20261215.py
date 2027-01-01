@@ -255,7 +255,10 @@ def test_the_panel_offers_the_level_the_lookup_and_designs_for_the_subject_by_de
         assert page.ai_candidate_mode.currentData() == 'full3'
         assert [page.ai_effort.itemData(i) for i in range(page.ai_effort.count())] == ['low', 'medium', 'high', 'max']
         assert page.ai_effort.currentData() == 'high' and page.ai_look_up_subject.isChecked()
-        assert '只发送主题名' in page.ai_look_up_subject.text()
+        assert page.ai_look_up_subject.text() == '联网查主题外观'
+        tip = page.ai_look_up_subject.toolTip()
+        assert '用主题名搜索资料' in tip and '开启读图后优先分析所选参考图' in tip
+        assert '关闭读图即可禁止发送参考图' in tip
         page.ai_effort.setCurrentIndex(3)
         page.ai_effort.activated.emit(3)
         page.ai_look_up_subject.click()

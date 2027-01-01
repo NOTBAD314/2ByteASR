@@ -34,6 +34,10 @@ import time
 import threading
 import unicodedata
 from ..diagnostics.text_work import measured, count
+from ..projects.document_read import (
+    evidence_view, read_cues, read_fields, read_records, read_records_only, read_value, root_of,
+)
+from ..storage.half_characters import AS_JSON, whole
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Mapping, MutableMapping, Sequence
@@ -174,8 +178,8 @@ def _now() -> str:
 
 
 def normalize_source(text: Any) -> str:
-    """Line endings unified and outer whitespace stripped (sha basis)."""
-    return str(text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    """Line endings unified, no half characters, outer whitespace stripped (sha basis)."""
+    return whole(str(text or "")).replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
 def source_sha(text: Any) -> str:
@@ -184,7 +188,7 @@ def source_sha(text: Any) -> str:
 
 def _digest(value: Any) -> str:
     raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(raw.encode("utf-8", AS_JSON)).hexdigest()[:16]
 
 
 def clean_translation(text: Any) -> str:
@@ -201,6 +205,14 @@ def normalize_target(target: Any) -> str:
     if resolved is None:
         raise ValueError(f"unsupported translation target: {value}")
     return resolved
+
+
+def record_target(value: Any, default: str = DEFAULT_TARGET) -> str:
+    """Canonical translation locale. Unknown tags never count as the default language."""
+    try:
+        return normalize_target(str(value or '').strip() or default)
+    except ValueError:
+        return ''
 
 
 def normalize_glossary(pairs: Any) -> tuple[tuple[str, str], ...]:
@@ -291,16 +303,7 @@ def records_of(project) -> dict[str, dict]:
     return container["records"] if _valid_container(container) else {}
 
 
-def read_records(project) -> dict[str, dict]:
-    """The stored records, only to look at. ``records_of`` lends them out to be written, and after that every edit
-    compares and copies all captions until the window has taken them back."""
-    from ..projects.document_read import read_value
-    container = read_value(project, 'generation_metadata', RECORDS_KEY)
-    return container["records"] if _valid_container(container) else {}
-
-
 def container_target(project) -> str:
-    from ..projects.document_read import read_value
     container = read_value(project,'generation_metadata',RECORDS_KEY)
     try:
         return normalize_target(container.get("target")) if _valid_container(container) else DEFAULT_TARGET
@@ -441,7 +444,7 @@ def status_of(record: Mapping | None, text: str, *, target: str | None = None) -
         return NEEDS_UPDATE
     if str(record.get("source_sha") or "") != source_sha(text):
         return NEEDS_UPDATE
-    if target and record.get("target") and str(record.get("target")) != normalize_target(target):
+    if target and record.get("target") and record_target(record["target"]) != normalize_target(target):
         return NEEDS_UPDATE
     if record.get("origin") == ORIGIN_MANUAL:
         return MANUAL
@@ -450,10 +453,10 @@ def status_of(record: Mapping | None, text: str, *, target: str | None = None) -
 
 @measured('statuses')
 def statuses(project, *, target: str | None = None) -> dict[str, str]:
-    records = records_of(project)
-    count('status_cues_scanned', len(project.cues))
+    records, cues = read_records(project), read_records_only(project)
+    count('status_cues_scanned', len(cues))
     count('status_records_observed', len(records))
-    result = {cue.id: status_of(records.get(cue.id), cue.text, target=target) for cue in project.cues}
+    result = {cue.id: status_of(records.get(cue.id), cue.text, target=target) for cue in cues}
     dependent = {key:record for key,record in records.items() if record.get('source_context_identity')
                  and result.get(key) in {DONE,MANUAL} and record.get('source_neighbours') != {}}
     if dependent:
@@ -465,14 +468,14 @@ def statuses(project, *, target: str | None = None) -> dict[str, str]:
             if changed(source, cue_id, record, records):
                 result[cue_id] = NEEDS_UPDATE
     from ..glossary.translation_terms import rule_version, freeze, policy_of
-    meta = getattr(project, 'generation_metadata', None) or {}
+    meta = read_fields(project, 'generation_metadata') or {}
     if records and (_has_term_configuration(meta) or any(r.get('terminology_version') for r in records.values())):
         # Status derivation needs text and nearby cues, not a provider task's
         # deep copy of records, history, references and recovery candidates.
-        policy = freeze(policy_of(project))
+        policy = freeze(policy_of(evidence_view(project)))
         language = _translation_language(project, policy.value)
         eligible = _source_cue_ids(project, language)
-        ordered = sorted((c for c in project.cues if c.id in eligible), key=lambda c: (c.start_ms,c.end_ms,c.id))
+        ordered = sorted((c for c in cues if c.id in eligible), key=lambda c: (c.start_ms,c.end_ms,c.id))
         pairs = normalize_glossary(meta.get('translation_glossary', ()))
         default_target = container_target(project)
         previous_cache = getattr(project, '_translation_status_memo', None)
@@ -511,7 +514,7 @@ def ids_with_status(project, wanted: Iterable[str], *, target: str | None = None
     wanted = set(wanted)
     states = statuses(project, target=target)
     eligible = _source_cue_ids(project)
-    ordered = sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+    ordered = sorted(read_records_only(project), key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
     return [cue.id for cue in ordered if cue.id in eligible and states[cue.id] in wanted]
 
 
@@ -532,14 +535,14 @@ def failed_translations(project, *, target: str | None = None, attempted: Iterab
     Wider than the FAILED status: a retry that failed on a caption which needs an update keeps the old
     text and stays NEEDS_UPDATE. ``attempted`` adds captions of a run just made whose old text is still good.
     """
-    records, attempted = records_of(project), set(attempted)
-    texts = {cue.id: cue.text for cue in project.cues}
+    records, attempted = read_records(project), set(attempted)
+    texts = {cue.id: cue.text for cue in read_records_only(project)}
     states = statuses(project, target=target)
     wanted = {cue_id for cue_id, state in states.items()
               if state == FAILED or ((state == NEEDS_UPDATE or cue_id in attempted)
                                      and _kept_failure(records.get(cue_id), texts[cue_id]))}
     eligible = _source_cue_ids(project)
-    ordered = sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+    ordered = sorted(read_records_only(project), key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
     return {cue.id: str((records[cue.id].get("error") if states[cue.id] == FAILED
                          else records[cue.id].get("last_error")) or "")
             for cue in ordered if cue.id in wanted and cue.id in eligible}
@@ -549,7 +552,7 @@ def status_counts(project, *, target: str | None = None) -> dict[str, int]:
     counts = {name: 0 for name in STATUSES}
     states = statuses(project, target=target)
     eligible = _source_cue_ids(project)
-    for cue in project.cues:
+    for cue in read_records_only(project):
         if cue.id in eligible:
             counts[states[cue.id]] += 1
     return counts
@@ -562,7 +565,6 @@ def translation_view(project, *, target: str | None = None, include_status=True,
     Uses the migrated/reconciled records without writing them back, so it is
     safe for export and old projects.
     """
-    from ..projects.document_read import read_cues, read_fields, root_of
     meta = read_fields(project, "generation_metadata") or {}
     container = meta.get(RECORDS_KEY)
     wanted = None if cue_ids is None else set(cue_ids)
@@ -576,9 +578,12 @@ def translation_view(project, *, target: str | None = None, include_status=True,
             cues = [c for c in cues if c.id in wanted]
     stored = container['records'] if _valid_container(container) else {}
     records = dict(stored) if wanted is None or include_status else {k:stored[k] for k in wanted if k in stored}
-    default_target = container_target_value(container) if _valid_container(container) else DEFAULT_TARGET
+    default_target = container.get('target') if _valid_container(container) else DEFAULT_TARGET
+    requested = normalize_target(target) if target else None
     texts = {c.id:c.text for c in cues}
-    legacy=meta.get(RENDER_KEY) or {}
+    legacy = meta.get(RENDER_KEY)
+    if not isinstance(legacy, Mapping):
+        legacy = {}
     legacy_items=legacy.items() if wanted is None or include_status else ((key,legacy[key]) for key in wanted if key in legacy)
     for cue_id, value in legacy_items:
         text = str(value or '')
@@ -586,7 +591,8 @@ def translation_view(project, *, target: str | None = None, include_status=True,
         if text.strip() and (not isinstance(old, Mapping) or
                 cue_id in texts and str(old.get('text') or '') != text):
             records[cue_id] = _record(text, texts.get(cue_id,''), origin=ORIGIN_MANUAL,
-                target=default_target, legacy=not isinstance(old, Mapping))
+                target=(old.get('target') if isinstance(old, Mapping) else None) or default_target or DEFAULT_TARGET,
+                legacy=not isinstance(old, Mapping))
     term_states = statuses(project, target=target) if include_status and (_has_term_configuration(meta) or any(r.get('terminology_version') for r in records.values())) else {}
     count('translation_view_scans')
     count('translation_view_full_scans', wanted is None or include_status)
@@ -597,11 +603,12 @@ def translation_view(project, *, target: str | None = None, include_status=True,
         record = records.get(cue.id)
         status = (term_states.get(cue.id) or status_of(record, cue.text, target=target)) if include_status else ''
         record = record if isinstance(record, Mapping) else {}
+        locale = record_target(record.get("target"), default_target or DEFAULT_TARGET)
         view[cue.id] = {
-            "text": str(record.get("text") or ""),
+            "text": str(record.get("text") or "") if requested is None or locale == requested else "",
             "status": status,
             "origin": str(record.get("origin") or ""),
-            "target": str(record.get("target") or default_target),
+            "target": locale,
         }
     return view
 
@@ -619,7 +626,7 @@ def sync_render_view(project) -> dict[str, str]:
 
 
 def _rebuild_view(project) -> dict[str, str]:
-    records = records_of(project)
+    records = read_records(project)
     view = {}
     for cue in project.cues:
         record = records.get(cue.id)
@@ -653,21 +660,23 @@ def _json_copy(value):
 
 
 def snapshot(project) -> dict[str, Any]:
-    meta = _metadata(project)
+    meta = read_fields(project, "generation_metadata") or {}
     return {key: _json_copy(meta[key]) if key in meta else None for key in (RECORDS_KEY, RENDER_KEY)}
 
 
 def draft(project):
     """The translation stores to prepare a change in, for a command to put in effect; the project stays as it is."""
     from types import SimpleNamespace
-    meta = _metadata(project)
+    meta = read_fields(project, "generation_metadata") or {}
     stores = {key: _json_copy(meta[key]) for key in (RECORDS_KEY, RENDER_KEY) if key in meta}
-    return SimpleNamespace(generation_metadata={**meta, **stores}, cues=project.cues)
+    return SimpleNamespace(generation_metadata={**meta, **stores}, cues=read_cues(project))
 
 
 def restore_snapshot(project, state: Mapping[str, Any]) -> None:
     # Replaced below, never mutated in place. Holding the previous mapping
     # suffices for revision comparison; no third full-store copy is needed.
+    # Both lookups belong to the write: handing out a writable bank retires the
+    # published root. This must also happen when adding the first or removing the last bank.
     old_records = records_of(project)
     meta = _metadata(project)
     for key in (RECORDS_KEY, RENDER_KEY):
@@ -680,20 +689,6 @@ def restore_snapshot(project, state: Mapping[str, Any]) -> None:
     for cue_id in old_records.keys() | new_records.keys():
         if old_records.get(cue_id) != new_records.get(cue_id):
             mark_manual_intent(project, cue_id)
-
-
-def translation_revisions(project) -> dict[str, int]:
-    """Session-only monotonic edits; undo must not resurrect an in-flight request."""
-    revisions = getattr(project, "_translation_revisions", None)
-    if revisions is None:
-        revisions = {}
-        project._translation_revisions = revisions
-    return revisions
-
-
-def mark_manual_intent(project, cue_id: str) -> None:
-    revisions = translation_revisions(project)
-    revisions[str(cue_id)] = revisions.get(str(cue_id), 0) + 1
 
 
 def _has_term_configuration(meta):
@@ -721,7 +716,7 @@ def merged_snapshot(project, sources: Sequence, merged) -> tuple[dict, dict]:
     """
     from types import SimpleNamespace
     before = snapshot(project)
-    shadow = SimpleNamespace(generation_metadata=_json_copy(before), cues=list(project.cues))
+    shadow = SimpleNamespace(generation_metadata=_json_copy(before), cues=list(read_cues(project)))
     container, _ = _migrated_container(shadow.generation_metadata, shadow.cues)
     if container is None:
         return before, _json_copy(before)
@@ -943,7 +938,7 @@ def split_snapshot(project, parent, left, right, *, stamp=None) -> tuple[dict, d
     """
     from types import SimpleNamespace
     before = snapshot(project)
-    shadow = SimpleNamespace(generation_metadata=_json_copy(before), cues=list(project.cues))
+    shadow = SimpleNamespace(generation_metadata=_json_copy(before), cues=list(read_cues(project)))
     container, _ = _migrated_container(shadow.generation_metadata, shadow.cues,stamp=stamp)
     if container is None:
         return before, _json_copy(before)
@@ -1009,7 +1004,7 @@ def set_manual(project, cue_id: str, text: str, *, target: str | None = None, co
     replaced text is kept in ``previous``.
     """
     cue_id = str(cue_id)
-    cue = next((item for item in project.cues if item.id == cue_id), None)
+    cue = next((item for item in read_records_only(project) if item.id == cue_id), None)
     if cue is None:
         raise KeyError(cue_id)
     before = snapshot(project)
@@ -1031,7 +1026,7 @@ def set_manual(project, cue_id: str, text: str, *, target: str | None = None, co
     records[cue_id] = _record(value, cue.text, origin=ORIGIN_MANUAL, target=container_target_value(container),
                               previous=_pushed_previous(old), cleared=True if not value else None,
                               **_context_note(translation_context_source(project),cue_id,'manual_edit_revision'))
-    version = _manual_term_version(translation_source(project) if _has_term_configuration(_metadata(project)) else None,
+    version = _manual_term_version(translation_source(project) if _has_term_configuration(read_fields(project, "generation_metadata") or {}) else None,
                                    cue_id, container_target_value(container))
     from .punctuation_style import punctuation_epoch
     records[cue_id]['manual_punctuation_epoch'] = punctuation_epoch(project.studio_state)
@@ -1052,12 +1047,12 @@ def manual_batch_state(project, values, *, source_values=None, verbatim=None):
     command applies it via restore_snapshot so in-flight AI revisions advance.
     """
     before = snapshot(project)
-    cues = {cue.id: cue for cue in project.cues}
-    container, _changed = _migrated_container(before, project.cues, copy_records=False)
+    cues = {cue.id: cue for cue in read_records_only(project)}
+    container, _changed = _migrated_container(before, read_records_only(project), copy_records=False)
     if container is None:
         container = _empty_container()
     records = container["records"]
-    term_source = translation_text_source(project) if _has_term_configuration(_metadata(project)) else None
+    term_source = translation_text_source(project) if _has_term_configuration(read_fields(project, "generation_metadata") or {}) else None
     if source_values and term_source is not None:
         term_source = replace(term_source, cues=tuple(replace(cue, text=source_values.get(cue.id, cue.text)) for cue in term_source.cues))
     from ..glossary.translation_terms import freeze
@@ -1124,7 +1119,7 @@ def import_downloaded_translations(project, mapping: Mapping, *, target: str, tr
 
 
 def _receipts(project) -> Mapping:
-    state = getattr(project, "studio_state", None) or {}
+    state = read_fields(project, "studio_state") or {}
     timeline = state.get("caption_timeline") if isinstance(state, Mapping) else None
     instances = timeline.get("instances") if isinstance(timeline, Mapping) else None
     return instances if isinstance(instances, Mapping) else {}
@@ -1248,10 +1243,10 @@ def split_merge_candidates(project, *, target: str | None = None) -> list[dict]:
     translation is reference only; the caller retranslates these cues (the
     translation is never divided by character ratio nor copied to halves).
     """
-    meta = getattr(project, "generation_metadata", None) or {}
-    container, _ = _migrated_container(meta, list(project.cues))
+    meta = read_fields(project, "generation_metadata") or {}
+    container, _ = _migrated_container(meta, read_records_only(project))
     records = container["records"] if container else {}
-    return _candidates(list(project.cues), records, _receipts(project), target=target)
+    return _candidates(read_records_only(project), records, _receipts(project), target=target)
 
 
 # ---------------------------------------------------------------------------
@@ -1303,18 +1298,18 @@ class TranslationSource:
 def _translation_language(project, policy=None):
     from .language_rules import project_language
     from ..glossary.translation_terms import policy_of
-    try: language = project_language(project)
+    try: language = project_language(evidence_view(project))
     except Exception: language = ''
     if language not in SOURCE_LANGUAGES:
-        tracks = (getattr(project, 'generation_metadata', None) or {}).get('subtitle_imports', {}).get('tracks', {})
-        used = {cue.speaker_id for cue in project.cues}
+        tracks = (read_fields(project, 'generation_metadata') or {}).get('subtitle_imports', {}).get('tracks', {})
+        used = {cue.speaker_id for cue in read_records_only(project)}
         for role in ('original', 'independent'):
             known = {str(info.get('language') or '').split('-')[0] for identity, info in tracks.items()
                      if identity in used and info.get('role') == role and str(info.get('language') or '').split('-')[0] in SOURCE_LANGUAGES}
             if len(known) == 1:
                 language = next(iter(known)); break
     if language not in SOURCE_LANGUAGES:
-        policy = policy if policy is not None else policy_of(project)
+        policy = policy if policy is not None else policy_of(evidence_view(project))
         if policy['enabled']:
             directions = {lib['source_language'] for lib in policy['libraries']
                           if lib['id'] in policy['selected_ids'] and lib['source_language']}
@@ -1325,9 +1320,9 @@ def _translation_language(project, policy=None):
 def named_language(project):
     """The source language if the project says it itself; '' when only its captions can tell."""
     from .language_rules import project_language
-    if 'language' not in (getattr(project, 'generation_metadata', None) or {}):
+    if 'language' not in (read_fields(project, 'generation_metadata') or {}):
         return ''
-    try: language = project_language(project)
+    try: language = project_language(evidence_view(project))
     except Exception: return ''
     return language if language in SOURCE_LANGUAGES else ''
 
@@ -1335,7 +1330,7 @@ def named_language(project):
 def _is_source(project, language):
     """Whether a caption is one to translate. Known translation/foreign tracks never become new source owners."""
     language = source_language_of(language)
-    tracks = (getattr(project, 'generation_metadata', None) or {}).get('subtitle_imports', {}).get('tracks', {})
+    tracks = (read_fields(project, 'generation_metadata') or {}).get('subtitle_imports', {}).get('tracks', {})
 
     def test(cue):
         track = tracks.get(cue.speaker_id, {})
@@ -1346,28 +1341,28 @@ def _is_source(project, language):
 
 def _source_cue_ids(project, language=None):
     test = _is_source(project, _translation_language(project) if language is None else language)
-    return {cue.id for cue in project.cues if test(cue)}
+    return {cue.id for cue in read_records_only(project) if test(cue)}
 
 
 def translation_source(project, *, locked_ids=()) -> TranslationSource:
     """Immutable copy of what translation needs; call on the UI thread."""
     speakers = {speaker.id: str(speaker.name or "") for speaker in getattr(project, "speakers", ())}
     from ..glossary.translation_terms import policy_of
-    term_policy = policy_of(project)
+    term_policy = policy_of(evidence_view(project))
     language = _translation_language(project, term_policy)
     from .segmentation_profiles import project_language_tag
-    source_locale=project_language_tag(project)
+    source_locale=project_language_tag(evidence_view(project))
     eligible = _source_cue_ids(project, language)
-    ordered = [cue for cue in sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+    ordered = [cue for cue in sorted(read_records_only(project), key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
                if cue.id in eligible]
     cues = tuple(SourceCue(cue.id, str(cue.text), int(cue.start_ms), int(cue.end_ms), str(cue.speaker_id),
                            speakers.get(cue.speaker_id, ""), index) for index, cue in enumerate(ordered))
-    meta = getattr(project, "generation_metadata", None) or {}
-    container, _ = _migrated_container(meta, list(project.cues))
+    meta = read_fields(project, "generation_metadata") or {}
+    container, _ = _migrated_container(meta, read_records_only(project))
     records = copy.deepcopy(container["records"]) if container else {}
     locked = frozenset(locked_ids) | locked_cue_ids(project)
     references = {item["cue_id"]: tuple(parent for parent in item["parents"] if parent.get("cue_id") not in locked)
-                  for item in _candidates(list(project.cues), records, _receipts(project))}
+                  for item in _candidates(read_records_only(project), records, _receipts(project))}
     from .math_text import project_enabled
     from .translation_jobs import _owner
     editable = hasattr(project, 'render_settings') and hasattr(project, 'project_id')
@@ -1393,14 +1388,14 @@ def translation_context_source(project, around=None):
         language = named_language(project)
         rows = _lines_around(*around, _is_source(project, language))
     else:
-        rows, language = project.cues, _translation_language(project)
+        rows, language = read_records_only(project), _translation_language(project)
         eligible = _source_cue_ids(project, language)
         rows = [cue for cue in rows if cue.id in eligible]
     speakers={s.id:s.name for s in project.speakers}
     ordered=sorted(rows,key=lambda c:(c.start_ms,c.end_ms,c.id))
     cues=tuple(SourceCue(c.id,c.text,c.start_ms,c.end_ms,c.speaker_id,speakers.get(c.speaker_id,''),i)
                for i,c in enumerate(ordered))
-    return TranslationSource(cues,{}, {}, language=language,source_locale=project_language_tag(project))
+    return TranslationSource(cues,{}, {}, language=language,source_locale=project_language_tag(evidence_view(project)))
 
 
 CONTEXT_CUES = 3        # lines before and after that a kept translation notes
@@ -1435,12 +1430,12 @@ def prepare_context_dependencies(project):
     AI writes keep their actual request identity instead. Existing text,
     source version, manual origin and history remain unchanged.
     """
-    records=records_of(project)
+    records=read_records(project)
     missing=[key for key,record in records.items() if record.get('text') and not record.get('source_context_identity')]
     if not missing:return
     # A pending split or partial merge is not a translation request. An
     # opening must not add a context to it behind the edit's back.
-    texts = {cue.id: cue.text for cue in project.cues}
+    texts = {cue.id: cue.text for cue in read_records_only(project)}
     missing = [key for key in missing if key in texts and status_of(records[key], texts[key]) in (DONE, MANUAL)]
     if not missing:
         return
@@ -1454,13 +1449,13 @@ def prepare_context_dependencies(project):
 def translation_text_source(project) -> TranslationSource:
     """Text-only term-version input for manual edits; no provider evidence."""
     from ..glossary.translation_terms import policy_of
-    policy=policy_of(project)
+    policy=policy_of(evidence_view(project))
     language=_translation_language(project,policy)
     eligible=_source_cue_ids(project,language)
-    ordered=sorted((c for c in project.cues if c.id in eligible),key=lambda c:(c.start_ms,c.end_ms,c.id))
+    ordered=sorted((c for c in read_records_only(project) if c.id in eligible),key=lambda c:(c.start_ms,c.end_ms,c.id))
     cues=tuple(SourceCue(c.id,str(c.text),int(c.start_ms),int(c.end_ms),str(c.speaker_id),'',i) for i,c in enumerate(ordered))
     return TranslationSource(cues,{}, {},language, terminology=policy,
-        inline_pairs=normalize_glossary((project.generation_metadata or {}).get('translation_glossary',())))
+        inline_pairs=normalize_glossary(read_value(project, 'generation_metadata', 'translation_glossary', ())))
 
 
 def _as_source(project_or_source) -> TranslationSource:
@@ -1786,7 +1781,7 @@ def build_messages(batch: TranslationBatch, *, target: str = DEFAULT_TARGET, gam
     if target in ('pt-BR','pt-PT'):system+='\nUse the selected Portuguese locale '+target+' without changing source spelling.'
     return [
         {"role": "system", "content": system},
-        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+        {"role": "user", "content": whole(json.dumps(payload, ensure_ascii=False))},
     ]
 
 
@@ -2154,6 +2149,7 @@ def _raw_items(payload: Any) -> list | None:
             payload = response_json.loads(_strip_fences(payload.decode("utf-8") if isinstance(payload, bytes) else payload))
         except (ValueError, UnicodeDecodeError, RecursionError):
             return None
+    payload = whole(payload)
     if isinstance(payload, list):
         return payload
     if not isinstance(payload, Mapping):
@@ -3282,7 +3278,7 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
                 result.cancelled = True
     # 2026-12-09 精翻: reflect on and polish the finished lines (literal lines stay on any failure).
     result.cancelled = result.cancelled or check()
-    if (mode == "refined" and not cache_only and not math and not result.fatal_error and not result.cancelled
+    if (mode == "refined" and not math and not result.fatal_error and not result.cancelled
             and (result.translations or result.suggestions)):
         from .refined_translation import refine_result
         result.mode = "refined"
@@ -3312,7 +3308,8 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
             cancel_check=check, progress=progress, emit=emit,
             terms=lambda cue_id: relevant(terminology, source_language, target, result.sources[cue_id]),
             style_prompt=style_prompt, knowledge=knowledge_block, workers=workers, timeout=timeout, names=names,
-            paid=None if job is None else paid_step, groups=() if job is None else job.groups())
+            paid=None if job is None or cache_only else paid_step,
+            groups=() if job is None or cache_only else job.groups(), cache_only=cache_only)
         result.cancelled = result.cancelled or result.refine.cancelled
     # Completion order must never change the public timeline order.
     result.translations = {i:result.translations[i] for i in requested if i in result.translations}
@@ -3354,7 +3351,7 @@ def _discard_stale(project, result, *, current_source=None):
     a whole run away (2026-12-24). When a line beside a caption was rewritten meanwhile, the answer is written
     and ``statuses`` asks for an update, as it does for a translation that arrived just before that edit.
     """
-    cues = {cue.id: cue for cue in project.cues}
+    cues = {cue.id: cue for cue in read_records_only(project)}
     from .translation_jobs import _owner
     from ..projects.studio_runtime_state import state_for
     content_revisions = state_for(project).content_revisions if result.project_instance else {}
@@ -3385,10 +3382,10 @@ def _discard_stale(project, result, *, current_source=None):
 
 def _discard_translation_edits(project, result):
     """Extend the existing per-cue stale-result gate to manual drafts and language changes."""
-    effective, _ = _migrated_container(_metadata(project), list(project.cues))
+    effective, _ = _migrated_container(read_fields(project, "generation_metadata") or {}, read_records_only(project))
     records = effective["records"] if effective else {}
     revisions = translation_revisions(project)
-    cues = {cue.id: cue for cue in project.cues}
+    cues = {cue.id: cue for cue in read_records_only(project)}
     def content(record):
         return {key: value for key, value in record.items() if key != "updated_at"} if isinstance(record, Mapping) else record
     for cue_id in set(result.translations) | set(result.suggestions) | set(result.failed):
@@ -3435,13 +3432,13 @@ def locked_cue_ids(project, tracks=(), *, layer='translation') -> set[str]:
 
     A locked translation track locks every translation. ``tracks`` adds locks the workbench knows about.
     """
-    state = getattr(project, 'studio_state', None) or {}
-    tracks = set(tracks) | set(state.get('locked_speakers') or ())
+    state = read_fields(project, 'studio_state') or {}
+    tracks = set(tracks) | set(state.get('locked_speakers') or ()) | set(state.get('subtitle_track_locks') or ())
     single = set(state.get('locked_cue_ids') or ())
     if not tracks and not single:
         return set()
     every = layer == 'translation' and 'translation' in tracks
-    return {cue.id for cue in project.cues if every or cue.speaker_id in tracks or cue.id in single}
+    return {cue.id for cue in read_records_only(project) if every or cue.speaker_id in tracks or cue.id in single}
 
 
 def _discard_locked(project, result, locked=()):
@@ -3566,7 +3563,7 @@ def accept_suggestions(project, result: TranslationResult, cue_ids: Iterable[str
     for cue_id, item in result.suggestions.items():
         if cue_id in locked or chosen is not None and cue_id not in chosen:
             continue
-        cue = next((cue for cue in project.cues if cue.id == cue_id), None)
+        cue = next((cue for cue in read_records_only(project) if cue.id == cue_id), None)
         if cue is None or cue.text != item.source_text or result.target != container_target(into):
             continue
         old = records.get(cue_id)
@@ -3592,7 +3589,7 @@ __all__ = [
     "BatchLine", "SourceCue", "TranslatedItem", "TranslationBatch", "TranslationResult", "TranslationSource",
     "accept_suggestions", "apply_translation_result", "build_messages", "cache_key", "cache_lookup", "clean_translation",
     "container_target", "context_texts", "cue_status", "glossary_digest", "ids_with_status", "migrate",
-    "normalize_glossary", "normalize_target", "plan_batches", "records_of", "restore_snapshot", "set_manual",
+    "normalize_glossary", "normalize_target", "plan_batches", "read_records", "records_of", "restore_snapshot", "set_manual",
     "snapshot", "source_sha", "split_merge_candidates", "status_counts", "status_of", "statuses",
     "sync_render_view", "translate", "translation_source", "translation_view", "validate_response",
     "validate_translation",

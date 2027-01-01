@@ -76,6 +76,13 @@ def test_cli_status_cache_skips_repeated_version_and_models(monkeypatch):
 
 def test_cli_complex_structured_output_is_locally_parsed_and_validated(monkeypatch):
     provider = AntigravityCLIProvider(executable=r"C:\tools\agy.exe")
+    def probe(command, **_kwargs):
+        assert command[-1] in ("--version", "--help")
+        text = "1.2.3" if command[-1] == "--version" else "usage: agy --prompt"
+        return subprocess.CompletedProcess(command, 0, text, "")
+
+    monkeypatch.setattr(provider, "_json_capability_cache", {})
+    monkeypatch.setattr(provider, "_run_cli_command", probe)
     monkeypatch.setattr(
         provider,
         "complete",
@@ -84,6 +91,8 @@ def test_cli_complex_structured_output_is_locally_parsed_and_validated(monkeypat
     payload = provider.structured_complete([], {"type": "object"})
     assert payload["design_intent"] == "retro"
     assert payload["variants"] == []
+    assert provider.last_timings["structured_output_mode"] == "TEXT_JSON_LOCAL_VALIDATION"
+    assert provider.last_invocation_trace["json_capabilities"]["native_schema"] is False
 
 
 def test_library_recovers_flv_duration_manual_ass_and_writes_backup(tmp_path):

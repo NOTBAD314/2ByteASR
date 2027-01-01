@@ -377,7 +377,10 @@ def _second_listener(legacy):
         return None
     from . import tail_evidence as tails
     from .last_good_result import optional
-    return optional(tails.second_listener, None, legacy, step="second_sound_listener", default=None)
+    listener = optional(tails.second_listener, None, legacy, step="second_sound_listener", default=None)
+    if listener is None:
+        print(f"   [智能听校] {tails.MISSING_SECOND_LISTENER}", flush=True)
+    return listener
 
 
 def audit_recording(payload, independent, pcm, context, legacy, *, single_lane, cancel, sound=None):

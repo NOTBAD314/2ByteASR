@@ -13,6 +13,7 @@ from operator import attrgetter
 from types import MappingProxyType, SimpleNamespace
 
 from .caption_revision import ChangedIds, current
+from .set_aside_captions import KEY as WAITING, waiting
 from .managed_view import CaptionView, TERMS, bands_after, entry, epochs_after, flatten, published, with_statuses
 from .studio_caption_timeline import DISABLED_KEY, KEY
 from .studio_edit_sequence import TimelineMarker, VideoSegment, runtime_of, sequence_of
@@ -28,7 +29,7 @@ _MEDIA_OPS = _VIDEO_GESTURES | {"ripple", "split", "delete"}
 # What an edit can take along besides clips and captions (``along``, ``with_transitions``).
 _ALONG = frozenset((("edit_sequence", "in_point_ms"), ("edit_sequence", "out_point_ms"), ("edit_sequence", "markers"),
                     ("studio_state", "chapter_bar"), ("studio_state", "audio_keyframes"),
-                    ("studio_state", "clip_transitions")))
+                    ("studio_state", "clip_transitions"), ("studio_state", WAITING)))
 
 
 def _gesture_reason(project, command):
@@ -112,7 +113,7 @@ def _gesture_reason(project, command):
     return "" if found == len(selected) else "unknown clip selection"
 
 
-def unsupported_reason(project, command, *, page=None, _split_hit=None):
+def unsupported_reason(project, command, *, page=None, _split_hit=None, _linked_primary=False):
     op = command.get("op")
     if op not in _MEDIA_OPS:
         return "unsupported operation"
@@ -125,7 +126,7 @@ def unsupported_reason(project, command, *, page=None, _split_hit=None):
     with access(project):
         if project.render_settings.get("_cue_domain") != "timeline":
             return "source-time captions"
-        if len(project.video_tracks) != 1 or project.video_tracks[0].id != "V1":
+        if not project.video_tracks or (len(project.video_tracks)!=1 and not _linked_primary) or project.video_tracks[0].id != "V1":
             return "multiple video lanes"
         beds = [t for t in project.audio_tracks if not t.linked_video_track_id]
         if beds:
@@ -141,8 +142,8 @@ def unsupported_reason(project, command, *, page=None, _split_hit=None):
                 return "noncanonical secondary audio"
             if command.get('fixed_audio') and command['fixed_audio'] != [t.id for t in beds]:
                 return "stale sound selection"
-        if any(t.linked_video_track_id not in ('V1', '', None) for t in project.audio_tracks) or (
-                len(project.audio_tracks) > 1 and not beds):
+        if not _linked_primary and (any(t.linked_video_track_id not in ('V1', '', None) for t in project.audio_tracks) or (
+                len(project.audio_tracks) > 1 and not beds)):
             return "multiple linked audio lanes"
         if any(not group.linked for group in project.av_track_groups):
             return "detached audio"
@@ -158,6 +159,8 @@ def unsupported_reason(project, command, *, page=None, _split_hit=None):
                 and all(hasattr(lane, "get") for lane in (state.get("audio_keyframes") or {}).values())):
             return "unreadable transitions or sound curves"
         if op == "ripple":
+            if state.get("audio_stem_replacements"):
+                return "separated voices"
             if getattr(getattr(page, "timeline", None), "locked_speakers", ()) or any(
                     state.get(k) for k in (DISABLED_KEY, "locked_speakers", "locked_cue_ids",
                                            "intentional_empty_sources", "term_word_overrides")):
@@ -241,6 +244,10 @@ def along(project, command):
         for key, was in held.items():
             # The writer refuses a cut under curves that nobody speaks for, changed or not.
             take("studio_state", key, was, after.studio_state[key], always=key == CURVES)
+        if waiting(project):
+            # The captions of an ignored speaker go through this cut when they come back. The writer adds it to
+            # the list itself. One that cannot answers "unsupported", and the ordinary cut is made.
+            found.append([["studio_state", WAITING], [], []])
     return "", dict(along=found) if found else {}
 
 
@@ -369,7 +376,37 @@ def _stored(tree, order):
     return replace(tree, original_order=tuple(order), original_ranks=MappingProxyType(ranks))
 
 
-def _caption_view(root, rows, translation, patch=MappingProxyType({})):
+def _linked_epochs(facts, changes):
+    """Splice a few translation clocks into the already sorted immutable map.
+
+    Freezing all 100,000 records again also allocated one new tuple per
+    caption in the middle of the key event. Keep unchanged pairs by identity.
+    """
+    from ..projects.studio_revisions import FrozenMap, freeze_json
+    values, frozen = facts.epochs
+    if (len(values) < 1024 or len(changes) > 128 or not isinstance(frozen, FrozenMap)
+            or len(frozen.items) != len(values)):
+        return epochs_after(facts, changes)
+    updates = {key: record.get('manual_punctuation_epoch', 0) for key, (_, record) in changes.items()
+               if record and record.get('origin') == 'manual'}
+    if not updates and changes.keys().isdisjoint(values):
+        return facts.epochs
+    copied = dict(values)
+    start, result = 0, []
+    for key in sorted(changes):
+        end = bisect_left(frozen.items, (key,), start)
+        result.extend(frozen.items[start:end])
+        start = end + int(end < len(frozen.items) and frozen.items[end][0] == key)
+        if key in updates:
+            copied[key] = updates[key]
+            result.append((key, freeze_json(updates[key])))
+        else:
+            copied.pop(key, None)
+    result.extend(frozen.items[start:])
+    return copied, FrozenMap(tuple(result))
+
+
+def _caption_view(root, rows, translation, patch=MappingProxyType({}), *, linked_primary=False):
     before = root.tree
     if not rows and not translation:
         return root, 0
@@ -414,7 +451,7 @@ def _caption_view(root, rows, translation, patch=MappingProxyType({})):
         tree = tree.with_visible_rows((), replacements)
     if held := {key: tuple(pair) for key, pair in (patch.get("translations") or {}).items()}:
         facts = replace(facts, translations=MappingProxyType({**facts.translations, **held}),
-                        epochs=epochs_after(facts, held))
+                        epochs=(_linked_epochs if linked_primary else epochs_after)(facts, held))
     facts = with_statuses(opening, facts, patch.get("statuses") or {},
                           only_from_cuts=patch.get("statuses_only_from_cuts", False))
     if 'order_from' in patch:
@@ -484,9 +521,10 @@ def _follow(project, patch):
     if not (records := patch.get("along")):
         return found.values()
     sequence, state = sequence_of(project), read_fields(project, "studio_state")
-    for (group, key), (was,), (now,) in records:
+    for (group, key), *sides in records:
         if (group, key) not in _ALONG:
             raise ValueError(f"unknown field in a cut: {key}")
+        was, now = (side[0] if side else None for side in sides)
         if group == "studio_state":
             held = thaw_json(state.get(key))
         else:
@@ -513,11 +551,19 @@ def _lineage_after(sequence, rows):
     return lineage, gone
 
 
-def _project_media(project, video, audio, translation, fixed_audio=(), follow=()):
+def _project_media(project, video, audio, translation, fixed_audio=(), follow=(), *, linked_primary=False):
     """Stage new containers before moving any clocks in the live Qt model."""
     videos, audios = project.video_tracks, project.audio_tracks
-    if len(videos) != 1 or (audio and not audios):
+    if not videos or (len(videos) != 1 and not linked_primary) or (audio and not audios):
         raise ValueError("unsupported native lane configuration")
+    if linked_primary:
+        # Only V1 can have changed boundary rows. All other aligned lanes
+        # participate in the receipt's single reversible suffix, if any.
+        primary_sounds = {t.id for t in audios if t.linked_video_track_id == videos[0].id}
+        if (fixed_audio or len(primary_sounds)!=1
+                or any(row['_track'] not in primary_sounds
+                       for pair in audio.values() for row in pair if row is not None)):
+            raise ValueError("unexpected secondary sound boundary")
     kept, added = _media_rows(videos[0], video, VideoClip)
     by_track = {t.id:{} for t in audios}
     if len(by_track) != len(audios):
@@ -558,12 +604,15 @@ def _project_media(project, video, audio, translation, fixed_audio=(), follow=()
                                       clip.timeline_in_ms, clip.timeline_out_ms))
     updated = replace(seq, segments=segments, selected_segment_id=selected, segment_lineage=lineage,
                       empty_timeline=not (kept or added), **dict(follow))
-    lanes = ((kept, added), *audio_lanes, (segments, additions))
+    tails = [(track.clips.copy(), []) for track in videos[1:]]
+    lanes = ((kept, added), *tails, *audio_lanes, (segments, additions))
     pivot, by = translation or (0, 0)
     shifted = [items[bisect_left(items, pivot, key=_start):] if by else [] for items, _ in lanes]
     if len(shifted[0]) != len(shifted[-1]) or any(rows and rows[0].timeline_in_ms + by < 0 for rows in shifted):
         raise ValueError("invalid media suffix")
-    return ([replace(videos[0], clips=kept)], published, updated, lanes, shifted)
+    pictures = [replace(videos[0], clips=kept)]
+    pictures.extend(replace(track, clips=items) for track, (items, _) in zip(videos[1:], tails))
+    return (pictures, published, updated, lanes, shifted)
 
 
 def _shift_media(shifted, by):
@@ -583,6 +632,14 @@ def _write_wording(project, patch):
         project.studio_state["manual_caption_text"] = held
     else:
         project.studio_state.pop("manual_caption_text", None)
+
+
+def _write_settings(project, settings):
+    for key, value in settings.items():
+        if value is None:
+            project.studio_state.pop(key, None)
+        else:
+            project.studio_state[key] = value
 
 
 def _install(project, root, view, media, by, state, patch, settings):
@@ -605,8 +662,7 @@ def _install(project, root, view, media, by, state, patch, settings):
             state.adopt_caption_root(project, view)
             if "wording" in patch:
                 _write_wording(project, patch)
-        for key, value in settings.items():
-            project.studio_state[key] = value
+        _write_settings(project, settings)
         if owner is not None and owner.snapshot is not None:
             owner.exposed.update(("video_tracks", "audio_tracks", "edit_sequence"))
             words = {} if "translations" not in patch else dict(
@@ -620,8 +676,7 @@ def _install(project, root, view, media, by, state, patch, settings):
         if root is not view:
             root.install(project)
             state.adopt_caption_root(project, root)
-        for key, value in held.items():
-            project.studio_state[key] = thaw_json(value)
+        _write_settings(project, {key: thaw_json(value) for key, value in held.items()})
         raise
 
 
@@ -691,7 +746,7 @@ def _verify_gesture_rows(project, rows):
                 raise ValueError("unaligned native clip gesture")
 
 
-def apply_patch(project, patch, *, page=None):
+def apply_patch(project, patch, *, page=None, _linked_primary=False):
     """Apply a single directional receipt. Reject an incompatible patch before publication."""
     if patch.get("op") not in _MEDIA_OPS or patch.get("tracks"):
         raise ValueError("unsupported native patch")
@@ -723,9 +778,10 @@ def apply_patch(project, patch, *, page=None):
             raise ValueError("native projection requires an idle, published caption root")
         if patch["op"] in _VIDEO_GESTURES:
             _verify_gesture_rows(project, rows)
-        view, count = _caption_view(root, rows["cue"], translation, patch)
+        view, count = _caption_view(root, rows["cue"], translation, patch, linked_primary=_linked_primary)
         follow, settings = _follow(project, patch)
-        media = _project_media(project, rows["video"], rows["audio"], translation, patch.get('fixed_audio', ()), follow)
+        media = _project_media(project, rows["video"], rows["audio"], translation, patch.get('fixed_audio', ()), follow,
+                               linked_primary=_linked_primary)
         if translation and count + sum(map(len, media[-1][:-1])) != patch["shifted"]:
             raise ValueError("native range count does not match Studio")
         _install(project, root, view, media, translation[1] if translation else 0, state, patch, settings)

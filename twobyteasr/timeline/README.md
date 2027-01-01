@@ -47,6 +47,9 @@
   | --- | --- |
   | `studio_commands.py` | 字幕欄位（`SetCueFieldsCommand`，連續打字會合併）、拆分／合併／刪除／新增、區間與批次時間 |
   | `studio_edit_commands.py` | 主影片序列（V1）的剃刀、波紋、產生與還原 |
+  | `generated_cut_captions.py` | 產生剪輯與返回完整錄影時字幕怎麼走：被剪掉或縮短的整句原文存在 `studio_state['generated_edit_caption_stash']`，每次都從整段錄影的字幕重新剪，剪輯裡改過的內容寫回原句（規則見檔案開頭） |
+  | `left_out_captions.py` | 收在上面那個 stash 裡的字幕怎麼跟上全片的變動：剪輯期間合併或刪除說話人、簡繁轉換，還有每句自己的譯文 |
+  | `set_aside_captions.py` | 被忽略的說話人：記下這段期間全片做過的剪輯（含變速），恢復時讓收起來的字幕走過同樣的剪輯；也負責查出某位說話人的字幕現在歸誰 |
   | `studio_clip_edit.py` | 多軌片段編輯，含波紋刪除 `ripple_ranges_command` 與播放頭編輯 `playhead_edit_command` |
   | `studio_media_commands.py`、`studio_track_delete.py`、`studio_selection.py` | 素材池與多軌、刪除軌道、跨軌選取的移動／複製／刪除 |
   | `range_replace.py` | 「只重新識別這一段字幕」的整段替換（字幕、證據、字級回執、來源快照、譯文一步撤銷） |

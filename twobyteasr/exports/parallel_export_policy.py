@@ -1,6 +1,91 @@
-"""Conservative resource guard for the explicit two-session native export option."""
+"""Choose export concurrency independently of the frame boundaries of a split command."""
 from pathlib import Path
 import shutil
+
+
+def _split_capacity(job, result, requested):
+    """Only use extra NVENC sessions for existing, independent HD p2 ranges.
+
+    The direct graph opens one demuxer and decoder per cut. Counting only
+    output pixels badly understates its footprint compared to static lanes.
+    """
+    context = job.export_context
+    graph = job.direct_video_graph or {}
+    settings = job.settings
+    if (not context.get('_split_command') or not graph or requested in (1, 2)
+            or settings.encoder != 'h264_nvenc' or settings.preset != 'p2'
+            or settings.pixel_format != 'yuv420p' or settings.incremental
+            or not 0 < settings.fps <= 60 or job.duration_seconds < 60
+            or any(context.get(key) for key in ('_batched_ranges', 'static_cuda', 'static_cpu',
+                                                 'effect_stream', 'transition_cuda', 'smart_gop', '_delta_index'))):
+        return
+    from . import export_memory, lane_budget
+    from .command_budget import _used_clips, split_ranges
+    from .export_filtergraph import direct_video_layout
+    from .parallel_video_export import frame_partitions
+    from .static_caption_fallback import physical_cores
+    from ..system.memory_budget import memory_status
+    device = result.get('device_observation') or {}
+    if not device or device.get('unavailable'):
+        return
+    width = settings.width or graph.get('width', 0)
+    height = settings.height or graph.get('height', 0)
+    if not width or not height or not 0 < width*height <= export_memory.HD:
+        return
+    layout = direct_video_layout(graph)
+    if not layout or layout['layers']:
+        return
+    sources = {a['asset_id']: a.get('video_metadata') or {} for a in graph['media_pool']}
+    for clip in layout['base']:
+        meta = sources.get(clip['asset_id'], {})
+        effects = clip.get('effects') or {}
+        try:
+            pixels = int(meta.get('width') or 0) * int(meta.get('height') or 0)
+        except (ValueError, TypeError):
+            return
+        if (not 0 < pixels <= export_memory.HD or meta.get('generator')
+                or effects.get('object_masks') or effects.get('redactions')
+                or effects.get('video_keyframes') or effects.get('nestedSequence')):
+            return
+    if not layout['base']:
+        return
+    # Never change a lossy encoder's GOP boundaries just to run more
+    # commands concurrently. Reuse these exact ranges on a session retry.
+    inputs = _used_clips(job)
+    ranges = split_ranges(job, frame_partitions(job.duration_seconds, settings.fps, 2), inputs=inputs)
+    if len(ranges) <= 2:
+        return
+    largest = max(sum(a < stop and b > start for a, b, *_ in inputs) for start, stop in ranges)
+    mib = export_memory.MIB
+    per_process = export_memory.SLOW + largest * export_memory.SLOW_CUT
+    # One CUDA context per FFmpeg and decoder surface room for every input.
+    # Also reserve at least a GiB on each side for the editor and mixer.
+    per_device = (384 + 20 * largest) * mib
+    memory = memory_status()
+    room = min(result['available_memory_bytes'], memory['available'],
+               memory.get('commit_available', memory['available']))
+    load = result.get('system_cpu_percent')
+    if load is None:
+        import psutil
+        load = result['system_cpu_percent'] = psutil.cpu_percent(interval=.05)
+    limits = dict(cpu=min(physical_cores()//3, 1 if load >= 90 else 2 if load >= 70 else 4),
+                  card=(int(device.get('free_vram_bytes', 0))-1024*mib)//per_device,
+                  memory=(room-1024*mib)//per_process, load=lane_budget.load_lanes(device),
+                  ranges=len(ranges), requested=min(requested or 4, 4))
+    lanes = max(1, min(limits.values()))
+    if not requested and result.get('history_key'):
+        from .export_acceleration import read_history
+        from statistics import median
+        history = read_history(result['history_key'])
+        samples = history.get('samples', {})
+        if samples.get(str(lanes)):
+            costs = {i: median(samples[str(i)]) for i in range(1, lanes+1) if samples.get(str(i))}
+            lanes = min(costs, key=costs.get)
+            result['observed_seconds'] = costs
+    result.update(segments=lanes, split_ranges=tuple(ranges), split_limits=limits, max_range_inputs=largest,
+                  required_memory_bytes=1024*mib + lanes*per_process,
+                  required_vram_bytes=1024*mib + lanes*per_device,
+                  reason='independent p2 FFmpeg commands within decoder, memory and NVENC budgets')
 
 
 def temporary_space_estimate(job):
@@ -174,4 +259,5 @@ def parallel_decision(job, ffmpeg_path=None):
     result.update(segments=2, preview='first segment live',
         reason='automatic two-session NVENC; supported native route, positive complete-task saving and available resources' if automatic else 'explicit two-session NVENC; supported native video graph and sufficient memory/temporary disk',
         duration_note='short export; extra probes and mux may offset gains' if job.duration_seconds < 120 else 'long export')
+    _split_capacity(job, result, requested)
     return result

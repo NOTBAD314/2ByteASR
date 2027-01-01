@@ -117,6 +117,10 @@ class FakeUv:
             python = Path(kwargs['cwd'])/arguments[-1]/'Scripts/python.exe'
             python.parent.mkdir(parents=True, exist_ok=True)
             python.write_bytes(b'fixture only')
+            # The stdlib venv creator records the exact interpreter it used.
+            assert arguments[1:6] == ['-I', '-X', 'utf8', '-m', 'venv']
+            (python.parent.parent / 'pyvenv.cfg').write_text(
+                f'home = {Path(arguments[0]).parent}\n', encoding='utf8')
         code = 1 if self.fails(' '.join(arguments)) else 0
         output = self.freeze(arguments) if 'freeze' in arguments else ''
         def wait(process,timeout=None):
@@ -343,6 +347,23 @@ def test_bundled_cpu_pytorch_does_not_depend_on_a_pytorch_mirror(run_installer):
     mirror = fake.installs()[-1]
     assert 'torch==2.11.0+cpu' in mirror and '--find-links' in mirror
     assert not any(item['url'].split('{')[0] in mirror for item in SOURCES['pytorch_mirrors'])
+
+
+def test_optional_python312_cpu_uses_locked_pair_and_pypi_files_on_demand(run_installer, monkeypatch):
+    # The source checkout may also contain a full offline wheelhouse.
+    real_glob = Path.glob
+    monkeypatch.setattr(Path, 'glob', lambda p, pattern: iter(()) if p == ROOT / 'wheels'
+                        and 'cp312' in pattern else real_glob(p, pattern))
+    manifest = json.loads((ROOT / 'packaging/model_wheels.json').read_bytes())
+    monkeypatch.setattr(installer, 'verified_wheel_hashes',
+                        lambda root: {row['sha256'] for row in manifest['wheels']})
+    fake = run_installer('moss', lambda command: False, _quick_freeze('cpu'), prefetch=_fetched)
+    pair, = [call for call in fake.fetches if call['version'] == '3.12.13']
+    assert pair['pins'] == ['torch==2.11.0+cpu', 'torchaudio==2.11.0+cpu']
+    assert pair['sources'][0]['url'].endswith('/whl/cpu')
+    fetched = {row['name'] for call in fake.prefetches for row in call['items']}
+    assert {'transformers-5.14.1-py3-none-any.whl', 'huggingface_hub-1.24.0-py3-none-any.whl'} <= fetched
+    assert any('--no-index' in cmd and 'torch==2.11.0+cpu' in cmd for cmd in fake.installs())
 
 
 def test_cuda_build_installs_from_the_verified_wheelhouse_when_official_is_fine(run_installer, cuda):

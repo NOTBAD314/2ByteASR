@@ -1,12 +1,13 @@
 """The local daily and the released program use ordinary data roots. The old trial remains fenced."""
 from __future__ import annotations
 
+from hashlib import sha256
 import os
 from pathlib import Path
 
 _daily = False
 _released = False
-_imported: dict[Path, tuple[int, int, int, int]] = {}
+_imported: dict[Path, str] = {}
 
 
 def daily() -> bool:
@@ -41,13 +42,12 @@ def writer_home() -> Path | None:
     return Path(path) if path else None
 
 
-def _identity(path: Path):
-    stat = path.stat()
-    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
-
-
-def remember_import(path: Path):
-    _imported[path.resolve(strict=True)] = _identity(path)
+def remember_import(path: Path, *, expected=None):
+    path = path.resolve(strict=True)
+    mark = content_mark(path)
+    if expected is not None and mark != expected:
+        raise OSError("发布期间工程副本已变化，请重新导入。")
+    _imported[path] = mark
 
 
 def _native(path: Path) -> bool:
@@ -60,13 +60,16 @@ def _own_files() -> Path:
     return writer_home() / 'own-projects.txt'
 
 
-def _mark(path: Path) -> str:
-    """Size and time: a renamed file keeps them, one that anything else wrote to does not."""
-    stat = path.stat()
-    return f'{stat.st_size:x}-{stat.st_mtime_ns:x}'
+def content_mark(path: Path) -> str:
+    """An old size/time entry is never proof of permission to overwrite."""
+    digest = sha256()
+    with Path(path).open('rb') as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    return 'sha256-' + digest.hexdigest()
 
 
-def remember_written(path: Path) -> None:
+def remember_written(path: Path, *, mark=None) -> None:
     """A project file this Studio is about to publish. Another process, or the next start, knows it again.
 
     2026-12-31: a recognition runs in its own process and writes JSON. The next reader took that new file for
@@ -76,17 +79,20 @@ def remember_written(path: Path) -> None:
     own = _own_files()
     own.parent.mkdir(parents=True, exist_ok=True)
     with own.open('a', encoding='ascii', newline='\n') as stream:
-        stream.write(_mark(path) + '\n')
+        stream.write((mark or content_mark(path)) + '\n')
 
 
 def editable(path: Path) -> bool:
     """Only native projects and JSON this Studio wrote itself may be replaced."""
     if not path.is_file():
         return False
-    if _native(path) or _imported.get(path.resolve()) == _identity(path):
-        return True
     try:
-        return _mark(path) in _own_files().read_text('ascii', 'replace').split()
+        if _native(path):
+            return True
+        mark = content_mark(path)
+        if _imported.get(path.resolve()) == mark:
+            return True
+        return mark in _own_files().read_text('ascii', 'replace').split()
     except OSError:
         return False
 

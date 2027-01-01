@@ -13,6 +13,8 @@ from dataclasses import replace
 import marshal
 from types import MappingProxyType
 
+from .edit_journal_capture import REVIEW, review_copy
+
 from ..projects.document_read import read_fields
 from ..projects.studio_runtime_state import CAPTION_RECORDS, DirtyDomain as D, state_for
 from ..timeline.caption_interval_tree import CaptionTree
@@ -182,6 +184,7 @@ class _Named:
         self.rows, self.fields, self.unknown = set(), set(), False
         self.state, self.meta = set(), set()                # plain entries
         self.ids = {}                                       # bank: {caption} or None for all of it
+        self.review_paths = []
         self.cues = False
         for record, _ in records:
             self._add(*record[:3], record[3:])
@@ -208,6 +211,8 @@ class _Named:
             name = path[1]
             if name not in STATE_BANKS:
                 self.state.add(name)
+                if name == REVIEW:
+                    self.review_paths.append(path)
             elif name == KEY and len(path) > 2 and path[2] != 'instances':
                 self.ids.setdefault(name, set())
             else:
@@ -242,11 +247,18 @@ def _read(project, root, named):
     state, meta = {}, {}
     if ids.keys() & STATE_BANKS:
         # A bank that a receipt takes or gives as a whole is compared as a whole.
-        whole = (root.field(_STATE, history=False) if any(ids.get(name, ()) is None for name in STATE_BANKS) else None)
+        whole = None
         for name, part in ((KEY, 0), (TERMS, 1)):
             if name not in ids or name not in root.state_keys:
                 continue
             if ids[name] is None:
+                if name == TERMS and isinstance(root, CaptionView) and TERMS not in root.base.state_keys:
+                    # Undoing the first word override: each one added since open has
+                    # its own receipt. The rest of the opening state stays packed.
+                    state[name] = _present((key, root.row_state(key)[1]) for key in root.native_receipts)
+                    continue
+                if whole is None:
+                    whole = root.field(_STATE, history=False)
                 state[name] = whole[name]
                 continue
             rows = _present((key, root.row_state(key)[part]) for key in ids[name])
@@ -273,7 +285,10 @@ def _read(project, root, named):
                                                             for key in ids[name])}
     for group, held, names in ((_STATE, state, named.state), (_META, meta, named.meta)):
         current = read_fields(project, group)
-        held.update((key, deepcopy(current[key])) for key in names if key in current)
+        for key in names:
+            if key in current:
+                held[key] = (review_copy(current[key], named.review_paths)
+                             if group == _STATE and key == REVIEW else deepcopy(current[key]))
         if held or names or (group == _STATE and ids.keys() & STATE_BANKS) or (group == _META and ids.keys() & META_BANKS):
             data[group] = held
     return data

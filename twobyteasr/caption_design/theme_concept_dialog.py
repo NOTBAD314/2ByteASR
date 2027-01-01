@@ -297,10 +297,15 @@ class ThemeConceptDialog(QDialog):
         self._pictures.clear()
 
     # ---------------------------------------------------------------- what the window is about
+    def _show_request(self, concept):
+        request = concept.get('artwork_brief') or getattr(self, '_original_request', '')
+        self.request.set_words(' '.join(str(request).split()))
+        self.request.setVisible(bool(self.request.text()))
+
     def set_task(self, request, project=None, cue_id=''):
         """The user's own words, and the caption being redesigned: its picture goes under the candidates."""
-        self.request.set_words(' '.join(str(request or '').split()))
-        self.request.setVisible(bool(self.request.text()))
+        self._original_request = request or ''
+        self._show_request(self.current_concept() or {})
         if self._task is not None and self._task[0] is project and self._task[1] == cue_id:
             return                          # called for every candidate that arrives
         if self._task is not None:
@@ -672,12 +677,17 @@ class ThemeConceptDialog(QDialog):
         key, rail = concept['id'], self.rail
         tone, badge = standings[key]
         state = self.task_states.get(key) or {}
+        self._show_request(concept)
         research = (state.get('reference_research') or (state.get('activity') or {}).get('reference_research')
                     or concept.get('reference_research') or self.task_states.get('reference_research'))
-        if research and isinstance(research,dict) and research.get('thumbnails'):
+        if concept.get('artwork_brief'):
+            self.reference_plate.present(concept.get('reference_research'))
+        elif research and isinstance(research,dict) and research.get('thumbnails'):
             self._latest_research = research
-        self.reference_plate.present(research if isinstance(research,dict) and 'thumbnails' in research
-                                     else getattr(self,'_latest_research',None))
+            self.reference_plate.present(research)
+        else:
+            self.reference_plate.present(research if isinstance(research,dict) and 'thumbnails' in research
+                                         else getattr(self,'_latest_research',None))
         rail.badge.show_state(tone, badge, self._work_theme)
         effective = dict(concept, pending=False)
         if tone != 'ready' and candidate_status(concept, state) in {'failed', 'cancelled'}:
@@ -863,13 +873,22 @@ class ThemeConceptDialog(QDialog):
 
     def _show_feedback(self, key, tone, state):
         said = dict(self.feedback.get(key) or dict(text='', raw='', tone=''))
-        if tone == 'ready' and state.get('status') in {'failed', 'cancelled'}:      # the change failed, not the candidate
-            said['tone'] = 'bad'
-            said['text'] = (tr('停下来了，原来那稿没动。') if state['status'] == 'cancelled' else
-                            tr('这次没改成：{reason}原来那稿没动。', reason=words.failure_reason({}, state)))
-        note = state.get('vision_note') or (state.get('activity') or {}).get('vision_note') or self.current_concept().get('vision_note') or (self.current_concept().get('vision_result') or {}).get('message')
-        if note:
-            said['text'] = '\n'.join(filter(None,(said['text'], str(note)[:240])))
+        if state.get('status') in {'failed', 'cancelled'}:
+            from ..providers.provider_diagnostics import redact_diagnostics
+            detail = str(state.get('error') or state.get('detail') or '').strip()
+            said.update(tone='bad', raw=redact_diagnostics(detail))
+            if tone == 'ready':  # The previous version is still selectable.
+                said['text'] = (tr('停下来了，原来那稿没动。') if state['status'] == 'cancelled' else
+                                tr('这次没改成：{reason}原来那稿没动。', reason=words.failure_reason({}, state)))
+            if state['status'] == 'failed' and detail:
+                said['text'] = '\n'.join(dict.fromkeys(filter(None, (said['text'], said['raw'][:240]))))
+        else:
+            note = state.get('vision_note') or (state.get('activity') or {}).get('vision_note')
+            if not note and tone == 'ready':
+                concept = self.current_concept()
+                note = concept.get('vision_note') or (concept.get('vision_result') or {}).get('message')
+            if note:
+                said['text'] = '\n'.join(filter(None,(said['text'], str(note)[:240])))
         label = self.action_feedback
         label.setTextFormat(Qt.PlainText)
         _restyle(label, 'tone', said['tone'])
@@ -899,7 +918,7 @@ class ThemeConceptDialog(QDialog):
         for field in ('vision_model','vision_note'):
             if state.get(field) or activity.get(field):
                 kept[field] = state.get(field) or activity.get(field)
-        verdict=concept.get('vision_result') or {}
+        verdict={} if state.get('status') in {'failed', 'cancelled'} else concept.get('vision_result') or {}
         reasons=[]
         if verdict:
             kept['视觉审稿']=verdict

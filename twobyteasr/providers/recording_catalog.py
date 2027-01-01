@@ -12,6 +12,7 @@ class Recording:
     rate: str
     speakers: bool
     field: str
+    logo: str              # assets/model_logos, its source in SOURCES.md there
     caution: str = ''      # shown in a red frame wherever the service can be chosen
 
     def preset(self, key):
@@ -23,18 +24,18 @@ SERVICES = {
         'BytePlus Seed ASR 2.5', 'volc.seedasr.auc',
         'https://voice.ap-southeast-1.bytepluses.com/api/v3/auc/bigmodel/submit',
         'https://docs.byteplus.com/en/docs/byteplusvoice/asraudiofilesubmittask',
-        '海外标准版，需私有 OSS。自动语种不发送术语。', '0.12 USD/h', True, 'language',
+        '海外标准版，需私有 OSS。自动语种不发送术语。', '0.12 USD/h', True, 'language', 'byteplus.png',
         # 2026-12-31 (user in Taiwan): the console refuses 'Activate' without enterprise certification.
         '目前谨慎使用，很难注册。海外版需要企业认证，部分地区（如台湾）开通不了。'),
     'fun_flash': Recording(
         'Fun-ASR-Flash', 'fun-asr-flash-2026-06-15',
         'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation',
         'https://help.aliyun.com/zh/model-studio/fun-asr-flash',
-        '百炼北京，分段直传，无原生说话人分离。', '0.792 CNY/h', False, 'language_hints'),
+        '百炼北京，分段直传，无原生说话人分离。', '0.792 CNY/h', False, 'language_hints', 'alibaba-cloud.png'),
     'scribe_v3': Recording(
         'ElevenLabs Scribe v3', 'scribe_v3', 'https://api.elevenlabs.io/v1/speech-to-text',
         'https://elevenlabs.io/docs/api-reference/speech-to-text/convert',
-        '音频事件单独保存。术语加收 20%，不保证逐字转写。', '0.20 USD/h', True, 'language_code'),
+        '音频事件单独保存。术语加收 20%，不保证逐字转写。', '0.20 USD/h', True, 'language_code', 'elevenlabs.png'),
 }
 MODELS = {service.model for service in SERVICES.values()}
 

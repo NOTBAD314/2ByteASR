@@ -3,7 +3,7 @@
 Phase A：合成工程（testsrc 主轨 V1）+ 导入红色 overlay 视频到新轨（V2）——
   _multitrack_preview_layers 顺序 [primary, overlay]；合成器收到 overlay 层；
   reorder_video_track 后顺序翻转（重排立即生效于绘制顺序）。
-Phase B：剪辑面板"自动剪口播气口"卡片存在且可交互（阈值/按钮/状态）。
+Phase B：剪辑助手的统一清单可选择停顿，核对细调阈值、试听和应用按钮。
 """
 
 from __future__ import annotations
@@ -21,14 +21,12 @@ SHOTS = ROOT / "tmp" / "shots-round44"
 
 from PySide6.QtWidgets import QApplication
 
-from twobyteasr.timeline.studio_edit_sequence import ensure_edit_sequence, store_sequence
+from twobyteasr.timeline.studio_edit_sequence import sequence_of
 from twobyteasr.timeline.studio_media_pool import (
-    active_video_clips,
     add_media_asset,
     add_video_clip,
     create_video_track,
     primary_video_track_id,
-    reorder_video_track,
 )
 from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleProject, save_project
 from twobyteasr.studio.studio_ui import SubtitleStudioPage
@@ -72,6 +70,8 @@ def main() -> int:
         cues=[StudioCue("c0", 1_000, 3_000, "底层字幕")],
     )
     project.validate()
+    project.video_tracks[0].locked = False
+    sequence_of(project).video_track_locked = False
     save_project(project, project_dir / "dual.2byteproj")
 
     page = SubtitleStudioPage()
@@ -79,7 +79,10 @@ def main() -> int:
     page.show()
     app.processEvents()
     page.open_project(str(project_dir / "dual.2byteproj"), skip_dirty_guard=True)
-    wait_until(lambda: page.project is not None and page.video._startup_state == "READY", timeout=30.0, app=app)
+    if not wait_until(lambda: page.project is not None and page._readiness.ready
+                      and page.video._startup_state == "READY", timeout=45.0, app=app):
+        page.close_page()
+        raise RuntimeError("The test project did not become editable")
 
     # 导入第二个视频到新轨（V2，5-13s 铺在主轨上）。
     asset = add_media_asset(
@@ -115,37 +118,32 @@ def main() -> int:
     shot(page.video, "A1-overlay-above.png")
 
     # 轨道重排：V2 移到 index 0 → 绘制顺序翻转（overlay 先画，主轨后画）。
-    reorder_video_track(page.project, track.id, 0)
+    page._video_track_reorder_to(track.id, primary_video_track_id(page.project))
     validate_media_graph(page.project)
     app.processEvents()
     layers_after = page._multitrack_preview_layers(8_000)
     order_after = [str(layer["track_id"]) for layer in layers_after]
     check("A4_reorder_flips_paint_order", order_after[0] == track.id, f"{order_after}")
     # 还原（V2 回到顶层）。
-    reorder_video_track(page.project, track.id, 1)
+    page.undo_stack.undo()
     app.processEvents()
 
-    # 剪辑面板：自动剪口播气口卡片。
+    # The pause detector now uses the same list and preview as every cut.
+    from twobyteasr.studio import cut_list
+    page._open_clip_assistant()
     panel = page.highlight_panel
-    page._show_context_panel()
-    page.context_drawer.setCurrentWidget(panel) if hasattr(page, "context_drawer") else None
+    panel.set_tool("pauses")
+    bar = panel.cut_panel
     app.processEvents()
-    check(
-        "B1_autocut_card",
-        hasattr(panel, "autocut_min_silence")
-        and panel.autocut_min_silence.value() == 5.0
-        and panel.autocut_detect_button.text() == "检测静音气口"
-        and not panel.autocut_apply_button.isVisibleTo(panel),
-    )
-    panel.show_autocut_preview([(10_000, 16_000)], 6_000, 40_000)
-    check(
-        "B2_autocut_preview",
-        panel.autocut_apply_button.isVisibleTo(panel) and "6.0 秒" in panel.autocut_status.text(),
-        panel.autocut_status.text(),
-    )
-    panel.config_body.setVisible(True)
+    check("B1_autocut_card", bar.kinds[cut_list.PAUSE].isChecked()
+          and bar.tune.minimum.value == cut_list.Wanted().minimum_s and bar.find_button.isVisible()
+          and not bar.apply_button.isVisible())
+    bar.show_rows([cut_list.Row("pause", cut_list.PAUSE, 10000, 16000, cut=True, total_ms=6000,
+                                members=("pause",))], cut_ms=6000, length_ms=40000)
     app.processEvents()
-    shot(panel.config_body, "B1-autocut-card.png")
+    check("B2_autocut_preview", bar.apply_button.isVisible() and bar.play_button.isEnabled()
+          and bar.list.rows[0].length_ms == 6000, bar.apply_button.text())
+    shot(bar, "B1-autocut-card.png")
 
     page.close_page()
     failures = [item for item in RESULTS if not item[1]]

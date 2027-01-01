@@ -171,6 +171,8 @@ def advanced_preview_cache_key(
         "cueText": str(cue_text), "resolution": [int(width), int(height)],
         "fps": float(fps), "duration": float(duration_seconds), "font": str(font),
     }
+    if os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1":
+        payload["renderer"] = "wgpu-caption-fx-v1"
     encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
@@ -1330,6 +1332,11 @@ class AdvancedRendererBackend:
         from dataclasses import replace
         from copy import copy
         from ..exports.export_run_log import note_export
+        if os.environ.get("TWOBYTEASR_MEDIA_RUNTIME") == "1" and job.video_graph:
+            from ..exports.unified_export import attempt_runtime
+            result = attempt_runtime(ffmpeg_path, job, progress=progress, cancelled=cancelled, trace=trace)
+            if result is not None:
+                return result
         self._overlay_ffmpeg = ffmpeg_path
         # Route only visible cues that can contribute to this export range.
         start = float(job.start_seconds or 0)
@@ -1400,28 +1407,50 @@ class AdvancedRendererBackend:
                     reason='supported video clock/geometry, subtitle renderer independent',
                     timestamp_index='not_required', intermediate_video=False))
         static = static_graph_project(project)
+        # W12 owns only the temporary advanced caption layer. The final
+        # compositor, validation and publication remain the existing path.
+        fx_enabled = os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1"
+        if fx_enabled and not job.video_graph:
+            from ..exports.export_scratch import scratch_folder
+            from .native_caption_fx import try_export_overlay
+            parent = Path(job.output_path).resolve().parent
+            parent.mkdir(parents=True, exist_ok=True)
+            with scratch_folder("2byteasr-advanced-", parent) as folder:
+                fx = try_export_overlay(project, ffmpeg_path, job, folder,
+                    progress=progress, trace=trace, cancelled=cancelled)
+                if fx is not None:
+                    return self._render_prepared(project, ffmpeg_path, job, progress, cancelled, trace, fx)
         if static and not job.video_graph and not job.edit_segments:
             return render_static_graph(project, ffmpeg_path, job, progress=progress, cancelled=cancelled, trace=trace)
         # Still captions never open the browser once the picture is resolved. Resolving also
         # drops the edit list; a graph that needs no resolving comes back here with its list.
-        if not static or not job.video_graph:
+        if not job.video_graph or (not static and not fx_enabled):
             self.require_available()
         if job.video_graph:
             from ..exports.video_export import prepared_video_job
             with prepared_video_job(ffmpeg_path, job, cancelled=cancelled, progress=progress, stream=True) as prepared:
                 return self.render(project, ffmpeg_path, prepared, progress=progress, cancelled=cancelled, trace=trace)
+        return self._render_prepared(project, ffmpeg_path, job, progress, cancelled, trace)
+
+    def _render_prepared(self, project, ffmpeg_path, job, progress, cancelled, trace, fx=None):
+        from ..exports.export_run_log import note_export
         if cancelled and cancelled():
             raise InterruptedError('render cancelled')
-        if progress and not job.composition_resolved:
+        if progress and not job.composition_resolved and fx is None:
             progress(export_progress(STAGE_PREPARE_PROJECT, message="正在解析高级字幕工程…"))
-        started = time.perf_counter()
-        timings: dict[str, float] = {}
+        started = fx.started if fx is not None else time.perf_counter()
+        timings: dict = {}
+        if fx is not None:
+            timings.update(native_caption_fx_seconds=fx.elapsed, native_caption_fx_frames=fx.frames,
+                           native_caption_fx_adapter=fx.adapter, browser_processes=0, remotion=0.,
+                           dynamic_assets=len(fx.segments), dynamic_assets_rendered=len(fx.segments))
         start = float(job.start_seconds or 0.0)
         duration = float(job.duration_seconds or project.media.duration_ms / 1000.0-start)
         from ..exports.mixed_caption_export import split_mixed_captions, prepare_mixed_stills
-        mixed = split_mixed_captions(project) if not job.edit_segments else None
+        mixed = split_mixed_captions(project) if fx is None and not job.edit_segments else None
         still_project, moving_project = mixed if mixed else (None, project)
-        overlay_start, overlay_duration = _advanced_overlay_window(moving_project, start, duration)
+        overlay_start, overlay_duration = ((start, duration) if fx is not None
+                                           else _advanced_overlay_window(moving_project, start, duration))
         width = int(job.settings.width or project.media.width or 1920)
         height = int(job.settings.height or project.media.height or 1080)
         fps = float(job.settings.fps or getattr(project.media, "fps", 0.0) or 30.0)
@@ -1436,9 +1465,9 @@ class AdvancedRendererBackend:
             overlay_start = start+float(Fraction(first)/rate)
             overlay_duration = min(start+duration, start+float(Fraction(last)/rate))-overlay_start
             overlay_offset_frames = first
-        if progress:
+        if progress and fx is None:
             progress(export_progress(STAGE_PREPARE_SUBTITLES, message="正在准备 Advanced recipe 与 overlay 缓存…"))
-        props = compile_composition_data(
+        props = {"durationInFrames": fx.total_frames} if fx is not None else compile_composition_data(
             moving_project, width=width, height=height, fps=fps,
             start_seconds=overlay_start, duration_seconds=overlay_duration,
         )
@@ -1446,7 +1475,7 @@ class AdvancedRendererBackend:
         # frames), the browser renders only entrance and exit frames. Both
         # sides come from these same numbers, so frames are split exactly.
         hold_frames = {}
-        hold_ids = getattr(moving_project, '_hold_cue_ids', frozenset())
+        hold_ids = () if fx is not None else getattr(moving_project, '_hold_cue_ids', frozenset())
         if hold_ids:
             from ..exports.mixed_caption_export import hold_window
             groups = {}
@@ -1484,7 +1513,10 @@ class AdvancedRendererBackend:
         from ..exports.export_scratch import scratch_folder
         if trace:
             trace("advanced_window", {"start": overlay_start, "duration": overlay_duration, "job_start": start, "job_duration": duration})
-        with scratch_folder('2byteasr-advanced-', output.parent) as temp_name:
+        from contextlib import nullcontext
+        scratch = (nullcontext(fx.segments[0][2].parent) if fx is not None
+                   else scratch_folder('2byteasr-advanced-', output.parent))
+        with scratch as temp_name:
             temp = Path(temp_name)
             props_path = temp / "recipe.json"
             props_path.write_text(json.dumps(props, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -1513,22 +1545,26 @@ class AdvancedRendererBackend:
             from .web_caption_preflight import preflight_web_captions
             if _web_theme_composition(props) and progress:
                 progress(export_progress(STAGE_ADVANCED_RENDER, message="预检 HTML 首句与最长字幕的实际像素…"))
-            preflight_web_captions(props, self.root, temp, cancelled=cancelled, trace=trace)
-            cache_hit = _restore_overlay_cache(props, overlay)
+            if fx is None:
+                preflight_web_captions(props, self.root, temp, cancelled=cancelled, trace=trace)
+            cache_hit = fx is None and _restore_overlay_cache(props, overlay)
             if trace:
                 trace("advanced_overlay_cache", {"hit": cache_hit})
             cli = self.root / "node_modules" / ".bin" / ("remotion.cmd" if os.name == "nt" else "remotion")
-            chrome = _composition_browser(self.root, props)
+            chrome = _composition_browser(self.root, props) if fx is None else None
             expected_frames = max(1, round(overlay_duration * fps))
             # ---- 十七轮提速：只渲染字幕活动窗口、多进程并行 ----
             # 旧版把整个 overlay 窗口逐帧渲染（含字幕间的长空白段），
             # 且 Remotion 自己的 "time remaining" 会长时间停在 2s。
             total_frames = int(props.get("durationInFrames") or expected_frames)
             from .caption_asset_identity import asset_windows
-            windows = asset_windows(props, total_frames, holds=hold_frames)
+            windows = ([(a, b) for a, b, _ in fx.segments] if fx is not None else
+                       asset_windows(props, total_frames, holds=hold_frames))
             browser_windows, native_windows = native_split(windows)
             segment_overlays: list[tuple[int, int, Path]] = []
-            if native_windows and still_project is not None:
+            if fx is not None:
+                segment_overlays = fx.segments
+            elif native_windows and still_project is not None:
                 segment_overlays = list(batch_segments)
                 if not batch_ran and browser_windows:
                     # Stills came from the cache, so no browser batch ran yet.

@@ -298,10 +298,28 @@ datas.append((str(ROOT / "native/subtitle_search/crates/ss-files/tests/scenarios
 datas.append((str(ROOT / "native/subtitle_search/crates/ss-wasm/Cargo.toml"), "native/subtitle_search/crates/ss-wasm"))
 datas.append((str(ROOT / "native/subtitle_search/crates/ss-wasm/src/lib.rs"), "native/subtitle_search/crates/ss-wasm/src"))
 datas.append((str(ROOT / "moss_firered_pipeline.py"), "."))
+datas.append((str(ROOT / "mlx_worker.py"), "."))
 datas.append((str(ROOT / "native/tb_tempo/src/lib.rs"), "native/tb_tempo/src"))
 datas.append((str(ROOT / "twobyteasr/media/understanding/navigator.html"), "twobyteasr/media/understanding"))
 datas.append((str(ROOT / "native/tb_tempo/artifacts/tb_tempo.dll"), "native/tb_tempo/artifacts"))
 datas.append((str(ROOT / "native/tb_tempo/artifacts/tb_tempo.json"), "native/tb_tempo/artifacts"))
+datas.append((str(ROOT / "native/libtwobyte_cut_plan.rlib"), "native"))
+datas.append((str(ROOT / "native/tubai-proxy.exe"), "native"))
+datas.append((str(ROOT / "native/twobyte_timeline.dll"), "native"))
+datas.append((str(ROOT / "native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd"), "native/tb_timeline_canvas/artifacts"))
+datas.append((str(ROOT / "native/tb_playback.pyd"), "native"))
+datas.append((str(ROOT / "tb_caption_fx.pyd"), "."))
+datas.append((str(ROOT / "native/tb_media_runtime.dll"), "native"))
+datas.append((str(ROOT / "native/tb_hevc_worker.exe"), "native"))
+datas.append((str(ROOT / "native/tb_media_export.exe"), "native"))
+from twobyteasr.diagnostics.build_identity import _is_source_file
+for folder in [ROOT / 'native', *ROOT.glob('rust-*')]:
+    for src in folder.rglob('*'):
+        rel = src.relative_to(ROOT)
+        if src.is_file() and _is_source_file(rel.as_posix()):
+            datas.append((str(src), rel.parent.as_posix()))
+for src in (ROOT / 'twobyteasr' / 'exports').glob('*.cu'):
+    datas.append((str(src), 'twobyteasr/exports'))
 datas.append((str(ROOT / "native/twobyte-document.exe"), "native"))
 datas.append((str(ROOT / "cv2"), "cv2"))
 datas.append((str(ROOT / "rust-render/snapshot.py"), "rust-render"))
@@ -310,7 +328,7 @@ a = Analysis(
     pathex=[str(ROOT)],
     binaries=binaries,
     datas=datas,
-    hiddenimports=["regex", "regex._regex", "twobyteasr.acceptance.n15_product_audit", "twobyteasr.acceptance.n15_workspace_audit", "twobyteasr.acceptance.n15_review_audit", "tkinter", "tkinter.messagebox", "PySide6.QtNetwork", "PIL.Image", "PIL.GifImagePlugin", "PIL.PngImagePlugin", "sqlite3", "qtawesome", "oss2", "oss2.defaults", "crcmod", *_mcp_hidden],
+    hiddenimports=["regex", "regex._regex", "twobyteasr.acceptance.w19_daily_audit", "twobyteasr.acceptance.turbo_export_audit", "twobyteasr.acceptance.n15_product_audit", "twobyteasr.acceptance.n15_workspace_audit", "twobyteasr.acceptance.n15_review_audit", "tkinter", "tkinter.messagebox", "PySide6.QtNetwork", "PIL.Image", "PIL.GifImagePlugin", "PIL.PngImagePlugin", "sqlite3", "qtawesome", "oss2", "oss2.defaults", "crcmod", *_mcp_hidden],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[str(ROOT / "packaging/rust_hook.py")],
@@ -445,6 +463,11 @@ if _pin_root:
         if len(str(_origin.get('git_sha', ''))) != 40 or _origin.get('git_dirty'):
             raise RuntimeError('Fixed snapshot requires a clean producing commit')
     print('Validated native/Tcl inputs pinned before collection:', _pin_root)
+# Pinning can reintroduce files. Filter loose DATA only after Analysis and
+# before COLLECT, with the actual module list used to construct the PYZ.
+from scripts.frozen_payload import omit_data
+_compiled = {name for name, _source, kind in a.pure if kind.startswith("PYMODULE")}
+a.datas = [entry for entry in a.datas if not omit_data(entry[0], _compiled)]
 pyz = PYZ(a.pure)
 
 exe = EXE(

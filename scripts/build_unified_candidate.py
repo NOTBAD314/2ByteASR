@@ -58,9 +58,19 @@ def candidate_spec(text, daily=False):
     if daily:
         if text.count('hiddenimports=[') != 1:
             raise ValueError('Review changed hidden imports')
-        text = text.replace('hiddenimports=[', 'hiddenimports=["regex", "regex._regex", "twobyteasr.acceptance.n15_product_audit", "twobyteasr.acceptance.n15_workspace_audit", "twobyteasr.acceptance.n15_review_audit", ')
+        text = text.replace('hiddenimports=[', 'hiddenimports=["regex", "regex._regex", "twobyteasr.acceptance.w19_daily_audit", "twobyteasr.acceptance.turbo_export_audit", "twobyteasr.acceptance.n15_product_audit", "twobyteasr.acceptance.n15_workspace_audit", "twobyteasr.acceptance.n15_review_audit", ')
         prefix = "".join(f'datas.append((str(ROOT / "{path}"), "{Path(path).parent.as_posix()}"))\n'
-                         for path in (*workers.SEARCH_SOURCES, "moss_firered_pipeline.py", workers.TEMPO_SOURCE, "twobyteasr/media/understanding/navigator.html", *map(workers.bundled, workers.TEMPO)))
+                         for path in (*workers.SEARCH_SOURCES, "moss_firered_pipeline.py", "mlx_worker.py", workers.TEMPO_SOURCE, "twobyteasr/media/understanding/navigator.html", *map(workers.bundled, workers.TEMPO + workers.EXTRA)))
+        # Ship the exact native inputs alongside the binaries for onedir verification.
+        prefix += """from twobyteasr.diagnostics.build_identity import _is_source_file
+for folder in [ROOT / 'native', *ROOT.glob('rust-*')]:
+    for src in folder.rglob('*'):
+        rel = src.relative_to(ROOT)
+        if src.is_file() and _is_source_file(rel.as_posix()):
+            datas.append((str(src), rel.parent.as_posix()))
+for src in (ROOT / 'twobyteasr' / 'exports').glob('*.cu'):
+    datas.append((str(src), 'twobyteasr/exports'))
+"""
         text = text.replace('a = Analysis(', prefix + 'a = Analysis(')
     return text.replace(original, 'runtime_hooks=[str(ROOT / "packaging/rust_hook.py")],').replace(
         'a = Analysis(', f'''datas.append((str(ROOT / "native/{WORKER}"), "native"))
@@ -173,7 +183,7 @@ def complete_renderer_inputs(stage, home):
     folder = stage / 'renderer/prebuilt-export'
     index = folder / 'bundle.json'
     if (index.resolve() != index or not index.is_file()
-            or release.digest(index) != 'f683d7a8088af6cdcee3fee8b9357b6d6bd311632fb441bbffad5a013a91124e'):
+            or release.digest(index) != '348c12bd3f459d5e83bbfc70100504eb05df5229016c53d01d8ba99b9e8ee95d'):
         raise ValueError("Review changed prebuilt renderer index")
     data = json.loads(index.read_bytes())
     pending = []
@@ -258,7 +268,7 @@ def snapshot(stage, worker=None, daily=None, release_version=None):
     if daily:
         copy_file(daily/workers.SEARCH, stage/'native/subtitle_search/artifacts'/workers.SEARCH,
                   manifest['files'][workers.SEARCH])
-        for name in workers.TEMPO:
+        for name in workers.TEMPO + workers.EXTRA:
             copy_file(daily/name, stage/workers.bundled(name), manifest['files'][name])
         copy_file(daily/'twobyte-render-worker.exe', stage/'native/twobyte-render-worker.exe')
     else:
@@ -439,7 +449,7 @@ def build(folder, source, worker=None, daily=None, release_version=None):
         if not any((app/'regex').glob('_regex*.pyd')):
             raise FileNotFoundError('Missing regex extension')
         actual = {p.name for p in (app/'native').glob('*.exe')}
-        if actual != {*workers.ROLES, workers.SEARCH}:
+        if actual != {name for name in workers.NATIVE if name.endswith('.exe')}:
             raise RuntimeError('Unexpected worker in frozen folder')
         for rel, sha in info['studio_core'].items():
             if release.digest(app/rel) != sha:

@@ -97,12 +97,14 @@ def split_locked(project, cue_ids, timeline=None, *, lookup=None, translation: b
     lookup = read_lookup(project) if lookup is None else lookup
     tracks = locked_tracks(project, timeline)
     own = frozenset(str(item) for item in read_value(project, "studio_state", "locked_cue_ids") or ())
-    whole = (read_value(project, "generation_metadata", "translations") or {}) if recut and "translation" in tracks else {}
+    from ..timeline.caption_locks import translation_links
+    cue_ids = tuple(cue_ids)
+    whole = translation_links(project, cue_ids, lookup=lookup) if recut and "translation" in tracks else set()
     locked = {}
     for cue_id in cue_ids:
         cue = lookup.get(cue_id)
         if cue is not None and (translation and "translation" in tracks or cue.speaker_id in tracks or cue_locked(cue, own)
-                                or whole.get(cue_id)):
+                                or cue_id in whole):
             locked[cue_id] = cue
     return [cue_id for cue_id in cue_ids if cue_id not in locked], list(locked.values())
 
@@ -124,8 +126,9 @@ def locked_translations(project, cues: Iterable[StudioCue], timeline=None) -> bo
         return False
     # Borrowing a mutable structural bank would retire the managed owner
     # during a read-only check, before the actual split transaction.
-    texts = read_value(project, "generation_metadata", "translations") or {}
-    return any(texts.get(cue.id) for cue in cues)
+    from ..timeline.caption_locks import translation_links
+    lookup = {cue.id: cue for cue in cues}
+    return bool(translation_links(project, lookup.keys(), lookup=lookup))
 
 
 def moves_refused(project, moves, timeline=None) -> str:

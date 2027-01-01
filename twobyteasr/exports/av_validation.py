@@ -3,7 +3,7 @@ from fractions import Fraction
 import time
 
 
-def _checked_index(mux, byte_size, cancelled):
+def _checked_index(mux, byte_size, cancelled, audio_clocks=None):
     """Validate decode order per stream and the disjoint on-disk sample extents."""
     import heapq
     from .export_validation import _check_cancelled
@@ -17,6 +17,15 @@ def _checked_index(mux, byte_size, cancelled):
     keys = array('q') if total > 100_000 else []
     def ranges(stream):
         last_stamp=None
+        clock = None
+        if audio_clocks is not None and stream.type == 'audio':
+            codec = stream.codec_context
+            # Fixed-size AAC packets carry a known number of samples. An edit
+            # list or a forged duration cannot fill a hole between timestamps.
+            if (codec.codec.canonical_name == 'aac' and codec.frame_size and codec.sample_rate
+                    and stream.time_base * codec.sample_rate == 1):
+                from .audio_validation import Coverage
+                clock = audio_clocks[stream.index] = Coverage(codec.sample_rate, stream.time_base)
         for i,entry in enumerate(stream.index_entries):
             if i%1024==0:
                 _check_cancelled(cancelled)
@@ -25,6 +34,8 @@ def _checked_index(mux, byte_size, cancelled):
                     or (last_stamp is not None and stamp<=last_stamp)):
                 raise RuntimeError('导出成片检查失败：数据包越界、截断或解码时间戳无序')
             last_stamp=stamp
+            if clock is not None:
+                clock.add(stamp, codec.frame_size)
             if stream.index==video_index and entry.is_keyframe:
                 keys.append(stamp)
             yield pos,pos+size
@@ -67,8 +78,9 @@ def read_metadata(path, *, segment=False, sample_index=False, opened=None, resou
             byte_size = path.stat().st_size
             rows = []
             keys,count=[],0
+            audio_clocks = {}
             if sample_index:
-                checked=_checked_index(mux,byte_size,cancelled)
+                checked=_checked_index(mux,byte_size,cancelled,audio_clocks)
                 if checked is None:return None
                 keys,count=checked
             for stream in mux.streams:
@@ -93,10 +105,13 @@ def read_metadata(path, *, segment=False, sample_index=False, opened=None, resou
                                    parameters=hashlib.sha256(codec.extradata).hexdigest())
                     row.update(width=codec.width, height=codec.height, pix_fmt=codec.format.name,
                                avg_frame_rate=str(stream.average_rate or 0))
+                if stream.type == 'audio':
+                    row['sample_rate'] = codec.sample_rate
                 if stream.frames:
                     row['nb_frames'] = str(stream.frames)
                 rows.append(row)
             return dict(_sample_keys=keys,_sample_mux=mux if resources is not None else None,
+                        _audio_clocks=audio_clocks,
                         indexed_packets=count,metadata_backend='pyav', streams=rows, format=dict(filename=str(path), format_name=mux.format.name,
                         start_time=str((mux.start_time or 0)/av.time_base),
                         duration=str(mux.duration/av.time_base), bit_rate=str(mux.bit_rate),
@@ -109,7 +124,14 @@ def _sample_threads(distance,limit):
     return min(limit,max(1,int(distance)//10))
 
 
-def decode_sample(path, window, cancelled, *, max_threads=8, opened=None, strict_rate=None):
+def _planned_interval(stream, start, end, audio_ranges):
+    if audio_ranges is not None and stream.index in audio_ranges:
+        low, high = audio_ranges[stream.index]
+        return max(start, low), min(end, high)
+    return start, end
+
+
+def decode_sample(path, window, cancelled, *, max_threads=8, opened=None, strict_rate=None, audio_ranges=None):
     import av
     from .export_validation import _check_cancelled
     start, end = (Fraction(str(t)) for t in window)
@@ -127,11 +149,14 @@ def decode_sample(path, window, cancelled, *, max_threads=8, opened=None, strict
             first_video = None
             for stream in (video, *mux.streams.audio):
                 _check_cancelled(cancelled)
+                low, high = _planned_interval(stream, start, end, audio_ranges)
+                if high <= low:
+                    continue
                 codec = stream.codec_context
                 if not codec.is_open:
                     codec.options = {'err_detect': 'explode'}
                     codec.thread_count = 1
-                target = (origin+start)/stream.time_base
+                target = (origin+low)/stream.time_base
                 seek_at = int(target)
                 if stream.type=='video' and not strict_rate:
                     # Prefer an independently decodable picture in the requested window.
@@ -184,11 +209,11 @@ def decode_sample(path, window, cancelled, *, max_threads=8, opened=None, strict
                         if frame.is_corrupt or frame.pts is None:
                             raise RuntimeError('导出成片检查遇到损坏的帧或时间戳')
                         stamp = frame.pts * frame.time_base - origin
-                        if stamp >= end:
+                        if stamp >= high:
                             past_end = True
                             break
                         if stream.type=='audio':
-                            frames += stamp+Fraction(frame.samples,frame.sample_rate)>start
+                            frames += stamp+Fraction(frame.samples,frame.sample_rate)>low
                         else:
                             if stamp >= start:
                                 if strict_rate and stamp * strict_rate != first + frames:
@@ -202,11 +227,8 @@ def decode_sample(path, window, cancelled, *, max_threads=8, opened=None, strict
                 if strict_rate and stream.type == 'video' and frames != stop - first:
                     raise RuntimeError('智能渲染边界视频帧不完整')
                 counts[stream.index] = frames
-                if stream.type=='audio' and stream.duration and stream.start_time is not None:
-                    audio_start = stream.start_time*stream.time_base-origin
-                    audio_end = audio_start+stream.duration*stream.time_base
-                    if max(start,audio_start)<min(end,audio_end) and not frames:
-                        raise RuntimeError('导出成片检查区间缺少可解码的音频')
+                if stream.type == 'audio' and not frames:
+                    raise RuntimeError('导出成片检查区间缺少可解码的音频')
             if not counts[video.index]:
                 raise RuntimeError('导出成片检查区间没有可解码的视频帧')
             return dict(start_seconds=float(start), end_seconds=float(end), decoded_video_frames=counts[video.index],
@@ -214,7 +236,7 @@ def decode_sample(path, window, cancelled, *, max_threads=8, opened=None, strict
     except av.FFmpegError as error:
         raise RuntimeError('导出成片解码检查失败') from error
 
-def decode_sample_batch(path, windows, cancelled, max_threads, *, strict_rate=None):
+def decode_sample_batch(path, windows, cancelled, max_threads, *, strict_rate=None, audio_ranges=None):
     """Each worker owns one demuxer and checks the same video and audio intervals."""
     import av
     with av.open(str(path),timeout=30) as mux:
@@ -223,10 +245,11 @@ def decode_sample_batch(path, windows, cancelled, max_threads, *, strict_rate=No
         video.codec_context.thread_count = min(max_threads,4)
         video.codec_context.thread_type = 'FRAME'
         video.codec_context.open()
-        return [decode_sample(path,window,cancelled,max_threads=max_threads,opened=mux,strict_rate=strict_rate) for window in windows]
+        return [decode_sample(path, window, cancelled, max_threads=max_threads, opened=mux,
+                              strict_rate=strict_rate, audio_ranges=audio_ranges) for window in windows]
 
 
-def decode_indexed_anchors(mux, keys, windows, pool, cancelled):
+def decode_indexed_anchors(mux, keys, windows, pool, cancelled, audio_ranges=None):
     """Inspect each covering random-access point once. Keep packet DTS and frame PTS distinct."""
     from bisect import bisect_right
     from .export_validation import _check_cancelled
@@ -318,10 +341,10 @@ def decode_indexed_anchors(mux, keys, windows, pool, cancelled):
             codec.thread_count=1
             for a,b in windows:
                 _check_cancelled(cancelled)
-                lo,hi=origin+Fraction(str(a)),origin+Fraction(str(b))
-                if audio.start_time is not None and audio.duration is not None:
-                    if max(lo,audio.start_time*audio.time_base)>=min(hi,(audio.start_time+audio.duration)*audio.time_base):
-                        continue
+                lo, hi = _planned_interval(audio, Fraction(str(a)), Fraction(str(b)), audio_ranges)
+                if hi <= lo:
+                    continue
+                lo, hi = origin + lo, origin + hi
                 mux.seek(int(lo/audio.time_base),stream=audio,backward=True)
                 found=False
                 for packet in mux.demux(audio):

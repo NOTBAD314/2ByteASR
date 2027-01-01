@@ -18,6 +18,7 @@ use std::sync::Mutex;
 use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
+use pyo3::sync::MutexExt;
 use pyo3::types::{PyBytes, PyDict};
 
 use tb_geom::rotation;
@@ -26,7 +27,9 @@ use tb_gpu::{
     ContextOptions, GpuContext, GpuError, NativeWindow, PixelFormat, PresentOutcome, RenderOptions, Renderer,
     TexturePool, Upload, WindowSurface,
 };
-use tb_scene::{CompScene, RunKind};
+use tb_gpu::readback::ReadbackRing;
+use tb_gpu::yuv::{YuvConverter, YuvLayout};
+use tb_scene::{ColorSpec, CompScene, RenderFrameIR, RunKind};
 
 pyo3::create_exception!(twobyte_gpu, EngineError, PyRuntimeError, "The compositing engine could not do what was asked.");
 
@@ -38,6 +41,8 @@ struct Inner {
     ctx: GpuContext,
     pool: TexturePool,
     renderer: Renderer,
+    readback: ReadbackRing,
+    yuv: Option<YuvConverter>,
     surfaces: HashMap<u64, WindowSurface>,
     next_surface: u64,
     /// Reused between reads so a frame is not allocated every time.
@@ -52,6 +57,7 @@ struct Inner {
 #[pyclass(module = "twobyte_gpu")]
 struct Engine {
     inner: Mutex<Inner>,
+    draining: Mutex<()>,
 }
 
 impl Engine {
@@ -99,6 +105,29 @@ fn parse_scene(scene_json: &str) -> Result<CompScene, GpuError> {
     CompScene::from_json(scene_json).map_err(GpuError::Scene)
 }
 
+fn yuv_layout(name: &str) -> PyResult<YuvLayout> {
+    match name {
+        "nv12" => Ok(YuvLayout::Nv12),
+        "yuv420p" => Ok(YuvLayout::Yuv420p),
+        _ => Err(failure("expected nv12 or yuv420p")),
+    }
+}
+
+fn converter<'a>(ctx: &GpuContext, slot: &'a mut Option<YuvConverter>) -> Result<&'a mut YuvConverter, GpuError> {
+    if slot.is_none() {
+        *slot = Some(YuvConverter::new(ctx)?);
+    }
+    Ok(slot.as_mut().expect("created above"))
+}
+
+impl Inner {
+    fn compose(&mut self, json: &str) -> Result<ColorSpec, GpuError> {
+        let frame = RenderFrameIR::from_json(json)?;
+        self.renderer.render_frame(&self.ctx, &mut self.pool, &frame)?;
+        Ok(frame.color)
+    }
+}
+
 #[pymethods]
 impl Engine {
     /// Opens the graphics device.
@@ -126,6 +155,8 @@ impl Engine {
                         ctx,
                         pool: TexturePool::new(texture_budget_bytes),
                         renderer,
+                        readback: ReadbackRing::default(),
+                        yuv: None,
                         surfaces: HashMap::new(),
                         next_surface: 1,
                         frame: Vec::new(),
@@ -135,7 +166,7 @@ impl Engine {
                 .unwrap_or_else(|_| Err(GpuError::Device("the graphics library failed while opening the adapter".into())))
             })
             .map_err(failure)?;
-        Ok(Self { inner: Mutex::new(inner) })
+        Ok(Self { inner: Mutex::new(inner), draining: Mutex::new(()) })
     }
 
     /// What was opened: name, backend, device_type, driver, max_texture_side.
@@ -200,6 +231,67 @@ impl Engine {
             })?
         };
         Ok(outcome == Upload::Sent)
+    }
+
+    /// Tightly packed immutable YUV bytes. Conversion writes directly to a
+    /// pool texture and the cache identity includes layout and colour.
+    #[pyo3(signature = (key, width, height, pixels, pixel_format, color_json, *, content_hash=None))]
+    fn upload_yuv(
+        &self, py: Python<'_>, key: &str, width: u32, height: u32,
+        pixels: &Bound<'_, PyBytes>, pixel_format: &str, color_json: &str, content_hash: Option<u64>,
+    ) -> PyResult<bool> {
+        let layout = yuv_layout(pixel_format)?;
+        let color = ColorSpec::from_json(color_json).map_err(failure)?;
+        let data = pixels.as_bytes();
+        py.detach(|| self.with(|inner| {
+            let hash = content_hash.unwrap_or_else(|| self::content_hash(data));
+            let yuv = converter(&inner.ctx, &mut inner.yuv)?;
+            Ok(yuv.upload(&inner.ctx, &mut inner.pool, key, hash, width, height, layout, color, data)? == Upload::Sent)
+        }))
+    }
+
+    /// Draw one sampled preview with the very same compositor as submit_frame.
+    fn render_frame_into(&self, py: Python<'_>, frame_json: &str, target: &Bound<'_, PyAny>) -> PyResult<()> {
+        let buffer = writable(target)?;
+        let pixels = py.detach(|| self.with(|inner| {
+            inner.compose(frame_json)?;
+            read_frame(inner)
+        }))?;
+        let copied = fill(py, &buffer, &pixels);
+        self.return_frame(pixels);
+        copied
+    }
+
+    /// Enqueue without waiting. A session owns its engine until it drains or
+    /// discards the queue. No encoder callback runs under the engine lock.
+    #[pyo3(signature = (frame_json, frame_index, *, pixel_format="bgra"))]
+    fn submit_frame(&self, py: Python<'_>, frame_json: &str, frame_index: u64, pixel_format: &str) -> PyResult<usize> {
+        let layout = if pixel_format == "bgra" { None } else { Some(yuv_layout(pixel_format)?) };
+        py.detach(|| self.with(|inner| {
+            if inner.readback.len() == ReadbackRing::CAPACITY {
+                return Err(GpuError::ReadbackFull);
+            }
+            let color = inner.compose(frame_json)?;
+            if let Some(layout) = layout {
+                let yuv = converter(&inner.ctx, &mut inner.yuv)?;
+                yuv.encode_to_ring(&inner.ctx, &inner.renderer, layout, color, &mut inner.readback, frame_index)?;
+            } else {
+                inner.readback.enqueue(&inner.ctx, &inner.renderer, frame_index)?;
+            }
+            Ok(inner.readback.len())
+        }))
+    }
+
+    /// Oldest submitted picture and its index, or None once the tail was delivered.
+    fn take_frame<'py>(&self, py: Python<'py>) -> PyResult<Option<(u64, Bound<'py, PyBytes>)>> {
+        // The detached wait and the attached copy must consume the same
+        // slot. A second consumer releases the GIL while this one drains.
+        let _reader = self.draining.lock_py_attached(py).unwrap_or_else(|e| e.into_inner());
+        if !py.detach(|| self.with(|inner| inner.readback.wait_front(&inner.ctx)))? {
+            return Ok(None);
+        }
+        // No device wait while attached. The encoder owns the only host copy.
+        self.with(|inner| inner.readback.pop_ready(&inner.ctx, |pixels| PyBytes::new(py, pixels)))
     }
 
     /// True when `key` already holds the picture with this content hash, so
@@ -385,8 +477,7 @@ impl Engine {
             self.with(|inner| {
                 let Inner { ctx, surfaces, .. } = inner;
                 let target = surfaces.get_mut(&surface).ok_or_else(|| GpuError::Surface("no such surface".into()))?;
-                target.resize(ctx, width, height);
-                Ok(())
+                target.resize(ctx, width, height)
             })
         })
     }
@@ -407,7 +498,15 @@ impl Engine {
     /// Detaches from a window. Call this before the window is destroyed.
     /// Returns whether the handle was still attached.
     fn destroy_surface(&self, py: Python<'_>, surface: u64) -> PyResult<bool> {
-        py.detach(|| self.with(|inner| Ok(inner.surfaces.remove(&surface).is_some())))
+        // A previous panic blocks rendering, never cleanup. Remove the handle
+        // under the same lock even when the engine is marked broken.
+        py.detach(|| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut inner = self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                inner.surfaces.remove(&surface).is_some()
+            }))
+            .map_err(|_| failure("GPU surface release failed"))
+        })
     }
 
     /// Messages the graphics driver reported since the last call.
@@ -771,10 +870,20 @@ fn start_logging() {
     }
 }
 
+/// Checks the whole frame contract without opening a device. The old scene
+/// reader must never silently discard the new operators.
+#[pyfunction]
+fn validate_render_frame(frame_json: &str) -> PyResult<()> {
+    tb_scene::RenderFrameIR::from_json(frame_json).map(|_| ()).map_err(failure)
+}
+
 #[pymodule]
 fn twobyte_gpu(module: &Bound<'_, PyModule>) -> PyResult<()> {
     start_logging();
     module.add("IR_VERSION", tb_scene::IR_VERSION)?;
+    module.add("RENDER_FRAME_VERSION", tb_scene::RENDER_FRAME_VERSION)?;
+    module.add("READBACK_CAPACITY", ReadbackRing::CAPACITY)?;
+    module.add_function(wrap_pyfunction!(validate_render_frame, module)?)?;
     // The application asks for these before it hands a scene over (added 2026-12-10 with the
     // twenty new modes; a module without the list knows the first six only).
     let blend_modes: Vec<&str> = tb_scene::BlendMode::ALL.iter().map(|mode| mode.name()).collect();

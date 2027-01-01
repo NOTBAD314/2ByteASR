@@ -39,6 +39,8 @@ class ToolTabSelector(QWidget):
         self._theme=None
         self.order=list(range(drawer.count()))
         self.hidden=set()
+        self._primary_only = None
+        self._drawer_active = True
         for index in range(drawer.count()):
             button=QToolButton(self)
             button.setObjectName('contextToolTab')
@@ -123,6 +125,10 @@ class ToolTabSelector(QWidget):
 
     def _selection_changed(self, index):
         previous = getattr(self, '_selected', -1)
+        if self._primary_only is not None:
+            self.sync()
+            self.show_for_drawer(self._drawer_active)
+            return
         if previous in self.hidden or index in self.hidden or min(previous, index) < 0:
             self.sync()
             return
@@ -155,8 +161,23 @@ class ToolTabSelector(QWidget):
             button.setIconSize(QSize(self.ICON_PX,self.ICON_PX))
             button.setChecked(index==current)
 
+    def focus_on(self, index=None):
+        """A temporary filter. Keep the user's order and hidden tabs intact."""
+        if index != self._primary_only:
+            self._primary_only = index
+            self.sync()
+            self.show_for_drawer(self._drawer_active)
+
+    def show_for_drawer(self, active):
+        self._drawer_active = active
+        self.setVisible(active and self.drawer.currentIndex() != self._primary_only)
+
     def _shown(self):
         current=self.drawer.currentIndex()
+        if self._primary_only is not None:
+            # Explicit commands may still open a professional tool. Keep
+            # its tab and a way back to Style without changing the preset.
+            return list(dict.fromkeys(i for i in (self._primary_only, current) if 0 <= i < len(self.buttons)))
         return [i for i in self.order if i not in self.hidden or i==current]
 
     def _cell_widths(self, shown):
@@ -180,7 +201,10 @@ class ToolTabSelector(QWidget):
         widths=self._cell_widths(shown)
         spacing=self.grid.horizontalSpacing()
         margins=self.grid.contentsMargins()
-        extra=(self.manage_button.width()+spacing) if self.manage_button else 0
+        manage = self.manage_button if self._primary_only is None else None
+        if self.manage_button is not None:
+            self.manage_button.setVisible(manage is not None)
+        extra=(manage.width()+spacing) if manage else 0
         room=self.width()-margins.left()-margins.right()-extra
         count=max(1,len(shown))
         options=list(dict.fromkeys((count,(count+1)//2,(count+2)//3,(count+3)//4,1)))
@@ -188,7 +212,7 @@ class ToolTabSelector(QWidget):
             minima=[max(widths[i::columns],default=0) for i in range(columns)]
             if sum(minima)+(columns-1)*spacing<=room:
                 break
-        key=(tuple(shown),columns)
+        key=(tuple(shown),columns,self._primary_only)
         if key!=self._layout_key:
             while self.grid.count():self.grid.takeAt(0)
             for old in range(self.grid.columnCount()+1):
@@ -199,8 +223,8 @@ class ToolTabSelector(QWidget):
                 self.grid.addWidget(self.buttons[index],slot//columns,slot%columns)
             for column in range(columns):self.grid.setColumnStretch(column,1)
             rows=(len(shown)+columns-1)//columns
-            if self.manage_button:
-                self.grid.addWidget(self.manage_button,0,columns,rows,1)
+            if manage:
+                self.grid.addWidget(manage,0,columns,rows,1)
             self._layout_key=key
         for column in range(columns):
             self.grid.setColumnMinimumWidth(column, minima[column])
@@ -216,7 +240,7 @@ class ToolTabSelector(QWidget):
         shown=self._shown()
         width = (sum(self._cell_widths(shown)) + margins.left() + margins.right()
                  + max(0, len(shown) - 1) * self.grid.horizontalSpacing())
-        if self.manage_button:
+        if self.manage_button and self._primary_only is None:
             width+=self.manage_button.width()+self.grid.horizontalSpacing()
         return QSize(width,max((b.sizeHint().height() for b in self.buttons),default=40))
 

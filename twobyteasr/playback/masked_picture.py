@@ -1,11 +1,15 @@
 """Composite mask ROIs in source pixels for both monitor and export."""
 from dataclasses import replace
+from threading import local
 
 import numpy as np
 from PIL import Image
 from PySide6.QtGui import QImage
 
-from ..timeline.object_masks import ObjectMask, _clean_edge, region_patch, spatial_patch
+from ..timeline.object_masks import ObjectMask, _clean_edge, region_patch, spatial_patch, union_region
+
+
+_matte = local()
 
 
 def _scaled(mask, ratio):
@@ -16,14 +20,32 @@ def _scaled(mask, ratio):
 
 
 def adjustment_masks(records, ratio=1.):
-    from threading import current_thread
-    # Editing replaces this list. Keep parsed trajectories per render thread.
-    thread = current_thread()
-    previous = getattr(thread, '_adjustment_mask_records', None)
+    # Editing replaces this list. Release the old trajectories and matte
+    # together when the clip, its masks or the preview scale changes.
+    previous = getattr(_matte, 'parsed', None)
     if previous is None or previous[0] is not records or previous[2] != ratio:
         masks = tuple(_scaled(ObjectMask.from_dict(r), ratio) for r in records if r.get('use') in ('adjust','blur','mosaic'))
-        previous = thread._adjustment_mask_records = records, masks, ratio
+        previous = _matte.parsed = records, masks, ratio
+        _matte.key = _matte.value = None
     return previous[1]
+
+
+def _adjustment_union(masks, stamp, size):
+    """One cached still and one moving work buffer per rendering thread, never image pixels."""
+    if not masks:
+        return (0, 0, 0, 0), None, 0
+    moments = tuple(mask.moment(stamp) for mask in masks)
+    still = all(isinstance(moment, tuple) for moment in moments)
+    key = masks, moments, size
+    if still and getattr(_matte, 'key', None) == key:
+        return _matte.value
+    regions = [mask.region_alpha(stamp, size) for mask in masks]
+    result = union_region(regions, scratch=None if still else getattr(_matte, 'scratch', None))
+    if still:
+        _matte.key, _matte.value = key, result
+    elif len(regions) > 1 and result[1] is not None:
+        _matte.scratch = result[1].base
+    return result
 
 
 def adjustment_result(original, processed, records, stamp, frame_height=None):
@@ -35,26 +57,44 @@ def adjustment_result(original, processed, records, stamp, frame_height=None):
     masks = adjustment_masks(records, original.height()/frame_height if frame_height else 1.)
     if not masks:
         return processed
-    size = (original.width(), original.height())
+    active = [mask for mask in masks if mask.active_at(stamp)]
+    if not active:
+        result = original.convertToFormat(QImage.Format_RGBA8888)
+        result.setDevicePixelRatio(1.)
+        return result
+    size = original.width(), original.height()
+    adjustments = tuple(mask for mask in active if mask.use == 'adjust')
+    (x, y, r, b), alpha, outside = _adjustment_union(adjustments, stamp, size)
+    if processed.size() != original.size():
+        processed = processed.scaled(*size)
     original = original.convertToFormat(QImage.Format_RGBA8888)
-    processed = processed.scaled(*size).convertToFormat(QImage.Format_RGBA8888)
+    processed = processed.convertToFormat(QImage.Format_RGBA8888)
+
     def picture(im):
         return Image.frombuffer('RGBA', size, im.constBits(), 'raw', 'RGBA', im.bytesPerLine(), 1)
-    base, graded = picture(original).copy(), picture(processed)
-    coverage = np.zeros(size[::-1], np.uint8)
-    for mask in masks:
-        if mask.use == 'adjust' and mask.active_at(stamp):
-            np.maximum(coverage, mask.alpha(stamp, size), out=coverage)
-    base.paste(graded, mask=Image.fromarray(coverage))
-    # Spatial masks read the graded canvas and keep their own feather/strength.
-    for mask in masks:
-        if mask.use != 'adjust' and mask.active_at(stamp):
-            (x,y,r,b), patch = region_patch(graded, mask, stamp)
+
+    # Write only to a detached output. Spatial masks always sample the untouched
+    # graded picture, even when they overlap one another or an inverted region.
+    # convertToFormat already owns a copy when conversion was necessary.
+    # bits() detaches a shared source before we write through the array.
+    result = processed.copy() if outside else original
+    result.setDevicePixelRatio(1.)
+    pixels = np.frombuffer(result.bits(), np.uint8).reshape(size[1], -1, 4)[:, :size[0]]
+    graded = picture(processed)
+    if alpha is not None and alpha.size:
+        tile = picture(original).crop((x, y, r, b))
+        tile.paste(graded.crop((x, y, r, b)), mask=Image.fromarray(alpha))
+        pixels[y:b, x:r] = np.asarray(tile)
+    for mask in active:
+        if mask.use != 'adjust':
+            (x, y, r, b), patch = region_patch(graded, mask, stamp)
             if patch is not None:
                 patch_alpha = patch.getchannel('A')
-                patch.putalpha(graded.crop((x,y,r,b)).getchannel('A'))
-                base.paste(patch, (x,y), patch_alpha)
-    return QImage(base.tobytes(), *size, size[0]*4, QImage.Format_RGBA8888).copy()
+                patch.putalpha(graded.crop((x, y, r, b)).getchannel('A'))
+                tile = Image.fromarray(pixels[y:b, x:r])
+                tile.paste(patch, mask=patch_alpha)
+                pixels[y:b, x:r] = np.asarray(tile)
+    return result
 
 
 def masked_picture(image, masks, stamp, *, owned=False, source_size=None):

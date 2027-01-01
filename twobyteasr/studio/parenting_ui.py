@@ -1142,6 +1142,13 @@ class ParentCard(QObject):
             if (clip is not None and clip.id == ids[0]
                     and not live.get(parenting.KEY, (clip.effects or {}).get(parenting.KEY))):
                 return None, None, False, sum(len(track.clips) for track in self.page.project.video_tracks)
+        if kind == 'caption' and ids and getattr(getattr(self.page, 'timeline', None), 'native_active', False):
+            # An empty receipt stream proves the whole scope is unbound.
+            # A single unbound row is different: later rows may have parents.
+            # Do not build a complete A/V playback plan just to display “none”.
+            absent = object()
+            if next(caption_parents.summary_refs(self.page.project, ids), absent) is absent:
+                return None, None, False, sum(len(track.clips) for track in self.page.project.video_tracks)
         family = self.page._layer_family()
         ref, mixed = self._ref(family, kind, ids)
         return family, ref, mixed, len(family.clips)

@@ -186,7 +186,7 @@ def _child(out: Path) -> int:
         dialog.base.setText(base)
         dialog.table.item(0, ui.VOICE).setText('中文女')
         dialog.table.item(1, ui.CLONE).setCheckState(Qt.CheckState.Checked)
-        dialog.bed.set_value('accompaniment')
+        dialog.bed.setCurrentIndex(dialog.bed.findData('accompaniment'))
         tracks_before = [(track.id, track.muted) for track in project.audio_tracks]
         undo_before = page.undo_stack.count()
         QTest.mouseClick(dialog.generate, Qt.MouseButton.LeftButton)
@@ -197,7 +197,7 @@ def _child(out: Path) -> int:
               and page.undo_stack.count() == undo_before), status=dialog.status.text(), runtime_ready=ready)
 
         # 3. dub with the original turned down
-        dialog.bed.set_value('duck')
+        dialog.bed.setCurrentIndex(dialog.bed.findData('duck'))
         QTest.mouseClick(dialog.generate, Qt.MouseButton.LeftButton)
         finished = wait_for(lambda: dialog.job is None and page.undo_stack.count() > undo_before, 120000)
         wait(300)

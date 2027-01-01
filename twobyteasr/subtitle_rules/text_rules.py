@@ -6,8 +6,14 @@ from collections import Counter
 from difflib import SequenceMatcher
 from functools import lru_cache
 
+from .emoji_joiner import emoji_joiner as _emoji_joiner
 from .quantity_display import _arabic_integer_to_chinese
-from subtitle_core import *  # noqa: F401,F403
+from twobyteasr.recognition.pipeline_defaults import (
+    MAX_RAW_SEGMENT_CHARS, MAX_SUBTITLE_CHARS, MAX_SUBTITLE_SECONDS, MIN_BALANCED_SEGMENT_CHARS,
+    SUBTITLE_INTERJECTION, TARGET_RAW_SEGMENT_CHARS,
+)
+from twobyteasr.recognition.review_items import add_review_item
+from ..recognition.pipeline_compat import legacy_attribute as __getattr__
 from twobyteasr.recognition.run_context import get_runtime_context
 from twobyteasr.subtitle_rules.text_similarity import phonetic_text
 
@@ -325,11 +331,12 @@ def simplify_chinese(text):
             _SIMPLIFIED_CHINESE_API = (ctypes, mapper)
 
         ctypes, mapper = _SIMPLIFIED_CHINESE_API
+        units = len(source.encode("utf-16-le")) // 2
         required = mapper(
             "zh-CN",
             0x02000000,
             source,
-            len(source),
+            units,
             None,
             0,
             None,
@@ -343,14 +350,14 @@ def simplify_chinese(text):
             "zh-CN",
             0x02000000,
             source,
-            len(source),
+            units,
             buffer,
             required,
             None,
             None,
             None,
         )
-        return buffer.value if written > 0 else source
+        return buffer[:written] if written > 0 else source
     except Exception:
         return source
 
@@ -532,15 +539,21 @@ def normalize_output_text(text):
         # Japanese kanji are not traditional Chinese; Chinese fillers, phrase
         # fixes and Chinese canonical spellings never rewrite Japanese, English or Korean text.
         return clean_subtitle_text(text)
+    return _chinese_output(text)[0]
+
+
+def _chinese_output(text):
+    # Classify before punctuation cleanup removes the boundaries. Never strip a
+    # substring of 操作, 操控, 操心, 草拟, or an unknown word.
+    text, removed = SUBTITLE_INTERJECTION.subn("", str(text or ""))
     text = simplify_chinese(clean_subtitle_text(text)).replace("呃", "")
     # “上舰”是直播会员语境中的固定动作。仅修正带倒计时的完整短语，
     # 不对普通“剑/线”做全局同音替换。
     text = text.replace("十秒内不上剑", "十秒内不上舰")
     text = text.replace("十秒内不上线", "十秒内不上舰")
-    for phrase in SUBTITLE_SUPPRESSED_PHRASES:
-        text = text.replace(phrase, "")
+    from subtitle_core import apply_active_canonical_replacements
     text = apply_active_canonical_replacements(text)
-    return clean_subtitle_text(text)
+    return clean_subtitle_text(text), removed
 
 
 OVERLAPPING_DUPLICATE_MIN_CHARS = 4
@@ -632,6 +645,7 @@ def remove_overlapping_duplicate_segments(segments, *, renumber=True):
         f"   [MOSS重叠去重] 删除 {len(dropped_ids)} 个高重叠整段副本；"
         "正常的先后口语重复保持不动。"
     )
+    from ..recognition.cache import record_run_event
     record_run_event(
         "moss_overlapping_duplicate_removed",
         count=len(dropped_ids),
@@ -674,9 +688,13 @@ def apply_editorial_segment_rules(segments, *, preserve_source_ids=False):
                 continue
             normalized.append(segment)
             continue
-        suppressed_count += sum(
-            original.count(phrase) for phrase in SUBTITLE_SUPPRESSED_PHRASES
-        )
+        output, removed = _chinese_output(segment.text)
+        if removed:
+            # Keep the caller's recognition evidence intact even when a whole row drops.
+            from copy import deepcopy
+            segment = deepcopy(segment)
+            suppressed_count += removed
+        from subtitle_core import active_canonical_replacements
         for source, target in active_canonical_replacements():
             if source == target:
                 continue
@@ -684,7 +702,7 @@ def apply_editorial_segment_rules(segments, *, preserve_source_ids=False):
             if count:
                 canonical_count += count
                 canonical_applied[(source, target)] += count
-        segment.text = normalize_output_text(original)
+        segment.text = output
         from .number_fidelity import format_segment
         format_segment(segment, names=names)
         if not content_only(segment.text):
@@ -700,6 +718,7 @@ def apply_editorial_segment_rules(segments, *, preserve_source_ids=False):
             f"移除空字幕 {dropped_count} 条。"
         )
     if canonical_applied:
+        from ..recognition.cache import record_run_event
         record_run_event(
             "profile_term_mapping_applied",
             game=get_runtime_context().game_name,
@@ -766,15 +785,6 @@ def strip_format_space(text):
     while end > start and is_format_space(text[end - 1]):
         end -= 1
     return text[start:end]
-
-
-def _emoji_joiner(text, index):
-    import unicodedata
-    if not 0 < index < len(text) - 1:
-        return False
-    before, after = text[index - 1], text[index + 1]
-    return (unicodedata.category(before) in ("So", "Sk", "Mn")
-            and unicodedata.category(after) == "So")
 
 
 def _spelling_joiner(text, index):
@@ -868,10 +878,3 @@ def balanced_partition_word_run(units):
         groups.append(units[index:next_index])
         index = next_index
     return groups
-
-
-
-import subtitle_core as _core
-for _name in __all__:
-    setattr(_core, _name, globals()[_name])
-del _core, _name

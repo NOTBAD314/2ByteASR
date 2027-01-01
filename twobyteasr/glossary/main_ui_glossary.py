@@ -61,6 +61,7 @@ from ..app.ui_zoom import px
 from ..design.main_ui_popup import FramelessPopupCombo
 from .glossary_plates import PageDim, Plate
 from .library_words import (
+    term_library_game_names,
     cards_from_sources, count_cards, group_rows, index_spec, library_stats, reference_cards,
     reference_category_label, reference_entries, reference_names,
 )
@@ -79,41 +80,6 @@ def _sheet_theme():
     from ..design.theme_manager import theme_definition, theme_key
 
     return theme_definition(theme_key())
-
-
-def term_library_game_names(legacy, current_game: str = "") -> list[str]:
-    """Build the independent term-library game index in useful display order."""
-    canonical = legacy.canonicalize_runtime_game_name
-    identity = legacy.runtime_game_identity
-    candidates = [canonical(current_game)]
-    candidates.extend(getattr(legacy, "BUILTIN_GAME_PROFILES", ()))
-    profiles = getattr(legacy, "load_game_profiles", lambda: {})()
-    if isinstance(profiles, dict):
-        candidates.extend(profiles.keys())
-    candidates.extend(legacy.load_runtime_game_history())
-    names = getattr(legacy, "learned_game_names", None)
-    if names is not None:
-        candidates.extend(canonical(value) for value in names())
-    else:
-        load = (getattr(legacy, "_learned_term_payload_view", None)
-                or getattr(legacy, "load_learned_term_payload", lambda: {}))
-        payload = load()
-        games = payload.get("games", {}) if isinstance(payload, dict) else {}
-        if isinstance(games, dict):
-            candidates.extend(canonical(entry.get("game","")) for entry in games.values() if isinstance(entry,dict))
-
-    result = []
-    seen = set()
-    for value in candidates:
-        game_name = canonical(str(value or ""))
-        game_key = identity(game_name)
-        hidden = getattr(
-            legacy, "is_runtime_game_profile_hidden", lambda _name: False
-        )(game_name)
-        if game_name and game_key and game_key not in seen and not hidden:
-            result.append(game_name)
-            seen.add(game_key)
-    return result
 
 
 def preview_term_import(text, existing=(), *, mapping_mode=False, game=None):

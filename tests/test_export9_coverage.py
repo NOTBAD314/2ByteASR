@@ -58,6 +58,10 @@ def test_log_receipt_is_saved_for_retries_and_failed_jobs(tmp_path,monkeypatch,f
     monkeypatch.setattr('twobyteasr.exports.export_bitrate.target_comparison',lambda *args:{})
     monkeypatch.setattr('twobyteasr.exports.export_acceleration.record_outcome',lambda *args:None)
     original = job(tmp_path)
+    # A simulated render can finish within one Windows GetTickCount64
+    # tick. Supply a real queue start, then still require positive latency.
+    import time
+    original.completion_metadata['requested_started_monotonic'] = time.monotonic() - .125
     @record_completion
     def render(ffmpeg,job,progress=None):
         progress(dict(stage='compose_video',frame='21'))
@@ -91,7 +95,7 @@ def test_log_receipt_is_saved_for_retries_and_failed_jobs(tmp_path,monkeypatch,f
         assert info==original.completion_metadata['render_coverage']
         assert info['engine']=='raster_ffmpeg' and info['advanced_ratio']==1
         assert not info['gpu_composition'] and info['gpu_encode']
-        assert info['first_frame_seconds']>0
+        assert info['first_frame_seconds'] >= .125
 
 
 @pytest.mark.parametrize('shared', [False, True])

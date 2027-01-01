@@ -65,17 +65,17 @@ def test_rough_cut_controls_let_go_before_a_parked_project_expires():
         panel = page._highlight_surface
         initialized = panel.controls_ready
         panel.set_project_status(first)
-        assert panel.rough_cut_bar._project is first
+        assert (panel.cut_panel.project is first or panel._pending_project_status[0] is first)
         page.project = None
-        assert panel.rough_cut_bar._project is None
+        assert panel.cut_panel.project is None and not panel.cut_panel.tune.host
         assert panel._project is None
         assert not panel._pending_project_status or panel._pending_project_status[0] is None
         assert panel.controls_ready is initialized
         page.project = second = SubtitleProject(StudioMedia(""))
         panel.set_project_status(second)
-        assert panel.rough_cut_bar._project is second
+        assert (panel.cut_panel.project is second or panel._pending_project_status[0] is second)
         page.close_page()
-        assert panel.rough_cut_bar._project is None
+        assert panel.cut_panel.project is None and not panel.cut_panel.tune.host
     finally:
         page.close_page()
         page.deleteLater()

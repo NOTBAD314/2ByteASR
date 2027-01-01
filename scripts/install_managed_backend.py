@@ -87,6 +87,27 @@ def read_runtime_receipt(path, role, known_models):
     return value, None
 
 
+def verified_wheel_hashes(root):
+    """A clean install omits optional wheels. Verify any copies left by upgrades."""
+    folder = root / 'wheels'
+    manifest = folder / 'model_wheels.json'
+    if not manifest.is_file():
+        return set()
+    contract = json.loads(manifest.read_text('utf8'))
+    verified = set()
+    for optional, items in ((False, contract['wheels']), (True, contract.get('on_demand', []))):
+        for item in items:
+            file = folder / item['file']
+            if file.parent != folder:
+                raise RuntimeError('内置运行库资源路径错误：' + item['file'])
+            if optional and not file.exists():
+                continue
+            if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest() != item['sha256']:
+                raise RuntimeError('内置运行库资源校验失败：' + item['file'])
+            verified.add(item['sha256'])
+    return verified
+
+
 def verified_bundled_build_wheels(root):
     """Require the exact two pure-Python build wheels, not a warm uv cache."""
     try:
@@ -417,14 +438,8 @@ def main():
             except (subprocess.CalledProcessError, TimeoutError) as error:
                 failure = failure or error
         raise SourcesExhausted(f'Python {version} 下载失败：默认来源与国内备用来源都没有成功') from failure
-    wheel_manifest = root/'wheels/model_wheels.json'
-    bundled_hashes = set()
-    if wheel_manifest.is_file():
-        for item in json.loads(wheel_manifest.read_text('utf8'))['wheels']:
-            file = root/'wheels'/item['file']
-            if file.parent != root/'wheels' or hashlib.sha256(file.read_bytes()).hexdigest()!=item['sha256']:
-                raise RuntimeError('内置运行库资源校验失败：'+item['file'])
-            bundled_hashes.add(item['sha256'])
+    bundled_hashes = verified_wheel_hashes(root)
+    if bundled_hashes:
         print('[运行库] 内置 wheels 已通过上游发布 SHA256 校验；缺失依赖从官方包源补齐。',flush=True)
     tag = 'cpu'
     if not os.environ.get('2BYTEASR_CPU_ONLY'):
@@ -521,8 +536,8 @@ def main():
         mirror = {'entry': None, 'used': False}
         build = runtime/'mirror-build-constraints.txt'
         entry = hashed_environment(root, role, version, tag, pins)[0]
-        # The CPU build ships in wheels/; a CUDA build is fetched by this script
-        # (resumable, with progress) when its file is in the locked hash table.
+        # Main CPU wheels ship locally. Optional Python 3.12 and CUDA pairs
+        # use the same resumable, hash-checked download when absent.
         cpython = 'cp' + version.replace('.', '')[:3]
         local_torch = bool(links) and all(any((root/'wheels').glob(f"{pin.replace('==', '-')}-{cpython}-*.whl")) for pin in torch_pins)
         left_official = ''

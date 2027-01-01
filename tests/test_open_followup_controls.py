@@ -105,7 +105,8 @@ def test_paused_open_reconciles_cache_prepared_during_hydration():
                                dict(cue_id='24#tr',status='rendered')]
     page = SimpleNamespace(project=SimpleNamespace(media=SimpleNamespace(path=''), cues=[object()]),
         video=SimpleNamespace(_paused=True), _caption_scene=scene, _preview_path='ready.ass',
-        audio_engine=SimpleNamespace(telemetry_snapshot=lambda:{}),
+        audio_engine=SimpleNamespace(telemetry_snapshot=lambda:{},
+                                     playback_readiness=lambda:SimpleNamespace(failed=False)),
         _playback_buffers_ready=lambda:True, _present_caption_scene=present)
     now=time.perf_counter()
     gate = SimpleNamespace(page=page, completed={'准备播放器','准备音频'},

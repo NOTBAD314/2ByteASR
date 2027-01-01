@@ -21,6 +21,7 @@ def main():
     args=parser.parse_args()
     root=Path(__file__).resolve().parents[1]
     sys.path.insert(0,str(root))
+    from scripts.frozen_payload import build_only
     from twobyteasr.diagnostics.build_identity import source_snapshot_files,source_snapshot_sha256
     from PyInstaller.archive.readers import CArchiveReader
     exe=args.exe.resolve();bundle=exe.parent
@@ -69,7 +70,8 @@ def main():
         if packed.is_file():
             if source.read_bytes()!=packed.read_bytes():result['errors'].append(f'raw mismatch: {relative}')
             result['raw'].append(relative.as_posix())
-        elif (relative.as_posix() in native_inputs or source.suffix in {'.spec', '.iss', '.cs'} or relative.as_posix() in {
+        elif (build_only(relative.as_posix()) or relative.as_posix() in native_inputs
+              or source.suffix in {'.spec', '.iss', '.cs'} or relative.as_posix() in {
                 'packaging/version_info.txt',
                 '.github/workflows/macos-experimental.yml'}
                 # packaging/listen_trial: templates scripts/build_listen_trial.py copies into a trial folder.
@@ -87,7 +89,8 @@ def main():
                 expected=compile(source.read_bytes(),str(source),'exec',optimize=1)
                 if normalized(code)!=normalized(expected):result['errors'].append(f'compiled mismatch: {module}')
                 result['compiled'].append(module)
-            elif not packed.is_file():result['errors'].append(f'missing compiled module: {module}')
+            elif not packed.is_file() and not build_only(relative.as_posix()):
+                result['errors'].append(f'missing compiled module: {module}')
     # Assets are outside the historical fingerprint; protect the theme touched
     # in the preceding delivery with explicit byte comparisons as well.
     result['theme_assets']=[]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from math import ceil, cos, pi, sin
+import os
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import (
@@ -27,6 +28,8 @@ LEGACY_LIVE_RENDERER_VERSION = "qt-live-v7-affine-line-loop"
 
 
 def live_renderer_version(snapshot):
+    if os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1":
+        return "wgpu-caption-fx-v1"
     from ..caption_style.effect_paints import needs_effect_paint_pixels
     return LIVE_RENDERER_VERSION if needs_effect_paint_pixels(snapshot) else LEGACY_LIVE_RENDERER_VERSION
 
@@ -887,6 +890,13 @@ def render_live_snapshot(
     diagnostics: dict | None = None,
 ) -> QImage:
     """Render an immediately correct gradient/layout approximation."""
+    if (layers is None and graph_layer_ids is None
+            and os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1"):
+        from .native_caption_fx import try_live_snapshot
+        native = try_live_snapshot(snapshot, width=width, height=height, device_pixel_ratio=device_pixel_ratio,
+                                   word_time_ms=word_time_ms, diagnostics=diagnostics)
+        if native is not None:
+            return native
     dpr = max(0.5, float(device_pixel_ratio))
     logical_width = max(1, int(width))
     logical_height = max(1, int(height))
@@ -1184,6 +1194,16 @@ def composite_live_scene_layers(
     if source.isNull():
         return source, scene.sample(relative_ms)
     sample = scene.sample(relative_ms)
+    if os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1" and getattr(layers, "snapshot", None):
+        from .native_caption_fx import try_live_snapshot
+        ratio = float(source.devicePixelRatio() or 1.)
+        full = getattr(layers, "canvas_size", source.size())
+        image = try_live_snapshot(layers.snapshot, width=full.width()/ratio, height=full.height()/ratio,
+                                  device_pixel_ratio=ratio, word_time_ms=relative_ms, premultiply=True)
+        if image is not None:
+            if source.size() != full:
+                image = image.copy(QRect(layers.origin, source.size()))
+            return image, sample
     result = QImage(source.size(), QImage.Format.Format_ARGB32_Premultiplied)
     dpr = float(source.devicePixelRatio() or 1.0)
     result.setDevicePixelRatio(dpr)

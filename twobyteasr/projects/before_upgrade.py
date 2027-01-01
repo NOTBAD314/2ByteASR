@@ -41,16 +41,15 @@ def _own_files() -> Path:
 
 
 def _mark(path) -> str:
-    """Size and time stay with a file that is moved, renamed or copied; its place does not."""
-    st = os.stat(path)
-    return f'{st.st_size:x}-{st.st_mtime_ns:x}'
+    return studio_mode.content_mark(Path(path))
 
 
-def written(path) -> None:
+def written(path, *, mark=None) -> None:
     """Remember a file this version is about to publish as a project. Never fails a save."""
     try:
-        studio_mode.remember_written(Path(path))
-        own, mark = _own_files(), _mark(path)
+        mark = mark or _mark(path)
+        studio_mode.remember_written(Path(path), mark=mark)
+        own = _own_files()
         with _lock:
             _known.setdefault(own, set()).add(mark)
         own.parent.mkdir(parents=True, exist_ok=True)

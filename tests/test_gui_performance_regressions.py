@@ -92,7 +92,10 @@ def test_technical_dialog_cache_reuses_the_same_widget_tree(monkeypatch):
     page.detail_model_key = "moss"
 
     page._show_technical_details()
-    cache_key = ("moss", "primary")
+    # The current cache also separates downloads, benchmark scenes and API
+    # models. A language change alone must still reuse the exact same widget.
+    model = page._cards['moss'].model
+    cache_key = ("moss", model.download_key, "primary", page._benchmark_scene, page._api_model_for(model))
     first = page._technical_cache[cache_key]
     assert first._rendered_language == "zh"
     parent._modal_host.hide_content()
@@ -156,8 +159,13 @@ def test_page_language_walk_runs_once_per_page_and_language(monkeypatch):
         model_workshop_button=QPushButton(),
         return_recognition_button=QPushButton(),
         _ui_language="zh",
+        header_nav_slot=QWidget(),
+        header_nav_pair=QWidget(),
+        header_nav_stack=SimpleNamespace(setCurrentWidget=lambda _widget: None),
         _update_bottom_bar_visibility=lambda _index: None,
     )
+    owner._page_margins = ui.MainWindow._page_margins.__get__(owner)
+    owner._prepare_page_presentation = ui.MainWindow._prepare_page_presentation.__get__(owner)
 
     ui.MainWindow._page_changed(owner, 0)
     ui.MainWindow._page_changed(owner, 0)

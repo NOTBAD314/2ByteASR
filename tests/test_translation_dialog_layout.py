@@ -151,3 +151,25 @@ def test_status_bar_keeps_small_states_visible():
     widths = bar.segment_widths(500.0)
     assert len(widths) == 2 and widths[1] >= StatusBar.MIN_SEGMENT
     assert abs(sum(widths) + StatusBar.GAP - 500.0) < 0.01
+
+def test_disconnected_footer_keeps_all_actions_inside_the_card(monkeypatch):
+    from twobyteasr.local_models import local_translation
+    from twobyteasr.caption_design.studio_ai import GLOBAL_PROVIDER_REGISTRY
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(local_translation, 'offered', lambda: True)
+    monkeypatch.setattr(local_translation, 'chosen', lambda: None)
+    monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY, 'credential', lambda *_: (False, ''))
+    dialog = SubtitleTranslationDialog(_page(_project(12)))
+    try:
+        dialog.resize(dialog.minimumWidth(), 720)
+        dialog.show()
+        app.processEvents()
+        limits = dialog._footer.contentsRect().adjusted(20, 0, -20, 0)
+        actions = [dialog.settings_button, dialog.engine_button, dialog.cancel_button, dialog.start_button]
+        assert all(button.isVisible() and limits.contains(button.geometry()) for button in actions)
+        assert all(left.geometry().right() < right.x() for left, right in zip(actions, actions[1:]))
+        assert all(button.width() >= button.minimumSizeHint().width() for button in actions)
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+        app.processEvents()

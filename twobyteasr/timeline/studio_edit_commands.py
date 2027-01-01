@@ -373,6 +373,11 @@ def _inherit_clip_lineage(before: EditSequence, after: EditSequence) -> None:
                 origin.source_in_ms, segment.source_in_ms):
             after.segment_lineage[segment.id] = list(dict.fromkeys(
                 [origin.id, *before.segment_lineage.get(origin.id, [])]))
+            continue
+        # The last cut did not play this part. It is still known by the clip of the whole recording.
+        whole = {names[-1]: None for old in same if (names := before.segment_lineage.get(old.id))}
+        if names := [name for name in whole if name not in {old.id for old in before.segments}]:
+            after.segment_lineage[segment.id] = names
 
 
 def _sync_recorded_track(project, sequence) -> None:
@@ -387,14 +392,16 @@ def _sync_recorded_track(project, sequence) -> None:
 
 
 def _replace_primary_sequence(project, after, label, *, page=None, locked_speakers=(),
-                              playhead_after=0, restore_stash=False, primary_track_id="", before_sequence=None):
+                              playhead_after=0, whole_recording=False, primary_track_id="", before_sequence=None, use_keys=()):
     """Independent captions: one atomic clip edit moving V1, linked audio and captions."""
-    from .studio_caption_timeline import (
-        locked_caption_speakers, remap_captions_to_sequence,
-        restore_generated_edit_captions, stash_generated_edit_captions)
+    from .semantic_recut import carry_through_edit
+    from .studio_caption_timeline import locked_caption_speakers
     from .studio_clip_edit import _finalize_edit, _working_copy
 
     working = _working_copy(project)
+    # Returning captions may bring a speaker back or move to another one: the command reads that here.
+    working.generation_metadata = dict(project.generation_metadata)
+    working._owns_speaker_metadata = True
     if primary_track_id:
         working.studio_state['primary_video_track_id']=primary_track_id
     sequence = sequence_of(working)
@@ -410,16 +417,26 @@ def _replace_primary_sequence(project, after, label, *, page=None, locked_speake
     working._edit_sequence_runtime.reindex()
     _sync_recorded_track(working, sequence)
     locked = locked_caption_speakers(project, page, locked_speakers)
-    skipped, dropped = remap_captions_to_sequence(working, before, sequence, locked=locked)
-    if restore_stash:
-        restore_generated_edit_captions(working, after.source_path)
-    else:
-        stash_generated_edit_captions(working, dropped)
+    skipped, dropped, translations = carry_through_edit(
+        working, before, sequence, locked=locked, whole_recording=whole_recording, keys=use_keys, source_project=project)
+    from .set_aside_captions import note_sequence, waiting
+    note_sequence(working, waiting(project), before, sequence, restore=whole_recording, locked=locked)
     command = _finalize_edit(project, working, label, page=page, playhead_after=playhead_after,
-                             locked_speakers=locked_speakers)
+                             locked_speakers=locked_speakers, returning_translations=translations)
     command.skipped_caption_speakers = frozenset(skipped)
     command.left_out_captions = len(dropped)
     return command
+
+
+def _guard_split_story_audio(project):
+    # The legacy whole-recording command rebuilds V1 and linked audio only.
+    # Its detached J/L sound would stay behind, playing against the wrong picture.
+    seq = sequence_of(project)
+    if (any(c.id.startswith("story-split-") and not c.linked_video_clip_id
+            for lane in project.audio_tracks for c in lane.clips)
+            or any(name.startswith("story-split-") for seg in seq.segments
+                   for name in (seg.id, *seq.segment_lineage.get(seg.id, ())))):
+        raise ValueError("导演草案含独立的声画剪口，请从历史记录撤销采纳，再生成高光或返回完整录播。")
 
 
 def generate_edit_command(
@@ -439,6 +456,7 @@ def generate_edit_command(
     from .studio_caption_timeline import independent_captions
     from .studio_edit_sequence import MIN_SEGMENT_MS
 
+    _guard_split_story_audio(project)
     current = sequence_of(project)
     from .studio_edit_sequence import recording_sequence
     from .studio_media_pool import primary_video_track_id
@@ -456,7 +474,9 @@ def generate_edit_command(
     if len(usable) != len(wanted):
         raise ValueError("候选箱里有超出录播时长或过短的区间，未生成；请移除后重试")
     after = sequence_from_candidates(media, wanted, locked=current.video_track_locked)
-    if not adopt and _mapping_signature(after) == _mapping_signature(current):
+    from .semantic_recut import candidate_keys, follows_task, same_uses
+    use_keys = candidate_keys(wanted)
+    if not adopt and _mapping_signature(after) == _mapping_signature(current) and same_uses(project, use_keys):
         return None
     if (current_view.video_track_locked if adopt else _primary_video_locked(project)):
         raise ValueError("主视频轨已锁定，未生成剪辑；请先解锁视频轨")
@@ -478,12 +498,12 @@ def generate_edit_command(
                 raise ValueError("字幕来源与当前录播不一致，请先确认字幕归属后再生成。")
         after.video_track_locked=current_view.video_track_locked
         return _replace_primary_sequence(project,after,"根据候选生成剪辑",page=page,
-            locked_speakers=locked_speakers,primary_track_id=target_track_id,before_sequence=current_view)
-    if independent_captions(project) and not project.generation_metadata.get("timeline_recognition"):
+            locked_speakers=locked_speakers,primary_track_id=target_track_id,before_sequence=current_view, use_keys=use_keys)
+    if independent_captions(project) and follows_task(project):
         # Captions live in project time here: they move with the cut through
         # source time (word-exact) in the same undo step as V1 and its audio.
         return _replace_primary_sequence(project, after, "根据候选生成剪辑", page=page,
-                                         locked_speakers=locked_speakers)
+                                         locked_speakers=locked_speakers, use_keys=use_keys)
     # 2026-09-19 P0：非破坏式——project.cues 保持全集+源时间，剪辑只是
     # 视图投影（列表/时间轴/ASS/导出按活动序列派生）。此前 remap_cues
     # 物理丢弃区间外字幕，"返回完整录播"永远只能拿回幸存子集，且自动
@@ -500,8 +520,10 @@ def restore_full_sequence_command(
     locked_speakers=(),
 ):
     """Return to the full recording; ``None`` when it is already shown."""
-    from .studio_caption_timeline import STASH_KEY, independent_captions
+    from .generated_cut_captions import captions_to_return
+    from .studio_caption_timeline import independent_captions, locked_caption_speakers
 
+    _guard_split_story_audio(project)
     current = sequence_of(project)
     from ..media.danmaku_binding import analysis_media
     after = identity_sequence(analysis_media(project))
@@ -509,11 +531,13 @@ def restore_full_sequence_command(
     after.clip_candidates = copy.deepcopy(current.clip_candidates)
     after.markers = copy.deepcopy(current.markers)
     after.danmaku_path = current.danmaku_path
-    if _mapping_signature(after) == _mapping_signature(current) and not project.studio_state.get(STASH_KEY):
+    if _mapping_signature(after) == _mapping_signature(current) and not captions_to_return(
+            project, after.source_path, locked=locked_caption_speakers(project, page, locked_speakers)):
         return None
     _inherit_clip_lineage(current, after)
     info = project.generation_metadata.get("timeline_recognition")
-    if independent_captions(project) and not info:
+    from .semantic_recut import follows_task
+    if independent_captions(project) and follows_task(project, restore=True):
         if _primary_video_locked(project):
             raise ValueError("主视频轨已锁定，未返回完整录播；请先解锁视频轨")
         mapped = None
@@ -521,7 +545,7 @@ def restore_full_sequence_command(
             from .studio_sequence_mapper import timeline_to_source
             mapped = timeline_to_source(current, int(page.timeline.playhead_ms))
         return _replace_primary_sequence(project, after, "返回完整录播", page=page,
-                                         locked_speakers=locked_speakers, restore_stash=True,
+                                         locked_speakers=locked_speakers, whole_recording=True,
                                          playhead_after=mapped.source_ms if mapped is not None else 0)
     # 同上：非破坏式。全集从未离开 project.cues，恢复即切回 identity 视图。
     original_cues = None

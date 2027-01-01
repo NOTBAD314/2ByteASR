@@ -216,11 +216,11 @@ def test_undoing_a_correction_beside_a_lock_gives_the_words_back(page):
     assert content(page.project) == after
 
 
-# ---- 批量替换：使用者自己關掉「不修改锁定字幕」 ----
+# ---- 查找可以顯示鎖定字幕，替換仍須先解鎖 ----
 
 @pytest.mark.parametrize('button', ['_do_replace_next', '_do_replace_all'])
-@pytest.mark.parametrize('keep, changed', [(True, set()), (False, {'locked_cue'})])
-def test_replacing_locked_captions_goes_by_the_option_of_the_window(studio, button, keep, changed):
+@pytest.mark.parametrize('keep', [True, False])
+def test_showing_locked_captions_does_not_unlock_them(studio, button, keep):
     owner, dialog = studio()
     owner.project.cues[0].text = '別的字'          # only locked_cue and the track of S02 hold the words
     owner.session.selected_cue_id = 'locked_cue'
@@ -230,8 +230,8 @@ def test_replacing_locked_captions_goes_by_the_option_of_the_window(studio, butt
     assert found == (set() if keep else {'locked_cue', 'track_a', 'track_b'})
     getattr(dialog, button)()
     if not keep:
-        _await(lambda: owner.session.undo_stack.count() == 1)
-        changed = changed if button == '_do_replace_next' else found
+        _await(lambda: '锁定' in dialog.status_label.text())
     else:
         _await(lambda: _ready(dialog))
-    assert {cue.id for cue in owner.project.cues if cue.text == '迪摩来了'} == changed
+    assert owner.session.undo_stack.count() == 0
+    assert not any(cue.text == '迪摩来了' for cue in owner.project.cues)

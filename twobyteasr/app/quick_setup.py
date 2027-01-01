@@ -182,7 +182,8 @@ def cloud_timeline(inventory=None, platform: str | None = None, apple_silicon: b
     if inventory is None:
         inventory = vram_check.read_gpu_inventory()
     level = vram_check.assess(('firered_aed',), inventory).level
-    return 'local' if level in {'ok', 'tight', 'unknown'} else CLOUD_CPU_TIMELINE[0]
+    confirmed = level in {'ok', 'tight'} or (level == 'unknown' and inventory.name and not inventory.detail)
+    return 'local' if confirmed else CLOUD_CPU_TIMELINE[0]
 
 
 def _mix(color: str, alpha: float) -> QColor:
@@ -706,7 +707,9 @@ class QuickSetupDialog(SpringDialog):
         self._size_of = size_of or (lambda backends: 0.0)
         self._cuda = None
         self._cuda_answered = False                        # the background graphics card check has answered
-        self._cloud_timeline = PLANS['cloud'].backends[1]   # until the graphics card check says otherwise
+        # Before the probe returns, offer an aligner that does not require CUDA.
+        self._cloud_timeline = CLOUD_CPU_TIMELINE[0] if sys.platform == 'win32' else PLANS['cloud'].backends[1]
+        self._timeline_note = ''
         # 2026-10-24: the language the videos mainly speak (the row above the cards).
         self.spoken = default_spoken(spoken, current_language())
         theme = theme_definition(theme_key())
@@ -816,9 +819,11 @@ class QuickSetupDialog(SpringDialog):
         self.later_button.setVisible(not self.required)
         self.go_button = button_role(QPushButton(), 'primary', size='large')
         self.go_button.setObjectName('quickSetupGo')
+        self.go_button.setProperty('flexibleWidth', True)  # the probe can replace a long action with a short warning
         self.go_button.setMinimumWidth(220)
         self.go_button.clicked.connect(self._go)
         footer.addWidget(self.go_button)
+        self._footer = footer
         outer.addLayout(footer)
         for key, card in self.cards.items():
             if key != 'cloud':
@@ -893,9 +898,16 @@ class QuickSetupDialog(SpringDialog):
         self.spoken_other.blockSignals(blocked)
         self._show_spoken()
 
-    def _show_spoken(self) -> None:
+    def _show_hardware_advice(self):
         from .onboarding import emphasis_html
-        self.spoken_advice.setText(emphasis_html(str(language_advice(self.spoken)), self._theme.accent))
+        from ..system.vram_check import recognition_scope
+        text = language_advice(self.spoken)
+        if self._timeline_note and is_chinese(self.spoken):
+            text = tr('云端方案的字幕时间改用 **Qwen3 对齐**（支持 CPU）。') + ' ' + recognition_scope()
+        self.spoken_advice.setText(emphasis_html(str(text), self._theme.accent))
+
+    def _show_spoken(self) -> None:
+        self._show_hardware_advice()
         if 'cloud' in self.cards:
             self._show_cloud_timeline(self._cloud_timeline)
         card = self.cards.get('local')
@@ -918,18 +930,30 @@ class QuickSetupDialog(SpringDialog):
         if key not in self.cards or not self.cards[key].isEnabled():
             return
         self.choice = key
+        self.go_button.setEnabled(True)
         # 2026-10-21: 云端识别 downloads its timeline model too, so the source applies to it as well.
         downloads = key != 'cloud' or self._cloud_timeline != 'off'
         self.source_combo.setEnabled(downloads)
         self.runtime_note.setVisible(downloads)
         for name, card in self.cards.items():
             card.set_selected(name == key)
-        if self.compare:
+        if key == 'local' and not self._cuda_answered and sys.platform != 'darwin':
+            self.go_button.setEnabled(False)
+            bind_text(self.go_button, '正在检查显卡…')
+        elif self.compare:
             bind_text(self.go_button, '用这个方案')
         elif key == 'cloud':
             bind_text(self.go_button, '选好了，开始')
         else:
-            bind_text(self.go_button, '准备并开始（模型约 {size:.1f} GB）', size=self._size_of(self.plan_backends(key)))
+            amount = self._size_of(self.plan_backends(key))
+            bind_text(self.go_button, '准备并开始（模型约 {size:.1f} GB）', size=amount)
+            margins = self.layout().contentsMargins()
+            available = (self.width() if self.isVisible() else 940) - margins.left() - margins.right()
+            text_width = self.go_button.fontMetrics().horizontalAdvance(self.go_button.text()) + 28
+            others = self._footer.minimumSize().width() - self.go_button.minimumWidth()
+            if others + text_width > available:
+                # The download size is also on the card. Keep the action inside a narrow dialog.
+                bind_text(self.go_button, '准备并开始')
 
     def cloud_backends(self) -> tuple[str, str, str]:
         return self.plan_backends('cloud')
@@ -962,26 +986,45 @@ class QuickSetupDialog(SpringDialog):
         if size:
             download = str(tr('本机时间轴模型约 {size:.1f} GB，稍后自动下载', size=size))
             status = status + '\n' + download if status else download
-        card.set_status(status, 'good')
+        note = self._timeline_note if timeline != 'local' and is_chinese(self.spoken) else ''
+        if 'local' in self.cards and note:
+            from ..system.vram_check import cuda_reason
+            if note == cuda_reason(self._cuda):
+                note = ''  # the adjacent card already states this reason
+        card.set_status('\n'.join(filter(None, (note, status))), 'warn' if note else 'good')
 
     def _cuda_checked(self, status) -> None:
+        from ..system import vram_check
         self._cuda = status
-        if 'cloud' in self.cards and sys.platform != 'darwin':
-            from ..system.vram_check import inventory_from_cuda_status
-            try:
-                self._show_cloud_timeline(cloud_timeline(inventory_from_cuda_status(status)))
-            except Exception:  # noqa: BLE001 - keep FireRedASR2; the workshop checks again before downloading
-                pass
         self._cuda_answered = True
+        if 'cloud' in self.cards and sys.platform != 'darwin':
+            self._timeline_note = ''
+            timeline = CLOUD_CPU_TIMELINE[0]
+            try:
+                if vram_check.can_prepare_cuda(status):
+                    inventory = vram_check.inventory_from_cuda_status(status)
+                    timeline = cloud_timeline(inventory)
+                    if timeline != 'local':
+                        self._timeline_note = tr('FireRed 需要至少 4 GB 显存，已改用支持 CPU 的对齐方式。')
+                else:
+                    self._timeline_note = vram_check.cuda_reason(status)
+            except (ValueError, TypeError, OSError, RuntimeError):
+                self._timeline_note = vram_check.cuda_reason(None)
+            self._show_cloud_timeline(timeline)
+            self._show_hardware_advice()
         card = self.cards.get('local')
         if card is None:
             return
-        if self._show_local_status():
-            return
-        card.setEnabled(False)
-        card.setCursor(Qt.CursorShape.ArrowCursor)
+        supported = self._show_local_status()
+        card.setEnabled(supported)
+        card.setCursor(Qt.CursorShape.PointingHandCursor if supported else Qt.CursorShape.ArrowCursor)
         if self.choice == 'local':
-            self.select('light' if 'light' in self.cards else 'cloud')
+            # In particular, a late reply must not switch an explicit offline choice to an upload.
+            if supported:
+                self.select('local')
+            else:
+                self.go_button.setEnabled(False)
+                bind_text(self.go_button, '请另选可用方案')
 
     def _show_local_status(self) -> bool:
         """The local card's graphics card and download line (False: no usable NVIDIA card).
@@ -996,17 +1039,19 @@ class QuickSetupDialog(SpringDialog):
             return True
         status = self._cuda
         gpu = str(getattr(status, 'gpu_name', '') or '')
-        usable = status is not None and (getattr(status, 'ready', False)
-                                         or (getattr(status, 'code', '') == 'torch_missing' and gpu))
-        if not usable:
-            card.set_status(tr('这台电脑没有可用的 NVIDIA 显卡'), 'bad')
+        from ..system import vram_check
+        card.setToolTip(vram_check.recognition_scope())
+        if not vram_check.can_prepare_cuda(status):
+            reason = vram_check.cuda_reason(status)
+            if 'light' in self.cards:
+                reason += ' ' + tr('可选轻量本机识别（CPU）。')
+            card.set_status(reason, 'bad')
             return False
         try:
             _keys, vram = self._local_vram()
-        except Exception:  # noqa: BLE001 - the plain NVIDIA line is still right
-            vram = None
-        from ..system.vram_check import card_summary
-        note = card_summary(vram) if vram is not None else ''
+            note = vram_check.card_summary(vram)
+        except (ValueError, TypeError, OSError, RuntimeError):
+            note = vram_check.cuda_reason(None)
         if note:
             # 2026-10-15: an NVIDIA card with too little memory (RTX 2060 6 GB report).
             card.set_status(note + '  ·  ' + size, 'warn')
@@ -1015,7 +1060,7 @@ class QuickSetupDialog(SpringDialog):
         return True
 
     def _go(self) -> None:
-        if self.choice is None:
+        if self.choice not in self.cards or not self.cards[self.choice].isEnabled() or not self.go_button.isEnabled():
             return
         if self.choice == 'local':
             answer = self._local_vram_answer()
@@ -1024,11 +1069,6 @@ class QuickSetupDialog(SpringDialog):
             if answer == 'online' and 'cloud' in self.cards:
                 self.select('cloud')
         if self.choice == 'cloud':
-            if self._cuda is None and sys.platform != 'darwin':
-                try:   # the background check is still running: nvidia-smi alone (under a second)
-                    self._show_cloud_timeline(cloud_timeline())
-                except Exception:  # noqa: BLE001
-                    pass
             self.api_preset = CLOUD_PRESET
             self.backends = self.cloud_backends()
         else:
@@ -1042,18 +1082,22 @@ class QuickSetupDialog(SpringDialog):
         from ..system import vram_check
         from .guided_setup_dialog import GuidedSetupDialog
         keys = GuidedSetupDialog.download_keys_for(*self.plan_backends('local'))
-        # The background CUDA check when it has finished, else nvidia-smi alone (under a second).
-        inventory = (vram_check.inventory_from_cuda_status(self._cuda) if self._cuda is not None
-                     else vram_check.read_gpu_inventory())
+        # Never run nvidia-smi on the GUI thread. The background answer is the only authority.
+        inventory = vram_check.inventory_from_cuda_status(self._cuda)
         return keys, vram_check.assess(keys, inventory)
 
     def _local_vram_answer(self) -> str:
         """'go', 'online' (改用 MOSS Pro 云端) or 'cancel'. Only a reminder: 仍然选择本机识别 goes on."""
         from ..system import vram_check
+        if sys.platform != 'darwin' and not self._cuda_answered:
+            return 'cancel'
         try:
             keys, assessment = self._local_vram()
-        except Exception:  # noqa: BLE001 - a failed check never blocks the choice
-            return 'go'
+        except (ValueError, TypeError, OSError, RuntimeError):
+            # Keep the user's option to proceed, with the same warning as an unreadable inventory.
+            from .guided_setup_dialog import GuidedSetupDialog
+            keys = GuidedSetupDialog.download_keys_for(*self.plan_backends('local'))
+            assessment = vram_check.assess(keys, vram_check.inventory_from_cuda_status(None))
         if (assessment.level not in {'insufficient', 'tight', 'unknown', 'no_nvidia'}
                 or vram_check.acknowledged(keys)):
             return 'go'
@@ -1066,10 +1110,8 @@ class QuickSetupDialog(SpringDialog):
     def _ask_vram(self, assessment) -> str:
         """'online', 'keep' or 'cancel'."""
         from PySide6.QtWidgets import QMessageBox
-        from ..system.vram_check import warning_text
-        title, body = warning_text(assessment)
-        box = QMessageBox(QMessageBox.Icon.Warning, title, body, QMessageBox.StandardButton.NoButton, self)
-        box.setObjectName('vramReminder')
+        from .guided_setup_dialog import vram_reminder
+        box = vram_reminder(self, assessment)
         online = box.addButton(tr('改用 MOSS Pro 云端'), QMessageBox.ButtonRole.AcceptRole)
         keep = box.addButton(tr('仍然选择本机识别'), QMessageBox.ButtonRole.ActionRole)
         box.addButton(tr('返回'), QMessageBox.ButtonRole.RejectRole)

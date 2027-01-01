@@ -30,7 +30,7 @@ def _picture_frame(path, seconds):
         'source_seconds':float(seconds),'frame_seconds':start/1000,'next_seconds':end/1000,'path':str(path)}
 
 
-def decode_frame(path, seconds):
+def decode_frame(path, seconds, *, capture_source=None):
     import av
     from PySide6.QtGui import QImage
     from ..media.animated_gif import is_frame_image
@@ -57,6 +57,8 @@ def decode_frame(path, seconds):
                 break
             current=frame
         if current is None:raise RuntimeError('目标时刻没有可解码视频帧。')
+        if capture_source is not None:
+            capture_source(current, float(stream.sample_aspect_ratio or 1))
         w,h,pixels=display_bgra(current,float(stream.sample_aspect_ratio or 1),(max(current.width,current.height)*16,)*2)
         image=QImage(pixels,w,h,w*4,QImage.Format_ARGB32).copy()
         return image,{'source_seconds':float(seconds),'frame_seconds':float(current.pts*current.time_base-origin),

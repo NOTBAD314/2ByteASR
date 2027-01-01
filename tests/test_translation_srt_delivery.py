@@ -110,3 +110,87 @@ def test_empty_media_uses_saved_project_folder_instead_of_process_cwd(tmp_path):
     destination, reason = resolve_subtitle_export_destination(project(), tmp_path / "工程.2byteproj", "source")
     assert destination == tmp_path / "exports"
     assert "工程" in reason
+
+@pytest.mark.parametrize('requested,stored,other', [
+    ('zh-Hans', 'ZH_cn', 'zh-Hant'), ('zh-Hant', 'zh_TW', 'zh-Hans'),
+    ('pt-BR', 'PT_br', 'pt-PT'), ('pt-PT', 'pt_pt', 'pt-BR'),
+    ('pt-BR', 'pt-BR', 'pt'), ('pt', 'pt', 'pt-PT'),
+])
+@pytest.mark.parametrize('explicit', [True, False])
+def test_regional_delivery_keeps_the_exact_target_including_split_captions(
+        tmp_path, requested, stored, other, explicit):
+    import copy
+    p = project(requested)
+    bank = p.generation_metadata['translation_records']
+    bank['target'] = stored
+    records = bank['records']
+    records['stable-90']['target'] = stored
+    records['stable-3']['target'] = other
+    p.cues[1].appearance_override['translation_group'] = dict(id='old', text='OLD GROUP')
+    original = copy.deepcopy(p.generation_metadata)
+    view = translation.translation_view(p, target=requested)
+    assert view['stable-90']['target'] == requested and view['stable-90']['status'] == translation.MANUAL
+    assert view['stable-3']['text'] == '' and view['stable-3']['target'] == other
+    result = export.export_language_layers(p, tmp_path, 'locale', ('translation', 'bilingual'),
+        target=requested if explicit else None, speaker_mode='both')
+    assert result.target == requested and result.missing_translation_ids == ('stable-3',)
+    assert len(result.artifacts) == 4
+    for item in result.artifacts:
+        output = [row.text for row in read(item)]
+        if item.layer == 'translation':
+            assert output == ['日本語の訳']
+        else:
+            assert output == ['日本語の訳\n原文一', '原文二']
+    assert p.generation_metadata == original
+
+
+def test_invalid_locale_and_an_old_group_cannot_fill_the_requested_layer(tmp_path):
+    p = project('zh-Hant')
+    p.generation_metadata['translation_records']['records']['stable-3']['target'] = 'zh-Unknown'
+    for cue in p.cues:
+        cue.appearance_override['translation_group'] = dict(id='old', text='旧的译文', target='zh-Hant')
+    with pytest.raises(ValueError, match='目标语言 zh-Hans'):
+        export.export_language_layers(p, tmp_path, 'test', ('translation',), target='zh-Hans')
+    assert not list(tmp_path.glob('*.srt'))
+
+@pytest.mark.parametrize('target,wrong', [('zh-Hant','zh-Hans'), ('pt-BR','pt-PT')])
+def test_studio_srt_txt_ass_and_json_share_the_filtered_view(tmp_path, target, wrong):
+    import copy
+    import json
+    p = project(target)
+    records = p.generation_metadata['translation_records']['records']
+    records['stable-3']['target'] = wrong
+    p.cues[1].appearance_override['translation_group'] = dict(id='old', text='GROUP_FROM_OTHER_TARGET')
+    p.studio_state['bilingual'] = {'mode': 'bilingual'}
+    frozen = copy.deepcopy(p.to_dict())
+    options = export.SubtitleExportOptions(formats=frozenset(('srt', 'txt', 'json', 'ass')),
+                language_layers=('translation', 'bilingual'), speaker_mode='both')
+    artifacts = export.export_subtitle_artifacts(p, tmp_path, 'check', options)
+    preview = export.combined_txt_preview(p, options)
+    assert '日本語の訳' in preview and '最新の訳' not in preview and 'GROUP_FROM_OTHER_TARGET' not in preview
+    assert {a.path.suffix for a in artifacts} == {'.json', '.ass', '.srt', '.txt'}
+    for artifact in artifacts:
+        text = artifact.path.read_text('utf-8-sig')
+        assert '最新の訳' not in text and 'GROUP_FROM_OTHER_TARGET' not in text
+        assert '日本語の訳' in text, artifact.path
+        if artifact.path.suffix == '.json':
+            data = json.loads(text)
+            assert data['translation_target'] == target
+            assert data['cues'][1]['translation']['text'] == ''
+    assert p.to_dict() == frozen
+
+
+def test_json_language_override_and_cleared_group_are_not_revived(tmp_path):
+    import json
+    p = project('pt-BR')
+    records = p.generation_metadata['translation_records']['records']
+    records['stable-90']['target'] = 'pt_PT'
+    p.cues[1].appearance_override['translation_group'] = dict(id='stale', text='STALE')
+    translation.set_manual(p, 'stable-3', '', target='pt-BR')
+    p.generation_metadata['translation_records']['records']['stable-3']['target'] = 'pt-PT'
+    result = export.export_language_layers(p, tmp_path, 'check', ('translation','json'), target='pt-PT')
+    by_language = {a.layer: a for a in result.artifacts}
+    assert [row.text for row in read(by_language['translation'])] == ['日本語の訳']
+    data = json.loads(by_language['json'].path.read_text('utf-8-sig'))
+    assert data['translation_target'] == 'pt-PT'
+    assert data['cues'][1]['translation']['text'] == ''

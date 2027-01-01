@@ -12,6 +12,8 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from tests.studio_page_lifetime import dispose_test_pages  # noqa: F401
+
 
 def _app():
     from PySide6.QtWidgets import QApplication

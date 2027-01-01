@@ -46,7 +46,12 @@ def unpack(data, count, key):
 
 
 def _scan(raw, *, recover=False):
-    offset, chain, blocks = 0, bytes(32), {}
+    return _scan_tail(raw, bytes(32), {}, 0, recover=recover)
+
+
+def _scan_tail(raw, chain, known, prefix_size, *, recover=False):
+    """Verify only new frames, continuing an already verified prefix."""
+    offset, blocks = 0, dict(known)
     latest = None
     while offset < len(raw):
         try:
@@ -82,7 +87,7 @@ def _scan(raw, *, recover=False):
                 packed, count = pair
                 _check(type(count) is int and type(packed) is int and
                        0 < count <= _LIMIT and 0 < packed <= _LIMIT and pos + packed <= end)
-                added[key] = (pos, packed, count)
+                added[key] = (prefix_size + pos, packed, count)
                 pos += packed
             _check(pos == end)
         except (ValueError, RecursionError) as error:
@@ -93,7 +98,7 @@ def _scan(raw, *, recover=False):
         blocks.update(added)
         offset, chain = end + 32, digest.digest()
     _check(latest is not None)
-    return latest, blocks, chain, offset
+    return latest, blocks, chain, prefix_size + offset
 
 
 def complete_part(raw):

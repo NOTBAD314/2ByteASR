@@ -291,6 +291,11 @@ class StudioMediaPoolPanel(QWidget):
         return open_browser(self.page, target)
 
     def _dependency_action(self, menu):
+        def handoff():
+            from .handoff_merge_ui import open_handoff
+            open_handoff(self.page)
+        menu.addAction(themed_icon('fa5s.people-arrows', 'primary'), tr('同事交接与多版本交付…'),
+                       handoff).setObjectName('teamHandoffAction')
         menu.addAction(themed_icon('fa5s.folder-open', 'primary'), tr('从其他工程引用…'),
                        lambda: self._open_references()).setEnabled(self.page.project is not None)
         menu.addAction(themed_icon('fa5s.link', 'primary'), tr('工程依赖、归档与重新链接…'),

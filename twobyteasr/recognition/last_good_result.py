@@ -50,6 +50,41 @@ def recognized_lines(segments):
     return cues
 
 
+def readable_lines(segments, tokens=()):
+    """The recognized sentences, the over-long ones cut by the local rules (no AI).
+
+    Each sentence is cut and checked alone: one that cannot be cut stays whole and the others
+    are still readable. Chinese and Japanese only; the other languages keep their sentences.
+    """
+    from ..subtitle_rules.grouping import _locally_split_retained
+    from ..subtitle_rules.grouping_contract import attach_grouping_spans
+    from .cache import record_run_event
+    rows, lines, cut = {row.segment_id: row for row in segments}, [], 0
+    for cue in recognized_lines(segments):
+        # The cutting helpers write notes on the row they are given: theirs is a copy.
+        row = copy.deepcopy(rows[cue.source_spans[0]['source_id']])
+        pieces = None
+        try:
+            pieces = _locally_split_retained([row], [cue], tokens=tokens)
+            if pieces and len(pieces) > 1:
+                pieces = attach_grouping_spans([row], pieces)
+        except Exception as error:  # noqa: BLE001 - the whole sentence is valid without the cut
+            if cancelled(error):
+                raise
+            pieces = None
+        if not pieces or len(pieces) < 2:
+            lines.append(cue)
+            continue
+        cut += 1
+        for piece in pieces:
+            piece.grouping_origin = KEPT_ORIGIN
+        lines.extend(pieces)
+    for number, cue in enumerate(lines, 1):
+        cue.cue_id = number
+    record_run_event('recognized_sentences_cut_locally', sentences=len(rows), cut=cut, cues=len(lines))
+    return lines
+
+
 def legal_times(cue, audio_seconds=None):
     return (math.isfinite(cue.start) and math.isfinite(cue.end) and 0 <= cue.start < cue.end
             and not (audio_seconds and cue.start >= audio_seconds))
@@ -93,8 +128,8 @@ def report_flagged(cues, legacy):
     return count
 
 
-def grouped(run, segments, legacy, context, use_ai):
-    """Line breaking, or the recognized sentences as they are when it fails as a whole."""
+def grouped(run, segments, legacy, context, use_ai, tokens=()):
+    """Line breaking, or the recognized sentences cut by the local rules when it fails as a whole."""
     from ..providers.asr_provider_snapshot import GroupedBatchResult
     pending_before = len(context.grouping_pending)
     try:
@@ -105,7 +140,7 @@ def grouped(run, segments, legacy, context, use_ai):
     except Exception as error:
         if cancelled(error):
             raise
-        cues = recognized_lines(segments)
+        cues = readable_lines(segments, tokens)
         if not cues:
             raise
         reason = _reason(error)
@@ -120,10 +155,10 @@ def grouped(run, segments, legacy, context, use_ai):
                 for n in range(0, len(rows), PENDING_ROWS) if (part := rows[n:n + PENDING_ROWS])]
             context.grouping_pending.extend(result.pending_ranges)
         legacy.add_review_item(0.0, GROUPING,
-                               '断句这一步没有完成，字幕先按识别出的原句分条，文字一个不少；有的句子会偏长，可以重新断句。',
+                               '断句这一步没有完成，字幕先按识别出的原句分条，太长的由本机规则切开，文字一个不少；可以重新断句。',
                                priority=3, severity='warning', kept_result=True)
         legacy.record_run_event('last_good_result_kept', step='grouping', error=reason, cues=len(cues), use_ai=bool(use_ai))
-        print(f'   [保住结果] 断句没有完成（{reason}），先按识别原句分条。', flush=True)
+        print(f'   [保住结果] 断句没有完成（{reason}），先按识别原句分条，太长的由本机规则切开。', flush=True)
         return result
 
 

@@ -38,6 +38,8 @@ class PipeFrame:
     costs: dict | None = None
     frame_end_ms: int = 0
     opaque: bool = False        # the film's pixel format has no transparency
+    render_info: dict | None = None
+    planes: memoryview | None = None
 
 
 def _read_exact(stream, length):
@@ -80,11 +82,12 @@ class VideoDecodePipe:
         self._thread = threading.Thread(target=self._run, name='studio-video-pipe', daemon=True)
         self._thread.start()
 
-    def request(self, path, source_ms, generation, paused, rate, *, source_out_ms=None):
+    def request(self, path, source_ms, generation, paused, rate, *, source_out_ms=None, render_planes=False):
         from ..diagnostics import playback_probe
         with self._condition:
             old = self._request
             discontinuity = (old is None or path != old['path'] or generation != old['generation']
+                or bool(old.get('render_planes')) != render_planes
                 or (source_out_ms is not None and old.get('source_out_ms') != source_out_ms
                     and (old.get('source_out_ms') is None or old['source_out_ms'] > source_out_ms))
                 or (paused and old['paused'] and not 0 <= source_ms-old['source_ms'] <= 50))
@@ -100,6 +103,8 @@ class VideoDecodePipe:
                 generation=generation, paused=bool(paused), rate=rate, max_size=self.max_size,
                 source_out_ms=source_out_ms,
                 clock_observed_at=time.perf_counter(), capture_pixel_costs=playback_probe.ENABLED)
+            if render_planes:
+                self._request['render_planes'] = True
             self._version += 1
             self._condition.notify_all()
             return self._epoch
@@ -171,7 +176,8 @@ class VideoDecodePipe:
                 if sys.platform == 'win32':
                     from multiprocessing.shared_memory import SharedMemory
                     # Room for the largest preview: the process outlives the size it started with.
-                    stride = min(64*1024*1024, max(1920*1080, self.max_size[0]*self.max_size[1])*4)
+                    from .unified_render import enabled
+                    stride = min(64*1024*1024, max(1920*1080, self.max_size[0]*self.max_size[1])*(6 if enabled() else 4))
                     try:
                         from .decoded_slots import DecodedSlots
                         ring = SharedMemory(create=True, size=stride*3)
@@ -234,6 +240,13 @@ class VideoDecodePipe:
                         if slots is None:
                             raise ValueError('no shared pixel mapping')
                         pixels=slots.read(slot,size)
+                    planes = None
+                    if (header.get('render_info') or {}).get('layout'):
+                        w, h = header['width'], header['height']
+                        end = w*h*4
+                        if size != end + w*h + 2*((w+1)//2)*((h+1)//2):
+                            raise ValueError('invalid 4:2:0 video planes')
+                        pixels, planes = pixels[:end], pixels[end:]
                     received = time.perf_counter()
                     with self._condition:
                         self._progress_at = time.monotonic()
@@ -250,7 +263,8 @@ class VideoDecodePipe:
                             header['requested_ms'], header['pts_ms'], header['width'], header['height'], pixels,
                             header['raw_pts'], header['raw_dts'], header['time_base'], header['decoded_at'], received,
                             header.get('codec_decoded_at',0.), header.get('published_at',0.),
-                            header.get('write_started_at',0.), header.get('costs'), header.get('frame_end_ms',0), header.get('opaque',False))
+                            header.get('write_started_at',0.), header.get('costs'), header.get('frame_end_ms',0),
+                            header.get('opaque',False), header.get('render_info'), planes)
                         frame=self._frame
                     callback=self.on_frame
                     if callback is not None:

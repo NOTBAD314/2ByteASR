@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction as F
 import re
 
@@ -51,6 +51,51 @@ def _language(value) -> str:
     return str(value or '').casefold().replace('_', '-').split('-', 1)[0]
 
 
+# Require a physical subject or a cut into pieces. A batch/container alone is
+# insufficient: 这批货的金额 and 这批订单 can both be followed by 还差278块.
+_PHYSICAL = (r'(?:[电電]池|[饼餅][干乾]|蛋糕|巧克力|[瓷地红紅]?[砖磚]|[木石铁鐵钢鋼]板|'
+             r'[积積]木|拼图|肥皂|[面麵]包|[矿礦]石)')
+_PIECES = re.compile(
+    rf'(?:(?:[这這那每整一][批箱筐盒堆](?:[货貨]物?|{_PHYSICAL})'
+    r'|[库庫]存|存[货貨]|[件块]数)[还還仍又只尚]?(?:缺少?|短缺|差|少|剩下?)了?'
+    r'|(?:切|割|拆|砸|锯|鋸)成)\s*$')
+_PRICE = re.compile(r'[钱币款价價额額费費付赚賺赔賠薪债債租税]|[预預]算|成本|[现現]金|工[资資]|'
+                    r'[资資]金|收入|支出|利[润潤]|[盈净淨毛]利|[应應]收')
+_PIECE_BOUNDARY = re.compile(r'[,，。.!！?？、;；:：\n]')
+
+
+def _quantities(text: str, language: str) -> Reading:
+    page = read(text, language)
+    if language not in ('', 'zh') or '块' not in page.text:
+        return page
+    amounts = list(page.amounts)
+    for i, item in enumerate(amounts):
+        if 'money:?' not in item.kinds or item.group or len(item.face) != 1:
+            continue
+        raw = page.text[item.start:item.end]
+        if not re.fullmatch(r'[\d,零〇一二两三四五六七八九十百千万亿]+\s?块', raw):
+            continue
+        before = _PIECE_BOUNDARY.split(page.text[max(0, item.start - 24):item.start])[-1]
+        tail = page.text[item.end:].lstrip()
+        # 工资 names the source of funds in 用工资买了8块蛋糕. Here the
+        # explicit object, not an earlier finance word, belongs to the count.
+        bought = re.search(r'[买買]了?\s*$', before) and re.fullmatch(_PHYSICAL, _PIECE_BOUNDARY.split(tail, 1)[0])
+        if not bought:
+            # The generic reader gives small numbers both readings. An explicit
+            # balance or price rules out 'n' even for 一块, usually a weak reading.
+            if re.match(r'人民币|[美港日]元|港币|钱', tail) or _PRICE.search(before):
+                if 'n' in item.kinds:
+                    money = frozenset((k, v) for k, v in item.readings if k.startswith('money:'))
+                    amounts[i] = replace(item, readings=money, weight=2)
+                continue
+            if tail and not _PIECE_BOUNDARY.match(tail):
+                continue
+            if not _PIECES.search(before) or re.search('[买買卖賣]', before):
+                continue
+        amounts[i] = replace(item, readings=frozenset({('n', item.face[0])}), cls='piece')
+    return replace(page, amounts=tuple(amounts))
+
+
 def _families(amount: Amount) -> frozenset:
     return frozenset('money' if kind.startswith('money') else _FAMILY.get(kind, kind) for kind, _ in amount.readings)
 
@@ -68,6 +113,8 @@ def _unit_conflict(left: Amount, right: Amount) -> bool:
 
 def _grade(left: Amount, right: Amount) -> int:
     """3 the same amount, 2 the same number with a unit only one side names, 1 the same number but in doubt, 0 no."""
+    if 'piece' in (left.cls, right.cls) and 'n' not in left.kinds & right.kinds:
+        return 0                                                       # A piece count is not an ordinal or price.
     versions = [{value for kind, value in side.readings if kind == 'version'} for side in (left, right)]
     if all(versions) and not versions[0] & versions[1]:                 # 1.10 -> 1.1
         return 0
@@ -284,7 +331,7 @@ def compare(source: str, output: str, source_language='', target_language='zh') 
     source_language, target_language = _language(source_language), _language(target_language)
     if not source_language and re.search(r'[\u3041-\u30ff]', source):
         source_language = 'ja'
-    first, second = read(source, source_language), read(output, target_language)
+    first, second = _quantities(source, source_language), _quantities(output, target_language)
     left, right = list(first.amounts), list(second.amounts)
     if not any(item.weight for item in left) and not any(item.weight for item in right):
         return Verdict()
@@ -383,7 +430,7 @@ _NAMES = {'n': 'number', 'ratio': 'percent', 'ord': 'ordinal', 'dur': 'duration_
 def stated(text, language='') -> list[dict]:
     """The amounts of one source line for a request: kind, exact value and how often."""
     found: Counter = Counter()
-    for amount in read(_strip(text), _language(language)).amounts:
+    for amount in _quantities(_strip(text), _language(language)).amounts:
         if not amount.weight:
             continue
         kinds = dict(sorted(amount.readings, key=lambda row: (str(row[0]), str(row[1])), reverse=True))

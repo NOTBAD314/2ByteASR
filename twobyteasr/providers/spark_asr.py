@@ -12,6 +12,7 @@ from email.utils import formatdate
 from urllib.parse import urlencode, urlsplit
 
 from . import response_json
+from ..storage.half_characters import whole
 from .qwen31_asr import ASRProtocolError
 
 URL = 'wss://iat.cn-huabei-1.xf-yun.com/v1'
@@ -50,7 +51,7 @@ class DynamicTranscript:
         result = (packet.get('payload') or {}).get('result') or {}
         if result.get('text'):
             try:
-                content = response_json.loads(base64.b64decode(result['text'], validate=True))
+                content = whole(response_json.loads(base64.b64decode(result['text'], validate=True)))
                 if not isinstance(content, dict):
                     raise ValueError('Spark content')
             except (ValueError, TypeError, UnicodeError) as exc:

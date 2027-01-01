@@ -101,6 +101,7 @@ impl WindowSurface {
     /// The handles must belong to a live window, and the window must outlive
     /// the returned surface: drop the surface before the window is destroyed.
     pub unsafe fn new(ctx: &GpuContext, window: NativeWindow, width: u32, height: u32) -> Result<Self, GpuError> {
+        ctx.check_driver()?;
         let (display, handle) = window.handles()?;
         // SAFETY: the caller guarantees the handles are valid for the life of the surface.
         let surface = unsafe {
@@ -188,7 +189,8 @@ impl WindowSurface {
     }
 
     /// Follows a change of the window's size (in physical pixels).
-    pub fn resize(&mut self, ctx: &GpuContext, width: u32, height: u32) {
+    pub fn resize(&mut self, ctx: &GpuContext, width: u32, height: u32) -> Result<(), GpuError> {
+        ctx.check_driver()?;
         let before = (self.config.width, self.config.height);
         self.config.width = width.max(1);
         self.config.height = height.max(1);
@@ -196,19 +198,27 @@ impl WindowSurface {
         if before != (self.config.width, self.config.height) {
             self.surface.configure(&ctx.device, &self.config);
         }
+        ctx.check_driver()
     }
 
     /// Shows the renderer's last frame, scaled to fit with black bars where
     /// the shapes differ.
     pub fn present(&mut self, ctx: &GpuContext, renderer: &Renderer) -> Result<PresentOutcome, GpuError> {
+        ctx.check_driver()?;
         let targets = renderer.targets.as_ref().ok_or(GpuError::NoFrame)?;
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+            wgpu::CurrentSurfaceTexture::Lost => {
+                return Err(ctx.check_driver().err().unwrap_or_else(|| GpuError::Surface("window surface lost".into())));
+            }
+            wgpu::CurrentSurfaceTexture::Outdated => {
+                ctx.check_driver()?;
                 self.surface.configure(&ctx.device, &self.config);
+                ctx.check_driver()?;
                 return Ok(PresentOutcome::Skipped);
             }
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                ctx.check_driver()?;
                 return Ok(PresentOutcome::Skipped);
             }
             wgpu::CurrentSurfaceTexture::Validation => {

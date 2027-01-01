@@ -75,12 +75,15 @@ def _push(page, host, command, label, records=None, rows=()):
     try:
         with one_step(host.session.undo_stack, project, label) as step:
             step.push(command)
+            if step.refused:
+                return False
             after = records(step.project) if records is not None else {}
             if after:
                 step.push(_ReviewFollows(step.project, after, before))
     finally:
         page._writing = False
     page._structure_changed()
+    return True
 
 
 def _fresh(page, project, ids):
@@ -240,6 +243,10 @@ def join(page, keys):
     if _locked(page, project, cues.values()):
         page._set_status(tr("里面有锁定的句子，请先在字幕工作台解锁"))
         return ""
+    from ..studio.studio_text_tools import locked_translations
+    if locked_translations(project, cues.values(), getattr(host, 'timeline', None)):
+        page._set_status(tr("译文轨已锁定，合并会改到译文，请先解锁"))
+        return ""
     from ..timeline.studio_commands import made_by, merge_cues_command
     ordered = sorted(cues.values(), key=lambda item: (item.start_ms, item.end_ms, item.id))
     rows = [page._by_id[cue.id] for cue in ordered if cue.id in page._by_id]
@@ -255,7 +262,9 @@ def join(page, keys):
         text = next((cue.text for cue in project.cues if cue.id == kept), None)
         return _joined_records(rows, text, kept) if text is not None else {}
 
-    _push(page, host, command, tr("合并字幕"), records, rows[:1])
+    if not _push(page, host, command, tr("合并字幕"), records, rows[:1]):
+        page._set_status(tr("字幕或轨道已锁定，未修改。"))
+        return ""
     page._set_status(tr("{count} 句接成一句", count=len(ids))
                      + (tr("，算「{name}」说的", name=names[0]) if len(names) > 1 and names[0] else ""))
     return kept

@@ -18,6 +18,7 @@ import psutil
 
 from ..system.resource_governor import GLOBAL_RESOURCE_GOVERNOR as governor
 from ..system.resource_governor import ResourceKind
+from ..i18n import tr
 
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(
     subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0
@@ -66,7 +67,7 @@ class Reader:
         self.send(request)
         row = self.proc.stdout.readline()
         if not row:
-            raise OSError("预览工作进程离线，已回原片")
+            raise OSError(tr("预览工作进程离线，已回原片"))
         result = json.loads(row)
         if not isinstance(result, list) or len(result) != 5 or any(type(v) is not int for v in result):
             return None
@@ -355,11 +356,12 @@ class Engine:
                     RuntimeError,
                     subprocess.SubprocessError,
                 ) as exc:
+                    self.ready.discard((path, us // SEG))
                     self.plans.pop(path, None)
                     reader = self.readers.pop(path, None)
                     if reader:
                         reader.close()
-                    if not self.stop:
+                    if not self.stop and version == self.version and req is self.intent:
                         self.notify(str(exc))
         finally:
             while self.readers:
@@ -370,9 +372,10 @@ class Engine:
                     if not self.stop:
                         self.notify(str(error))
 
-    def run_segment(self, binding, us, rebuild, version):
+    def run_segment(self, binding, us, rebuild, version, *, request=None):
+        self._repaired = False
         if shutil.disk_usage(self.cache).free < 2 * 1024**3 + 16 * 1024**2:
-            raise OSError("磁盘可用空间不足 2 GiB")
+            raise OSError(tr("磁盘可用空间不足 2 GiB"))
         job = {
             "op": "build",
             "binding": binding,
@@ -418,13 +421,26 @@ class Engine:
                     time.sleep(0.1)
                 if proc.returncode:
                     raise OSError(proc.stderr.read().decode(errors="replace")[-350:])
-                return json.loads(proc.stdout.read())["complete"]
+                receipt = json.loads(proc.stdout.read())
+                if not isinstance(receipt, dict) or receipt.get("complete") is not True:
+                    return False
+                if not all(type(receipt.get(key)) is int and receipt[key] == 1
+                           for key in ("verified", "completed", "scheduled")):
+                    raise OSError(tr("代理未通过完整性检查，继续使用原片"))
+                if request is not None and (request is not self.intent or self.plans.get(request[1]) is not binding):
+                    return False
+                self._repaired = bool(receipt.get("repaired"))
+                if self._repaired and request is None and not self.stop and version == self.version:
+                    self.notify(tr("已隔离损坏的代理，重建并校验通过"))
+                return not self.stop and version == self.version
             finally:
                 self.job = None
 
     def build(self):
         recent = deque(maxlen=6)
         last = None
+        attempted = set()
+        owner = None
         while not self.stop:
             with self.cv:
                 self.cv.wait(0.18)
@@ -433,18 +449,19 @@ class Engine:
                 version = self.version
             if self.stop:
                 return
+            block = None
             try:
                 if op in ("list", "clear"):
                     if op == "clear":
                         if not self.released.wait(3):
-                            raise OSError("读取器仍在使用，未清除")
+                            raise OSError(tr("读取器仍在使用，未清除"))
                         invoke(self.exe, op="trim", cache=str(self.cache), cap_bytes=0)
                         self.ready.clear()
-                        self.mode = "off"
                     entries = invoke(self.exe, op="list", cache=str(self.cache))
-                    self.notify(
-                        f"{len(entries)} 段 · {sum(e['bytes'] for e in entries) / 2**20:.1f} MiB · 损坏 {sum(not e['valid'] for e in entries)}"
-                    )
+                    if not self.stop and version == self.version:
+                        self.notify(tr("{count} 段 · {size:.1f} MiB · 损坏 {damaged}", count=len(entries),
+                                       size=sum(e['bytes'] for e in entries) / 2**20,
+                                       damaged=sum(not e['valid'] for e in entries)))
                     continue
                 if not req or self.mode == "off" or not self.paused or busy():
                     continue
@@ -456,15 +473,21 @@ class Engine:
                     or not self.eligible(path)
                 ):
                     continue
-                self.cache.mkdir(parents=True, exist_ok=True)
                 b = self.plans.get(path)
                 if b is None:
                     continue
+                if owner is None or owner[0] is not req or owner[1] != version or owner[2] is not b:
+                    owner = (req, version, b)
+                    attempted.clear()
                 center = us // SEG
                 if last != (path, center):
                     recent.appendleft((path, center))
                     last = (path, center)
                 force = bool(self.background)
+                # A verified segment can legitimately contain no frame inside
+                # this exact cut. A second miss must not start a rebuild loop.
+                if center in attempted and (force or (path, center) not in self.ready):
+                    continue
                 order = [
                     center,
                     *[x for p, x in recent if p == path],
@@ -480,13 +503,13 @@ class Engine:
                     (
                         n
                         for n in order
-                        if 0 <= n < count and (force or (path, n) not in self.ready)
+                        if 0 <= n < count and n not in attempted and (force or (path, n) not in self.ready)
                     ),
                     None,
                 )
                 if block is None:
                     continue
-                self.notify(f"准备代理 · {block * 2} s")
+                self.notify(tr("准备代理 · {seconds} s", seconds=block * 2))
                 with governor.lease(
                     ResourceKind.PROXY,
                     cancelled=lambda version=version, req=req: (
@@ -495,23 +518,33 @@ class Engine:
                 ) as granted:
                     if not granted:
                         continue
-                    if not self.run_segment(b, block * SEG, force, version):
+                    attempted.add(block)
+                    self.cache.mkdir(parents=True, exist_ok=True)
+                    if not self.run_segment(b, block * SEG, force, version, request=req):
+                        if (not self.stop and version == self.version and req is self.intent
+                                and self.plans.get(path) is b):
+                            self.notify(tr("代理未生成，继续使用原片。可重新定位或手动重建。"))
                         continue
-                self.ready.add((path, block))
-                self.background = None
-                self.notify(f"代理可用 · {block * 2} s")
                 with self.cv:
-                    if req is self.intent and center == block:
+                    if self.stop or version != self.version or self.plans.get(path) is not b or req is not self.intent:
+                        continue
+                    self.ready.add((path, block))
+                    self.background = None
+                    if center == block:
                         self.pending = req
                         self.cv.notify_all()
+                self.notify(tr("已隔离损坏的代理，重建并校验通过") if getattr(self, "_repaired", False)
+                            else tr("代理可用 · {seconds} s", seconds=block * 2))
             except (
                 OSError,
                 ValueError,
                 RuntimeError,
                 subprocess.SubprocessError,
             ) as exc:
-                if req:
-                    self.ready = {item for item in self.ready if item[0] != req[1]}
+                if self.stop or version != self.version or req is not self.intent:
+                    continue
+                if block is not None and owner is not None and req is owner[0] and block in attempted:
+                    self.ready.discard((req[1], block))
                 self.notify(str(exc))
                 with self.cv:
                     self.cv.wait(2)

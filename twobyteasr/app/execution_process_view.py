@@ -47,17 +47,31 @@ class ExecutionProcessView(QWidget):
         self.search.textChanged.connect(lambda:self.refresh(force=True))
         self.text.verticalScrollBar().actionTriggered.connect(lambda _a:self.follow.setChecked(False))
         self.follow.toggled.connect(lambda checked:self.text.verticalScrollBar().setValue(self.text.verticalScrollBar().maximum()) if checked else None)
-        self.toggle.setChecked(self.settings.value('execution/show_details',False,type=bool))
-        self.body.setVisible(self.toggle.isChecked())
         self.timer=QTimer(self)
         self.timer.setInterval(250)
         self.timer.timeout.connect(self.refresh)
-        self.timer.start()
+        self.toggle.setChecked(self.settings.value('execution/show_details',False,type=bool))
+        self.body.setVisible(self.toggle.isChecked())
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._sync_polling()
+
+    def hideEvent(self, event):
+        self.timer.stop()
+        super().hideEvent(event)
+
+    def _sync_polling(self):
+        if self.isVisible() and self.toggle.isChecked():
+            self.timer.start()
+            self.refresh(force=True)
+        else:
+            self.timer.stop()
 
     def _toggle(self, checked):
         self.body.setVisible(checked)
         self.settings.setValue('execution/show_details',checked)
-        self.refresh(force=True)
+        self._sync_polling()
 
     def refresh(self, force=False):
         if not self.toggle.isChecked():return

@@ -145,7 +145,9 @@ def test_a_check_that_fails_leaves_the_window_usable(monkeypatch):
     before = dialog.gpu_info.text()
     assert asked.wait(5) and _wait_until(app, lambda: answers)
     assert answers == [None] and dialog._cuda_status is None
-    assert dialog.gpu_info.text() == before
+    assert dialog._cuda_answered and dialog.gpu_info.text() != before
+    assert "显卡检查失败" in dialog.gpu_info.text() and "CPU" in dialog.gpu_info.text()
+    assert "正在后台检查" not in dialog.gpu_info.text()
     dialog._apply_preset("light")
     assert dialog.selected_backends() == ("sensevoice", "off", "off")
     _delete(dialog)

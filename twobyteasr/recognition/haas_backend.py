@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import islice
 from pathlib import Path
 
@@ -38,6 +38,7 @@ def runtime_environment():
 class Configuration:
     quantization: str
     device: str
+    automatic: bool = False         # the program picked the device: a card that fails is followed by the processor
 
     @property
     def model_key(self):
@@ -48,13 +49,40 @@ class Configuration:
         return f'haas-ja-v1.0-{self.quantization}.gguf'
 
 
+def chosen_device(settings):
+    """'cuda' or 'cpu_only' when the user picked one, else 'auto'.
+
+    'cpu' was the default until 2027-01-01 and is written in every saved settings file, so nobody picked it:
+    it means 'auto' too. Whoever wants the processor alone has 'cpu_only'.
+    """
+    device = ((settings or {}).get('models') or {}).get('haas_device', 'auto')
+    if device not in {'auto', 'cpu', 'cpu_only', 'cuda'}:
+        raise ValueError('Haas 模型精度或运行装置设置无效。')
+    return 'auto' if device == 'cpu' else device
+
+
+def card_ready(quantization):
+    """The NVIDIA component is installed and has really recognized speech with these weights on this computer."""
+    from ..local_models.haas_preparation import readiness
+    return readiness(Configuration(quantization, 'cuda')) == 'installed'
+
+
+def card_waits(settings):
+    """This computer has an NVIDIA card Haas may use, and its component is not ready yet."""
+    from ..system.vram_check import nvidia_driver_installed
+    config = configuration(settings)
+    return config.automatic and config.device == 'cpu' and nvidia_driver_installed()
+
+
 def configuration(settings):
     options = (settings or {}).get('models') or {}
     quantization = options.get('haas_quantization', 'q8_0')
-    device = options.get('haas_device', 'cpu')
-    if quantization not in VARIANTS or device not in {'cpu', 'cuda'}:
+    if quantization not in VARIANTS:
         raise ValueError('Haas 模型精度或运行装置设置无效。')
-    return Configuration(quantization, device)
+    choice = chosen_device(settings)
+    if choice == 'auto':
+        return Configuration(quantization, 'cuda' if card_ready(quantization) else 'cpu', automatic=True)
+    return Configuration(quantization, 'cpu' if choice == 'cpu_only' else 'cuda')
 
 
 def runtime_executable(device):
@@ -216,6 +244,13 @@ def _decode_or_resume(audio, batch, config, executable, model, cancel, cache_dir
     return rows
 
 
+def _card_hint(settings):
+    """How to get off the processor, when this computer has an NVIDIA card nothing uses yet."""
+    if not card_waits(settings):
+        return ''
+    return '这台电脑有 NVIDIA 显卡：在「模型工坊」的 Haas-ja 卡片点「改用显卡」，下载一次显卡组件，以后就会自动用显卡。'
+
+
 def transcribe(audio, regions, context, *, cache_dir=None):
     from .asr import _raise_if_queue_cancelled, _legacy_runtime_value, build_qwen_asr_chunks
     from .cache import record_run_event
@@ -223,7 +258,8 @@ def transcribe(audio, regions, context, *, cache_dir=None):
     code = normalize_language(context.requested_language)
     if code != 'ja':
         raise ValueError('Haas-ja-v1.0 只适用于已指定或已确认为日语的音频。')
-    config = configuration(context.asr_settings_snapshot or _legacy_runtime_value('RUNTIME_SETTINGS', {}))
+    settings = context.asr_settings_snapshot or _legacy_runtime_value('RUNTIME_SETTINGS', {})
+    config = configuration(settings)
     executable, model = bundle(config)
     # Keep VAD edge padding inside CrispASR's 30-second no-inner-cut limit.
     chunks = build_qwen_asr_chunks(audio, regions, chunk_seconds=29.0, max_merge_gap_seconds=1.)
@@ -233,11 +269,25 @@ def transcribe(audio, regions, context, *, cache_dir=None):
     label = 'Haas-ja-v1.0'
     rows, done = [], 0
     with model_windows(BACKEND, label, len(chunks)) as step:
-        announce_device(label, config.device, len(chunks))
+        announce_device(label, config.device, len(chunks), hint=_card_hint(settings))
         for batch in iter(lambda: list(islice(ranges, BATCH_WINDOWS)), []):
             _raise_if_queue_cancelled()
-            rows.extend(_decode_or_resume(audio, batch, config, executable, model, _raise_if_queue_cancelled,
-                                         cache_dir, context, lambda count, before=done: step(before + count)))
+
+            def decode():
+                return _decode_or_resume(audio, batch, config, executable, model, _raise_if_queue_cancelled,
+                                         cache_dir, context, lambda count, before=done: step(before + count))
+            try:
+                found = decode()
+            except (RuntimeError, TimeoutError) as error:
+                if config.device != 'cuda' or not config.automatic or type(error).__name__ == 'CancelledError':
+                    raise
+                # The card was the program's choice, so its failure must not cost the recognition.
+                config = replace(config, device='cpu')
+                executable, model = bundle(config)
+                print(f'   [{label}] 显卡这次没跑成，改用 CPU 接着识别。', flush=True)
+                record_run_event('haas_card_failed', reason=str(error)[:300], window=done)
+                found = decode()
+            rows.extend(found)
             done += len(batch)
             step(done)
     record_run_event('haas_transcription', model=BACKEND, engine_version=RUNTIME_VERSION, engine_revision=RUNTIME_REVISION,

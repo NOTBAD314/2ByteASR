@@ -21,6 +21,7 @@ import threading
 import time
 
 from ..runtime_paths import get_runtime_paths
+from ..system.cache_identity import file_revision
 
 GiB = 1024 ** 3
 DEFAULT_POLICY = dict(enabled=True, budget_bytes=10 * GiB, retention_days=7,
@@ -39,6 +40,32 @@ _registration = threading.local()
 _UNTRACKED_ACTIVE = {}
 _MISSING_AUX = '原素材不可访问；辅助预览需手动确认，已登记的标准缩略图和波形超过保留期后自动复核'
 _MISSING_AUDIO = '原素材不可访问；识别音频超过保留期且核实有独立原件后才可自动清理'
+
+
+_PUBLICATION_PRODUCERS = frozenset({"media_proxy", "studio_render_cache", "studio_render_run"})
+_UNCONFIRMED_PUBLICATION = "缓存发布时的文件身份缺失或已变化；仅统计，不清理"
+
+
+def publication_revision(path):
+    """A producer owns a particular file, not every future occupant of its name.
+
+    Include the filesystem change clock even on Windows (ctime there is birth
+    time). Do not hash an entire movie or grant deletion on a weak volume.
+    """
+    try:
+        info = Path(path).lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not info.st_ino
+                or getattr(info, "st_file_attributes", 0) & 0x400):
+            return ""
+        return file_revision(path, allow_scan=False)
+    except OSError:
+        return ""
+
+
+def untracked_leases():
+    """File protection while a consumer cannot record its lease in SQLite."""
+    with _TOUCH_LOCK:
+        return {Path(path) for path in _UNTRACKED_ACTIVE}
 
 
 def _source_unavailable(category,source):
@@ -138,6 +165,7 @@ class CacheItem:
     identity: tuple = ()
     warning: str = ''
     source_identity: tuple = ()
+    publication: str = ""
     @property
     def cleanable(self):
         return not self.reason and self.category in LOCAL_CATEGORIES and self.rebuild == 'local'
@@ -263,6 +291,11 @@ class StorageService:
         except sqlite3.Error:
             pass
         db.execute('CREATE TABLE IF NOT EXISTS entries(path TEXT PRIMARY KEY, category TEXT, producer TEXT, source TEXT, rebuild TEXT, protected TEXT, used REAL)')
+        # Seven-column entries is also written by older builds and the legacy importer.
+        db.execute('PRAGMA foreign_keys=ON')
+        db.execute("""CREATE TABLE IF NOT EXISTS cache_publications(
+            path TEXT PRIMARY KEY REFERENCES entries(path) ON DELETE CASCADE,
+            producer TEXT NOT NULL, revision TEXT NOT NULL) WITHOUT ROWID""")
         db.execute('CREATE TABLE IF NOT EXISTS leases(path TEXT, owner TEXT, token TEXT PRIMARY KEY)')
         db.execute('CREATE INDEX IF NOT EXISTS leases_path ON leases(path)')
         return db
@@ -290,21 +323,35 @@ class StorageService:
             db.close()
             raise
 
-    def register(self, path, category, *, source='', producer='', rebuild='local', protected_reason=''):
+    def register(self, path, category, *, source='', producer='', rebuild='local', protected_reason='', published_from=None):
         path = str(Path(path).absolute())
         if not safe_path(path, self.roots):
             return False
         if category not in LABELS or not producer or _studio_metadata(Path(path)):
             return False
+        revision = ""
+        if producer in _PUBLICATION_PRODUCERS:
+            revision = publication_revision(path)
+            if published_from is not None:
+                # Unknown change clocks allow playback but confer no deletion rights.
+                # A file switched between staging and registration is not ours at all.
+                info = Path(path).lstat()
+                if (not os.path.samestat(published_from, info) or info.st_size != published_from.st_size
+                        or info.st_mtime_ns != published_from.st_mtime_ns or info.st_nlink != 1):
+                    return False
         with self._registration_db() as db:
             db.execute('INSERT INTO entries VALUES(?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET category=excluded.category, producer=excluded.producer, source=excluded.source, rebuild=excluded.rebuild, protected=excluded.protected, used=excluded.used',
                        (path, category, producer, str(source), rebuild, protected_reason, time.time()))
+            if revision:
+                db.execute("INSERT OR REPLACE INTO cache_publications VALUES(?,?,?)", (path, producer, revision))
+            elif producer in _PUBLICATION_PRODUCERS:
+                db.execute("DELETE FROM cache_publications WHERE path=?", (path,))
         return True
 
     def touch(self, path):
         if not self.db_path.exists():
             return
-        with self._db() as db:
+        with self._registration_db() as db:
             db.execute('UPDATE entries SET used=? WHERE path=?', (time.time(), str(Path(path).absolute())))
 
     @contextmanager
@@ -362,14 +409,19 @@ class StorageService:
     def forget_missing(self, limit=None, *, cancel=None, batch_size=256, missing_paths=None):
         return storage_reclaim.forget(self, limit, cancel or threading.Event(), batch_size, missing_paths)
 
-    def _registered(self, *, read_only=False):
+    def _registered(self, *, read_only=False, publications=None):
         if not self.db_path.exists():
             return {}, {}
         if read_only:
             if not safe_path(self.db_path,(self.state_root,)):
                 raise OSError('缓存索引目录包含链接，未读取')
             with closing(sqlite3.connect(read_only_uri(self.db_path),uri=True)) as db:
+                db.execute("BEGIN")
                 entries={row[0]:row[1:] for row in db.execute('SELECT * FROM entries')}
+                if publications is not None and db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='cache_publications'").fetchone():
+                    publications.update((path, (producer, revision)) for path, producer, revision in
+                                        db.execute("SELECT path,producer,revision FROM cache_publications"))
                 live={path:owner for path,owner,_ in db.execute('SELECT * FROM leases') if _alive(owner)}
             return entries,live
         with self._db() as db:
@@ -385,7 +437,8 @@ class StorageService:
     def scan(self, cancel=None, *, include_models=True):
         cancel = cancel or threading.Event()
         result = ScanResult(roots=[str(r) for r in self.roots])
-        try: registered, leases = self._registered(read_only=True)
+        publications = {}
+        try: registered, leases = self._registered(read_only=True, publications=publications)
         except (OSError,sqlite3.Error) as exc:
             result.errors.append('缓存索引读取失败：'+str(exc));registered,leases={},{}
             # Unknown lease state must not become an executable plan.
@@ -461,8 +514,14 @@ class StorageService:
                                 else:reason = '原素材不可访问；可能是唯一副本，请保存为工程资产或重新定位'
                             if index_failed:reason='消费者索引读取失败；无法确认占用'
                             elif st.st_nlink>1 and category!='uv':reason='共享硬链接；需单独核对依赖'
+                            revision = ""
+                            if producer in _PUBLICATION_PRODUCERS and not reason:
+                                owner, revision = publications.get(str(path), ("", ""))
+                                if owner != producer or not revision or publication_revision(path) != revision:
+                                    reason = _UNCONFIRMED_PUBLICATION
                             result.items.append(CacheItem(str(path), category, st.st_size, used, producer, source, reason, rebuild,
-                                                          (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns),warning))
+                                                          (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns), warning,
+                                                          publication=revision))
                     except OSError as exc:
                         result.errors.append(f'{path}: {exc}')
                 try:
@@ -604,6 +663,16 @@ class StorageService:
             except OSError:identity=()
             updated[item.path]=replace(item,reason=reason or item.reason,source_identity=identity)
         result.items=[updated.get(i.path,i) for i in result.items]
+
+    def version_space(self, vault, *, proxy_base=None, cancel=None):
+        """Worker-side combined inventory. Resolve the version catalogs separately from disposable files."""
+        from .version_space import inventory
+        return inventory(self, vault, proxy_base=proxy_base, cancel=cancel)
+
+    def clean_version_space(self, report):
+        """Apply only the reviewed cache candidates, rechecking producers, leases and identities."""
+        from .version_space import clean
+        return clean(self, report)
 
     def manual_items(self,scan,categories=None):
         return [i for i in scan.items if i.manual_cleanable and (categories is None or i.category in categories)]
@@ -761,11 +830,21 @@ class StorageService:
                         result.skipped.append(dict(record, reason='共享硬链接：需单独核对依赖'))
                         continue
                     # The GUI can become busy while validation or SQLite waits.
-                    if automatic and (cancel.is_set() or self.busy()):
+                    if cancel.is_set() or (self.busy if automatic else self.manual_busy)():
                         result.cancelled = cancel.is_set()
                         reason = '应用正在识别／播放／导出／安装；稍后重试'
                         result.skipped.extend(dict(path=rest.path, size=rest.size, reason=reason) for rest in items[position:])
                         break
+                    if item.producer in _PUBLICATION_PRODUCERS:
+                        published = db.execute("SELECT revision FROM cache_publications WHERE path=? AND producer=?",
+                                               (item.path, item.producer)).fetchone()
+                        # The automatic idle inventory only has the legacy seven
+                        # columns. Both routes prove the publication again here.
+                        if (not published or not published[0] or (item.publication and published[0] != item.publication)
+                                or path in untracked_leases() or not safe_path(path, self.roots)
+                                or publication_revision(path) != published[0]):
+                            result.skipped.append(dict(record, reason=_UNCONFIRMED_PUBLICATION))
+                            continue
                     path.unlink()
                     if path.exists():
                         raise OSError('文件仍存在')
@@ -806,12 +885,23 @@ class StorageService:
 
 def register_cache(path, category, **kwargs):
     key=(str(Path(path).absolute()),category,str(kwargs))
+    service = None
+    if kwargs.get('producer') in _PUBLICATION_PRODUCERS:
+        # A new publication at the same name within the hit throttle must be recorded.
+        try:
+            service = StorageService()
+            if not safe_path(path, service.roots):
+                return False
+            key += (publication_revision(path),)
+        except (OSError, sqlite3.Error):
+            return False
     with _TOUCH_LOCK:
         now=time.monotonic()
         if now-_TOUCHES.get(key,-1000)<60:return True
         if len(_TOUCHES)>4096:_TOUCHES.clear()
     try:
-        service = StorageService()
+        if service is None:
+            service = StorageService()
         service._reuse_registration = True
         registered = service.register(path, category, **kwargs)
         if registered:
@@ -827,7 +917,10 @@ def touch_cache(path):
         if now-_TOUCHES.get(key,-1000)<60:return
         if len(_TOUCHES)>4096:_TOUCHES.clear()
         _TOUCHES[key]=now
-    try:StorageService().touch(path)
+    try:
+        service = StorageService()
+        service._reuse_registration = True
+        service.touch(path)
     except (OSError,sqlite3.Error):pass
 
 

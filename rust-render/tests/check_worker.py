@@ -126,7 +126,9 @@ def render(folder, worker, name, plan, action="export"):
         metrics["stop_s"] = metrics["wall_s"] - requested
         assert metrics["stop_s"] < 5
     deadline = time.monotonic() + 3
-    while (alive := set(children).intersection(psutil.pids())) and time.monotonic() < deadline:
+    # PID numbers are reused quickly while other export workers are busy.
+    # Match the observed child (PID and creation time), including on crash.
+    while (alive := {pid for pid, child in children.items() if child.is_running()}) and time.monotonic() < deadline:
         time.sleep(.02)
     assert not alive, alive
     failure = out.with_suffix(".err").read_text(encoding="utf8")

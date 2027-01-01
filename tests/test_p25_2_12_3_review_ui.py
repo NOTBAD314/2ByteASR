@@ -13,6 +13,18 @@ from twobyteasr.studio.studio_ui import SubtitleStudioPage
 
 
 REVIEW_METHODS = (
+    "_QC_SCAN_BUDGET_S", "_QC_SCAN_MINI", "_confirm_all_reviews", "_all_reviews_changed",
+    "_refresh_bulk_review_button", "_show_current_issue_details", "_start_firered_candidate",
+    "_adopt_highlighted_suggestion", "_open_quality_review", "_check_filter_button",
+    "_sync_list_extent", "_restore_visible_review_selection", "_sync_review_split_scope",
+    "_bind_inline_review_card", "_click_review_candidate", "_review_entry_target",
+    "_show_selected_cue_row", "_retire_review_publication", "_queue_review_publication",
+    "_publish_review_when_idle", "_background_qc_current", "_background_qc_ready",
+    "_background_qc_failed", "_begin_bounded_cue_playback", "_audition_selected_cue",
+    "_complete_bounded_cue_playback", "_confirm_review_cue", "_review_suggestions_for",
+    "_review_term_resolver", "_apply_review_suggestion", "_show_review_suggestion_menu",
+    "_flip_review_pronouns", "_cycle_playhead_pronoun", "_current_caption_target",
+    "_remember_review_pronoun", "_cycle_review_pronoun",
     "_select_review_cue_immediately",
     # P25.3 review-convergence round additions
     "_adopt_model_text",
@@ -71,6 +83,9 @@ HUB_METHODS = (
 )
 
 STUDIO_SIGNALS = {
+    "navigation_preview", "workspace_built", "workspace_build_progress", "workspace_build_failed",
+    "manual_save_finished", "glossary_proofread_requested", "library_presence_ready_signal",
+    "danmaku_discovery_signal", "subtitle_task_signal",
     'ai_refine_signal',
     'ai_stream_line_signal',
     'ai_web_adjust_signal',
@@ -109,6 +124,10 @@ STUDIO_SIGNALS = {
 }
 
 STUDIO_SIGNAL_SIGNATURES = {
+    "navigation_preview(int,QString)", "workspace_built()", "workspace_build_progress(QString)",
+    "workspace_build_failed(QString)", "manual_save_finished()", "glossary_proofread_requested()",
+    "library_presence_ready_signal(PyObject,int)", "danmaku_discovery_signal(QString,PyObject)",
+    "subtitle_task_signal(PyObject)",
     "return_requested()",
     "recognition_requested(QString,QString,QString)",
     "cover_ready_signal(QString,QString)",
@@ -155,17 +174,21 @@ def test_review_behavior_mixin_structure_resolution_and_qobject_contract():
     # MRO 守卫按意图断言：页面 → 行为 mixin（hub/review 在最前）→ Qt 基类。
     # 拆分继续插入新 flow mixin 时序列自然变化，不再钉死具体清单。
     mro_names = [cls.__name__ for cls in SubtitleStudioPage.__mro__]
-    assert mro_names[:4] == ["SubtitleStudioPage", "StudioHubMixin", "StudioSentenceRefineMixin", "StudioReviewMixin"]
+    assert mro_names[:5] == ["SubtitleStudioPage", "StudioHubMixin", "StudioSentenceRefineMixin",
+                             "StudioSubtitleTaskMixin", "StudioReviewMixin"]
     widget_index = mro_names.index("QWidget")
-    assert widget_index > 3, "behavior mixins must sit between the page and QWidget"
+    assert widget_index > 4, "behavior mixins must sit between the page and QWidget"
     assert all(name.endswith("Mixin") for name in mro_names[1:widget_index])
     assert not (set(REVIEW_METHODS) & set(StudioHubMixin.__dict__))
     assert not (set(REVIEW_METHODS) & set(SubtitleStudioPage.__dict__))
     assert not (set(REVIEW_METHODS) & set(dir(QWidget)))
     for name in REVIEW_METHODS:
         assert getattr(SubtitleStudioPage, name) is getattr(StudioReviewMixin, name)
+    assert set(HUB_METHODS) & set(SubtitleStudioPage.__dict__) == {"_project_library_records"}
     for name in HUB_METHODS:
-        assert getattr(SubtitleStudioPage, name) is getattr(StudioHubMixin, name)
+        # The index-seed wrapper and its exactly-once delegation are tested in the hub suite.
+        implementation = super(SubtitleStudioPage, SubtitleStudioPage) if name == "_project_library_records" else SubtitleStudioPage
+        assert getattr(implementation, name) is getattr(StudioHubMixin, name)
     for name in ("eventFilter", "keyPressEvent", "resizeEvent"):
         assert name in SubtitleStudioPage.__dict__
 

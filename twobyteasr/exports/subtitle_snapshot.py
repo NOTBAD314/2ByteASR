@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, fields, is_dataclass
 
 from ..projects.document_read import EDIT_JOURNAL_KEY
+from ..storage.half_characters import whole
 
 
 def _record(value):
@@ -141,7 +142,8 @@ class SubtitleSnapshot:
     def materialize(self):
         from ..projects.studio_project import (StudioCue, StudioMedia, StudioSpeaker, SubtitleProject,
             SubtitleStyle, MediaAsset, VideoTrack, VideoClip, VideoTransform, AudioTrack, AudioClip, AVTrackGroup)
-        payload = marshal.loads(self.data)
+        # Half an emoji cannot be written to any subtitle file: every file leaves it out, the project keeps it.
+        payload = whole(marshal.loads(self.data))
         for name, model in (('cues', StudioCue), ('speakers', StudioSpeaker), ('styles', SubtitleStyle)):
             payload[name] = [model(**row) for row in payload[name]]
         payload['media'] = StudioMedia(**payload['media'])

@@ -333,7 +333,9 @@ def test_raster_freezes_originals_before_resolution_and_copies_before_preflight(
                  media_pool=[dict(asset_id='v',canonical_source=str(files['video']))],
                  audio_mix=[dict(source_path=str(files['audio']), **active),
                             dict(source_path=str(tmp_path/'unused.wav'),timeline_in_ms=3000,timeline_out_ms=4000)])
-    job = RenderJob(str(files['video']),'',str(target),RenderSettings(encoder='h264_nvenc'),
+    # The synthetic bytes are only version markers. Declare the frame
+    # clock so preflight never asks ffprobe to decode an invalid MP4.
+    job = RenderJob(str(files['video']),'',str(target),RenderSettings(encoder='h264_nvenc',fps=30),
                     duration_seconds=1., video_graph=graph, overwrite_existing=True,
                     export_context=dict(advanced_display=True, caption_layers=True))
     seen = []

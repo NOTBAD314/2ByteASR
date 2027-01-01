@@ -120,7 +120,7 @@ def _child(out: Path) -> int:
         editor.show()
         wait(500)
         check('timing from measured words', editor.timing['source'] == 'words', source=editor.timing['source'])
-        editor.split.buttons['kana'].click()
+        editor.split_segments.buttons[editor.split.findData('kana')].click()
         wait(200)
         units = [editor.cue.text[a:b] for a, b in editor.timing['spans']]
         check('kana split joins small kana', units[0] == 'きょ' and len(units) == 7, units=units)

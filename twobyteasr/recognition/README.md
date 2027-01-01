@@ -43,7 +43,7 @@ worker 在自己的環境裡會 import `twobyteasr` 根目錄的幾個模組（�
 
 ## 和 subtitle_core 的關係
 
-倉庫根目錄的 `subtitle_core.py` 是舊介面的相容門面：它保存全域設定，並把 `recognition/asr.py`、`recognition/cache.py`、`subtitle_rules/` 的 `correction`、`segmentation`、`timing`、`output`、`text_rules` 用 `import *` 重新公開；這些模組反過來也 `from subtitle_core import *`。這是歷史留下的循環，`tests/test_module_layout.py` 守著它的現狀。新功能不要再加進 `subtitle_core.py`。
+根目錄的 `subtitle_core.py` 保留舊介面，具名匯出各階段的公開函式。常數、啟動設定、資料型別和審閱項目分別放在 `pipeline_defaults`、`pipeline_environment`、`transcript_data` 和 `review_items`。舊呼叫端從階段模組讀取的額外名稱由 `pipeline_compat` 按需解析。首頁統計詞庫只需要文字規則，不必載入整條辨識流程。
 
 ## 結果放在哪
 

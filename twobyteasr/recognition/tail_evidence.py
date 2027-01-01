@@ -578,6 +578,9 @@ def _worker_recognize(pcm, windows):
     return [(flatten_segment_tokens(result), frames_of(result, _sound)) for result in results]
 
 
+MISSING_SECOND_LISTENER = "缺少 SenseVoiceSmall，句尾仅按原有规则核对。可在模型工坊安装后重新识别。"
+
+
 def second_listener():
     """The function that asks SenseVoiceSmall for its sound scores, or None where the model is not installed."""
     from .asr import resolve_funasr_local_source

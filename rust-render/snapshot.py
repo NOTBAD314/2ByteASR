@@ -104,6 +104,12 @@ def _guard(doc):
     for item in state.get("clip_transitions", ()):
         _require(item.get("media") == "audio" and item.get("edge") in ("in", "out")
                  and item.get("type", "equal_power") == "equal_power", "暫不支援轉場或交叉淡化")
+    # The rescue and Studio routes must agree about neutral A1 and linked V1 pitch.
+    from twobyteasr.exports.smart_render import Incompatible, _guard_inputs
+    try:
+        doc = _guard_inputs(doc)
+    except Incompatible as exc:
+        raise Unsupported(f"音訊效果需要完整渲染：{exc}") from exc
     for track in doc.get("video_tracks", []):
         for clip in track.get("clips", []):
             fx = clip.get("effects", {})

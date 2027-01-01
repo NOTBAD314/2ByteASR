@@ -1,0 +1,12 @@
+[package]
+name = "twobyte-cut-plan"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# Numbers keep their own text, so an unknown field comes back as it was written. rust-document has it on too.
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+sha2 = "0.10"

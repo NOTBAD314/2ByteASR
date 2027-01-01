@@ -75,7 +75,8 @@ def test_full_redo_changes_art_direction_preserves_peers_and_real_provenance(tmp
         def invocation_trace(self):return {'request_id':'new-real-request'}
     monkeypatch.setattr(GLOBAL_PROVIDER_SERVICE,'client_for_stage',lambda *a,**k:Client())
     revised=redesign_candidate(prior.root/'ledger.json','A','整体重做',{},ledger_root=tmp_path/'new',request_id='test')
-    assert revised.concepts[0]['name']==prior.value['candidates'][0]['name']
+    assert revised.concepts[0]['id']==prior.value['candidates'][0]['id']
+    assert revised.concepts[0]['name']=='整体重做' and revised.concepts[0]['name']!=prior.value['candidates'][0]['name']
     assert revised.concepts[0]['authored_theme']['appearance']['fontSize']==88
     assert revised.concepts[1:]==[dict(c,ledger_path=str(tmp_path/'new/ledger.json')) for c in result.concepts[1:]]
     ledger=ThemeLedger.open(tmp_path/'new/ledger.json')

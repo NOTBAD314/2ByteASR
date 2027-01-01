@@ -36,8 +36,12 @@ ENGINE = 'b13368'
 ENGINE_ARCHIVE = f'llama-{ENGINE}-bin-win-vulkan-x64.zip'
 ENGINE_SHA256 = '77549767d85ad0fa04d8c5823394baad7b24ee032e2f444b065c65d51e125a07'
 ENGINE_BYTES = 30_696_248
-ENGINE_SOURCES = (dict(label='GitHub', official=True,
-                       url=f'https://github.com/ggml-org/llama.cpp/releases/download/{ENGINE}'),)
+_RELEASE = f'https://github.com/ggml-org/llama.cpp/releases/download/{ENGINE}'
+ENGINE_SOURCES = (
+    dict(label='GitHub', official=True, url=_RELEASE),
+    dict(label='gh-proxy.org', official=False, url='https://gh-proxy.org/' + _RELEASE),
+    dict(label='ghproxy.net', official=False, url='https://ghproxy.net/' + _RELEASE),
+)
 _ENGINE_FILES = re.compile(r'llama-server\.exe|llama-server-impl\.dll|llama(-common)?\.dll|mtmd\.dll|libomp\.dll|'
                            r'ggml(-base|-vulkan|-cpu-[a-z0-9]+)?\.dll|LICENSE.*')
 START_SECONDS = 300             # an 8.7 GB file from a hard disk
@@ -106,10 +110,13 @@ def offered() -> bool:
 class Chosen:
     title: str
     path: Path
+    expected_size: int | None = None
 
     @property
     def ready(self) -> bool:
-        return self.path.is_file() and engine() is not None
+        return (self.path.is_file() and _size(self.path) > 0
+                and (self.expected_size is None or _size(self.path) == self.expected_size)
+                and engine() is not None)
 
 
 def _state_file() -> Path:
@@ -117,18 +124,29 @@ def _state_file() -> Path:
 
 
 def _read() -> dict:
-    try:
-        saved = json.loads(_state_file().read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
-    return saved if isinstance(saved, dict) else {}
+    # Home checks the selected translator for every model/language refresh.
+    # The scan memo is thread-local and lasts only for the synchronous scan.
+    from ..runtime_paths import scan_memo
+    path = _state_file()
+
+    def read():
+        try:
+            saved = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+        return saved if isinstance(saved, dict) else {}
+
+    return dict(scan_memo(('local-translation', path), read))
 
 
 def _write(**values) -> None:
     from ..recognition.cache import atomic_write_json
+    from ..runtime_paths import scan_memo
     target = _state_file()
     target.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(target, {**_read(), **values})
+    saved = {**_read(), **values}
+    atomic_write_json(target, saved)
+    scan_memo(('local-translation', target), dict).update(saved)
 
 
 def selected() -> str:
@@ -148,7 +166,17 @@ def chosen() -> Chosen | None:
     if use == 'file':
         path = own_file()
         return Chosen(path.stem, path) if path else None
-    return next((Chosen(model.title, model.path) for model in MODELS if model.key == use), None)
+    return next((Chosen(model.title, model.path, model.size) for model in MODELS if model.key == use), None)
+
+
+def selection() -> tuple[str, Chosen | None]:
+    """A queue-safe identity and the in-process choice. Never write a private path to a task."""
+    import hashlib
+    choice = chosen()
+    if choice:
+        identity = hashlib.sha256(os.fsencode(choice.path)).hexdigest()
+        return 'local-' + identity, choice
+    return ('local-missing' if selected() else 'cloud'), None
 
 
 def choose(use: str) -> None:
@@ -242,7 +270,8 @@ def install(control, report, model: Model | None = None, *, source='auto', archi
         report(part + ' · 检查磁盘空间', before, choices[0]['label'] if len(choices) == 1 else '自动')
         _room(folder, name, ENGINE_BYTES * 4 if part == '引擎' else expected)
         control.check()
-        if len(choices) > 1:
+        # Try the release host first. Only contact a mirror on failure or a stalled transfer.
+        if len(choices) > 1 and name != ENGINE_ARCHIVE:
             report(part + ' · 测速', before, '自动')
             choices, _ = rank_sources(list(choices), name, opener=_open)
         control.check()
@@ -250,9 +279,11 @@ def install(control, report, model: Model | None = None, *, source='auto', archi
         def heard(download, phase, now, _speed):
             report(part + ' · ' + phase, before + now, download.sources[download.reading]['label'])
 
-        PinnedDownload(folder, name, [sha256], choices, family='Hy-MT3', reporter=heard, quiet=True,
-                       opener=_open, expected=expected, check=control.check,
-                       sleep=lambda seconds: interruptible_sleep(seconds, control.check)).fetch()
+        transfer = PinnedDownload(folder, name, [sha256], choices, family='Hy-MT3', reporter=heard, quiet=True,
+                                  opener=_open, expected=expected, check=control.check,
+                                  sleep=lambda seconds: interruptible_sleep(seconds, control.check))
+        transfer.fetch()
+        return transfer.sources[transfer.reading]['label']
 
     with preparation_lock(home / '.prepare.lock', timeout=0):
         control.check()
@@ -268,10 +299,13 @@ def install(control, report, model: Model | None = None, *, source='auto', archi
                 _unpack(data, home / ENGINE, control.check, offline=True)
             return
         if engine() is None:
-            fetch(downloads, ENGINE_ARCHIVE, ENGINE_SHA256, ENGINE_SOURCES, None)
+            origin = fetch(downloads, ENGINE_ARCHIVE, ENGINE_SHA256, ENGINE_SOURCES, ENGINE_BYTES)
             control.check()
-            report('引擎 · 解压与准备运行库', ENGINE_BYTES, ENGINE_SOURCES[0]['label'])
-            _unpack(downloads / ENGINE_ARCHIVE, home / ENGINE, control.check, report=report)
+            report('引擎 · 解压与准备运行库', ENGINE_BYTES, origin)
+            # Unpack exactly the verified bytes even if the file was replaced after fetch().
+            with (downloads / ENGINE_ARCHIVE).open('rb') as stream:
+                data = verified_archive(stream, ENGINE_ARCHIVE, ENGINE, ENGINE_BYTES, ENGINE_SHA256, control.check)
+            _unpack(data, home / ENGINE, control.check, report=report)
             (downloads / ENGINE_ARCHIVE).unlink(missing_ok=True)
             try:
                 downloads.rmdir()
@@ -317,7 +351,7 @@ def _unpack(archive, target: Path, check, *, offline=False, report=None) -> None
             if report:
                 label = '本机' if _files_verified(bundled, CRT_FILES) else 'PyPI'
                 report('引擎 · 准备 Windows 运行库', ENGINE_BYTES, label)
-            _stage_crt(stage, bundled, archive.parent)
+            _stage_crt(stage, bundled, target.parent / 'downloads')
         check()
         if target.exists():
             raise RuntimeError('引擎目录已存在但不完整，请检查该版本。原目录未改动')
@@ -463,8 +497,10 @@ class LocalTranslator:
         return self._client.complete(messages, **kwargs)
 
 
-def translation_provider(settings, **options):
+def translation_provider(settings, *, engine_identity='', **options):
     """Who translates: Hy-MT3 on this computer when it was chosen, otherwise the AI text service."""
     from ..providers.ai_providers import provider_for_stage
-    choice = chosen()
+    identity, choice = selection()
+    if (engine_identity and engine_identity != identity) or identity == 'local-missing':
+        raise LocalServiceError('翻译引擎已更换或不可用，请重新选择后再翻译。')
     return LocalTranslator(choice) if choice is not None else provider_for_stage(settings, 'polish', **options)

@@ -17,7 +17,8 @@ def candidate(language='English', probes=('English','English')):
     return dict(attempt_id='attempt-local', model='Qwen3-ASR-1.7B', policy={'language':language}, identity={},
         rows=[dict(start=0.,end=2.,text='So I will reset the saturation parameter.',language=language)],
         language_evidence={'language':'en'}, raw_payload='isolated.json',
-        acoustic_samples=[dict(request_language=None,language=p,text='A real sample') for p in probes])
+        acoustic_samples=[dict(request_language=None, language=p, text='A real sample', start=i, end=i+1)
+                          for i, p in enumerate(probes)])
 
 
 def pending():
@@ -129,6 +130,7 @@ def test_range_translations_styles_outside_and_undo_are_stable(tmp_path,backend,
     from twobyteasr.subtitle_rules import subtitle_translation as tr
     from twobyteasr.timeline.range_replace import ReplaceRangeCuesCommand
     p=SubtitleProject(StudioMedia('',duration_ms=10000),cues=[StudioCue('old',0,2000,IT),StudioCue('keep',4000,6000,'Valid later English')])
+    p.render_settings['_cue_domain'] = 'timeline'  # range results use the edited film clock
     p.validate();p.cues[0].appearance_override={'outline_width':2.5}
     tr.set_manual(p,'old','旧意大利语的译文',target='zh-Hans');tr.set_manual(p,'keep','保留译文',target='zh-Hans')
     p.generation_metadata['transcript_acceptance']=pending()

@@ -24,7 +24,6 @@ from ..design.ui_theme import GREEN, MUTED
 from ..design.ui_widgets import AnimatedButton
 from ..i18n import apply_ui_language, bind_text, current_language, tr
 from ..i18n_widgets import bind_item
-from .main_ui_glossary import TermLibraryDialog
 from ..design.typography import emphasized
 
 if TYPE_CHECKING:
@@ -318,6 +317,7 @@ class TermLibraryPage(QWidget):
         None until it is complete, so callers never see a half-built page."""
         pending = self.__dict__.get('_pending_library')
         if pending is None:
+            from .main_ui_glossary import TermLibraryDialog
             pending = self._pending_library = TermLibraryDialog(self.owner, self, page_mode=True, deferred=True)
             pending.hide()
         return pending

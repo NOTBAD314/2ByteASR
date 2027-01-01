@@ -300,25 +300,45 @@ def test_locked_captions_are_shown_but_never_changed_or_sent(service, workbench)
     assert service.asked == {'c8'} and panel.ids == ['c4']
 
 
+def test_uncertain_delivery_sends_no_second_request(service, workbench):
+    page = workbench(_project(6))
+    dialog = _window(page, 'all')
+    service.down = True
+    _run(dialog)
+    ids = [cue.id for cue in page.project.cues]
+    assert service.asked == set(ids) and dialog.failed_box.ids == ids
+    assert 'connection' not in dialog.result_title.text() and _numbers(dialog)['done'] == 0
+    service.down, service.sent = False, []
+    dialog.failed_box.retry_all_button.click()
+    _settle(dialog)
+    assert service.sent == [] and dialog.scope_buttons['pending'].count() == len(ids)
+    assert not page.project.generation_metadata.get('translations')
+
+
 def test_everything_failed_and_a_cancelled_run_can_be_taken_up_again(service, workbench):
     project = _project(6)
     page = workbench(project)
     project = page.project
     dialog = _window(page, 'all')
-    service.down = True
+    # A completed reply with missing items is distinct from uncertain delivery.
+    service.drop = {cue.id for cue in project.cues}
     _run(dialog)
     assert dialog.failed_box.ids == [cue.id for cue in project.cues]
     assert 'connection' not in dialog.result_title.text() and _numbers(dialog)['done'] == 0
-    service.down, service.sent = False, []
+    service.drop, service.sent = set(), []
     service.before = lambda: dialog._cancel.set()
     dialog.failed_box.retry_all_button.click()
     _settle(dialog)
     left = dialog.scope_buttons['pending'].count()
+    # The fake cancels while the request is running, then returns all six answers.
+    # A subsequent command must reuse these paid results, never resubmit them.
+    assert service.asked == {cue.id for cue in project.cues}
     service.before, service.sent = None, []
     dialog.scope_buttons['pending'].setChecked(True)
     if left:
         _run(dialog)
-        assert len(service.asked) == left
+        assert service.sent == []
+    assert project.generation_metadata['translations'] == {cue.id: GOOD for cue in project.cues}
     assert dialog.failed_box.ids == [] and dialog.scope_buttons['pending'].count() == 0
 
 
@@ -533,7 +553,7 @@ def test_a_run_neither_sends_nor_changes_what_is_locked(service, workbench, tmp_
     assert service.asked == open_ids and _kept(project, S01) == before
     assert not S01.intersection(row['id'] for body in service.bodies for row in body['lines'])
     assert {cue_id for cue_id, text in project.generation_metadata['translations'].items() if text == '重新翻的一句'} == open_ids
-    assert '锁住的 %d 条' % dict(all=4, pending=1, selected=1)[scope] in dialog.status.text()
+    assert dialog.status.text() == '跳过锁定的字幕 %d 条，未发送。' % dict(all=4, pending=1, selected=1)[scope]
     done = page.undo_stack.count()
     assert done == steps + 1                                           # translation and bilingual view together
     page.undo_stack.setIndex(steps)
@@ -573,7 +593,8 @@ def test_a_track_locked_while_the_request_is_out_is_not_written(service, workben
     _run(dialog)
     view = project.generation_metadata['translations']
     assert _kept(project, S01) == before and view['c0'] == view['c11'] == '重新翻的一句'
-    assert '翻译期间锁住的 4 条' in dialog.status.text() and '已修改' not in dialog.status.text()
+    assert dialog.status.text() == '跳过锁定的字幕 4 条，翻译期间已锁定，未写入。'
+    assert '已修改' not in dialog.status.text()
     assert dialog.failed_box.ids == []
 
 
@@ -619,6 +640,6 @@ def test_hand_commands_on_a_locked_translation_are_refused(service, workbench, m
     assert edit.clear_translation(page) is False and edit.paste_translation(page) is False
     monkeypatch.setattr(bunny_subtitle_tools, '_studio', lambda _window: page)
     for layer in ('translation', 'original'):
-        with pytest.raises(ToolError, match='已锁定'):
+        with pytest.raises(ToolError, match='第 2 条锁定了，未修改。请先在时间轴上解锁字幕或轨道。'):
             bunny_subtitle_tools._edit_cue(SimpleNamespace(_bunny_question=''), dict(number=2, layer=layer, text='改掉它'))
     assert _kept(page.project, S01) == before and page.project.cues[1].text == text and page.undo_stack.count() == steps

@@ -141,8 +141,9 @@ def test_with_the_option_off_a_track_lock_leaves_the_list_and_its_ticks(studio):
     assert not dialog._search_timer.isActive() and _ready(dialog)
     assert {hit.cue_id for hit in dialog._checked_hits()} == set(SPEAKERS) - {"free"}
     dialog._do_apply_preview()
-    _await(lambda: page.session.undo_stack.count() == 1)
-    assert {cue.id for cue in page.project.cues if cue.text == "迪莫来了"} == {"free"}
+    assert '锁定' in dialog.status_label.text()
+    assert page.session.undo_stack.count() == 0
+    assert {cue.id for cue in page.project.cues if cue.text == "迪莫来了"} == set(SPEAKERS)
 
 
 def test_a_lock_made_while_the_option_was_off_counts_once_it_is_on_again(studio):

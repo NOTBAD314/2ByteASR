@@ -978,7 +978,13 @@ class CaptionReviewList(QWidget):
         Paired: a translation joins its source caption's slot; a listed row
         brings its partner along as context even when the filter left it out."""
         if not self.paired:
-            return [(index, None) for index in visible], gaps
+            # Both the match list and its surrounding passage use these slots.
+            # They contain no row data. Reuse them until the row count changes,
+            # avoiding thousands of short-lived tuples per tab switch.
+            size = len(self.rows)
+            if len(getattr(self, '_single_slots', ())) != size:
+                self._single_slots = [(index, None) for index in range(size)]
+            return [self._single_slots[index] for index in visible], gaps
         rows = self.rows
         sources, translations = {}, {}
         for index, row in enumerate(rows):

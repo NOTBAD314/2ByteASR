@@ -28,6 +28,32 @@ class LLMRequestError(RuntimeError):
 _DIAGNOSTIC_LOCAL = threading.local()
 
 
+def request_deadline(timeout, deadline):
+    if deadline is not None:
+        return deadline
+    return time.monotonic() + float(max(timeout) if isinstance(timeout, tuple) else 120 if timeout is None else timeout)
+
+
+def check_send(cancel_check, deadline):
+    """Check the right to start another billable operation, including after waiting for a socket."""
+    stopped = getattr(cancel_check, 'send_stopped', cancel_check)
+    if stopped and stopped():
+        raise LLMRequestError('AI 请求已取消。', category='cancelled')
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise LLMRequestError('AI 请求总时限已到。', category='total_timeout')
+    return remaining
+
+
+def _post(cancel_check, deadline, timeout, *args, **kwargs):
+    from .http_pools import check_admission
+    remaining = check_send(cancel_check, deadline)
+    limits = (10, 120) if timeout is None else timeout
+    bounded = tuple(min(t, remaining) for t in limits) if isinstance(limits, tuple) else min(limits, remaining)
+    with check_admission(lambda: check_send(cancel_check, deadline)):
+        return network_policy.post(*args, timeout=bounded, **kwargs)
+
+
 def llm_response_preview(value, *, head=800, tail=300):
     text = str(value or "").replace("\x00", "")
     if tail <= 0:
@@ -430,6 +456,8 @@ def post_chat_completion(
     cancel_check=None,
     _total_deadline=None,
 ):
+    _total_deadline = request_deadline(timeout, _total_deadline)
+    check_send(cancel_check, _total_deadline)
     _log_ai_request(stage=stage, provider=provider, model=model, mode=request_mode)
     if request_diagnostics is not None:
         return audited_bounded_request(messages, stage=stage, request_mode=request_mode, strict_answer=strict_answer,
@@ -487,14 +515,14 @@ def post_chat_completion(
 
     def send(current_body, retry_reason=None):
         from .usage_ledger import tracked_post
-        return tracked_post(lambda: network_policy.post(
+        check_send(cancel_check, _total_deadline)
+        return tracked_post(lambda: _post(cancel_check, _total_deadline, timeout,
             url,
             headers={
                 **auth_headers(api_key),
                 "Content-Type": "application/json",
             },
             json=current_body,
-            timeout=timeout if timeout is not None else (10, 120),
         ),
             endpoint=url, model=model, provider=provider, stage=stage, mode=request_mode,
             request_policy={**policy_diag, "retry_reason": retry_reason or ("structured_answer_retry" if _structured_empty_retry else None)})
@@ -774,7 +802,8 @@ def post_chat_completion(
             structured_retry_system_prompt=structured_retry_system_prompt,
             structured_retry_max_tokens=(structured_retry_steps[1:] if structured_retry_steps else ()),
             key_source=key_source,
-            _structured_empty_retry=True,
+            _structured_empty_retry=True, cancel_check=cancel_check, _total_deadline=_total_deadline,
+            require_response_format=require_response_format,
         )
     structured_length_exhausted = (
         response_format is not None
@@ -863,6 +892,7 @@ def post_chat_completion_stream(
     """
     import requests
     from .provider_stream import request_chat, StreamProtocolError
+    total_deadline = request_deadline(timeout, total_deadline)
     from .llm_config import auth_headers, endpoint_requires_key
     if not api_key and endpoint_requires_key(dict(provider=provider, base_url=base_url or url)):
         raise LLMRequestError("大模型缺少 API Key。", category="auth_config")
@@ -921,6 +951,7 @@ def post_chat_completion_stream(
         from .endpoint_limits import response_format_rejected
         while True:             # one resend per optional field the endpoint does not know
             try:
+                check_send(cancel_check, total_deadline)
                 value = request_chat(url, headers, body, timeout, diagnostics, public_event, cancel_check,
                     total_deadline=total_deadline,input_budget=input_budget,tool_name=tool_name,native_reply=staged)
                 break
@@ -1003,6 +1034,8 @@ def post_responses(
     """Call the OpenAI Responses API and return its final text output."""
     import requests
 
+    deadline = request_deadline(timeout, _kwargs.get('_total_deadline'))
+    check_send(cancel_check, deadline)
     _log_ai_request(stage=stage, provider=provider, model=model, mode="responses")
     from .llm_config import auth_headers, endpoint_requires_key
     if not api_key and endpoint_requires_key(dict(provider=provider, base_url=base_url or url)):
@@ -1071,7 +1104,7 @@ def post_responses(
             return request_chat(url, {**auth_headers(api_key),
                 'Content-Type': 'application/json', 'Accept': 'text/event-stream'},
                 body, timeout, diagnostics, on_stream_event, cancel_check, protocol='responses',
-                total_deadline=_kwargs.get('_total_deadline'),input_budget=_kwargs.get('_input_budget'))
+                total_deadline=deadline,input_budget=_kwargs.get('_input_budget'))
         except (StreamProtocolError, requests.RequestException) as exc:
             category = getattr(exc, 'category', 'transport_error')
             diagnostics['failure_category'] = category
@@ -1100,9 +1133,8 @@ def post_responses(
         try:
             if stop.is_set(): return
             with usage_scope(**usage_context):
-                response = tracked_post(lambda: network_policy.post(url, headers={**auth_headers(api_key),
-                    "Content-Type": "application/json"}, json=body,
-                    timeout=timeout if timeout is not None else (10, 120)), endpoint=url,
+                response = tracked_post(lambda: _post(cancel_check, deadline, timeout, url, headers={**auth_headers(api_key),
+                    "Content-Type": "application/json"}, json=body), endpoint=url,
                     model=model, provider=provider, stage=stage, mode='responses', request_policy=policy_diag)
             state['response'] = response
         except Exception as exc:
@@ -1116,16 +1148,15 @@ def post_responses(
     from contextvars import copy_context
     worker = threading.Thread(target=copy_context().run, args=(send,), name='design-responses-http', daemon=True)
     worker.start()
-    limit = max(timeout) if isinstance(timeout, tuple) else float(timeout or 120)
     while not done.wait(.025):
         cancelled = bool(cancel_check and cancel_check())
-        if cancelled or time.perf_counter()-_invocation_started >= limit:
+        if cancelled or time.monotonic() >= deadline:
             stop.set()
             _DIAGNOSTIC_LOCAL.value['transport_cleanup_pending'] = worker.is_alive()
             raise LLMRequestError('AI 请求已取消。' if cancelled else 'AI 请求总时限已到。',
                 category='cancelled' if cancelled else 'total_timeout')
     if 'error' in state:
-        if getattr(state['error'], 'category', '') == 'request_limit': raise state['error']
+        if getattr(state['error'], 'category', '') in {'request_limit', 'total_timeout', 'cancelled'}: raise state['error']
         raise LLMRequestError('Responses API 传输失败。', category='transport_error') from state['error']
     response = state['response']
     if cancel_check and cancel_check():

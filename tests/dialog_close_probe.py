@@ -75,7 +75,7 @@ def main(case):
             from twobyteasr.studio.dubbing_ui import DubbingDialog
             dialog=DubbingDialog(owner,runner=fake(None))
             dialog._check=lambda:{}
-            dialog.bed.set_value('none')
+            dialog.bed.setCurrentIndex(dialog.bed.findData('none'))
             start=dialog._generate
         elif case=='summary':
             from twobyteasr.studio.highlight_summary_ui import HighlightSummaryDialog

@@ -317,6 +317,7 @@ def renderer_capability_gaps(
 class VisualOwner(str, Enum):
     NONE = "none"
     NATIVE = "native"
+    COMPOSED = "composed"
     ADVANCED_LIVE = "advanced_live"
     ADVANCED_FIDELITY = "advanced_fidelity"
 

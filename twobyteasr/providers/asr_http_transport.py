@@ -31,7 +31,9 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
     diag.update(provider=provider, model=model, endpoint=url, stream=False)
     started = time.monotonic()
     activity_started = time.perf_counter()
-    deadline = _total_deadline or started + (max(timeout) if isinstance(timeout, tuple) else timeout)
+    from .llm_adapter import check_send, request_deadline
+    deadline = request_deadline(timeout, _total_deadline)
+    check_send(cancel_check, deadline)
     from .llm_config import endpoint_requires_key, auth_headers
     if not api_key and endpoint_requires_key(dict(provider=provider, base_url=base_url or url)):
         raise LLMRequestError("HTTP Provider缺少凭据。", category="auth_config")
@@ -113,7 +115,9 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
             def active():
                 if stop.is_set():
                     raise LLMRequestError("HTTP 请求已取消。", category="cancelled")
+                check_send(cancel_check, deadline)
             with check_admission(active):
+                active()
                 response = post(url, headers=headers, json=body, timeout=timeout, stream=True,
                                 allow_redirects=False)
             state["response"] = response
@@ -156,7 +160,8 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
             finally:
                 done.set()
 
-    worker=threading.Thread(target=read_response, name="asr-http-request", daemon=True)
+    from contextvars import copy_context
+    worker=threading.Thread(target=copy_context().run, args=(read_response,), name="asr-http-request", daemon=True)
     worker.start()
     while not done.wait(.02):
         cancelled=bool(cancel_check and cancel_check())
@@ -177,6 +182,8 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
                                   category="cancelled" if cancelled else "total_timeout")
     if "error" in state:
         exc=state["error"]
+        if isinstance(exc, LLMRequestError):
+            raise exc
         category=classify_request_error(exc)
         if category == "tls_error":
             trust = getattr(exc, "diagnostics", {}) or {}

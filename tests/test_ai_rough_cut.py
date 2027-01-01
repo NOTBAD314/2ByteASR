@@ -551,26 +551,21 @@ def test_rough_cut_ui_labels_and_cue_table_strikethrough_render():
     set_cue_cut_mark(project, "c2", marked=True, reason=REASON_RETAKE)
 
     panel = HighlightAssistantPanel()
-    bar = panel.rough_cut_bar
+    from twobyteasr.studio import cut_list
+    bar = panel.cut_panel
     bar.set_project(project)
-
-    # Explicit switch defaults OFF
-    assert bar.linked_toggle.isChecked() is False
-    # All visible buttons/toggles/segments <= 6 chars
-    labels = bar.action_labels()
-    assert labels
-    for label in labels:
-        compact = label.replace(" ", "")
-        assert len(compact) <= 6, f"label exceeds 6 chars: {label!r}"
-    assert "待剪 1 句" in bar.count_pill.text()
-    assert bar.apply_button.isEnabled() is True
-    assert bar.seam_button.isEnabled() is True
-    assert bar.clear_button.isEnabled() is True
+    bar.show_rows(cut_list.rows_of(project), cut_ms=plan_project_rough_cut(project).total_cut_ms)
+    assert not bar.tune.linked.isChecked()
+    labels = [button.text() for button in (bar.find_button, bar.tune_button, bar.play_button,
+                                            bar.drop_button, bar.again_button, bar.batch_button)]
+    assert all(0 < len(label.replace(" ", "")) <= 6 for label in labels)
+    assert len(bar.list.rows) == 1 and bar.list.rows[0].cut
+    assert bar.apply_button.isEnabled() and bar.play_button.isEnabled() and bar.drop_button.isEnabled()
 
     clear_rough_cut_marks(project)
-    bar.refresh_from_project(project)
-    assert bar.count_pill.isHidden() is True
-    assert bar.apply_button.isEnabled() is False
+    bar.show_rows(cut_list.rows_of(project), cut_ms=0)
+    assert not bar.list.rows
+    assert not bar.apply_button.isEnabled() and not bar.play_button.isEnabled()
 
     # Re-mark and verify CueTableModel + CueReadingDelegate read-only rendering
     set_cue_cut_mark(project, "c2", marked=True, reason=REASON_RETAKE)
@@ -658,8 +653,6 @@ def test_list_mark_decisions_dirty_undo_redo_and_reopen(tmp_path):
     from twobyteasr.studio.studio_video_flow import StudioVideoFlowMixin
     app = _app()
     class Page(StudioVideoFlowMixin):
-        def _rough_cut_bar(self):
-            return None
         def _stop_rough_cut_seam_preview(self):
             pass
     page = Page()

@@ -79,12 +79,39 @@ def test_the_page_says_what_was_learned_and_what_the_small_model_may_claim(panel
     defaults = {key: box.isChecked() for key, box in panel.switches.items()}
     assert defaults == dict(enabled=True, explicit_only=True, recommend_from_edits=False, use_streamer=False,
                             suggestions_only=True, auto_apply=False, keep_audio=False, shadow_mode=True)
-    # What no screen feeds yet cannot be switched on here: the page promises nothing it does not do.
-    assert {key for key, box in panel.switches.items() if not box.isEnabled()} == set(page.NOT_WIRED) == {
-        "recommend_from_edits", "use_streamer", "keep_audio", "auto_apply"}
+    # Nothing is silently active; all four opt-ins have their own behaviour now.
+    assert all(box.isEnabled() for box in panel.switches.values())
     assert not panel.disable.isEnabled() and panel.undo.isEnabled()
     panel.window().show()
     capture(panel.window(), "personal-panel")
+
+
+def test_explicit_confirmation_and_one_way_safety_interlock(panel, path, monkeypatch):
+    boxes = panel.switches
+    for key in ('recommend_from_edits', 'use_streamer', 'keep_audio'):
+        boxes[key].click()
+    monkeypatch.setattr(panel, '_ask', lambda message: False)
+    boxes['auto_apply'].click()
+    assert not boxes['auto_apply'].isChecked() and boxes['suggestions_only'].isChecked()
+    panel.save.click()
+    cfg = learning.settings(path)
+    assert not cfg['auto_apply'] and cfg['keep_audio'] and cfg['use_streamer'] and cfg['recommend_from_edits']
+    boxes['auto_apply'].setChecked(True)     # a restored flag or programmatic check is not consent
+    boxes['suggestions_only'].setChecked(False)
+    panel.save.click()
+    assert not learning.settings(path)['auto_apply']
+    monkeypatch.setattr(panel, '_ask', lambda message: True)
+    boxes['auto_apply'].click()
+    panel.save.click()
+    cfg = learning.settings(path)
+    assert cfg['auto_apply'] and not cfg['suggestions_only']
+    boxes['suggestions_only'].click()
+    panel.save.click()
+    assert not learning.settings(path)['auto_apply']
+    boxes['auto_apply'].click()
+    boxes['enabled'].click()
+    panel.save.click()
+    assert not learning.settings(path)['auto_apply'] and not boxes['auto_apply'].isEnabled()
 
 
 def test_switches_are_saved_and_read_back(panel, path):

@@ -323,7 +323,11 @@ def render_stem(placed, total_ms, target, *, ffmpeg=None, progress=None, cancel=
 
 
 def duck_expression(intervals, duck_db=DUCK_DB):
-    """An FFmpeg volume expression: ``duck_db`` while any (start, end) ms interval is on, else 0 dB."""
+    """An FFmpeg volume expression: ``duck_db`` while any (start, end) ms interval is on, else 0 dB.
+
+    FFmpeg goes one level deeper with every ``+`` and refuses about a hundred, so the lines are not summed: each
+    ``if`` halves them by time. A film with ten thousand lines is some fifteen levels deep.
+    """
     factor = 10 ** (duck_db / 20)
     merged = []
     for start, end in sorted(intervals):
@@ -333,8 +337,15 @@ def duck_expression(intervals, duck_db=DUCK_DB):
             merged.append([start, end])
     if not merged:
         return '1'
-    terms = '+'.join(f'between(t,{start/1000:.3f},{end/1000:.3f})' for start, end in merged)
-    return f'if(gt({terms},0),{factor:.4f},1)'
+
+    def speaking(first, stop):
+        if first + 1 == stop:
+            start, end = merged[first]
+            return f'between(t,{start/1000:.3f},{end/1000:.3f})'
+        middle = (first + stop) // 2
+        return f'if(lt(t,{merged[middle][0]/1000:.3f}),{speaking(first, middle)},{speaking(middle, stop)})'
+
+    return f'if({speaking(0, len(merged))},{factor:.4f},1)'
 
 
 def _to_stereo(index, path):

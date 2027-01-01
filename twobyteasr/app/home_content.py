@@ -139,8 +139,8 @@ class HomeContent(QObject):
                         log.warning("the words of a glossary could not be counted: %s", error)
             if attempt or None not in found.values():
                 break
-            # Just after the start the recognition modules load on a thread too; two of them import each
-            # other, and whoever comes second meets a half-loaded one. A moment later they are there.
+            # Retry only missing counts, e.g. while a library file is being replaced.
+            # The initial count must work even while ASR is importing.
             time.sleep(1.5)
         try:
             self.counted.emit(generation, found)

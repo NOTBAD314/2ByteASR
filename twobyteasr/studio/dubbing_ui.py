@@ -137,14 +137,19 @@ class DubbingDialog(QDialog):
         self.max_rate.setDecimals(2)
         self.max_rate.setSuffix(' ×')
         self.max_rate.setToolTip(tr('配音比字幕长时最多加速到这个倍数（音高不变）；再长就在下一句开始前截短'))
-        from ..exports.subtitle_export_widgets import SegmentedChoice
-        self.bed = SegmentedChoice(BEDS)
+        from ..design.soft_widgets import SegmentedControl          # the theme colours the chosen one
+        self.bed = QComboBox()
+        for key, label in BEDS:
+            self.bed.addItem(tr(label), key)
         options.addWidget(self.use_translation)
         options.addWidget(QLabel(tr('最快加速')))
         options.addWidget(self.max_rate)
-        options.addWidget(QLabel(tr('背景')))
-        options.addWidget(self.bed, 1)
+        options.addStretch(1)
         layout.addLayout(options)
+        background = QHBoxLayout()                  # a row of its own: beside a long count the choices became a dropdown
+        background.addWidget(QLabel(tr('背景')))
+        background.addWidget(SegmentedControl(self.bed, self), 1)
+        layout.addLayout(background)
 
         self.status = QLabel()
         self.status.setWordWrap(True)
@@ -185,7 +190,7 @@ class DubbingDialog(QDialog):
         self.model.setText(settings.model)
         self.rate.setCurrentIndex(max(0, self.rate.findData(settings.sample_rate)))
         self.max_rate.setValue(float(self.choices.get('max_rate') or 1.25))
-        self.bed.set_value(self.choices.get('bed') if self.choices.get('bed') in dict(BEDS) else 'accompaniment')
+        self.bed.setCurrentIndex(max(0, self.bed.findData(self.choices.get('bed'))))
         lines = dubbing.collect_lines(self.project, use_translation=True)
         translated = sum(line.translated for line in lines)
         self.use_translation.setEnabled(bool(translated))
@@ -219,7 +224,7 @@ class DubbingDialog(QDialog):
         voices[project_key(self.page)] = {speaker: dict(name=voice.name, clone=speaker in cloned)
                                           for speaker, voice in self.voices().items()}
         self.choices.update(engine=tts.public_values(settings), voices=voices, max_rate=self.max_rate.value(),
-                            bed=self.bed.value(), use_translation=self.use_translation.isChecked())
+                            bed=self.bed.currentData(), use_translation=self.use_translation.isChecked())
         save_choices(self.choices)
         if self.key.text().strip():
             try:
@@ -318,7 +323,7 @@ class DubbingDialog(QDialog):
         except Exception as error:  # noqa: BLE001
             self.status.setText(str(error))
             return
-        if self.bed.value() == 'accompaniment':
+        if self.bed.currentData() == 'accompaniment':
             ready, reason = dubbing.accompaniment_ready()
             if not ready:
                 self.status.setText(tr(reason))
@@ -326,7 +331,7 @@ class DubbingDialog(QDialog):
         self._remember()
         voices, clone, project = self.voices() | (again or {}), self.cloned(), self.project
         options = dict(use_translation=self.use_translation.isChecked(), max_rate=self.max_rate.value(),
-                       bed_mode=self.bed.value(), clone=clone)
+                       bed_mode=self.bed.currentData(), clone=clone)
         folder, self.made_for = self.folder, self._film()
 
         def task(cancel, progress):
@@ -357,7 +362,7 @@ class DubbingDialog(QDialog):
         command = dubbing.tracks_command(self.project, result.dub, result.duration_ms, bed=result.bed)
         self.page.undo_stack.push(command)
         self.export.setEnabled(True)
-        bed = {'accompaniment': tr('和原伴奏'), 'duck': tr('和压低的原声'), 'none': ''}[self.bed.value()] if result.bed else ''
+        bed = {'accompaniment': tr('和原伴奏'), 'duck': tr('和压低的原声'), 'none': ''}[self.bed.currentData()] if result.bed else ''
         self.status.setText(tr('已加入「AI 配音」音轨{bed}：{summary}。原音轨已静音，播放就能试听；Ctrl+Z 撤销。',
                                bed=bed, summary=dubbing.summary_text(result.summary)))
 

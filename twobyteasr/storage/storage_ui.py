@@ -791,8 +791,9 @@ class IdleStorageMaintenance:
                 self.retry_after = 0
             else:
                 if status not in ('interrupted', 'partial', 'failed'):
-                    status = 'interrupted' if code == 2 else 'failed'
-                error = error or f'worker exit={code}'
+                    status = 'failed'
+                if code != 0 or status != 'interrupted':
+                    error = error or f'worker exit={code}'
                 self.retry_after = time.time() + self.RETRY
             self._record(service, status, error)
             notice = getattr(self.owner, '_show_startup_notice', None)

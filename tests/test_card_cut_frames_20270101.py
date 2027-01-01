@@ -272,3 +272,62 @@ def test_the_card_holds_the_last_picture_of_a_recording_that_ends_a_frame_too_ea
     clips = [clip('a', 0, 800, 1000, effects={}), clip('b', 830, 1530, 19300, effects={})]
     processor, shown = (export(film(fps), fps, clips, encoder=encoder)[0] for encoder in ('libx264', 'h264_nvenc'))
     assert shown == processor == [*range(30, 54), *range(579, 600), 599]
+
+
+def masked(name, moved, beside):
+    """(clip, where it begins, where a range inside it begins): keyframes and masks have a card route of their own, for one clip.
+
+    The lower half turns red from picture 33 to picture 41 of the recording. ``moved``: how far the cut is stored from the edge
+    of its frame; ``beside``: the same for the first and the last frame of the mask."""
+    from dataclasses import replace
+    from twobyteasr.timeline.object_masks import ObjectMask, Shape
+    fps = RATES[name]
+    opens, closes = (round(number*1000/fps)+by for number, by in zip((33, 41), beside))
+    mask = replace(ObjectMask.new(opens, Shape.box('ellipse', (.2, .6, .8, .98)), closes), use='replace', replacement_color='#ff0000')
+    begin, source = round(10*1000/fps)+moved, round(16*1000/fps) + {-1: 1, 0: -1, 1: 0}[moved]
+    return clip('only', begin, begin+2500, source, effects=dict(object_masks=[mask.to_dict()])), begin, round(23*1000/fps)
+
+
+@pytest.mark.parametrize('moved', [-1, 0, 1])
+@pytest.mark.parametrize('name', RATES)
+def test_a_masked_clip_is_planned_like_a_cut(ffmpeg, film, tmp_path, name, moved):
+    from twobyteasr.exports import cuda_effect_route as route
+    fps, path = RATES[name], film(RATES[name])
+    for beside, inside, short in product(BESIDE, (False, True), (False, True)):
+        whole, begin, within = masked(name, moved, beside)
+        begin, length = within if inside else begin, round(20*1000/fps)+moved if short else 1000
+        job = job_of(tmp_path, path, fps, [whole], start=begin, milliseconds=length)
+        spec = route.eligible(job, job.video_graph, ffmpeg)
+        count = cut_frames.frame_count(Fraction(length, 1000), fps)
+        assert spec['count'] == count
+        assert [math.floor(route.picture_at(spec, index)*fps) for index in range(count)] == rule([whole], fps, start=begin, count=count)
+        shown, _ = cut_frames.snapped_source(whole, job.video_graph['media_pool'][0], cut_frames.on_grid(Fraction(begin, 1000), fps), fps, 1)
+        mask = whole['effects']['object_masks'][0]
+        assert [mask['start_ms'] <= route.frame_pose(spec, index)[2]*1000 < mask['end_ms'] for index in range(count)] == [
+            mask['start_ms'] <= (shown+index/fps)*1000+Fraction(1, 2) < mask['end_ms'] for index in range(count)]
+
+
+def test_a_range_whose_last_frame_lies_behind_the_clip_is_left_to_the_processor(ffmpeg, film, tmp_path):
+    from twobyteasr.exports import cuda_effect_route as route
+    # Frame 46 at 30 fps is stored a third of a millisecond early: 334 ms from there are counted as eleven frames, but the clip ends with the tenth.
+    whole = dict(masked('30', 0, (0, 0))[0], timeline_in_ms=0, timeline_out_ms=1533+334, source_in_ms=0, source_out_ms=1867)
+    job = job_of(tmp_path, film(RATES['30']), RATES['30'], [whole], start=1533, milliseconds=334)
+    with pytest.raises(route.Unsupported, match='range'):
+        route.eligible(job, job.video_graph, ffmpeg)
+
+
+@pytest.mark.parametrize('moved', [-1, 0, 1])
+@pytest.mark.parametrize('name', RATES)
+def test_a_masked_clip_shows_the_same_pictures_and_mask_on_the_card(card, film, export, monkeypatch, name, moved):
+    fps, path = RATES[name], film(RATES[name])
+    for beside, inside, short in (((-1, 1), False, False), ((0, 0), True, False), ((1, -1), True, True), ((1, -1), False, True)):
+        whole, begin, within = masked(name, moved, beside)
+        begin, length, shown = within if inside else begin, round(20*1000/fps)+moved if short else 1000, []
+        for switch in ('0', '1'):
+            monkeypatch.setenv('TWOBYTEASR_CUDA_EFFECTS', switch)
+            shown.append(export(path, fps, [whole], start=begin, milliseconds=length))
+        processor, drawn = shown
+        # A film that begins with a whole frame of its recording may take the card's other route instead.
+        assert drawn[2].completion_metadata.get('effects_route') == dict(route='cuda') or (moved, inside) == (1, False)
+        assert 'effects_route' not in processor[2].completion_metadata and any(processor[1])
+        assert drawn[:2] == processor[:2], (beside, begin, length)

@@ -400,7 +400,6 @@ class Transfer(unittest.TestCase):
         body = archive.getvalue()
         local.ENGINE_BYTES = len(body)
         local.ENGINE_SHA256 = hashlib.sha256(body).hexdigest()
-        local.zipfile = types.SimpleNamespace(ZipFile=lambda path: zipfile.ZipFile(path.open('rb')))
         self.crt._stage_crt = lambda *_: None
         model = replace(local.MODELS[0], size=8, sha256=self.digest)
         local.MODELS = (model,)
@@ -482,7 +481,43 @@ class Transfer(unittest.TestCase):
             self.assertEqual(len(self.mod.selected_sources(model,'auto')),3)
             with self.assertRaises(ValueError):
                 self.mod.selected_sources(model,'https://unknown.invalid')
-        self.assertEqual([s['label'] for s in ns['ENGINE_SOURCES']],['GitHub'])
+        sources = ns['ENGINE_SOURCES']
+        self.assertEqual([s['label'] for s in sources], ['GitHub', 'gh-proxy.org', 'ghproxy.net'])
+        self.assertTrue(sources[0]['official'])
+        for mirror in sources[1:]:
+            self.assertFalse(mirror['official'])
+            self.assertEqual(mirror['url'], 'https://' + mirror['label'] + '/' + sources[0]['url'])
+            self.assertTrue(mirror['url'].endswith('/' + ns['ENGINE']))
+
+    def test_engine_mirror_resumes_pinned_release_and_rejects_same_size_tampering(self):
+        import zipfile
+        local = self.runtime()
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, 'w') as package:
+            package.writestr('llama-server.exe', b'verified')
+        data = archive.getvalue()
+        local.ENGINE_BYTES = len(data)
+        local.ENGINE_SHA256 = hashlib.sha256(data).hexdigest()
+        self.crt._stage_crt = lambda *_: None
+        for bad in (True, False):
+            self.calls.clear()
+            self.events.clear()
+            tail = data[4:-1] + bytes([data[-1] ^ int(bad)])
+            # A bad range forces a switch, the mirror resumes the official prefix.
+            self.replies = [Reply(data[:4], total=len(data)), Reply(data, total=len(data)),
+                            Reply(tail, 4, len(data))]
+            with patch.object(self.mod, 'interruptible_sleep', lambda *_: None):
+                if bad:
+                    with self.assertRaisesRegex(RuntimeError, 'SHA-256'):
+                        local.install(self, lambda *row: self.events.append(row))
+                    self.assertIsNone(local.engine())
+                    self.assertTrue(any(key.endswith('.rejected') for key in self.fs))
+                else:
+                    local.install(self, lambda *row: self.events.append(row))
+                    self.assertEqual(self.fs[local.engine().key], b'verified')
+                    self.assertIn(('引擎 · 解压与准备运行库', len(data), 'gh-proxy.org'), self.events)
+            first, mirror = [s['url'] + '/' + local.ENGINE_ARCHIVE for s in local.ENGINE_SOURCES[:2]]
+            self.assertEqual(self.calls, [(first, 'bytes=0-'), (first, 'bytes=4-'), (mirror, 'bytes=4-')])
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

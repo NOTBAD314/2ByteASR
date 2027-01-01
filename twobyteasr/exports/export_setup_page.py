@@ -15,7 +15,7 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QScrollArea, QSizePolicy, QSpinBox,
                                QToolButton, QVBoxLayout, QWidget)
 
@@ -91,6 +91,16 @@ class ExportSetupPage(QWidget):
     def __init__(self, workspace):
         super().__init__()
         self.w = workspace
+        self._warm_running = workspace._preflight is not None
+        self.pending = self._warm_running and workspace._preview_widget is not None
+        if self.pending:
+            # The project-load heap sweep can otherwise land between moving
+            # mpv and the first frame. Use the existing time and memory guard.
+            from contextlib import ExitStack
+            from ..playback.playback_gc_budget import gui_collection_window
+            self._opening = ExitStack()
+            self._opening.enter_context(gui_collection_window('export_setup', max_seconds=2))
+            self.destroyed.connect(self._opening.close)
         self.setObjectName("exportSetupPage")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         root = QVBoxLayout(self)
@@ -110,8 +120,50 @@ class ExportSetupPage(QWidget):
         root.addWidget(self.media, 1)
         self.kind = "video"
         self.subtitles = None
+        if self.pending:
+            # File name, destination, preview and range are usable now. Until
+            # the codec controls exist there is no layout to preflight.
+            workspace.output_kind_choice.setEnabled(False)
+            self.container.setEnabled(False)
         if workspace._preflight is None:
             self.prepare_subtitles()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self._warm_running:
+            self._warm_running = False
+            if self.pending:
+                from ..playback.playback_gc_budget import note_gui_interaction
+                note_gui_interaction()
+                QTimer.singleShot(16, self, self._prepare_picture)
+            QTimer.singleShot(220, self.w, self.w._prepare_running)
+
+    def _prepare_picture(self):
+        if not self.pending or self.w._released or hasattr(self.w, 'picture_card'):
+            return
+        from ..playback.playback_gc_budget import note_gui_interaction
+        note_gui_interaction()
+        self._column.takeAt(self._column.count()-1)
+        self._picture_and_sound(self._column)
+        self.w.picture_card.setEnabled(False)
+        self._column.addStretch(226)
+        QTimer.singleShot(16, self, self.finish_setup)
+
+    def finish_setup(self):
+        """Finish before a programmatic mode change or after the first visible frame."""
+        w = self.w
+        if not self.pending or w._released:
+            return
+        self._prepare_picture()
+        self._column.takeAt(self._column.count()-1)
+        self._encoding(self._column)
+        self.pending = False
+        self.show_kind("video")
+        w.output_kind_choice.setEnabled(True)
+        self.container.setEnabled(True)
+        w.picture_card.setEnabled(True)
+        w._restore_export_preferences()
+        QTimer.singleShot(0, self, self._opening.close)
 
     def prepare_subtitles(self):
         """Build hidden subtitle controls during ticket verification or an immediate mode change."""
@@ -186,15 +238,25 @@ class ExportSetupPage(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(GAP)
         scroll.setWidget(settings)
-        from .audio_export_ui import AudioExportControls, AudioFormats
         self._file(column)
-        self._picture_and_sound(column)
+        self._column = column
+        if self.pending:
+            column.addStretch(272 + 226)
+        else:
+            self._picture_and_sound(column)
+            self._encoding(column)
+        return scroll
+
+    def prepare_audio(self):
+        w = self.w
+        if hasattr(w, 'audio_delivery'):
+            return
+        from .audio_export_ui import AudioExportControls, AudioFormats
         w.audio_formats = AudioFormats(w)
         w.audio_delivery = AudioExportControls(w)
-        column.addWidget(w.audio_formats, 290)
-        column.addWidget(w.audio_delivery, 190)
-        self._encoding(column)
-        return scroll
+        index = self._column.indexOf(w.encoding_card)
+        self._column.insertWidget(index, w.audio_formats, 290)
+        self._column.insertWidget(index + 1, w.audio_delivery, 190)
 
     def _file(self, column: QVBoxLayout) -> None:
         w = self.w
@@ -356,9 +418,6 @@ class ExportSetupPage(QWidget):
         # What the quality means is said on its cell, so the heading stays one line.
         w.quality_hint = w.quality._caption_host
         self._custom_numbers(frame)
-        # The range choice lives under the picture, beside the in / out points.
-        w.export_range = w._combo((("整个视频", "all"), ("入点到出点", "in_out")))
-        w.export_range.currentIndexChanged.connect(w._range_mode_changed)
         column.addWidget(frame, 272)
 
     def _custom_numbers(self, frame: ExportFrame) -> None:
@@ -570,6 +629,8 @@ class ExportSetupPage(QWidget):
     def _range(self, panel: QWidget) -> QVBoxLayout:
         """整个视频 / 入点到出点, the two points and 清除范围 on one row; on two in a narrow column."""
         w = self.w
+        w.export_range = w._combo((("整个视频", "all"), ("入点到出点", "in_out")))
+        w.export_range.currentIndexChanged.connect(w._range_mode_changed)
         w.export_range_choice = ExportSegments(w.export_range)
         w.export_range_choice.setMinimumWidth(180)
         from ..studio.project_range_ui import ProjectRangeBar
@@ -706,8 +767,11 @@ class ExportSetupPage(QWidget):
         w.source_pill.setVisible(kind == "video" and source_is_audio_only(w.project))
         for widget in (w.picture_card, w.encoding_card, self.container):
             widget.setVisible(not audio)
-        for widget in (w.audio_formats, w.audio_delivery):
-            widget.setVisible(audio)
+        if audio:
+            self.prepare_audio()
+        if hasattr(w, 'audio_delivery'):
+            w.audio_formats.setVisible(audio)
+            w.audio_delivery.setVisible(audio)
         w.delivery_summary.setVisible(not audio and not files)
         if (audio or files) and hasattr(w, '_plan_preview'):
             w._plan_preview.stop()

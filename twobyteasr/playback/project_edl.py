@@ -20,16 +20,29 @@ class EditList:
     runs: tuple
     duration_ms: int
     sound: tuple | None
+    source_versions: tuple = ()
 
     @property
     def audible(self):
         return bool(self.sound)
 
 
+def _with_versions(project, spec):
+    """Snapshot the reader's versions. No filesystem access on the GUI thread."""
+    known = getattr(project, '_media_availability', None) or {}
+    if not known or spec is None:
+        return spec
+    used = {r.path for r in spec.runs if r.path}
+    used.update(row[4] for row in spec.sound or ())
+    versions = tuple(sorted((path, token) for path in used
+                            if (token := known.get(path, {}).get('file_revision'))))
+    return replace(spec, source_versions=versions) if versions else spec
+
+
 def describe(project, plan):
     """mpv clocks original, unextended in/out points. Followers own the two handles."""
     if getattr(plan,'linked_preview',None) is not None:
-        return plan.linked_preview.edl
+        return _with_versions(project, plan.linked_preview.edl)
     from ..timeline.studio_media_pool import asset_has_video
     active = [track for track, index, _ in plan.tracks if index.rows]
     if not active or project.studio_state.get('av_sync_overrides'):
@@ -63,7 +76,7 @@ def describe(project, plan):
         runs.append(CutRun('', 0, plan.duration_ms-end, None, 0.))
     if len(runs) < 2 or end > plan.duration_ms:
         return None
-    return EditList(track.id, tuple(runs), plan.duration_ms, _sound(plan))
+    return _with_versions(project, EditList(track.id, tuple(runs), plan.duration_ms, _sound(plan)))
 
 
 def _sound(plan):
@@ -101,25 +114,51 @@ def _sound(plan):
     return tuple(tuple(r) for r in rows)
 
 
-def _black_clip(folder):
-    """Reuse a small intra-only clip. Only real holes in the base track use it."""
+def _black_clip(folder, picture=None):
+    """Reuse one encoded IDR. Matching the previous picture avoids two
+    decoder-size changes at a single gap. Keep a small fallback and at most
+    two matching variants for the lifetime of this preview.
+    """
     import av
-    path = folder / 'gap.mp4'
-    if not path.exists():
-        tmp = folder / 'gap-part.mp4'
-        with av.open(str(tmp), 'w') as mux:
-            stream = mux.add_stream('libx264', rate=30)
-            stream.width, stream.height = 64, 36
-            stream.pix_fmt = 'yuv420p'
-            stream.options = {'preset': 'ultrafast', 'g': '1', 'threads': '1'}
-            for i in range(300):
-                frame = av.VideoFrame(64, 36, 'yuv420p')
-                for plane, level in zip(frame.planes, (16, 128, 128)):
-                    plane.update(bytes([level])*plane.buffer_size)
-                frame.pts = i
-                mux.mux(stream.encode(frame))
-            mux.mux(stream.encode())
+    from fractions import Fraction
+
+    width, height, rate = picture or (64, 36, 30)
+    name = f"gap-{width}x{height}-{rate}.mp4" if picture else "gap.mp4"
+    path = folder / name
+    if path.exists():
+        return str(path)
+    if picture and len(list(folder.glob("gap-*.mp4"))) >= 2:
+        return _black_clip(folder)
+    tmp = path.with_suffix(".partial")
+    try:
+        with av.open(str(tmp), "w", format="mp4") as mux:
+            stream = mux.add_stream("libx264", rate=rate)
+            stream.width, stream.height, stream.pix_fmt = width, height, "yuv420p"
+            stream.options = {"preset": "ultrafast", "g": "1", "threads": "1"}
+            frame = av.VideoFrame(width, height, "yuv420p")
+            for plane, level in zip(frame.planes, (16, 128, 128)):
+                plane.update(bytes([level]) * plane.buffer_size)
+            frame.pts = 0
+            keyframe, = [*stream.encode(frame), *stream.encode()]
+            encoded = bytes(keyframe)
+            # Independent pictures, all at the same black level. Only the
+            # packet timestamps change. No second full-size frame buffer.
+            base = Fraction(1, rate)
+            for index in range(rate * 10):
+                packet = av.Packet(encoded)
+                packet.pts = packet.dts = index
+                packet.duration = 1
+                packet.time_base = base
+                packet.stream = stream
+                packet.is_keyframe = True
+                mux.mux(packet)
         tmp.replace(path)
+    except (OSError, ValueError, av.FFmpegError):
+        if not picture:
+            raise
+        return _black_clip(folder)
+    finally:
+        tmp.unlink(missing_ok=True)
     return str(path)
 
 
@@ -150,14 +189,26 @@ def _recording_source(source, cache, cancelled, deadline):
 
 
 @lru_cache(maxsize=256)
-def _container_start_ms(path, _size, _modified):
-    """Where this file's own clock begins. Clips count from there; an edit list names raw timestamps."""
+def _source_info(path, _size, _modified, _revision=None):
+    """Get the raw timestamp origin and compatible gap size in the same open."""
     import av
+    start = 0.
     try:
         with av.open(path) as source:
-            return max(0., (source.start_time or 0) / av.time_base * 1000.)
+            start = max(0., (source.start_time or 0) / av.time_base * 1000.)
+            if source.streams.video:
+                stream = source.streams.video[0]
+                width, height = stream.width, stream.height
+                if (stream.codec_context.name == "h264" and stream.pix_fmt == "yuv420p"
+                        and 16 <= width <= 1920 and 16 <= height <= 1920 and width * height <= 1920 * 1080
+                        and not (width % 2 or height % 2)):
+                    # The gap has no source PTS. An integer cadence gives
+                    # exactly ten seconds even between NTSC-rate recordings.
+                    rate = round(stream.average_rate or 30)
+                    return start, (width, height, min(60, max(15, rate)))
     except (OSError, ValueError, av.FFmpegError):
-        return 0.
+        pass
+    return start, None
 
 
 def prepare(spec, folder, retain=(), *, cancelled=lambda: False):
@@ -184,23 +235,45 @@ def prepare(spec, folder, retain=(), *, cancelled=lambda: False):
     if cancelled():
         raise InterruptedError
 
+    sources = {}
+
+    def info(path):
+        if path not in sources:
+            try:
+                seen = os.stat(path)
+                from ..system.cache_identity import file_revision
+                try:
+                    token = file_revision(path, allow_scan=False)
+                except OSError:
+                    # Probe again rather than hashing the entire recording on open.
+                    sources[path] = _source_info.__wrapped__(path, seen.st_size, seen.st_mtime_ns)
+                else:
+                    sources[path] = _source_info(path, seen.st_size, seen.st_mtime_ns, token)
+                    if file_revision(path, allow_scan=False) != token:
+                        raise RuntimeError('准备播放清单时素材已改变')
+            except OSError:
+                sources[path] = 0., None  # the player reports a missing file itself
+        return sources[path]
+
     segments = []
-    starts = {}
     cursor = 0
+    first_path = next((r.path for r in spec.runs if r.path), "")
+    neighbor = resolved.get(first_path, first_path)
+    gaps = {}
     for run in spec.runs:
+        if cancelled():
+            raise InterruptedError
         stop = cursor + run.end_ms - run.start_ms
         if run.path:
-            source = resolved.get(run.path, run.path)
-            if source not in starts:
-                try:
-                    seen = os.stat(source)
-                    starts[source] = _container_start_ms(source, seen.st_size, seen.st_mtime_ns)
-                except OSError:
-                    starts[source] = 0.              # the player reports a missing file itself
-            segments.append(VideoSegment(str(cursor), source, run.start_ms + starts[source],
-                                         run.end_ms + starts[source], cursor, stop))
+            neighbor = resolved.get(run.path, run.path)
+            origin, _ = info(neighbor)
+            segments.append(VideoSegment(str(cursor), neighbor, run.start_ms + origin,
+                                         run.end_ms + origin, cursor, stop))
         else:
-            black = _black_clip(folder)
+            picture = info(neighbor)[1] if neighbor else None
+            if picture not in gaps:
+                gaps[picture] = _black_clip(folder, picture)
+            black = gaps[picture]
             for start in range(cursor, stop, 10_000):
                 end = min(stop, start+10_000)
                 segments.append(VideoSegment(str(start), black, 0, end-start, start, end))

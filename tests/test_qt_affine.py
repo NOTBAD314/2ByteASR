@@ -103,7 +103,7 @@ def test_the_pose_of_a_frame_is_where_every_painter_puts_the_clip(transform):
     keys = dict(position_x=[[500, .2, 'ease-out'], [9000, .9, 'linear']], rotation=[[500, 0, 'bezier:0.3,0.05,0.6,1'], [7000, 123, 'linear']],
                 scale_y=[[500, 1, 'linear'], [4000, 2.5, 'hold'], [9000, .4, 'linear']], anchor_y=[[500, .1, 'linear'], [9000, 1, 'linear']])
     clip = dict(source_in_ms=500, source_out_ms=9500, timeline_in_ms=0, timeline_out_ms=9000, playback_rate=1., transform=transform, effects=dict(video_keyframes=keys))
-    spec = dict(clip=clip, start=Fraction(0), rate=Fraction(30000, 1001), width=1920, height=1080)
+    spec = dict(clip=clip, painted=Fraction(0), opens=Fraction(1, 2), rate=Fraction(30000, 1001), width=1920, height=1080)
     for index in range(0, 260, 7):
         box, matrix, source = route.frame_pose(spec, index)
         moved = dict(clip, transform=sampled_transform(transform, clip['effects'], source * 1000))
@@ -116,7 +116,7 @@ def test_no_picture_asks_qt():
     import sys
     keys = dict(rotation=[[0, 0, 'linear'], [9000, 90, 'linear']], scale_x=[[0, 1, 'linear'], [9000, 2, 'linear']])
     clip = dict(source_in_ms=0, source_out_ms=9000, timeline_in_ms=0, timeline_out_ms=9000, playback_rate=1., effects=dict(video_keyframes=keys))
-    spec = dict(clip=clip, start=Fraction(0), rate=Fraction(60), width=1920, height=1080)
+    spec = dict(clip=clip, painted=Fraction(0), opens=Fraction(0), rate=Fraction(60), width=1920, height=1080)
     asked = []
 
     def look(_frame, event, what):

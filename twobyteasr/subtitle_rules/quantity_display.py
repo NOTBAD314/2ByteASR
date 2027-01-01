@@ -1,6 +1,8 @@
 """Exact display spellings. Event comparisons always use unscaled values."""
 import re
 
+from .number_names import NAMED_EXPRESSIONS
+
 # Suffixes are part of the event, including across English word spaces.
 SCALES = {"万": 4, "萬": 4, "亿": 8, "億": 8, "thousand": 3, "million": 6, "billion": 9, "trillion": 12}
 SCALED = re.compile(r"(\d+(?:\.\d+)?)\s*(万|萬|亿|億|thousand|million|billion|trillion)")
@@ -89,6 +91,9 @@ def display_quantity(event, text, language):
     raw, value = event.source, event.value
     left, right = text[:event.start], text[event.end:]
     if language not in ("zh", "ja", "en", "", "auto"):
+        return raw
+    # Old recognition receipts can still contain an amount inside a name.
+    if language in ("zh", "", "auto") and NAMED_EXPRESSIONS.match(text, event.start):
         return raw
     spoken = len(raw) > 1 and bool(_SPOKEN.fullmatch(raw)) and bool(_COUNTED.match(right.lstrip()))
     if (_CODE.search(left) or _UNIT.match(right.lstrip()) and not spoken

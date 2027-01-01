@@ -105,9 +105,9 @@ def test_the_request_says_which_half_may_change(tmp_path):
     assert advice.revision_request(concept, ' 描边粗一点 ') == ('描边粗一点', dict(art_revision=True))
     assert advice.revision_request(concept, '入场慢一点') == ('入场慢一点', {})
     text, route = advice.revision_request(concept, '入场慢一点，字换成蓝色')
-    assert route == dict(full_redo=True) and text.startswith('入场慢一点，字换成蓝色\n只改上面点名的地方')
+    assert route == dict(scoped_revision=True) and text.startswith('入场慢一点，字换成蓝色\n只改上面点名的地方')
     ledger.write_text(json.dumps(dict(visual_revision_counts=dict(A=2))), 'utf8')      # the movement route refuses a third one
-    assert advice.revision_request(concept, '入场慢一点')[1] == dict(full_redo=True)
+    assert advice.revision_request(concept, '入场慢一点')[1] == dict(scoped_revision=True)
 
 
 @pytest.mark.parametrize('technical,plain', [

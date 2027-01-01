@@ -339,6 +339,64 @@ def _captions(working, moved, locked, *, local=False, protect=None) -> set:
     return skipped
 
 
+def _note(working, people, moved, locked, *, local=False) -> None:
+    """The change for the captions of ignored speakers, who are not on the timeline: see ``set_aside_captions``.
+    ``points`` are moments of the film and where they are after it, straight from one to the next. A constant speed
+    has two, as exact fractions: a half millisecond has to be rounded as on the timeline."""
+    from .set_aside_captions import note
+    span = moved.end - moved.start
+    if isinstance(moved.after, ClipClock):
+        points = [[moved.start + at, str(moved.start + moved.after.project(moved.before.source(at)))] for at in (0, span)]
+    else:
+        points = [[ms, str(round(float(moved.tick(ms)), 3))] for ms in range(moved.start, moved.end, max(20, span // 400))]
+        points.append([moved.end, str(moved.until)])
+    note(working.studio_state, people, 'speed', locked=locked, points=points, until=moved.until,
+         **({'local': True} if local else {}))
+
+
+class _Points:
+    """The noted way through a stretch, in the place of its first clock."""
+
+    def __init__(self, points):
+        self.old, self.new = ([Fraction(point[side]) - points[0][0] for point in points] for side in (0, 1))
+
+    def source(self, local):
+        from bisect import bisect_right
+        after = min(max(1, bisect_right(self.old, local)), len(self.old) - 1)
+        a, b, c, d = self.old[after - 1], self.old[after], self.new[after - 1], self.new[after]
+        return c + (local - a) * (d - c) / (b - a)
+
+
+def captions_that_were_away(working, points, until, *, local=False) -> None:
+    """``_captions`` for a noted change. Nobody is there to be asked any more, so it refuses nothing: where
+    hand-set karaoke marks or animation keys would fall together, the caption comes back without them."""
+    from ..subtitle_rules import karaoke_timing as kt
+    moved = Moved(points[0][0], points[-1][0], until, _Points(points), ClipClock(Fraction(1)))
+
+    def without_marks(transform):
+        return {key: value for key, value in transform.items() if key != kt.KEY}
+
+    def without_keys(transform):
+        layers = {lang: {key: value for key, value in row.items() if key != 'keyframes'}
+                  for lang, row in (transform.get('language_layers') or {}).items()}
+        return {**{key: value for key, value in transform.items() if key != 'caption_keys'},
+                **({'language_layers': layers} if layers else {})}
+    cues = working.cues
+    for cue in cues:
+        if local and cue.start_ms >= moved.end:
+            continue
+        working.cues = [cue]
+        whole = dict(cue.transform or {})
+        for give_up in (dict, without_marks, without_keys, lambda transform: without_keys(without_marks(transform))):
+            cue.transform = give_up(whole)
+            try:
+                _captions(working, moved, (), local=local)
+                break
+            except ValueError:
+                continue
+    working.cues = cues
+
+
 def _film_follows(working, clip_id, moved, change, beside, *, fixed=None) -> None:
     """Every track, mark and in / out point after a change of length on the main track, where the clip plays ``change``
     times as fast as before. ``beside``: ids of the sounds that must stay in step with it."""
@@ -429,6 +487,8 @@ def clip_speed_command(project, track_id, clip_id, rate, *, locked_speakers=()):
         _film_follows(working, clip_id, moved, change, film_sounds(project, el.read(project))[1])
         skipped = _captions(working, moved, locked_speakers,
                             protect=set(project.studio_state.get('locked_cue_ids') or ()))
+        from .set_aside_captions import waiting
+        _note(working, waiting(project), moved, locked_speakers)
     lane.clips.sort(key=lambda clip: (clip.timeline_in_ms, clip.id))
     command = _finalize_edit(project, working, '改变片段速度', locked_speakers=locked_speakers)
     command.skipped_caption_speakers = frozenset(skipped)
@@ -713,6 +773,8 @@ def clip_timing_command(project, selections, *, rate=None, duration_ms=None, pre
     working = _working_copy(project, independent=follow and not migrate,
                             preserve_captions=not follow and not migrate)
     translations = continuous_edit.materialize_captions(project, working) if migrate else None
+    from .set_aside_captions import waiting
+    people = waiting(project) if follow else ()
     lane = track_by_id(working, lane_id)
     by_id = {c.id: c for c in lane.clips}
     pitch = dict(mode='custom' if pitch_cents else 'preserve' if preserve_pitch else 'natural',
@@ -745,6 +807,7 @@ def clip_timing_command(project, selections, *, rate=None, duration_ms=None, pre
         if follow:
             skipped.update(_captions(working, moved, locked, local=not ripple,
                                      protect=set(project.studio_state.get('locked_cue_ids') or ())))
+            _note(working, people, moved, locked, local=not ripple)
     if take and prepared is None:
         raise continuous_edit.NeedMedia(take)
     command = _finalize_edit(project, working, '片内连续变速' if take else '变速与音高', locked_speakers=locked)

@@ -174,7 +174,7 @@ def until(condition):
     return False
 
 
-@pytest.mark.parametrize('text,route', [('描边粗一点', 'art_revision'), ('入场慢一点', 'move'), ('入场慢一点，字大一点', 'redo')])
+@pytest.mark.parametrize('text,route', [('描边粗一点', 'art_revision'), ('入场慢一点', 'move'), ('入场慢一点，字大一点', 'scoped_revision')])
 def test_a_change_goes_its_route_and_touches_one_candidate(desk, text, route):
     desk.stub(dict(name='改好的A'))
     before = copy.deepcopy(desk.controller.design['concepts'])
@@ -210,3 +210,18 @@ def test_a_failed_change_leaves_the_candidate_usable_and_the_words_in_place(desk
     desk.stub(dict(name='改好的A'))
     dialog.rail.change.send_button.click()                  # the next try counts as work at once, not as the old failure
     assert dialog.primary.text() == '停止这一稿' and until(lambda: desk.arrived)
+
+
+@pytest.mark.parametrize('status', ['failed', 'cancelled'])
+def test_redo_terminal_feedback_never_borrows_previous_review(window, status):
+    current = window.current_concept()
+    current.update(vision_note='上一稿已通过自检', vision_result={'message': '旧稿没有问题'})
+    error = 'motionSpec.tracks[0].from.opacity 超出范围'
+    window.set_task_states({current['id']: dict(status=status, detail=error)})
+    actual = window.action_feedback.text()
+    assert '上一稿' not in actual and '旧稿' not in actual and '原来那稿没动' in actual
+    assert ('motionSpec.tracks[0]' in actual) == (status == 'failed')
+    assert window.primary.isEnabled()
+    current.pop('vision_note')
+    window.refresh_task_states()
+    assert '旧稿没有问题' not in window.action_feedback.text()

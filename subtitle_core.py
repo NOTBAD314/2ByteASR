@@ -59,41 +59,55 @@ warnings.filterwarnings(
 # ==========================================
 # 配置区
 # ==========================================
-PIPELINE_BUILD_ID = "2026.08.10-v7.18-asr-result-schema-v2"
-STARTUP_SELF_TEST_ID = "startup-self-test-v6.9"
 from twobyteasr.app.recognition_entry import settings_for_runtime
-RUNTIME_SETTINGS, RUNTIME_SETTINGS_PATH, RUNTIME_SETTINGS_WARNINGS = settings_for_runtime(load_runtime_settings)
-
-
-
-
-
-
-PRIMARY_ASR_BACKEND = RUNTIME_SETTINGS["models"].get("primary_asr_backend", "moss")
-QWEN_ASR_BACKEND = RUNTIME_SETTINGS["models"]["qwen_asr_backend"]
-QWEN_ASR_MODEL = RUNTIME_SETTINGS["models"]["qwen_asr_model"]
-QWEN_ASR_API_MODEL = RUNTIME_SETTINGS["models"]["qwen_asr_api_model"]
-QWEN_ASR_API_URL = RUNTIME_SETTINGS["models"]["qwen_asr_api_url"]
-FIRERED_ASR_BACKEND = RUNTIME_SETTINGS["models"]["firered_asr_backend"]
-
-
-LLM_MODEL = RUNTIME_SETTINGS["models"]["polish_model"]
-POLISH_LLM_BASE_URL_DEFAULT = RUNTIME_SETTINGS["models"]["polish_base_url"]
-
-# 断句/断句校验可使用独立云端模型；校对仍用上面的 LLM_MODEL。
-GROUP_LLM_MODEL = RUNTIME_SETTINGS["models"]["group_model"]
-GROUP_LLM_BASE_URL_DEFAULT = RUNTIME_SETTINGS["models"]["group_base_url"]
-
-
-AUDIO_SAMPLE_RATE = 16000
-
-
-SHOW_SPEAKER_LABELS_IN_SRT = RUNTIME_SETTINGS["switches"]["show_speaker_labels_in_srt"]
+from twobyteasr.recognition.pipeline_defaults import (
+    PIPELINE_BUILD_ID, STARTUP_SELF_TEST_ID, AUDIO_SAMPLE_RATE, TIMELINE_FPS, FIRERED_CHUNK_SECONDS,
+    FIRERED_CHUNK_STEP_SECONDS, FIRERED_NORMAL_TOKEN_SECONDS, FIRERED_LONG_TOKEN_TAIL_SECONDS,
+    FIRERED_TEXT_ALIGNMENT_PAD_SECONDS, FIRERED_EFFECTIVE_TOKEN_OUTSIDE_TOLERANCE_SECONDS,
+    QWEN_ASR_CHUNK_SECONDS, QWEN_ASR_API_CHUNK_SECONDS, QWEN_ASR_AUDIO_PAD_SECONDS,
+    QWEN_ASR_MAX_NEW_TOKENS, QWEN_ASR_TEXT_ALIGNMENT_PAD_SECONDS, QWEN_ASR_ALTERNATE_MIN_SIMILARITY,
+    CONTENT_DOMAIN_HINT, SUBTITLE_SUPPRESSED_PHRASES, SUBTITLE_INTERJECTION, HARD_GAP_SECONDS, INTERNAL_HARD_GAP_SECONDS,
+    PROTECTED_SOURCE_GAP_SECONDS, TWO_CHARACTER_MERGE_MAX_GAP_SECONDS, PROTECTED_SOURCE_SHORT_CHARS,
+    SINGLE_CHARACTER_MERGE_MAX_GAP_SECONDS, MAX_SUBTITLE_SECONDS, PREFERRED_MAX_SUBTITLE_CHARS,
+    MAX_SUBTITLE_CHARS, COMPLETE_PHRASE_SOFT_MAX_CHARS, MAX_RAW_SEGMENT_CHARS, REAL_PAUSE_HINT_SECONDS,
+    VAD_ONSET_SNAP_MIN_LEAD_SECONDS, VAD_ONSET_SNAP_MAX_LEAD_SECONDS, VAD_ONSET_CONTAINMENT_PAD_SECONDS,
+    MIN_SUBTITLE_SECONDS, PHONETIC_MAX_DISTANCE, BOUNDARY_VAD_THRESHOLD, BOUNDARY_VAD_MIN_SPEECH_MS,
+    BOUNDARY_VAD_MIN_SILENCE_MS, BOUNDARY_VAD_MIN_GAP_SECONDS, BOUNDARY_VAD_LOOKBACK_SECONDS,
+    BOUNDARY_VAD_SHORT_GAP_ONSET_LEAD_SECONDS, MAX_CUE_HOLD_GAP_SECONDS, MAX_HELD_SUBTITLE_SECONDS,
+    ISOLATED_CUE_TAIL_SECONDS, SHORT_DISPLAY_GAP_BRIDGE_SECONDS, EDITORIAL_OMITTABLE_SINGLE_CHARACTERS,
+    INTERNAL_BOUNDARY_MAX_SHIFT_SECONDS, INTERNAL_BOUNDARY_MIN_VAD_SILENCE_RATIO,
+    FIRERED_TIMELINE_MAX_START_SHIFT_SECONDS, FIRERED_TIMELINE_MAX_END_SHIFT_SECONDS,
+    CACHE_SCHEMA_VERSION, CACHE_MAX_AGE_DAYS, CACHE_STAGE_VERSIONS, POLISH_LOGIC_VERSION,
+    GROUP_LOGIC_VERSION, TIMING_LOGIC_VERSION, REVIEW_MAX_ITEMS, REVIEW_LOW_CONFIDENCE,
+    REVIEW_FAST_CHARS_PER_SECOND, REVIEW_TIMING_DIFFERENCE_SECONDS, TARGET_RAW_SEGMENT_CHARS,
+    MIN_BALANCED_SEGMENT_CHARS, API_BATCH_MAX_CHARS, API_BATCH_MAX_CUES, POLISH_BATCH_MAX_CUES,
+    API_RETRIES, GROUPING_API_RETRIES, GROUPING_API_TIMEOUT_SECONDS, GROUP_API_BATCH_MAX_CHARS,
+    GROUP_API_BATCH_MAX_CUES, MID_WORD_MOVE_MAX_GAP_SECONDS, FALLBACK_COMFORT_MAX_CHARS,
+    NORMALIZE_MAX_CHARS_PER_SECOND, SECOND_PASS_GROUP_VALIDATION, API_TIMEOUT_SECONDS,
+    LEGITIMATE_REPEATED_VOCALS, MAX_GAP_MS, MICRO_GAP_MS,
+)
+from twobyteasr.recognition.pipeline_environment import (
+    RUNTIME_SETTINGS, RUNTIME_SETTINGS_PATH, RUNTIME_SETTINGS_WARNINGS, SCRIPT_DIR, PRIMARY_ASR_BACKEND,
+    QWEN_ASR_BACKEND, QWEN_ASR_MODEL, QWEN_ASR_API_MODEL, QWEN_ASR_API_URL, FIRERED_ASR_BACKEND,
+    LLM_MODEL, POLISH_LLM_BASE_URL_DEFAULT, GROUP_LLM_MODEL, GROUP_LLM_BASE_URL_DEFAULT,
+    SHOW_SPEAKER_LABELS_IN_SRT, GLOSSARY_PATH, GAME_PROFILES_PATH, PROFILE_HISTORY_PATH,
+    LEARNED_TERMS_PATH, HOST_VOICEPRINT_DIR, HOST_VOICEPRINT_REGISTRY_PATH, RUN_LOG_ROOT,
+    FIRERED_SOURCE_DIR, _resolve_firered_model_dir, FIRERED_MODEL_DIR, PARALLEL_CLOUD_BATCHES,
+    CLOUD_BATCH_WORKERS, PARALLEL_CPU_VAD, MOSS_PARALLEL_WORKERS, MOSS_PARALLEL_MIN_VRAM_GB,
+    PARALLEL_GPU_ASR, PARALLEL_GPU_ASR_MIN_VRAM_GB, USE_FIRERED_BOUNDARY_REFINEMENT,
+    USE_QWEN_ASR_REFERENCE, QWEN_ASR_BATCH_SIZE, CACHE_ROOT,
+)
+from twobyteasr.recognition.review_items import (
+    _REVIEW_ITEM_LOCAL, _active_review_items, extend_review_items, capture_review_items,
+    resolve_review_items, _REVIEW_SEVERITIES, _REVIEW_CATEGORY_SEVERITY, review_item_severity,
+    add_review_item,
+)
+from twobyteasr.recognition.transcript_data import (
+    serialize_segments, deserialize_segments, _CUE_RECEIPT_FIELDS, serialize_cues, deserialize_cues,
+)
 
 
 from twobyteasr.runtime_paths import pipeline_script_root
-
-SCRIPT_DIR = str(pipeline_script_root(__file__))
 
 
 def _load_secret_value(*names):
@@ -126,58 +140,8 @@ DASHSCOPE_API_KEY = _load_secret_value("DASHSCOPE_API_KEY", "2BYTEASR_DASHSCOPE_
 HF_TOKEN = _load_secret_value("HF_TOKEN", "HUGGINGFACE_HUB_TOKEN", "2BYTEASR_HF_TOKEN")
 
 
-GLOSSARY_PATH = os.path.join(SCRIPT_DIR, "glossary.txt")
-
-
-GAME_PROFILES_PATH = os.path.join(SCRIPT_DIR, "game_profiles.json")
-
-
 from twobyteasr.glossary.term_constants import GAME_LEXICON_MAX_PROMPT_TERMS
 from twobyteasr.glossary.glossary_input import clean_glossary_term
-
-
-PROFILE_HISTORY_PATH = os.path.join(
-    os.environ.get("LOCALAPPDATA", SCRIPT_DIR),
-    "2ByteASR",
-    "content_profiles.json",
-)
-
-
-LEARNED_TERMS_PATH = os.path.join(
-    os.environ.get("LOCALAPPDATA", SCRIPT_DIR),
-    "2ByteASR",
-    "learned_game_terms.json",
-)
-
-HOST_VOICEPRINT_DIR = os.path.join(
-    os.environ.get("LOCALAPPDATA", SCRIPT_DIR),
-    "2ByteASR",
-    "host_voiceprints",
-)
-
-HOST_VOICEPRINT_REGISTRY_PATH = os.path.join(HOST_VOICEPRINT_DIR, "registry.json")
-
-
-RUN_LOG_ROOT = os.path.join(
-    os.environ.get("LOCALAPPDATA", SCRIPT_DIR),
-    "2ByteASR",
-    "logs",
-)
-
-
-FIRERED_SOURCE_DIR = os.path.join(SCRIPT_DIR, "third_party", "FireRedASR2S")
-
-
-def _resolve_firered_model_dir() -> str:
-    try:
-        from twobyteasr.runtime_paths import resolve_model_dir
-
-        return str(resolve_model_dir("FireRedASR2-AED"))
-    except Exception:
-        return os.path.join(SCRIPT_DIR, "models", "FireRedASR2-AED")
-
-
-FIRERED_MODEL_DIR = _resolve_firered_model_dir()
 
 
 # 每次启动都默认通用模式，防止上一个游戏的词表污染下一期素材。
@@ -260,33 +224,6 @@ def _supplement_tool_path():
 _supplement_tool_path()
 
 
-PARALLEL_CLOUD_BATCHES = RUNTIME_SETTINGS["performance"]["parallel_cloud_batches"]
-
-
-CLOUD_BATCH_WORKERS = max(1, min(8, int(RUNTIME_SETTINGS["performance"]["cloud_batch_workers"])))
-
-
-PARALLEL_CPU_VAD = RUNTIME_SETTINGS["performance"]["parallel_cpu_vad"]
-
-
-MOSS_PARALLEL_WORKERS = max(
-    1, min(2, int(RUNTIME_SETTINGS["performance"]["moss_parallel_workers"]))
-)
-
-
-MOSS_PARALLEL_MIN_VRAM_GB = float(
-    RUNTIME_SETTINGS["performance"]["moss_parallel_min_vram_gb"]
-)
-
-
-PARALLEL_GPU_ASR = RUNTIME_SETTINGS["performance"]["parallel_gpu_asr"]
-
-
-PARALLEL_GPU_ASR_MIN_VRAM_GB = float(
-    RUNTIME_SETTINGS["performance"]["parallel_gpu_asr_min_vram_gb"]
-)
-
-
 RUNTIME_EXPECTED_SPEAKERS = _DEFAULT_RUNTIME_CONTEXT.expected_speakers
 RUNTIME_DIALOGUE_COVERAGE_MODE = _DEFAULT_RUNTIME_CONTEXT.dialogue_coverage_mode
 
@@ -298,86 +235,6 @@ RUN_EVENT_LOG_PATH = _DEFAULT_RUNTIME_CONTEXT.event_log_path
 
 
 from twobyteasr.glossary.catalog_metadata import BUILTIN_GAME_PROFILES
-
-
-# 纯音频无法得知剪辑时间轴帧率，用 60 fps 作为兜底；直接选视频时自动探测。
-TIMELINE_FPS = 60.0
-
-
-USE_FIRERED_BOUNDARY_REFINEMENT = (
-    RUNTIME_SETTINGS["switches"]["enable_firered_boundary_refinement"]
-    and FIRERED_ASR_BACKEND != "off"
-)
-
-
-FIRERED_CHUNK_SECONDS = 38.0
-
-
-FIRERED_CHUNK_STEP_SECONDS = 36.0
-
-
-FIRERED_NORMAL_TOKEN_SECONDS = 0.80
-
-
-FIRERED_LONG_TOKEN_TAIL_SECONDS = 0.24
-
-
-FIRERED_TEXT_ALIGNMENT_PAD_SECONDS = 0.35
-
-
-# FireRed 的病态长 token 只可作为邻近文字证据；有效字头已经落到 MOSS
-# 段外时不能再把该 token 的尾点夹回段尾，否则会制造 0.4-2 秒假尾巴。
-FIRERED_EFFECTIVE_TOKEN_OUTSIDE_TOLERANCE_SECONDS = 0.08
-
-
-# Qwen3-ASR 只提供复核文字证据；主时间骨架由 FireRed-AED/FireRedVAD 负责。
-USE_QWEN_ASR_REFERENCE = (
-    RUNTIME_SETTINGS["switches"]["enable_qwen_asr_reference"]
-    and QWEN_ASR_BACKEND != "off"
-)
-
-
-QWEN_ASR_CHUNK_SECONDS = 25.0
-
-
-# 三十六轮：API 主力转写的切块上限。MAI-Transcribe-2 等转写 API 的
-# segment 粒度是"大停顿"级（连续语流整段共享一个时间戳），块越短，
-# 无字级时间戳时匀速兜底的误差上界越小；短上下文也显著改善数字串烧
-# 等文本质量（"120130140" 用户实录）。本地模型保持 25s 不变。
-QWEN_ASR_API_CHUNK_SECONDS = 10.0
-
-
-QWEN_ASR_AUDIO_PAD_SECONDS = 0.20
-
-
-QWEN_ASR_BATCH_SIZE = max(
-    1, min(12, int(RUNTIME_SETTINGS["performance"]["qwen_asr_batch_size"]))
-)
-
-
-QWEN_ASR_MAX_NEW_TOKENS = 160
-
-
-QWEN_ASR_TEXT_ALIGNMENT_PAD_SECONDS = 0.50
-
-
-QWEN_ASR_ALTERNATE_MIN_SIMILARITY = 0.38
-
-
-# 这是内容类型提示，不是热词表，也不会触发本地强制替换。
-CONTENT_DOMAIN_HINT = (
-    "中文二次元游戏/二游实况与展会视频，可能出现游戏名、角色名、技能、机制、"
-    "地图、厂商、展台以及玩家口头梗。陌生词可能是专名，不要擅自普通词化。"
-)
-
-
-# 成片固定规则：前者必须从最终字幕删除；后者统一为剪辑者确认过的真实写法。
-SUBTITLE_SUPPRESSED_PHRASES = (
-    "我操", "卧槽", "我艹", "卧艹", "我草", "卧草", "窝草", "沃草", "握草",
-)
-
-
-
 
 
 def get_dashscope_api_key():
@@ -597,7 +454,6 @@ def configure_runtime_asr(
     return warnings
 
 
-
 from twobyteasr.providers.llm_adapter import (
     LLMRequestError,
     classify_structured_output_failure,
@@ -624,7 +480,6 @@ def boundaries_to_segmented_text(source_text, boundary_offsets):
     if any(part == "" for part in parts):
         raise ValueError("空分段")
     return "|".join(parts)
-
 
 
 def validate_grouping_boundaries_with_llm(
@@ -707,7 +562,6 @@ def validate_grouping_boundaries_with_llm(
         diag["validator_result"] = "accepted_boundary_check" if diag["fallback_reason"] is None else "kept_first_pass"
         record_run_event("asr_provider_request", **diag)
     return list(boundary_offsets)
-
 
 
 from twobyteasr.glossary.catalog_metadata import runtime_game_identity, canonicalize_runtime_game_name
@@ -1884,16 +1738,18 @@ def active_contextual_alias_map():
 
 
 def apply_active_canonical_replacements(text):
-    for source, target in active_canonical_replacements():
+    # Older tasks with no glossary snapshot still use these two contextual
+    # exceptions. Snapshot-based runs have already resolved all occurrences.
+    pairs = active_canonical_replacements()
+    if not pairs:
+        return text
+    for source, target in pairs:
         if source == "爆米花":
             text = re.sub(r"爆米花(?!爆破)", target, text)
         else:
             text = text.replace(source, target)
-    if active_canonical_replacements():
-        # PVP 口语中的“挂寄生”常被写成“刮寄生”；只在明确技能搭配里修正，
-        # 不把普通动词“刮”一概替换。
-        text = re.sub(r"刮(?=(?:个|一层|两层|三层|几层)?寄生)", "挂", text)
-    return text
+    # PVP 口语中的“挂寄生”只在明确技能搭配里修正。
+    return re.sub(r"刮(?=(?:个|一层|两层|三层|几层)?寄生)", "挂", text)
 
 
 def runtime_content_profile_signature():
@@ -1996,280 +1852,7 @@ def finish_media_report(status, **result):
 
 
 # 字幕风格来自人工校正样本：以约 8 字的完整语义块为目标。
-HARD_GAP_SECONDS = 1.2
-
-
-INTERNAL_HARD_GAP_SECONDS = 3.0
-
-
-# 约 0.8 秒已经是剪辑上清晰可感知的停顿。只要边界不落在词中、也不是
-# 明显未完成成分，就保留 MOSS 的原始段界，避免把停顿后的两字回应重新吞回前句。
-PROTECTED_SOURCE_GAP_SECONDS = 0.75
-
-
-TWO_CHARACTER_MERGE_MAX_GAP_SECONDS = 0.75
-
-
-PROTECTED_SOURCE_SHORT_CHARS = 3
-
-
-# 单字语气词只在近乎连读时并入相邻字幕；更远的语气词由成片规则省略，
-# 不能为了消灭单字轨而让上一句横跨整段空白。
-SINGLE_CHARACTER_MERGE_MAX_GAP_SECONDS = 0.35
-
-
-MAX_SUBTITLE_SECONDS = 5.0
-
-
-# 人工样本的自然中位数约 10 字。长度只用于舒适度排序，不能为了凑 8 字
-# 把“终末地的单肩包”“捶背的毛绒锤”或完整主谓宾机械腰斩。
-PREFERRED_MAX_SUBTITLE_CHARS = 10
-
-
-MAX_SUBTITLE_CHARS = 16
-
-
-# 人工修订样本最长 14-15 字；最终成片不再为“完整短语”放宽到 17-20 字。
-# 达到 16 字附近且包含两个语义动作时，应优先在自然气口拆分。
-COMPLETE_PHRASE_SOFT_MAX_CHARS = 16
-
-
-MAX_RAW_SEGMENT_CHARS = 24
-
-
-REAL_PAUSE_HINT_SECONDS = 0.18
-
-
-# 只修正“字幕句首明确落在 VAD 静音区”的保守场景。小于 180ms 可能只是
-# 起音检测误差，大于 650ms 更可能是漏句或说话人归属问题，只提示复核。
-VAD_ONSET_SNAP_MIN_LEAD_SECONDS = 0.18
-
-
-VAD_ONSET_SNAP_MAX_LEAD_SECONDS = 0.65
-
-
-VAD_ONSET_CONTAINMENT_PAD_SECONDS = 0.03
-
-
-MIN_SUBTITLE_SECONDS = 0.35
-
-
-PHONETIC_MAX_DISTANCE = 0.70
-
-
-# 人声起音只用来修正相邻字幕交界，不参与文字识别。
-BOUNDARY_VAD_THRESHOLD = 0.50
-
-
-BOUNDARY_VAD_MIN_SPEECH_MS = 80
-
-
-BOUNDARY_VAD_MIN_SILENCE_MS = 160
-
-
-BOUNDARY_VAD_MIN_GAP_SECONDS = 0.15
-
-
-BOUNDARY_VAD_LOOKBACK_SECONDS = 0.30
-
-
-BOUNDARY_VAD_SHORT_GAP_ONSET_LEAD_SECONDS = 0.07
-
-
-MAX_CUE_HOLD_GAP_SECONDS = 0.20
-
-
-MAX_HELD_SUBTITLE_SECONDS = 4.00
-
-
-# 与下一条之间有足够空白的独立字幕，在识别尾音后多保留 200ms，避免突兀消失。
-from twobyteasr.subtitle_rules.display_continuity import MICRO_GAP_MS, MAX_GAP_MS
-ISOLATED_CUE_TAIL_SECONDS = 0.2
-
-
-# 默认尾帧仍只增加 200ms；如果所有轨道在相邻字幕间仍剩不足 500ms 的空白，
-# 再让当前可见字幕保持到下一条开始，避免剪映画面出现短促闪轴。
-SHORT_DISPLAY_GAP_BRIDGE_SECONDS = MAX_GAP_MS / 1000
-
-
-EDITORIAL_OMITTABLE_SINGLE_CHARACTERS = frozenset(
-    (
-        "嗯", "啊", "哦", "呃", "哎", "诶", "唉", "呀", "哈",
-        "喔", "恩", "噢", "唔", "欸", "吶", "呵", "嘿", "嘻", "哼", "欸",
-    )
-)
-
-
-INTERNAL_BOUNDARY_MAX_SHIFT_SECONDS = 0.45
-
-
-INTERNAL_BOUNDARY_MIN_VAD_SILENCE_RATIO = 0.45
-
-
-# FireRed is allowed to correct the position of characters inside a MOSS segment,
-# but must not pull an entire segment far outside MOSS's speaker boundary.
-FIRERED_TIMELINE_MAX_START_SHIFT_SECONDS = 0.45
-
-
-FIRERED_TIMELINE_MAX_END_SHIFT_SECONDS = 0.65
-
-
-# 中间结果写入 LocalAppData，不在素材目录额外生成文件。
-CACHE_ROOT = os.path.join(
-    os.environ.get("LOCALAPPDATA", SCRIPT_DIR),
-    "2ByteASR",
-    "cache",
-)
-
-
-CACHE_SCHEMA_VERSION = 3
-
-
-CACHE_MAX_AGE_DAYS = 14
-
-
-CACHE_STAGE_VERSIONS = {
-    "audio": 1,
-    "qwen": 4,
-    "firered": 6,
-    "polished": 28,
-    "grouped": 55,
-    "grouped_local": 1,
-    # 2026-11-22: AI pause spaces inside Chinese source sentences, before grouping.
-    "pause_marks": 1,
-    "moss": 6,
-    "firered_vad": 1,
-    "lightweight_vad": 1,
-    # Every non-MOSS primary backend shares this cache schema.  The concrete
-    # backend and its speech regions are already included in extra_signature.
-    "primary_backend": 1,
-    # 11: 主稿入口新增同说话人部分覆盖去重（2026-09-03 重复段/0.35s 阶梯串修复）。
-    # 12: 部分词没有时间的一行，保留其余词的实测时间，不再整行平均分配（2026-12-31 字幕压在静音上）。
-    "firered_primary": 12,
-    "firered_llm": 2,
-    "final_timing": 11,
-}
-
-
-# API 阶段只依赖各自逻辑版本，不再散列整个 6800 行模块。以后修改时间轴、
-# 输出或日志不会无故让全文校对和全文断句缓存失效。
-POLISH_LOGIC_VERSION = "polish-v33-second-opinion-term-edits"
-GROUP_LOGIC_VERSION = "group-v68-japanese-ai-provenance-retention"
-# v11: Japanese short lines join (10-18); v12: lines of one Japanese sentence join within two lines (10-21).
-TIMING_LOGIC_VERSION = "timing-v27-owned-word-clocks-mixed-reading"
-
-
-# 复核清单只打印在运行窗口，不增加第三个输出文件。
-REVIEW_MAX_ITEMS = 24
-
-
-REVIEW_LOW_CONFIDENCE = 0.45
-
-
-REVIEW_FAST_CHARS_PER_SECOND = 9.0
-
-
-REVIEW_TIMING_DIFFERENCE_SECONDS = 0.30
-
-
-TARGET_RAW_SEGMENT_CHARS = 8
-
-
-MIN_BALANCED_SEGMENT_CHARS = 4
-
-
-API_BATCH_MAX_CHARS = 5000
-
-
-API_BATCH_MAX_CUES = 20
-
-
-# 字幕校对比全文断句包含更多文字修改与安全审计，单个大批次容易成为
-# 云端长尾。32 条左右的短素材拆成 3 个批次，可让现有 3 路并发真正生效；
-# 断句仍保留 20 条上限，避免无意义地增加云端请求数。
-POLISH_BATCH_MAX_CUES = 16
-
-
-# One initial request plus one targeted retry for malformed/empty structured output.
-API_RETRIES = 2
-
-
-# 全文断句只提供边界建议，失败时已有逐字守恒的本地分段兜底。云端模型在
-# temperature=0 下重复提交同一批次通常仍会撞上相同安全护栏，过去最多
-# 白等 90 秒；一次未通过即本地回退，不影响已完成的校对正文。
-GROUPING_API_RETRIES = 2
-
-
-# CLI 账号会话传输（grok_cli 等）的单批延迟与 polish 同级：2026-09-03 实测
-# 同传输的 polish 批次最长 136s 仍成功，而断句 45s 上限把正常长尾判成超时，
-# 3 次即连锁熔断（当单 9/13 批次回退）。与 API_TIMEOUT_SECONDS 对齐。
-GROUPING_API_TIMEOUT_SECONDS = 120
-
-
-# 断句批次独立上限：indexed_content 会把每个字编号后随请求发送，5000 字
-# 批次的 CLI 载荷与响应时长都是超时主因。1800 字/10 条让单批回到 20~40s
-# 区间，配合云端并发总墙钟时间不升反降。
-GROUP_API_BATCH_MAX_CHARS = 1800
-
-
-GROUP_API_BATCH_MAX_CUES = 10
-
-
-# 词中切点“挪字修复”（不合并两条）允许跨过的最大间隙：换气级。跨长静音
-# 或说话人重叠锁定段不挪，防止破坏时间冻结契约。
-MID_WORD_MOVE_MAX_GAP_SECONDS = 2.0
-
-
-# 本地回退（云端断句不可用/关闭）时保留 MOSS 原句的舒适长度上限：
-# 13-16 字的段走词感知 DP 重切到 ~8-12 字，避免单行放不下被播放器折行。
-# 云端模型自己返回的 13-16 字完整成分不受此限制（语义优先）。
-FALLBACK_COMFORT_MAX_CHARS = 12
-
-
-# normalize 推挤同说话人碰撞时，单条字幕的最短可读时长按字数放宽：
-# 8 字条不再被压到 0.35s（0.35s 阶梯串 = 23~43 字/秒闪现的根因兜底）。
-NORMALIZE_MAX_CHARS_PER_SECOND = 12.0
-
-
-# 首轮云端模型已收到全文、气口和强制边界，随后还有完整的本地词法/语义护栏。
-# 再请求一次云端校验会把每个断句批次的延迟近乎翻倍，且仍需本地裁决；
-# 默认关闭，保留函数供诊断或未来配置化使用。
-SECOND_PASS_GROUP_VALIDATION = False
-
-
-API_TIMEOUT_SECONDS = 120
-
-
 RUN_REVIEW_ITEMS = _DEFAULT_RUNTIME_CONTEXT.review_items
-
-
-_REVIEW_ITEM_LOCAL = threading.local()
-
-
-def _active_review_items():
-    return getattr(_REVIEW_ITEM_LOCAL, "items", get_runtime_context().review_items)
-
-
-def extend_review_items(items):
-    _active_review_items().extend(items or [])
-
-
-@contextmanager
-def capture_review_items():
-    """Isolate review messages produced by one concurrent stage or API batch."""
-    previous = getattr(_REVIEW_ITEM_LOCAL, "items", None)
-    captured = []
-    _REVIEW_ITEM_LOCAL.items = captured
-    try:
-        yield captured
-    finally:
-        if previous is None:
-            try:
-                del _REVIEW_ITEM_LOCAL.items
-            except AttributeError:
-                pass
-        else:
-            _REVIEW_ITEM_LOCAL.items = previous
 
 
 def reset_review_items():
@@ -2281,183 +1864,6 @@ def reset_review_items():
     if local_items is not None:
         local_items.clear()
 
-
-def resolve_review_items(*, categories, segment_ids):
-    """Remove pre-polish review notes only for segments successfully adjudicated."""
-    category_set = {str(item) for item in categories}
-    id_set = {int(item) for item in segment_ids}
-    if not category_set or not id_set:
-        return 0
-    runtime_items = get_runtime_context().review_items
-    before = len(runtime_items)
-    runtime_items[:] = [
-        item
-        for item in runtime_items
-        if not (
-            str(item.get("category") or "") in category_set
-            and int(item.get("segment_id") or -1) in id_set
-        )
-    ]
-    return before - len(runtime_items)
-
-
-_REVIEW_SEVERITIES = {"error", "warning", "review", "info", "debug"}
-_REVIEW_CATEGORY_SEVERITY = {
-    "校对回退": "warning",
-    "断句回退": "warning",
-    "主力转写提前结束": "warning",
-    "时间轴模型失败": "warning",
-    "Whisper失败": "warning",
-    "漏句回退": "warning",
-    "多模型文本冲突": "review",
-    "多模型争议": "review",
-    "低置信度": "review",
-    "ASR分歧": "review",
-    "说话人重叠": "review",
-    "疑似重复": "review",
-    "显示过短": "review",
-    "阅读较快": "review",
-    "边界待看": "review",
-    "孤立实义单字": "review",
-    "Qwen骨架缺口": "info",
-    "时间锚覆盖低": "info",
-    "句首VAD校准": "debug",
-    "MOSS重叠副本去重": "debug",
-    "临时说话人找回": "info",
-    "FireRed-LLM跳过": "info",
-    "成片省略语气词": "info",
-    "单字护栏回滚": "info",
-}
-
-
-def review_item_severity(item_or_category, priority=1):
-    if isinstance(item_or_category, dict):
-        explicit = str(item_or_category.get("severity") or "").lower()
-        if explicit in _REVIEW_SEVERITIES:
-            return explicit
-        category = str(item_or_category.get("category") or "")
-        priority = int(item_or_category.get("priority", priority) or priority)
-    else:
-        category = str(item_or_category or "")
-    if category in _REVIEW_CATEGORY_SEVERITY:
-        return _REVIEW_CATEGORY_SEVERITY[category]
-    return "review" if int(priority) >= 2 else "info"
-
-
-def add_review_item(
-    timestamp,
-    category,
-    detail,
-    text="",
-    priority=1,
-    severity=None,
-    **diagnostics,
-):
-    resolved_severity = str(severity or "").lower()
-    if resolved_severity not in _REVIEW_SEVERITIES:
-        resolved_severity = review_item_severity(category, priority)
-    item = {
-        "timestamp": max(0.0, float(timestamp)),
-        "category": str(category),
-        "detail": str(detail),
-        "text": clean_subtitle_text(text) if text else "",
-        "priority": int(priority),
-        "severity": resolved_severity,
-    }
-    for key, value in diagnostics.items():
-        if key not in item:
-            item[str(key)] = value
-    _active_review_items().append(
-        item
-    )
-
-
-def serialize_segments(segments):
-    return [asdict(segment) for segment in segments]
-
-
-def deserialize_segments(items):
-    result = []
-    for item in items or []:
-        words = [WordUnit(**word) for word in item.get("words", [])]
-        result.append(
-            SpeechSegment(
-                segment_id=int(item["segment_id"]),
-                start=float(item["start"]),
-                end=float(item["end"]),
-                text=str(item["text"]),
-                confidence=float(item.get("confidence", 0.0)),
-                words=words,
-                speaker=str(item.get("speaker", "S00")),
-                moss_text=str(item.get("moss_text", "")),
-                moss_context=str(item.get("moss_context", "")),
-                firered_llm_text=str(item.get("firered_llm_text", "")),
-                firered_llm_context=str(item.get("firered_llm_context", "")),
-                alternate_text=str(item.get("alternate_text", "")),
-                alternate_context=str(item.get("alternate_context", "")),
-                qwen_asr_text=str(item.get("qwen_asr_text", "")),
-                qwen_asr_context=str(item.get("qwen_asr_context", "")),
-                overlapping_speaker_conflict=bool(
-                    item.get("overlapping_speaker_conflict", False)
-                ),
-                timing_locked=bool(item.get("timing_locked", False)),
-                firered_text=str(item.get("firered_text", "")),
-                moss_start=float(item.get("moss_start", item.get("start", 0.0)) or 0.0),
-                moss_end=float(item.get("moss_end", item.get("end", 0.0)) or 0.0),
-                firered_start=float(item.get("firered_start", 0.0) or 0.0),
-                firered_end=float(item.get("firered_end", 0.0) or 0.0),
-                firered_alignment_confidence=float(item.get("firered_alignment_confidence", 0.0) or 0.0),
-                qwen_text=str(item.get("qwen_text", item.get("qwen_asr_text", "")) or ""),
-                qwen_confidence=float(item.get("qwen_confidence", 0.0) or 0.0),
-                final_text=str(item.get("final_text", item.get("text", "")) or ""),
-                final_start=float(item.get("final_start", item.get("start", 0.0)) or 0.0),
-                final_end=float(item.get("final_end", item.get("end", 0.0)) or 0.0),
-                final_text_owner=str(item.get("final_text_owner", "MOSS") or "MOSS"),
-                final_timing_owner=str(item.get("final_timing_owner", "MOSS") or "MOSS"),
-                primary_source=str(item.get("primary_source", "moss-host")),
-                reference_consensus=float(item.get("reference_consensus", 0.0)),
-            )
-        )
-        if 'caption_arbitration' in item:
-            result[-1].caption_arbitration = copy.deepcopy(item['caption_arbitration'])
-    return result
-
-
-_CUE_RECEIPT_FIELDS = (
-    'source_spans', 'timing_basis', 'start_timing_basis', 'end_timing_basis',
-    'segmentation_language', 'forced_alignment', 'display_handoff', 'display_timing_receipt',
-    'grouping_origin', 'grouping_boundary_receipt', 'acoustic_word_spans',
-)
-
-
-def serialize_cues(cues):
-    rows=[]
-    for cue in cues:
-        row=asdict(cue)
-        for key in _CUE_RECEIPT_FIELDS:
-            if hasattr(cue,key):row[key]=copy.deepcopy(getattr(cue,key))
-        rows.append(row)
-    return rows
-
-
-def deserialize_cues(items):
-    result=[]
-    for item in (items or []):
-        cue=SubtitleCue(
-            cue_id=int(item["cue_id"]),
-            start=float(item["start"]),
-            end=float(item["end"]),
-            text=str(item["text"]),
-            timing_locked=bool(item.get("timing_locked", False)),
-            speaker=str(item.get("speaker", "S00")),
-        )
-        for key in _CUE_RECEIPT_FIELDS:
-            if key in item:setattr(cue,key,copy.deepcopy(item[key]))
-        result.append(cue)
-    return result
-
-
-from twobyteasr.recognition.cache import *  # noqa: F401,F403
 
 def pause_exit(code=0):
     raise SystemExit(code)
@@ -2683,12 +2089,6 @@ def check_runtime():
             )
 
 
-# 兼容门面：subtitle_core 与 twobyteasr 互为循环导入，本处导入必须位于配置区之后，
-# 请勿上移或把函数定义插到这些 import 语句中间。
-from twobyteasr.subtitle_rules.text_rules import *  # noqa: F401,F403
-from twobyteasr.recognition.asr import *  # noqa: F401,F403
-
-
 # Trying every offset costs about the cube of the length: one 922-character
 # turn took 38-220 s (2026-12-12). A sentence is far shorter than this.
 LONG_ALTERNATE_CHARACTERS = 120
@@ -2758,9 +2158,6 @@ def best_alternate_window(primary, raw_alternate):
                 best_score = score
                 best_text = window
     return best_text, best_score
-
-
-LEGITIMATE_REPEATED_VOCALS = set("哈啊嗯哦嘿呵呜啦哎呀")
 
 
 def load_glossary():
@@ -2947,11 +2344,97 @@ def repair_with_verified_game_terms(segments, verified_terms):
     return segments
 
 
-# 兼容门面：同上，保持在配置区之后导入，请勿上移或改顺序。
-from twobyteasr.subtitle_rules.correction import *  # noqa: F401,F403
-from twobyteasr.subtitle_rules.segmentation import *  # noqa: F401,F403
-from twobyteasr.subtitle_rules.timing import *  # noqa: F401,F403
-from twobyteasr.subtitle_rules.output import *  # noqa: F401,F403
+# Re-export each stage's declared API. Stages never register themselves back into this module.
+from twobyteasr.recognition.cache import (
+    stable_digest, file_digest, _redact_runtime_secrets, redact_runtime_secrets, begin_run_event_log,
+    end_run_event_log, record_run_event, add_run_event_observer, remove_run_event_observer,
+    run_event_observer, media_cache_context, decode_audio_to_array, load_shared_audio,
+    cache_stage_signature, atomic_write_json, run_cached_stage, api_stage_force_refresh,
+    run_cached_api_batch, cached_stage_is_valid, store_cached_stage_value, cleanup_old_cache,
+)
+from twobyteasr.subtitle_rules.text_rules import (
+    clean_subtitle_text, format_subtitle_display_text, CHINESE_NUMBER_DIGITS, CHINESE_NUMBER_UNITS,
+    NUMBER_CONTEXT_SUFFIXES, OUTPUT_ARABIC_NUMBER_SUFFIXES, OUTPUT_ARABIC_STANDALONE_VALUES,
+    OUTPUT_ARABIC_LARGE_NUMBER_MIN_VALUE, CORRECTION_PROTECTED_QUANTITY_UNITS, BOUNDARY_COHESION_TERMS,
+    BOUNDARY_MOVE_BEFORE_TERMS, simplify_chinese, chinese_numeral_value, format_arabic_quantity,
+    normalize_chinese_numbers, numeral_token_keys, unwanted_arabic_format_values,
+    introduces_unverified_numeral, quantity_expression_keys, asr_candidate_support_count,
+    contextual_quantity_change_is_supported, excessive_repetition_patterns,
+    EXCESSIVE_REPETITION_PATTERNS, has_excessive_adjacent_repetitions,
+    collapse_excessive_adjacent_repetitions, normalize_output_text, OVERLAPPING_DUPLICATE_MIN_CHARS,
+    OVERLAPPING_DUPLICATE_MIN_RATIO, OVERLAPPING_DUPLICATE_EDGE_SECONDS,
+    OVERLAPPING_DUPLICATE_FUZZY_EDGE_SIMILARITY, remove_overlapping_duplicate_segments,
+    apply_editorial_segment_rules, content_only, content_exact, display_length,
+    balanced_partition_word_run,
+)
+from twobyteasr.recognition.asr import (
+    load_qwen_asr_model, resolve_qwen_asr_local_source, build_qwen_asr_context, build_qwen_asr_chunks,
+    call_qwen_asr_api, transcribe_qwen_reference, transcribe_firered_llm_reference, write_pcm16_wav,
+    transcribe_firered_reference, resolve_qwen_aligner_local_source, selected_qwen_aligner_backend,
+    align_qwen_transcript_segments, transcribe_qwen_aligner_reference, run_qwen_aligner_worker,
+    aligner_tokens, summarize_aligner_payload, AlignerUnavailableError, NoRecognizedTextError,
+    resolve_whisper_local_source, transcribe_whisper_reference, reference_chunks_to_timeline_tokens,
+    resolve_funasr_local_source, funasr_timestamp_tokens, transcribe_funasr_reference,
+    transcribe_paraformer_timeline, tokens_to_reference_chunks, transcribe_primary_reference,
+    begin_local_asr_session, end_local_asr_session, local_asr_session_state, probe_firered_environment,
+    probe_qwen_environment,
+)
+from twobyteasr.subtitle_rules.correction import (
+    ASR_CONSENSUS_MIN_SIMILARITY, ASR_CONSENSUS_PROTECTED_PHRASES, MOSS_TERM_STABILITY_MIN_SEGMENTS,
+    MOSS_TERM_STABILITY_MIN_CHARS, MOSS_TERM_STABILITY_MAX_CHARS, MOSS_DOMAIN_TERM_SUFFIXES,
+    MOSS_TERM_STABILITY_STOPWORDS, GLOBAL_DOMAIN_TERM_SUFFIXES, split_boundary_cohesion_term,
+    split_items_for_api, extract_json_object_text, parse_qwen_object, parse_qwen_json, levenshtein,
+    phonetic_text, select_relevant_game_lexicon_terms, apply_title_profile_aliases,
+    repair_with_user_glossary_terms, collect_stable_moss_term_candidates, collect_global_term_disputes,
+    _public_https_url, verify_term_source_urls, discover_global_domain_term_mappings,
+    apply_global_domain_term_mappings, asr_consensus_similarity, reference_consensus_edits,
+    apply_reference_consensus_corrections, reference_differences_are_compatible,
+    consensus_candidate_is_safe, build_asr_difference_hints, build_gacha_quantity_hints,
+    build_gacha_term_hints, build_strong_reference_consensus_hint, hinted_quantity_change_is_supported,
+    hinted_domain_term_change_is_supported, nearby_glossary_candidates, normalize_asr_supports,
+    correction_is_safe, decompose_broad_edit, find_unique_patch_span, broad_consensus_support_count,
+    apply_correction_edits, call_correction_api, boundary_overlap_length, trim_content_suffix,
+    trim_content_prefix, repair_introduced_boundary_duplicates, apply_final_segment_boundary_dedup,
+    filter_untrusted_polished_text, polish_subtitles,
+)
+from twobyteasr.subtitle_rules.segmentation import (
+    INTERJECTION_MERGES, INTERJECTION_WORDS, merge_split_interjections, space_separate_interjections,
+    merge_split_interjections_in_cues, SEMANTIC_RESTART_MARKERS, NOW_RESTART_LEFT_SUFFIXES,
+    DANGLING_SHORT_FRAGMENTS, INCOMPLETE_BOUNDARY_SUFFIXES, LATIN_FOLLOWING_PREDICATES,
+    AWKWARD_BOUNDARY_LEFT_SUFFIXES, AWKWARD_BOUNDARY_RIGHT_PREFIXES, AWKWARD_SHORT_DE_LEFT_MAX_CHARS,
+    HANGING_ATTRIBUTE_LEFT_ENDINGS, HANGING_ATTRIBUTE_RIGHT_BLOCK_PREFIXES,
+    SHORT_COMPLETION_RIGHT_MAX_CHARS, LEXICAL_LE_PREFIXES, SHORT_REACTION_TAILS,
+    ALIGNMENT_CHINESE_DIGITS, individual_cue, segment_content_timeline,
+    firered_pause_character_boundaries, firered_pause_character_gaps, _vad_silence_ratio,
+    snap_internal_cue_boundaries, hard_break_character_offsets, source_segment_character_offsets,
+    protected_source_boundary_offsets, text_boundary_hints, semantic_restart_boundary_offsets,
+    refine_resegmented_texts, split_text_at_content_ranges, indexed_content_for_prompt,
+    lexical_boundary_terms, lexical_forbidden_boundary_offsets, chinese_word_spans,
+    looks_like_category_field_list, repair_segmenter_word_boundary_offsets,
+    repair_compact_utterance_boundary_offsets, repair_dependent_prefix_boundary_offsets,
+    repair_lexical_boundary_offsets, repair_incomplete_boundary_offsets,
+    repair_latin_predicate_boundary_offsets, left_has_hanging_attribute, right_is_short_completion,
+    should_merge_hanging_attribute, repair_hanging_attribute_boundary_offsets,
+    repair_category_field_list_cues, merge_hanging_attribute_cues, starts_with_dependent_le,
+    semantically_awkward_boundary, repair_dependent_particle_boundary_offsets,
+    texts_from_boundary_offsets, snap_boundaries_away_from_word_interiors,
+    segmenter_forbidden_boundary_offsets, repair_mid_word_adjacent_cues, locally_repair_resegmented_cue,
+    cues_from_resegmented_texts, fallback_group, call_grouping_api, merge_same_speaker_dangling_cues,
+    merge_isolated_two_character_cues, resolve_isolated_single_character_cues,
+    validate_editorial_cue_result, apply_isolated_single_character_rules_safely,
+    merge_consecutive_short_repeated_cues, group_subtitles, firered_token_start,
+    arabic_number_for_alignment, boundary_alignment_content, boundary_alignment_units,
+)
+from twobyteasr.subtitle_rules.timing import (
+    normalize_cue_times, repair_overlong_cues_from_source, build_local_source_cues,
+    snap_cue_starts_to_vad_onsets, extend_cue_tails_by_speaker, bridge_short_display_gaps,
+    lock_cue_endpoints_to_frames, relock_display_timing, firered_anchor_coverage, collect_review_items,
+)
+from twobyteasr.subtitle_rules.output import (
+    format_review_time, print_review_summary, add_safe_punctuation, final_text_conservation_differences,
+    validate_final_cues, format_srt_time, render_txt, render_srt, build_single_lane_cues,
+    build_review_track_cues, _safe_existing_track_paths, write_all_outputs_transactional,
+)
 from twobyteasr.recognition.speakers import (
     host_voiceprint_status_summary,
     load_host_voiceprint_registry,

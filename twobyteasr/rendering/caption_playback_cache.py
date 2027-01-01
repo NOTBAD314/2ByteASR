@@ -24,6 +24,7 @@ class PreparedCaption:
     layout_offset: float | None = None
     layout_warnings: tuple = ()
     follow: object = None   # caption_parents.Carrier of a caption with a parent
+    native_fx_ready: bool = False
 
 
 @dataclass(frozen=True)
@@ -663,7 +664,8 @@ class PlaybackCaptionCache(QObject):
                             speaker = template_speaker(project, cue)
                             from ..caption_style.visual_snapshot import web_theme_text
                             web = prepare_web_configuration(theme,web_theme_text(snapshot),speaker,(cue.end_ms-cue.start_ms)/1000.,
-                                snapshot.style_recipe.get('layout',{}).get('webPlacement'), translation=snapshot.translation)
+                                snapshot.style_recipe.get('layout',{}).get('webPlacement'), translation=snapshot.translation,
+                                **({"snapshot": snapshot} if os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1" else {}))
                         # Repeated caption text can share first-frame pixels while
                         # keeping cue identity/revision guards on publication.
                         # A legacy persistent stage depends on absolute time.
@@ -682,6 +684,10 @@ class PlaybackCaptionCache(QObject):
                             pass
                         prepared = PreparedCaption(snapshot,snapshot.stable_hash(),route,web,pixel_key,
                                                    font_signature=font_signature)
+                        if route.engine == 'remotion' and os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1":
+                            from .native_caption_fx import prepare_playback_caption
+                            if prepare_playback_caption(snapshot, prepared.snapshot_hash):
+                                prepared = replace(prepared, native_fx_ready=True)
                         with self._lock:
                             if self._closed: break
                             self._store_frame((*key,cue_id), prepared)

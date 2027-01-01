@@ -432,7 +432,7 @@ def test_dialog_trial_overlay_and_track(qapp, tmp_path, monkeypatch):
     assert page.seeks == [2.0]
     dialog.close_trial()
     assert dialog.overlay is None
-    dialog.plate.set_value('none')
+    dialog.plate_segments.buttons[dialog.plate.findData('none')].click()
     dialog._generate()
     dialog.job.wait(5000)
     qapp.processEvents()

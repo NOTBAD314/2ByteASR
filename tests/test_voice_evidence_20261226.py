@@ -7,7 +7,7 @@ import pytest
 import moss_firered_pipeline as pipeline
 import subtitle_core as core
 from twobyteasr.recognition import vad
-from twobyteasr.recognition.voice_evidence import (KEPT_UNCONFIRMED, MAX_LISTED, judge_line, native_confidence,
+from twobyteasr.recognition.voice_evidence import (KEPT_UNCONFIRMED, judge_line, native_confidence,
                                                    nothing_to_hear)
 
 RATE = 16000
@@ -129,10 +129,10 @@ def test_words_over_an_empty_recording_go_but_leave_a_trace(monkeypatch):
     assert dropped['lines'] == [dict(start=3.0, end=4.0, text='谢谢观看', reason='nothing_to_hear')]
 
 
-def test_a_film_in_which_the_detector_finds_nothing_keeps_its_text_with_a_short_list():
+def test_a_film_in_which_the_detector_finds_nothing_keeps_its_text_with_every_review_entry():
     rows = build([(k * 2.0, k * 2.0 + 1.5, 'S01', f'这是第{k}句话来的', {}) for k in range(40)])
     assert len(rows) == 40
-    assert len(details()) == MAX_LISTED and '还有 20 句' in details()[0]
+    assert len(details()) == 40 and all('另外还有' not in detail for detail in details())
 
 
 def test_a_doubted_line_needs_somebody_else():

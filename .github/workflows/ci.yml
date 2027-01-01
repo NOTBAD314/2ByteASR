@@ -19,7 +19,7 @@ jobs:
       - name: Install lightweight test deps
         run: |
           python -m pip install -U pip
-          python -m pip install pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0 cryptography==50.0.2
+          python -m pip install pytest==9.1.1 hypothesis==6.168.5 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0 cryptography==50.0.2
       - name: Py compile
         run: |
           python -m py_compile auto_asr.py moss_firered_pipeline.py subtitle_core.py moss_worker.py firered_llm_worker.py register_host_voiceprint.py twobyteasr/recognition/service.py
@@ -63,17 +63,36 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo build --release --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build the render and timeline contracts and check native editing
+        run: |
+          foreach ($crate in @("rust-render", "rust-timeline", "rust-cut-plan", "rust-subtitles", "rust-proxy", "native/media_index")) {
+            cargo test --release --locked --manifest-path "$crate/Cargo.toml"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          foreach ($crate in @("rust-render", "rust-timeline")) {
+            cargo build --release --locked --manifest-path "$crate/Cargo.toml"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Install test deps
         run: |
           python -m pip install -U pip
-          python -m pip install -r requirements-main.txt pytest==9.1.1
+          python -m pip install -r requirements-main.txt pytest==9.1.1 hypothesis==6.168.5 pywin32==312
       - name: The window agrees with the writer
         run: |
           $env:PYTHONUTF8 = "1"
           $env:QT_QPA_PLATFORM = "offscreen"
           $env:TWOBYTE_UNIFIED_STUDIO = "1"
           $env:TWOBYTE_DOCUMENT_EXE = (Resolve-Path "rust-document/target/release/twobyte-document.exe").Path
-          foreach ($test in @("test_writer_matches_editor", "test_project_fields", "test_unified_projection", "test_unified_worker_loss", "test_unified_native_lifecycle")) {
+          $env:TWOBYTE_RENDER_WORKER = (Resolve-Path "rust-render/target/release/twobyte-render-worker.exe").Path
+          $env:TWOBYTE_REQUIRE_NATIVE_CONTRACT = "1"
+          foreach ($test in @("test_product_native_contract", "test_native_ownership", "test_core_splice_proposal", "test_version_vault", "test_version_space", "test_version_protection", "test_version_retention_edges", "test_version_review", "test_writer_matches_editor", "test_project_fields", "test_unified_projection", "test_unified_worker_loss", "test_unified_native_lifecycle")) {
             python -X utf8 scripts/unified_sandbox.py -m pytest -q -p no:cacheprovider "tests/$test.py"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $env:TWOBYTE_UNIFIED_STUDIO = "0"
+          $env:TWOBYTE_TIMELINE_DLL = (Resolve-Path "rust-timeline/target/release/twobyte_timeline.dll").Path
+          if (-not (Test-Path -LiteralPath $env:TWOBYTE_TIMELINE_DLL -PathType Leaf)) { throw "Missing native timeline DLL" }
+          foreach ($test in @("test_discard_progress", "test_native_intervals", "test_rust_bridge", "test_rust_edit")) {
+            python -X utf8 -m pytest -q -p no:cacheprovider "tests/$test.py"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }

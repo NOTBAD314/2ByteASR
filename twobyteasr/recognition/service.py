@@ -93,6 +93,7 @@ class RunOptions:
     # Audio tracks the home page picked per multi-track file
     # (``audio_stream_choice.request_json``, 2026-10-24); '' = FFmpeg's pick as before.
     audio_streams_json: str = ""
+    translation_engine: str = ""
 
     def __post_init__(self) -> None:
         if self.job_id:
@@ -118,6 +119,9 @@ class RunOptions:
             raise ValueError("recognition_language 只能是 " + "、".join(SUPPORTED_REQUESTS))
         if self.subtitle_output not in {"original", "translation", "bilingual"}:
             raise ValueError("subtitle_output 只能是 original、translation 或 bilingual")
+        if self.subtitle_output != "original" and not self.translation_engine:
+            from ..local_models.local_translation import selection
+            object.__setattr__(self, 'translation_engine', selection()[0])
         from ..subtitle_rules.subtitle_translation import TARGETS
         if self.translation_script not in TARGETS:
             raise ValueError("translation_script 只能是 " + "、".join(TARGETS))
@@ -186,6 +190,7 @@ class RunOptions:
         from ..glossary.multilingual_terms import source_snapshot
         return RuntimeContext(
             job_id=self.job_id or uuid.uuid4().hex,
+            retry_incomplete=bool(self.retry_incomplete),
             game_name=content_name,
             enable_domain_terms=bool(self.enable_domain_terms and enabled_ids),
             enable_term_search=bool(self.enable_term_search),
@@ -209,6 +214,7 @@ class RunOptions:
                 json.loads(self.settings_snapshot_json) if self.settings_snapshot_json else getattr(legacy, 'RUNTIME_SETTINGS', {})),
             requested_language=self.recognition_language,
             subtitle_output=self.subtitle_output,
+            translation_engine=self.translation_engine,
             translation_script=self.translation_script,
             translation_terminology=__import__('twobyteasr.glossary.multilingual_terms',fromlist=['task_policy']).task_policy(
                 json.loads(self.translation_terminology_json) if self.translation_terminology_json else
@@ -227,6 +233,7 @@ class RunOptions:
             cancellation_token=context.cancellation_token,
             _glossary_snapshot=context.glossary_all_languages or context.glossary_snapshot,
         )
+        context.retry_incomplete = configured.retry_incomplete
         context.game_name = configured.game_name
         context.enable_domain_terms = configured.enable_domain_terms
         context.enable_term_search = configured.enable_term_search
@@ -254,6 +261,7 @@ class RunOptions:
         from .language_decision import initialise
         initialise(context)
         context.subtitle_output = configured.subtitle_output
+        context.translation_engine = configured.translation_engine
         context.translation_script = configured.translation_script
         context.translation_terminology = configured.translation_terminology
         context.chinese_script = configured.chinese_script
@@ -717,7 +725,6 @@ def _run_media_queue(
     runtime_context.identity_task_active = True
     runtime_context.task_journal = _journal
     runtime_context.resume = bool(run_options.resume)
-    runtime_context.retry_incomplete = bool(run_options.retry_incomplete)
     runtime_scope = activate_runtime_context(runtime_context, legacy=legacy)
     runtime_scope.__enter__()
     try:

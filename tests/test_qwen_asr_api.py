@@ -8,8 +8,8 @@ from twobyteasr.recognition.asr import call_qwen_asr_api
 
 @pytest.fixture(autouse=True)
 def manual_chinese_source_choice():
-    # These legacy transport assertions exercise Chinese punctuation rules.
-    # An unresolved auto task now conservatively preserves source punctuation.
+    # The transport keeps the provider's punctuation even for an explicit
+    # Chinese task. Display punctuation belongs to the later caption stage.
     from twobyteasr.recognition.run_context import RuntimeContext,activate_runtime_context
     with activate_runtime_context(RuntimeContext(requested_language='zh')):
         yield
@@ -61,7 +61,7 @@ def test_saved_unrelated_asr_deployment_can_use_multimodal_transport():
         endpoint=endpoint,
         requests_module=requests,
     )
-    assert text == "测试转写"
+    assert text == "测试转写。"
     url, kwargs = requests.calls[0]
     assert url == endpoint["url"]
     assert kwargs["headers"]["Authorization"] == "Bearer secret-test-key"
@@ -94,7 +94,7 @@ def test_asr_api_supports_openai_compatible_transcription_protocol():
     )
 
     # 三十五轮：转写协议返回 dict（verbose_json 语义），纯文本在 "text" 里
-    assert result["text"] == "云端复核文本"
+    assert result["text"] == "云端复核文本。"
     assert result["segments"] == []
     _url, kwargs = requests.calls[0]
     assert kwargs["headers"] == {"Authorization": "Bearer groq-secret"}

@@ -560,7 +560,8 @@ class WaveformTimeline(
         self._clip_drag = None
         self._clip_scroll_timer.stop()
         self.project = project
-        self.locked_speakers=set(project.studio_state.get("locked_speakers",[])) if project else set()
+        from ..timeline.studio_caption_timeline import locked_caption_speakers
+        self.locked_speakers = locked_caption_speakers(project) if project else set()
         self.filmstrip_visible = bool(project.studio_state.get('video_thumbnails_visible', True)) if project else True
         self.snap_enabled = bool(project.studio_state.get("timeline_snap_enabled", True)) if project else True
         self.thumbnail_requests_enabled = True
@@ -1040,7 +1041,7 @@ class WaveformTimeline(
         the painter is already translated and the waveform display state of
         the full picture stays as it is.
         """
-        if patch is None:
+        if patch is None and getattr(self, '_waveform_repaint_region', None) is None:
             self._display_wave_windows = {}
             self._display_wave_rects = {}
             if media_partition != 'audio':
@@ -1496,23 +1497,32 @@ class WaveformTimeline(
                 return False
             region |= QRegion(QRect(0,row.top(),width,row.height()))
         dirty = getattr(self, '_wave_patch_region', QRegion())
-        if not getattr(self, '_wave_patch_all', False) and not dirty.isEmpty():
+        partial = not getattr(self, '_wave_patch_all', False) and not dirty.isEmpty()
+        if partial:
             region &= dirty
         if region.isEmpty():
             return False
         bounds = region.boundingRect()
-        scratch = QPixmap(math.ceil(bounds.width()*dpr), math.ceil(bounds.height()*dpr))
+        # Align to the cached picture's device pixels. Rounding the logical
+        # origin shifts the waveform (and its cut creases) at fractional DPI.
+        pixels = QTransform.fromScale(dpr, dpr).mapRect(QRectF(bounds)).toAlignedRect()
+        origin = QPointF(pixels.left()/dpr, pixels.top()/dpr)
+        scratch = QPixmap(pixels.size())
         scratch.setDevicePixelRatio(dpr)
         scratch.fill(Qt.transparent)
         painter = QPainter(scratch)
         current = self.visible_start_ms
         arrivals = self._wave_arrivals = []
+        # Preserve the rest of the viewport's tile locations while painting
+        # only the newly arrived pieces into this small translated device.
+        self._waveform_repaint_region = region if partial else None
         try:
             self.visible_start_ms = view[0]
-            painter.translate(-bounds.x(), -bounds.y())
+            painter.translate(-origin)
             painter.setFont(self.font())
             self._render_static(painter, palette, view[3], view[4], media_partition="audio")
         finally:
+            self._waveform_repaint_region = None
             self._wave_arrivals = None
             self.visible_start_ms = current
             painter.end()
@@ -1526,7 +1536,7 @@ class WaveformTimeline(
         painter = QPainter(image)
         try:
             painter.setClipRegion(region)
-            painter.drawPixmap(bounds.topLeft(), scratch)
+            painter.drawPixmap(origin, scratch)
         finally:
             painter.end()
         return True

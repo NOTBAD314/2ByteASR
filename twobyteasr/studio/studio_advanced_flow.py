@@ -110,6 +110,14 @@ class StudioAdvancedFlowMixin:
         from ..rendering.caption_scene import CaptionScene, active_cues, plate_needs_scene
         milliseconds = self._caption_sample_ms()
         cues = active_cues(self, milliseconds)
+        compositor = getattr(self, 'video_compositor', None)
+        if getattr(compositor, '_caption_track', None) is not None:
+            from ..playback.unified_captions import owns
+            ownership = owns(self, cues, milliseconds)
+            if ownership:
+                return True
+            if ownership is False:
+                compositor.release_caption_track()
         scene = getattr(self, '_caption_scene', None)
         if scene is None:
             raster_only = getattr(getattr(self.video, 'controller', None), 'supports_native_subtitles', True) is False
@@ -2628,7 +2636,7 @@ class StudioAdvancedFlowMixin:
             "style_id": cue.style_id if cue else "",
             "preset_id": cue.style_id if cue else "",
             "recipe_id": recipe_id,
-            "renderer_route": (
+            "renderer_route": "unified_wgpu" if ownership.owner == VisualOwner.COMPOSED else (
                 "advanced"
                 if route == "remotion" or compositor_promotion or audio_only_promotion
                 else "native"

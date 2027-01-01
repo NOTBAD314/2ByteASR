@@ -122,8 +122,15 @@ def test_a_file_that_is_never_let_go_is_reported_and_stays_as_it_was(tmp_path, b
     path = tmp_path / 'file.json'
     path.write_text(OLD, 'utf-8')
     busy(path, None)
-    with pytest.raises(PermissionError):
-        SAVES[save](path)
+    if save == "video":
+        from twobyteasr.exports.export_failure import ExportFailure
+        with pytest.raises(ExportFailure) as failure:
+            SAVES[save](path)
+        assert isinstance(failure.value.__cause__, PermissionError)
+        assert (tmp_path / "file (2).json").read_bytes() == b"new"
+    else:
+        with pytest.raises(PermissionError):
+            SAVES[save](path)
     assert path.read_text('utf-8') == OLD
 
 
@@ -142,7 +149,12 @@ def test_another_failure_is_reported_at_once(tmp_path, monkeypatch, save):
 
 # ---- 整個流程 ----
 
-def test_exporting_subtitles_over_a_file_that_is_being_read(tmp_path, busy):
+def test_exporting_subtitles_over_a_file_that_is_being_read(tmp_path, monkeypatch):
+    from twobyteasr.storage import guarded_publish
+    from twobyteasr.exports import own_exports
+    import tempfile
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path / "preview"))
+    monkeypatch.setattr(own_exports, "_register", lambda: tmp_path.parent / "export-registry.json")
     from twobyteasr.exports.studio_subtitle_export import SubtitleExportOptions, export_subtitle_artifacts
     options = SubtitleExportOptions(formats=frozenset({'srt'}))
     first = export_subtitle_artifacts(project(), tmp_path, 'film', options)
@@ -150,7 +162,16 @@ def test_exporting_subtitles_over_a_file_that_is_being_read(tmp_path, busy):
     before = target.read_bytes()
     changed = project()
     changed.cues[0].text = '改過的第一句'
-    held = busy(target)
+    held = SimpleNamespace(refused=0)
+    exchange = guarded_publish._exchange
+
+    def locked(source, destination, backup):
+        if destination == target and held.refused < 2:
+            held.refused += 1
+            raise refusal(32)
+        exchange(source, destination, backup)
+
+    monkeypatch.setattr(guarded_publish, "_exchange", locked)
     export_subtitle_artifacts(changed, tmp_path, 'film', options)
     assert held.refused == 2
     assert target.read_bytes() != before and '改過的第一句' in target.read_text('utf-8-sig')

@@ -135,7 +135,9 @@ def test_same_candidate_text_becomes_manual_and_clear_is_undoable(page):
     assert page.cue_controller.set_translation("171", "旧 AI 译文")
     assert st.cue_status(page.project, "171") == "manual"
     assert clear_translation(page)
-    assert st.cue_status(page.project, "171") == "untranslated"
+    assert st.cue_status(page.project, "171") == st.MANUAL
+    assert st.records_of(page.project)["171"]["text"] == ""
+    assert "171" not in page.project.generation_metadata.get(st.RENDER_KEY, {})
     assert st.records_of(page.project)["171"]["cleared"]
     page.undo_stack.undo()
     assert st.cue_status(page.project, "171") == "manual"
@@ -174,7 +176,9 @@ def test_new_request_respects_clear_unless_explicitly_overridden():
     st.set_manual(p, "171", "")
     result = pending(p, overwrite=False)
     st.apply_translation_result(p, result)
-    assert st.cue_status(p, "171") == "untranslated"
+    assert st.cue_status(p, "171") == st.MANUAL
+    assert st.records_of(p)["171"]["cleared"] and st.records_of(p)["171"]["text"] == ""
+    assert "171" not in p.generation_metadata.get(st.RENDER_KEY, {})
     assert not result.translations
     result = pending(p, overwrite=True)
     st.apply_translation_result(p, result)

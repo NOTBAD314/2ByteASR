@@ -1949,6 +1949,9 @@ def commit_repair(plan, result):
         shutil.rmtree(folder, ignore_errors=True)       # it can be tried again
         raise
     _log('completion.ai_repair.saved', project, record)
+    # The page keeps this return value when an immediate read-back is
+    # unavailable. Give it the same undo handle as read_record, in memory only.
+    record['_path'] = str(folder / 'record.json')
     return record
 
 
@@ -2017,12 +2020,25 @@ def changed_since(plan):
 
 def restore_before_repair(record):
     """Put back exactly the bytes that were there before 兔白处理."""
+    record_path = record['_path']
     data = Path(record['backup']).read_bytes()
     if hashlib.sha256(data).hexdigest() != record['backup_sha256']:
         raise ValueError('备份文件对不上，没有还原')
-    _write_atomic(record['project_path'], data)
-    record['restored_at'] = datetime.now().isoformat(timespec='seconds')
-    _write_record(record['_path'], {k: v for k, v in record.items() if not k.startswith('_')})
+    # A receipt write can fail independently of the project drive. Do it
+    # first so a failure cannot silently replace the file being edited.
+    current = file_identity(record['project_path'])
+    previous = Path(record_path).read_bytes()
+    stamp = datetime.now().isoformat(timespec='seconds')
+    public = {k: v for k, v in record.items() if not k.startswith('_')}
+    _write_record(record_path, dict(public, restored_at=stamp))
+    try:
+        if file_identity(record['project_path']) != current:
+            raise ValueError('还原期间工程已改变，未覆盖')
+        _write_atomic(record['project_path'], data)
+    except (OSError, ValueError):
+        _write_atomic(record_path, previous)
+        raise
+    record['restored_at'] = stamp
 
 
 def _swap(project, remove, insert):
@@ -2050,7 +2066,7 @@ def set_change_undone(record, change_id, undone):
     change = next((row for row in record['changes'] if row['change_id'] == change_id), None)
     if change is None or bool(change.get('undone')) == bool(undone):
         return False
-    path = record['project_path']
+    path, record_path = record['project_path'], record['_path']
     original = Path(path).read_bytes()
     before_save = dict(size=len(original), sha256=hashlib.sha256(original).hexdigest())
     project = load_project(path)
@@ -2070,7 +2086,7 @@ def set_change_undone(record, change_id, undone):
     record['later_edits'] = bool(noted['later_edits']) or before_save['sha256'] != noted['saved_sha256']
     record['saved_sha256'] = file_identity(path)['sha256']
     try:
-        _write_record(record['_path'], {k: v for k, v in record.items() if not k.startswith('_')})
+        _write_record(record_path, {k: v for k, v in record.items() if not k.startswith('_')})
     except OSError:
         # The list would go on offering what is already undone.
         change['undone'] = not undone

@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "tb_caption_fx"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "GPL-3.0-only"
+publish = false
+description = "Deterministic GPU caption overlay, no embedded web runtime"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = ["python"]
+python = ["dep:pyo3"]
+
+[dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+harfrust = { version = "=0.16.2", default-features = false, features = ["std"] }
+pollster = "1"
+pyo3 = { version = "=0.30.1", optional = true, features = ["abi3-py310"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+skrifa = { version = "=0.50.0", default-features = false, features = ["std"] }
+tiny-skia = { version = "=0.11.4", default-features = false, features = ["std", "simd", "png-format"] }
+unicode-bidi = "=0.3.18"
+unicode-properties = { version = "=0.1.5", default-features = false, features = ["emoji"] }
+unicode-segmentation = "=1.14.0"
+wgpu = { version = "=31.0.1", default-features = false, features = ["std", "vulkan", "dx12", "metal", "wgsl"] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+opt-level = 3
+strip = "debuginfo"

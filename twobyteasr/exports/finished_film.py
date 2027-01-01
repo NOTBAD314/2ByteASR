@@ -67,13 +67,19 @@ def _held(error) -> bool:
     return isinstance(error, PermissionError) and getattr(error, 'winerror', None) in HELD
 
 
-def _free_name(output, put):
+def _check_cancelled(cancelled):
+    if cancelled and cancelled():
+        raise InterruptedError('render cancelled before publication')
+
+
+def _free_name(output, put, cancelled):
     """``put(path)`` with the first free 「film (2).mp4」; None while the film itself is held."""
     for number in range(2, 1000):
         other = output.with_name(f'{output.stem} ({number}){output.suffix}')
         if other.exists():
             continue
         try:
+            _check_cancelled(cancelled)
             put(other)
             return other
         except FileExistsError:
@@ -103,6 +109,7 @@ def put_in_place(staged, output, *, overwrite, receipt, cancelled=None) -> None:
     began, wait = None, .02
     while True:
         try:
+            _check_cancelled(cancelled)
             return _commit(staged, output, overwrite)
         except PermissionError as error:
             if not _held(error):
@@ -111,18 +118,19 @@ def put_in_place(staged, output, *, overwrite, receipt, cancelled=None) -> None:
         began = began or time.monotonic()
         waited = time.monotonic() - began
         if waited >= OWN_NAME_SECONDS:
-            kept = _free_name(output, lambda other: os.rename(staged, other))
+            kept = _free_name(output, lambda other: _commit(staged, other, False), cancelled)
             if kept is None and waited >= ANY_NAME_SECONDS:
                 try:
-                    kept = _free_name(output, lambda other: _copy(staged, other))
+                    kept = _free_name(output, lambda other: _copy(staged, other), cancelled)
+                except InterruptedError:
+                    raise
                 except OSError:
                     _log.warning('没能另存成片 %s', staged, exc_info=True)
                 if kept is None:
                     raise reason
             if kept is not None:
                 break
-        if cancelled and cancelled():
-            raise InterruptedError('render cancelled before publication')
+        _check_cancelled(cancelled)
         time.sleep(wait)
         wait = min(.5, wait * 2)
     from ..i18n import tr

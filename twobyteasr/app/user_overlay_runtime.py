@@ -21,6 +21,7 @@ import os
 import re
 import sys
 import traceback
+from functools import cached_property
 
 from PySide6.QtCore import QEvent, QObject, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QWidget
@@ -339,7 +340,6 @@ class OverlayRuntime:
     def __init__(self, app, *, safe: bool = False):
         self.app = app
         self.safe = safe
-        self.identity = program_identity()
         self.notices: list[str] = []
         self.log: list[str] = []
         self.loaded: dict[str, object] = {}
@@ -348,6 +348,11 @@ class OverlayRuntime:
         self._bridge = None
         from . import extension_events
         extension_events.reset()
+
+    @cached_property
+    def identity(self):
+        """Wait for the build record only if there is a customization to check."""
+        return program_identity()
 
     def bridge(self) -> _Bridge:
         if self._bridge is None:
@@ -399,6 +404,8 @@ class OverlayRuntime:
     def _after_update(self) -> None:
         state = user_overlay.load()
         seen = state.get('last_app_version') or ''
+        if not seen and not state['entries'] and not user_overlay.store_path().is_file():
+            return  # As in mark_seen_version, an absent layer needs no version stamp.
         if seen and seen != self.identity:
             problems = []
             for entry in [item for item in state['entries'] if item.get('enabled') and not item.get('status')]:

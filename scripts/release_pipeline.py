@@ -110,7 +110,8 @@ def cmd_freeze(args) -> None:
 # Tracked files a 2.0 build does not copy into its snapshot, but the source attachment and the public commit need:
 # the Rust source of the shipped programs (GPL corresponding source), the installer, and the documents that
 # build_release.py also attaches.
-ADOPTED_PREFIXES = ("rust-document/", "rust-render/", "rust-subtitles/", "native/subtitle_search/", "native/tb_tempo/",
+ADOPTED_PREFIXES = ("rust-proxy/", "rust-timeline/", "rust-cut-plan/", "native/tb_playback/", "native/tb_timeline_canvas/",
+                    "native/tb_caption_fx/", "native/tb_hwencode/", "native/tb_media_runtime/", "rust-document/", "rust-render/", "rust-subtitles/", "native/subtitle_search/", "native/tb_tempo/",
                     "native/tubai_core/", "native/twobyte_engine/", "installer/", "launcher/", ".github/workflows/",
                     "tests/", "docs/assets/readme/", "docs/deployment/", "docs/architecture/", "docs/adr/", "docs/legal/",
                     "docs/product-", "docs/windows-qa-preparation.zh-CN.md", "website/")

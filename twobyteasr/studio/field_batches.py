@@ -211,11 +211,9 @@ def prepare(project,cmd):
         if ({key:state[key] for key in cmd.state_keys if key in state}!=cmd.before_state
                 or sequence.video_track_locked!=cmd.old_primary_lock):
             raise ValueError('轨道状态已变化')
-        if (project.media_pool!=cmd.before_pool or project.video_tracks!=cmd.before_tracks
-                or project.audio_tracks!=cmd.before_audio_tracks or project.av_track_groups!=cmd.before_av_track_groups):
+        if not cmd.matches(project):
             raise ValueError('时间轴已变化，未覆盖当前内容')
-        lane=next((t for t in cmd.after_tracks if t.id==primary_video_track_id(project)),None)
-        new_lock=bool(lane.locked) if lane is not None else cmd.old_primary_lock
+        new_lock = cmd.primary_lock_after(primary_video_track_id(project))
         dirty=D.AUTOSAVE|D.TIMELINE_PIXELS
         rows=cmd.journal_delta(project,changes)
         if cmd.state_keys:
@@ -232,9 +230,10 @@ def prepare(project,cmd):
         elif new_lock!=cmd.old_primary_lock:
             changes(cmd.old_primary_lock,new_lock,['edit_sequence','video_track_locked'],rows)
             dirty|=D.SEQUENCE_STRUCTURE
-        if cmd.before_pool!=cmd.after_pool:dirty|=D.MEDIA_POOL
-        if cmd.before_tracks!=cmd.after_tracks:dirty|=D.VIDEO_TRACKS|D.VIDEO_COMPOSITION|D.MEDIA_TIMING
-        if cmd.before_audio_tracks!=cmd.after_audio_tracks or cmd.before_av_track_groups!=cmd.after_av_track_groups:
+        fields = cmd.changed_media_fields
+        if 'media_pool' in fields:dirty|=D.MEDIA_POOL
+        if 'video_tracks' in fields:dirty|=D.VIDEO_TRACKS|D.VIDEO_COMPOSITION|D.MEDIA_TIMING
+        if fields & {'audio_tracks', 'av_track_groups'}:
             dirty|=D.AUDIO_TRACKS
         return rows,dirty
     layer=kind==('twobyteasr.caption_style.caption_layer_transform','LayerEditCommand')
@@ -250,7 +249,11 @@ def prepare(project,cmd):
             return None
         # Do not bypass the existing handoff planner or a human correction.
         manual=read_fields(project,_STATE).get('manual_caption_text') or {}
-        if getattr(cmd, '_batch_source_root', None) is root:
+        # Dense replacements need one ordered neighbourhood check. Reuse
+        # the same before-values and handoff fences as the batch editor.
+        if (getattr(cmd, '_batch_source_root', None) is root
+                or len(cmd.before) >= 32 and len(cmd.before) * 12 >= len(root.tree)
+                and all(text.strip() for text in cmd.after.values())):
             from .batch_edit_projection import source_fields
             return source_fields(root, cmd, manual)
         for key in cmd.before:

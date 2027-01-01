@@ -144,7 +144,10 @@ class SubtitleRescueDialog(QDialog):
     def _success(self, directory):
         self.result_directory = directory
         manifest = json.loads((Path(directory) / "rescue-manifest.json").read_text(encoding="utf-8"))
-        self.status.setText(f"已完整导出并核对当前时间轴 {manifest['timeline_cue_count']} 条字幕。")
+        if not manifest["timeline_cue_count"] and manifest.get("source_cue_count"):
+            self.status.setText(f"已在 input-copy.json 保留 {manifest['source_cue_count']} 条原稿。当前时间轴无对应字幕，SRT 为空。")
+        else:
+            self.status.setText(f"已完整导出并核对当前时间轴 {manifest['timeline_cue_count']} 条字幕。")
         lines = [directory, "", *[f"{f['name']}：{f['cue_count']} 条，核对通过" for f in manifest["files"]],
                  "", *manifest["notes"], "", "原文件副本：input-copy.json", "逐条时间／文字收据：rescue-manifest.json"]
         self.details.setPlainText("\n".join(lines))

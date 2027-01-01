@@ -507,7 +507,7 @@ def summary(data, report_id, description="", report=None):
     session = next((s for s in sessions if isinstance(s.get("build"), dict)), sessions[0] if sessions else {})
     build = session.get("build") if isinstance(session.get("build"), dict) else {}
     if not build:
-        identity=_report_build(data)
+        identity=data.get('public_build') or _report_build(data)
         build=dict(version=identity['app_version'],channel=identity['build_channel'],
                    commit=identity['git_sha'],source_sha256=identity['source_sha256'])
         session=dict(session,frozen=bool(getattr(sys,'frozen',False)))
@@ -516,6 +516,8 @@ def summary(data, report_id, description="", report=None):
                      commit=str(build.get("commit") or "?")[:12], fingerprint=str(build.get("source_sha256") or "?")[:16],
                      mode=tr("打包程序") if session.get("frozen") else tr("源码运行")))
     extra = []
+    if data.get('public_build'):
+        extra.append(tr("引擎、设备、耗时、线程和工程计数见 diagnostics.json。空值表示没有观测。"))
     if data.get("cutoff_sequence") is not None:
         extra.append(tr("本程序记录截至 #{sequence}，其他进程只读完整的行", sequence=data["cutoff_sequence"]))
     if data.get("missing"):
@@ -531,10 +533,13 @@ def summary(data, report_id, description="", report=None):
 
 
 def export_report(target, *, root, instance=None, scope="recent", start=None, end=None,
-                  description="", report=None, content=None, settings=None, reuse_scans=False):
+                  description="", report=None, content=None, settings=None, reuse_scans=False, studio=None):
+    from . import support_privacy as privacy, support_snapshot as evidence
+    if scope not in SCOPE_LABELS:
+        raise ValueError('unsupported diagnostic range')
     data=collect(root,instance=instance,scope=scope,start=start,end=end,report=report,reuse_scans=reuse_scans)
     sanitizer=data.pop("sanitizer")
-    report_id=(report or {}).get("report_id") or "report-"+uuid.uuid4().hex[:16]
+    report_id=privacy.identity((report or {}).get("report_id"), sanitizer) or "report-"+uuid.uuid4().hex[:16]
     report=dict(report or {},report_id=report_id)
     report.setdefault('marked_at',now())
     settings=dict(settings) if isinstance(settings,dict) else {}
@@ -544,8 +549,21 @@ def export_report(target, *, root, instance=None, scope="recent", start=None, en
         data['events']=[dict(time=now(),event_name='diagnostics.range_empty',level='WARN',
                              result='partial',message='所选范围没有可读取事件；保留回报标记与缺失原因。',
                              report_id=report_id)]
-    description=sanitizer.string(description)
-    note=summary(data,report_id,description,report)
+    # Only two explicit UI inputs can carry free text: the description and
+    # the separate, opt-in previewed attachment. Never trust legacy messages.
+    description=privacy.explicit_text(description, sanitizer)
+    sessions = data["sessions"]
+    inventory = [row for row in data['events'] if row.get('event_name') == 'graphics']
+    # Resolve local manifests by their original ID. ZIP names, events and
+    # diagnostics use the same alias, never a raw token-shaped identifier.
+    jobs = list(dict.fromkeys(
+        row['task_id'] for row in reversed(data['events'])
+        if isinstance(row.get('task_id'), str) and re.fullmatch('[a-fA-F0-9]{16,64}', row['task_id'])
+        and (str(row.get('event_name', '')).startswith('video.export.') or row.get('action') == 'video.export')
+    ))
+    data["sessions"] = [privacy.technical(row, sanitizer) for row in sessions]
+    data["upstream_task_ids"] = [privacy.identity(value, sanitizer) for value in data["upstream_task_ids"]]
+    data["losses"] = {k: v for k, v in data["losses"].items() if k in privacy.LOSSES}
     # Bound the actual serialized output, not just the input JSONL scan. The
     # readable copy used to double large ranges and fail the entire report.
     encoded=[]; event_bytes=0; retained=[]
@@ -555,6 +573,9 @@ def export_report(target, *, root, instance=None, scope="recent", start=None, en
                    or str(row.get('event_name','')).startswith('video.export'))
         return (not bool(row.get('previous_abnormal_tail')),bool(row.get('context_only')),
                 not bool(important),-(_stamp(row.get('time')) or 0),-_event_order(row)[2])
+    # Preserve the old byte limit even if dropping private fields makes a
+    # row much smaller. The summary and both logs use the same projection.
+    selected = {id(row): privacy.technical(row, sanitizer) for row in data['events']}
     for row in sorted([*data['events'],*data.get('context_events',[])],key=priority):
         try:raw=(json.dumps(row,ensure_ascii=False,separators=(',',':'),allow_nan=False)+'\n').encode('utf8')
         except (ValueError,TypeError,UnicodeError):
@@ -563,7 +584,8 @@ def export_report(target, *, root, instance=None, scope="recent", start=None, en
         if event_bytes+len(raw)>MAX_EVENTS_BYTES:
             data['losses']['export_events_omitted_by_budget']=data['losses'].get('export_events_omitted_by_budget',0)+1
             continue
-        retained.append(row);event_bytes+=len(raw)
+        retained.append(selected.get(id(row)) or privacy.technical(row, sanitizer));event_bytes+=len(raw)
+    data["events"] = list(selected.values())
     if not retained:
         data['missing'].append(dict(stage='serialization',reason='no_serializable_events'))
         retained=[dict(time=now(),event_name='diagnostics.records_unavailable',level='WARN',result='partial',
@@ -584,29 +606,32 @@ def export_report(target, *, root, instance=None, scope="recent", start=None, en
     if len(environment_events)>64 or len(data['sessions'])>64:
         data['missing'].append(dict(stage='environment',reason='environment_records_limited_to_latest_64'))
     # Always provide application-level identity, even without logs or Studio.
-    environment=dict(build=_report_build(data),system=platform.system(),
+    environment=dict(build=privacy.technical(_report_build(data), sanitizer),system=platform.system(),
                      system_release=platform.release(),machine=platform.machine(),
                      python=sys.version.split()[0],frozen=bool(getattr(sys,'frozen',False)))
+    data['public_build'] = environment['build']
     try:
-        clean_settings=sanitizer.clean(settings)
+        clean_settings=privacy.technical(sanitizer.clean(settings), sanitizer)
         json.dumps(clean_settings,allow_nan=False)
     except Exception as exc:
         clean_settings={}
         data['missing'].append(dict(stage='settings_serialization',reason=type(exc).__name__))
-    files={"README.txt":note.encode("utf8"),
+    files={"README.txt":b"",
            "events.jsonl":b''.join(encoded),
            "readable.log":b''.join(readable_parts),
            "environment.json":json.dumps(dict(application=environment,sessions=data["sessions"][:64],settings=clean_settings,
                environment_events=environment_events[-64:]),ensure_ascii=False,indent=2).encode("utf8")}
     if sys.platform == 'darwin':
         from ..system.macos_compatibility import host_diagnostics
-        files['macos-compatibility.json'] = json.dumps(sanitizer.clean(host_diagnostics()),ensure_ascii=False,indent=2).encode('utf8')
+        files['macos-compatibility.json'] = json.dumps(privacy.technical(sanitizer.clean(host_diagnostics()), sanitizer),ensure_ascii=False,indent=2).encode('utf8')
         from ..runtime_paths import user_data_root
         for name in ('macos-startup.json','macos-startup-failure.json'):
             path=user_data_root()/'logs'/name
             try:
                 if path.is_file() and path.stat().st_size <= MAX_ATTACHMENT_BYTES:
-                    files[name]=json.dumps(sanitizer.clean(json.loads(path.read_text('utf8'))),ensure_ascii=False,indent=2).encode('utf8')
+                    host=sanitizer.clean(json.loads(path.read_text('utf8')))
+                    if isinstance(host,dict):
+                        files[name]=json.dumps(privacy.technical(host, sanitizer),ensure_ascii=False,indent=2).encode('utf8')
             except (OSError,ValueError):
                 pass
     if content:
@@ -614,7 +639,7 @@ def export_report(target, *, root, instance=None, scope="recent", start=None, en
         selected=[]
         for row in content[:50]:
             try:
-                clean={k:sanitizer.string(v) if isinstance(v,str) else sanitizer.clean(v,k) for k,v in row.items() if k in {"subtitle_id","text","translation","start_ms","end_ms"}}
+                clean=privacy.selected_row(row, sanitizer)
                 json.dumps(clean,allow_nan=False)
                 selected.append(clean)
             except (TypeError,ValueError,AttributeError,UnicodeError):
@@ -623,32 +648,41 @@ def export_report(target, *, root, instance=None, scope="recent", start=None, en
         if len(raw)>MAX_ATTACHMENT_BYTES:data['missing'].append(dict(stage='attachment',reason='selected_content_exceeds_256KiB'))
         else:files["selected-content.json"]=raw
     capture=getattr(instance,'playback_capture',None) if instance is not None else None
-    if capture:
+    if isinstance(capture,dict) and capture:
         try:
-            raw=json.dumps(sanitizer.clean(capture),ensure_ascii=False,indent=2,allow_nan=False).encode('utf8')
+            raw=json.dumps(privacy.technical(sanitizer.clean(capture), sanitizer),ensure_ascii=False,indent=2,allow_nan=False).encode('utf8')
             if len(raw)<=4*1024*1024:files['playback-diagnostic.json']=raw
             else:data['missing'].append(dict(reason='playback_capture_exceeds_4MiB'))
         except (TypeError,ValueError,UnicodeError) as exc:
             data['missing'].append(dict(stage='playback_capture',reason=type(exc).__name__))
+    exports, crashes = [], []
     # Only explicitly referenced jobs from this live recorder. Keep technical
     # manifests; never copy raw renderer props, subtitle text or process output.
     if instance is not None and Path(root).resolve()==instance.root.resolve():
         export_root=Path(root).parent.parent/'SubtitleStudioPreview/logs/exports'
         allowed={'job_id','project_revision','caption_canvas','requested_encoder','requested_settings','settings',
                  'runtime','worker_pid','worker_thread','burn_in','render_backend','last_encoding'}
-        jobs=list(dict.fromkeys(row.get('task_id') for row in reversed(data['events']) if row.get('task_id')))
+
         def modified(path):
             try:return path.stat().st_mtime
             except OSError:return -1
         for job_id in jobs[:8]:
-            if not isinstance(job_id,str) or not re.fullmatch(r'[a-fA-F0-9]{16,64}',job_id):continue
+            public_job = privacy.identity(job_id, sanitizer)
             folder=export_root/job_id
             if not folder.is_dir() or folder.is_symlink():continue
-            for path in sorted(folder.glob('*/manifest.json'),key=modified,reverse=True)[:3]:
+            for index, path in enumerate(sorted(folder.glob('*/manifest.json'),key=modified,reverse=True)[:3]):
                 try:
-                    if path.is_symlink() or not path.resolve().is_relative_to(export_root.resolve()) or path.stat().st_size>MAX_ATTACHMENT_BYTES:continue
-                    manifest=json.loads(path.read_text('utf8'))
+                    if path.is_symlink() or not path.resolve().is_relative_to(folder.resolve()):
+                        continue
+                    with path.open('rb') as stream:
+                        raw = stream.read(MAX_ATTACHMENT_BYTES + 1)
+                    if len(raw) > MAX_ATTACHMENT_BYTES:
+                        data['missing'].append(dict(stage='export_manifest', reason='size_limit', task_id=job_id))
+                        continue
+                    manifest=json.loads(raw)
                     if not isinstance(manifest,dict):raise ValueError('export manifest must be an object')
+                    if manifest.get('job_id') != job_id:
+                        raise ValueError('wrong export job')
                     technical={key:value for key,value in manifest.items() if key in allowed}
                     settings_keys={'container','codec','encoder','quality_mode','quality','bitrate_kbps','max_bitrate_kbps',
                         'width','height','fps','audio_codec','audio_bitrate_kbps','audio_sample_rate','audio_channels',
@@ -664,28 +698,38 @@ def export_report(target, *, root, instance=None, scope="recent", start=None, en
                         keys={'executable_path','argv0','packaged','module_path','schema_version','app_version','git_sha',
                             'git_dirty','build_time','build_channel','source_sha256','source_file_count'}
                         technical['runtime']={key:val for key,val in runtime.items() if key in keys}
-                    files[f'exports/{job_id}-{path.parent.name}.json']=json.dumps(sanitizer.clean(technical),ensure_ascii=False,indent=2).encode('utf8')
+                    technical = privacy.technical(sanitizer.clean(technical), sanitizer)
+                    if isinstance(manifest.get('render_coverage'),dict):
+                        coverage = evidence.coverage(manifest['render_coverage'])
+                        technical['render_coverage'] = coverage
+                        exports.append(dict(coverage, job_id=public_job, attempt_from_latest=index))
+                    files[f'exports/{public_job}-{index}.json']=json.dumps(technical,ensure_ascii=False,indent=2).encode('utf8')
                 except (OSError,ValueError,TypeError,UnicodeError) as exc:
                     data['missing'].append(dict(stage='export_manifest',reason=type(exc).__name__,task_id=job_id))
     # Crash stacks have no source lines/locals; raw native files are never copied.
-    for s in data["sessions"]:
+    for s in sessions[:64]:
         directory=Path(root)/s["directory"]
-        if directory.parent.resolve()!=Path(root).resolve():continue
-        candidates=[(directory/'native-fault.txt','native'),(directory/'worker-fault.txt','worker'),
-                    (Path(root).parent/f"gui-hang-{s.get('pid')}.txt",'hang')]
+        if directory.is_symlink() or directory.resolve().parent!=Path(root).resolve():continue
+        public_id=privacy.identity(s["directory"], sanitizer)
+        candidates=[(directory/'native-fault.txt','native'),(directory/'worker-fault.txt','worker')]
+        if type(s.get('pid')) is int:
+            candidates.append((Path(root).parent/f"gui-hang-{s['pid']}.txt",'hang'))
         for path,kind in candidates:
             try:
-                if path.is_file() and path.stat().st_size:
+                if path.is_file() and not path.is_symlink() and path.stat().st_size:
                     size=path.stat().st_size
-                    with path.open('rb') as stream:raw=stream.read(128*1024).decode('utf8','replace')
-                    lines=[]
-                    for line in raw.splitlines():
-                        match=re.search(r'File "([^"]+)", line (\d+)(.*)',line)
-                        if match:lines.append(f'File "{Path(match[1]).name}", line {match[2]}{sanitizer.string(match[3])}')
-                        elif re.match(r'^(Windows fatal exception|Fatal Python error|Thread |Current thread |Timeout |Stack )',line):lines.append(sanitizer.string(line))
-                    files[f"crash/{s['directory']}-{kind}.txt"]='\n'.join(lines).encode('utf8')
+                    with path.open('rb') as stream:
+                        stream.seek(max(0, size - 128*1024))
+                        raw=stream.read(128*1024).decode('utf8','replace')
+                    lines=list(privacy.crash_lines(raw))
+                    name=f"crash/{public_id}-{kind}.txt"
+                    files[name]='\n'.join(lines).encode('utf8')
+                    crashes.append(dict(session=public_id, kind=kind, lines=lines[-12:]))
                     if size>128*1024:data['missing'].append(dict(reason='attachment_truncated',attachment=kind,omitted_bytes=size-128*1024))
             except OSError as exc:data['missing'].append(dict(reason=type(exc).__name__,attachment=kind))
+    live = studio if scope in ('session', 'recent') else None
+    details = evidence.snapshot(data['events'], environment['build'], live, exports, crashes, inventory)
+    files['diagnostics.json'] = json.dumps(details, ensure_ascii=False, indent=2, allow_nan=False).encode('utf8')
     # Optional duplicates/captures must not make every event unrecoverable.
     for name in ['readable.log','playback-diagnostic.json',*[k for k in files if k.startswith('crash/')],
                  *reversed([k for k in files if k.startswith('exports/')])]:
@@ -694,6 +738,7 @@ def export_report(target, *, root, instance=None, scope="recent", start=None, en
             omitted=len(files.pop(name))
             data['missing'].append(dict(stage='budget',reason='optional_attachment_omitted',attachment=name,bytes=omitted))
     # Include attachment failures in both views of the same export result.
+    data['missing'] = privacy.missing(data['missing'], sanitizer)
     note=summary(data,report_id,description,report)
     files['README.txt']=note.encode('utf8')
     manifest=dict(format_version=FORMAT_VERSION,report_id=report_id,created=now(),scope=scope,
@@ -701,7 +746,7 @@ def export_report(target, *, root, instance=None, scope="recent", start=None, en
                   context_event_count=len(data.get('context_events',[])),serialized_event_count=len(retained),
                   status="partial" if data["missing"] or any(v for k,v in data["losses"].items() if any(word in k for word in ('failed','dropped','rotated','truncated','suppressed','omitted'))) else "complete",
                   missing=data["missing"][:128],missing_count=len(data['missing']),losses=data["losses"],upstream_task_ids=data["upstream_task_ids"],
-                  content_included=bool(content),dumps_included=False,
+                  content_included='selected-content.json' in files,dumps_included=False,
                   files=[dict(name=k,bytes=len(v)) for k,v in files.items()])
     files["manifest.json"]=json.dumps(manifest,ensure_ascii=False,indent=2).encode("utf8")
     if sum(map(len,files.values()))>MAX_EXPORT_BYTES:raise ValueError("診斷內容超過 32 MiB，請縮小時間範圍")
@@ -713,7 +758,7 @@ def export_report(target, *, root, instance=None, scope="recent", start=None, en
             for name,value in files.items():z.writestr(name,value)
         phase='zip_verification'
         with zipfile.ZipFile(temp) as z:
-            required={'README.txt','manifest.json','environment.json','events.jsonl'}
+            required={'README.txt','manifest.json','environment.json','events.jsonl','diagnostics.json'}
             if z.testzip() is not None or not required.issubset(z.namelist()):raise OSError("ZIP verification failed")
             checked=json.loads(z.read('manifest.json'))
             checked_environment=json.loads(z.read('environment.json'))

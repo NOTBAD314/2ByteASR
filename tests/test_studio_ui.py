@@ -3,6 +3,7 @@ import threading
 from pathlib import Path
 
 import pytest
+from tests.studio_page_lifetime import dispose_test_pages  # noqa: F401
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -47,6 +48,7 @@ from twobyteasr.studio.studio_ui import (
     media_relink_warning,
     render_style_sample,
 )
+
 
 
 def test_style_sample_pixels_use_fill_not_outline():
@@ -800,7 +802,9 @@ def test_open_project_recovers_newer_autosave_and_save_commits_it(tmp_path, monk
     assert page.project.cues[0].text == "强退前修改"
     assert page._recovered_autosave_pending is True
     assert "自动保存" in page.save_state.text() and "恢复" in page.save_state.text()
+    from tests.test_studio_manual_save import drain
     page.save()
+    drain(page)
     assert page._recovered_autosave_pending is False
     assert load_project(path).cues[0].text == "强退前修改"
     page.close_page()
@@ -836,7 +840,9 @@ def test_formal_save_waits_for_running_autosave(tmp_path, monkeypatch):
     page._autosave_timer.start()
     threading.Timer(0.05, release_autosave.set).start()
 
+    from tests.test_studio_manual_save import drain
     page.save()
+    drain(page)
 
     assert write_order == ["autosave", "formal"]
     assert not page._autosave_timer.isActive()
@@ -1117,12 +1123,26 @@ def test_selected_style_scope_isolated_from_unselected_cues(tmp_path, monkeypatc
     page.open_project(_path(tmp_path))
     page._timeline_selection_changed({"a"})
     page.style_scope.setCurrentIndex(page.style_scope.findData("selected"))
+    def visuals():
+        return [resolve_cue_visual(page.project, cue) for cue in page.project.cues]
+    before = visuals()
+    steps = page.undo_stack.index()
     page.style_font_size.setValue(101)
     page._commit_style_now()
-    assert page.project.cues[0].style_id.startswith("default-scope-")
-    assert page.project.cues[1].style_id == "default"
+    # A sparse appearance override now keeps the preset ID stable. Check
+    # the actual value, its scope and the exact undo/redo result.
+    first, second = page.project.cues
+    assert first.style_id == "default" and first.appearance_override["font_size"] == 101
+    assert first.appearance_override["original"]["font_size"] == 101
+    assert second.style_id == "default"
+    after = visuals()
+    assert after[0].style.font_size == 101 and after[0] != before[0]
+    assert after[1] == before[1] and page.undo_stack.index() == steps + 1
     page.undo_stack.undo()
     assert all(cue.style_id == "default" for cue in page.project.cues)
+    assert visuals() == before
+    page.undo_stack.redo()
+    assert visuals() == after
     page.close_page()
     page.deleteLater()
 
@@ -1164,10 +1184,7 @@ def test_style_inspector_updates_project_style_and_undoes(tmp_path, monkeypatch)
 
     page._apply_style()
     app.processEvents()
-    style = next(
-        item for item in page.project.styles
-        if item.id == page.project.cues[0].style_id
-    )
+    style = resolve_cue_visual(page.project, page.project.cues[0]).style
     assert (
         style.font_family,
         style.font_size,
@@ -1210,19 +1227,19 @@ def test_style_position_and_common_color_survive_save_and_compile(tmp_path, monk
     page.open_project(path)
     page.select_cue("a")
 
-    page._updating_style_ui = True
+    # Use the same per-field commits as the position controls and color picker.
     page.style_position_x.setValue(730)
     page.style_position_y.setValue(880)
-    page._updating_style_ui = False
+    page._commit_style_now()
     page._set_style_color(page.style_fill_color, "#F2A65A")
+    page._commit_style_now()
     app.processEvents()
+    from tests.test_studio_manual_save import drain
     page.save()
+    drain(page)
 
     loaded = load_project(path)
-    style = next(
-        item for item in loaded.styles
-        if item.id == loaded.cues[0].style_id
-    )
+    style = resolve_cue_visual(loaded, loaded.cues[0]).style
     assert (style.position_x, style.position_y, style.primary_color) == (730, 880, "#F2A65A")
     from twobyteasr.rendering.ass_compiler import compile_ass
     from twobyteasr.rendering.ass_font_units import ass_font_style

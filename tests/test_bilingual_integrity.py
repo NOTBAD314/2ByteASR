@@ -45,20 +45,42 @@ def test_e_uses_explicit_layer_and_submission_is_bound(tmp_path,monkeypatch,laye
     assert (p.project.cues[0].text if layer=='original' else translation_view(p.project)['a']['text'])=='edited'
     p.close_page();p.deleteLater();app.processEvents()
 
-def test_group_eye_never_hides_members_and_locate_exposes_actual_row(tmp_path,monkeypatch):
-    cues=[StudioCue('a',0,5000,'A',speaker_id='S00'),StudioCue('b',0,5000,'B',speaker_id='S01'),StudioCue('c',0,5000,'C',speaker_id='S02')]
-    app,p=_page(tmp_path,monkeypatch,cues)
-    from twobyteasr.recognition.speaker_roles import decide
-    p.project.speakers=[StudioSpeaker('S00'),StudioSpeaker('S01'),StudioSpeaker('S02')]
-    p.project.studio_state['speaker_roles']=decide(p.project,manual={'S00':'main','S01':'secondary','S02':'secondary'},expanded=False)
-    p.timeline.set_project(p.project)
+def test_group_eye_preserves_member_choices_and_explicit_expansion_exposes_actual_rows(tmp_path, monkeypatch):
+    from twobyteasr.recognition.speaker_roles import GROUP_KEY, decide
+    from twobyteasr.studio.studio_speaker_roles import SetSpeakerRolesCommand
     from twobyteasr.studio.studio_timeline import button_rect
-    row=next(rect for kind,key,rect in p.timeline._row_layout()[3] if kind=='group')
-    before=set(p.timeline.hidden_speakers)
-    p.timeline._group_header_clicked(button_rect('subtitle','visibility',row).center(),row)
-    assert p.timeline.hidden_speakers==before and p.timeline._group_expanded
-    p.timeline.set_group_expanded(False)
-    p.timeline.reveal_cue('b')
-    assert p.timeline._group_expanded
-    assert p.timeline._track_layout()[0]['S01']!=p.timeline._track_layout()[0]['S02']
-    p.close_page();p.deleteLater();app.processEvents()
+    speakers = [StudioSpeaker(key) for key in ('S00', 'S01', 'S02')]
+    cues = [StudioCue(key, 0, 5000, key.upper(), speaker_id=s.id) for key, s in zip('abc', speakers)]
+    app, page = _page(tmp_path, monkeypatch, cues, speakers=speakers)
+    try:
+        roles = decide(page.project, manual={'S00': 'main', 'S01': 'secondary', 'S02': 'secondary'})
+        page.undo_stack.push(SetSpeakerRolesCommand(page.project, roles, 'Group'))
+        timeline = page.timeline
+        timeline.reindex_project()
+        def click(action):
+            row = next(rect for kind, key, rect in timeline._row_layout()[3]
+                       if kind == 'group_header' and key == GROUP_KEY)
+            timeline._group_header_clicked(button_rect('subtitle', action, row).center(), row)
+            app.processEvents()
+
+        before = set(timeline.hidden_speakers)
+        assert set(timeline._group_members) == {'S01', 'S02'} and not timeline._group_expanded
+        click('visibility')
+        assert timeline._group_header_state()[0] and not timeline._group_expanded
+        assert timeline.hidden_speakers == before | {GROUP_KEY}
+        assert not timeline.hidden_speakers.intersection({'S01', 'S02'})
+        click('visibility')
+        assert not timeline._group_header_state()[0] and timeline.hidden_speakers == before
+        # Like test_japanese_workspace_contract, selection keeps the chosen compact layout.
+        timeline.reveal_cue('b')
+        assert not timeline._group_expanded
+        click('more')
+        assert timeline.hidden_speakers == before and timeline._group_expanded
+        timeline.reveal_cue('b')
+        assert timeline._group_expanded
+        assert timeline._track_layout()[0]['S01'] != timeline._track_layout()[0]['S02']
+        assert [c.speaker_id for c in page.project.cues] == ['S00', 'S01', 'S02']
+    finally:
+        page.close_page()
+        page.deleteLater()
+        app.processEvents()

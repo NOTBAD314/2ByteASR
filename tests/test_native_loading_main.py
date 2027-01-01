@@ -42,17 +42,21 @@ def test_native_cover_is_outermost_of_video_handoff(monkeypatch):
 
 
 @pytest.mark.parametrize('verified', [False, True])
-def test_editor_cannot_be_exposed_before_cover_submission_is_verified(verified):
+@pytest.mark.parametrize('entering', [False, True])
+def test_editor_cannot_be_exposed_before_cover_submission_is_verified(verified, entering):
     events = []
     studio = NS(video=NS(_paused=False, set_paused=lambda value: events.append(('pause', value))))
     session = NS(active=True, uses_native_cover=True,
                  native_cover_state=lambda: {'verified': verified},
-                 view=NS(raise_=lambda: events.append('raise-cover')))
+                 view=NS(raise_=lambda: events.append('raise-cover'), _show_hide_fade=NS(entering=lambda: entering)))
     window = NS(_studio_loading_session=session, built_page=lambda name: studio,
                 _switch_page=lambda page: events.append(('show', page)),
                 _loading_surface_painted=lambda: events.append('queued-work'))
     MainWindow._present_native_loading_destination(window)
-    assert events == ([('pause', True), ('show', studio), 'raise-cover', 'queued-work'] if verified else [])
+    if entering:
+        assert events == (['queued-work'] if verified else [])
+    else:
+        assert events == ([('pause', True), ('show', studio), 'raise-cover', 'queued-work'] if verified else [])
 
 
 @pytest.mark.parametrize('native', [False, True])

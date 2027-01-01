@@ -386,13 +386,34 @@ class SubtitleFilesPage(QWidget):
         if not self.isHidden():
             self._wait.start()
 
+    def clear_preview(self):
+        self._wait.stop()
+        self.engine.forget()
+        self.text.clear()
+
     def _ask(self) -> None:
         data = self.choice.currentData()
         if self.isHidden() or not data:
             self.text.setPlainText("")
             return
         try:
-            self.engine.ask(self.w.project, PreviewFile(*data), self.options())
+            preflight = self.w._preflight
+            revision = None
+            if preflight is not None:
+                checked = preflight.checked
+                if preflight.pending or checked is None or preflight.error:
+                    # Completion calls refresh() for the visible subtitle page.
+                    self.clear_preview()
+                    return
+                if not checked.revision.current(self.w.project):
+                    self.clear_preview()
+                    preflight.recheck_preview()
+                    return
+                revision = checked.subtitle_revision
+                if revision is None:
+                    self.clear_preview()
+                    return
+            self.engine.ask(self.w.project, PreviewFile(*data), self.options(), verified=revision)
         except Exception as exc:        # an edit that is not finished, or a document the export would refuse as well
             self._write(str(exc), "")
 

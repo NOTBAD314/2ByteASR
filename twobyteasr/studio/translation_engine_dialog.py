@@ -57,6 +57,7 @@ QProgressBar#engineProgress::chunk {{ background: {t.accent}; border-radius: 5px
 class _Job(QObject):
     """The one download of this app; it outlives the window that started it."""
     changed = Signal()
+    selection_changed = Signal()
     _told = Signal(int, str, object)
     _ended = Signal(str)
 
@@ -140,6 +141,8 @@ class _Job(QObject):
         self.notice = '' if error else ('引擎已就绪，请选择模型' if self.key == 'engine' else '本机翻译已就绪')
         self.key, self.error, self.text = '', error, ''
         self.changed.emit()
+        if not error:
+            self.selection_changed.emit()
 
 
 _job: _Job | None = None
@@ -334,10 +337,12 @@ class TranslationEngineDialog(QDialog):
             bind_text(self.engine_note, '引擎 {version} 已安装 · 以上来源仅用于三个模型的 GGUF 权重', version=local.ENGINE)
         else:
             prefix = local.partial_bytes()
-            bind_text(self.engine_note, '先从 GitHub 下载引擎 {version}（{size}），再从所选来源下载权重。'
-                      '无法访问 GitHub 时，请先导入 {name}。本地 GGUF 也需要引擎。{resume}',
+            bind_text(self.engine_note, '引擎 {version}（{size}）优先从 GitHub 下载，失败后自动换镜像并核对 SHA-256。'
+                      '离线使用请点「导入引擎 ZIP」，选择未解压的 {name}，再选 GGUF 文件。{resume}',
                       version=local.ENGINE, size=size_words(local.ENGINE_BYTES), name=local.ENGINE_ARCHIVE,
                       resume=(' 引擎可续传：' + size_words(prefix)) if prefix else '')
+            self.import_engine.setToolTip(f"{local.ENGINE_SOURCES[0]['url']}/{local.ENGINE_ARCHIVE}\n"
+                                          f"SHA-256  {local.ENGINE_SHA256}")
         self.cards[''].show_state(chosen=not use, usable=True)
         for key in ORDER:
             model, card = self._model(key), self.cards[key]
@@ -403,6 +408,7 @@ class TranslationEngineDialog(QDialog):
     def _choose(self, key) -> None:
         self._said = self.job.error = self.job.notice = ''
         local.choose(key)
+        self.job.selection_changed.emit()
         self.refresh()
 
     def _open_settings(self) -> None:
@@ -443,6 +449,7 @@ class TranslationEngineDialog(QDialog):
                 self.job.start('file', path=path)
             else:
                 local.activate_file(path)
+                self.job.selection_changed.emit()
         except (ValueError, OSError):
             self._said = '这个文件不是 Hy-MT 翻译模型。别的本地模型请在「AI 文字服务」里填它的接口地址。'
         self.refresh()
@@ -453,6 +460,7 @@ class TranslationEngineDialog(QDialog):
         if QMessageBox.question(self, str(tr('删除模型')), str(question)) == QMessageBox.StandardButton.Yes:
             try:
                 local.remove(model)
+                self.job.selection_changed.emit()
             except OSError as exc:
                 self._said = str(exc)
             self.refresh()

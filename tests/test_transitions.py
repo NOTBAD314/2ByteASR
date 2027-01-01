@@ -14,6 +14,9 @@ import pytest
 def app():
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
+    # The animation tests specify full motion independently of the host OS.
+    # Reduced-motion cases still turn the property on and check it separately.
+    app.setProperty('reduceMotion', False)
     from twobyteasr.design import press_motion, transitions
     press_motion.install(app)
     transitions.install(app)

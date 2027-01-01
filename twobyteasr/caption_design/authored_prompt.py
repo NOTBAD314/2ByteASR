@@ -72,12 +72,14 @@ def compose(parts, *, schema=None):
         labels_and_separators_utf8_bytes=len(message.encode('utf8'))-sum(x['utf8_bytes'] for x in breakdown.values()))
 
 
-def assemble(ledger, *, direction=None, schema=None, artifact_identity=None):
+def assemble(ledger, *, direction=None, schema=None, artifact_identity=None, fresh_artwork=False):
     from .design_guidance import load_design_guidance, chosen_techniques
     from .caption_material_direction import MOTION_DELIVERY, TEXT_EMPHASIS_DELIVERY, MATERIAL_DIRECTION
     from .authored_theme_contract import AUTHORED_TECHNICAL_DELIVERY
-    raw = ledger.value['raw_user_prompt']
     context = ledger.value.get('creative_context', {})
+    # The immutable original prompt hash still identifies the editor's request.
+    # A new direction and its later touch-ups use the new brief for design.
+    raw = context.get('artwork_brief') or ledger.value['raw_user_prompt']
     context = dict(context)
     if 'references' in context:
         context['references']=[{k:r.get(k) for k in ('role','sha256','exists')}
@@ -97,8 +99,10 @@ def assemble(ledger, *, direction=None, schema=None, artifact_identity=None):
         'user_requirement': raw,
         'caption_and_resources': canonical(compact_context(context)),
         'step_contract': (
-            '只实现下方一个已保存方向，返回下方约定的完整源码工件。不要重新构思方向，不复述说明，'
-            '不回传共享字体、GSAP库或宿主时钟。保留完整设计意图、正文、时间和用户锁。'
+            ('按这次反馈从头构思一稿，重新提炼主题的可见依据、意象、轮廓、配色与动作，直接返回完整源码工件。'
+             '不受先前构图、结构和风格限制。' if fresh_artwork else
+             '只实现下方一个已保存方向，返回下方约定的完整源码工件。不要重新构思方向，不复述说明，')
+            + '不回传共享字体、GSAP库或宿主时钟。保留完整设计意图、正文、时间和用户锁。'
             '优先实现方向最有辨识度的字形、色彩和动作。次要技法可取舍，让图形、辉光和负形共同支撑核心意象。'
             '通过分组复用精细几何，避免无意义的节点堆积。先保证HTML、CSS、STAGE_CSS、PARAMETERS和END边界齐全。'
             '禁止为粒子或纹理连续编号复制几十个节点，优先用渐变或一个可伸缩图形表达。'
@@ -121,6 +125,8 @@ def assemble(ledger, *, direction=None, schema=None, artifact_identity=None):
         'design_direction': canonical(compact_direction(direction)) if direction is not None else '按用户主题自由设计短时动效作品；说明可辨识主题元素与入场/退出事件，不预设长框，不复述技术协议。',
         'design_skills': '\n\n'.join(paragraphs),
     }
+    if fresh_artwork:
+        parts.pop('design_direction')
     parts['motion_direction']=('用动作承接主题，进入与退出清楚，阅读段让主题部件保持有节奏的局部运动，正文要稳定。'
         '把功夫花在主轮廓、字面层次和一个明确的主题动作上。短句减少次要动作和行程，主体保留，不全场倍速，不改字幕时长。')
     from .caption_reference_search import prompt_evidence
@@ -165,7 +171,7 @@ def assemble(ledger, *, direction=None, schema=None, artifact_identity=None):
     message,assembly=compose(parts,schema=schema)
     before = dict(parts)
     before['caption_and_resources'] = context
-    if direction is not None:
+    if direction is not None and not fresh_artwork:
         before['design_direction'] = {k:v for k,v in direction.items() if k not in ('generated_source','generated_source_hash')}
     assembly['compaction'] = dict(policy='semantic-selection-1', before=compose(before,schema=schema)[1],
         after_components=assembly['components'], actions=['retain exact user requirement and locks',

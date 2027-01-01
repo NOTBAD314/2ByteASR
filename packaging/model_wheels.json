@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "policy": "Bundle only compatible model-runtime wheels verified against official release checksums; use private uv with fixed constraints, fetch missing distributions from official indexes.",
+  "policy": "Bundle the shared and main Windows cache plus offline build tools. Fetch optional Python 3.12 model wheels on demand using the locked checksums. Verify retained copies on upgrade.",
   "wheels": [
     {
       "file": "accelerate-1.12.0-py3-none-any.whl",
@@ -162,13 +162,6 @@
       "size_bytes": 566395,
       "url": "https://files.pythonhosted.org/packages/a8/af/48ac8483240de756d2438c380746e7130d1c6f75802ef22f3c6d49982787/huggingface_hub-0.36.2-py3-none-any.whl",
       "checksum_source": "https://pypi.org/pypi/huggingface_hub/0.36.2/json"
-    },
-    {
-      "file": "huggingface_hub-1.24.0-py3-none-any.whl",
-      "sha256": "6ed4120a84a6beec900640aa7e346bd766a6b7341e41526fef5dc8bd81fb7d59",
-      "size_bytes": 771904,
-      "url": "https://files.pythonhosted.org/packages/5f/c3/aeaaf3911d2529614be18d1c8b5496afc185560e76568063d517283318af/huggingface_hub-1.24.0-py3-none-any.whl",
-      "checksum_source": "https://pypi.org/pypi/huggingface_hub/1.24.0/json"
     },
     {
       "file": "hyperpyyaml-1.2.3-py3-none-any.whl",
@@ -339,13 +332,6 @@
       "checksum_source": "https://pypi.org/pypi/pyyaml/6.0.3/json"
     },
     {
-      "file": "pyyaml-6.0.3-cp312-cp312-win_amd64.whl",
-      "sha256": "5fcd34e47f6e0b794d17de1b4ff496c00986e1c83f7ab2fb8fcfe9616ff7477b",
-      "size_bytes": 154003,
-      "url": "https://files.pythonhosted.org/packages/86/bf/899e81e4cce32febab4fb42bb97dcdf66bc135272882d1987881a4b519e9/pyyaml-6.0.3-cp312-cp312-win_amd64.whl",
-      "checksum_source": "https://pypi.org/pypi/pyyaml/6.0.3/json"
-    },
-    {
       "file": "qwen_asr-0.0.6-py3-none-any.whl",
       "sha256": "b9c55a38413298f3a990a4475467399daec6e8f4172363053fc42e2166c2dfd3",
       "size_bytes": 141603,
@@ -465,13 +451,6 @@
       "checksum_source": "https://pypi.org/pypi/soxr/1.1.0/json"
     },
     {
-      "file": "soxr-1.1.0-cp312-abi3-win_amd64.whl",
-      "sha256": "6ae2a174bffea94e8ead857dad85999d3f49f091774dbad5b046c0417d7092f4",
-      "size_bytes": 174357,
-      "url": "https://files.pythonhosted.org/packages/b0/4d/621e4150e4815246ad552d215a8a294a90143fedd19ee442cf82d3b3abc8/soxr-1.1.0-cp312-abi3-win_amd64.whl",
-      "checksum_source": "https://pypi.org/pypi/soxr/1.1.0/json"
-    },
-    {
       "file": "soynlp-0.0.493-py3-none-any.whl",
       "sha256": "2aed0ced1f0f74f7bdd0bdc24a979c5cb9ee4a28393642db52a83d174ed65b7a",
       "size_bytes": 416753,
@@ -514,24 +493,10 @@
       "checksum_source": "https://download.pytorch.org/whl/cpu/torch/"
     },
     {
-      "file": "torch-2.11.0+cpu-cp312-cp312-win_amd64.whl",
-      "sha256": "1abeaa46fa7532ed35ed79146f4de5d7a9d4b30462c98052ea4ddfe781ea3eca",
-      "size_bytes": 114469197,
-      "url": "https://download-r2.pytorch.org/whl/cpu/torch-2.11.0%2Bcpu-cp312-cp312-win_amd64.whl",
-      "checksum_source": "https://download.pytorch.org/whl/cpu/torch/"
-    },
-    {
       "file": "torchaudio-2.11.0+cpu-cp310-cp310-win_amd64.whl",
       "sha256": "fae220128cbfe060c663fbb2a1967b88c605f9eb49b535903cca694011662534",
       "size_bytes": 326401,
       "url": "https://download-r2.pytorch.org/whl/cpu/torchaudio-2.11.0%2Bcpu-cp310-cp310-win_amd64.whl",
-      "checksum_source": "https://download.pytorch.org/whl/cpu/torchaudio/"
-    },
-    {
-      "file": "torchaudio-2.11.0+cpu-cp312-cp312-win_amd64.whl",
-      "sha256": "95d517bd1a0a28dacd1c37550ced95cab64f3a7a4ef9b8219b41049388a71163",
-      "size_bytes": 326400,
-      "url": "https://download-r2.pytorch.org/whl/cpu/torchaudio-2.11.0%2Bcpu-cp312-cp312-win_amd64.whl",
       "checksum_source": "https://download.pytorch.org/whl/cpu/torchaudio/"
     },
     {
@@ -540,13 +505,6 @@
       "size_bytes": 11993498,
       "url": "https://files.pythonhosted.org/packages/03/b8/e484ef633af3887baeeb4b6ad12743363af7cce68ae51e938e00aaa0529d/transformers-4.57.6-py3-none-any.whl",
       "checksum_source": "https://pypi.org/pypi/transformers/4.57.6/json"
-    },
-    {
-      "file": "transformers-5.14.1-py3-none-any.whl",
-      "sha256": "9db974c4079ede2d1a3ea7ca5a240df33f2cc26fc2b36ba64c5f2a4f43b6e725",
-      "size_bytes": 11625234,
-      "url": "https://files.pythonhosted.org/packages/6f/67/8d85ca2323233ae3c0365a659c4e52ee1f587b440e4bc577e7d8e4416d0f/transformers-5.14.1-py3-none-any.whl",
-      "checksum_source": "https://pypi.org/pypi/transformers/5.14.1/json"
     },
     {
       "file": "typing_extensions-4.16.0-py3-none-any.whl",
@@ -568,6 +526,50 @@
       "size_bytes": 72494,
       "url": "https://files.pythonhosted.org/packages/0b/2c/87f3254fd8ffd29e4c02732eee68a83a1d3c346ae39bc6822dcbcb697f2b/wheel-0.45.1-py3-none-any.whl",
       "checksum_source": "https://pypi.org/pypi/wheel/0.45.1/json"
+    }
+  ],
+  "on_demand": [
+    {
+      "file": "huggingface_hub-1.24.0-py3-none-any.whl",
+      "sha256": "6ed4120a84a6beec900640aa7e346bd766a6b7341e41526fef5dc8bd81fb7d59",
+      "size_bytes": 771904,
+      "url": "https://files.pythonhosted.org/packages/5f/c3/aeaaf3911d2529614be18d1c8b5496afc185560e76568063d517283318af/huggingface_hub-1.24.0-py3-none-any.whl",
+      "checksum_source": "https://pypi.org/pypi/huggingface_hub/1.24.0/json"
+    },
+    {
+      "file": "pyyaml-6.0.3-cp312-cp312-win_amd64.whl",
+      "sha256": "5fcd34e47f6e0b794d17de1b4ff496c00986e1c83f7ab2fb8fcfe9616ff7477b",
+      "size_bytes": 154003,
+      "url": "https://files.pythonhosted.org/packages/86/bf/899e81e4cce32febab4fb42bb97dcdf66bc135272882d1987881a4b519e9/pyyaml-6.0.3-cp312-cp312-win_amd64.whl",
+      "checksum_source": "https://pypi.org/pypi/pyyaml/6.0.3/json"
+    },
+    {
+      "file": "soxr-1.1.0-cp312-abi3-win_amd64.whl",
+      "sha256": "6ae2a174bffea94e8ead857dad85999d3f49f091774dbad5b046c0417d7092f4",
+      "size_bytes": 174357,
+      "url": "https://files.pythonhosted.org/packages/b0/4d/621e4150e4815246ad552d215a8a294a90143fedd19ee442cf82d3b3abc8/soxr-1.1.0-cp312-abi3-win_amd64.whl",
+      "checksum_source": "https://pypi.org/pypi/soxr/1.1.0/json"
+    },
+    {
+      "file": "torch-2.11.0+cpu-cp312-cp312-win_amd64.whl",
+      "sha256": "1abeaa46fa7532ed35ed79146f4de5d7a9d4b30462c98052ea4ddfe781ea3eca",
+      "size_bytes": 114469197,
+      "url": "https://download-r2.pytorch.org/whl/cpu/torch-2.11.0%2Bcpu-cp312-cp312-win_amd64.whl",
+      "checksum_source": "https://download.pytorch.org/whl/cpu/torch/"
+    },
+    {
+      "file": "torchaudio-2.11.0+cpu-cp312-cp312-win_amd64.whl",
+      "sha256": "95d517bd1a0a28dacd1c37550ced95cab64f3a7a4ef9b8219b41049388a71163",
+      "size_bytes": 326400,
+      "url": "https://download-r2.pytorch.org/whl/cpu/torchaudio-2.11.0%2Bcpu-cp312-cp312-win_amd64.whl",
+      "checksum_source": "https://download.pytorch.org/whl/cpu/torchaudio/"
+    },
+    {
+      "file": "transformers-5.14.1-py3-none-any.whl",
+      "sha256": "9db974c4079ede2d1a3ea7ca5a240df33f2cc26fc2b36ba64c5f2a4f43b6e725",
+      "size_bytes": 11625234,
+      "url": "https://files.pythonhosted.org/packages/6f/67/8d85ca2323233ae3c0365a659c4e52ee1f587b440e4bc577e7d8e4416d0f/transformers-5.14.1-py3-none-any.whl",
+      "checksum_source": "https://pypi.org/pypi/transformers/5.14.1/json"
     }
   ]
 }

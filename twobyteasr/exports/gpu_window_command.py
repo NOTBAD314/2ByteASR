@@ -8,6 +8,22 @@ from .ffmpeg_paths import filter_path
 from .native_frame_windows import NativeRouteUnavailable
 
 
+def transfer_failure(spec, error):
+    """Retry only failed Vulkan/CUDA interop, preserving the authored shader."""
+    if not spec.get('shader_gpu') or spec.get('host_bridge'):
+        return False
+    evidence = getattr(error, 'evidence', {})
+    message = ' '.join([str(error), *map(str, evidence.get('first_errors') or ())]).lower()
+    if (evidence.get('category') in {'output_io', 'audio_mux', 'command_length', 'stuck'}
+            or evidence.get('termination') or any(t in message for t in (
+                'device lost', 'device removed', 'out of memory', 'cuda_error_device_unavailable',
+                'cuda_error_context_is_destroyed', 'cuda_error_launch_failed', 'disk full'))):
+        return False
+    return any(t in message for t in ('cuimportexternal', 'could not derive cuda device',
+        'failed to transfer data to output frame', 'failed to transfer data from hardware frame',
+        'failed to import vulkan', 'failed to map frame', 'failed to derive cuda'))
+
+
 def compile_effect_window(ffmpeg, job, graph, spec, ass_filter, start, rate, count):
     source = start + spec['offset']
     first = (start-spec['origin'])*rate
@@ -61,12 +77,12 @@ def compile_effect_window(ffmpeg, job, graph, spec, ass_filter, start, rate, cou
         cache = private_prefix(ffmpeg,out.name)
         if cache:
             options += ':shader_cache='+filter_path(cache)
-        # CUDA may reject Vulkan's Win32 external allocation even with
-        # separate image planes. Bridge the final NV12 frame without
-        # rescaling or changing the shader, clock or encoder.
-        import os
-        transfer = ('hwdownload,format=nv12,hwupload_cuda' if os.name == 'nt'
+        # Derive CUDA from this Vulkan device. Some Win32 drivers reject
+        # the allocation. Only a failed transfer needs the host bridge.
+        from .export_run_log import note_export
+        transfer = ('hwdownload,format=nv12,hwupload_cuda' if spec.get('host_bridge')
                     else 'hwupload=derive_device=cuda')
+        note_export('gpu_effect_transfer', dict(filter=transfer, first=int(first), count=count))
         chain += clock_pad+f'setparams=colorspace={matrix}:chroma_location=center,{options},{transfer}[fxvideo]'
         filters.append(chain)
         chain = '[fxvideo]'

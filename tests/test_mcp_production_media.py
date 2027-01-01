@@ -62,7 +62,7 @@ class Harness(media.MediaOperations):
         self.cancel_callbacks.pop(job['job_id'], None)
 
     def fail_job(self, job, exc):
-        job.update(status='failed', error=str(exc))
+        job.update(status='failed', error=str(exc), error_code=getattr(exc, 'code', None))
         self.cancel_callbacks.pop(job['job_id'], None)
 
     def public_job(self, job):
@@ -263,22 +263,39 @@ def test_save_calls_controller_and_reads_real_project(tmp_path):
     host.project = host.page.project = SubtitleProject(media=StudioMedia('', duration_ms=1000))
     host.project.project_id = 'p1'
     calls = []
-    def save(**kwargs):
-        calls.append('native-controller')
-        save_project(host.project, host.page.session.project_path)
+    def save(*, on_finished):
+        calls.append(on_finished)
+        return 'save-1'
     host.page.project_controller = SimpleNamespace(save=save)
-    result = host.op_save_project('p1', 2)
-    assert calls == ['native-controller']
+    job = host.op_save_project('p1', 2)
+    complete, = calls
+    assert job['save_id'] == 'save-1' and job['status'] == 'running' and 'result' not in job
+    path = save_project(host.project, host.page.session.project_path)
+    complete(path, None)
+    finished = host.get_owned_job(job['job_id'], 'save_project')
+    assert finished['status'] == 'completed'
+    result = finished['result']
     assert result['saved'] is True
-    assert result['size_bytes'] > 0
+    assert result['size_bytes'] == path.stat().st_size > 0
+    assert (result['project_id'], result['revision']) == ('p1', 2)
 
 
-def test_save_does_not_claim_success_when_controller_rejects(tmp_path):
+@pytest.mark.parametrize("started", [True, False])
+def test_save_does_not_claim_success_when_controller_rejects(tmp_path, started):
     host = Harness(tmp_path)
-    host.page.project_controller = SimpleNamespace(save=lambda **kwargs: kwargs['message_box_fn']('保存失败', 'disk full'))
-    with pytest.raises(BridgeError) as exc:
-        host.op_save_project('p1', 2)
-    assert exc.value.code == 'save_failed'
+    pending = []
+    def save(*, on_finished):
+        pending.append(on_finished)
+        return 'save-1' if started else None
+    host.page.project_controller = SimpleNamespace(save=save)
+    job = host.op_save_project('p1', 2)
+    if started:
+        assert job['status'] == 'running'
+        pending[0](None, OSError('disk full'))
+    failed = host.get_owned_job(job['job_id'], 'save_project')
+    assert failed['status'] == 'failed' and failed['error_code'] == 'save_failed'
+    assert ('disk full' if started else '未启动') in failed['error']
+    assert 'result' not in failed and not host.page.session.project_path.exists()
 
 
 def test_create_uses_native_creation_primitives_and_preserves_original(tmp_path, monkeypatch):
@@ -361,16 +378,18 @@ def test_native_render_produces_decodable_video_without_gui_input(tmp_path, monk
     from twobyteasr.media import media_availability
     from twobyteasr.system import platform_media
     from twobyteasr.exports import studio_render
-    ffprobe = os.environ.get('TWOBYTEASR_TEST_FFPROBE') or shutil.which('ffprobe')
+    bundled = platform_media.ffmpeg_tool('ffprobe')
+    ffprobe = os.environ.get('TWOBYTEASR_TEST_FFPROBE') or (bundled if bundled.is_file() else shutil.which('ffprobe'))
     if not ffprobe or not Path(ffprobe).is_file():
         pytest.skip('real render integration requires FFprobe/FFmpeg')
     ffmpeg = Path(ffprobe).with_name('ffmpeg' + Path(ffprobe).suffix)
     if not ffmpeg.is_file():
         pytest.skip('real render integration requires FFmpeg beside FFprobe')
     app = QApplication.instance() or QApplication([])
-    monkeypatch.setenv('2BYTEASR_INSTALL_ROOT', str(Path(ffprobe).parents[3]))
+    # A standalone FFprobe on PATH need not be inside tools/ffmpeg/bin.
+    monkeypatch.setenv('2BYTEASR_INSTALL_ROOT', str(Path(__file__).resolve().parents[1]))
     monkeypatch.setattr(media_service.GLOBAL_MEDIA_SERVICE, 'ffprobe_path', Path(ffprobe))
-    monkeypatch.setattr(platform_media, 'ffmpeg_tool', lambda: ffmpeg)
+    monkeypatch.setattr(platform_media, 'ffmpeg_tool', lambda name='ffmpeg': {'ffmpeg': ffmpeg, 'ffprobe': Path(ffprobe)}[name])
     # The separate availability subprocess cannot inherit monkeypatched tool
     # paths. Keep its probe real, in-process, against the explicit test binary.
     def probe(sources, **kwargs):
@@ -383,14 +402,14 @@ def test_native_render_produces_decodable_video_without_gui_input(tmp_path, monk
     source = tmp_path / 'synthetic-test-only.mp4'
     subprocess.run([str(ffmpeg), '-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x64:r=10:d=1',
                     '-f', 'lavfi', '-i', 'anullsrc=r=16000:cl=mono', '-shortest', '-c:v', 'libx264',
-                    '-c:a', 'aac', str(source)], check=True, capture_output=True)
+                    '-c:a', 'aac', str(source)], check=True, capture_output=True, timeout=30)
     project = studio_project.project_from_runtime_cues(str(source), [])
     target = tmp_path / 'result.mp4'
     result = media._render(project, str(tmp_path / 'work.2byteproj'), tmp_path, target,
                            SimpleNamespace(is_cancelled=False), lambda value: None)
     assert result['size_bytes'] > 0
     subprocess.run([str(ffmpeg), '-v', 'error', '-i', str(target), '-f', 'null', '-'],
-                    check=True, capture_output=True)
+                    check=True, capture_output=True, timeout=30)
     assert app is not None
 
 

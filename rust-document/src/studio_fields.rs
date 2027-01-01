@@ -108,6 +108,24 @@ impl Document {
         admit: bool,
     ) -> Result<bool> {
         let entries = delta.as_array().context("invalid field batch")?;
+        // Native lock edits live on tracks until the next projection. The field
+        // path below reads the imported lock lists, which can be stale in either
+        // direction. A caption projection resolves the effective parent first.
+        if admit && self.native_edited {
+            let speaker_fields = entries.iter().any(|r| {
+                r[0][0] == "cues" || (r[0][0] == "studio_state"
+                    && matches!(r[0][1].as_str(), Some("locked_speakers" | "subtitle_track_locks")))
+            });
+            let video_fields = entries.iter().any(|r| matches!(r[0][0].as_str(), Some("video_tracks" | "edit_sequence")));
+            if (speaker_fields || video_fields) && self.tracks.iter().any(|(key, track)| {
+                self.base_tracks.get(key).is_some_and(|base| {
+                    (speaker_fields && track.kind == "cue" && (base.locked != track.locked || base.enabled != track.enabled))
+                        || (video_fields && key == "video:V1" && base.locked != track.locked)
+                })
+            }) {
+                return Ok(false);
+            }
+        }
         let mut projected = json!({"studio_state":{},"generation_metadata":{}});
         let mut targets = HashMap::<(String, usize), (String, usize)>::new();
         let mut fields = HashSet::new();
@@ -138,7 +156,9 @@ impl Document {
                                 | "translation_records"
                                 | "translations"
                         )
-                        || (key == "manual_caption_text" && admit && self.native_edited)
+                        || (key == "manual_caption_text" && admit && (self.native_edited
+                            || self.tracks.values().any(|t| t.kind == "cue" && t.locked)
+                            || self.root["studio_state"]["locked_cue_ids"].as_array().is_some_and(|v| !v.is_empty())))
                         || (key == "cue_statuses"
                             && self.rows.values().any(|r| {
                                 r.caption_words.as_ref().is_some_and(|own| own.review)

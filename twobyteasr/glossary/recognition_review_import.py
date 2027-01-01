@@ -65,7 +65,8 @@ def _build_existing_review(project, entries):
         if detail.get('input_text'):
             sources[int(ref[8:])] = (row,detail)
     index = defaultdict(list)
-    cues = {c.id:c for c in project.cues}
+    from ..projects.document_read import read_records_only
+    cues = {c.id:c for c in read_records_only(project)}
     for cue_id,record in (project.generation_metadata.get('segmentation_source_spans') or {}).get('cues',{}).items():
         cue = cues.get(cue_id)
         if cue is None or cue_id not in entries:

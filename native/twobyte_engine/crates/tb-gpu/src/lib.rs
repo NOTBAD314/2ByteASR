@@ -7,10 +7,13 @@
 //! This crate knows nothing about Python.
 
 mod context;
+mod filters;
 mod pool;
+pub mod readback;
 pub mod reference;
 mod renderer;
 mod surface;
+pub mod yuv;
 
 use std::fmt;
 
@@ -32,6 +35,8 @@ pub enum GpuError {
     BadPixels { expected: usize, found: usize },
     /// Nothing has been rendered yet.
     NoFrame,
+    /// FIFO backpressure. No frame has been dropped.
+    ReadbackFull,
     Surface(String),
     /// The graphics driver rejected an operation.
     Driver(String),
@@ -50,6 +55,7 @@ impl fmt::Display for GpuError {
                 write!(f, "expected {expected} bytes of pixels, got {found}")
             }
             Self::NoFrame => write!(f, "no frame has been rendered yet"),
+            Self::ReadbackFull => write!(f, "readback queue is full, pop the oldest frame first"),
             Self::Surface(message) => write!(f, "window surface: {message}"),
             Self::Driver(message) => write!(f, "graphics driver error: {message}"),
         }

@@ -303,6 +303,51 @@ def test_whole_run_clones_from_the_original_and_adds_tracks_in_one_undo_step(tmp
     assert [(track.id, track.muted) for track in project.audio_tracks] == before
 
 
+def heard(path, lines, *, quiet_first=200):
+    """The mean level in the middle of every line, and in the middle of every pause between two lines."""
+    rate, data = read_wav(path)
+    level = lambda middle: float(np.abs(data[int((middle - 40) * rate / 1000):int((middle + 40) * rate / 1000)]).mean())  # noqa: E731
+    pauses = [(quiet_first + lines[0][0]) / 2] + [(one[1] + two[0]) / 2 for one, two in zip(lines, lines[1:])]
+    return [level((start + end) / 2) for start, end in lines], [level(middle) for middle in pauses]
+
+
+@pytest.mark.parametrize('count', [98, 99, 100, 101, 1200])
+def test_the_original_is_turned_down_under_every_line_of_a_long_film(tmp_path, count):
+    """FFmpeg refuses a sum of 99 terms; the failure came after every voice had been made."""
+    lines = [(400 + number * 1000, 900 + number * 1000) for number in range(count)]
+    bed = tone(tmp_path / 'bed.wav', count + 1, rate=48000, frequency=220, amplitude=.2)
+    under, between = heard(dubbing.duck_bed(bed, lines[::-1], tmp_path / 'ducked.wav'), lines)
+    assert max(under) < .03 and min(between) > .1
+    silence = tone(tmp_path / 'dub.wav', count + 1, amplitude=0)
+    mixed = dubbing.mix(silence, tmp_path / 'mix.wav', bed=bed, bed_mode='duck', intervals=lines)
+    under, between = heard(mixed, lines)
+    assert max(under) < .03 and min(between) > .1
+    assert not list(tmp_path.glob('*.filters.txt')) and not list(tmp_path.glob('*.part*'))
+
+
+def test_lines_that_nearly_touch_are_one_stretch_and_no_line_changes_nothing():
+    assert dubbing.duck_expression([]) == '1'
+    one = dubbing.duck_expression([(1000, 2000)])
+    assert one == 'if(between(t,1.000,2.000),0.1778,1)'
+    assert dubbing.duck_expression([(1500, 2000), (1000, 1200), (1100, 1300)]) == one
+    assert dubbing.duck_expression([(1000, 2000), (2301, 3000)]) == (
+        'if(if(lt(t,2.301),between(t,1.000,2.000),between(t,2.301,3.000)),0.1778,1)')
+
+
+def test_a_whole_run_of_more_than_a_hundred_lines_turns_the_original_down(tmp_path):
+    count = 130
+    project = make_project(media_with_tone(tmp_path / 'long.mp4', 92), 92_000)
+    project.cues = [StudioCue(f'c{number}', 500 + number * 700, 900 + number * 700, f'第{number}句', speaker_id='S1') for number in range(count)]
+    project.generation_metadata['translations'] = {}
+    made = []
+    result = dubbing.run(project, {'S1': tts.Voice('a')}, tts.TtsSettings('openai', 'http://x', api_key='k'), tmp_path / 'work', bed_mode='duck',
+                         synth=lambda _settings, text, _voice, target: made.append(text) or tone(target, .35))
+    assert len(made) == count and result.summary.lines == count and not result.summary.failures
+    assert len(result.intervals) == count
+    under, between = heard(result.bed, result.intervals)
+    assert max(under) < min(between) * .3
+
+
 def test_the_bed_is_the_separated_accompaniment_and_references_use_the_separated_voice(tmp_path):
     project = make_project(media_with_tone(tmp_path / 'v.mp4', 4), 4000)
     from twobyteasr.media.vocal_studio_bridge import JobControl
@@ -384,7 +429,7 @@ def test_dialog_remembers_choices_without_the_key_and_adds_the_dub(qapp, tmp_pat
     dialog.table.item(1, ui.VOICE).setText('nova')
     dialog.table.item(0, ui.CLONE).setCheckState(ui.Qt.CheckState.Checked)
     dialog.max_rate.setValue(1.1)
-    dialog.bed.set_value('none')
+    dialog.bed.setCurrentIndex(dialog.bed.findData('none'))
     dialog._generate()
     dialog.job.wait(5000)
     qapp.processEvents()
@@ -413,11 +458,56 @@ def test_dialog_remembers_choices_without_the_key_and_adds_the_dub(qapp, tmp_pat
     again = ui.DubbingDialog(page, runner=runner, folder=tmp_path / 'work')
     assert again.engine.currentData() == 'elevenlabs' and again.key.text() == ''
     assert again.key.placeholderText().startswith('已保存') and again.table.item(0, ui.VOICE).text() == 'cloned-1'
-    assert again.max_rate.value() == 1.1 and again.bed.value() == 'none'
+    assert again.max_rate.value() == 1.1 and again.bed.currentData() == 'none'
     again.engine.setCurrentIndex(again.engine.findData('gpt_sovits'))
     assert all(again.table.item(row, ui.CLONE).checkState() == ui.Qt.CheckState.Checked for row in range(2))
     dialog.close()
     again.close()
+
+
+@pytest.mark.parametrize('theme', ['grape', 'warm', 'bunny_night'])
+def test_the_chosen_background_can_be_seen(qapp, tmp_path, monkeypatch, theme):
+    """All three buttons had the same colour; only the export page coloured the chosen one (2027-01-01)."""
+    from twobyteasr.design.theme_manager import apply_theme, theme_key
+    from twobyteasr.design.studio_theme import build_studio_qss
+    from twobyteasr.studio import dubbing_ui as ui
+    from PySide6.QtWidgets import QPushButton, QWidget
+    import shiboken6
+    monkeypatch.setattr(ui, '_settings_file', lambda: tmp_path / 'studio.json')
+    before = theme_key()
+    apply_theme(theme, qapp)
+    try:
+        page = QWidget()                                             # the workbench: its sheet reaches the windows it opens
+        page.project, page.project_path = make_project(), ''
+        page.setStyleSheet(build_studio_qss())
+        dialog = ui.DubbingDialog(page, folder=tmp_path / 'work')
+        dialog.use_translation.setText('配译文（1200 句有译文）')        # at the width it opens with: three buttons, not a dropdown
+        dialog.show()
+        qapp.processEvents()
+        assert dialog.bed.isHidden()
+        buttons = {label: next(b for b in dialog.findChildren(QPushButton) if b.text() == label) for _key, label in ui.BEDS}
+
+        def faces():
+            qapp.processEvents()
+            picture = dialog.grab().toImage()
+            ratio = picture.devicePixelRatio()
+            spots = {label: button.mapTo(dialog, button.rect().topLeft()) for label, button in buttons.items()}
+            return {label: picture.pixelColor(round((spot.x() + 8) * ratio), round((spot.y() + buttons[label].height() / 2) * ratio)).name()
+                    for label, spot in spots.items()}
+
+        for key, label in ui.BEDS:                                                    # a press, as the user does it
+            buttons[label].click()
+            assert dialog.bed.currentData() == key
+            seen = faces()
+            others = {face for name, face in seen.items() if name != label}
+            assert len(others) == 1 and seen[label] not in others, (theme, key, seen)
+        dialog.bed.setCurrentIndex(0)                                                 # a choice made in code shows as well
+        assert buttons[ui.BEDS[0][1]].isChecked() and not buttons[ui.BEDS[2][1]].isChecked()
+        dialog.close()
+        qapp.processEvents()
+        shiboken6.delete(page)          # in this order: a page collected under a window still closing ends the process
+    finally:
+        apply_theme(before, qapp)
 
 
 def test_mix_menu_offers_ai_dubbing(qapp):

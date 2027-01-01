@@ -81,6 +81,7 @@ def test_qwen_chunks_split_overlong_single_region():
 def test_highlight_panel_candidates_zone_permanent():
     _app()
     panel = HighlightAssistantPanel()
+    panel.set_tool("clips")
     project = SubtitleProject(
         media=StudioMedia(path="x.mp4", duration_ms=30_000),
         cues=[StudioCue("c0", 0, 2_000, "开场白")],
@@ -91,9 +92,10 @@ def test_highlight_panel_candidates_zone_permanent():
     assert panel.candidates_empty.isVisibleTo(panel)
     assert panel.config_body.isVisibleTo(panel)
 
-    panel.reload_candidates(
-        [HighlightCandidate("k1", "翻盘", 10_000, 190_000, 0.9, reason="完整事件")]
-    )
+    from twobyteasr.timeline.studio_edit_sequence import sequence_of
+    sequence = sequence_of(project)
+    sequence.clip_candidates = [HighlightCandidate("k1", "翻盘", 10_000, 19_000, 0.9, reason="完整事件")]
+    panel.reload_candidates(sequence.clip_candidates)
     assert panel.results.count() == 1
     assert not panel.candidates_empty.isVisibleTo(panel)
     assert not panel.config_body.isVisibleTo(panel), "分析后自动收起设置"
@@ -183,13 +185,26 @@ def test_renderer_restore_waits_for_visibility(tmp_path):
     from twobyteasr.studio.studio_ui import SubtitleStudioPage
 
     page = SubtitleStudioPage()
-    page.resize(1200, 800)
-    calls: list[str] = []
-    page.ensure_active_subtitle_renderer = lambda *, reason="sync": calls.append(reason)
-    page._ensure_renderer_when_visible(reason="unit_test")
-    assert calls == [], "隐藏态不得提交 NONE 结论"
-    page.show()
-    QTest.qWait(300)
-    assert "unit_test" in calls, "页面可见后必须补一次渲染器重算（恢复 NATIVE）"
-    page.close_page()
-    page.deleteLater()
+    try:
+        page.resize(1200, 800)
+        calls: list[str] = []
+        page.ensure_active_subtitle_renderer = lambda *, reason="sync": calls.append(reason)
+        page._ensure_renderer_when_visible(reason="unit_test")
+        assert calls == [], "隐藏态不得提交 NONE 结论"
+        page.show()
+        QTest.qWait(100)
+        assert "show_event" not in calls, "工程库尚无字幕画面"
+        page.hide()
+        page.project = SubtitleProject(media=StudioMedia(path="x.mp4", duration_ms=30_000),
+                                       cues=[StudioCue("c0", 0, 2_000, "开场白")])
+        page._project_view_state = "open"
+        page._ensure_renderer_when_visible(reason="unit_test")
+        assert "unit_test" not in calls
+        page.show()
+        QTest.qWait(300)
+        assert "show_event" in calls, "页面可见后必须补一次渲染器重算（恢复 NATIVE）"
+    finally:
+        page.close_page()
+        page.close()
+        page.deleteLater()
+        QApplication.processEvents()

@@ -17,6 +17,8 @@ import traceback
 import queue
 import re
 
+from ..storage.half_characters import AS_JSON
+
 STREAM_BYTES = 4 * 1024 * 1024
 EVENT_BYTES = 16 * 1024 * 1024
 _LOG_FILE = re.compile(
@@ -60,7 +62,7 @@ class ExportRunLog:
         if 'project_revision' not in context:
             import hashlib
             context['project_revision'] = ('sha256:' + hashlib.sha256(json.dumps(job.export_project_data,
-                ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
+                ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8', AS_JSON)).hexdigest()
                 if job.export_project_data else 'unavailable')
         # A log name is an internal identifier, never an arbitrary user path.
         identity = ''.join(c for c in str(context['job_id']) if c.isalnum() or c in '-_')[:100]
@@ -71,6 +73,8 @@ class ExportRunLog:
         self.path = root / (identity or uuid.uuid4().hex) / uuid.uuid4().hex
         self.path.mkdir(parents=True, exist_ok=True)
         context['diagnostics_path'] = str(self.path)
+        from .export_probes import ExportProbes
+        self.probes = ExportProbes()
         self._lock = threading.RLock()
         self._serial = 0
         self._started = time.monotonic()
@@ -84,7 +88,13 @@ class ExportRunLog:
             version = _version(str(binary), stat.st_size, stat.st_mtime_ns)
         except OSError:
             version = 'unavailable'
-        self.manifest = dict(context, ffmpeg_path=str(binary), ffmpeg_version=version,
+        # The seam painter later attaches live Cut objects and PTS tables.
+        # A shallow copy of the outer context would retain that mutable dict
+        # and break the next process receipt, including a fallback attempt.
+        public = {k: v for k, v in context.items() if k != '_sample_clocks'}
+        if isinstance(public.get('effect_stream'), dict):
+            public['effect_stream'] = {k: v for k, v in public['effect_stream'].items() if k != '_sample_clocks'}
+        self.manifest = dict(public, ffmpeg_path=str(binary), ffmpeg_version=version,
             input_path=str(job.media_path), output_path=str(Path(job.output_path).resolve()),
             settings=asdict(job.settings), target_video_bitrate_bps=(int(job.settings.bitrate_kbps) * 1000
                 if job.settings.quality_mode in {'target', 'limited', 'vbr', 'cbr'} else None),
@@ -107,13 +117,13 @@ class ExportRunLog:
         with self._lock:
             from ..providers.provider_diagnostics import redact_diagnostics
             (self.path / 'manifest.json').write_text(json.dumps(redact_diagnostics(self.manifest),
-                ensure_ascii=False, indent=2), encoding='utf-8')
+                ensure_ascii=False, indent=2), encoding='utf-8', errors=AS_JSON)
 
     def note(self, event, payload):
         from ..providers.provider_diagnostics import redact_diagnostics
         record = dict(timestamp=datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
             job_id=self.job.export_context['job_id'], monotonic_seconds=time.monotonic()-self._started, event=event, payload=payload)
-        data = (json.dumps(redact_diagnostics(record), ensure_ascii=False) + '\n').encode('utf8')
+        data = (json.dumps(redact_diagnostics(record), ensure_ascii=False) + '\n').encode('utf8', AS_JSON)
         with self._lock:
             if isinstance(payload, dict):
                 self.coverage.observe(event, payload)

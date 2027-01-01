@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from functools import lru_cache
+from os import getenv
+from weakref import ref
 
 from ..projects.studio_revisions import FrozenMap, freeze_json, thaw_json
 from ..timeline.caption_interval_tree import leaves_of
@@ -51,6 +53,49 @@ def _appearance_inputs(row, language, translation):
             layer.get('font_size'), layer.get('style_id'))
 
 
+def _translation_source(tree, translated):
+    """Only the document's exact, immutable text lookup can certify a leaf.
+
+    The same caption tree can expose different translations across revisions.
+    Compare the opening archive by identity, and all subsequent changes in
+    the leaf by value. Never retain a project or an obsolete revision.
+    """
+    from ..projects.document_read import IndexedDictionary
+    from ..timeline.caption_revision import CaptionRevision, PackedRows
+
+    if type(translated) is not IndexedDictionary:
+        return None
+    lookup = translated.lookup
+    root = getattr(lookup, '__self__', None)
+    if (getattr(lookup, '__func__', None) is not CaptionRevision.translation_at
+            or not isinstance(root, CaptionRevision) or root.tree is not tree):
+        return None
+    base = getattr(root, 'base', None) or root
+    if not isinstance(base, CaptionRevision) or not getattr(base, '_sealed', False):
+        return None
+    if type(base.translation_view) is not PackedRows:
+        return None
+    return ref(base), root._translation_changes()[0]
+
+
+def _translated_faces(entries, ids, keys, translated, known, source):
+    archive, updates = source
+    patch = (frozenset((identity, str(updates[identity][0] or ''))
+                       for identity in ids & updates.keys()) if updates else frozenset())
+    saved = known.get('translated_faces')
+    if saved is not None and saved[0]() is archive() and saved[1] == patch:
+        return saved[2]
+    different = {}
+    for (_, row), key in zip(entries, keys):
+        text = str(translated.get(row.id) or '')
+        if text:
+            face = key, _scripts_of(text)
+            different.setdefault(face, (row, 'translation', face))
+    result = tuple(different.values())
+    known['translated_faces'] = archive, patch, result
+    return result
+
+
 class ScopeFaces:
     """Remembers for the leaves of the last tree what the looks of their captions depend on."""
     def __init__(self):
@@ -62,6 +107,9 @@ class ScopeFaces:
         # None is reserved for a complete original-layer selection.
         if chosen is None and languages != ('original',):
             raise ValueError('A translated selection requires explicit membership')
+        source = None
+        if 'translation' in languages and getenv('TWOBYTEASR_NATIVE_TIMELINE') == '1':
+            source = _translation_source(tree, translated)
         kept, self.leaves = self.leaves, {}
         for entries in leaves_of(tree):
             # The entry holds the tuple, so no other one can get its address.
@@ -75,6 +123,9 @@ class ScopeFaces:
                     keys = known[language] = [_appearance_inputs(row, language, '') for _, row in entries]
                     known[language, 'different'] = list({key: row for (_, row), key in zip(entries, keys)}.items())
                 if language == 'translation':
+                    if source is not None and ids <= chosen:
+                        yield from _translated_faces(entries, ids, keys, translated, known, source)
+                        continue
                     for (_, row), key in zip(entries, keys):
                         text = str(translated.get(row.id) or '') if row.id in chosen else ''
                         if text:

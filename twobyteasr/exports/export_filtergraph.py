@@ -366,7 +366,12 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
             inputs.extend(['-threads', str(decoder_threads), *video_input_acceleration(job),
                            '-ss', f'{float(seek):.9f}', '-i', source_path])
             input_count += 1
-            return (f'[{input_count-1}:v:0]trim=end_frame={last-first},'
+            color_tag = ''
+            if job.export_context.get('effect_stream') or job.export_context.get('_transition_matrix'):
+                from .effect_stream import untagged_color
+                tag = untagged_color(source_path)
+                color_tag = tag + ',' if tag else ''
+            return (f'[{input_count-1}:v:0]{color_tag}trim=end_frame={last-first},'
                     f'settb=1/({fps}),setpts=N')
         # The picture on screen when the first frame starts: the last one that begins by ``shown + ahead``.
         shown, ahead = snapped_source(clip, assets[clip['asset_id']], start + first/fps, fps, rate, begun.get(id(clip)))
@@ -430,7 +435,7 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
                 boxes, int(metadata.get('width') or graph['width']), int(metadata.get('height') or graph['height']),
                 in_label=f'{index}:v:0', out_label=f'redacted{index}', tag=f'r{index}x', time_offset_s=float(seek)))
             stream = f'[redacted{index}]'
-        if job.export_context.get('effect_stream'):
+        if job.export_context.get('effect_stream') or job.export_context.get('_transition_matrix'):
             from .effect_stream import untagged_color
             told = untagged_color(source_path)
             stream += told and told + ','

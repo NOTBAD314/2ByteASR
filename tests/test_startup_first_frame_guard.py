@@ -20,7 +20,9 @@ HEAVY = {'numpy', 'torch', 'transformers', 'onnxruntime', 'cv2', 'scipy', 'av', 
          'requests', 'httpx', 'urllib3', 'ssl', 'openai', 'dashscope', 'pypinyin', 'jieba', 'PIL', 'matplotlib', 'mpv',
          'subtitle_core', 'moss_firered_pipeline',
          'twobyteasr.studio.studio_ui', 'twobyteasr.cover.cover_studio', 'twobyteasr.puppet', 'twobyteasr.playback.audio_engine',
-         'twobyteasr.exports.studio_export_ui', 'twobyteasr.local_mcp.mcp_bridge', 'twobyteasr.providers.llm_adapter'}
+         'twobyteasr.exports.studio_export_ui', 'twobyteasr.local_mcp.mcp_bridge', 'twobyteasr.providers.llm_adapter',
+         'twobyteasr.local_models.model_workshop', 'twobyteasr.glossary.main_ui_glossary',
+         'twobyteasr.glossary.main_ui_smart_glossary', 'twobyteasr.system.runtime_package_download'}
 OWN_MODULES = 340          # 299 on 2026-12-23; each is a read and an unpack on a cold disk
 USER_FILES_OPENED = 110    # opens in the user's data folder before Home answers (the diagnostics' own files left out)
 

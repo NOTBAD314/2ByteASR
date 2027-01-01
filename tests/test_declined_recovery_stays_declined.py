@@ -180,11 +180,21 @@ def test_the_file_of_a_window_that_crashed_on_its_own_is_left_alone(desk):
     stranger = desk.write(other, "另一個視窗")
     held = {file: (file.read_bytes(), time.time_ns() - 950 * 10 ** 9) for file in stranger.parent.iterdir()}
     desk.close(other)
+    # A clean close can write a newer overlay. A crash would not have left
+    # that extra file on top of the older, independently saved session.
+    overlay = sp._autosave_overlay_path(stranger)
+    if overlay not in held:
+        overlay.unlink(missing_ok=True)
     for file, (data, at) in held.items():
         file.write_bytes(data)
         os.utime(file, ns=(at, at))
-    desk.crash(page, "這個視窗")
-    desk.decline(desk.open())
+    newer = desk.crash(page, "這個視窗")
+    assert sp.autosave_effective_mtime_ns(newer) > sp.autosave_effective_mtime_ns(stranger)
+    opened = desk.open()
+    assert desk.text(opened) == "這個視窗"
+    assert opened.project._loaded_recovery_source[0] == newer
+    desk.decline(opened)
+    assert not newer.exists()
     assert stranger.is_file() and desk.shown() == "另一個視窗"
 
 

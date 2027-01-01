@@ -815,7 +815,45 @@ WINDOW_RECORD_KEYS = ("generation_attempts", "input_tokens", "max_new_tokens", "
                       "context_limit", "processor_feature_chunk_count", "kv_cache", "first_token_seconds",
                       "prefill_peak_allocated_gb", "decode_tokens_per_second", "decode_window_tokens_per_second",
                       "final_context_tokens", "generated_tokens", "end_reason", "complete", "encoder_batch_size",
-                      "truncation_reasons")
+                      "truncation_reasons", "missing_speaker_ranges")
+
+
+def _labeled_transcript(raw, record):
+    """A missing [Snn] makes the native parser consume the next start as a speaker, repeatedly.
+
+    As in the native parser, a numeric bracket followed by more prose belongs
+    to the text. Remove only proven unlabelled rows from the parser's input;
+    keep the original evidence and any unrecognised suffix unchanged.
+    """
+    import re
+    clock = r"\[([0-9]{1,12}(?:\.[0-9]{1,12})?)\]"
+    start_time = re.compile(clock)
+    speaker = re.compile(r"\s*\[S[0-9]+\]")
+    end_time = re.compile(clock + r"\s*(?=\[|$)")
+    cursor = keep = 0
+    labeled, missing = [], []
+    while (start := start_time.match(raw, cursor)) is not None:
+        voice = speaker.match(raw, start.end())
+        end = end_time.search(raw, voice.end() if voice else start.end())
+        if not end:
+            break
+        if not voice:
+            text = raw[start.end():end.start()].strip()
+            if not text or text.startswith("["):
+                break
+            missing.append([float(start[1]), float(end[1])])
+            labeled.append(raw[keep:cursor])
+            keep = end.end()
+        cursor = end.end()
+    if not missing:
+        return raw
+    record["complete"] = False
+    record["missing_speaker_ranges"] = missing
+    reasons = record.setdefault("truncation_reasons", [])
+    if "missing_speaker" not in reasons:
+        reasons.append("missing_speaker")
+    labeled.append(raw[keep:])
+    return "".join(labeled)
 
 
 def parse_window_segments(raw_text, window_seconds, chunk_id, record, parse_transcript):
@@ -823,7 +861,8 @@ def parse_window_segments(raw_text, window_seconds, chunk_id, record, parse_tran
     import re
     segments = []
     repeated = 0
-    for segment in parse_transcript(raw_text):
+    raw_text = raw_text.strip()
+    for segment in parse_transcript(_labeled_transcript(raw_text, record)):
         text = str(segment.text).strip()
         if text:
             start, end = float(segment.start), float(segment.end)
@@ -845,6 +884,9 @@ def parse_window_segments(raw_text, window_seconds, chunk_id, record, parse_tran
     if raw_text and not re.search(r"\[[0-9]+(?:\.[0-9]+)?\]\s*$", raw_text):
         record["complete"] = False
         record.setdefault("truncation_reasons", []).append("unfinished_transcript_tail")
+    elif raw_text and not segments and record.get("complete", True):
+        record["complete"] = False
+        record.setdefault("truncation_reasons", []).append("unparsed_transcript")
     return segments
 
 
@@ -868,19 +910,34 @@ def recovery_limit(duration, requested=24):
     return min(120, max(requested, math.ceil(duration / 30) * 2))
 
 
+def _reason_codes(record):
+    """Corrupt recovery metadata cannot authorise a retry or invalidate valid speech."""
+    reasons = record.get("truncation_reasons", [])
+    if not isinstance(reasons, list) or not all(isinstance(code, str) for code in reasons):
+        reasons = [code for code in reasons if isinstance(code, str)] if isinstance(reasons, list) else []
+        reasons.append("invalid_checkpoint_reasons")
+        record.update(complete=False, truncation_reasons=reasons)
+    return set(reasons)
+
+
 def recover_moss_window(chunk, record, model, processor, audio, messages, device, dtype,
                         progress, parse_transcript, budget, persist=lambda: None):
     """Keep valid native output, re-hear only missing ranges with bounded context."""
-    if record.get('complete'):
+    reasons = _reason_codes(record)
+    if record.get('complete') or "invalid_checkpoint_reasons" in reasons:
+        return
+    # A format error is not evidence that decoding stopped early. Rehearing
+    # the tail cannot fix an earlier speaker label; leave it for review.
+    parse_errors = {"missing_speaker", "unparsed_transcript"}
+    if reasons and reasons <= parse_errors:
         return
     tools = coverage_tools()
     duration = float(chunk['duration'])
     valid = tools.text_ranges(chunk['segments'])
     last = max((end for _, end in valid), default=0)
-    reasons = record.get('truncation_reasons', [])
     targets = tools.subtract([(0, duration)], valid, minimum=1) if 'invalid_timestamp' in reasons else [(last, duration)]
     targets = [(a, b) for a, b in targets if b-a >= 1]
-    gap = chunk.setdefault('recovery', dict(reason=list(reasons), attempts=[],
+    gap = chunk.setdefault('recovery', dict(reason=list(record.get('truncation_reasons', [])), attempts=[],
                                            target_ranges=targets, remaining_ranges=targets))
     targets = gap.setdefault('target_ranges', copy.deepcopy(gap.get('remaining_ranges', targets)))
     gap['previous_attempts'] = len(gap.setdefault('attempts', []))
@@ -951,7 +1008,7 @@ def recover_moss_window(chunk, record, model, processor, audio, messages, device
             ops.empty_cache()
     # Original termination facts remain in the receipt even after recovery.
     record['recovery'] = dict(attempts=len(gap['attempts']), remaining_ranges=gap['remaining_ranges'])
-    if not gap['remaining_ranges'] and chunk['segments'] and targets:
+    if not gap['remaining_ranges'] and chunk['segments'] and targets and not (reasons & parse_errors):
         record['complete'] = True
 
 
@@ -976,9 +1033,31 @@ def _valid_window_schedule(bounds, samples, rate):
                     for (a, b), (c, d) in zip(spans, spans[1:])))
 
 
-def _validated_checkpoint(saved, seconds):
+def _restore_labeled_rows(chunk, record, seconds, parse_transcript):
+    """Replay the pre-fix reply, preserving all already accepted and recovered spans."""
+    raw = chunk.get("raw_text", "").strip()
+    labeled = _labeled_transcript(raw, record)
+    if labeled == raw or parse_transcript is None:
+        return
+    rows = chunk["segments"]
+    covered = iter(coverage_tools().text_ranges(rows))
+    span = next(covered, None)
+    candidates = parse_window_segments(labeled, seconds, chunk.get("chunk_id", 1), record, parse_transcript)
+    record["truncation_reasons"] = list(dict.fromkeys(record["truncation_reasons"]))
+    for row in candidates:
+        while span and span[1] <= row["start"]:
+            span = next(covered, None)
+        if row["end"] <= seconds + .001 and (not span or row["end"] <= span[0]):
+            rows.append(row)
+    rows.sort(key=lambda row: (float(row["start"]), float(row["end"])))
+
+
+def _validated_checkpoint(saved, seconds, parse_transcript=None):
     """Validate both completed and interrupted output before allowing a cache hit."""
     chunk, record = saved['chunk'], saved['record']
+    if not isinstance(record, dict):
+        return None
+    _reason_codes(record)
     recovery = chunk.get('recovery', {})
     if not isinstance(recovery, dict) or not isinstance(recovery.get('attempts', []), list):
         return None
@@ -989,8 +1068,7 @@ def _validated_checkpoint(saved, seconds):
     valid = [r for r in rows if isinstance(r, dict) and isinstance(r.get('text'), str)
              and r['text'].strip() and r.get('speaker')
              and 0 <= float(r['start']) < float(r['end']) <= seconds+.001]
-    if not valid and (rows or chunk['raw_text'].strip() or record.get('complete') is not True
-                      or chunk.get('complete') is False or recovery.get('remaining_ranges')):
+    if rows and not valid:
         return None
     if len(valid) < len(rows):
         # Keep usable candidates. Recompute holes from them, since the old
@@ -1000,13 +1078,17 @@ def _validated_checkpoint(saved, seconds):
         record.setdefault('truncation_reasons', []).append('invalid_timestamp')
         recovery.pop('target_ranges', None)
         recovery.pop('remaining_ranges', None)
+    _restore_labeled_rows(chunk, record, seconds, parse_transcript)
+    if not chunk['segments'] and (chunk.get('raw_text', '').strip() or record.get('complete') is not True
+                                  or chunk.get('complete') is False or recovery.get('remaining_ranges')):
+        return None
     if chunk.get('complete') is False or recovery.get('remaining_ranges') or record.get('complete') is not True:
-        record['complete'] = False
+        record['complete'] = chunk['complete'] = False
     record.setdefault('retries', [])
     return saved
 
 
-def seed_window_checkpoints(path, payload, receipt):
+def seed_window_checkpoints(path, payload, receipt, *, parse_transcript=None):
     """Migrate retained native output, never admit an incomplete main cache.
 
     Pre-fix workers saved all native windows in speaker-evidence even when
@@ -1040,19 +1122,11 @@ def seed_window_checkpoints(path, payload, receipt):
             checkpoint.parent.mkdir(parents=True, exist_ok=True)
             kept = copy.deepcopy(chunk)
             saved = copy.deepcopy(record)
-            kept['segments'] = [r for r in kept['segments'] if str(r.get('text') or '').strip()
-                and math.isfinite(float(r['start'])+float(r['end']))
-                and 0 <= float(r['start']) < float(r['end']) <= float(chunk['duration'])+.001]
-            if len(kept['segments']) != len(chunk['segments']):
-                saved['complete'] = False
-                saved.setdefault('truncation_reasons', []).append('invalid_timestamp')
-            if not kept['segments']:
+            candidate = dict(chunk=kept, record=saved)
+            if not _validated_checkpoint(candidate, float(chunk["duration"]), parse_transcript) or not kept["segments"]:
                 continue
-            if kept.get('complete') is False or (kept.get('recovery') or {}).get('remaining_ranges'):
-                saved['complete'] = False
-            saved.setdefault('retries', [])
             saved['seeded_from_retained_output'] = True
-            atomic_write_json(checkpoint, dict(chunk=kept, record=saved))
+            atomic_write_json(checkpoint, candidate)
             seeded += 1
         schedule = window_checkpoint_path(payload, receipt, 0, receipt['sample_count'])
         schedule = schedule.with_name(schedule.name.replace('window-', 'schedule-'))
@@ -1143,7 +1217,7 @@ def run_windows(model, processor, audio, messages, device, dtype, progress, rece
                         and abs(float(saved['chunk']['duration'])-(high-low)/rate) < 1e-6):
                     saved = None
                 else:
-                    saved = _validated_checkpoint(saved, (high-low)/rate)
+                    saved = _validated_checkpoint(saved, (high-low)/rate, parse_transcript)
             except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
                 saved = None
         progress.window = {"window_index": len(chunks) + 1, "window_count": len(chunks) + 1 + len(queue),
@@ -1648,7 +1722,7 @@ def main(cache=None):
                        application_chunk_count=len(jobs), clock="task_pcm_zero")
         if args.task_audio_fingerprint and fingerprint != args.task_audio_fingerprint:
             raise ValueError("worker完整任务音频指纹与调度器不一致。")
-        seed_window_checkpoints(args.resume_output, payload, receipt)
+        seed_window_checkpoints(args.resume_output, payload, receipt, parse_transcript=parse_transcript)
         progress.emit(**receipt)
         progress.set_phase("model_loading")
         ops.empty_cache()

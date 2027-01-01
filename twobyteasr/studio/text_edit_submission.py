@@ -88,6 +88,9 @@ def submit_text_changes(page, values, expected, *, label, operation='replace', o
                     same = stored == value or live[key].target.storage == 'translation' and stored == value.strip()
                     result.states[key] = 'changed' if same or not stored and not value.strip() else 'failed'
                 return bool(result.changed)
+            # Rehearsal may omit unrelated proofread proposals. This check reads
+            # the edited text targets only. An arbitrary first_check needs all rows.
+            written.checks_text_only = all(live[key].target.layer == 'original' for key in accepted)
             command.first_check = written
             page.session.undo_stack.push(command)
             if command.failure is not None:

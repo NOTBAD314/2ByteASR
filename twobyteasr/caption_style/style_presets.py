@@ -48,13 +48,16 @@ def _stored_style(item) -> SubtitleStyle | None:
         return None
 
 
+_update_catalog = kept_copy.updating(lambda store, *args, **kwargs: store.path)
+
+
 class StylePresetStore:
     def __init__(self, base: str | os.PathLike[str] | None = None) -> None:
         self.path = studio_data_root(base) / "style-presets.json"
 
     def load_user(self) -> dict[str, SubtitleStyle]:
         try:
-            payload = kept_copy.load(self.path) or {}
+            payload = kept_copy.shared_load(self.path) or {}
         except (OSError, ValueError):
             return {}
         found = (_stored_style(item) for item in payload.get("presets") or ())
@@ -68,13 +71,13 @@ class StylePresetStore:
 
     def _load_payload(self) -> dict:
         try:
-            payload = kept_copy.load(self.path) or {}
+            payload = kept_copy.shared_load(self.path) or {}
             return payload if isinstance(payload, dict) else {}
         except (OSError, ValueError, TypeError):
             return {}
 
     def _catalog_for_update(self) -> dict:
-        payload = kept_copy.load(self.path) or {'schema_version': 3, 'presets': []}
+        payload = kept_copy.shared_load(self.path) or {'schema_version': 3, 'presets': []}
         if not isinstance(payload, dict) or not isinstance(payload.setdefault('presets', []), list):
             raise ValueError("Invalid style preset catalog")
         return payload
@@ -120,6 +123,7 @@ class StylePresetStore:
         return list(dict.fromkeys(item for item in candidates
                                   if isinstance(item, str) and item in available))
 
+    @_update_catalog
     def set_order(self, style_ids: Iterable[str]) -> None:
         """Update only order, preserving sparse, extended and unrecognized rows."""
         payload = self._catalog_for_update()
@@ -128,6 +132,7 @@ class StylePresetStore:
         payload['preset_order'] = self._ordered_ids(available, style_ids)
         self._write_payload(payload)
 
+    @_update_catalog
     def move(self, style_id: str, step: int, *, within: Iterable[str] | None = None) -> bool:
         """Swap visible neighbors in the full order, including hidden slots."""
         order = self._ordered_ids({**BUILTIN_PRESETS, **self.load_user()})
@@ -146,7 +151,7 @@ class StylePresetStore:
 
     def load_recipes(self) -> dict[str, dict]:
         try:
-            payload = kept_copy.load(self.path) or {}
+            payload = kept_copy.shared_load(self.path) or {}
             return {
                 str(item["id"]): dict(item["recipe"])
                 for item in payload.get("presets", [])
@@ -168,7 +173,7 @@ class StylePresetStore:
         if not self.path.is_file():
             return builtin_metadata
         try:
-            payload = kept_copy.load(self.path) or {}
+            payload = kept_copy.shared_load(self.path) or {}
             return {
                 **builtin_metadata,
                 **{
@@ -184,12 +189,20 @@ class StylePresetStore:
         except (OSError, ValueError, TypeError, KeyError):
             return builtin_metadata
 
+    @_update_catalog
     def save_user(
         self,
         styles: Iterable[SubtitleStyle],
         recipes: dict[str, dict] | None = None,
         metadata: dict[str, dict] | None = None,
     ) -> None:
+        # Public callers may hand us a list captured before another window
+        # added a preset. Only the explicit delete operations may remove IDs.
+        merged = self.load_user()
+        merged.update((style.id, style) for style in styles)
+        self._replace_user(merged.values(), recipes, metadata)
+
+    def _replace_user(self, styles, recipes, metadata):
         recipes = self.load_recipes() if recipes is None else dict(recipes)
         metadata = self.load_metadata() if metadata is None else dict(metadata)
         clean = []
@@ -217,6 +230,7 @@ class StylePresetStore:
     def _write_payload(self, payload: dict) -> None:
         kept_copy.write_json(self.path, payload)
 
+    @_update_catalog
     def upsert(self, style: SubtitleStyle, recipe: dict | None = None, *, source: str = "") -> None:
         if style.id in BUILTIN_PRESETS:
             raise ValueError("built-in style presets are read-only")
@@ -232,7 +246,7 @@ class StylePresetStore:
             "source": str(source or current.get("source") or "custom"),
             "created_at": str(current.get("created_at") or datetime.now(timezone.utc).isoformat(timespec="seconds")),
         }
-        self.save_user(styles.values(), recipes, metadata)
+        self._replace_user(styles.values(), recipes, metadata)
 
     def _stored_style_fields(self, style: SubtitleStyle) -> dict:
         """Metadata edits must not turn an existing sparse preset into defaults."""
@@ -245,6 +259,7 @@ class StylePresetStore:
         authored = (set(old) & fields) | {k for k,v in current.items() if v != previous[k]}
         return {k:v for k,v in current.items() if k in authored}
 
+    @_update_catalog
     def set_favorite(self, style_id: str, favorite: bool) -> None:
         style_id = str(style_id)
         if style_id in BUILTIN_PRESETS:
@@ -265,8 +280,9 @@ class StylePresetStore:
             "source": str(current.get("source") or ("ai" if style_id.startswith("ai-") else "custom")),
             "created_at": str(current.get("created_at") or ""),
         }
-        self.save_user(styles.values(), self.load_recipes(), metadata)
+        self._replace_user(styles.values(), self.load_recipes(), metadata)
 
+    @_update_catalog
     def delete(self, style_id: str) -> None:
         if style_id in BUILTIN_PRESETS:
             self.hide_builtin(style_id)
@@ -277,8 +293,9 @@ class StylePresetStore:
         recipes.pop(str(style_id), None)
         metadata = self.load_metadata()
         metadata.pop(str(style_id), None)
-        self.save_user(styles.values(), recipes, metadata)
+        self._replace_user(styles.values(), recipes, metadata)
 
+    @_update_catalog
     def hide_builtin(self, style_id: str) -> None:
         style_id = str(style_id)
         if style_id not in BUILTIN_PRESETS:
@@ -287,6 +304,7 @@ class StylePresetStore:
         hidden.add(style_id)
         self._save_with_hidden(hidden)
 
+    @_update_catalog
     def restore_builtins(self, style_ids: Iterable[str] | None = None) -> int:
         hidden = set(self.hidden_builtin_ids())
         wanted = hidden if style_ids is None else hidden.intersection(str(item) for item in style_ids)
@@ -317,6 +335,7 @@ class StylePresetStore:
         payload.update(hidden_builtin_preset_ids=hidden_ids, favorite_builtin_preset_ids=favorite_ids)
         self._write_payload(payload)
 
+    @_update_catalog
     def delete_many(self, style_ids: Iterable[str]) -> int:
         requested = {str(item) for item in style_ids if str(item)}
         builtin_wanted = requested.intersection(BUILTIN_PRESETS)
@@ -334,9 +353,10 @@ class StylePresetStore:
         for style_id in wanted:
             recipes.pop(style_id, None)
             metadata.pop(style_id, None)
-        self.save_user(styles.values(), recipes, metadata)
+        self._replace_user(styles.values(), recipes, metadata)
         return removed + len(builtin_wanted)
 
+    @_update_catalog
     def delete_all_ai(self, *, keep_favorites: bool = True) -> int:
         metadata = self.load_metadata()
         wanted = [
@@ -347,6 +367,7 @@ class StylePresetStore:
         ]
         return self.delete_many(wanted)
 
+    @_update_catalog
     def rename(self, style_id: str, name: str) -> None:
         styles = self.load_user()
         style = styles.get(str(style_id))
@@ -365,7 +386,7 @@ class StylePresetStore:
             recipe=dict(recipe,name=clean,webTheme=theme)
             recipes[str(style_id)]=recipe
         style.name = clean[:120]
-        self.save_user(styles.values(), recipes, self.load_metadata())
+        self._replace_user(styles.values(), recipes, self.load_metadata())
 
     def export_file(
         self,
@@ -398,6 +419,7 @@ class StylePresetStore:
         )
         return len(rows)
 
+    @_update_catalog
     def import_file(self, path: str | os.PathLike[str]) -> int:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
         rows = payload.get("presets") if isinstance(payload, dict) else None
@@ -430,7 +452,7 @@ class StylePresetStore:
                 "created_at": str(row.get("created_at") or datetime.now(timezone.utc).isoformat(timespec="seconds")),
             }
             imported += 1
-        self.save_user(styles.values(), recipes, metadata)
+        self._replace_user(styles.values(), recipes, metadata)
         return imported
 
 

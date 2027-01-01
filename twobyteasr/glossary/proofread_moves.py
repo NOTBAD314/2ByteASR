@@ -49,7 +49,8 @@ def sentences(page):
     project, _studio = page._live_project()
     if project is None:
         return [], {}
-    cues = {cue.id: cue for cue in project.cues}
+    from ..projects.document_read import read_records_only
+    cues = {cue.id: cue for cue in read_records_only(project)}
     rows = [row for row in page._rows if row["target"].layer == "original" and row["target"].storage == "cue"
             and row["cue_id"] in cues]
     locked = structure._locked(page, project, [cues[row["cue_id"]] for row in rows])

@@ -130,6 +130,10 @@ def proposal(project, command):
             values = [('sound_event_notes', command.before, command.after, None)]
             dirty = D.TIMELINE_PIXELS
         else:
+            from ..projects.rust_native_commands import prepare as native_fields
+            prepared = native_fields(project, command)
+            if prepared is not None:
+                return prepared
             from .field_batches import prepare
             return prepare(project, command)
         # Keep the old review evidence initialization on the first edit.
@@ -157,6 +161,7 @@ def _updates(patches):
 
 def _sparse(project, patches, dirty):
     """Prepare replacements without borrowing unrelated rows or history."""
+    from .edit_journal_capture import REVIEW, review_copy
     from .history_drawer_ui import _replay
     from .timing_proposal import project_timing
     if project_timing(project,patches,dirty):
@@ -165,6 +170,7 @@ def _sparse(project, patches, dirty):
     if project_caption(project,patches,dirty):
         return True
     keys = {_STATE: set(), _META: set()}
+    review_paths = []
     tracks = {}
     cue_ranks = set()
     seq = set()
@@ -172,6 +178,8 @@ def _sparse(project, patches, dirty):
         path = record[0]
         if len(path) >= 2 and path[0] in keys:
             keys[path[0]].add(path[1])
+            if path[0] == _STATE and path[1] == REVIEW:
+                review_paths.append(path)
         elif len(path) == 3 and path[0] in _TRACKS and path[2] in {'enabled','locked','muted','soloed','name'}:
             tracks.setdefault(path[0], {}).setdefault(path[1], set()).add(path[2])
         elif len(path)==2 and path[0]=='edit_sequence' and path[1] in ('video_track_locked','danmaku_path'):
@@ -192,7 +200,9 @@ def _sparse(project, patches, dirty):
     for group, names in keys.items():
         if names:
             current = read_fields(project, group)
-            data[group] = {k: deepcopy(current[k]) for k in names if k in current}
+            data[group] = {k: (review_copy(current[k], review_paths)
+                               if group == _STATE and k == REVIEW else deepcopy(current[k]))
+                           for k in names if k in current}
     if seq:
         data['edit_sequence'] = {name:getattr(sequence_of(project),name) for name in seq}
     for group, indices in tracks.items():
@@ -326,7 +336,11 @@ def project_records(page, patches, dirty=None):
     with access(project):
         # A managed document takes every caption change as one new view. The routes after it serve
         # settings and media, and a project whose captions are lent out.
-        if (not project_managed(project, patches, dirty, captions=True)
+        # A track eye refreshes every visible caption, but changes no cue.
+        # Keep the immutable caption view or a style refresh would borrow
+        # and revalidate the whole document.
+        eye = any(r[0][:2] == [_STATE, 'subtitle_track_visibility'] for r, _ in _updates(patches))
+        if (not project_managed(project, patches, dirty, captions=not eye)
                 and not _sparse(project, patches, dirty) and not _clip_fields(project, patches, dirty)
                 and not _media(project, patches, dirty) and not project_managed(project, patches, dirty)):
             data = {}

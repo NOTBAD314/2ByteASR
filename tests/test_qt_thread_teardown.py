@@ -105,7 +105,70 @@ print('moved on')
 '''
 
 
-@pytest.mark.parametrize('script', [ENGINE, WORKER, SLOW_END], ids=['audio engine', 'worker', 'a page gone before its sound'])
+LAST_PAGE = '''
+import atexit
+import threading
+import shiboken6
+from PySide6.QtCore import QCoreApplication, QObject, QThread
+from twobyteasr.system.qt_threads import outlives
+
+app = QCoreApplication([])
+started = threading.Event()
+finish = threading.Event()
+
+
+class Retiring(QThread):
+    def run(self):
+        started.set()
+        assert finish.wait(5)
+        self.msleep(80)
+        print('moved on', flush=True)
+
+
+page = QObject()
+thread = Retiring(page)
+thread.start()
+assert started.wait(3)
+outlives(thread, page)
+shiboken6.delete(page)
+assert thread.isRunning()
+# No more GUI events: the final window closed while its endpoint was retiring.
+atexit.register(finish.set)
+'''
+
+FAILED_RETIRE = '''
+import subprocess, time
+from PySide6.QtCore import QCoreApplication
+from twobyteasr.playback.audio_engine import StudioAudioEngine
+from twobyteasr.system import processes
+app = QCoreApplication([])
+engine = StudioAudioEngine()
+calls = []
+
+class Endpoint:
+    pid = 123
+    def poll(self):
+        return None
+    def wait(self, timeout):
+        assert 0 <= timeout <= 1.5
+        raise subprocess.TimeoutExpired('endpoint', timeout)
+
+def refuse(process, *, deadline_monotonic=None):
+    calls.append(deadline_monotonic)
+    raise OSError('closing')
+
+processes.stop_process_tree = refuse
+engine._worker.process = Endpoint()
+before = time.monotonic()
+engine.request_shutdown()
+assert engine.wait_for_shutdown(4)
+assert len(calls) == 1 and before < calls[0] <= before + 8.5
+print('moved on')
+'''
+
+
+@pytest.mark.parametrize('script', [ENGINE, WORKER, SLOW_END, LAST_PAGE, FAILED_RETIRE],
+                         ids=['audio engine', 'worker', 'a page gone before its sound', 'last-page', 'failed-retire'])
 def test_the_gui_thread_goes_on_while_a_worker_ends(script, tmp_path):
     environment = dict(os.environ, QT_QPA_PLATFORM='offscreen', PYTHONPATH=str(ROOT), PYTHONIOENCODING='utf-8')
     try:

@@ -315,3 +315,93 @@ def test_undoing_the_first_translation_reads_only_the_translations(shell,monkeyp
             step()
         verify_export(p)
         assert root_now(p).translation_at('c3')==text
+
+
+@pytest.mark.parametrize('op,typed_id', [('merge', 'c0'), ('merge', 'c1'), ('split', 'c0')])
+def test_typed_words_follow_the_same_children_in_the_writer_page_and_reopened_file(
+        shell, monkeypatch, tmp_path, op, typed_id):
+    from twobyteasr.diagnostics.native_ownership import capabilities
+    from twobyteasr.projects.document_read import read_value
+    from twobyteasr.projects.studio_project import load_project, save_project_revision
+    from twobyteasr.projects.studio_save import capture_manual_save
+    from twobyteasr.projects.unified_document import bind, release
+    from twobyteasr.timeline.studio_commands import SetCueFieldsCommand
+
+    page, session = shell
+    project, stack = page.project, page.undo_stack
+    key = 'manual_caption_text'
+    for cue_id, text in [('c7', 'keep this'), (typed_id, 'typed')]:
+        stack.push(SetCueFieldsCommand(project, cue_id, {'text': text}, 'manual'))
+    before = session.client.request('studio_snapshot')
+    original = dict(read_value(project, 'studio_state', key))
+    assert original == {typed_id: 'typed', 'c7': 'keep this'}
+    assert before['studio_state'][key] == original
+    root = root_of(project)
+    with access(project):
+        command = (merge_cues_command(project, ['c0', 'c1']) if op == 'merge' else
+                   split_cue_command(project, 'c0', 60200, 'ty', 'ped'))
+    assert command.hand_typed
+    commits = capabilities(page)['accepted']['delta']
+    submit = session.commit
+
+    def inspect(head, target, records, *args):
+        assert root_of(project) is root and read_value(project, 'studio_state', key) == original
+        manual_paths = [path for path, *_ in records if path[:2] == ['studio_state', key]]
+        assert manual_paths and all(len(path) == 3 and path[2] in command.ids for path in manual_paths)
+        assert {path[2] for path in manual_paths} == set(command.hand_typed.after)
+        assert all('c7' not in path for path in manual_paths)
+        return submit(head, target, records, *args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(session, 'commit', inspect)
+        stack.push(command)
+    assert capabilities(page)['accepted']['delta'] == commits + 1
+    actual = dict(read_value(project, 'studio_state', key))
+    children = [root_of(project).tree[i] for i in range(1 if op == 'merge' else 2)]
+    assert all(actual[cue.id] == cue.text for cue in children)
+    assert actual['c7'] == 'keep this'
+    if op == 'merge':
+        assert 'typed' in children[0].text and children[0].text != 'typed'
+    else:
+        assert [cue.text for cue in children] == ['ty', 'ped']
+    after = session.client.request('studio_snapshot')
+    assert after['studio_state'][key] == actual
+    verify_export(project)
+    path, _ = save_project_revision(capture_manual_save(page, project, 4), tmp_path / 'merged.2byteproj', compact=True)
+    disk = load_project(path, apply_annotations=False)
+    try:
+        assert read_value(disk, 'studio_state', key) == actual
+        assert bind(disk).client.request('studio_snapshot')['studio_state'][key] == actual
+    finally:
+        release(disk)
+    stack.undo()
+    assert session.client.request('studio_snapshot') == before
+    assert read_value(project, 'studio_state', key) == original
+    stack.redo()
+    assert session.client.request('studio_snapshot') == after
+    assert read_value(project, 'studio_state', key) == actual
+    assert not vars(project)['_formal_owner'].legacy
+
+
+def test_refused_typed_merge_never_publishes_a_new_manual_entry(shell, monkeypatch):
+    from twobyteasr.projects.document_read import read_value
+    from twobyteasr.timeline.studio_commands import SetCueFieldsCommand
+
+    page, session = shell
+    p, stack = page.project, page.undo_stack
+    stack.push(SetCueFieldsCommand(p, 'c0', {'text': 'hand typed'}, 'manual'))
+    initial = root_of(p)
+    before = session.client.request('studio_snapshot')
+    count = stack.count()
+    seen = []
+    def refuse(head, target, records, *args):
+        seen.extend(row for row in records if row[0][:2] == ['studio_state', 'manual_caption_text'])
+        assert read_value(p, 'studio_state', 'manual_caption_text') == {'c0': 'hand typed'}
+        raise ValueError('reject this splice')
+    monkeypatch.setattr(session, 'commit', refuse)
+    with pytest.raises(ValueError, match='reject this splice'):
+        stack.push(merge_cues_command(p, ['c0', 'c1']))
+    assert seen and stack.count() == count
+    assert root_of(p) is initial
+    assert session.client.request('studio_snapshot') == before
+    assert read_value(p, 'studio_state', 'manual_caption_text') == {'c0': 'hand typed'}

@@ -317,3 +317,15 @@ def test_every_model_has_its_makers_mark():
             file = root / Path(model.logo_asset).name
             assert file.is_file() and not QImage(str(file)).isNull(), model.key
             assert file.name in sources, file.name
+
+
+def test_the_first_three_models_and_the_one_hardly_anyone_can_use():
+    """2027-01-01 (user): Qwen Audio 4 is third and recommended; BytePlus Seed stands far down."""
+    from twobyteasr.local_models.model_workshop import CANONICAL_MODEL_ORDER, MODELS
+    assert CANONICAL_MODEL_ORDER[:3] == ('mai_latest', 'mosi_moss_pro', 'qwen_audio_4')
+    assert CANONICAL_MODEL_ORDER[-2:] == ('seed_standard', 'custom_asr_api')
+    assert len(set(CANONICAL_MODEL_ORDER)) == len(CANONICAL_MODEL_ORDER)
+    assert {model.key for model in MODELS} <= set(CANONICAL_MODEL_ORDER) | {'ja_ctc_aligner'}
+    by_key = {model.key: model for model in MODELS}
+    assert all(by_key[key].recommended for key in CANONICAL_MODEL_ORDER[:3])
+    assert not by_key['qwen_cloud_filetrans'].recommended

@@ -10,22 +10,31 @@
     "An entry that is not listed is kept and saved as the editor has it, and is reported in the log.",
     "Add a new entry here together with the code that writes it: tests/test_project_fields.py fails otherwise."
   ],
+  "root": {
+    "formal": [
+      "media", "media_pool", "video_tracks", "audio_tracks", "av_track_groups", "cues", "speakers",
+      "styles", "effects", "style_recipes", "generation_metadata", "glossary_ids", "edit_history",
+      "render_settings", "report_path", "original_outputs", "studio_state", "edit_sequence"
+    ],
+    "identity": ["schema_version", "project_id", "created_at", "updated_at"],
+    "evidence": ["asr_evidence"]
+  },
   "studio_state": {
     "formal": [
       "ai_edits", "ai_review", "audio_keyframes", "audio_master_mode", "audio_master_track_id", "audio_solo_track_ids",
       "audio_stem_replacements", "audio_track_gain_db", "auto_subtitle_stacking", "av_sync_overrides",
       "bilingual", "canvas_background", "caption_bound_clip_ids", "caption_global_link",
       "caption_group_transform", "caption_ripple_disabled_speakers", "caption_timeline", "chapter_bar",
-      "clip_transitions", "codeClips", "cue_statuses", "current_issue_decisions", "danmaku_binding",
+      "clip_time_origins_v1", "clip_transitions", "codeClips", "cue_statuses", "current_issue_decisions", "cut_grades", "danmaku_binding",
       "default_audio_transition_ms", "default_video_transition_look", "default_video_transition_ms",
       "generated_edit_caption_stash", "glossary_proofread_decisions", "initial_subtitle_layout",
       "intentional_empty_sources", "link_import_clip_review", "link_imports", "locked_cue_ids",
       "locked_speakers", "loudness_destination", "loudness_target", "manual_caption_text",
       "math_formulas", "media_organization", "media_time_mapping", "media_xml_candidates",
       "media_xml_match", "mission_plan", "nestedSequences", "primary_video_track_id",
-      "project_gain_db", "project_name", "project_name_automatic", "project_name_origin", "punctuation",
+      "portrait_canvas", "project_gain_db", "project_name", "project_name_automatic", "project_name_origin", "punctuation",
       "recognition_review_decisions", "review_confirmations", "rough_cut_intervals", "rough_cut_marks",
-      "rough_cut_reasons_off", "sequence_fps", "series_binding", "show_speaker_names", "sound_event_notes",
+      "rough_cut_reasons_off", "sequence_fps", "series_binding", "set_aside_edits", "show_speaker_names", "sound_event_notes",
       "speaker_audio_sources", "speaker_categories", "speaker_labels", "speaker_roles",
       "speaker_track_order", "subtitle_track_locks", "subtitle_track_visibility", "term_word_overrides"
     ],
@@ -42,7 +51,7 @@
       "current_issue_legacy_inputs", "current_issue_legacy_scopes", "glossary_proofread_review",
       "highlight_analysis", "library_metadata_repaired_at", "library_recovered_cues_from",
       "media_ingest", "pipeline_glossary_ids", "pipeline_speaker_review", "pipeline_visual_applied",
-      "recognition_audio_streams", "review_risks", "segmentation_review_records",
+      "portable_archive_v1", "recognition_audio_streams", "review_risks", "segmentation_review_records",
       "surface_audit_dirty", "theme_visual_bounds"
     ],
     "history": ["editor_branch_journal_v1"],
@@ -62,12 +71,12 @@
     ],
     "view": ["translation_context", "translation_glossary", "translation_mode", "translation_style"],
     "derived": [
-      "_render_translation_target", "analysis_transcript", "asr_cue_states", "asr_manifest_key",
+      "_render_translation_target", "analysis_transcript", "asr_cue_states", "asr_manifest_key", "asr_nextgen",
       "asr_provisional_cues", "asr_replacement_mapping", "asr_replacement_receipts",
       "audio_stream_recognition", "caption_arbitration", "completion_ai_repair", "created_by",
       "cue_forced_alignment", "delivery_recovery", "display_handoff_audit", "display_overlap_audit",
       "grouping_pending", "independent_asr_runs", "input_duration_evidence", "input_source_identities",
-      "job_id", "last_empty_recognition", "listen_label_set", "media_contract_probe_error",
+      "job_id", "lan_asr", "last_empty_recognition", "listen_label_set", "live_ingest", "media_contract_probe_error",
       "media_identity", "model_statuses", "models", "polishing_summary", "processing_recovery",
       "range_recognitions", "recognition_purpose", "recognition_recovery", "recognition_result",
       "runtime_profile", "sample_project", "script_match", "source_cue_digest", "speaker_recovery",

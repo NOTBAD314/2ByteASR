@@ -52,7 +52,8 @@ POLISH_SCHEMA: dict[str, Any] = {
             "type": "array",
             "items": {
                 "type": "object",
-                "properties": {"id": {"type": "string"}, "translation": {"type": "string"}},
+                "properties": {"id": {"type": "string"}, "source_head": {"type": "string"},
+                               "translation": {"type": "string"}},
                 "required": ["id", "translation"],
                 "additionalProperties": False,
             },
@@ -68,10 +69,17 @@ REFLECT_RULE = (
     "字幕太长、读起来费劲。每个问题写成一句具体的修改建议。没有问题的条目 issues 留空数组。"
     "不要直接给出改好的译文，不要输出思考过程。只返回 JSON：{{\"items\":[{{\"id\":\"…\",\"issues\":[\"…\"]}}]}}。"
 )
+POLISH_OUTPUT = '只返回 JSON：{"items":[{"id":"…","translation":"…"}]}。'
 POLISH_RULE = (
     "你是{label}字幕润色编辑。每条给出原文、直译稿和审校意见。按意见改写直译稿，"
     "让它准确、自然、口语化、适合当字幕读；保持原意、数字、专名和术语表里的译法，不增删信息，"
-    "不加注释和引号，不出现时间码。只返回 JSON：{{\"items\":[{{\"id\":\"…\",\"translation\":\"…\"}}]}}。"
+    "不加注释和引号，不出现时间码。"
+)
+# Keep the identity of paid, possibly still in-flight polishing steps. The
+# copied text is a wire-level check, never a new editorial instruction.
+POLISH_ALIGNMENT = (
+    '每条按 id 先照抄该条 source 的开头六个字或三个词到 source_head，再只润色这条的译文。'
+    '只返回 JSON：{"items":[{"id":"…","source_head":"…","translation":"…"}]}。'
 )
 
 
@@ -156,7 +164,7 @@ def reflect_messages(batch, *, label: str, style_prompt: str = "", knowledge: st
 
 def polish_messages(batch, issues: Mapping[str, list[str]], *, label: str, style_prompt: str = "",
                     knowledge: str = "", terms: Mapping[str, list] | None = None) -> list[dict[str, str]]:
-    system = POLISH_RULE.format(label=label) + _extras(style_prompt, knowledge, terms or {})
+    system = POLISH_RULE.format(label=label) + POLISH_OUTPUT + _extras(style_prompt, knowledge, terms or {})
     body = {"target_language": label,
             "items": [{"id": cue_id, "source": source, "draft": literal, "review": list(issues.get(cue_id, ()))}
                       for cue_id, source, literal in batch]}
@@ -192,9 +200,15 @@ def parse_issues(payload: Any, ids: Sequence[str]) -> dict[str, list[str]]:
     return found
 
 
-def parse_polished(payload: Any, ids: Sequence[str]) -> dict[str, str]:
+def parse_polished(payload: Any, ids: Sequence[str], *, sources=()) -> dict[str, str]:
+    from .translation_alignment import HEAD_KEY, head_states, out_of_place
+    rows = _items(payload, ids)
+    heads = {key: row.get(HEAD_KEY) for key, row in rows.items()}
+    suspect = out_of_place(ids, head_states(sources, heads), merged=True, doubt=True) if sources else set()
     out: dict[str, str] = {}
-    for cue_id, row in _items(payload, ids).items():
+    for cue_id, row in rows.items():
+        if cue_id in suspect:
+            continue
         text = row.get("translation", row.get("text"))
         if isinstance(text, str):
             out[cue_id] = text
@@ -203,10 +217,42 @@ def parse_polished(payload: Any, ids: Sequence[str]) -> dict[str, str]:
 
 def _call(provider, messages, schema, *, timeout: float, cancel_check, operation: str):
     from .subtitle_translation import PROVIDER_STAGE, BUDGET_OPERATION
+    if schema is REFLECT_SCHEMA or schema is POLISH_SCHEMA:
+        system, *rest = messages
+        content = system['content']
+        if schema is POLISH_SCHEMA:
+            content = content.replace(POLISH_OUTPUT, POLISH_ALIGNMENT, 1)
+        else:
+            count = len(json.loads(rest[-1]['content'])['items'])
+            content += (f'\n本批输入 {count} 条，items 必须按原顺序逐一返回全部 {count} 个 id。'
+                        '没有问题的一条也要返回，写 "issues":[]。')
+        messages = [dict(system, content=content), *rest]
     kwargs = dict(max_tokens=4096, temperature=0.3, timeout=timeout, stage=PROVIDER_STAGE,
                   cancel_check=cancel_check, operation_kind=BUDGET_OPERATION)
     if callable(getattr(provider, "structured_complete", None)):
-        return provider.structured_complete(messages, schema, **kwargs)
+        from ..providers.ai_providers import AIProviderError
+        try:
+            return provider.structured_complete(messages, schema, **kwargs)
+        except AIProviderError as exc:
+            # Flash sometimes echoes the final } or ]} after a complete table.
+            # Do not search prose, complete a fragment or send another paid request.
+            raw = getattr(exc, 'partial', None)
+            if ((schema is not REFLECT_SCHEMA and schema is not POLISH_SCHEMA)
+                    or exc.category != 'structured_json_parse_error'
+                    or not isinstance(raw, str) or (cancel_check and cancel_check())):
+                raise
+            if raw.endswith(']}}'):
+                table = raw[:-1]
+            elif raw.endswith(']}]}'):
+                table = raw[:-2]
+            else:
+                raise
+            from ..providers.strict_tool_output import checked
+            reviewed = checked(table, schema)
+            expected = [r['id'] for r in json.loads(messages[-1]['content'])['items']]
+            if [r['id'] for r in reviewed['items']] != expected:
+                raise
+            return reviewed
     return provider.complete(messages, response_format={"type": "json_object"}, json_schema=schema, **kwargs)
 
 
@@ -217,7 +263,7 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
                   style_prompt: str = "", knowledge: str = "", workers: int = 1, max_items: int = 20,
                   max_chars: int = 2400, timeout: float = 180.0, names=(),
                   paid: Callable[[str, list, Callable], Any] | None = None,
-                  groups: Sequence[Sequence[str]] = ()) -> RefineReport:
+                  groups: Sequence[Sequence[str]] = (), cache_only: bool = False) -> RefineReport:
     """Reflect on and polish ``result``'s finished, non-cached-literal lines in place.
 
     ``paid(key, captions, ask)`` stands between a request and its answer, so that a paid one outlives a stopped run;
@@ -351,7 +397,8 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
             polish, payload = answer_to(polish_messages(to_polish, issues, label=label, style_prompt=style_prompt,
                                                         knowledge=knowledge, terms=term_rows), POLISH_SCHEMA, "polish", [])
             emit("refine_polish", batch=batch_no, ids=[row[0] for row in to_polish], output=payload)
-            polished = parse_polished(payload, [row[0] for row in to_polish])
+            polished = parse_polished(payload, [row[0] for row in to_polish],
+                                      sources=[(key, source) for key, source, _ in to_polish])
         except Exception as exc:  # noqa: BLE001
             if cancel_check():
                 report.cancelled = True
@@ -390,7 +437,10 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
                 yield [rows.pop(cue_id) for cue_id in ids]
         yield from plan_batches(list(rows.values()), max_items=max_items, max_chars=max_chars)
 
-    batches = list(planned())
+    if cache_only:
+        # Never regress a finished line to the literal on an offline restore.
+        report.kept_literal.update({key: 'cache_miss' for key, _, _ in pending})
+    batches = [] if cache_only else list(planned())
     workers = max(1, min(4, int(workers or 1)))
     if workers == 1 or len(batches) <= 1:
         for number, batch in enumerate(batches, 1):
@@ -399,8 +449,10 @@ def refine_result(result, client: Callable[[], Any], *, target: str, source_lang
                 break
             run(number, batch)
     else:
-        from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="subtitle-refine") as pool:
+        # The request monitor and its limit must follow reflection and polishing,
+        # just as they follow the first translation pass.
+        from ..recognition.run_context import ContextExecutor
+        with ContextExecutor(max_workers=workers, thread_name_prefix="subtitle-refine") as pool:
             for future in [pool.submit(run, number, batch) for number, batch in enumerate(batches, 1)]:
                 future.result()
     report.cancelled = report.cancelled or cancel_check()

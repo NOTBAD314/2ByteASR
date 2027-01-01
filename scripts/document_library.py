@@ -229,11 +229,22 @@ def render_catalog(config, records):
     return '\n'.join(lines)
 
 
+_PROFILE = re.compile(
+    r'(?i)(?:[a-z]:[\\/]+users[\\/]+|(?<![a-z0-9.:/_-])/(?:users|home)/)'
+    r'''(?:[^\\/\r\n"'<>|`:,，。；]{1,100}(?=[\\/])|[\w.-]+)''')
+_CREDENTIAL = re.compile(r'(?i)\b(?:sk|xai|ghp|github_pat|gsk)[_-][a-z0-9_-]{8,}|\bBearer\s+[a-z0-9_.-]{12,}')
+
+
+def _reader_text(text):
+    """A rebuilt single-line index must not republish a contributor's local profile or key example."""
+    return _CREDENTIAL.sub('<credential>', _PROFILE.sub('~', text))
+
+
 def render_html(config, records):
     template = (ROOT / 'scripts/document_library.template.html').read_text(encoding='utf-8')
     # Embed current project explanations so clicking Markdown does not trigger
     # browser downloads and reading still works from a file without a server.
-    readable = {r['path']: (ROOT / r['path']).read_text(encoding='utf-8-sig', errors='replace')
+    readable = {r['path']: _reader_text((ROOT / r['path']).read_text(encoding='utf-8-sig', errors='replace'))
                 for r in records if not r['historic'] and r['kind'] not in {'许可原文', '许可与分发说明'}
                 and Path(r['path']).suffix.lower() in {'.md', '.rst'}}
     payload = json.dumps({'documents': records, 'readable': readable, 'aliases': ALIASES, 'reviewedOn': config['reviewed_on']}, ensure_ascii=False, separators=(',', ':'))

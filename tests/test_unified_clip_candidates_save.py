@@ -56,10 +56,21 @@ def test_a_candidate_changed_behind_the_command_still_stops_the_save(tmp_path, m
         by_ai(page)
         assert saved(page) == ('已保存', '')
         candidate = sequence_of(page.project).clip_candidates[0]
+        path = page.session.project_path
+        previous = path.read_bytes()
         candidate.source_out_ms += 1000
-        said = saved(page)[0]
-        candidate.source_out_ms -= 1000
+        # Observe the refusal directly. An unattended interactive save would
+        # block in the modal "save a copy" dialog before this test can finish.
+        completed = []
+        try:
+            page.save(on_finished=lambda target, error: completed.append((target, error)))
+            walk.pump(8, lambda: bool(completed))
+            said = page.save_state.text()
+        finally:
+            candidate.source_out_ms -= 1000
         assert '失败' in said
+        assert len(completed) == 1 and completed[0][1] is not None
+        assert path.read_bytes() == previous
 
 
 def test_comparison_keeps_present_fields_even_when_invalid():

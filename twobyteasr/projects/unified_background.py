@@ -267,7 +267,7 @@ def capture_recovery(page, project, generation):
                        recovery_extensions=vars(project).get('_checkpoint_extensions', b''))
 
 
-def capture_background(page, project, generation, *, qc=False, storage=False):
+def capture_background(page, project, generation, *, qc=False, storage=False, freeze_timeout=None):
     """GUI only. The legacy mode still supplies an ordinary frozen revision."""
     from .studio_save import _capture_projection, _check_capture
     session = attached(project)
@@ -300,7 +300,10 @@ def capture_background(page, project, generation, *, qc=False, storage=False):
                     legacy_captions = _caption_proof(project)
     # The quality scan reads captions, not tracks. The packed form keeps both out of the GUI's interpreter,
     # and an autosave of the same revision reuses the ticket.
-    ticket = session.freeze(storage=True) if (storage or qc) and proof is not None else session.freeze()
+    options = {'within': freeze_timeout} if freeze_timeout is not None else {}
+    from .rust_native_commands import binary_only
+    packed = (storage or qc) and proof is not None or storage and binary_only()
+    ticket = session.freeze(storage=True, **options) if packed else session.freeze(**options)
     stamp = DocumentStamp(session, ticket.revision, ticket.head)
     if not stamp.current(project):
         raise RuntimeError('获取快照时工程版本已变化，请重试')

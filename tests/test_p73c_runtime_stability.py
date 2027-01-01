@@ -140,6 +140,12 @@ def test_ai_expired_validation_retry_becomes_typed_fallback(monkeypatch):
 
 
 def test_ai_uses_configured_model_deadline_without_ui_override(monkeypatch):
+    from unittest.mock import Mock
+    from twobyteasr.caption_design import studio_ai
+    # Isolate the deadline calculation from the Windows coarse monotonic clock.
+    clock = Mock(wraps=time)
+    clock.monotonic.return_value = 1000.0
+    monkeypatch.setattr(studio_ai, 'time', clock)
     timeouts: list[float] = []
 
     class Provider:
@@ -216,6 +222,10 @@ def test_close_with_active_asr_hides_before_background_shutdown(monkeypatch):
         _studio_close_finalizing=False,
         hide=lambda: calls.append("hide"),
     )
+    owner.built_page = lambda name: owner.studio_page if name == 'studio' else None
+    owner._confirm_application_close = lambda studio, running: studio is owner.studio_page and running
+    owner._retire_studio_loading_for_close = lambda: calls.append('retire-loading')
+    monkeypatch.setattr('twobyteasr.app.launch_picture.remember', lambda window: calls.append('remember'))
     owner._worker_close_finished = MethodType(MainWindow._worker_close_finished, owner)
     owner._force_close_worker = MethodType(MainWindow._force_close_worker, owner)
     owner._maybe_finalize_close = MethodType(MainWindow._maybe_finalize_close, owner)

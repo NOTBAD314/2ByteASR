@@ -25,7 +25,8 @@ from twobyteasr.studio.ai_rough_cut import (
     merge_suggested_marks, plan_project_rough_cut, set_cue_cut_mark,
 )
 from twobyteasr.studio.rough_cut_reminders import SHOWN
-from twobyteasr.studio.rough_cut_ui import RoughCutControlBar
+from twobyteasr.studio.cut_panel import CutPanel
+from twobyteasr.studio import studio_cut_flow as flow
 from twobyteasr.studio.studio_video_flow import StudioVideoFlowMixin
 
 DARE = '弹幕有人说 敢不敢一只水系都不带去打潮汐道馆'
@@ -187,13 +188,17 @@ class Page(StudioVideoFlowMixin):
     def __init__(self, project):
         self.project, self.undo_stack, self.went = project, QUndoStack(), []
         self.video = SimpleNamespace(set_paused=lambda paused: self.went.append(('paused', paused)))
-        self.bar = RoughCutControlBar()
-        self.bar.reminders.jump_requested.connect(self._show_rough_cut_cue)
-        self.bar.reminders.keep_requested.connect(self._keep_rough_cut_cues)
+        self.bar = CutPanel()
+        self._highlight_surface = SimpleNamespace(cut_panel=self.bar)
+        self.bar.refresh_from_page = self.refresh
+        self.bar.reminders.jump_requested.connect(lambda cue: flow._context_action(self, self.bar, [cue], keep=False))
+        self.bar.reminders.keep_requested.connect(lambda ids: flow._context_action(self, self.bar, ids, keep=True))
         self.bar.set_project(project)
 
-    def _rough_cut_bar(self):
-        return self.bar
+    def refresh(self):
+        flow.refresh(self)
+        if self.bar.isVisible() and self.bar.context_button.isEnabled() and not self.bar.context_button.isChecked():
+            self.bar.context_button.click()
 
     def select_cue(self, cue_id, **_kwargs):
         self.went.append(('cue', cue_id))
@@ -203,7 +208,7 @@ class Page(StudioVideoFlowMixin):
 
     def mark(self, *texts, reason=REASON_NON_HIGHLIGHT):
         merge_suggested_marks(self.project, {cue.id: reason for cue in self.project.cues if cue.text in texts})
-        self.bar.refresh_from_project(self.project)
+        self.refresh()
 
 
 def wait(predicate, seconds=10):
@@ -248,7 +253,7 @@ def test_a_reminder_shows_the_line_and_the_reason_and_changes_nothing(panel):
     assert DARE in first.text.text() and first.text.text().startswith('8:') and '38:0' in first.why.text()
     assert SUN[4] in second.text.text() and '同一个笑点' in second.why.text()
     assert '可能漏掉' in box.note.text() and '不会自动改' in box.note.text()
-    assert page.bar.step_cut.sub.text() == '上面还有 2 处提醒' and page.bar.apply_button.isEnabled()
+    assert page.bar.context_scroll.isVisible() and len(box.rows) == 2 and page.bar.apply_button.isEnabled()
     assert get_rough_cut_marks(page.project) == marks and plan_project_rough_cut(page.project) == plan
     assert not page.undo_stack.count()
 
@@ -262,13 +267,13 @@ def test_keep_takes_the_marks_off_one_place_in_one_undo_step(panel):
     box.row_widgets[box.rows.index(joke)].keep.click()
     assert page.undo_stack.count() == 1 and not set(joke.cue_ids) & set(active_cut_cue_ids(page.project))
     assert [row.kind for row in box.rows] == ['goal'] and not box.keep_all.isVisible(), '只剩一处时不需要「都保留」'
-    assert '5' in page.bar.inline_note.text()
+    assert len(set(before) - set(active_cut_cue_ids(page.project))) == 5
     page.undo_stack.undo()
     assert get_rough_cut_marks(page.project) == before and [row.kind for row in box.rows] == ['goal', 'old_joke']
     box.keep_all.click()
     assert page.undo_stack.count() == 1 and box.rows == []
     assert [cue.text for cue in page.project.cues if cue.id in active_cut_cue_ids(page.project)] == ['晚上好晚上好 更新还没下完']
-    assert '没有发现' in box.note.text() and '可能漏掉' in box.note.text() and page.bar.step_cut.sub.text() == ''
+    assert '没有发现' in box.note.text() and '可能漏掉' in box.note.text() and not box.row_widgets
 
 
 def test_a_kept_line_is_not_marked_again_by_the_next_pass(panel):
@@ -316,7 +321,7 @@ def test_what_the_rules_cannot_read_is_said_and_not_called_fine(panel):
     page = panel(project=foreign)
     page.mark('もう一回やってみましょう')
     set_cue_cut_mark(foreign, 'c3', marked=False)
-    page.bar.refresh_from_project(foreign)
+    page.refresh()
     assert '不是中文' in read(page).note.text() and not page.bar.reminders.rows
     page = panel('c-story')
     page.mark(page.project.cues[3].text)
@@ -361,7 +366,7 @@ def test_nobody_looking_means_no_reading_and_opening_the_panel_reads(panel, monk
     page.mark(SUN[4])
     assert [row.kind for row in read(page).rows] == ['goal', 'punch'] and calls == [1], '标记变了不用重读'
     clear_rough_cut_marks(page.project)
-    page.bar.refresh_from_project(page.project)
+    page.refresh()
     assert not page.bar.reminders.isVisible() and calls == [1]
 
 
@@ -370,7 +375,7 @@ def test_changed_captions_are_read_again(panel):
     page.mark(DARE)
     assert len(read(page).rows) == 1
     next(cue for cue in page.project.cues if cue.text == DARE).text = '今天先随便逛逛'
-    page.bar.refresh_from_project(page.project)
+    page.refresh()
     wait(lambda: page.bar.reminders.rows == [])
     assert '没有发现' in read(page).note.text()
 
@@ -383,7 +388,7 @@ def test_a_reading_of_another_project_is_not_used(panel, monkeypatch):
     wait(lambda: page.bar.reminders._job is not None)
     other = project_of('a-souls')
     page.project = other
-    page.bar.set_project(other)
+    page.refresh()
     page.mark('那先把戟弄到加八再回来找他')
     gate.set()
     wait(lambda: page.bar.reminders.rows)
@@ -400,7 +405,7 @@ def test_the_next_project_starts_without_the_reminders_of_the_last(panel, monkey
     other.cues[0].text = '晚上好'
     page.project = other
     merge_suggested_marks(other, {cue.id: REASON_FILLER for cue in other.cues if cue.text == DARE})
-    page.bar.set_project(other)
+    page.refresh()
     assert page.bar.reminders.rows == [] and '正在看前后文' in page.bar.reminders.note.text()
     gate.set()
     assert [row.kind for row in read(page).rows] == ['goal']
@@ -416,7 +421,7 @@ def test_captions_that_cannot_be_read_stop_nothing(panel, monkeypatch):
     page = panel()
     page.mark(DARE)
     assert not read(page).isVisible() and page.bar.apply_button.isEnabled()
-    page.bar.refresh_from_project(page.project)
+    page.refresh()
     QTest.qWait(50)
     assert calls == [1], '同样的字幕不再试一次'
 
@@ -425,9 +430,12 @@ def test_reminders_rest_while_the_ai_marks(panel):
     page = panel()
     page.mark(DARE)
     box = read(page)
-    page.bar.set_busy(True)
+    box.rest(True)
     assert not box.row_widgets[0].keep.isEnabled()
-    page.bar.set_busy(False)
+    page.bar.show_finding()
+    assert box._resting and not box.row_widgets and not box.isVisible()
+    page.bar.leave_finding()
+    page.refresh()
     assert box.row_widgets[0].keep.isEnabled()
 
 

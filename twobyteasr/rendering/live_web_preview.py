@@ -17,7 +17,10 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .native_caption_fx import NativeWebDocument
 
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QImage
@@ -31,7 +34,7 @@ _WARM_QUEUE_CAP = 8
 
 @dataclass(frozen=True)
 class WebPreviewConfiguration:
-    html: str
+    html: str | NativeWebDocument
     theme_key: str
     strip_key: str
     text: str
@@ -50,7 +53,7 @@ def _compiled_theme_page(serialized_theme):
         speaker='', duration_seconds=3., auto_replay=False)
 
 
-def prepare_web_configuration(theme, text, speaker='', duration_seconds=3., placement=None, translation=''):
+def prepare_web_configuration(theme, text, speaker='', duration_seconds=3., placement=None, translation='', *, snapshot=None):
     """Compile once per theme on the caption preparation worker."""
     from ..caption_style.web_placement import normalize_placement
     text = str(text or '字幕预览ABC123')
@@ -60,6 +63,14 @@ def prepare_web_configuration(theme, text, speaker='', duration_seconds=3., plac
     serialized = json.dumps(document_theme_digest(theme), ensure_ascii=False, sort_keys=True)
     theme_key = hashlib.sha1(serialized.encode('utf8')).hexdigest()[:16]
     strip_key = _strip_key_for(theme_key, json.dumps([text,speaker,round(duration,3),placement,str(translation)], ensure_ascii=False, sort_keys=True))
+    if os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1":
+        from .native_caption_fx import native_web_document, supports_native_caption_fx
+        document = native_web_document(serialized)
+        # An independently timed word layer or a parent-owned transform can
+        # make an otherwise recognized theme ineligible for this particular cue.
+        if document is not None and (snapshot is None or supports_native_caption_fx(snapshot)):
+            return WebPreviewConfiguration(document, "wgpu-"+theme_key, "wgpu-"+strip_key, text, speaker,
+                                           duration, placement, True, False, str(translation or ""))
     return WebPreviewConfiguration(_compiled_theme_page(serialized),theme_key,strip_key,text,speaker,duration,
         placement,bool(theme.get('motionSpec')),not bool(str(theme.get('stageHtml','')).strip() or str(theme.get('stageCss','')).strip()
             or 'animation' in str(theme.get('cueCss','')).lower() or '@keyframes' in str(theme.get('cueCss','')).lower()), str(translation or ''))
@@ -373,9 +384,10 @@ class LiveWebPreviewWorker(QObject):
 
     def configure_prepared(self, prepared: WebPreviewConfiguration) -> str:
         from .caption_proxy import with_quality
-        prepared = with_quality(prepared,self._quality)
+        if isinstance(prepared.html, str):
+            prepared = with_quality(prepared,self._quality)
         proxy_key = None
-        if self._proxy_cache:
+        if self._proxy_cache and isinstance(prepared.html, str):
             from .caption_proxy import proxy_store
             proxy_key = proxy_store().ensure(prepared,self._width,self._height,cancel_check=self._stop.is_set)
         html,theme_key,strip_key = prepared.html,prepared.theme_key,prepared.strip_key
@@ -410,7 +422,7 @@ class LiveWebPreviewWorker(QObject):
         return
 
     def warm_prepared(self, prepared) -> None:
-        if self._proxy_cache:
+        if self._proxy_cache and isinstance(prepared.html, str):
             from .caption_proxy import proxy_store,with_quality
             proxy_store().ensure(with_quality(prepared,self._quality),self._width,self._height,cancel_check=self._stop.is_set)
         with self._html_lock:
@@ -571,7 +583,8 @@ class LiveWebPreviewWorker(QObject):
                             self.frame_ready.emit(WebFrame(png,id(self),content_key,generation,info_clock_generation),cue,stage)
                         self._metric('motion_clock_frame',t0)
                         applied=None
-                        self._stop.wait(max(.001,1/30-(time.perf_counter()-t0)))
+                        hz = 60 if getattr(service, "native_page", None) else 30
+                        self._stop.wait(max(.001,1/hz-(time.perf_counter()-t0)))
                         continue
                     wall = time.perf_counter()
                     expected = (applied[0] + (wall-applied[4])*1000*applied[3]
@@ -651,7 +664,8 @@ class LiveWebPreviewWorker(QObject):
                             # must never discard a ready animation page.
                             measured=dict(bounds=None,error=str(exc))
                             self.metrics.append(dict(phase='selection_geometry_error',message=str(exc),wall=time.monotonic()))
-                        measured.update(renderer='html-live',worker_id=id(self),content_key=content_key,
+                        measured.update(renderer='native-caption-fx' if getattr(service, "native_page", None) else 'html-live',
+                                        worker_id=id(self),content_key=content_key,
                                         configuration_generation=generation,clock_generation=info_clock_generation)
                         if (generation==self._configuration_generation and not self._stop.is_set()
                                 and generation_of_clock()==info_clock_generation):

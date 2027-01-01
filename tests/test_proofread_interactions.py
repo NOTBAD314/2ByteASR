@@ -102,6 +102,12 @@ def test_replace_before_and_after_review(page, monkeypatch):
             dialog.find_edit.setText(old)
             dialog.replace_edit.setText(new)
             dialog._do_preview()
+            # CooperativeFind finishes on the Qt event loop.
+            for _ in range(200):
+                if not dialog._search_pending:
+                    break
+                QTest.qWait(10)
+            assert not dialog._search_pending
             assert dialog.preview.count()
             dialog._do_apply_preview()
             assert new in p.cues[0].text, dialog.status_label.text()
