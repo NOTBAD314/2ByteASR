@@ -1,4 +1,5 @@
 """Observe normal CLI project startup before running shared edit/save checks."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -22,8 +23,29 @@ def start(window, output):
     def observe():
         page = window.built_page('studio')
         loading = window.__dict__.get('_studio_loading_session')
-        ready = bool(page is not None and page.project is not None and page.project_path is not None
-                     and Path(page.project_path).resolve() == target and page._readiness.ready)
+        ready = False
+        if page is not None and page.project is not None and page.project_path and page._readiness.ready:
+            from ..projects.studio_project import project_library_root
+            from ..system import studio_mode
+            actual = Path(page.project_path).resolve()
+            if studio_mode.released():
+                # The disposable pre-2.0 JSON must have been cloned by the ordinary CLI open route.
+                # Never accept an unrelated ready project, or the unprotected legacy original.
+                library = project_library_root().resolve()
+                digest = os.environ['MAC_FIXTURE_SHA256']
+                ready = (actual != target and library.is_relative_to(output.resolve())
+                         and actual.parent.parent == library and actual.name == target.stem[:48] + ' · Studio 副本.2byteproj'
+                         and target.is_relative_to(output.resolve()) and target.is_file() and actual.is_file()
+                         and not actual.samefile(target) and studio_mode.editable(actual)
+                         and hashlib.sha256(target.read_bytes()).hexdigest() == digest
+                         and hashlib.sha256(actual.read_bytes()).hexdigest() == digest)
+                if ready:
+                    record.update(legacy_original=str(target), project_path=str(actual), source_sha256=digest)
+                    os.environ['EDIT_SAVE_PROJECT'] = str(actual)
+                    if os.environ.get('EDIT_SAVE_PART') == 'caret':
+                        os.environ['CARET_SPLIT_PROJECT'] = str(actual)
+            else:
+                ready = actual == target
         failed = loading is not None and loading.state == 'failed'
         if not ready and not failed and time.monotonic()-started < 120:
             return

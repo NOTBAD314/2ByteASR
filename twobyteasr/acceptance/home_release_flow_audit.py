@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Guarded installed-build check of actual Home ASR; no injected transcripts."""
 import json
+import os
 import sys
 import time
 import traceback
@@ -314,6 +315,16 @@ def start(window, out):
                             and page.isVisible() and page.video.isVisible())
             wait(studio_ready, 90, 'recognized result enters Studio')
             page = window.built_page('studio')
+            if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'macos-desktop':
+                # Recognition can deliver a legacy file. Reopen the actual editable copy.
+                from ..system import studio_mode
+                opened = Path(page.project_path).resolve(strict=True)
+                if opened != target.resolve():
+                    check('Studio copy belongs to the recognized result',
+                          opened.is_relative_to(out.resolve()) and studio_mode.editable(opened)
+                          and not opened.samefile(target) and opened.read_bytes() == target.read_bytes())
+                    target = opened
+                    result['project_path'] = str(target)
             result['studio_ready_snapshot'] = studio_snapshot(page); save()
             preview(page, 'ready')
             cue = page.project.cues[0]; page.select_cue(cue.id)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 from dataclasses import asdict
 import json
 import os
@@ -111,6 +112,8 @@ def main(argv=None) -> int:
         summary.update(fixture_media_seconds=summary['fixture']['media_duration_ms']/1000,
                        fixture_timeline_seconds=summary['fixture']['project_duration_ms']/1000)
         env = blank_environment(output, invoker, target)
+        original = hashlib.sha256(target.read_bytes()).hexdigest()
+        env['MAC_FIXTURE_SHA256'] = original
         scenario = 'macos-waveform-stability' if args.part in {'waveform', 'waveform-full'} else 'macos-edit-save'
         env.update(TWOBYTEASR_ACCEPTANCE_SCENARIO=scenario, EDIT_SAVE_PROJECT=str(target),
                    EDIT_SAVE_PART=args.part, WAVEFORM_FULL_PROFILE='0')
@@ -124,6 +127,12 @@ def main(argv=None) -> int:
         identity = json.loads((output/'local/2ByteASR/logs/build_identity.json').read_text('utf8'))
         startup = json.loads((output/'startup-project-result.json').read_text('utf8'))
         checks = result.get('checks', {})
+        copy = Path(startup['project_path']).resolve()
+        if (Path(startup['legacy_original']).resolve() != target.resolve()
+                or startup['source_sha256'] != original or hashlib.sha256(target.read_bytes()).hexdigest() != original
+                or not copy.is_relative_to(output) or not copy.is_file() or copy.samefile(target)):
+            raise ValueError('CLI did not retain the legacy fixture and its separate Studio copy')
+        summary.update(original_unchanged=True, saved_copy=str(copy))
         summary.update(application_result=result, checks=len(checks), identity=identity, startup=startup)
         common_passed = (summary['launcher_exit'] == 0 and result.get('passed') is True
                          and result.get('gui_shutdown') is True and checks and all(checks.values())

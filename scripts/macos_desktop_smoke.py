@@ -160,7 +160,19 @@ def main(argv=None):
             with (output/"export-decode.log").open("wb") as log:
                 subprocess.run([str(ffmpeg),"-v","error","-i",str(destination),"-f","null","-"],stdout=log,stderr=subprocess.STDOUT,check=True,timeout=90)
             streams=metadata["streams"]
-            project=json.loads(Path(home["saved_project"]).read_text("utf8"))
+            saved = Path(home["saved_project"]).resolve(strict=True)
+            if not saved.is_relative_to(output) or saved.suffix != '.2byteproj':
+                raise ValueError("Expected the isolated Home/Studio project")
+            raw = saved.read_bytes()
+            if raw.startswith(b"2BYTES"):
+                sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+                os.environ['TWOBYTEASR_TEST_ROOT'] = str(output)
+                from twobyteasr.storage.studio_checkpoint import decode
+                project = decode(raw)
+            else:
+                project = json.loads(raw.decode("utf-8-sig"))
+            if '实际识别后中文编辑' not in project["cues"][0]["text"]:
+                raise ValueError("The saved project does not contain the actual edit")
             cue=project["cues"][0]
             frame_time=(float(cue["start_ms"])+min(300,(float(cue["end_ms"])-float(cue["start_ms"]))/2))/1000
             subprocess.run([str(ffmpeg),"-v","error","-ss",str(frame_time),"-i",str(destination),

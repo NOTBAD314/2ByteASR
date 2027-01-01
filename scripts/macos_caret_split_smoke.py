@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -61,6 +62,8 @@ def main():
     try:
         target = prepare_fixture(output, ffmpeg)
         env = blank_environment(output, invoker, target)
+        original = hashlib.sha256(target.read_bytes()).hexdigest()
+        env['MAC_FIXTURE_SHA256'] = original
         env.update(TWOBYTEASR_ACCEPTANCE_SCENARIO='macos-caption-caret-split',
                    EDIT_SAVE_PROJECT=str(target), EDIT_SAVE_PART='caret', CARET_SPLIT_PROJECT=str(target))
         with (output/'caret-split.log').open('wb') as stream:
@@ -71,6 +74,12 @@ def main():
         identity = json.loads((output/'local/2ByteASR/logs/build_identity.json').read_text('utf8'))
         startup = json.loads((output/'startup-project-result.json').read_text('utf8'))
         checks = result.get('checks', {})
+        copy = Path(startup['project_path']).resolve()
+        if (Path(startup['legacy_original']).resolve() != target.resolve()
+                or startup['source_sha256'] != original or hashlib.sha256(target.read_bytes()).hexdigest() != original
+                or not copy.is_relative_to(output) or not copy.is_file() or copy.samefile(target)):
+            raise ValueError('CLI did not retain the legacy fixture and its separate Studio copy')
+        summary.update(original_unchanged=True, saved_copy=str(copy))
         summary.update(application_result=result, identity=identity, startup=startup, checks=len(checks))
         summary['passed'] = bool(summary['launcher_exit'] == 0 and result.get('passed') is True
             and result.get('gui_shutdown') is True and len(checks) >= 49 and all(checks.values())
