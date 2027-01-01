@@ -15,6 +15,8 @@ def main():
     parser.add_argument('--real-only',action='store_true')
     parser.add_argument('--held-preview',action='store_true')
     args=parser.parse_args();out=args.output.resolve()
+    if (args.analysis or args.detect or args.real_only) and not args.user_project:
+        parser.error('--analysis, --detect and --real-only require --user-project')
     if not out.is_relative_to(root/'tmp') or out.exists():raise ValueError('New tmp output required')
     out.mkdir(parents=True)
     os.environ['TWOBYTEASR_TEST_ROOT']=str(out)
@@ -54,8 +56,10 @@ def main():
     three=copy.deepcopy(p)
     reassign_clips_command(three,'V2','V1',[three.video_tracks[1].clips[0].id],append=True).redo()
     a=add_media_asset(three,assets/'third.mp4',duration_ms=7000)
-    add_video_clip(three,'V2',a.asset_id,timeline_in_ms=25000)
-    reassign_clips_command(three,'V2','V1',[three.video_tracks[1].clips[0].id],append=True).redo()
+    # Appending the last clip may have removed the empty source track.
+    source = next((t for t in three.video_tracks if t.id == 'V2'), None) or create_video_track(three)
+    add_video_clip(three, source.id, a.asset_id, timeline_in_ms=25000)
+    reassign_clips_command(three, source.id, 'V1', [source.clips[0].id], append=True).redo()
     save_project(three,out/'three.2byteproj')
     if args.held_preview:
         from twobyteasr.timeline.studio_clip_edit import clip_edit_command
@@ -83,7 +87,8 @@ def main():
         TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1',QT_QPA_PLATFORM='windows',PYTHONIOENCODING='utf8')
     from isolated_windows_desktop import run_on_desktop
     command=[str(args.exe.resolve())] if args.exe else [sys.executable,'-B',str(root/'quick_start.py')]
-    code=run_on_desktop(command+[str(out/'two.2byteproj')],cwd=root,env=env,output=out/'process',timeout=1400)
+    # TWOBYTEASR_STARTUP_PROJECT already dispatches this project.
+    code=run_on_desktop(command,cwd=root,env=env,output=out/'process',timeout=580)
     result=json.loads((out/'result.json').read_text('utf8'))
     result['process_exit_code']=code
     (out/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),'utf8')

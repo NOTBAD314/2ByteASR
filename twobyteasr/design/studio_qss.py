@@ -74,20 +74,6 @@ QWidget#studioTimelineCommandBar QComboBox {{
     min-height: 32px; max-height: 32px; padding: 0 8px;
     font-family: {UI_FONT_STACK}; font-size: {t.label_size}px;
 }}
-QLabel#projectRowStatus {{
-    background: transparent; border: 0; color: {theme.text_muted};
-    font-family: {UI_FONT_STACK}; font-size: {t.caption_size}px; font-weight: 500;
-    padding: 0 8px; min-width: 74px;
-}}
-QLabel#projectRowStatus[status="offline"] {{ color: {theme.warning}; }}
-QLabel#projectRowStatus[status="missing"] {{ color: {theme.danger}; }}
-QPushButton#projectRowOpen {{
-    background: {theme.accent_soft}; color: {theme.text}; border: 1px solid {theme.border_strong};
-    border-radius: {t.control_radius}px; min-height: 34px; padding: 0 14px;
-    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 500;
-}}
-QPushButton#projectRowOpen:hover, QPushButton#projectRowOpen:focus {{ background: {theme.selected}; border-color: {theme.focus}; }}
-QPushButton#projectRowOpen:pressed {{ background: {theme.accent_pressed}; color: {theme.text_on_accent}; }}
 QFrame#reviewSummaryStrip {{
     background: {theme.panel}; border-top: 1px solid {theme.border}; border-bottom: 1px solid {theme.border};
     min-height: 44px; max-height: 360px;
@@ -497,21 +483,6 @@ QFrame#stylePropertyRow, QFrame#stylePropertyRow:hover, QFrame#stylePropertyRow[
    (应用到, 预设, 字体, 字号, 填充…发光, 对齐, X, 边距). */
 QLabel#stylePropertyRowTitle {{ color: {theme.text_secondary}; font-size: 13px; font-weight: 600; }}
 QLabel#stylePropertyRowSummary {{ font-size: 12px; }}
-QFrame#resumeProjectCard {{ background: {blend_hex(theme.surface, theme.accent_text, 0.07)};
-    border: 1px solid {blend_hex(theme.surface, theme.accent_text, 0.40)}; }}
-QLabel#resumeProjectEyebrow {{ color: {theme.accent_text}; font-size: 13px; font-weight: 600; }}
-QLabel#resumeProjectStatus {{ color: {theme.text_secondary}; font-size: 14px; font-weight: 500; }}
-QLabel#resumeProjectStatusPill, QLabel#projectCardStatus, QLabel#projectRowStatus {{
-    background: {theme.control_background}; color: {theme.text_secondary}; border: 0; border-radius: 6px;
-    padding: 2px 10px; font-size: 12px; font-weight: 600; }}
-QLabel#resumeProjectStatusPill[status="ready"], QLabel#projectRowStatus[status="ready"] {{ background: {theme.success_soft}; color: {theme.success}; }}
-QLabel#resumeProjectStatusPill[status="offline"], QLabel#projectRowStatus[status="offline"] {{ background: {theme.warning_soft}; color: {theme.warning}; }}
-QLabel#resumeProjectStatusPill[status="missing"], QLabel#projectRowStatus[status="missing"] {{ background: {theme.danger_soft}; color: {theme.danger}; }}
-/* Badges over cover art need a solid chip to stay legible on any image. */
-QLabel#projectCardStatus[status="ready"] {{ background: {theme.success}; color: {theme.on_vivid}; }}
-QLabel#projectCardStatus[status="offline"] {{ background: {theme.warning}; color: {theme.on_vivid}; }}
-QLabel#projectCardStatus[status="missing"] {{ background: {theme.danger}; color: {theme.on_vivid}; }}
-QToolButton#recentProjectCard:hover {{ border-color: {theme.accent_text}; }}
 /* 2026-11-03 source monitor "capsule console": rounded cards, one round play
    action and pill controls, scoped so other Studio panels keep their look. */
 QWidget#studioSourceMonitor QScrollArea, QWidget#studioSourceMonitor QWidget#sourceContent {{ background: transparent; border: 0; }}

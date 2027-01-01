@@ -336,6 +336,16 @@ def state_delta(before, current):
     return ('变化\n' + format_state(fields)) if fields else '无变化'
 
 
+def _editing_receipt(value):
+    """Local snapshot paths validate the edit on this machine. Chat needs only its IDs and revision."""
+    if isinstance(value, dict):
+        return {k: _editing_receipt(v) for k, v in value.items()
+                if k not in ('project_path', 'preferences_path')}
+    if isinstance(value, (list, tuple)):
+        return [_editing_receipt(item) for item in value]
+    return value
+
+
 def worker_call(worker, name, args):
     from . import bunny_mcp
     if worker is None or worker.isInterruptionRequested():
@@ -352,6 +362,8 @@ def worker_call(worker, name, args):
         data = definitions(session.groups, sees=session.sees)
     else:
         data = bunny_mcp.execute(worker, name, args)
+        if name == 'local_mcp':
+            data = _editing_receipt(data)
         if (name == 'local_mcp' and args.get('name') == 'set_caption_style' and isinstance(data, dict)
                 and data.get('applied') and data.get('preview_hint') and session.sees and not worker._images):
             shot = bunny_mcp.on_gui(worker, '_preview')

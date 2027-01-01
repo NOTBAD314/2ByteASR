@@ -13,6 +13,7 @@ instead of rows of their own.
 """
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field
 from typing import Callable
@@ -210,6 +211,11 @@ def _highlight_summary(page, _scope):
     open_highlight_summary(page)
 
 
+def _story_drafts(page, _scope):
+    from .story_drafts_ui import open_dialog
+    open_dialog(page)
+
+
 def _ai_cut(page, _scope):
     from .ai_cut_ui import open_ai_cut
     open_ai_cut(page)
@@ -333,16 +339,22 @@ ACTIONS: tuple[AiAction, ...] = (
     AiAction("ai_cut", PICTURE, "AI 剪辑…", "按配音和素材写剪辑稿，看过再一步放到时间轴", "fa5s.cut",
              frozenset({PROJECT}), _ai_cut, ("剪辑", "粗剪", "配画面", "按配音剪", "jianji", "edit"),
              unsupported="对整个工程运行"),
+    AiAction("story_drafts", PICTURE, "导演草案审阅台", "对比剪辑、锁定片段并交给外部导演续剪", "fa5s.film",
+             frozenset({PROJECT}), _story_drafts, ("剪辑", "审片", "草案", "续剪", "Harness", "MCP", "story"),
+             unsupported="对整个工程运行"),
     AiAction("design", PICTURE, "AI 字幕设计", "给当前字幕生成视觉与动效方案（工具面板 AI 页）", "fa5s.magic",
              ALL_SCOPES, _design, ("设计", "样式", "特效", "优化", "AI 优化"), check=_design_check),
 )
+if os.environ.get("TWOBYTEASR_ASR_NEXTGEN") == "1":
+    from .director_agent_ui import director_entry
+    ACTIONS += (director_entry(AiAction, PICTURE, PROJECT),)
 BY_ID = {action.id: action for action in ACTIONS}
 # What a row says under its name when the row is short: the sentence of the catalog stays in the row's tooltip.
 SHORT = dict(
     proofread="找错字和专有名词", cleanup="去口癖和重复字", refine="断成好读的句子", lively="标出粗体和重点",
     translate="生成译文或双语", knowledge="新名称和梗存起来", highlight_summary="整场分段找高能",
     smart_align="按声音对齐起止", reasr="重新听这段声音", lyrics="歌词对到歌声上", visual_ocr="读出画面里的字",
-    visual_nex="看着画面改错字", visual_search="按字找到那一帧", ai_cut="按配音和素材剪好", design="做字幕样式和动效")
+    visual_nex="看着画面改错字", visual_search="按字找到那一帧", ai_cut="按配音和素材剪好", story_drafts="对比和锁定剪辑", design="做字幕样式和动效")
 
 
 def grouped(actions=ACTIONS):

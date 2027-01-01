@@ -39,7 +39,11 @@ def test_video_track_sits_above_waveform(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     timeline = WaveformTimeline()
     timeline.resize(1200, 320)
-    timeline.set_project(_project())
+    project = _project()
+    project.validate()  # As on open, bind real V1/A1 lanes before measuring geometry.
+    assert any(group.video_track_id == "V1" and group.audio_track_id == "A1"
+               for group in project.av_track_groups)
+    timeline.set_project(project)
     timeline.show()
     QTest.qWait(20)
     video = timeline._video_track_rect()

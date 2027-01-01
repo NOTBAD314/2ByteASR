@@ -301,12 +301,15 @@ def plan(job, binary, sparse):
         note_export('raster_cuda_plan', dict(frames=count, qt_intervals=intervals, clock='preceding_pts',
                                              black_intervals=[(c.first, c.last) for c in cuts if c.black],
                                              black_tail_frames=tail))
-    own = own_contexts(workers, w*h, png_bytes, device.get('free_vram_bytes', 0))
-    note_export('static_cuda_capacity', dict(workers=workers, allowed=allowed, png_bytes=png_bytes, own_contexts=own,
+    free = device.get('free_vram_bytes', 0)
+    own = own_contexts(workers, w*h, png_bytes, free)
+    from . import lane_process
+    processes = lane_process.count(settings, workers, w*h, png_bytes, free, available)
+    note_export('static_cuda_capacity', dict(workers=workers, allowed=allowed, png_bytes=png_bytes, own_contexts=own, processes=processes,
                 free_vram=device.get('free_vram_bytes'), gpu=device.get('gpu_percent'),
                 encoder=device.get('encoder_percent'), decoder=device.get('decoder_percent')))
     return dict(width=w, height=h, rate=rate, start=start, offset=offset, count=count,
-                path=path, source_windows=cuts, origins=origins, masks=[], color_signature=signature, workers=workers, allowed=allowed, own_contexts=own,
+                path=path, source_windows=cuts, origins=origins, masks=[], color_signature=signature, workers=workers, allowed=allowed, own_contexts=own, processes=processes,
                 kernels=('static_rgba','static_uv'), sparse=sparse)
 
 

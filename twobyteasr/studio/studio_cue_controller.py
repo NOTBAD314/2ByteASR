@@ -1829,6 +1829,8 @@ class StudioCueController:
             recorded.append(token)
             del recorded[:-24]
         page._manual_text_baselines[cue_id] = after
+        from .listen_check_ui import offer_recognition_fix
+        offer_recognition_fix(page, cue_id, before, after)
         def offer(_):
             try:
                 from .studio_finish_flow import on_manual_text_edited
@@ -2112,6 +2114,8 @@ class StudioCueController:
         answered to it instead of the film. A selected caption is therefore no target any more.
         Captions are trimmed in their own mode only (:meth:`caption_trim_mode`). A chosen sound
         clip standing on its own gets its own end moved; nothing else does.
+        2026-12-27, user: with no picture on the timeline a caption is only ever shortened, so
+        one that is not under the playhead stays as it is.
         """
         project = self.session.project
         if not project or getattr(self.page, '_studio_ime_composing', False):
@@ -2153,6 +2157,8 @@ class StudioCueController:
                 note_result('no_caption')
                 bind_text(self.page.save_state, '当前字幕轨没有可调整的字幕')
                 return
+            if self._would_lengthen(project, cue, point):
+                return
             self.session.observed_playhead_target_id = cue.id
             self.session.playhead_target_id = cue.id
             self._select_lightly(cue.id)
@@ -2161,6 +2167,8 @@ class StudioCueController:
         if cue.speaker_id in self.page.timeline.locked_speakers:
             note_result('track_locked')
             bind_text(self.page.save_state, '轨道已锁定，请先解锁')
+            return
+        if self._would_lengthen(project, cue, point):
             return
         start, end = (point, cue.end_ms) if edge == 'start' else (cue.start_ms, point)
         if start < 0 or end - start < MIN_CUE_DURATION_MS:
@@ -2174,6 +2182,14 @@ class StudioCueController:
             return
         note_result('caption_trimmed')
         self.set_timing(cue.id, start, end)
+
+    def _would_lengthen(self, project, cue, point) -> bool:
+        """Q / W have nothing to shorten: no picture on the timeline, and ``cue`` is beside the playhead."""
+        if cue.start_ms <= point <= cue.end_ms or any(track.clips for track in project.video_tracks):
+            return False
+        note_result('caption_not_here')
+        bind_text(self.page.save_state, '时间轴上没有画面时，Q/W 只能剪短播放头处的字幕')
+        return True
 
     def caption_trim_mode(self) -> bool:
         """Q / W belong to captions: a caption track's header is chosen, the review is open, or there is no film."""
@@ -2550,9 +2566,6 @@ class StudioCueController:
                 delete_clips(self.page, primary_video_track_id(project), targets)
             return
         selected = set(self.selected_cue_ids())
-        if len(selected) >= 10:
-            from ..projects.version_service import snapshot
-            snapshot(self.page, "批量删除前")
         from .studio_text_tools import split_locked
         free, locked = split_locked(project, selected, self.page.timeline, recut=True)
         targets, fallback = _caption_delete_plan(
@@ -2576,9 +2589,16 @@ class StudioCueController:
             return
         borrowed = self.session.borrowed_selection_id in selected
         self.session.selected_cue_id = fallback
-        self.session.undo_stack.push(
-            delete_cues_command(project, targets, self.model_changed)
-        )
+        stack = self.session.undo_stack
+        command = delete_cues_command(project, targets, self.model_changed)
+        if len(targets) >= 10:
+            # HistoryStack already asks before_command for the version at
+            # push (or the outer macro). A plain QUndoStack has no hook.
+            from .history_drawer_ui import HistoryStack
+            if not isinstance(stack, HistoryStack) or not getattr(self.page, '_versions_enabled', False):
+                from ..projects.version_service import snapshot
+                snapshot(self.page, "批量删除前")
+        stack.push(command)
         self._say_skipped(locked)
         self.select_cue(fallback, refresh_advanced=False)
         if borrowed:

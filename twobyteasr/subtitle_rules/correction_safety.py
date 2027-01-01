@@ -5,7 +5,15 @@ import time
 from collections import Counter
 from difflib import SequenceMatcher
 
-from subtitle_core import *  # noqa: F401,F403
+from twobyteasr.recognition.pipeline_defaults import LEGITIMATE_REPEATED_VOCALS, PHONETIC_MAX_DISTANCE
+from twobyteasr.recognition.cache import record_run_event
+from twobyteasr.subtitle_rules.text_rules import (
+    CHINESE_NUMBER_DIGITS, CORRECTION_PROTECTED_QUANTITY_UNITS, asr_candidate_support_count,
+    clean_subtitle_text, content_exact, content_only, contextual_quantity_change_is_supported,
+    display_length, introduces_unverified_numeral, normalize_output_text, quantity_expression_keys,
+    simplify_chinese, unwanted_arabic_format_values,
+)
+from ..recognition.pipeline_compat import legacy_attribute as __getattr__
 from twobyteasr.glossary.term_constants import (
     ASR_CONSENSUS_PROTECTED_PHRASES,
     GLOBAL_DOMAIN_TERM_SUFFIXES,
@@ -176,7 +184,7 @@ def apply_reference_consensus_corrections(segments, *, timeline_tokens=None):
     changed is decided in ``recognition/review_decision.py``.
     """
     from ..recognition.cache import record_run_event
-    from ..recognition.review_decision import ReviewGate, pending_counts, replace_in_place
+    from ..recognition.review_decision import ReviewGate, pending_counts, replace_in_place, evidence_families, writer_family
 
     gate = ReviewGate(segments, timeline_tokens=timeline_tokens)
 
@@ -203,13 +211,14 @@ def apply_reference_consensus_corrections(segments, *, timeline_tokens=None):
             (texts['firered'], texts['qwen']),
         )
         from ..recognition.caption_arbitration import arbitrate
+        writer = writer_family(segment)
         decision = arbitrate(evidence['primary'], texts['firered'], texts['qwen'],
             manual_text=getattr(segment,'manual_text',None),
             start_ms=round(segment.start*1000),end_ms=round(segment.end*1000),
-            primary_model='MOSS' if segment.moss_text else str(segment.primary_source or 'primary'))
+            primary_model='MOSS' if writer == 'moss' else writer or 'primary')
         from ..recognition.model_execution import canonical_model_id
         for candidate, slot, family in zip(decision['candidates'][1:], ('firered', 'qwen'),
-                                           (gate.timeline_family, gate.review_family)):
+                                           evidence_families(segment, (gate.timeline_family, gate.review_family))):
             candidate['text'] = evidence[slot]
             if family and family not in {'review', 'off'}:
                 candidate['model'] = {'firered': 'FireRed', 'qwen3_asr': 'Qwen'}.get(
@@ -217,7 +226,7 @@ def apply_reference_consensus_corrections(segments, *, timeline_tokens=None):
             if slot in silent:
                 candidate['not_counted'] = silent[slot]
         decision['independent_input_evidence'] = dict(evidence)
-        for name in ('terminology_polish', 'terminology_normalization', 'source_coverage',
+        for name in ('terminology_polish', 'terminology_normalization', 'source_coverage', 'source_models',
                      'speaker_evidence','native_model_probability','confidence_kind','timing_precision',
                      'streaming_chunk_index','native_timestamp_source',
                      'firered_pause', 'paraformer_pause', 'paraformer_clock_review', 'paraformer_cif_projection', 'ambiguous_speaker_timing', 'decoder_window',
@@ -475,13 +484,11 @@ def build_gacha_term_hints(text, context=""):
 
 def build_strong_reference_consensus_hint(segment):
     """两份独立参考逐字一致时显式告知校对模型，仍由模型结合语义决定。"""
-    first_reference = clean_subtitle_text(
-        simplify_chinese(
-            (segment.firered_text or segment.alternate_text)
-            if segment.primary_source.startswith("moss-host")
-            else (segment.moss_text or segment.alternate_text)
-        )
-    )
+    from .polishing import _voting_references
+    refs = _voting_references(segment)
+    if len(refs) < 2:
+        return None
+    first_reference = clean_subtitle_text(simplify_chinese(refs[0]))
     qwen = clean_subtitle_text(simplify_chinese(segment.qwen_asr_text))
     primary = content_only(segment.text)
     if (
@@ -493,7 +500,7 @@ def build_strong_reference_consensus_hint(segment):
         return None
     return {
         "candidate": normalize_output_text(first_reference),
-        "reason": "FireRed 与 Qwen3-ASR 两份独立参考逐字一致，但仍需结合上下文判断",
+        "reason": "两份独立识别参考逐字一致，但仍需结合上下文判断",
     }
 
 

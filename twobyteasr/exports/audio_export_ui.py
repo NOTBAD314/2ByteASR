@@ -133,7 +133,8 @@ def _fill_containers(w,audio):
         w.extension.clear()
         for label,name in items:w.extension.addItem(label,name)
         w.extension.setCurrentIndex(max(0,w.extension.findData(chosen.get(audio))))
-    w.audio_formats.tiles.sync()
+    if hasattr(w, 'audio_formats'):
+        w.audio_formats.tiles.sync()
 
 
 def pause_preview(w):
@@ -145,13 +146,23 @@ def change_mode(workspace):
     """影片, 音频 or 只要字幕. The picture stays for 音频 as well: it helps to find the in and out points."""
     w=workspace
     kind=str(w.output_kind.currentData() or 'video')
+    if w.page.pending:
+        # A shortcut can select audio before the first frame. Restore video
+        # preferences without routing their signals to missing audio fields.
+        with QSignalBlocker(w.output_kind):
+            index = w.output_kind.currentIndex()
+            w.output_kind.setCurrentIndex(w.output_kind.findData('video'))
+            w.page.finish_setup()
+            w.output_kind.setCurrentIndex(index)
     audio=kind=='audio'
+    if audio:
+        w.page.prepare_audio()
     if kind!='subtitles':_fill_containers(w,audio)
     pause_preview(w)
     if audio:w.output_layout_preview.hide()
     w.page.show_kind(kind)
     if kind=='subtitles':return
-    w._prepare_run_pages()
+    w._prepare_running()
     w.render_preview_host.setVisible(not audio)
     bind_text(w.processing_title,'正在导出工程音频' if audio else '正在压制字幕视频')
     bind_text(w.export_button,'导出音频' if audio else '开始导出')

@@ -356,7 +356,13 @@ def test_a_closing_dialogs_picture_is_up_in_the_cover_before_it_hides(app, windo
     dialog.resize(300, 200)
     dialog.move(window.mapToGlobal(window.rect().center()) - dialog.rect().center())
     dialog.show()
-    app.processEvents()
+    # The opening picture is taken after two layout turns. A hide before
+    # that point intentionally has no closing ghost to show.
+    for _ in range(8):
+        app.processEvents()
+        if transitions.flying(dialog):
+            break
+    assert transitions.flying(dialog)
     for key in list(motion._flights):
         motion._drop(key, restore=True)
     assert transitions.closing_now(dialog)

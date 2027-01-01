@@ -191,7 +191,9 @@ def test_ass_compiler_is_deterministic_sorted_and_escapes_override_injection():
 
     assert first == second
     assert first.index("第一句") < first.index("文本")
-    assert "｛\\\\pos(1,1)｝\\N下一行" in first
+    # A word joiner guards literal backslashes in libass, including before tags.
+    assert "｛\\\u2060pos(1,1)｝\\N下一行" in first
+    assert r"{\pos(1,1)}" not in first and r"\pos(1,1)" not in first
     assert "PlayResX: 1920" in first
     style = project.styles[0]
     assert f"Style: Default,{style.font_family},{style.font_size:g}" in first

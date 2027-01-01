@@ -1340,7 +1340,7 @@ class StudioMediaFlowMixin:
                 glossary_button.show()
             _sync_glossary_summary()
 
-        # 翻译（原来说话人的位置）：和主页同一组选择，只管这一次识别；要先连上 AI。
+        # 翻译与主页使用同一引擎，显示方式和目标语言只管这次识别。
         translation_label = field_label("翻译")
         options.addWidget(translation_label, 1, 0, Qt.AlignmentFlag.AlignVCenter)
         from ..subtitle_rules.subtitle_translation import TARGET_LABELS, TARGETS, targets_for
@@ -1401,16 +1401,15 @@ class StudioMediaFlowMixin:
                                  target=str(translation_target.currentData() or ""))))
         translation_state = {"ready": False}
 
-        def ai_gate() -> str:
-            try:
-                from ..providers.ai_connection_record import service_gate
-                return str(service_gate(getattr(getattr(host, "legacy", None), "RUNTIME_SETTINGS", {}) or {}))
-            except Exception:  # noqa: BLE001 - unknown: never lock anyone out
-                return "ready"
+        def current_translator():
+            from ..providers.ai_connection_record import translation_gate
+            settings = getattr(getattr(host, "legacy", None), "RUNTIME_SETTINGS", {}) or {}
+            return translation_gate(settings, cloud_gate=None if callable(language_fn) else "no_key")
 
         def refresh_translation_lock(initial: bool = False) -> None:
-            gate = ai_gate() if callable(language_fn) else "no_key"
-            ready = gate == "ready"
+            translator = current_translator()
+            ready = translator.ready
+            unavailable = "{value0}（本机翻译未就绪）" if translator.local else "{value0}（文字服务未就绪）"
             translation_state["ready"] = ready
             for index in range(translation_output.count()):
                 value = str(translation_output.itemData(index) or "")
@@ -1418,7 +1417,7 @@ class StudioMediaFlowMixin:
                     continue
                 set_choice_enabled(translation_output, index, ready)
                 label = dict((v, t) for t, v in output_labels)[value]
-                translation_output.setItemText(index, str(tr(label)) if ready else str(tr("{value0}（文字服务未就绪）", value0=tr(label))))
+                translation_output.setItemText(index, str(tr(label)) if ready else str(tr(unavailable, value0=tr(label))))
             wanted = str(translation_output.currentData() or "original")
             if initial:
                 wanted = str(language_options.get("subtitle_output") or "original")
@@ -1426,8 +1425,13 @@ class StudioMediaFlowMixin:
                 wanted = "original"
             translation_output.setCurrentIndex(max(0, translation_output.findData(wanted)))
             lines = getattr(host, "AI_LOCK_LINES", {}) or {}
-            note = (tr("翻译由 AI 完成，只发送字幕文字（可能产生少量费用）。") if ready
-                    else tr(lines.get(gate) or lines.get("no_key") or "需要先填 API Key 并测试连接才能用"))
+            if translator.local:
+                note = (tr("使用本机 Hy-MT3 翻译，字幕不会发出去。") if ready
+                        else tr("本机翻译未就绪，请检查 Hy-MT3 模型和引擎。"))
+            else:
+                note = (tr("翻译由 AI 完成，只发送字幕文字（可能产生少量费用）。") if ready
+                        else tr(lines.get(translator.reason) or lines.get("no_key") or "需要先填 API Key 并测试连接才能用"))
+            ai_button.setText(tr("翻译引擎") if translator.local else tr("AI 设置"))
             translation_output.setToolTip(str(note))
             ai_button.setToolTip(str(note))
             # A range run recognizes original text only (no translation this time).
@@ -1447,11 +1451,17 @@ class StudioMediaFlowMixin:
         source_language.currentIndexChanged.connect(source_changed)
 
         def open_ai_settings() -> None:
-            opener = getattr(host, "_open_ai_settings_dialog", None)
+            opener = getattr(host, "_open_translation_settings", None) or getattr(host, "_open_ai_settings_dialog", None)
             if callable(opener):
                 opener(on_finished=refresh_translation_lock)
 
         ai_button.clicked.connect(open_ai_settings)
+        # The engine download can outlive its dialog. Retire this connection with the sheet.
+        from .translation_engine_dialog import download_job
+        engine_refresh = QTimer(sheet)
+        engine_refresh.setSingleShot(True)
+        engine_refresh.timeout.connect(refresh_translation_lock)
+        download_job().selection_changed.connect(engine_refresh.start)
         translation_output.currentIndexChanged.connect(lambda _index: refresh_translation_lock())
 
         local_analysis = QCheckBox('仅本地识别与分轨')
@@ -1730,7 +1740,7 @@ class StudioMediaFlowMixin:
         def request_options() -> dict:
             from ..recognition.speaker_strategy import resolve
             settings = getattr(getattr(host, "legacy", None), "RUNTIME_SETTINGS", {}) or {}
-            output = str(translation_output.currentData() or "original") if translation_state["ready"] else "original"
+            output = str(translation_output.currentData() or "original") if current_translator().ready else "original"
             stretch = current_range()
             if stretch is not None and not language_recovery:
                 output = "original"

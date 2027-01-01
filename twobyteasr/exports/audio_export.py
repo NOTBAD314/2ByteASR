@@ -175,6 +175,10 @@ def compile_audio_mix(ffmpeg, job, layers, *, input_offset=1, sample_rate=MIX_SA
     if not labels:
         return [], [], None
     master = next((float(x.get('project_gain_db', 0.)) for x in layers), 0.)
+    # The final trim is still authoritative. Bound the upstream silence
+    # too: a sink that stops requesting samples must never feed an infinite pad.
+    from math import ceil
+    total_samples = max(1, ceil(float(f'{duration:.6f}') * sample_rate))
     filters.append(''.join(labels)+f'amix=inputs={len(labels)}:duration=longest:dropout_transition=0:normalize=0,'
-                   f'volume={gain_amplitude(master):.12f},apad,asettb=1/{sample_rate},asetpts=N,atrim=duration={duration:.6f}[audio]')
+                   f'volume={gain_amplitude(master):.12f},apad=whole_len={total_samples},asettb=1/{sample_rate},asetpts=N,atrim=duration={duration:.6f}[audio]')
     return inputs, filters, '[audio]'

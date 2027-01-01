@@ -102,6 +102,10 @@ class SpareWords(ElidedLabel):
 class ExportChoiceBox(StudioComboBox):
     """The list in a cell. A long word is written smaller, down to 12 px, before it is cut with dots."""
 
+    # The first screen has 16 choices. Their native popup windows and
+    # delegates only need to exist when a list is actually opened.
+    _defer_popup = True
+
     def paintEvent(self, _event):  # noqa: N802 - Qt override
         painter, option = QStylePainter(self), QStyleOptionComboBox()
         self.initStyleOption(option)

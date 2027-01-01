@@ -86,6 +86,8 @@ def test_the_editor_remembers_its_connection_test(keys, monkeypatch):
     keys['deepseek'] = 'sk-editor-test'
     settings = _settings()
     editor = EndpointEditor('字幕校对模型', '#e39a73', 'polish', settings)
+    # The editor materializes the reasoning mode. Test the exact configuration sent.
+    settings = editor._provider_settings()
     seen = []
     editor.connection_tested.connect(seen.append)
     editor._connection_finished(True, '连接正常')
@@ -153,3 +155,38 @@ def test_local_glossary_is_independent_while_translation_waits_for_a_tested_serv
     assert output.currentData() == 'bilingual' and all(output.model().item(i).isEnabled() for i in range(3))
     assert 'API Key' not in output.itemText(1)
     assert w._subtitle_language_options()['subtitle_output'] == 'bilingual'
+
+def test_hymt_unlocks_only_translation_and_restores_saved_mode(window, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from twobyteasr.app.ui import MainWindow, _translation_unlocked, studio_translation_choice
+    from twobyteasr.local_models import local_translation as local
+    from twobyteasr.studio.translation_engine_dialog import download_job
+
+    w = window
+    model = tmp_path / 'Hy-MT3.gguf'
+    model.write_bytes(b'fixture')
+    monkeypatch.setattr(local, 'offered', lambda: True)
+    monkeypatch.setattr(local, 'engine', lambda: tmp_path / 'llama-server.exe')
+    monkeypatch.setattr(local, 'chosen', lambda: local.Chosen('Hy-MT3', model))
+    download_job().selection_changed.emit()
+    assert not w._ai_unlocked() and not w.term_search.isEnabled()
+    assert w.subtitle_output.isEnabled() and w.subtitle_output.currentData() == 'bilingual'
+    from twobyteasr.design.combo_items import choice_enabled
+    assert all(choice_enabled(w.subtitle_output, i) for i in range(3))
+    assert 'Hy-MT3' in w.subtitle_output.toolTip() and 'API Key' not in w.subtitle_language_hint.text()
+    assert w.translation_script.isEnabled() and not w.translation_style.isEnabled()
+    w.subtitle_output_fields.segments[w.subtitle_output.findData('translation')].click()
+    assert w.legacy.RUNTIME_SETTINGS['subtitle_language']['output'] == 'translation'
+    lazy = SimpleNamespace(legacy=w.legacy)
+    assert MainWindow._subtitle_language_options(lazy)['subtitle_output'] == 'translation'
+    home = w._subtitle_language_options()
+    assert studio_translation_choice(home, {'subtitle_output': 'bilingual'}, _translation_unlocked(w))['subtitle_output'] == 'bilingual'
+    model.unlink()
+    assert studio_translation_choice(home, {}, _translation_unlocked(w))['subtitle_output'] == 'original'
+    w._apply_ai_feature_gate()
+    assert not w.subtitle_output.isEnabled() and w.subtitle_output.currentData() == 'original'
+    assert '本机翻译未就绪' in w.subtitle_output.itemText(1)
+    assert w.legacy.RUNTIME_SETTINGS['subtitle_language']['output'] == 'translation'
+    model.write_bytes(b'restored')
+    w._apply_ai_feature_gate()
+    assert w.subtitle_output.currentData() == 'translation'

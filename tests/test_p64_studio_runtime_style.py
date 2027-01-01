@@ -49,19 +49,40 @@ def test_required_services_protocols_and_endpoint_theme_contract():
     editor = EndpointEditor("AI 服务", "#5B8E63", "polish", {"models": {}})
     assert {editor.service.itemData(i) for i in range(editor.service.count())} >= required
     assert [editor.protocol.itemData(i) for i in range(editor.protocol.count())] == [
-        "auto", "responses", "chat_completions", "openai_compatible_chat",
+        "auto", "responses", "anthropic_messages", "gemini_native",
+        "chat_completions", "openai_compatible_chat",
     ]
-    sheets = []
-    for key, theme in THEMES.items():
-        apply_application_theme(app=app, key=key)
-        editor.refresh_theme_palette()
-        sheet = editor.styleSheet()
-        sheets.append(sheet)
-        assert theme.surface in sheet
-        assert theme.surface_input in sheet
-        assert theme.text in sheet
-    assert len(set(sheets)) == len(THEMES)
-    editor.deleteLater()
+    # A theme preview must not change the metrics of unrelated panel tests.
+    sheet_before, palette_before, font_before = app.styleSheet(), app.palette(), app.font()
+    from twobyteasr.design.theme_manager import theme_key
+    key_before = theme_key()
+    window_sheet = getattr(app, "_theme_window_qss", "")
+    applied_key = getattr(app, "_applied_theme_key", None)
+    style = app.style().objectName()
+    fusion = getattr(app, "_theme_fusion_installed", False)
+    try:
+        sheets = []
+        for key, theme in THEMES.items():
+            apply_application_theme(app=app, key=key)
+            editor.refresh_theme_palette()
+            sheet = editor.styleSheet()
+            sheets.append(sheet)
+            assert theme.surface in sheet
+            assert theme.surface_input in sheet
+            assert theme.text in sheet
+        assert len(set(sheets)) == len(THEMES)
+    finally:
+        apply_application_theme(app, key_before)
+        # The window polish filter applies this stylesheet to future roots.
+        app._theme_window_qss = window_sheet
+        app._applied_theme_key = applied_key
+        if style and app.style().objectName() != style:
+            app.setStyle(style)
+        app._theme_fusion_installed = fusion
+        app.setStyleSheet(sheet_before)
+        app.setPalette(palette_before)
+        app.setFont(font_before)
+        editor.deleteLater()
 
 
 def test_cli_detection_merges_models_and_preserves_explicit_selection(monkeypatch):
@@ -252,46 +273,77 @@ def test_zero_cue_studio_has_recognition_and_import_actions(monkeypatch, tmp_pat
     app = _app()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     page = SubtitleStudioPage()
-    page._create_blank_studio()
-    page._refresh_cue_list_summary()
-    app.processEvents()
-    assert not page.cue_zero_state.isHidden()
-    assert page.cue_table.isHidden()
-    assert page.cue_recognize_button.text() == "识别字幕"
-    assert page.cue_import_subtitles_button.text() == "导入 SRT / ASS"
-    page.close_page()
+    try:
+        page._create_blank_studio()
+        page._refresh_cue_list_summary()
+        app.processEvents()
+        assert not page.cue_zero_state.isHidden()
+        assert page.cue_table.isHidden()
+        assert page.cue_recognize_button.text() == "识别字幕"
+        assert page.cue_import_subtitles_button.text() == "导入字幕或歌词"
+        assert page.cue_import_subtitles_button.isEnabled()
+    finally:
+        page.close_page()
+        page.close()
+        page.deleteLater()
+        app.processEvents()
 
 
 def test_formal_size_cue_table_and_tool_tabs_do_not_overflow(monkeypatch, tmp_path):
     app = _app()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     page = SubtitleStudioPage()
-    page.resize(1400, 850)
-    page.show()
-    page._create_blank_studio()
-    app.processEvents()
-    page.upper_splitter.setSizes([280, 800, 320])
-    app.processEvents()
-    page._update_cue_table_layout()
-    app.processEvents()
-    assert page.video_empty_note.text().startswith("支持 MP4 / FLV")
-    assert all(
-        page.video_drop_zone.rect().contains(widget.geometry())
-        for widget in (
-            page.video_empty_icon,
-            page.video_empty_label,
-            page.video_empty_import,
-            page.video_empty_note,
+    try:
+        from twobyteasr.projects.studio_project import StudioCue
+        project = SubtitleProject(media=StudioMedia(path="", duration_ms=5000),
+                                  cues=[StudioCue("layout", 0, 1200, "一条可见的字幕")])
+        page.open_project(save_project(project, tmp_path / "layout.2byteproj"))
+        page.resize(1400, 850)
+        page.show()
+        app.processEvents()
+        assert page.cue_table.isVisible() and page.cue_model.rowCount() == 1
+        page.upper_splitter.setSizes([280, 800, 320])
+        app.processEvents()
+        page._update_cue_table_layout()
+        app.processEvents()
+        assert page.video_empty_note.text().startswith("支持 MP4 / FLV")
+        assert all(
+            page.video_drop_zone.rect().contains(widget.geometry())
+            for widget in (
+                page.video_empty_icon,
+                page.video_empty_label,
+                page.video_empty_import,
+                page.video_empty_note,
+            )
         )
-    )
-    assert page.cue_table.horizontalScrollBar().maximum() == 0
-    assert page.cue_table.viewport().width() < 370
-    assert page.cue_table.isColumnHidden(4)
-    tabs = page.context_drawer.tabBar()
-    assert tabs.tabRect(tabs.count() - 1).right() < tabs.width()
-    for button in (*page.cue_filter_buttons.values(), page.review_entry_button):
+        assert page.cue_table.horizontalScrollBar().maximum() == 0
+        assert page.cue_table.viewport().width() < 370
+        assert page.cue_table.isColumnHidden(4)
+        # The drawer now hides its Qt tab bar; the separate selector paints the controls.
+        assert page.context_drawer.tabBar().isHidden()
+        tabs = page.context_tools
+        shown = [tabs.buttons[i] for i in tabs.visible_order()] + [tabs.manage_button]
+        assert tabs.isVisible() and len(shown) > 1
+        assert all(b.isVisible() and tabs.rect().contains(b.geometry()) for b in shown)
+        for index, button in enumerate(shown):
+            assert all(not button.geometry().intersects(other.geometry()) for other in shown[index + 1:])
+        # CountChip.text() is the full accessible name. The painted words and
+        # the separately measured count must both fit at the row's selected level.
+        from PySide6.QtGui import QFontMetrics
+        for chip in page.cue_filter_buttons.values():
+            head, count, edge = chip.shown(chip.level)
+            assert head and chip.width() >= chip.need(chip.level)
+            if chip.parts()[1] not in ('0', '--'):
+                assert count == chip.parts()[1]
+            pill = QFontMetrics(chip._count_font(chip.font())).horizontalAdvance(count) + 18 if count else 0
+            assert chip.width() - edge - pill > chip.fontMetrics().horizontalAdvance(head)
+        button = page.review_entry_button
         assert button.width() >= button.fontMetrics().horizontalAdvance(button.text()) + 16
-    page.close_page()
+    finally:
+        page.close_page()
+        page.close()
+        page.deleteLater()
+        app.processEvents()
 
 
 def test_transform_overlay_is_single_non_native_child(monkeypatch, tmp_path):

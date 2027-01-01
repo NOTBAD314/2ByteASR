@@ -35,8 +35,17 @@ def test_startup_catalog_and_failed_role_retry_share_settings(tmp_path, monkeypa
         return available[name]
 
     monkeypatch.setattr(recognition_entry, "importlib", SimpleNamespace(import_module=imported))
-    host = SimpleNamespace(legacy=entry.legacy, media_paths=["sample.wav"], _run_in_progress=False)
+    from PySide6.QtWidgets import QApplication, QPushButton
+
+    class Host(SimpleNamespace):
+        _prepare_recognition_run = MainWindow._prepare_recognition_run
+
+    app = QApplication.instance() or QApplication([])
+    host = Host(legacy=entry.legacy, media_paths=["sample.wav"], _run_in_progress=False,
+                start_button=QPushButton("Start"))
     MainWindow._start_run(host, noninteractive=True)
+    assert host.start_button.text() == "Start" and host.start_button.isEnabled()
+    assert not host._run_in_progress
     assert host._run_block_code == "configuration_required"
     assert "subtitle_core" in host._run_block_reason and "missing role fixture" in host._run_block_reason
     assert entry.modules is None and not markers

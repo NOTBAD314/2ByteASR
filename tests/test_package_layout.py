@@ -31,11 +31,12 @@ PACKAGES = {
     "app", "recognition", "providers", "glossary", "subtitle_rules", "projects", "timeline",
     "studio", "playback", "media", "exports", "caption_style", "caption_design", "rendering", "plugins",
     "cover", "design", "local_models", "system", "storage", "diagnostics", "local_mcp", "acceptance", "container",
-    "puppet",
+    "puppet", "automation",
 }
 # Packages whose modules must not load Qt at import time, with the named
 # screen modules that are allowed to.
 QT_FREE = {
+    "automation": {"queue_dialog", "profile_dialog"},
     "subtitle_rules": set(), "system": set(), "media": set(), "puppet": set(),
     "recognition": {"recognition_history", "history_diagnosis_panel", "history_json_page"},
     "providers": {"api_setup_dialog", "endpoint_editor_ui"},

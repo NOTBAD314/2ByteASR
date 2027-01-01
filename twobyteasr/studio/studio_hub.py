@@ -783,7 +783,10 @@ class StudioHubMixin:
         self._start_library_cover_worker()
         key=getattr(self.resume_preview_image, '_library_cover_request', None)
         cached=getattr(self, '_library_cover_images', {}).get(key) if key else None
-        return QPixmap.fromImage(cached[1]) if cached is not None else QPixmap()
+        expected = (record.get('cover_mtime_ns'), record.get('cover_size'))
+        if cached is not None and (expected[0] is None or cached[0] == expected):
+            return QPixmap.fromImage(cached[1])
+        return QPixmap()
 
     # 2026-09-18 III：工程库封面解码/缩放移出 GUI 线程。worker 产出目标
     # 尺寸 QImage（文件 IO+平滑缩放都在后台），GUI 侧只 fromImage 贴 label。
@@ -892,15 +895,6 @@ class StudioHubMixin:
         except (ValueError,TypeError):
             getattr(self, '_library_cover_labels', {}).pop(key, None)
             return
-        cache = getattr(self, '_library_cover_images', None)
-        if cache is None:
-            cache = self._library_cover_images = OrderedDict()
-        cache[key] = ((modified, size), image)
-        cache.move_to_end(key)
-        self._library_cover_bytes = sum(int(entry[1].sizeInBytes()) for entry in cache.values())
-        while cache and (len(cache) > _COVER_CACHE_ENTRIES or self._library_cover_bytes > _COVER_CACHE_BYTES):
-            _old_key, (_stamp, old_image) = cache.popitem(last=False)
-            self._library_cover_bytes -= int(old_image.sizeInBytes())
         labels = getattr(self, "_library_cover_labels", {}).pop(key, None) or []
         from shiboken6 import isValid
         retry=[]
@@ -915,6 +909,18 @@ class StudioHubMixin:
             self._library_cover_labels[key]=retry
             if key not in self._library_cover_queued:
                 self._library_cover_queued.add(key);self._library_cover_queue.put(key)
+            # A newer request already names different bytes for the same
+            # cover. Do not let a later card inherit this stale first reply.
+            return
+        cache = getattr(self, '_library_cover_images', None)
+        if cache is None:
+            cache = self._library_cover_images = OrderedDict()
+        cache[key] = ((modified, size), image)
+        cache.move_to_end(key)
+        self._library_cover_bytes = sum(int(entry[1].sizeInBytes()) for entry in cache.values())
+        while cache and (len(cache) > _COVER_CACHE_ENTRIES or self._library_cover_bytes > _COVER_CACHE_BYTES):
+            _old_key, (_stamp, old_image) = cache.popitem(last=False)
+            self._library_cover_bytes -= int(old_image.sizeInBytes())
 
     def _set_library_cover(self, label, image):
         pixmap=QPixmap.fromImage(image)

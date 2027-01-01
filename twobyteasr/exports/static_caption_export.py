@@ -5,6 +5,7 @@ effect layers retain the full authored production renderer.
 """
 from pathlib import Path
 import re
+import subprocess
 import time
 from .export_validation import record_completion, publish_output, notify_after_publication
 from .export_failure import ExportFailure, ffmpeg_failure
@@ -366,7 +367,8 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         if native and native.cues:
             ass=temp/'native.ass';ass.write_text(compile_ass(native),encoding='utf-8-sig')
             fonts = Path(__file__).resolve().parents[2]/'assets/fonts'
-            native_filter=f'{CAPTION_PICTURE},ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(fonts)}'
+            ass_filter=f'ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(fonts)}'
+            native_filter=f'{CAPTION_PICTURE},{ass_filter}'
             from fractions import Fraction
             from .cut_frames import HALF
             from .native_frame_windows import _caption_clock
@@ -391,24 +393,61 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
                                    width, height, fps, duration, progress, cancelled, trace)
             if result is not None:
                 return result
-        if not native_filter and (stream is None or stream.future is None):
+        device_timeline = sparse
+        if native_filter:
+            from .gpu_caption_layers import CROP_FILTERS, enabled
+            from .mixed_static_layers import mixed_timeline
+            from .native_frame_windows import NativeRouteUnavailable
+            from .export_run_log import note_export
+            device_timeline = None
+            code = 'off' if not enabled(job) else 'encoder' if encoder not in CROP_FILTERS else ''
+            if not code:
+                try:
+                    device_timeline = mixed_timeline(ffmpeg, ass, ass_filter, layers, temp, width,
+                                                     height, fps, start, duration, cancelled)
+                except InterruptedError:
+                    raise
+                except (NativeRouteUnavailable, OSError, ValueError, subprocess.SubprocessError) as exc:
+                    code = 'layout' if isinstance(exc, NativeRouteUnavailable) else 'error'
+                    note_export('mixed_caption_fallback', dict(reason=str(exc)[:400]))
+            if code:
+                job.completion_metadata['caption_route'] = dict(route='cpu', reason=code)
+        def record_mixed(on_card):
+            from .export_run_log import note_export
+            receipt = job.completion_metadata
+            route = receipt.get('caption_route') or {}
+            if on_card and route.get('route') != 'card':
+                route = dict(route='card', static=True, segments=receipt.get('parallel_segments') or 1)
+            if not on_card and route.get('route') != 'cpu':
+                route = dict(route='cpu', reason='static_failed')
+            receipt['caption_route'] = route
+            reason = route.get('reason', '')
+            data = dict(engine=route['route'], fallback=not on_card and reason not in ('off', 'encoder'),
+                        reason=reason, combined=on_card)
+            job.completion_metadata['mixed_captions'] = data
+            note_export('mixed_captions', data)
+
+        if device_timeline is not None and (stream is None or stream.future is None):
             from .static_caption_cuda import attempt
             result = None
             if job.direct_video_graph:
                 from dataclasses import replace
                 from .transition_cuda import attempt as try_device
                 proposed = replace(job, ass_path='', settings=replace(job.settings,width=width,height=height,fps=fps,encoder=encoder))
-                result = try_device(ffmpeg,proposed,progress=progress,cancelled=cancelled,trace=trace,sparse=sparse)
+                result = try_device(ffmpeg,proposed,progress=progress,cancelled=cancelled,trace=trace,sparse=device_timeline)
             if result is None:
-                result = attempt(job, ffmpeg, sparse, encoder, width, height, fps, duration, progress, cancelled, trace)
+                result = attempt(job, ffmpeg, device_timeline, encoder, width, height, fps, duration, progress, cancelled, trace)
             if result is not None:
                 from .export_run_log import note_export
+                if native_filter:
+                    record_mixed(True)
+                    timings['sparse_scenes'] = device_timeline['scenes']
                 timings.update(wall=time.perf_counter()-started, encoder=encoder, temporary_png_bytes=total_png)
                 note_export('static_caption_timings', timings)
                 notify_after_publication(job, trace, 'static_caption_timings', timings)
                 return result
-        elif native_filter:
-            job.completion_metadata['caption_route'] = dict(route='cpu', reason='mixed')
+        if native_filter:
+            record_mixed(False)
         from dataclasses import replace
         from .static_caption_fallback import attempt as parallel_cpu, thread_budget
         effective = replace(job, settings=replace(job.settings, width=width, height=height,

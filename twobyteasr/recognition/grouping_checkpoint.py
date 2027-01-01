@@ -122,6 +122,9 @@ def resume(payload, *, context, legacy, cache_context, file_index, file_total, s
     rows = remove_exact_source_copies(draft, record=legacy.record_run_event, stage="resume_draft")
     packing_segments = [*draft, *discarded] if discarded or rows is not draft else None
     tokens, regions = payload["tokens"], payload["regions"]
+    # A draft saved before 2027-01-01 may hold 53 and 54 without the space line breaking puts between them.
+    from ..subtitle_rules.cue_cleanup import prepare_effective_sources
+    rows = prepare_effective_sources(rows, speech_regions=regions)
     seconds, fps = payload["seconds"], payload["fps"]
     stage = payload["stage"]
     use_ai = payload["use_ai"]
@@ -138,7 +141,7 @@ def resume(payload, *, context, legacy, cache_context, file_index, file_total, s
         lambda: last_good_result.grouped(lambda: legacy.group_subtitles(
             rows, tokens, regions, cache_context=cache_context, use_ai=use_ai,
             provider_snapshot=snapshot, **({"packing_segments": packing_segments} if packing_segments else {})),
-            rows, legacy, context, use_ai))
+            rows, legacy, context, use_ai, tokens))
     from . import mai_boundaries
     if context.task_language == 'zh' and mai_boundaries.enabled(context, legacy):
         def repair_long_pauses():

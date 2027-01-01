@@ -1,5 +1,6 @@
 """One task shelf per application. Qt never waits for a database, hash or model."""
 import json
+import os
 from pathlib import Path
 from queue import Empty, Full, Queue
 from threading import Event, Thread
@@ -141,7 +142,9 @@ class Service:
                 center.close()
 
     def unfinished(self):
-        return self.pending or self.importing or not self.imports.empty() or not self.commands.empty()
+        batch = getattr(self, "automation", None)
+        return (self.pending or self.importing or not self.imports.empty() or not self.commands.empty()
+                or bool(batch and batch.active))
 
     def shutdown(self):
         self.stop.set()
@@ -196,6 +199,8 @@ class Panel(QDialog):
         title.setStyleSheet("font-size:23px;font-weight:600")
         top.addWidget(title)
         top.addStretch()
+        if owner:
+            self.automation_button = button(top, "批量自动化队列", self.open_automation)
         self.mode = QComboBox()
         self.mode.addItems(MODES)
         self.mode.setCurrentIndex(1)
@@ -213,6 +218,9 @@ class Panel(QDialog):
             menu = QMenu(ai)
             menu.addAction("添加影片并配置识别流程…", self.recognize)
             menu.addAction("查看识别记录与恢复选项", self.history)
+            if os.environ.get("TWOBYTEASR_ASR_NEXTGEN") == "1":
+                from .live_ingest_ui import add_action
+                add_action(menu, self)
             ai.setMenu(menu)
         row.addStretch()
         self.filter = QComboBox()
@@ -263,6 +271,11 @@ class Panel(QDialog):
         if event.type() in (QEvent.KeyPress, QEvent.MouseButtonPress, QEvent.Wheel):
             self.last_edit = time.monotonic()
         return False
+
+    def open_automation(self):
+        from ..automation.queue_dialog import show_queue
+        self.service.automation = show_queue(self.owner).session
+        self.hide()
 
     def configure(self):
         dialog = QDialog(self)

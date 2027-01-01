@@ -61,10 +61,10 @@ def main():
         "from twobyteasr.providers.llm_config import read_api_key\n"
         "k, src = read_api_key('custom', 'https://api.deepseek.com')\n"
         "print('RESTART_READ:', bool(k), src)\n"
-        "print('KEY_HEAD:', (k[:8] if k else ''))\n"
+        "assert k == 'sk-p0test-ABCDEF1234567890'\n"
     )
-    py = str((ROOT / ".venv-main" / "Scripts" / "python.exe").resolve())
-    proc = subprocess.run([py, "-c", code], capture_output=True, text=True, cwd=str(ROOT))
+    proc = subprocess.run([sys.executable, "-X", "utf8", "-c", code], capture_output=True,
+                          text=True, encoding="utf-8", cwd=str(ROOT), timeout=15, check=True)
     print("CHILD_STDOUT:", proc.stdout.strip())
     print("CHILD_STDERR:", proc.stderr.strip())
     assert "RESTART_READ: True" in (proc.stdout + proc.stderr), "Restart read from DPAPI file failed"

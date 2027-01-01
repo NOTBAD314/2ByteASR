@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
 import time
 import uuid
@@ -353,6 +354,53 @@ def compile_jianying(rows: Sequence[Row], *, name: str, fps: float | None = None
             "tm_duration": duration}
     return (json.dumps(content, ensure_ascii=False, indent=1) + "\n",
             json.dumps(meta, ensure_ascii=False, indent=1) + "\n")
+
+
+def valid_draft_pair(content, meta, folder):
+    """Both documents must describe the same draft at its final location."""
+    try:
+        draft, info = json.loads(content), json.loads(meta)
+        return bool(draft["id"] and draft["id"] == info["draft_id"]
+                    and draft["duration"] == info["tm_duration"]
+                    and info["draft_name"] == folder.name and info["draft_fold_path"] == str(folder))
+    except (TypeError, KeyError, ValueError) as exc:
+        raise OSError(f"剪映草稿内容和伴档不一致：{folder.name}") from exc
+
+
+def _check_movable(path):
+    # Renaming a folder can succeed even though an editor still holds its companion.
+    if os.name != "nt" or not path.exists():
+        return
+    import ctypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    # DELETE, FILE_SHARE_READ | WRITE | DELETE, OPEN_EXISTING. No changes to the file.
+    handle = kernel.CreateFileW(str(path), 0x10000, 7, None, 3, 0, None)
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    kernel.CloseHandle(ctypes.c_void_p(handle))
+
+
+def publish_draft(staged, folder):
+    """Install the entire verified folder. Keep old drafts, including any assets added by the editor."""
+    kept = None
+    if folder.exists():
+        if not folder.is_dir() or folder.is_symlink():
+            raise FileExistsError(str(folder))
+        for name in ("draft_content.json", "draft_meta_info.json"):
+            _check_movable(folder / name)
+        kept = folder.with_name(f"{folder.name} (原来的 {uuid.uuid4().hex[:10]})")
+        os.rename(folder, kept)
+    try:
+        os.rename(staged, folder)
+    except OSError:
+        if kept is not None:
+            try:
+                os.rename(kept, folder)
+            except OSError as error:
+                raise OSError(f"原剪映草稿完整保留在 {kept}") from error
+        raise
+    return kept
 
 
 def parse_jianying(content: str) -> list[Row]:

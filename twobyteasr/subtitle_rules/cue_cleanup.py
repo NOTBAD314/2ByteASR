@@ -3,8 +3,21 @@
 import copy
 import re
 
-from subtitle_core import *  # noqa: F401,F403
-from twobyteasr.subtitle_rules.segmentation import should_merge_hanging_attribute
+from twobyteasr.recognition.pipeline_defaults import (
+    COMPLETE_PHRASE_SOFT_MAX_CHARS, EDITORIAL_OMITTABLE_SINGLE_CHARACTERS, HARD_GAP_SECONDS,
+    MAX_SUBTITLE_CHARS, MAX_SUBTITLE_SECONDS, SINGLE_CHARACTER_MERGE_MAX_GAP_SECONDS,
+    TWO_CHARACTER_MERGE_MAX_GAP_SECONDS,
+)
+from twobyteasr.recognition.review_items import (
+    add_review_item, capture_review_items, extend_review_items,
+)
+from twobyteasr.recognition.transcript_data import deserialize_cues, serialize_cues
+from twobyteasr.recognition.cache import record_run_event, redact_runtime_secrets
+from twobyteasr.subtitle_rules.text_rules import (
+    clean_subtitle_text, content_exact, content_only, display_length,
+)
+from ..recognition.pipeline_compat import legacy_attribute as __getattr__
+from .segmentation_terms import should_merge_hanging_attribute
 from .subtitle_fidelity import independent_response
 
 __all__ = [

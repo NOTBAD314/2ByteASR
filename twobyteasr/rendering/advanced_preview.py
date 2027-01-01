@@ -97,6 +97,9 @@ class AdvancedPreviewIdentity:
                 snapshot.project_id, job_kind,
             )
         )
+        if os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1":
+            request_key = _hash_key("wgpu-caption-fx-v1", snapshot.stable_hash(), resolution,
+                                    float(motion_time_ms), job_kind)
         return cls(
             cue_id=snapshot.cue_id,
             snapshot_hash=snapshot.stable_hash(),
@@ -355,9 +358,19 @@ class AdvancedPreviewCache:
                fps: float = 30.0, duration_seconds: float = 1.2, font: str = "Microsoft YaHei UI") -> tuple[str, Path, bool]:
         key = self.key(recipe, text, width=width, height=height, fps=fps, duration_seconds=duration_seconds, font=font)
         target = self.path_for(key)
-        with self._lease(target):
+        with ExitStack() as leases:
+            leases.enter_context(self._lease(target))
             if target.is_file() and target.stat().st_size > 0:
                 return key, target, True
+            if os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1":
+                from .native_caption_fx import try_cached_preview
+                if try_cached_preview(target, None, min(350, duration_seconds*500), width, height,
+                                      recipe=recipe, text=text, fps=fps, duration=duration_seconds, font=font):
+                    self._register_complete(target)
+                    self.enforce_budget()
+                    return key, target, False
+                target = self.path_for(_hash_key("web-recovery", key))
+                leases.enter_context(self._lease(target))
             backend = AdvancedRendererBackend()
             backend.require_available()
             self.root.mkdir(parents=True, exist_ok=True)
@@ -436,9 +449,18 @@ class AdvancedPreviewCache:
         )
         key = identity.request_key
         target = self.path_for(key)
-        with self._lease(target):
+        with ExitStack() as leases:
+            leases.enter_context(self._lease(target))
             if target.is_file() and target.stat().st_size > 0 and not force:
                 return key, target, True
+            if os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1":
+                from .native_caption_fx import try_cached_preview
+                if try_cached_preview(target, snapshot, relative_ms, width, height):
+                    self._register_complete(target)
+                    self.enforce_budget()
+                    return key, target, False
+                target = self.path_for(_hash_key("web-recovery", key))
+                leases.enter_context(self._lease(target))
             backend = AdvancedRendererBackend()
             backend.require_available()
             self.root.mkdir(parents=True, exist_ok=True)
@@ -489,7 +511,9 @@ class AdvancedPreviewCache:
             if not requests:
                 return []
             backend = AdvancedRendererBackend()
-            backend.require_available()
+            fx = os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1"
+            if not fx:
+                backend.require_available()
             self.root.mkdir(parents=True, exist_ok=True)
             results: list[tuple[str, Path, bool] | None] = [None] * len(requests)
             jobs: list[RendererJob] = []
@@ -509,6 +533,14 @@ class AdvancedPreviewCache:
                 if target.is_file() and target.stat().st_size > 0 and not force:
                     results[index] = (key, target, True)
                     continue
+                if fx:
+                    from .native_caption_fx import try_cached_preview
+                    if try_cached_preview(target, snapshot, relative_ms, width, height):
+                        self._register_complete(target)
+                        results[index] = (key, target, False)
+                        continue
+                    target = self.path_for(_hash_key("web-recovery", key))
+                    leases.enter_context(self._lease(target))
                 props, duration_in_frames = self._snapshot_props(snapshot, width=width, height=height)
                 preview_frame = min(
                     duration_in_frames - 1,
@@ -528,6 +560,8 @@ class AdvancedPreviewCache:
                 job_indexes.append(index)
                 keys.append(key)
             if jobs:
+                if fx:
+                    backend.require_available()
                 renderer_result = self.renderer_service.render(
                     jobs,
                     generation=generation,
@@ -541,7 +575,7 @@ class AdvancedPreviewCache:
                     renderer_result.require_job(job)
                 for result_index, request_index in enumerate(job_indexes):
                     key = keys[result_index]
-                    target = self.path_for(key)
+                    target = self.path_for(_hash_key("web-recovery", key) if fx else key)
                     if not target.is_file() or target.stat().st_size <= 0:
                         raise RuntimeError(f"Persistent renderer did not publish batch item {result_index}")
                     results[request_index] = (key, target, False)

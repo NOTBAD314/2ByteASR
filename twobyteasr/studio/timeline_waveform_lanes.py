@@ -30,6 +30,29 @@ from ..i18n import tr
 WAVEFORM_FLOOR_DB = 48.0
 
 
+class _PeakTiles(OrderedDict):
+    """A cut may occupy only a few pixels. Budget the peaks, not 96 clips."""
+
+    MAX_POINTS = 96 * (1024 + 8)  # the old budget for full-width envelopes
+    MAX_ENTRIES = 2048
+    _points = 0
+
+    def __setitem__(self, key, value):
+        previous = self.get(key)
+        if previous is not None:
+            self._points -= previous[0].elementCount()
+        super().__setitem__(key, value)
+        self.move_to_end(key)
+        self._points += value[0].elementCount()
+        while self._points > self.MAX_POINTS or len(self) > self.MAX_ENTRIES:
+            _, (path, _) = self.popitem(last=False)
+            self._points -= path.elementCount()
+
+    def clear(self):
+        super().clear()
+        self._points = 0
+
+
 def _compact_speed(painter, body, colors, rate, view_left, view_right):
     """Keep the multiplier on a short independent lane without rescaling the wave."""
     left = max(body.left(), view_left) + 3
@@ -132,6 +155,8 @@ def waveform_db_heights(values, floor_db: float = WAVEFORM_FLOOR_DB):
 
 
 class TimelineWaveformLanesMixin:
+    _waveform_repaint_region = None
+
     def _waveform_pairs(self, content_width: int):
         start = self.visible_start_ms
         end = self.visible_start_ms + self.visible_duration_ms
@@ -273,7 +298,7 @@ class TimelineWaveformLanesMixin:
         tile_ms = self.WAVEFORM_TILE_PX * ms_per_px
         tiles = getattr(self, "_waveform_tile_cache", None)
         if tiles is None:
-            tiles = self._waveform_tile_cache = OrderedDict()
+            tiles = self._waveform_tile_cache = _PeakTiles()
         to_lane = QTransform.fromScale(1.0, rect.height() * 0.36)
         # 2026-11-23 (user: the waveform keeps flickering while it loads):
         # each progressive publication is a new cache object, so every tile
@@ -291,10 +316,16 @@ class TimelineWaveformLanesMixin:
         pieces = []
         first = int(float(source_in) // tile_ms)
         last = int(max(float(source_in), float(source_out) - 1e-6) // tile_ms)
+        damage = getattr(self, '_waveform_repaint_region', None)
         for index in range(first, last + 1):
             start = max(float(clip_in), index * tile_ms)
             end = min(float(clip_out), (index + 1) * tile_ms)
             if end <= start:
+                continue
+            origin = float(left) + (start - float(source_in)) / ms_per_px
+            area = QRectF(origin, rect.top(), (end-start)/ms_per_px, rect.height()).toAlignedRect()
+            area = area.intersected(QRectF(left, rect.top(), right-left, rect.height()).toAlignedRect())
+            if damage is not None and not damage.intersects(area):
                 continue
             pixels = max(1, round((end - start) / ms_per_px))
             source = cache.tile_source(start,end,pixels) if isinstance(cache,WaveformCache) else cache
@@ -309,9 +340,6 @@ class TimelineWaveformLanesMixin:
                         # Fall back to ordinary invalidation until the next full paint.
                         windows[publication] = None
             key = (source, index, round(start, 3), round(end, 3), ms_per_px)
-            origin = float(left) + (start - float(source_in)) / ms_per_px
-            area = QRectF(origin, rect.top(), (end-start)/ms_per_px, rect.height()).toAlignedRect()
-            area = area.intersected(QRectF(left, rect.top(), right-left, rect.height()).toAlignedRect())
             locations = getattr(self, '_display_wave_rects', None)
             if locations is not None:
                 locations[key] = locations.get(key, QRegion()) | QRegion(area)
@@ -324,7 +352,7 @@ class TimelineWaveformLanesMixin:
                 asynchronous = getattr(self, '_paint_geometry_cache', None) is not None
                 if not expired or asynchronous:
                     cached = partial[1:3]
-                if expired and asynchronous:
+                if expired and asynchronous and damage is None:
                     jobs = getattr(self, '_waveform_tile_jobs', None)
                     if jobs is not None:
                         jobs[key] = (cache,start,end,max(1,round((end-start)/ms_per_px)),(end-start)/ms_per_px)
@@ -337,7 +365,10 @@ class TimelineWaveformLanesMixin:
                 self._paint_envelope_misses = getattr(self, '_paint_envelope_misses', 0) + 1
                 if getattr(self, '_paint_geometry_cache', None) is not None:
                     jobs = getattr(self, '_waveform_tile_jobs', None)
-                    if jobs is not None:
+                    # Neighbouring tiles can touch the same rounded pixel.
+                    # An arrival only updates pixels; submitting its tiny
+                    # subset would retire the rest of the viewport's work.
+                    if jobs is not None and damage is None:
                         jobs[key] = (cache,start,end,max(1,round((end-start)/ms_per_px)),(end-start)/ms_per_px)
                     previous = shown.get(shown_key)
                     if previous is None:
@@ -374,8 +405,6 @@ class TimelineWaveformLanesMixin:
                 path, stats, complete = built
                 if complete:
                     tiles[key] = (path, stats)
-                    while len(tiles) > 96:
-                        tiles.popitem(last=False)
             previous = shown.get(shown_key)
             arrivals = getattr(self, '_wave_arrivals', None)
             if arrivals is not None and (previous is None or previous.isEmpty()) and not path.isEmpty() and not area.isEmpty():
@@ -402,10 +431,9 @@ class TimelineWaveformLanesMixin:
         if complete:
             getattr(self, '_waveform_partial_tiles', {}).pop(key, None)
             tiles = getattr(self, '_waveform_tile_cache', None)
-            if tiles is None:self._waveform_tile_cache = tiles = OrderedDict()
+            if tiles is None:
+                self._waveform_tile_cache = tiles = _PeakTiles()
             tiles[key] = (path,stats)
-            tiles.move_to_end(key)
-            while len(tiles)>96:tiles.popitem(last=False)
         else:
             partials = getattr(self, '_waveform_partial_tiles', None)
             if partials is None:self._waveform_partial_tiles = partials = {}
@@ -594,11 +622,22 @@ class TimelineWaveformLanesMixin:
         pictures = None
         visible_start = int(self.visible_start_ms)
         visible_end = visible_start + int(self.visible_duration_ms)
-        in_header = self._patch_needs_headers()
+        changed = getattr(self, '_waveform_repaint_region', None)
+        in_header = self._patch_needs_headers() and (
+            changed is None or changed.boundingRect().left() < self.TRACK_HEADER_WIDTH)
+        source_caches = {}
         from ..timeline.studio_track_gain import audio_track_locked
+        from ..timeline.clip_time_mapper import project_to_source
         solos = tracks_with_solo(self.project) if self.project and in_header else ()
         painter.save()
         for audio_id, rect in rects.items():
+            if rect.bottom() < 0 or rect.top() >= self.height() or not self._patch_intersects(rect):
+                continue
+            row_damage = None
+            if changed is not None:
+                row_damage = changed.intersected(rect.adjusted(0, -1, self._render_extra_px, 1).toAlignedRect())
+                if row_damage.isEmpty():
+                    continue
             # Retain the empty-lane grid; each real audio clip owns its fill.
             track = tracks.get(audio_id)
             muted = bool(track and track.muted)
@@ -677,6 +716,15 @@ class TimelineWaveformLanesMixin:
             content_right = self._content_right()
             first_cut = self._x_to_time(self.TRACK_HEADER_WIDTH - 20) - 1
             last_cut = self._x_to_time(content_right + 20) + 1
+            damage = getattr(self, '_partition_time_window', None)
+            if row_damage is not None:
+                # Preserve the original clip geometry and source grid. Include
+                # both sides of a cut, whose crease extends one pixel each way.
+                bounds = row_damage.boundingRect()
+                damage = (self._x_to_time(bounds.left() - 2) - 1,
+                          self._x_to_time(bounds.right() + 3) + 1)
+            if damage is not None:
+                first_cut, last_cut = max(first_cut, damage[0]), min(last_cut, damage[1])
             # Include neighbours beyond both viewport edges for flush corners
             # and creases. A detached drag snapshot has no committed index.
             clips = track.clips
@@ -690,9 +738,6 @@ class TimelineWaveformLanesMixin:
                     clips = index_for(self.project, track).window(first_cut - 1, last_cut + 1)
             by_out = {int(item.timeline_out_ms): item for item in clips}
             by_in = {int(item.timeline_in_ms): item for item in clips}
-            damage = getattr(self, '_partition_time_window', None)
-            if damage is not None:
-                first_cut, last_cut = max(first_cut,damage[0]), min(last_cut,damage[1])
             for clip in clips:
                 if not first_cut <= clip.timeline_in_ms <= last_cut:
                     continue
@@ -708,6 +753,11 @@ class TimelineWaveformLanesMixin:
                 if damage is not None and (overlap_out < damage[0] or overlap_in > damage[1]):
                     continue
                 if overlap_out <= overlap_in:
+                    continue
+                if row_damage is not None and not row_damage.intersects(QRectF(
+                        self._time_to_x(overlap_in) - 2, rect.top(),
+                        self._time_to_x(overlap_out) - self._time_to_x(overlap_in) + 4,
+                        rect.height()).toAlignedRect()):
                     continue
                 asset = assets.get(clip.asset_id)
                 colors = clip_colors(clip)
@@ -737,7 +787,6 @@ class TimelineWaveformLanesMixin:
                 if asset is None:
                     painter.restore()
                     continue
-                from ..timeline.clip_time_mapper import project_to_source
                 source_in = project_to_source(clip, overlap_in)
                 source_out = (clip.source_out_ms if overlap_out == clip.timeline_out_ms
                               else project_to_source(clip, overlap_out))
@@ -746,7 +795,12 @@ class TimelineWaveformLanesMixin:
                 if self.spectrogram_visible and self._spectrogram_tiles is not None:
                     self._spectrogram_tiles.paint(painter, asset, clip.stream_index,
                                                  source_in, source_out, left, right, rect)
-                cache = self.waveform_cache_for_source(asset.canonical_source, clip.stream_index) if self.waveform_visible else None
+                cache = None
+                if self.waveform_visible:
+                    slot = (asset.canonical_source, clip.stream_index)
+                    if slot not in source_caches:
+                        source_caches[slot] = self.waveform_cache_for_source(*slot)
+                    cache = source_caches[slot]
                 center = wave.center().y()
                 if self.waveform_visible:
                     guide = QColor(colors.ink)

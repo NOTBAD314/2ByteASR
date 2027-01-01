@@ -153,13 +153,10 @@ from twobyteasr.design.ui_theme import (
 )
 from twobyteasr.i18n import apply_ui_language, current_language, save_language, translate, tr, bind_text, user_text, ui_literal
 from twobyteasr.system.hardware import detect_cuda_runtime
-# Bind these public Qt types on the GUI import path, before recognition workers start.
-from twobyteasr.local_models.model_workshop import (
-    MODELS, ModelDownloadDialog, ModelPickerPanel, ModelTechnicalDialog,
-    ModelWorkshopPage, _model_roles, installed_model_keys,
-)
+from ..local_models.workshop_catalog import MODELS
+from ..local_models.model_registry import installed_model_keys
 from twobyteasr.glossary.glossary_learning import GlossaryLearningStore
-from twobyteasr.glossary.main_ui_smart_glossary import SmartGlossaryDialog, SmartGlossaryWorker
+from ..glossary.library_words import term_library_game_names
 
 from twobyteasr.local_models.model_registry import ModelHealth, ModelRegistry, scan_model_registry
 from twobyteasr.recognition.recognition_profiles import ASR_CONFIG_KEYS, ProjectProfile, ProjectProfileStore, normalize_llm_config
@@ -255,13 +252,6 @@ from twobyteasr.design.theme_manager import apply_application_theme, apply_theme
 from twobyteasr.design.themed_icons import install_themed_icon, themed_icon
 from twobyteasr.design.main_ui_dialogs import DialogSurface, SpringDialog
 from twobyteasr.app.main_ui_branding import HeaderMascot, _app_icon, _brand_pixmap
-from twobyteasr.glossary.main_ui_glossary import (
-    TermLibraryDialog,
-    TermGameListRow,
-    _CategoryPillDelegate,
-    _TermMappingsModel,
-    term_library_game_names,
-)
 from twobyteasr.design.main_ui_popup import EditableHistoryCombo, FramelessPopupCombo, _ComboPopup
 from twobyteasr.design.ui_widgets import AnimatedButton, SwitchControl
 from twobyteasr.glossary.glossary_binding import GlossaryBindingResolver
@@ -282,6 +272,11 @@ from .update_dialog import UpdateCheckWorker, UpdateDownloadWorker, UpdateOfferD
 from .window_chrome_widgets import _NativeResizeHandle, BrandLabel, WindowTitleBar
 # Preserve the historic Python imports used by extensions and the page factories.
 _LAZY_UI_EXPORTS = {
+    **dict.fromkeys(('ModelDownloadDialog', 'ModelPickerPanel', 'ModelTechnicalDialog',
+                     'ModelWorkshopPage', '_model_roles'), 'twobyteasr.local_models.model_workshop'),
+    **dict.fromkeys(('TermLibraryDialog', 'TermGameListRow', '_CategoryPillDelegate', '_TermMappingsModel'),
+                    'twobyteasr.glossary.main_ui_glossary'),
+    **dict.fromkeys(('SmartGlossaryDialog', 'SmartGlossaryWorker'), 'twobyteasr.glossary.main_ui_smart_glossary'),
     'RecognitionHistoryPage':'twobyteasr.recognition.recognition_history',
     'GLOBAL_PROVIDER_REGISTRY':'twobyteasr.providers.provider_registry',
     **dict.fromkeys(('TermSearchWorker','parse_ai_game_terms','request_ai_game_terms'),'twobyteasr.glossary.ai_term_search'),
@@ -492,7 +487,7 @@ def _set_combo_item_enabled(combo, row, enabled):
 def populate_available_asr_choices(primary, review, timeline, settings, root=APP_ROOT, *, installed=None,
                                    scan_status=""):
     """Only confirmed installs are selectable. Keep an unchecked saved row disabled."""
-    from ..local_models.model_workshop import MODELS, model_platform_available
+    from ..local_models.workshop_catalog import MODELS, model_platform_available
     unavailable_backends = {backend for model in MODELS if not model_platform_available(model)
                             for _role, backend in model.adapter_bindings}
     installed = sys.modules[__name__].installed_model_keys(Path(root)) if installed is None else set(installed)
@@ -1188,9 +1183,11 @@ def studio_translation_choice(language_options: dict, studio_context: dict, ai_r
     """The run's language options with the Studio sheet's translation choice (2026-10-23).
 
     The 识别字幕 sheet picks 原文 / 双语 / 只显示翻译 and the target for that one
-    run; the home choice stays as it is. Translating still needs a connected AI.
+    run; the home choice stays as it is. Check the translator again at dispatch.
     """
     options = dict(language_options)
+    if not ai_ready:
+        options["subtitle_output"] = "original"
     if (studio_context or {}).get('recognition_language'):
         options['recognition_language'] = studio_context['recognition_language']
     output = str((studio_context or {}).get("subtitle_output") or "")
@@ -1592,6 +1589,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             from twobyteasr.studio.studio_ui import SubtitleStudioPage
             page = prepared if prepared is not None else SubtitleStudioPage(self)
             self._studio_page_instance = page
+            from .idle_prepare import prepare_artwork
+            prepare_artwork(self, page)
             page.return_requested.connect(self._return_to_settings)
             page.glossary_proofread_requested.connect(self._open_studio_glossary_proofread)
             page.close_ready_signal.connect(self._finish_studio_close)
@@ -4500,6 +4499,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         loader = self._bunny_module_preloader = StudioModulePreloader(
             self, modules=('twobyteasr.' + name for name in modules),
             allowed=lambda: (self.isVisible() and not self.isMinimized()
+                             and self.__dict__.get('_studio_entry_pending') is None
+                             and not getattr(self.__dict__.get('_studio_loading_session'), 'active', False)
                              and QApplication.mouseButtons() == Qt.MouseButton.NoButton),
         )
         loader.ready.connect(self._install_bunny_resident)
@@ -4733,7 +4734,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         primary, keys, *rest = pending
         source = rest[0] if rest else 'AUTO'
         try:
-            from ..local_models.model_workshop import MODELS, installed_model_keys
+            from ..local_models.model_registry import installed_model_keys
             installed = installed_model_keys(APP_ROOT)
             have = {model.download_key for model in MODELS if model.key in installed and model.download_key}
             keys = tuple(key for key in keys if key not in have)
@@ -6313,7 +6314,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
     }
 
     def _ai_unlocked(self) -> bool:
-        """Translation, 术语库校对 and 联网补充核验 may be used (the last _apply_ai_feature_gate answer)."""
+        """Text-service features only. A ready local translator cannot unlock search."""
         return _ai_unlocked(self)
 
     SEARCH_UNSUPPORTED_LINE = "当前文字 AI 服务不能联网核验；DeepSeek 官方接口、阿里云百炼、Grok 账号、Google Antigravity 可以用"
@@ -6333,13 +6334,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         return self.SEARCH_DEEPSEEK_LINE if identity.get('provider') == 'deepseek' else '仅本次任务启用；需可验证的搜索能力'
 
     def _apply_ai_feature_gate(self) -> None:
-        """Grey out what needs the AI text service until it has a key and passed a test.
-
-        User (10-22): 术语库校对, 联网补充核验 and translation stay dark grey and
-        say a key is needed; punctuation is local and stays free. Only the
-        shown and the task's values change: the saved choices (enable_domain_terms,
-        the subtitle output) are kept and come back once the AI is connected.
-        """
+        """Keep saved choices while checking search and translation independently."""
         try:
             from ..providers.ai_connection_record import service_gate
             gate = service_gate(self.legacy.RUNTIME_SETTINGS)
@@ -6369,38 +6364,45 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             search.setEnabled(searchable)
             # Why it cannot be switched on, or what it does: the words the page has no room for.
             bind_text(search, line or search_line or '仅本次任务启用；需可验证的搜索能力', property='toolTip')
-        self._sync_translation_lock(ready)
-        if was != gate:
+        from ..providers.ai_connection_record import translation_gate
+        translator = translation_gate(self.legacy.RUNTIME_SETTINGS, cloud_gate=gate)
+        previous = self.__dict__.get("_translation_gate")
+        self._translation_gate = translator
+        self._sync_translation_lock(translator)
+        if was != gate or previous != translator:
             self._refresh_glossary_chips()
             if self.__dict__.get("recognition_language") is not None:
                 self._subtitle_language_changed(save=False)
 
-    def _sync_translation_lock(self, ready: bool) -> None:
-        """Only "只显示原文" while the AI is not connected; the saved choice comes back after."""
+    def _sync_translation_lock(self, translator) -> None:
+        """Only show originals while the selected translation engine is unavailable."""
+        ready = translator.ready
         combo = self.__dict__.get("subtitle_output")
         if combo is None:
             return
         labels = {"original": "只显示原文", "bilingual": "原文 + 翻译（双语）", "translation": "只显示翻译"}
-        model = combo.model()
+        unavailable = "{value0}（本机翻译未就绪）" if translator.local else "{value0}（文字服务未就绪）"
         for index in range(combo.count()):
             value = str(combo.itemData(index) or "")
             if value == "original":
                 continue
             _set_combo_item_enabled(combo,index,ready)
             label = labels.get(value, combo.itemText(index))
-            combo.setItemText(index, str(tr(label)) if ready else str(tr("{value0}（文字服务未就绪）", value0=tr(label))))
+            combo.setItemText(index, str(tr(label)) if ready else str(tr(unavailable, value0=tr(label))))
         saved = str(((self.legacy.RUNTIME_SETTINGS or {}).get("subtitle_language") or {}).get("output") or "original")
         wanted = saved if ready else "original"
         index = combo.findData(wanted)
         if index >= 0 and combo.currentIndex() != index:
             with QSignalBlocker(combo):
                 combo.setCurrentIndex(index)
-        # User (10-23): locked on 「只显示原文」; the saved choice is untouched and comes back once the
-        # AI is connected. The segments show the lock, and a click on one opens the AI settings.
         combo.setEnabled(ready)
         combo.setProperty("aiLock", not ready)
-        bind_text(combo, '译文/双语：识别完成后用已配置的 AI 文字服务把字幕翻成所选语言（只发送字幕文字，不发送音频）；原文、说话人和时间保持不变。'
-                  if ready else '连上 AI 才能翻译字幕；现在只显示原文，连上后恢复你选的', property='toolTip')
+        if translator.local:
+            note = '使用本机 Hy-MT3 翻译，字幕不会发出去。' if ready else '本机翻译未就绪，请检查 Hy-MT3 模型和引擎。'
+        else:
+            note = ('译文/双语：识别完成后用已配置的 AI 文字服务把字幕翻成所选语言（只发送字幕文字，不发送音频）；原文、说话人和时间保持不变。'
+                    if ready else '连上 AI 才能翻译字幕；现在只显示原文，连上后恢复你选的')
+        bind_text(combo, note, property='toolTip')
         choice = self.__dict__.get("subtitle_output_fields")
         if choice is not None:
             choice.refresh_theme()
@@ -7158,7 +7160,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         settings = self._run_settings_snapshot()
         settings.setdefault('models', {}).update(self._asr_values())
         source_options = studio_translation_choice(self._subtitle_language_options(),
-                                                   getattr(self, '_studio_recognition_context', None), _ai_unlocked(self))
+                                                   getattr(self, '_studio_recognition_context', None), _translation_unlocked(self))
         settings.setdefault('subtitle_language', {})['recognition_language'] = source_options['recognition_language']
         language_problem = selected_issue(settings, source_options['recognition_language'])
         if language_problem:
@@ -9889,7 +9891,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         # The tutorial points at this choice for "what do the subtitles show".
         self.subtitle_output_fields = SegmentedChoice(
             self.subtitle_output, {"original": "原文", "bilingual": "双语", "translation": "只要翻译"}, name="字幕显示")
-        self.subtitle_output_fields.blocked.connect(lambda: self._open_ai_settings_dialog(enable_grouping=True))
+        from ..studio.translation_engine_dialog import download_job
+        download_job().selection_changed.connect(self._apply_ai_feature_gate)
+        self.subtitle_output_fields.blocked.connect(self._open_translation_settings)
         self.punctuation_field = SegmentedChoice(
             self.subtitle_punctuation, {MODE_ORIGINAL: "不加标点", MODE_ADD: "加标点", MODE_NONE: "纯文字"}, name="字幕标点")
         bind_text(self.recognition_language, '自动：按转写里的文字判断说的是哪种语言（只有汉字不算日语证据）。中文以外的语言都改用 Qwen3-ForcedAligner 对齐字词时间，需在模型工坊下载。', property='toolTip')
@@ -9996,6 +10000,21 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._subtitle_language_changed(save=False)
         return panel
 
+    def _open_translation_settings(self, on_finished=None):
+        from ..local_models import local_translation
+        if local_translation.selected():
+            from ..studio.translation_engine_dialog import TranslationEngineDialog
+            dialog = TranslationEngineDialog(self, service_ready=_ai_unlocked(self))
+            dialog.exec()
+            wants_settings = dialog.wants_settings
+            dialog.deleteLater()
+            self._apply_ai_feature_gate()
+            if not wants_settings:
+                if callable(on_finished):
+                    on_finished()
+                return
+        self._open_ai_settings_dialog(on_finished=on_finished, enable_grouping=True)
+
     def _subtitle_language_options(self):
         if self.__dict__.get("recognition_language") is None:
             saved = dict((self.legacy.RUNTIME_SETTINGS or {}).get("subtitle_language") or {})
@@ -10003,7 +10022,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             return {"recognition_language": spoken,
                     "chinese_script": ("zh-Hant" if spoken == "zh" and saved.get("chinese_script") == "zh-Hant"
                                        else "zh-Hans"),
-                    "subtitle_output": saved.get("output", "original") if _ai_unlocked(self) else "original",
+                    "subtitle_output": saved.get("output", "original") if _translation_unlocked(self) else "original",
                     "translation_script": saved.get("translation_script", "zh-Hans")}
         choice = str(self.recognition_language.currentData() or "auto")
         return {"recognition_language": "zh" if choice == "zh-Hant" else choice,
@@ -10035,13 +10054,22 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if combo is None:
             return
         target = str(self.translation_script.currentData() or "zh-Hans")
+        filled = (target, current_language())
+        if self.__dict__.get('_startup_building') and self.__dict__.get('_filled_styles') == filled and combo.count():
+            return
+        # Language, layout and ASR signals refill this same list during
+        # construction. The scan is local to that one synchronous Home build.
+        from ..runtime_paths import scan_memo
+        rows, default = scan_memo(('home-translation-styles', target),
+                                  lambda: (styles.all_styles(target), styles.default_style(target)["id"]))
         blocked = combo.blockSignals(True)
         try:
             combo.clear()
-            for style in styles.all_styles(target):
+            for style in rows:
                 combo.addItem(str(tr(style["name"])) if style["builtin"] else style["name"], style["id"])
             combo.addItem(str(tr("自己写…")), "")
-            combo.setCurrentIndex(max(0, combo.findData(styles.default_style(target)["id"])))
+            combo.setCurrentIndex(max(0, combo.findData(default)))
+            self._filled_styles = filled
         finally:
             combo.blockSignals(blocked)
 
@@ -10074,10 +10102,12 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if save and hasattr(self, "recognition_plan"):
             self._refresh_asr_summary()   # the timeline card names the model for this language
         translating = options["subtitle_output"] != "original"
+        from ..providers.ai_connection_record import translation_gate
+        translator = translation_gate(self.legacy.RUNTIME_SETTINGS)
         self.translation_script.setEnabled(translating)
         style = self.__dict__.get("translation_style")
         if style is not None:
-            style.setEnabled(translating)
+            style.setEnabled(translating and not translator.local)
             self._sync_translation_styles()
         summary = self.__dict__.get("subtitle_language_summary")
         if summary is not None:
@@ -10131,7 +10161,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             hints.append(tr("还没有安装 Qwen3-ForcedAligner：{value0}字幕将没有单词时间（剃刀只能按估算切），不会悄悄改用估算冒充。",
                             value0=tr(european_labels[options["recognition_language"]])))
         self.aligner_download_button.setVisible(aligner_missing and options["recognition_language"] not in ("zh", "auto"))
-        if translating:
+        if translator.local:
+            if translating or not translator.ready:
+                hints.append(tr("使用本机 Hy-MT3 翻译，字幕不会发出去。") if translator.ready
+                             else tr("本机翻译未就绪，请检查 Hy-MT3 模型和引擎。"))
+        elif translating:
             # 2026-10-21: plain words, and the key it needs said where the choice is made.
             try:
                 from ..providers.llm_config import text_ai_key_missing
@@ -10142,7 +10176,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                          else tr("翻译由 AI 完成，只发送字幕文字（可能产生少量费用）；说的话和译文是同一种语言时不翻译。"))
         saved_output = str(((self.legacy.RUNTIME_SETTINGS or {}).get("subtitle_language") or {}).get("output")
                            or "original")
-        if not _ai_unlocked(self) and saved_output != "original":
+        if not translator.local and not translator.ready and saved_output != "original":
             hints.append(tr("你选的翻译要先连接 AI（填 API Key 并测试连接）才会生效，现在只显示原文。"))
         punctuation = str(self.subtitle_punctuation.currentData() or "original") \
             if self.__dict__.get("subtitle_punctuation") is not None else "original"
@@ -10157,8 +10191,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 section = self.legacy.RUNTIME_SETTINGS.setdefault("subtitle_language", {})
                 section.update(recognition_language=options["recognition_language"],
                                chinese_script=options["chinese_script"],
-                               # locked (no connected AI): "只显示原文" is shown, the choice is kept
-                               output=(options["subtitle_output"] if _ai_unlocked(self)
+                               # An unavailable engine never erases the saved output.
+                               output=(options["subtitle_output"] if translator.ready
                                        else section.get("output", "original")),
                                translation_script=options["translation_script"])
                 section.update({key: check.isChecked() for key, check in checks.items()})
@@ -10557,7 +10591,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         # 主页角色卡在 API 生效时显示具体服务商 · 模型（三十三轮：要能
         # 看出当前用的是哪个 API）。
         if primary_backend == "api":
-            from ..local_models.model_workshop import _api_combo_label
+            from ..local_models.workshop_catalog import _api_combo_label
 
             api_label, _ready = _api_combo_label(models_cfg)
             primary_short["api"] = api_label
@@ -10657,7 +10691,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             ready = bool(needs and needs <= installed)
             return ("本地", "已就绪" if ready else "需要下载", "good" if ready else "warn")
 
-        from ..local_models.model_workshop import model_for_backend, model_role_line
+        from ..local_models.workshop_catalog import model_for_backend, model_role_line
         roles = {}
         for role, backend, labels in (
             ("primary", primary_backend, primary_short),
@@ -10814,10 +10848,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 except Exception:
                     pass
             # Touch a couple of model logos
-            from twobyteasr.local_models.model_workshop import _model_logo, MODELS as _MODELS
-            for m in _MODELS[:4]:
+            from ..local_models.model_icons import model_icon
+            for m in MODELS[:4]:
                 try:
-                    _ = _model_logo(m, QSize(24, 24))
+                    model_icon(m)
                 except Exception:
                     pass
         except Exception:
@@ -12516,7 +12550,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 pass
             from ..glossary.terminology import snapshot_glossaries
             language_options = studio_translation_choice(
-                self._subtitle_language_options(), studio_context, _ai_unlocked(self))
+                self._subtitle_language_options(), studio_context, _translation_unlocked(self))
             options = RunOptions(
                 **language_options,
                 translation_terminology_json=json.dumps(__import__('twobyteasr.glossary.multilingual_terms', fromlist=['task_policy']).task_policy(
@@ -14568,6 +14602,7 @@ def run_desktop_app(
     initial_paths=(),
     browser_request=None,
     instance_guard=None,
+    before_present=None,
 ) -> int:
     _configure_windows_app_identity()
     app = QApplication.instance() or QApplication(sys.argv)
@@ -14722,6 +14757,10 @@ def run_desktop_app(
     from .startup_window import StartupWindow
     startup_window = StartupWindow(window, after_first_frame)
     app.aboutToQuit.connect(startup_window.shutdown)
+    # Source identity is prepared in parallel. Finish on the GUI owner before
+    # accepting input, after it has overlapped Home widget construction.
+    if before_present is not None:
+        before_present()
     startup_window.present()
     # 2026-10-14: a fresh install is offered the quick chooser once, after the
     # window shows; upgraded users and double-clicked projects never are.
@@ -14843,6 +14882,12 @@ def _offer_first_run_setup(window) -> None:
     window._quick_setup_tour = True
     window._refresh_next_step()
     window._after_quick_setup()
+
+
+def _translation_unlocked(owner) -> bool:
+    from ..providers.ai_connection_record import translation_gate
+    settings = getattr(getattr(owner, 'legacy', None), 'RUNTIME_SETTINGS', None)
+    return translation_gate(settings).ready if isinstance(settings, dict) else _ai_unlocked(owner)
 
 
 def _ai_unlocked(owner) -> bool:

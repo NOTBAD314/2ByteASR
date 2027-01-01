@@ -142,14 +142,20 @@ def _segment_metadata(ffmpeg, path, frames, rate, cancelled, *, opened=None):
         'color_transfer','color_primaries','chroma_location','parameters')}
 
 
+def _movie_clock(rate):
+    # Use an integral tick for both a video frame and a 48 kHz audio
+    # sample, including exact decimal menu rates and 1001-based clocks.
+    from .transition_cuda import RATES
+    return math.lcm(48000, Fraction(rate).numerator) if rate in RATES else None
+
+
 def _join_video_packets(files, parts, rate, target, reserve, cancelled, opened, audio=None, report=None):
     """Remux independently encoded segments, preserving the exact presentation grid."""
     import av
     from .export_validation import _check_cancelled
     options = {'moov_size':str(reserve)} if reserve else {'movflags':'+faststart'}
-    if rate == 60:
-        # MP4's default millisecond movie clock rounds the final edit list.
-        options['movie_timescale'] = '48000'
+    if clock := _movie_clock(rate):
+        options['movie_timescale'] = str(clock)
     writer = None
     from contextlib import ExitStack
     with ExitStack() as stack:
@@ -372,7 +378,8 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
     if split:
         # The clips of the whole film do not fit one command line.
         from .command_budget import split_ranges
-        parts = split_ranges(job, parts)
+        planned = (job.export_context.get('parallel_decision') or {}).get('split_ranges')
+        parts = list(planned) if planned else split_ranges(job, parts)
     batched = job.export_context.get('_batched_ranges')
     if batched:
         parts = list(batched)      # one after another: see export_memory
@@ -398,31 +405,34 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
         sources = {cut.path for cut in static['source_windows']}
         sources.update(feed.sources)
     if job.direct_video_graph:
-        # A project pool can retain offline/hidden/out-of-range assets. Recovery
-        # depends only on the video inputs actually used by this output range.
-        first_ms = float(job.start_seconds or 0)*1000
-        last_ms = first_ms+float(job.duration_seconds)*1000
-        used = {c['asset_id'] for t in job.direct_video_graph.get('video_tracks', [])
-                if t.get('enabled', True) for c in t.get('clips', [])
-                if c.get('enabled', True) and c['timeline_out_ms'] > first_ms
-                and c['timeline_in_ms'] < last_ms}
-        sources = {str(Path(a['canonical_source']).resolve())
-            for a in job.direct_video_graph.get('media_pool', [])
-            if a['asset_id'] in used and a.get('canonical_source')}
+        from .render_inputs import render_inputs
+        active = render_inputs(job.direct_video_graph, job)
+        sources = set(active.picture | active.audio)
+        if delta:
+            sources.update(delta.media_files)
+        sources.update({str(Path(name).resolve()) for name in sources})
+
     def source_identity():
+        from ..system.cache_identity import file_revision
         records = []
-        for path in sorted(sources):
-            stat = Path(path).stat()
-            records.append((path, stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns))
-        return records
+        versions = []
+        try:
+            for path in sorted(sources):
+                _check_cancelled(cancelled)
+                stat = Path(path).stat()
+                records.append((path, stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns))
+                versions.append(file_revision(path))
+        except InterruptedError:
+            raise
+        except OSError as exc:
+            raise SourceChanged('导出时无法核对源文件，已停止发布') from exc
+        return records, versions
     static_graph = static or job.export_context.get('static_cpu') or job.export_context.get('static_ffmpeg')
-    if (static_graph or smart or transition_cuda or windows or native.get('shader_gpu')) and job.direct_video_graph and job.settings.audio_codec != 'none':
-        sources.update(str(Path(layer['source_path']).resolve())
-                       for layer in job.direct_video_graph['audio_mix'])
     caption = smart.get('caption_identity') if smart else None
     if caption:
         sources.add(caption[0])
-    original_sources = source_identity()
+    snapshot = source_identity()
+    original_sources = snapshot[0]
     if caption and not any((path, size, stamp) == caption for path, _, _, size, stamp in original_sources):
         raise SourceChanged('预检后字幕文件已改变，已停止发布')
     if static and job.composition_resolved:
@@ -431,14 +441,16 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
             raise SourceChanged('预检后录像已改变，已停止发布')
     if transition_cuda:
         observed = {path:(dev,ino,size,stamp) for path,dev,ino,size,stamp in original_sources}
-        if any(observed.get(path)!=value for path,value in transition_cuda['identities'].items()):
+        revisions = dict(zip((row[0] for row in original_sources), snapshot[1]))
+        if (any(observed.get(path)!=value for path,value in transition_cuda['identities'].items())
+                or any(revisions.get(path) != value for path, value in transition_cuda.get('versions', {}).items())):
             raise SourceChanged('源素材在 CUDA 时间窗建立后已改变，已停止发布')
     if smart and not any(Path(path)==smart['path'] and (size,stamp)==smart['identity']
                          for path,_,_,size,stamp in original_sources):
         raise SourceChanged('源视频与已验证设置的版本不一致，已停止发布')
     if not first_sources:
-        first_sources.append(original_sources)
-    elif original_sources != first_sources[0]:
+        first_sources.append(snapshot)
+    elif snapshot != first_sources[0]:
         raise SourceChanged('导出期间源媒体已改变，已停止发布')
     if windows:
         from .native_frame_windows import NativeRouteUnavailable
@@ -458,10 +470,11 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
     # The page shows the first segment's sampled frames on every parallel route. (Until 2026-12-08 only
     # the GPU window route did: a resized output, or a source that is not an MP4 on a local disk, left the
     # picture empty for the whole encode.) A queued job has no page and no callback.
-    if progress and workers > 1:
-        progress({'notice':'并行编码已启用：视频分成几段同时压制，画面显示的是第一段。' if live_preview else '并行编码已启用，完成后显示成片预览。'})
     # Warm the selected encoder's probe once before workers compete for it.
     encoder = job.settings.encoder if job.export_context.get('native_windows') else select_encoder(ffmpeg, job.settings)
+    if progress and workers > 1:
+        progress(dict(video_encoder=encoder, video_lanes=min(workers, len(parts)),
+            notice='并行编码已启用：视频分成几段同时压制，画面显示的是第一段。' if live_preview else '并行编码已启用，完成后显示成片预览。'))
     from contextlib import ExitStack, closing
     with ExitStack() as resources:
         folder = resources.enter_context(scratch_folder('.parallel-video-', output.parent))
@@ -580,6 +593,9 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
                     _workers=workers, _native_count=last-first, _static_first=first,
                     _parallel_timeline=(str(job.start_seconds or 0), first, parts[-1][1]),
                     _native_start=str(Fraction(str(job.start_seconds or 0))+Fraction(first)/rate)))
+            if transition_cuda:
+                from .transition_cuda import interval_job
+                part = interval_job(part, first, last)
             if i == 0 and preview and not recovery:
                 part = replace(part, preview_url=preview.url)
             return part
@@ -874,6 +890,7 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
                             last_report = time.monotonic()
                             first_positive |= done > 0
                             progress(export_progress('encode', message='核验缓存并编码变更片段…' if delta else '并行合成与编码…',
+                                video_lanes=min(workers, len(parts)), video_encoder=encoder,
                                 out_time_us=round(done/float(rate)*1e6), frame=str(done),
                                 fps=f'{done/elapsed:.2f}', speed=f'{done/float(rate)/elapsed:.3f}x',
                                 duration_seconds=job.duration_seconds, indeterminate=False,
@@ -909,7 +926,7 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
                 speed=f'{job.duration_seconds/encode_elapsed:.3f}x',
                 duration_seconds=job.duration_seconds, indeterminate=False,
                 **(delta.journal.progress() if delta else {'encoder':encoder})))
-        if native.get('cut_parallel') and not all(m.get('parameters') for m in metadata):
+        if (native.get('cut_parallel') or transition_cuda) and not all(m.get('parameters') for m in metadata):
             raise NativeSegmentMismatch('无法验证编码分段的解码参数')
         if native.get('cut_parallel') and native.get('caption_layers') and any(
                 m.get('sample_aspect_ratio') not in ('1', '1:1', '1/1') for m in metadata):
@@ -956,6 +973,8 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
             if job.direct_video_graph or not audio:
                 reserve = reserved_moov_bytes(job.duration_seconds, float(rate),
                     job.settings.audio_sample_rate or 48000, int(bool(audio)))
+            if transition_cuda and (clock := _movie_clock(rate)):
+                command += ['-movie_timescale', str(clock)]
             command += ['-moov_size',str(reserve)] if reserve else ['-movflags','+faststart']
         command += ['-progress','pipe:1','-nostats',str(partial)]
         if finishing:finishing(export_progress('mux', stage_label='封装文件', message='复制视频与连续音频流并封装…', percent=50))
@@ -1032,7 +1051,7 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
                     needed = sum(segment_sizes[i] for i in released)+512*1024**2
                     if shutil.disk_usage(folder).free < needed:
                         raise OSError('封装回退所需空间不足，原成片已保留')
-                    if source_identity() != original_sources:
+                    if source_identity() != snapshot:
                         raise SourceChanged('封装回退前源素材已改变，已停止发布并保留原成片')
                     stopped.clear()  # Original workers have all joined.
                     with export_phase('parallel_mux_recovery', segments=sorted(released)):
@@ -1068,11 +1087,11 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
         metadata['parallel_segments'] = workers
         metadata['actual_encoder'] = encoder
         metadata['continuous_audio_mode'] = audio['mode'] if audio else 'AUDIO_NONE'
+        if source_identity() != snapshot:
+            raise SourceChanged('导出期间源媒体已改变，已停止发布')
         if delta or static_graph or smart or transition_cuda or windows or native.get('shader_gpu'):
             from .mp4_frame_clock import regular_video_samples
             from .native_frame_windows import NativeRouteUnavailable
-            if source_identity() != original_sources:
-                raise SourceChanged('导出期间源媒体已改变，已停止发布')
             if not regular_video_samples(partial, partial.stat().st_size, rate, parts[-1][1]):
                 if delta:
                     raise NativeSegmentMismatch('增量片段与成片帧时钟不一致')

@@ -4,7 +4,7 @@
 
 Extract the Source and ThirdParty-Materials archives of one release into the same new directory `<root>/sources/<name>`. `SOURCE_SNAPSHOT.json` lists every file and the build's source fingerprint; `BUILD_ENVIRONMENT.json` lists the Python packages (Python 3.10).
 
-The three native programs are plain Cargo crates in this tree, built with Rust 1.100.0 for `x86_64-pc-windows-msvc`:
+The three native programs are plain Cargo crates in this tree, built with Rust 1.100.1 for `x86_64-pc-windows-msvc`:
 
 ~~~powershell
 cargo build --release --locked --manifest-path rust-document\Cargo.toml     # twobyte-document.exe, with rust-subtitles

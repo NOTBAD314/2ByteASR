@@ -3,6 +3,7 @@
 import ipaddress
 import hashlib
 import json
+import re
 import socket
 import time
 import urllib
@@ -10,8 +11,30 @@ from collections import Counter
 from difflib import SequenceMatcher
 
 from twobyteasr.recognition.run_context import get_runtime_context
-from twobyteasr.glossary.term_constants import *  # noqa: F401,F403
+from ..subtitle_rules.correction_payload import parse_qwen_object
+from ..subtitle_rules.correction_safety import build_asr_difference_hints
+from twobyteasr.recognition.pipeline_defaults import API_RETRIES
+from twobyteasr.recognition.cache import record_run_event, redact_runtime_secrets
+from twobyteasr.subtitle_rules.text_rules import clean_subtitle_text, content_only
+from twobyteasr.providers.llm_adapter import post_chat_completion
+from twobyteasr.glossary.term_constants import (
+    ASR_CONSENSUS_MIN_SIMILARITY, ASR_CONSENSUS_PROTECTED_PHRASES, GAME_LEXICON_MAX_PROMPT_TERMS,
+    GLOBAL_DOMAIN_TERM_SUFFIXES, MOSS_DOMAIN_TERM_SUFFIXES, MOSS_TERM_STABILITY_MAX_CHARS,
+    MOSS_TERM_STABILITY_MIN_CHARS, MOSS_TERM_STABILITY_MIN_SEGMENTS, MOSS_TERM_STABILITY_STOPWORDS,
+)
+from twobyteasr.glossary.catalog_metadata import runtime_game_identity
+from ..recognition.pipeline_compat import legacy_attribute as __getattr__, legacy_callback
 from twobyteasr.subtitle_rules.text_similarity import levenshtein, phonetic_text
+
+active_blocked_mapping_pairs = legacy_callback("active_blocked_mapping_pairs")
+glossary_catalog = legacy_callback("glossary_catalog")
+learned_canonical_terms = legacy_callback("learned_canonical_terms")
+load_content_context = legacy_callback("load_content_context")
+load_enabled_game_lexicon_names = legacy_callback("load_enabled_game_lexicon_names")
+load_game_profiles = legacy_callback("load_game_profiles")
+load_glossary = legacy_callback("load_glossary")
+load_verified_game_terms = legacy_callback("load_verified_game_terms")
+persist_learned_mappings = legacy_callback("persist_learned_mappings")
 
 __all__ = [
     "apply_title_profile_aliases",
@@ -31,11 +54,9 @@ def _title_matched_profile(media_title):
     title_identity = runtime_game_identity(media_title)
     if not title_identity:
         return "", {}
-    snapshot = getattr(get_runtime_context(), "glossary_snapshot", None)
-    profiles = ({library.name: json.loads(library.profile_json)
-        for library in snapshot.libraries if library.profile_json}
-        if snapshot is not None else load_game_profiles())
-    for name, profile in profiles.items():
+    # Only callers without a snapshot reach this legacy title lookup. A
+    # snapshot has already gone through TermResolver in apply_title_profile_aliases.
+    for name, profile in load_game_profiles().items():
         if not isinstance(profile, dict):
             continue
         triggers = profile.get("title_triggers", ())
@@ -1378,10 +1399,3 @@ def apply_global_domain_term_mappings(segments, mappings):
     elif mappings:
         print("   [联网全局术语] 已接收映射，本批无需要替换的正文。")
     return segments
-
-
-# Definitions must exist before the compatibility facade re-exports them.
-# This supports both facade-first and direct leaf-module imports.
-from subtitle_core import *  # noqa: F401,F403
-from twobyteasr.subtitle_rules.correction import parse_qwen_object
-from twobyteasr.subtitle_rules.correction_safety import build_asr_difference_hints

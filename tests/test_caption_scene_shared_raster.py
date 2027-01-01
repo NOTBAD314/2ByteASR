@@ -49,13 +49,17 @@ def reference_composite(renderer,prepared,time_ms,width,height):
         gesture=item.interaction_transform
         painter.save()
         if gesture:
+            # Rotated gestures have used smooth sampling since caption_pose.
+            # Keep this independent painter and measure the displayed alpha.
+            painter.setRenderHint(QPainter.SmoothPixmapTransform)
             px=width/snapshot.playres_x;py=height/snapshot.playres_y
             painter.translate(gesture['position_x']*px,gesture['position_y']*py)
             painter.rotate(gesture.get('rotation',snapshot.rotation)-snapshot.rotation)
             painter.scale(gesture['scale_x']/100/snapshot.scale_x,gesture['scale_y']/100/snapshot.scale_y)
             painter.translate(-snapshot.position_x*px,-snapshot.position_y*py)
         painter.drawImage(output.rect(),image);painter.restore()
-        rgba=image.convertToFormat(QImage.Format_RGBA8888)
+        measured=output if gesture and len(prepared)==1 else image
+        rgba=measured.convertToFormat(QImage.Format_RGBA8888)
         alpha=np.ndarray((height,width,4),dtype=np.uint8,buffer=rgba.constBits(),strides=(rgba.bytesPerLine(),4,1))[:,:,3]
         ys=np.flatnonzero(np.any(alpha,axis=1));xs=np.flatnonzero(np.any(alpha,axis=0))
         rows.append(dict(cue_id=cue_id,status='rendered',snapshot_hash=item.snapshot_hash,route='native',

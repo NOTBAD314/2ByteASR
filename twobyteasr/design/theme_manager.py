@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import time
+from weakref import WeakValueDictionary
 
 from PySide6.QtCore import QEvent, QObject, QSettings
 from PySide6.QtGui import QColor, QPalette
@@ -12,6 +13,7 @@ from PySide6.QtWidgets import QAbstractButton, QApplication, QComboBox, QWidget
 from .ui_theme import DEFAULT_THEME_KEY, THEMES, ThemeDefinition, theme_definition
 from ..app.lazy_pages import existing_page
 from .typography import emphasized
+from .interface_zoom import _attr
 
 
 def _trace_mark(label: str, start: float | None = None) -> float:
@@ -36,6 +38,56 @@ _SHOW = QEvent.Type.Show
 class _ThemeRootFilter(QObject):
     """Theme new independent windows before their first paint."""
 
+    _library_names = {"projectLibraryScroll", "projectLibraryViewport", "projectLibraryPage"}
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.targets = WeakValueDictionary()
+        self._native = app.__dict__.get('_native_style')
+        # The first theme may be installed after an existing window was polished.
+        for widget in app.allWidgets():
+            self.register(widget)
+            if self._native is not None:
+                self._native.prepare(widget)
+
+    def register(self, widget):
+        if (widget.__dict__.get('_secondary_theme_surface') or callable(_attr(widget, 'refresh_theme_palette'))
+                or widget.objectName() in self._library_names):
+            self.targets[id(widget)] = widget
+
+    def notify(self, app):
+        from shiboken6 import isValid
+        from .theme_updates import dispatch
+
+        version = app._theme_version
+        for widget in tuple(self.targets.values()):
+            if not isValid(widget):
+                continue
+            if widget.objectName() in self._library_names:
+                widget.setProperty("themeKey", app._applied_theme_key)
+            if not widget.isVisible():
+                widget._theme_refresh_pending = True
+                continue
+            if widget.__dict__.get('_secondary_theme_surface'):
+                from .studio_theme import refresh_secondary_surface_theme
+                refresh_secondary_surface_theme(widget)
+            if callable(_attr(widget, 'refresh_theme_palette')):
+                dispatch(lambda w=widget: self._refresh(w, version))
+
+    @staticmethod
+    def _refresh(widget, version):
+        from shiboken6 import isValid
+        if not isValid(widget) or widget.__dict__.get('_palette_applied') == version:
+            return
+        if not widget.isVisible():
+            widget._theme_refresh_pending = True
+            return
+        refresh = _attr(widget, 'refresh_theme_palette')
+        if callable(refresh):
+            widget._palette_applied = version
+            widget._theme_refresh_pending = False
+            refresh()
+
     def eventFilter(self, widget, event):
         # Installed on the application: every event passes through here. Read
         # the type once (PySide builds an enum object per call) and leave
@@ -45,7 +97,14 @@ class _ThemeRootFilter(QObject):
                 and widget.__dict__.get('_theme_component_scope', False)):
             from .theme_scopes import apply_scope
             apply_scope(widget)
+        if (self._native is not None and self._native.deferred
+                and event_type in (_POLISH, _SHOW, _PARENT_CHANGE) and isinstance(widget, QWidget)):
+            self._native.restore_inheritance(widget)
         if event_type == _POLISH:
+            if isinstance(widget, QWidget):
+                self.register(widget)
+                if self._native is not None:
+                    self._native.prepare(widget)
             if isinstance(widget, QAbstractButton) and widget.isCheckable():
                 # QWidget's own Polish applies the initial checked font.
                 _follow_checked_emphasis(widget, polish_now=False)
@@ -66,24 +125,27 @@ class _ThemeRootFilter(QObject):
         if event_type == _SHOW and isinstance(widget, QAbstractButton) and widget.isCheckable():
             _follow_checked_emphasis(widget)
         if event_type == _SHOW and isinstance(widget, QWidget):
+            if id(widget) not in self.targets:
+                self.register(widget)  # instance hooks attached after Polish
             if widget.__dict__.get('_theme_icon_pending', False):
                 from .themed_icons import refresh_widget_icons
                 refresh_widget_icons(widget)
             from .theme_scopes import shown
             shown(widget)
-            if getattr(widget, "_secondary_theme_surface", False):
+            if widget.__dict__.get('_secondary_theme_surface'):
                 from .studio_theme import refresh_secondary_surface_theme
                 refresh_secondary_surface_theme(widget)
-            pending = getattr(widget, "_theme_refresh_pending", False)
-            if pending:
-                widget._theme_refresh_pending = False
-                if widget.objectName() == "subtitleStudio":
-                    from .theme_scopes import refresh
-                    refresh(widget)
-                    widget._set_hub_toolbar_mode(getattr(widget, "_project_view_state", "") == "hub")
-                refresh = getattr(widget, "refresh_theme_palette", None)
-                if callable(refresh):
-                    refresh()
+            if id(widget) in self.targets or widget.__dict__.get('_theme_refresh_pending'):
+                version = self.parent()._theme_version
+                pending = widget.__dict__.pop('_theme_refresh_pending', False)
+                if pending and widget.objectName() == "subtitleStudio":
+                    hub_refresh = getattr(widget, "_set_hub_toolbar_mode", None)
+                    if callable(hub_refresh):
+                        hub_refresh(getattr(widget, "_project_view_state", "") == "hub")
+                # A widget may have been built but never polished until after
+                # a switch. It hasn't yet had a chance to join the registry.
+                if pending or version > 1:
+                    self._refresh(widget, version)
         # Many controls are constructed parentless and adopted immediately.
         # Polishing them with the entire application sheet, then stripping it
         # on ParentChange, cost hundreds of redundant native style passes.
@@ -393,6 +455,15 @@ QPushButton#softAction:pressed {{ background: {theme.border}; border-color: {the
 """
 
 
+def _install_root_filter(app):
+    # Keep the application stylesheet empty. Even a comment forces an
+    # inherited style-sheet proxy on every child during construction.
+    if not hasattr(app, "_theme_root_filter"):
+        app._theme_root_filter = _ThemeRootFilter(app)
+        from .app_events import listen
+        listen(app._theme_root_filter, (QEvent.Type.Paint, _PARENT_CHANGE, _POLISH, _SHOW))
+
+
 def apply_application_theme(app: QApplication | None = None, key: str | None = None) -> ThemeDefinition:
     """Apply one theme to the application and all currently-created Studio pages."""
     app = app or QApplication.instance()
@@ -412,8 +483,16 @@ def apply_application_theme(app: QApplication | None = None, key: str | None = N
         # every widget for no visual change.
         return theme
     queue().reset()
+    app._theme_version = getattr(app, '_theme_version', 0) + 1
     app._applied_theme_key = normalized
     app._applied_decoration = decorated
+    # Choose one engine at startup. Swapping a live QApplication's style
+    # would destroy its Qt-owned proxy and repolish the entire widget tree.
+    if ('_native_style' in app.__dict__ or
+            ('_theme_root_filter' not in app.__dict__ and os.environ.get("TWOBYTEASR_NATIVE_STYLE") == "1")):
+        from .native_style import apply
+        apply(app, theme, _palette(theme))
+        return theme
     from .main_ui_theme import APP_QSS
     from .qss_retheme import retheme_qss
     # Dialog/menu/input surfaces are inherited from the owning window.
@@ -449,17 +528,7 @@ def apply_application_theme(app: QApplication | None = None, key: str | None = N
         # sheet traverses each subtree once; new independent windows receive
         # it from the Polish filter before their first paint.
         app._theme_window_qss = sheet
-        if not hasattr(app, "_theme_root_filter"):
-            app._theme_root_filter = _ThemeRootFilter(app)
-            from .app_events import listen
-            listen(app._theme_root_filter, (QEvent.Type.Paint, _PARENT_CHANGE, _POLISH, _SHOW))
-            # 2026-11-19 (startup): no application-level sheet any more, not even the comment that
-            # stood here. With any text in it Qt gives every widget a style-sheet style at once,
-            # and then each time a built part is put into its parent (the app builds its pages
-            # bottom-up) it walks that whole part again to hand the style down: a fifth of the
-            # start, sampled. The windows own their sheets (_ThemeRootFilter), so nothing was
-            # styled by it; measured: main-window construction 0.97 s -> 0.77 s, and Home, the
-            # workshop, term library, history, settings and report windows are pixel-identical.
+        _install_root_filter(app)
         for root in app.topLevelWidgets():
             if root.parentWidget() is None and root.objectName() != "subtitleStudio" and root.isVisible():
                 app._theme_root_filter.apply_root(root)
@@ -479,18 +548,8 @@ def apply_application_theme(app: QApplication | None = None, key: str | None = N
                 if callable(hub_refresh):
                     hub_refresh(getattr(page, "_project_view_state", "") == "hub")
         t = _trace_mark("studio page sheet + hub mode", t)
-        for widget in app.allWidgets():
-            if getattr(widget, "_secondary_theme_surface", False) and widget.isVisible():
-                from .studio_theme import refresh_secondary_surface_theme
-                refresh_secondary_surface_theme(widget)
-            if hasattr(widget, "refresh_theme_palette"):
-                if widget.isVisible():
-                    dispatch(widget.refresh_theme_palette)
-                else:
-                    widget._theme_refresh_pending = True
-            if widget.objectName() in {"projectLibraryScroll", "projectLibraryViewport", "projectLibraryPage"}:
-                widget.setProperty("themeKey", normalized)
-        t = _trace_mark("allWidgets palette loop", t)
+        app._theme_root_filter.notify(app)
+        t = _trace_mark("registered palette updates", t)
         # Visible dialogs with their own secondary sheet are refreshed too.
         for widget in app.topLevelWidgets():
             if widget.objectName() == "subtitleStudio" or existing_page(widget, "studio") is not None:
@@ -507,7 +566,7 @@ def apply_application_theme(app: QApplication | None = None, key: str | None = N
         _trace_mark("refresh_themed_icons", t)
         # Pages and dialogs re-set their own (unscaled) sheets above.
         from ..app.ui_zoom import reapply_all
-        reapply_all(app)
+        dispatch(lambda: reapply_all(app))
     finally:
         QApplication.restoreOverrideCursor()
     return theme
@@ -524,14 +583,16 @@ def request_theme(key: str, app: QApplication | None = None) -> None:
     app = app or QApplication.instance()
     app._theme_request_generation = getattr(app, '_theme_request_generation', 0) + 1
     generation = app._theme_request_generation
+    native = '_native_style' in app.__dict__
+
     def commit():
         if generation == app._theme_request_generation:
-            app._theme_async_apply = True
+            app._theme_async_apply = not native
             try:
                 apply_theme(key, app)
             finally:
                 app._theme_async_apply = False
-    QTimer.singleShot(16, app, commit)
+    QTimer.singleShot(0 if native else 16, app, commit)
 
 
 def available_themes() -> tuple[ThemeDefinition, ...]:

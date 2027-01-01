@@ -81,7 +81,7 @@ def prepare_combo(combo: QComboBox) -> None:
     only makes a see-through window layered when it has no native frame, and
     Qt's combo popup is a plain ``Popup``. Without the flag the corners outside
     the rounded border came out black."""
-    if combo.property(READY):
+    if getattr(combo, '_defer_popup', False) or combo.property(READY):
         return
     combo.setProperty(READY, True)
     view = combo.view()

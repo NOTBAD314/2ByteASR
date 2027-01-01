@@ -61,7 +61,7 @@ def test_discovery_adds_the_production_and_layer_tools_without_replacing_legacy_
     # 18 legacy, 13 production, 13 layer, 12 puppet, 3 cut tools (2026-12-13), 3 handoff tools (2026-12-14),
     # 24 for effects, sound, the list of edits, themes, chapters and 花字; 8 for cutting, blending and fading, 3 for code clips
     # and 2 for the notes a person leaves on the film (2026-12-23)
-    assert len(names) == len(set(names)) == 99
+    assert len(names) == len(set(names)) == 104
     assert OPERATIONS <= set(names)
     schemas = {t.name: t.input_schema for t in tools}
     assert set(schemas["apply_plan"]["properties"]) == {"plan_id", "wait_seconds"}

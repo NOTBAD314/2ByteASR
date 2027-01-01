@@ -9,27 +9,43 @@ import time
 from collections import Counter, OrderedDict
 from difflib import SequenceMatcher
 
-from subtitle_core import *  # noqa: F401,F403
-from twobyteasr.subtitle_rules.correction import (
-    apply_title_profile_aliases,
-    apply_correction_edits,
-    apply_global_domain_term_mappings,
-    build_asr_difference_hints,
-    build_gacha_quantity_hints,
-    build_gacha_term_hints,
-    build_strong_reference_consensus_hint,
-    collect_stable_moss_term_candidates,
-    discover_global_domain_term_mappings,
-    parse_qwen_json,
-    parse_qwen_object,
-    repair_with_user_glossary_terms,
-    reference_differences_are_compatible,
+from twobyteasr.recognition.pipeline_defaults import API_RETRIES
+from twobyteasr.recognition.pipeline_environment import CLOUD_BATCH_WORKERS, PARALLEL_CLOUD_BATCHES
+from twobyteasr.recognition.review_items import (
+    add_review_item, capture_review_items, extend_review_items,
+)
+from twobyteasr.recognition.transcript_data import serialize_segments
+from twobyteasr.subtitle_rules.text_rules import (
+    clean_subtitle_text, content_only, display_length, normalize_output_text, simplify_chinese,
+)
+from twobyteasr.providers.llm_adapter import (
+    classify_structured_output_failure, get_last_llm_response_diagnostics, post_chat_completion,
+    record_structured_output_failure,
+)
+from twobyteasr.providers.llm_config import validate_endpoint
+from ..recognition.pipeline_compat import legacy_attribute as __getattr__, legacy_callback
+from .correction_payload import parse_qwen_json, parse_qwen_object, split_items_for_api
+from .correction_safety import (
+    apply_correction_edits, build_asr_difference_hints, build_gacha_quantity_hints,
+    build_gacha_term_hints, build_strong_reference_consensus_hint, reference_differences_are_compatible,
+)
+from ..glossary.domain_terms import (
+    apply_global_domain_term_mappings, apply_title_profile_aliases, collect_stable_moss_term_candidates,
+    discover_global_domain_term_mappings, repair_with_user_glossary_terms,
     select_relevant_game_lexicon_terms,
-    split_items_for_api,
 )
 from ..providers import ai_journal
 from twobyteasr.recognition.run_context import get_runtime_context
 from twobyteasr.subtitle_rules.language_rules import CONTENT_CHAR_CLASS
+
+enabled_glossary_adjudication_evidence = legacy_callback("enabled_glossary_adjudication_evidence")
+learned_canonical_terms = legacy_callback("learned_canonical_terms")
+load_content_context = legacy_callback("load_content_context")
+load_glossary = legacy_callback("load_glossary")
+load_verified_game_terms = legacy_callback("load_verified_game_terms")
+prepared_learned_mappings = legacy_callback("prepared_learned_mappings")
+repair_with_contextual_profile_aliases = legacy_callback("repair_with_contextual_profile_aliases")
+repair_with_verified_game_terms = legacy_callback("repair_with_verified_game_terms")
 
 JAPANESE_POLISH_RULE = (
     "【语言】本批字幕是日语语音的日文转写（content_scene.language=ja-JP）。primary_text 必须保持日语："
@@ -887,6 +903,10 @@ def _wire_correction_body(body):
     source_codes = {'text': 'P', 'moss_text': 'M', 'moss_asr': 'M',
         'firered_text': 'F', 'firered_aed_asr': 'F', 'qwen_asr_text': 'Q', 'qwen3_asr': 'Q'}
     result['asr_sources'] = {'P': 'primary_text', 'M': 'MOSS', 'F': 'FireRed-AED', 'Q': 'Qwen3-ASR'}
+    for key, default in (('F', 'firered'), ('Q', 'qwen3_asr'), ('M', 'moss')):
+        models = {cue.get('source_models', {}).get(key, default) for cue in cues}
+        if models != {default}:
+            result['asr_sources'][key] = (next(iter(models)) or 'unknown') if len(models) == 1 else 'source_models'
     for cue in cues:
         variants = {}
         for key in ('moss_asr', 'firered_aed_asr', 'qwen3_asr'):
@@ -1169,6 +1189,15 @@ def _build_correction_request(segment_batch, glossary, context_before, context_a
     from .proofread_scope import neighbours
     for row, segment in zip(request_body['cues'], segment_batch):
         row.update(neighbours(segment))
+        from ..recognition.review_decision import evidence_families, writer_family
+        timeline, review = evidence_families(segment)
+        primary = writer_family(segment)
+        if not timeline or timeline == primary:
+            row.pop('firered_aed_asr', None)
+        if not review or review == primary or (review == timeline and row.get('firered_aed_asr')):
+            row.pop('qwen3_asr', None)
+        if timeline != 'firered' or review != 'qwen3_asr' or primary != 'moss':
+            row['source_models'] = {'F': timeline, 'Q': review, 'M': primary}
     gaps = recall_gaps(segment_batch, retrieved_candidates, snapshot=term_snapshot)
     request_body['suspects'] = suspicious_spans(segment_batch, retrieved_candidates, gaps)
     request_body = _budget_correction_body(request_body, prompt, retrieved_candidates)
@@ -1732,10 +1761,7 @@ def call_correction_api(
                     ],
                     returned_edits,
                     allow_broad_consensus=allow_broad_consensus,
-                    consensus_alternates=[
-                        first_independent_reference,
-                        segment.qwen_asr_text,
-                    ],
+                    consensus_alternates=_voting_references(segment),
                     # 只有独立 ASR 证据可以投票（P1-2），家族按模型来源
                     # 归一化（_independent_asr_sources）。alternate_text（AED
                     # 派生副本）与 firered_llm_text（派生佐证）保留在
@@ -2205,24 +2231,17 @@ def _recorded_family(model):
 
 
 def _reference_family(segment, reference=None):
-    """推断 first_independent_reference 的模型来源家族。
-
-    - MOSS 主稿路径（primary_source 以 moss-host 开头）：first_ref 是
-      FireRed-AED 输出（firered_text or alternate_text）→ firered。
-    - 非 MOSS 主稿（primary_source 形如 "<backend>-primary"）：first_ref
-      是主稿文本（moss_text），来源即 primary backend → 按 backend 归一化。
-    - 无法确认来源时返回 None：**fail-closed**——无法证明与复核 ASR
-      独立的 evidence 不得贡献独立票（例如未来出现解析器不认识的新
-      primary_source 字符串，而真实来源恰与 review 同模型）。
-    """
-    source = str(getattr(segment, "primary_source", "") or "")
-    source = source.split("+")[0]
-    if source.startswith("moss-"):
-        return "firered"
-    if (reference and not getattr(segment, 'moss_text', '')
-            and reference == getattr(segment, 'alternate_text', '')
-            and reference == getattr(segment, 'firered_text', '')):
-        return 'firered'
+    """Read the actual producer, including when an older field holds another model's words."""
+    from ..recognition.review_decision import evidence_families
+    source = str(getattr(segment, "primary_source", "") or "").split("+")[0]
+    if (source.startswith("moss-") or
+            (reference and not getattr(segment, 'moss_text', '')
+             and reference == getattr(segment, 'alternate_text', '')
+             and reference == getattr(segment, 'firered_text', ''))):
+        return evidence_families(segment)[0]
+    models = (getattr(segment, 'caption_arbitration', None) or {}).get('source_models')
+    if models is not None:
+        return _recorded_family(models.get('primary'))
     if source.endswith("-primary"):
         backend = source[: -len("-primary")]
         if backend:
@@ -2246,7 +2265,7 @@ def _review_family():
     import subtitle_core as _core
 
     backend = str(getattr(_core, "QWEN_ASR_BACKEND", "") or "").strip()
-    return _api_family() if backend == 'api' else _MODEL_FAMILY.get(backend, backend or "review")
+    return _api_family() if backend == 'api' else _recorded_family(backend)
 
 
 def _recorded_spelling_support(text, edits, phrases):
@@ -2290,22 +2309,29 @@ def _independent_asr_sources(segment, first_independent_reference, edits=()):
     recorded = getattr(segment, '_recorded_review_models', None)
     family = (_recorded_family(recorded.get('first')) if recorded is not None
               else _reference_family(segment, first_independent_reference))
-    if family is None and recorded is None:
+    if family is None and recorded is None and first_independent_reference:
         print(
             f"   [警告] 无法确认主稿证据来源（primary_source="
             f"{getattr(segment, 'primary_source', '')!r}），"
             "该证据不计入独立 ASR 票数（fail-closed）。"
         )
-    elif family:
+    elif family and first_independent_reference:
         sources.append((family, first_independent_reference))
-    review_family = _recorded_family(recorded.get('review')) if recorded is not None else _review_family()
-    if review_family and segment.qwen_asr_text:
+    from ..recognition.review_decision import evidence_families
+    review_family = _recorded_family(recorded.get('review')) if recorded is not None else evidence_families(segment)[1]
+    if review_family and segment.qwen_asr_text and (not first_independent_reference or family != review_family):
         sources.append((review_family, segment.qwen_asr_text))
     if recorded and recorded.get('phrase_only'):
         for model, phrase in _recorded_spelling_support(segment.text, edits, recorded['phrase_only']):
             if all(model != owner for owner, _ in sources):
                 sources.append((model, phrase))
     return sources
+
+
+def _voting_references(segment):
+    first = (segment.firered_text or segment.alternate_text if segment.primary_source.startswith('moss-')
+             else segment.moss_text or segment.alternate_text)
+    return [text for _, text in _independent_asr_sources(segment, first) if text]
 
 
 def _edit_touches_verified_occurrence(
@@ -3085,13 +3111,7 @@ def _polish_subtitles(segments, media_title, cache_context=None, *, max_workers=
                 filtered = filter_untrusted_polished_text(
                     baseline,
                     candidate,
-                    # 只传独立 ASR 证据（P1-2）：FireRed-AED 与复核 ASR。
-                    # alternate_text（AED 派生副本）与 firered_llm_text（派生佐证）
-                    # 不得作为独立支持计票。
-                    [
-                        segment.firered_text,
-                        segment.qwen_asr_text,
-                    ],
+                    _voting_references(segment),
                     verified_terms,
                     accepted_edits=segment.caption_arbitration.get('terminology_polish', {}).get('accepted_edits', ()),
                 )

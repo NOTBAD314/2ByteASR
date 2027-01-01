@@ -27,7 +27,7 @@ def _fallback(session,op,reason):
     return False
 
 
-def push(page, command, label, *, _split_hit=None):
+def push(page, command, label, *, _split_hit=None, _linked_primary=False):
     session = _available(page)
     if session is None:
         return False
@@ -37,7 +37,8 @@ def push(page, command, label, *, _split_hit=None):
     if not session.anchor:
         return _fallback(session,command['op'],'baseline exceeds anchor limit')
     from ..timeline.native_projection import along, cut_captions, unsupported_reason, with_transitions
-    reason = unsupported_reason(page.project,command,page=page,_split_hit=_split_hit)
+    reason = unsupported_reason(page.project,command,page=page,_split_hit=_split_hit,
+                                _linked_primary=_linked_primary)
     if not reason and command['op']=='ripple':
         reason,captions=cut_captions(page.project,command['start'],command['end'])
         command=dict(command,**captions or {})
@@ -54,7 +55,23 @@ def push(page, command, label, *, _split_hit=None):
         if session.client._failed or not str(error).startswith('unsupported:'):
             raise ValueError(str(error)) from error
         return _fallback(session,command['op'],str(error))
-    return stack.submit_native(session,command,label,target)
+    if not _linked_primary:
+        return stack.submit_native(session,command,label,target)
+    from .native_timeline_edit import MediaView
+    if command['op'] == 'split' and getattr(page, '_versions_enabled', False):
+        # The compatibility RazorSplice is a protected cut. Preserve that
+        # pre-edit snapshot when changing its transport to a plain dict.
+        from ..projects.version_service import before_command, command_risk
+        if not command_risk(command, operation='split')['protect']:
+            before_command(page, command, operation='cut', label=label)
+    # Only this synchronous stack call borrows the selection hint. Never
+    # serialize it with the native command or retain a pointer to the page.
+    timeline = page.timeline
+    timeline._linked_cut_view = MediaView(timeline)
+    try:
+        return stack.submit_native(session,command,label,target)
+    finally:
+        del timeline._linked_cut_view
 
 
 def playhead(page,action,at,track=''):
@@ -67,7 +84,10 @@ def playhead(page,action,at,track=''):
     at=int(at)
     split_hit=None
     with access(project):
-        if len(project.video_tracks)!=1:
+        multi = (len(project.video_tracks) > 1 and os.environ.get("TWOBYTEASR_NATIVE_TIMELINE") == "1"
+                 and getattr(page.timeline, 'native_active', False)
+                 and getattr(page.timeline, 'project', None) is project)
+        if len(project.video_tracks)!=1 and not multi:
             return _fallback(session,action,'multiple video lanes')
         lane=project.video_tracks[0]
         if video_track_locked(project,lane):
@@ -87,7 +107,9 @@ def playhead(page,action,at,track=''):
         elif action in ('ripple_start','ripple_end'):
             before=action=='ripple_start'
             target=resolve(project,at,before,timeline=page.timeline,track_id=track)
-            if target.gap or target.independent_audio or set(target.video_ids)!={lane.id}:
+            if (target.gap or target.independent_audio
+                    or set(target.video_ids)!={t.id for t in project.video_tracks}
+                    or multi and target.lane_id!=lane.id):
                 return _fallback(session,action,'partial ripple')
             command=dict(op='ripple',start=target.start,end=target.end)
             # Primary playhead cuts leave independent music in place. The
@@ -98,7 +120,11 @@ def playhead(page,action,at,track=''):
             label=f'{"Q" if before else "W"} 波纹删除 {target.start/1000:.3f}–{target.end/1000:.3f} 秒'
         else:
             return False
-    return push(page,command,label,_split_hit=split_hit)
+        if multi:
+            from .native_timeline_edit import intact_pairs
+            if not intact_pairs(project, command.get('start', at), command.get('end', at)):
+                return _fallback(session,action,'secondary lanes require separate edits')
+    return push(page,command,label,_split_hit=split_hit,_linked_primary=multi)
 
 
 def clip(page,track,action,values):
@@ -166,7 +192,7 @@ def ripple(page,ranges):
 
 def capture_view(page):
     t=page.timeline
-    return (int(t.playhead_ms),t.clip_selection())
+    return (int(t.playhead_ms), getattr(t, '_linked_cut_view', None) or t.clip_selection())
 
 
 def after_view(command,before):
@@ -175,7 +201,7 @@ def after_view(command,before):
     if command['op']=='ripple':
         a,b=command['start'],command['end']
         pos=pos if pos<a else max(a,pos-(b-a))
-    if command['op'] in ('delete','ripple'):
+    if command['op'] in ('delete','ripple') and isinstance(selection,ClipSelection):
         selection=ClipSelection()
     return pos,selection
 
@@ -189,7 +215,9 @@ def refresh(page, view, *, split=False, live_sample=None):
     with access(project):
         if getattr(page,'_media_graph_refreshed',None)!=(id(project),state.revision):
             page.timeline.refresh_media_graph()
-        if page.timeline.clip_selection()!=selected:
+        if hasattr(selected,'restore'):
+            selected.restore(page.timeline, project)
+        elif page.timeline.clip_selection()!=selected:
             page.timeline._publish_clip_selection(selected)
         rolling=getattr(page,'_resume_after_rolling_edit',False)
         page._resume_after_rolling_edit=False
@@ -265,10 +293,26 @@ def project_patch(session,page,result,*,dirty=None):
             if 'order_from' in patch:
                 from ..projects.accepted_caption_order import received
                 patch = dict(patch, _accepted_order=received(session, page.project, result, patch))
-            media_patch(page.project,patch,page=page)
+            # History can be reopened without the optional widget. An existing
+            # native receipt must remain reversible after turning it off.
+            linked = patch['op'] in ('ripple', 'split') and len(page.project.video_tracks)>1
+            if linked:
+                from .native_timeline_edit import verify_projection
+                with access(page.project):
+                    verify_projection(page.project, patch)
+            media_patch(page.project,patch,page=page,_linked_primary=linked)
             chapters=getattr(page,'chapter_bar',None)
             if chapters is not None and any(path[1]=='chapter_bar' for path,_,_ in patch.get('along',())):
-                chapters.project_changed()          # its panel; the picture is asked for once the playhead is set
+                if not linked:
+                    chapters.project_changed()
+                else:
+                    # The model and writer have both advanced. A failing
+                    # decoration must not undo only the writer's half.
+                    try:
+                        chapters.project_changed()
+                    except Exception:
+                        import logging
+                        logging.getLogger(__name__).exception('Chapter panel refresh failed after linked edit')
     from ..timeline.caption_revision import current
     patches=result.get('patches') or [result['patch']]
     root=current(page.project)

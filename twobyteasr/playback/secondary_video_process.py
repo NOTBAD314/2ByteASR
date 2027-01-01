@@ -109,16 +109,19 @@ class SecondaryVideoSource(QObject):
     def frame_age_ms(self) -> float:
         return (perf_counter() - self._last_frame_ts) * 1000 if self._last_frame_ts else float("inf")
 
-    def request_frame(self, source_ms: int, *, paused: bool, rate: float = 1.,
+    def request_frame(self, source_ms: int | float, *, paused: bool, rate: float = 1.,
                       volume: float = 0., audio_output_enabled: bool | None = None,
                       video_output_enabled: bool = True, seek: bool = False,
-                      seek_token: int | None = None, source_out_ms: int | None = None) -> int:
+                      seek_token: int | None = None, source_out_ms: int | None = None,
+                      render_planes: bool = False) -> int:
         del volume, audio_output_enabled
         if not video_output_enabled:
             self.suspend()
             return self.generation
         self._ensure_thread()
-        target = max(0, int(source_ms))
+        # A cut-clock request carries a sub-ms offset. Keep it through the
+        # pipe so the follower can select the same frame as the exporter.
+        target = max(0., float(source_ms)) if render_planes else max(0, int(source_ms))
         # Clock generations describe explicit seeks; pause/resume does not.
         # Preserve the token after seeking settles so a pause at the same
         # clock anchor cannot silently restart the decoder from an older PTS.
@@ -135,7 +138,7 @@ class SecondaryVideoSource(QObject):
         self.playback_state = "PausedState" if paused else "PlayingState"
         self._epoch = self._pipe.request(self._pending_path, target, self.generation,
                                         bool(paused), max(.1, min(8., float(rate))),
-                                        source_out_ms=source_out_ms)
+                                        source_out_ms=source_out_ms, **({'render_planes': True} if render_planes else {}))
         return self.generation
 
     def set_preview_size(self, width, height):

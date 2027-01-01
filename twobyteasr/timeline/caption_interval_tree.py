@@ -603,6 +603,43 @@ class CaptionTree(Sequence):
     def max_end_ms(self):
         return max((r.max_end_ms for r in self.lanes.values() if r), default=0)
 
+    def without_rows(self, identities, cost):
+        """Prune all selected leaves in a single descent per affected lane."""
+        from bisect import bisect_right
+
+        gone = set(identities)
+        by_lane = {}
+        for key in gone:
+            location = self.place_of(key)
+            if location is None:
+                raise KeyError(key)
+            lane, address = location
+            by_lane.setdefault(lane, []).append(address)
+
+        def remove(node, addresses, first, stop):
+            if first == stop:
+                return node
+            cost.visits += 1
+            if stop - first == node.count:
+                return None
+            if node.entries is not None:
+                kept = tuple(entry for entry in node.entries if entry[1].id not in gone)
+                cost.nodes += 1
+                return _leaf(kept, node.lazy_offset_ms)
+            left, right = _children(node, cost)
+            mid = bisect_right(addresses, left.last, first, stop)
+            return _join(remove(left, addresses, first, mid), remove(right, addresses, mid, stop), cost)
+
+        lanes = dict(self.lanes)
+        for lane, addresses in by_lane.items():
+            addresses.sort()
+            lanes[lane] = remove(lanes[lane], addresses, 0, len(addresses))
+        order = ranks = None
+        if self.original_order is not None:
+            order = tuple(key for key in self.original_order if key not in gone)
+            ranks = MappingProxyType({key: i for i, key in enumerate(order)})
+        return CaptionTree(MappingProxyType(lanes), self.addresses, self.overrides, len(self)-len(gone), order, ranks)
+
     def replace_row(self, identity, inserted, cost):
         """Local structural replacement with a separate persistent document order."""
         location=self.overrides.get(identity) or self.addresses.get(identity)

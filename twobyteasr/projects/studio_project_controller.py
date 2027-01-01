@@ -185,6 +185,21 @@ def _show_recovery_notice(page, path, *, label='⚠ 打开时已回退'):
         fit(True)
 
 
+def offer_caption_rescue(page, path, error):
+    from PySide6.QtWidgets import QMessageBox
+    from ..exports.subtitle_rescue_ui import SubtitleRescueDialog
+    box = QMessageBox(QMessageBox.Icon.Warning, tr('素材路径不一致'), str(error), parent=page)
+    box.setObjectName('captionPathMismatch')
+    box.setInformativeText(tr('字幕救援会把原文和原时间保存在新目录的 input-copy.json 中。'))
+    rescue = box.addButton(tr('建立字幕恢复副本…'), QMessageBox.ButtonRole.ActionRole)
+    keep = box.addButton(tr('保留原稿并关闭'), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(keep)
+    box.exec()
+    if box.clickedButton() is rescue:
+        page._subtitle_rescue_dialog = SubtitleRescueDialog(str(path))
+        page._subtitle_rescue_dialog.show()
+
+
 class StudioProjectController:
     """Coordinate project persistence and page population without owning UI state."""
 
@@ -783,7 +798,7 @@ class StudioProjectController:
                     bind_studio_reader(project)
             open_stage = "CONSISTENCY"
             from .subtitle_consistency import validate_project, SubtitleConsistencyError
-            from .project_open_preparation import prepared
+            from .project_open_preparation import migrate_captions, prepared
             preparation = prepared(project)
             if preparation is not None:
                 consistency, recovered_words = preparation[2:4]
@@ -794,9 +809,9 @@ class StudioProjectController:
                 # Run old-project compatibility only at the load boundary, before
                 # releasing the previous session. Never restore ASR over edits or
                 # synchronously fuzzy-align every edited caption while opening.
-                from ..timeline.studio_caption_timeline import ensure_independent_captions, recover_caption_words
+                from ..timeline.studio_caption_timeline import recover_caption_words
                 from ..timeline.caption_source_receipts import recover_caption_sources
-                ensure_independent_captions(project)
+                migrate_captions(project)
                 recover_caption_sources(project)
                 from .caption_canvas import fit_design_canvas
                 if fit_design_canvas(project):
@@ -888,7 +903,10 @@ class StudioProjectController:
             if disk_reload and async_recovery:
                 raise  # let the loading screen fail instead of declaring the old document ready
             from .subtitle_consistency import SubtitleConsistencyError
-            if isinstance(exc, (SubtitleConsistencyError, ProjectValidationError)):
+            from ..timeline.studio_caption_timeline import CaptionPathMismatch
+            if isinstance(exc, CaptionPathMismatch):
+                offer_caption_rescue(page, requested_path, exc)
+            elif isinstance(exc, (SubtitleConsistencyError, ProjectValidationError)):
                 from .subtitle_consistency_ui import show_load_failure
                 show_load_failure(page, requested_path, exc, lambda: self.open_project(
                     requested_path, single_shot_fn=single_shot_fn, skip_dirty_guard=skip_dirty_guard))

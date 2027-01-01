@@ -26,6 +26,7 @@ def test_phase_timeout_retains_candidates_and_button_retries_only_code(tmp_path,
         controller.started=now-350
         controller._tick()
         assert controller.phase=='PROVIDER','second stage must have its own start, not the old 350 seconds'
+        assert controller._state_writer.flush(3)
         saved=json.loads((controller.root/'request.json').read_text(encoding='utf8'))
         assert saved['design']==design
         assert len(saved['compiler_phases'])==2

@@ -346,7 +346,9 @@ def test_clips_panel_request_uses_analysis_pipeline(app, monkeypatch):
     options = []
     panel.analyze_requested.connect(options.append)
     button = panel.empty_analyze_subtitles if panel.empty_analyze_subtitles.isVisible() else panel.analyze_button
-    assert button.isVisible() and '推理' in button.toolTip()
+    assert button.isVisible()
+    assert '候选窗口的文字与时间交给所选文字 AI' in button.toolTip()
+    assert '未配置时仅在本地初筛' in button.toolTip()
     QTest.mouseClick(button, Qt.LeftButton)
     assert options and options[0]['mode'] == 'subtitles'
     result = analyzer.analyze_highlights(project, **options[0], runtime_settings={}, post=lambda: None)

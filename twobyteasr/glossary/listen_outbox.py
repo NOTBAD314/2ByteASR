@@ -119,6 +119,18 @@ def cancel(decision_id):
         _LOG.warning('Rejected listen proposal remains inactive')
 
 
+def retained_answers(keys):
+    """Resolve a later unheard confirmation to the earlier heard answer without replaying delivery."""
+    result = {}
+    if _path().is_file():
+        with closing(sqlite3.connect(_path().as_uri() + '?mode=ro', uri=True, timeout=.25)) as db:
+            for start in range(0, len(keys), 256):
+                batch = keys[start:start+256]
+                params = ','.join('?' for _ in batch)
+                result.update(db.execute(f'SELECT id,prior FROM retained WHERE id IN ({params})', batch))
+    return result
+
+
 def _observed(keys):
     """Read one coherent view of learning withdrawals, independent of project undo."""
     if not listen_samples.path_for_samples().is_file():

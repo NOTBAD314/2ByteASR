@@ -7,6 +7,7 @@ import copy
 import json
 import os
 import re
+import sys
 import tempfile
 import threading
 from collections.abc import Mapping
@@ -17,7 +18,6 @@ from PySide6.QtWidgets import (QDialog, QMessageBox)
 from ..rendering.ass_compile_actor import (AssCompileActor, AssCompileResult)
 from ..rendering.ass_compiler import compile_ass
 from .reopen_ass_preview import StudioPreviewActor
-from ..exports.studio_export_ui import SubtitleExportDialog
 from ..projects.studio_project import (SubtitleProject, studio_data_root)
 from ..projects.studio_revisions import (StudioRevisionStore, preview_render_revision, thaw_json)
 from ..design.studio_theme import studio_message_box
@@ -26,6 +26,15 @@ from ..caption_style.style_recipe import (recipe_payload_for_style, route_recipe
 from ..i18n import bind_text
 
 from ..i18n import tr
+
+
+def __getattr__(name):
+    """Keep the public class alias for extensions without opening the export UI at startup."""
+    if name == "SubtitleExportDialog":
+        from ..exports.studio_export_ui import SubtitleExportDialog
+        globals()[name] = SubtitleExportDialog
+        return SubtitleExportDialog
+    raise AttributeError(name)
 
 
 def _note_publication(owner, generation, status, **timings):
@@ -602,7 +611,7 @@ class StudioAssFlowMixin:
         # 2026-10-18: the dialog writes, verifies and shows the result itself
         # (打开文件夹 / 复制路径); a failure stays in the dialog with the choices.
         try:
-            dialog = SubtitleExportDialog(self.project, self.project_path, self, export_on_accept=True, defer_setup=True)
+            dialog = sys.modules[__name__].SubtitleExportDialog(self.project, self.project_path, self, export_on_accept=True, defer_setup=True)
             self._studio_trace("EXPORT_ENTRY_OPENED", entry="studio_subtitles")
             try:
                 if dialog.exec():

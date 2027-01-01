@@ -57,9 +57,9 @@ def owner_for(project, view_id):
 
 
 def empty_version(project, cue):
-    from ..subtitle_rules.subtitle_translation import records_of, container_target
+    from ..subtitle_rules.subtitle_translation import read_records, container_target
     from ..subtitle_rules.language_rules import project_language
-    record = records_of(project).get(cue.id, {})
+    record = read_records(project).get(cue.id, {})
     return digest([cue.id, cue.text, cue.original_text, cue.start_ms, cue.end_ms, cue.speaker_id,
         project_language(project), container_target(project), {k: record.get(k) for k in ('text', 'source_sha', 'target', 'origin')},
         project.generation_metadata.get('subtitle_imports', {}).get('cues', {}).get(cue.id, {})])
@@ -70,7 +70,7 @@ def export_issues(project, cues=None, *, start_ms=None, end_ms=None, validate_st
     project = evidence_view(project)
     from ..timeline.studio_edit_sequence import projected_cues, source_cue_id_of
     from ..caption_style.bilingual_layout import settings_from_state
-    from ..subtitle_rules.subtitle_translation import records_of
+    from ..subtitle_rules.subtitle_translation import read_records
     from ..caption_style.subtitle_visibility import layer_visible
     from ..subtitle_rules.display_continuity import visible_display_cues
     views = projected_cues(project, domain='timeline') if cues is None else cues
@@ -78,7 +78,7 @@ def export_issues(project, cues=None, *, start_ms=None, end_ms=None, validate_st
              if (start_ms is None or cue.end_ms > start_ms) and (end_ms is None or cue.start_ms < end_ms)]
     speakers = {s.id: s.name for s in project.speakers}
     tracks = project.generation_metadata.get('subtitle_imports', {}).get('tracks', {})
-    records = records_of(project)
+    records = read_records(project)
     decisions = project.studio_state.get(EMPTY_CONFIRMATIONS, {})
     mode = settings_from_state(project.studio_state).mode
     from ..subtitle_rules.language_rules import project_language

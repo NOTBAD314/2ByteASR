@@ -96,6 +96,10 @@ def _n15_profile() -> Path:
 
 
 def isolate_acceptance_settings() -> None:
+    if os.environ.get("TWOBYTEASR_ACCEPTANCE_SCENARIO") == "w19-daily":
+        from .w19_daily_audit import prepare as run_w19
+        run_w19(audit_directory())
+        return
     if os.environ.get("TWOBYTEASR_ACCEPTANCE_SCENARIO") == "n15-review":
         output = _n15_profile()
         from .n15_review_audit import prepare
@@ -620,6 +624,10 @@ def isolate_acceptance_settings() -> None:
         StudioReadiness.mark,StudioReadiness.fail=mark,fail
 
 def start_acceptance(window) -> None:
+    if os.environ.get("TWOBYTEASR_ACCEPTANCE_SCENARIO") == "w19-daily":
+        from .w19_daily_audit import start as run_w19
+        run_w19(window, audit_directory())
+        return
     if os.environ.get("TWOBYTEASR_ACCEPTANCE_SCENARIO") == "n15-review":
         output = _n15_profile()
         from .n15_review_audit import start as start_product_audit

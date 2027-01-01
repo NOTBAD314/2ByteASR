@@ -187,7 +187,7 @@ def reconciled(graph, lineage):
             clips=track['clips']
             def descendants(key):
                 identity=item.get(key,'')
-                ancestor=item.get(key.replace('_clip_id','_linked_video_clip_id'),identity)
+                ancestor=item.get(key.replace('_clip_id','_linked_video_clip_id')) or identity     # '' for a sound on its own
                 return [c for c in clips if c['id']==identity or ancestor in lineage.get(c.get('linked_video_clip_id') or c['id'],[])]
             left=descendants('left_clip_id');right=descendants('right_clip_id')
             if item.get('edge')=='seam':

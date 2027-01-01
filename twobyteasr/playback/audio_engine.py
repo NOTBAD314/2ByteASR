@@ -2628,3 +2628,8 @@ __all__ = [
     "studio_ffmpeg_path",
     "trim_startup_pcm",
 ]
+
+
+if os.environ.get("TWOBYTEASR_NATIVE_PLAYBACK") == "1" or os.environ.get("TWOBYTEASR_MEDIA_RUNTIME") == "1":
+    from .native_audio import audio_type
+    StudioAudioEngine = audio_type(StudioAudioEngine)

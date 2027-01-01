@@ -174,3 +174,44 @@ def test_the_fast_route_of_studio_2_keeps_the_film_too(tmp_path, monkeypatch, he
     kept = tmp_path/'final (2).mp4'
     assert kept.read_bytes() == b'hours of encoding' and kept.name in str(failure.value)
     assert not can_retry_render_route(failure.value)
+
+
+@pytest.mark.parametrize("stop", ["first", "released", "rename", "copy"])
+def test_cancel_precedes_every_commit_and_fallback(film, monkeypatch, stop):
+    staged, final = film
+    final.write_bytes(b"old film")
+    locks = [Held(final)]
+    if stop == "copy":
+        locks.append(Held(staged))
+    if stop in ("rename", "copy"):
+        monkeypatch.setattr(finished_film, "OWN_NAME_SECONDS", 0)
+        monkeypatch.setattr(finished_film, "ANY_NAME_SECONDS", 0)
+    cancelled = stop == "first"
+
+    def release(wait):
+        nonlocal cancelled
+        locks.pop().close()
+        cancelled = True
+
+    def check():
+        return cancelled
+
+    check_held = finished_film._held
+
+    def held(error):
+        nonlocal cancelled
+        if stop == "rename" or (stop == "copy" and error.filename == str(staged) and
+                                error.filename2 != str(final)):
+            cancelled = True
+        return check_held(error)
+
+    monkeypatch.setattr(finished_film, "_held", held)
+    monkeypatch.setattr(finished_film.time, "sleep", release)
+    try:
+        with pytest.raises(InterruptedError):
+            finished_film.put_in_place(staged, final, overwrite=True, receipt={}, cancelled=check)
+    finally:
+        for lock in locks:
+            lock.close()
+    assert final.read_bytes() == b"old film" and staged.read_bytes() == b"hours of encoding"
+    assert not list(final.parent.glob("final (*)*"))

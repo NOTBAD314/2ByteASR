@@ -74,7 +74,13 @@ def _commit_mutation(
     entries_replaced: bool = False,
     restore_receipt_keys: Mapping[str, tuple[str, ...]] | None = None,
     receipts: tuple[dict, bool] = (None, False),
+    moved_from: Mapping[str, tuple[int, int]] | None = None,
 ) -> None:
+    """``moved_from``: the intervals this step takes its captions from, as the command itself set them.
+
+    By now a caption may show less: it gave way to the next speaker when the last step
+    was committed. A move measured from what is shown would pass for a trim, and the
+    word times would stay behind."""
     if (mutate is None) == (prepared_geometry is None):
         raise ValueError("supply one mutation or one prepared geometry patch")
     if project.render_settings.get('_cue_domain') == 'timeline' and dirty & DirtyDomain.CUE_TIMING:
@@ -143,9 +149,10 @@ def _commit_mutation(
         } if capture_ranges else {}
         from .studio_caption_timeline import independent_captions, sync_caption_interval_words
         if sync_caption_words and before_ranges and independent_captions(project):
+            origins = {**before_ranges, **(moved_from or {})}
             for cue in project.cues:
-                if cue.id in before_ranges and cue.id in after_ranges and before_ranges[cue.id] != after_ranges[cue.id]:
-                    sync_caption_interval_words(project, cue, before_ranges[cue.id],
+                if cue.id in before_ranges and cue.id in after_ranges and origins[cue.id] != after_ranges[cue.id]:
+                    sync_caption_interval_words(project, cue, origins[cue.id],
                                                 known=receipts[0], undoing=receipts[1])
             if restore_receipt_keys:
                 instances = project.studio_state.get("caption_timeline", {}).get("instances", {})
@@ -230,6 +237,24 @@ def seal_undo_merge(stack) -> None:
 
 
 _INTERVAL_FIELDS = frozenset(('start_ms', 'end_ms', 'speaker_id', 'id'))
+_TIME_FIELDS = frozenset(('start_ms', 'end_ms'))
+
+
+def _handoff_marks(cues: Iterable[StudioCue]) -> dict[str, dict]:
+    """The notes of the captions that give way to the next speaker, before a timing edit.
+
+    The note holds the full length. Committing the edit writes a new one from the
+    edited interval, so undo has to put the first one back together with the interval."""
+    return {cue.id: copy.deepcopy(mark) for cue in cues if (mark := cue.transform.get('display_handoff'))}
+
+
+def _put_back_handoff(cue: StudioCue, marks: Mapping[str, dict]) -> None:
+    mark = marks.get(cue.id)
+    if cue.transform.get('display_handoff') == mark:
+        return
+    cue.transform = {key: value for key, value in cue.transform.items() if key != 'display_handoff'}
+    if mark:
+        cue.transform['display_handoff'] = copy.deepcopy(mark)
 
 
 class SetCueFieldsCommand(QUndoCommand):
@@ -317,6 +342,10 @@ class SetCueFieldsCommand(QUndoCommand):
             self._alignment_marker_only = False
         self.before = {key: copy.deepcopy(getattr(cue, key)) for key in changes}
         self.after = {key: copy.deepcopy(value) for key, value in changes.items()}
+        self._retimed = bool(_TIME_FIELDS & set(changes))
+        self._handoffs = _handoff_marks((cue,)) if self._retimed else {}
+        self._intervals = tuple((int(values.get('start_ms', cue.start_ms)), int(values.get('end_ms', cue.end_ms)))
+                                for values in (self.before, self.after)) if self._retimed else ()
         self.changed = changed
         self.origin = MutationOrigin(origin)
         self.learning_observer = learning_observer
@@ -389,6 +418,8 @@ class SetCueFieldsCommand(QUndoCommand):
                 if key not in StudioCue.__dataclass_fields__:
                     raise AttributeError(key)
                 setattr(cue, key, copy.deepcopy(value))
+            if self._retimed and values is self.before:
+                _put_back_handoff(cue, self._handoffs)
             if appearance_changed:
                 cue.appearance_generation = int(cue.appearance_generation) + 1
 
@@ -407,6 +438,8 @@ class SetCueFieldsCommand(QUndoCommand):
                 cue_ids=(self.cue_id if self.project.render_settings.get('_cue_domain') == 'timeline' else self.source_cue_id,),
                 mutate=mutate, receipts=(vars(self).setdefault('_receipts', {}), values is self.before),
                 changed=self.changed, local_caption_state=True, studio_state_keys=(("caption_timeline","manual_caption_text","term_word_overrides") if dirty & DirtyDomain.CUE_TIMING else ("manual_caption_text",)),
+                moved_from=({self.source_cue_id: self._intervals[1 if values is self.before else 0]}
+                            if self._retimed else None),
             )
         if (
             text_applied
@@ -441,6 +474,7 @@ class SetCueFieldsCommand(QUndoCommand):
         if not self._coalesce_text or not other._coalesce_text:
             return False
         self.after = copy.deepcopy(other.after)
+        self._intervals = self._intervals[:1] + other._intervals[1:]
         self._alignment_marker_only = self._alignment_marker_only and other._alignment_marker_only
         return True
 
@@ -728,11 +762,13 @@ class ReplaceCuesCommand(QUndoCommand):
         # The command builds a new list and leaves the previous one intact,
         # so it owns rollback: no full-list snapshot inside the transaction.
         from .cue_delta import owned_cue_rollback
+        left = delta.private_rows(self.before if cues is self.after else self.after)
         with owned_cue_rollback(self.project, delta):
             _commit_mutation(
                 self.project, action_id=self.text(), dirty=dirty, cue_ids=affected,
                 mutate=lambda: self._mutate(cues), changed=self.changed,
                 selection_after=selection_after, snapshot_cues=False,
+                moved_from={cue.id: (cue.start_ms, cue.end_ms) for cue in left},
             )
 
     def _mutate(self, cues: list[StudioCue]) -> None:
@@ -830,12 +866,13 @@ class SpliceCuesCommand(QUndoCommand):
 
     A subclass that changes more in the same step (a deleted track also removes its
     speaker) sets ``also(forward)``, run inside the transaction after the splice, with
-    ``also_dirty``, ``also_cue_ids`` and ``also_state_keys``.
+    ``also_dirty``, ``also_cue_ids``, ``also_state_keys`` and ``also_generation_keys``.
     """
     also = None
     also_dirty = DirtyDomain.NONE
     also_cue_ids = frozenset()
     also_state_keys = ()
+    also_generation_keys = ()
 
     def __init__(
         self,
@@ -981,7 +1018,7 @@ class SpliceCuesCommand(QUndoCommand):
             sync_caption_words=caption_receipts is None, identified_splice=True,
             local_caption_state=True, entries_replaced=caption_receipts is not None,
             studio_state_keys=("caption_timeline","term_word_overrides",*self._hand_typed.keys,*self.also_state_keys),
-            generation_metadata_keys=("translations","translation_records"),
+            generation_metadata_keys=("translations","translation_records",*self.also_generation_keys),
         )
 
     def caption_writes(self):
@@ -1409,6 +1446,62 @@ class SpeakerStateCommand(QUndoCommand):
         return records
 
 
+class _BankPatch:
+    """What a prepared copy changed in some banks of a JSON field, entry by entry, for undo and redo.
+
+    Whoever comes back from being ignored brings word times, translations and more: a handful of
+    entries in banks that also hold those of every other caption."""
+
+    INNER = {"caption_timeline": "instances", "translation_records": "records"}
+
+    def __init__(self, before, after, keys):
+        from ..projects.studio_runtime_state import encode_snapshot
+        self.changes = []
+        for key in keys:
+            old, new = before.get(key), after.get(key)
+            if old is new or old == new:
+                continue
+            inner = self.INNER.get(key)
+            entries = [bank if inner is None else (bank or {}).get(inner) for bank in (old, new)]
+            if not all(isinstance(rows, dict) for rows in entries):
+                self.changes.append((key, None, encode_snapshot(old), encode_snapshot(new)))
+                continue
+            left, right = entries
+            changed = [name for name in left.keys() | right.keys()
+                       if name not in left or name not in right or left[name] != right[name]]
+            self.changes.append((key, inner, *(
+                {name: encode_snapshot(rows[name]) if name in rows else None for name in changed} for rows in entries)))
+
+    def apply(self, field, forward):
+        """``field`` is a new dictionary; the banks in it are replaced, not changed."""
+        import marshal
+        for key, inner, old, new in self.changes:
+            value = new if forward else old
+            if isinstance(value, bytes):
+                field[key] = marshal.loads(value)
+                if field[key] is None:
+                    del field[key]
+                continue
+            bank = dict(field[key] if inner is None else field[key][inner])
+            for name, packed in value.items():
+                if packed is None:
+                    bank.pop(name, None)
+                else:
+                    bank[name] = marshal.loads(packed)
+            field[key] = bank if inner is None else {**field[key], inner: bank}
+
+    def delta(self, name, changes, records):
+        """The same changes for a command's ``journal_delta``; ``name`` is the field."""
+        import marshal
+        for key, inner, old, new in self.changes:
+            if isinstance(old, bytes):
+                sides = [marshal.loads(side) for side in (old, new)]
+                records.append([[name, key], *([] if side is None else [side] for side in sides)])
+                continue
+            changes(*({entry: marshal.loads(packed) for entry, packed in side.items() if packed is not None}
+                      for side in (old, new)), [name, key] if inner is None else [name, key, inner], records)
+
+
 class SetCandidateRoleCommand(SpeakerStateCommand):
     """One speaker role, with only its owned metadata in the undo record."""
 
@@ -1436,23 +1529,10 @@ class SetCandidateRoleCommand(SpeakerStateCommand):
                 **policy, 'ignored': {}, 'reverted_by_user': True}
         self.before_order = project.studio_state.get("speaker_track_order")
         self.after_order = recovered.studio_state.get("speaker_track_order")
+        from .set_aside_captions import KEY, STATE_KEYS, METADATA_KEYS
+        self._state = _BankPatch(project.studio_state, recovered.studio_state, (KEY, *STATE_KEYS))
+        self._metadata = _BankPatch(project.generation_metadata, recovered.generation_metadata, METADATA_KEYS)
         self.error = ""
-        # Captions that come back into a film that was cut meanwhile bring the times of their words.
-        held, given = ((side.studio_state.get("caption_timeline") or {}).get("instances") or {} for side in (project, recovered))
-        self._words = {key: (copy.deepcopy(held.get(key)), copy.deepcopy(row)) for key, row in given.items()
-                       if row is not held.get(key) and row != held.get(key)} if given is not held else {}
-
-    def _put_words(self, forward):
-        if not self._words:
-            return
-        timeline = self.project.studio_state["caption_timeline"]
-        rows = dict(timeline["instances"])
-        for key, pair in self._words.items():
-            if pair[forward] is None:
-                rows.pop(key, None)
-            else:
-                rows[key] = copy.deepcopy(pair[forward])
-        self.project.studio_state["caption_timeline"] = {**timeline, "instances": rows}
 
     def _restore(self, forward):
         from ..projects.studio_runtime_state import _json_snapshot
@@ -1465,8 +1545,10 @@ class SetCandidateRoleCommand(SpeakerStateCommand):
         for key in self.KEYS:
             metadata.pop(key, None)
         metadata.update(values)
+        self._metadata.apply(metadata, forward)
         project.generation_metadata = metadata
         project.studio_state = dict(project.studio_state)
+        self._state.apply(project.studio_state, forward)
         order = self.after_order if forward else self.before_order
         if order is None:
             project.studio_state.pop("speaker_track_order", None)
@@ -1474,7 +1556,6 @@ class SetCandidateRoleCommand(SpeakerStateCommand):
             project.studio_state["speaker_track_order"] = list(order)
         self.error = ""
         try:
-            self._put_words(forward)
             self._apply(forward)
         except Exception as exc:
             (project.generation_metadata, project.studio_state, project.speakers, project.cues) = backup
@@ -1494,8 +1575,8 @@ class SetCandidateRoleCommand(SpeakerStateCommand):
         if self.before_order != self.after_order:
             records.append([["studio_state", "speaker_track_order"],
                             *([] if order is None else [list(order)] for order in (self.before_order, self.after_order))])
-        changes(*({key: pair[side] for key, pair in self._words.items() if pair[side] is not None} for side in (0, 1)),
-                ["studio_state", "caption_timeline", "instances"], records)
+        self._state.delta("studio_state", changes, records)
+        self._metadata.delta("generation_metadata", changes, records)
         return records
 
     def undo(self):
@@ -1995,6 +2076,7 @@ def merge_cues_command(
     from .managed_caption_splice import prepare
     managed = prepare(project, 'merge', selected, None, changed)
     if managed is not None:
+        managed._merge_ids = frozenset(selected)
         return managed
     matches = [cue for cue in project.cues if cue.id in selected]
     if len(matches) < 2:
@@ -2002,6 +2084,7 @@ def merge_cues_command(
     matches.sort(key=lambda item: (item.start_ms, item.end_ms, item.id))
     spliced = _splice_merge_adjacent(project, matches[0], matches[1], changed) if len(matches) == 2 else None
     if spliced is not None:
+        spliced._merge_ids = frozenset(selected)
         return spliced
     merged = copy.deepcopy(matches[0])
     merged.start_ms = min(item.start_ms for item in matches)
@@ -2044,6 +2127,7 @@ def merge_cues_command(
     if isinstance(command, SpliceCuesCommand):
         _carry_manual_caption_text(command)
     command._translation_states = merged_snapshot(project, matches, merged)
+    command._merge_ids = frozenset(selected)
     command._translations.follow(command._after_cues if hasattr(command, '_after_cues') else command.after,
                                  command._translation_states[1])
     return command
@@ -2103,13 +2187,22 @@ class SetCuesFieldsCommand(QUndoCommand):
         allowed = {"start_ms", "end_ms", "text", "speaker_id", "style_id", "effect_id", "raw_ass_override"}
         if not set(self.changes) <= allowed:
             raise AttributeError(next(iter(set(self.changes) - allowed)))
+        if self.changes.keys() <= {'style_id', 'effect_id', 'raw_ass_override'}:
+            from ..projects.rust_native_commands import visual_targets
+            targets = list(visual_targets(project, sorted(self.ids)).values())
+        else:
+            targets = [c for c in project.cues if c.id in self.ids]
         self.before = {
             cue.id: {key: copy.deepcopy(getattr(cue, key)) for key in self.changes}
-            for cue in project.cues if cue.id in self.ids
+            for cue in targets if cue.id in self.ids
         }
         if len(self.before) != len(self.ids):
             raise KeyError("one or more cues were not found")
-        self.appearance_before = {c.id:copy.deepcopy(c.appearance_override) for c in project.cues if c.id in self.ids}
+        self.appearance_before = {c.id:copy.deepcopy(c.appearance_override) for c in targets}
+        self._retimed = bool(_TIME_FIELDS & set(self.changes))
+        self._handoffs = _handoff_marks(targets) if self._retimed else {}
+        self._intervals = tuple({c.id: (int(patch.get('start_ms', c.start_ms)), int(patch.get('end_ms', c.end_ms)))
+                                 for c in targets} for patch in ({}, self.changes)) if self._retimed else (None, None)
         self.changed = changed
 
     def _apply(self, values: Mapping[str, Mapping[str, object]] | None = None) -> None:
@@ -2124,6 +2217,8 @@ class SetCuesFieldsCommand(QUndoCommand):
                         else copy.deepcopy(self.appearance_before[cue.id]))
                 for key, value in patch.items():
                     setattr(cue, key, copy.deepcopy(value))
+                if self._retimed and values is not None:
+                    _put_back_handoff(cue, self._handoffs)
 
         fields = self.changes if values is None else {
             key for patch in values.values() for key in patch
@@ -2135,6 +2230,7 @@ class SetCuesFieldsCommand(QUndoCommand):
             cue_ids=self.ids,
             mutate=mutate,
             changed=self.changed,
+            moved_from=self._intervals[0 if values is None else 1],
         )
 
     def caption_writes(self):
@@ -2160,7 +2256,9 @@ class SetCuesAppearanceCommand(QUndoCommand):
         self.after = {str(key): copy.deepcopy(dict(value)) for key, value in overrides.items()}
         if not self.after:
             raise ValueError("at least one cue is required")
-        self.before = {key: copy.deepcopy(cue_by_id(project, key).appearance_override) for key in self.after}
+        from ..projects.rust_native_commands import visual_targets
+        self.before = {key: copy.deepcopy(cue.appearance_override)
+                       for key, cue in visual_targets(project, self.after, resolve_source=True).items()}
         timeline = project.render_settings.get('_cue_domain') == 'timeline'
         self.commit_ids = tuple(key if timeline else source_cue_id_of(key) for key in self.after)
         self.changed = changed
@@ -2238,11 +2336,15 @@ class BatchReplaceTextCommand(QUndoCommand):
             c.id: (remapped_override(c, self.after[c.id]) if c.appearance_override else {})
             for c in inputs
         }
+        from ..subtitle_rules.punctuation_style import punctuation_epoch
+        authored = MutationOrigin(origin) in LEARNABLE_TEXT_ORIGINS
+        epoch = None
         for key,override in self.appearance_after.items():
             if self.before[key] != self.after[key]:
-                if (verbatim or {}).get(key, MutationOrigin(origin) in LEARNABLE_TEXT_ORIGINS):
-                    from ..subtitle_rules.punctuation_style import punctuation_epoch
-                    override['manual_punctuation_epoch'] = punctuation_epoch(project.studio_state)
+                if (verbatim or {}).get(key, authored):
+                    if epoch is None:
+                        epoch = punctuation_epoch(project.studio_state)
+                    override['manual_punctuation_epoch'] = epoch
                 override['text_alignment']={'text':self.after[key],'status':'needs_alignment'}
         if end_marks:
             # 添加标点: a replacement that removed (or typed back) a caption's final mark.
@@ -2279,9 +2381,11 @@ class BatchReplaceTextCommand(QUndoCommand):
         self.review_receipt = None
         self.proofread_before = self.proofread_after = None
         if proofread_records is not None:
+            from ..projects.document_read import evidence_view
             from ..glossary.proofread_retention import review_state
-            saved = review_state(project)
+            saved = review_state(evidence_view(project))
             self.proofread_round = saved['round_id']
+            self.proofread_keys = tuple(proofread_records)
             self.proofread_before = encode_snapshot({key: saved['rows'].get(key) for key in proofread_records})
             self.proofread_after = encode_snapshot(dict(proofread_records))
         confirmations = project.studio_state.get('manual_caption_text', {})
@@ -2311,7 +2415,7 @@ class BatchReplaceTextCommand(QUndoCommand):
         # project can retain word evidence for thousands of other cues here.
         # Copying/replacing that whole map for one text edit stalled the GUI
         # and could overwrite unrelated later changes on undo.
-        overrides = project.studio_state.get('term_word_overrides', {})
+        overrides = read_fields(project, 'studio_state').get('term_word_overrides', {})
         self.overrides_present = 'term_word_overrides' in project.studio_state
         self.word_overrides_before = encode_snapshot({key: overrides[key] for key in self.after if key in overrides}) if glossary_ids is not None else None
         self.word_overrides_after = {}
@@ -2323,9 +2427,9 @@ class BatchReplaceTextCommand(QUndoCommand):
             from .studio_edit_sequence import source_cue_id_of
             indep_caps = independent_captions(project)
             has_asr_evidence = bool(project.asr_evidence)
-            for cue in project.cues:
-                if cue.id not in self.after:
-                    continue
+            # The command already owns its input rows. Borrowing the writable list
+            # here turns even one correction into a whole-document history edit.
+            for cue in inputs:
                 # A later case edit cannot turn previously derived or degraded
                 # spans into acoustic evidence. Check the current source before
                 # creating the next override, while its provenance is intact.
@@ -2557,6 +2661,7 @@ class EditCueIntervalsCommand(QUndoCommand):
         self.after = resolved
         self.before = {cue.id: (cue.start_ms, cue.end_ms, cue.speaker_id)
                        for cue in source_by_id.values() if cue.id in self.after}
+        self._handoffs = _handoff_marks(source_by_id[key] for key in self.after if key in source_by_id)
         if len(self.before) != len(self.after):
             raise KeyError("one or more edited cues no longer exist")
         # A caption that is shorter already (a cut left it so) can still be moved, only not made shorter.
@@ -2569,10 +2674,14 @@ class EditCueIntervalsCommand(QUndoCommand):
             for cue in self.project.cues:
                 if cue.id in values:
                     cue.start_ms, cue.end_ms, cue.speaker_id = values[cue.id]
+                    if values is self.before:
+                        _put_back_handoff(cue, self._handoffs)
+        origin = self.before if values is self.after else self.after
         _commit_mutation(self.project, action_id=self.text(),
                          dirty=_field_domains(("start_ms", "end_ms", "speaker_id")) | DirtyDomain.ADVANCED_PREVIEW,
                          cue_ids=values, mutate=mutate, receipts=(vars(self).setdefault('_receipts', {}), values is self.before),
-                         changed=self.changed, local_caption_state=True, studio_state_keys=("caption_timeline","term_word_overrides"))
+                         changed=self.changed, local_caption_state=True, studio_state_keys=("caption_timeline","term_word_overrides"),
+                         moved_from={key: value[:2] for key, value in origin.items()})
 
     def caption_writes(self):
         return CaptionWrites(self.after, destinations=(row[2] for row in self.after.values()))
@@ -2588,6 +2697,7 @@ class RepairDisplayHandoffsCommand(EditCueIntervalsCommand):
     """Undoable end-only policy repair; acoustic evidence and visual styles stay intact."""
     def __init__(self, project, ends, audit, changed=None):
         from .timeline_cue_gesture import CueInterval
+        from ..subtitle_rules.display_timing import handoff_mark
         values={c.id:CueInterval(c.start_ms,ends[c.id],c.speaker_id) for c in project.cues if c.id in ends}
         super().__init__(project,values,changed)
         self.setText("收口说话人交接边界")
@@ -2597,12 +2707,9 @@ class RepairDisplayHandoffsCommand(EditCueIntervalsCommand):
         self.transforms_after=copy.deepcopy(self.transforms_before)
         for key,(start,end,_) in self.after.items():
             if any(p['left']==key and p['classification']=='editorial_handoff' for p in audit.get('pairs_before',())):
-                self.transforms_after[key]['display_handoff']=dict(version='editorial-handoff-v1',
-                    base_display_interval_ms=list(self.before[key][:2]),display_interval_ms=[start,end],
-                    reason='bounded_tail_handoff',adjustment_ms=end-self.before[key][1],
-                    acoustic_overlap_claim='unchanged')
                 pair=next(p for p in audit['pairs_before'] if p['left']==key and p['classification']=='editorial_handoff')
-                self.transforms_after[key]['display_handoff']['successor_id']=pair['right']
+                self.transforms_after[key]['display_handoff']=handoff_mark(
+                    self.transforms_before[key],self.before[key][:2],end,pair['right'])
 
     def _apply(self,values):
         forward=values is self.after
@@ -2669,7 +2776,9 @@ class BatchTimingCommand(QUndoCommand):
         independent = project.render_settings.get('_cue_domain') == 'timeline'
         self.after = {(str(k) if independent else source_cue_id_of(str(k))): tuple(map(int, v)) for k, v in values.items()}
         from ..projects.document_read import read_selected,root_of
-        self.before = {cue.id: (cue.start_ms, cue.end_ms) for cue in read_selected(project,self.after)}
+        rows = list(read_selected(project,self.after))
+        self.before = {cue.id: (cue.start_ms, cue.end_ms) for cue in rows}
+        self._handoffs = _handoff_marks(rows)
         if len(self.before) != len(self.after):
             raise KeyError("one or more cues were not found")
         # sync_caption_interval_words lazily creates clock metadata on the
@@ -2705,8 +2814,10 @@ class BatchTimingCommand(QUndoCommand):
             for cue in self.project.cues:
                 if cue.id in values:
                     cue.start_ms, cue.end_ms = values[cue.id]
+                    if not forward:
+                        _put_back_handoff(cue, self._handoffs)
 
-        # Only start/end change: this command owns their rollback, so the
+        # Only start/end and the hand-off note change: this command owns their rollback, so the
         # transaction does not deep-copy every target cue (all of them for
         # "shift all subtitles": ~1 s of copies on 10,000 cues per redo/undo).
         from .cue_delta import owned_timing_rollback
@@ -2721,6 +2832,7 @@ class BatchTimingCommand(QUndoCommand):
                 mutate=mutate, receipts=(vars(self).setdefault('_receipts', {}), not forward),
                 changed=self.changed,
                 snapshot_cues=False,
+                moved_from=self.before if forward else self.after,
             )
 
     def caption_writes(self):

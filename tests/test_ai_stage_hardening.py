@@ -22,6 +22,9 @@ def flat_answer(ids, edits):
 
 def test_flat_edits_are_regrouped_without_another_request(context, monkeypatch, observed):
     _, ctx, _ = context
+    # Cloud packing now uses the provider's row cap instead of 90-second gaps.
+    monkeypatch.setattr('twobyteasr.providers.subtitle_request_policy.remote_subtitle_batch_limits',
+                        lambda *a, **k: (1, 3500))
 
     def answer(messages, thinking):
         ids = ids_of(messages)
@@ -61,7 +64,9 @@ def test_ambiguous_flat_edits_stay_invalid(edit):
     assert edited is None and 'cues' not in value
     with pytest.raises(AIProviderError) as error:
         polishing._validate_polish_response(flat_answer([1, 2], [edit]), segments, 1)
-    assert error.value.category == 'structured_schema_error'
+    # Ownership is validated before parsing the schema.
+    assert error.value.category == 'semantic_validation'
+    assert '字幕 ID' in str(error.value)
 
 
 def test_an_answer_with_cues_is_never_regrouped():
@@ -86,7 +91,8 @@ def test_schema_failure_halves_once_then_succeeds(context, monkeypatch, observed
     result = polishing.call_correction_api(batch, [], '', '', 'fixture', '', [], [], [],
                                           batch_index=7, batch_total=9)
     assert result.succeeded == {1, 2, 3, 4} and not result.failures
-    assert [ids for ids, _ in calls] == [[1, 2, 3, 4], [1, 2], [3, 4]]
+    assert [ids for ids, _thinking, _tokens in calls] == [[1, 2, 3, 4], [1, 2], [3, 4]]
+    assert all(tokens > 0 for _, _, tokens in calls)
     split = [payload for name, payload in observed if name == 'llm_structured_batch_split']
     assert len(split) == 1 and split[0]['policy'] == 'bounded_format_failure_halving_v1'
 
@@ -177,6 +183,8 @@ def test_truncated_answer_without_a_higher_level_retries_with_more_budget(monkey
 
 
 def test_escalated_polish_request_carries_the_larger_budget(context, monkeypatch):
+    monkeypatch.setattr('twobyteasr.providers.subtitle_request_policy.remote_subtitle_batch_limits',
+                        lambda *a, **k: (1, 3500))
     seen = []
 
     def complete(messages, **kwargs):
@@ -336,12 +344,11 @@ def test_completion_summary_names_the_blocked_library():
     from twobyteasr.app.completion_summary import completion_translate
     report = {'events': [{'event': 'terminology_library_domain_blocked', 'scene_domain': '原神',
                           'libraries': [{'library_id': '鳴潮', 'library_name': '鳴潮', 'skipped_matches': 51}]}]}
-    outcome = SimpleNamespace(core_status='completed', final_cues=10, polish_status='completed', polish_label='',
-                              search_label='', core_errors=(), review_issue_count=0)
-    try:
-        summary = completion_summary(report, outcome, language='zh')
-    except (AttributeError, TypeError) as error:   # the outcome fixture is minimal
-        pytest.skip(f'completion_summary needs a fuller outcome: {error}')
+    from dataclasses import replace
+    from twobyteasr.recognition.recognition_outcome import normalize_recognition_outcome
+    outcome = replace(normalize_recognition_outcome(report), core_status='completed', final_cues=10,
+                      polish_status='completed', polish_label='', search_label='', core_errors=(), review_issue_count=0)
+    summary = completion_summary(report, outcome, language='zh')
     text = json.dumps(summary.__dict__ if hasattr(summary, '__dict__') else str(summary), ensure_ascii=False, default=str)
     assert '「鳴潮」' in text and '51' in text
     assert completion_translate('词库{names}未套用：领域与游戏名称「{domain}」不符，{count} 处别名没有替换', 'en').startswith('Glossary')

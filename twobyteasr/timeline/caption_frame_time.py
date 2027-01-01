@@ -43,8 +43,25 @@ def observed_frame_ms(milliseconds, rate):
     """
     if rate is None:return milliseconds
     rate=_rational_rate(rate)
-    index=round(Fraction(str(milliseconds))*rate/1000)
-    return Fraction(index*1000,1)/rate
+    index = round(Fraction(str(milliseconds)) * rate / 1000)
+    exact = Fraction(index * 1000, 1) / rate
+    # mpv's IPC timestamp is expressed in microseconds. Repair that rounding
+    # only. A container average cannot move a VFR or offset picture to a
+    # different side of a cue boundary.
+    return exact if abs(float(exact) - float(milliseconds)) <= .0005001 else milliseconds
+
+
+def observed_project_ms(segment, source_ms):
+    """Inverse of media_edit_time.source_at for a specific retained instance.
+
+    An edit cursor is integer milliseconds. A decoded frame is not. Keep its
+    fractional offset through a speed change and never select a repeated
+    instance by source position alone.
+    """
+    if segment is None or not segment.source_in_ms <= source_ms < segment.source_out_ms:
+        return None
+    offset = source_ms - segment.source_in_ms
+    return segment.timeline_in_ms + offset * segment.duration_ms / segment.source_duration_ms
 
 
 def first_frame_ms(milliseconds, rate):

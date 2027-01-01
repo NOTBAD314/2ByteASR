@@ -34,6 +34,15 @@ def available(folder, key, frames, codec=EXACT):
     return None
 
 
+def _register_output(store, target, staged, producer):
+    # Renames can change the filesystem change clock. Register the final
+    # identity after releasing room()'s SQLite write lock; the staging ID
+    # distinguishes our output from a file that won the publication race.
+    if any(target.is_relative_to(root) for root in store.roots):
+        if not store.register(target, 'render', producer=producer, published_from=staged):
+            raise OSError('预渲染缓存未能登记')
+
+
 def write_chunk(folder, chunk, renderer, stop, codec=EXACT, *, admit=None):
     import av
     import numpy as np
@@ -51,6 +60,7 @@ def write_chunk(folder, chunk, renderer, stop, codec=EXACT, *, admit=None):
     tmp = directory / (uuid.uuid4().hex+'.partial')
     note = tmp.with_suffix('.json.partial')
     program = chunk.program
+    from ..storage.render_cache_space import check_output
     from ..storage.storage_service import StorageService
     store=StorageService()
     staging=ExitStack()
@@ -87,16 +97,18 @@ def write_chunk(folder, chunk, renderer, stop, codec=EXACT, *, admit=None):
                        renderer_id=renderer, quality_ok=True, codec=codec.identity,
                        created=time.time(), program=program)
         note.write_text(json.dumps(receipt,ensure_ascii=False),encoding='utf8')
-        for item in (path,path.with_suffix('.json')):
-            if not store.register(item,'render',producer='studio_render_cache') and any(item.is_relative_to(root) for root in store.roots):
-                raise OSError('预渲染缓存未能登记')
-        with (admit(size+note.stat().st_size,(tmp,note),(path,path.with_suffix('.json'))) if admit else nullcontext()):
+        published, metadata = tmp.stat(), note.stat()
+        with (admit(size+metadata.st_size,(tmp,note),(path,path.with_suffix('.json'))) if admit else nullcontext()):
             if stop():
                 raise InterruptedError
             if any(source_stamp(p)!=stamp for p,stamp in file_stamps(program).items()):
                 raise ValueError('渲染过程中素材已变化')
+            for target in (path, path.with_suffix('.json')):
+                check_output(store, target, 'studio_render_cache')
             os.replace(tmp,path)
             os.replace(note,path.with_suffix('.json'))
+        _register_output(store, path, published, 'studio_render_cache')
+        _register_output(store, path.with_suffix('.json'), metadata, 'studio_render_cache')
         if profile:
             with open(profile,'a',encoding='utf8') as log:
                 print(json.dumps(dict(stage,frames=count,total=time.perf_counter()-start)),file=log)
@@ -211,7 +223,7 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
     start = request['position']*Fraction(str(graph['fps']))/1000
     slow = set(request.get('slow',()))
     pending.sort(key=lambda c: (c.first not in slow, c.first+c.frames <= start, abs(c.first-start)))
-    from ..storage.render_cache_space import room,CacheFull
+    from ..storage.render_cache_space import room, CacheFull, check_output
     budget=int(request.get('disk_gib',4))*1024**3
     keep=set()
     invalid=request.get('invalid',())
@@ -242,9 +254,9 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
         else:output(row)
         if path:
             if not lookup:
-                from ..storage.storage_service import register_cache
+                from ..storage.storage_service import touch_cache
                 for file in (path,path.with_suffix('.json')):
-                    register_cache(file,'render',producer='studio_render_cache')
+                    touch_cache(file)
             ready[chunk.first] = chunk
             keep.add(chunk.key)
         if not path and chunk.key and not lookup and (not request.get('automatic') or wanted):
@@ -282,7 +294,7 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
     # One seekable FFmpeg input for each continuous green run. Files stay in place,
     # and the existing follower keeps decoding across internal chunk boundaries.
     from hashlib import sha256
-    from ..storage.storage_service import register_cache
+    from ..storage.storage_service import StorageService, touch_cache
     groups = []
     for c in sorted(ready.values(),key=lambda c:c.first):
         if (not groups or groups[-1][-1].first+groups[-1][-1].frames != c.first
@@ -304,13 +316,18 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
             current = False
         if lookup and not current:
             continue
-        if not lookup:
-            register_cache(path,'render',producer='studio_render_run')
+        if current and not lookup:
+            touch_cache(path)
         if not current:
             temp = root/(uuid.uuid4().hex+'.partial')
             try:
                 temp.write_bytes(body.encode('ascii'))
-                with admit(temp.stat().st_size,(temp,)):os.replace(temp,path)
+                staged = temp.stat()
+                store = StorageService()
+                with admit(staged.st_size, (temp,), (path,)):
+                    check_output(store, path, 'studio_render_run')
+                    os.replace(temp, path)
+                _register_output(store, path, staged, 'studio_render_run')
             except CacheFull as exc:
                 output(dict(error=str(exc),full=True,first=group[0].first))
                 continue

@@ -82,3 +82,23 @@ def test_rotate_keeps_crlf_documents_crlf(tmp_path, monkeypatch):
 def test_where_prefers_the_outermost_pointer_whose_tree_exists():
     found = repo_rules.current_source()
     assert Path(found["tree"]).is_dir()
+
+
+def test_offline_library_does_not_republish_private_parts_of_older_documents(tmp_path, monkeypatch):
+    from scripts import document_library as library
+    monkeypatch.setattr(library, 'ROOT', tmp_path)
+    (tmp_path/'scripts').mkdir()
+    (tmp_path/'scripts/document_library.template.html').write_text('@@DATA@@', encoding='utf8')
+    person = 'Example' + ' Person'
+    key = 'sk' + '-' + 'example-only-fixture'
+    prefix = 'C:' + '/Users/' + person
+    text = '\n'.join((prefix+'/one.py', prefix.replace('/', '\\')+'\\two.py',
+                      '/home/' + person + '/three.py', 'api_key='+key, 'https://example.org/users/docs/intro'))
+    doc = tmp_path/'doc.md'
+    doc.write_text(text, encoding='utf8')
+    import json
+    html = library.render_html(dict(reviewed_on='test'), [dict(path='doc.md', kind='test', historic=False)])
+    body = json.loads(html)['readable']['doc.md']
+    assert person not in body and key not in body
+    assert all(item in body for item in ('one.py', 'two.py', 'three.py', 'https://example.org/users/docs/intro'))
+    assert doc.read_text(encoding='utf8') == text

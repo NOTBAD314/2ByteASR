@@ -15,7 +15,7 @@ import threading
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSizePolicy,
+from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSizePolicy,
                                QVBoxLayout, QWidget)
 
 from ..i18n import tr
@@ -235,12 +235,15 @@ class KaraokeEditorDialog(QDialog):
         warning_row.addWidget(self.rescale_button)
         layout.addLayout(warning_row)
 
-        from ..exports.subtitle_export_widgets import SegmentedChoice
+        from ..design.soft_widgets import SegmentedControl
         split_row = QHBoxLayout()
         split_label = QLabel(tr("切分"))
         split_row.addWidget(split_label)
-        self.split = SegmentedChoice(tuple((key, kt.SPLIT_LABELS[key]) for key in kt.SPLIT_MODES))
-        split_row.addWidget(self.split, 1)
+        self.split = QComboBox()
+        for key in kt.SPLIT_MODES:
+            self.split.addItem(tr(kt.SPLIT_LABELS[key]), key)
+        self.split_segments = SegmentedControl(self.split, self)
+        split_row.addWidget(self.split_segments, 1)
         self.source_label = QLabel()
         self.source_label.setObjectName("exportHint")
         split_row.addWidget(self.source_label)
@@ -298,8 +301,8 @@ class KaraokeEditorDialog(QDialog):
             self.timing = dict(self.saved)
         else:
             self.timing = kt.realign(self.project, cue, (self.saved or {}).get("split") or "char")
-        self.split.set_value(self.timing["split"])
-        self.split.changed.connect(self._split_changed)
+        self.split.setCurrentIndex(max(0, self.split.findData(self.timing["split"])))
+        self.split.currentIndexChanged.connect(self._split_changed)
         self._refresh()
         self._timer = QTimer(self, interval=33)
         self._timer.timeout.connect(self._follow_playhead)
@@ -322,8 +325,9 @@ class KaraokeEditorDialog(QDialog):
         self.timing = timing
         self._refresh()
 
-    def _split_changed(self, mode):
-        self._set_timing(kt.realign(self.project, self.cue, mode))
+    def _split_changed(self, index):
+        if index >= 0:
+            self._set_timing(kt.realign(self.project, self.cue, self.split.itemData(index)))
 
     def _lane_changed(self):
         # Remember an excursion and return within one dialog, before Save.
@@ -335,7 +339,7 @@ class KaraokeEditorDialog(QDialog):
 
     def _realign(self):
         self.state = "ok"
-        self._set_timing(kt.realign(self.project, self.cue, self.split.value() or "char"))
+        self._set_timing(kt.realign(self.project, self.cue, self.split.currentData() or "char"))
 
     def _rescale(self):
         if self.saved is None or self.saved.get("text") != self.cue.text:
@@ -344,9 +348,9 @@ class KaraokeEditorDialog(QDialog):
         self._set_timing(kt.rescale(self.saved, self.duration))
 
     def _even(self):
-        spans = kt.split_units(self.cue.text, self.split.value() or "char")
+        spans = kt.split_units(self.cue.text, self.split.currentData() or "char")
         marks, _ = kt.measure(self.cue.text, spans, self.duration, ())
-        self._set_timing(kt.make_timing(self.cue.text, self.duration, self.split.value() or "char", spans, marks, "even"))
+        self._set_timing(kt.make_timing(self.cue.text, self.duration, self.split.currentData() or "char", spans, marks, "even"))
 
     def _measure_lyrics(self):
         if self._cancel is not None:
@@ -369,10 +373,10 @@ class KaraokeEditorDialog(QDialog):
         self.lyrics_button.setText(tr("用歌词模型测时"))
         self.lyrics_button.setEnabled(True)
         if error or not words:
-            self.warning.setText(tr("歌词模型没有测出时间：{error}", error=error or tr("没有结果")))
+            self.warning.setText(tr("歌词模型没有测出时间：{error}", error=tr(error) if error else tr("没有结果")))
             self.warning.show()
             return
-        mode = self.split.value() or "char"
+        mode = self.split.currentData() or "char"
         self.state = "ok"
         self._set_timing(kt.realign(self.project, self.cue, mode, words=words, source="lyrics"))
 
@@ -382,7 +386,7 @@ class KaraokeEditorDialog(QDialog):
         self.accept()
 
     def _save(self):
-        self.result = kt.make_timing(self.cue.text, self.duration, self.split.value() or self.timing["split"],
+        self.result = kt.make_timing(self.cue.text, self.duration, self.split.currentData() or self.timing["split"],
                                      self.timing["spans"], self.timing["marks"], self.timing.get("source", "manual"))
         self.accept()
 

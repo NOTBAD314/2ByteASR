@@ -2,7 +2,7 @@
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 from twobyteasr.studio.studio_highlight_ui import HighlightAssistantPanel
 
@@ -24,7 +24,8 @@ def test_tool_row_is_on_top_and_switches_tools():
     APP.processEvents()
     assert panel.clips_tab_button.isChecked() and not panel.rough_tab_button.isChecked()
     assert panel.clip_tools.isVisible() and not panel.cut_panel.isVisible()
-    assert not panel.pause_area.isVisible()
+    assert not hasattr(panel, 'pause_area')
+    assert not panel.findChildren(QWidget, 'highlightPauseArea')
 
     for tool in ("pauses", "rough"):            # both old names lead to the one tool
         panel.set_tool("clips")
@@ -32,7 +33,7 @@ def test_tool_row_is_on_top_and_switches_tools():
         APP.processEvents()
         assert panel.rough_tab_button.isChecked() and not panel.clips_tab_button.isChecked()
         assert panel.cut_panel.isVisible() and not panel.clip_tools.isVisible()
-        assert not panel.rough_cut_bar.isVisible()
+        assert not hasattr(panel, 'rough_cut_bar')
     panel.close()
 
 
@@ -79,3 +80,24 @@ def test_deferred_existing_candidates_open_without_an_extra_click():
         assert panel.controls_ready and panel.results.count() == 1
         assert panel.clip_tools.isVisible() and panel.clips_tab_button.isChecked()
         panel.close()
+
+
+def test_explicit_tool_choice_survives_an_empty_refresh_and_host_is_scoped():
+    from twobyteasr.projects.studio_project import SubtitleProject, StudioMedia
+    panel = HighlightAssistantPanel(deferred=True)
+    panel.show()
+    try:
+        project = SubtitleProject(StudioMedia("film.mp4", duration_ms=30000))
+        panel.cut_panel.set_project(project)
+        panel.cut_panel.tune.set_host({'speaker': 'A'}, 'A')
+        panel.set_tool('clips')
+        panel.set_project_status(project)
+        assert panel.clips_tab_button.isChecked() and panel.clip_scroll.isVisible()
+        panel.set_tool('pauses')
+        panel.set_project_status(project)
+        assert panel.cut_panel.isVisible() and panel.cut_panel.tune.host == {'speaker': 'A'}
+        panel.retire_project()
+        assert not panel.cut_panel.tune.host and panel.cut_panel.project is None
+    finally:
+        panel.close()
+        panel.deleteLater()

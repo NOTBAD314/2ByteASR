@@ -228,3 +228,11 @@ Remotion4.0.513已回复：**所请求覆盖GPL下游的特殊豁免已拒绝**�
 前两个静态链接 30 个 Rust crate 和 Rust 标准库 1.100.0：26 个是 MIT OR Apache-2.0；generic-array、zmij 是 MIT；memchr 是 Unlicense OR MIT；zlib-rs 是 Zlib；标准库是 Apache-2.0 OR MIT。都与 GPLv3 兼容，都不要求提供源码。许可原文按 Cargo.lock 锁定的 SHA-256 从 crates.io 发行包原样取出，放在 `licenses/materials/rust-studio-core/<名字>-<版本>/`；逐个版本、许可与原文 SHA-256 见 [studio-core-crates.json](licenses/studio-core-crates.json)，逐项见[组件目录](licenses/COMPONENTS.md)第 799–828 条。两个 Cargo.lock 变了要重跑 `scripts/collect_studio_core_licenses.py`。
 
 批量整理用的 Python 扩展 regex 2026.7.19 是 Apache-2.0 AND CNRI-Python，原文在 `licenses/python/regex-2026.7.19/`。
+
+## Windows 2.0.1 原生媒体与时间轴
+
+本版加入代理、时间轴、剪辑计划、播放、时间轴画布、字幕特效、媒体运行库、HEVC 解码和导出部件。自有代码采用 GPL-3.0-only。源码在 `rust-proxy`、`rust-timeline`、`rust-cut-plan` 以及 `native` 目录的 `tb_playback`、`tb_timeline_canvas`、`tb_caption_fx`、`tb_hwencode`、`tb_media_runtime` 中。
+
+按 Windows x64 构建特性，以上部件共涉及 115 个不同名称和版本的第三方 Cargo 普通依赖，其中 17 个首次列入。逐个组件的许可、来源与文件见[机器清单](licenses/studio-media-crates.json)及[组件目录](licenses/COMPONENTS.md)第 829–944 条。profiling、spirv 和 svg_fmt 的发行包未附许可全文，按 [Apache-2.0](licenses/materials/common/apache-2.0.txt) 使用。本版 Windows 使用 Rust 1.100.1，标准库[版权声明](licenses/materials/rust/rust-std-1.100.0/COPYRIGHT-library.html)与之前的 1.100.0 完全相同。
+
+`native/tb_hwencode/vendor/nvEncodeAPI.h` 取自 [FFmpeg nv-codec-headers n13.0.19.1](https://github.com/FFmpeg/nv-codec-headers/blob/n13.0.19.1/include/ffnvcodec/nvEncodeAPI.h)，仅去掉文件末尾一个空行。Copyright (c) 2010-2024 NVIDIA Corporation。[MIT 许可](licenses/materials/rust-studio-media/nv-codec-headers-n13.0.19.1/LICENSE.txt)仅涵盖该头文件。运行时从 Windows 系统目录加载 NVIDIA 驱动，不附带该驱动。

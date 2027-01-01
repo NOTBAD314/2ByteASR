@@ -10,8 +10,18 @@ from pathlib import Path
 from difflib import SequenceMatcher
 from statistics import median
 
-# The core owns runtime configuration; these imports preserve the existing public contract.
-from subtitle_core import *  # noqa: F401,F403
+from twobyteasr.recognition.pipeline_defaults import (
+    COMPLETE_PHRASE_SOFT_MAX_CHARS, MAX_SUBTITLE_CHARS, MAX_SUBTITLE_SECONDS, MIN_SUBTITLE_SECONDS,
+    PREFERRED_MAX_SUBTITLE_CHARS, REVIEW_MAX_ITEMS,
+)
+from twobyteasr.recognition.pipeline_environment import SCRIPT_DIR, SHOW_SPEAKER_LABELS_IN_SRT
+from twobyteasr.recognition.review_items import add_review_item, review_item_severity
+from twobyteasr.recognition.transcript_data import SubtitleCue
+from twobyteasr.recognition.cache import record_run_event
+from twobyteasr.subtitle_rules.text_rules import (
+    clean_subtitle_text, content_only, display_length, format_subtitle_display_text,
+)
+from ..recognition.pipeline_compat import legacy_attribute as __getattr__
 from twobyteasr.recognition import reporting as task_reporting
 from twobyteasr.recognition.run_context import get_runtime_context
 from twobyteasr.storage.atomic_files import replace_atomic
@@ -675,9 +685,3 @@ def write_all_outputs_transactional(
         "speaker_outputs": speaker_outputs,
         "review_path": review_path if review_cues else "",
     }
-
-
-import subtitle_core as _core
-for _name in __all__:
-    setattr(_core, _name, globals()[_name])
-del _core, _name

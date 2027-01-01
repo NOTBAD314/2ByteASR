@@ -5,7 +5,6 @@ the edit sequence as they were, to the last value.
 """
 import inspect
 import json
-import time
 
 import pytest
 from PySide6.QtWidgets import QApplication
@@ -799,10 +798,14 @@ def test_a_cut_behind_the_recording_shortens_what_lies_there(desk, tmp_path):
 # ---------------------------------------------------------------- in the real window, and the declarations
 
 def test_the_window_shows_the_film_as_long_as_it_is(mcp):  # noqa: F811
+    from .test_w2e_object_mask_and_tracking import await_gui
+
     page, bridge, call = mcp
-    until = time.monotonic() + 20
-    while page.project.media.fingerprint == 'layers' and time.monotonic() < until:
-        QApplication.processEvents()                # it reads the file's own data first: there is no sound in it
+    # studio_layers already supplies the correct fingerprint when saving.
+    # The probe still fills in the silent file's stream metadata after open.
+    await_gui(lambda: page.project.media_pool[0].audio_metadata.get("has_audio") is False
+              and page.project.media_pool[0].video_metadata.get("codec"),
+              lambda: page.project.media_pool[0].audio_metadata, seconds=20)
     page.project.audio_tracks = []
     before, length = everything(page.project), page.timeline._duration_ms()
     whole = page.project.video_tracks[0].clips[0]

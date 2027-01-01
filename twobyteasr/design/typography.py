@@ -169,9 +169,15 @@ def install_application_fonts(app) -> None:
 
     Class fonts, not style sheets: a widget that sets its own font (caption
     editors, the font picker) keeps it."""
-    app.setFont(application_font())
+    body, content = application_font(), content_font()
+    if '_native_style' in app.__dict__:
+        # The application installs its bundled faces *after* applying the
+        # initial theme. Keep the 14 px base formerly supplied by the sheet.
+        body.setPixelSize(14)
+        content.setPixelSize(14)
+    app.setFont(body)
     for name in CONTENT_WIDGET_CLASSES:
-        app.setFont(content_font(), name)
+        app.setFont(content, name)
     install_emphasis_hook()
 
 

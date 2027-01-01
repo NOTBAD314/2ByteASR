@@ -38,7 +38,7 @@ TASTE = """先想清楚：看到这个题目，观众一眼就能认出的是什
 好看的标准：一个主角，其余给它让位；缩到手机大小仍认得出；形状有疏有密，留得出空白；颜色有主有次。
 字幕的标准：字面清楚，字和图不抢同一块地方；字会被换成别的句子，图形不依赖某一个字或字数；进场、停留、退场都有交代，停留时安静好读。"""
 
-SKETCH = """画图形。只返回 {"studies":[{"name":"短名","layers":[…]},{"name":"短名","layers":[…]}]}，两份构图不同的稿子，把更好的放前面。
+_DRAW = """用紧凑 JSON，省略默认值和说明。优先用少量轮廓和可重复的画法，像素画按物件大小裁掉空行空列。把细节留给主角。
 每份 1–10 层，从后往前排，主角那层写 "role":"focus"。坐标以图心为 (0,0)，x 向右 y 向下，画面约 x±520、y −200 到 110，字在图形下方；想让图在字后面铺开也可以，y 用到 ±200。主角一般高 130–290、宽 200–700。
 颜色只写色名：light、metal、deep、energy、accent，之后你再给这五个名字定颜色。fill 是面，ink 是线，line 是线粗，opacity 是透明度，gradient 可写 2–4 个色名做渐变（gradientAngle 角度）。通用位置：x、y 平移，angle 旋转度数。
 
@@ -53,6 +53,11 @@ matrix 点阵字或图标：bits 是等宽的 01 字符串，pitch 点距。comp
 ray 尖芒、blade 长刃、prism 菱片、branch 枝杈、filigree 卷丝、fin 叶片：从中心朝上长，r 外端、inner 内端、width 半宽，n 绕中心几份。
 arc 圆弧（r、sweep 角度，inner 为内径时是环）、flare 多角星（n 个角）、gem 切面（n 面）、frame 转角框、ticks 刻度圈、dial 刻度盘。
 scroll 卷草、vault 拱窗、crystal 雪晶、lattice 花格、visor 护目镜、chronograph 计时盘：成套图案，r 半高、width 半宽。"""
+
+SKETCH = ('画图形。只返回 {"studies":[{"name":"短名","layers":[…]},{"name":"短名","layers":[…]}]}，'
+          '两份构图不同的稿子，把更好的放前面。两稿合用一次回复，确保第二稿和最外层括号都写完。\n' + _DRAW)
+SHORT_SKETCH = ('上次的图层超出回复长度。只交一份主稿，最多五层，保留主角，每层只写必要字段。'
+                '只返回 {"studies":[{"name":"短名","layers":[…]}]}。\n' + _DRAW)
 
 LETTERING = """给字和颜色定样子。只返回一个扁平的 JSON 对象。
 五种颜色都写 #RRGGBB，会照你写的用。light 是主字颜色，深色浅色都行；deep 是贴着字的描边和底影，要和主字拉得开（浅底深字就让 deep 浅、light 深）；energy 是图形主色，metal 是第二色，accent 是点缀。柔和、低饱和、高对比、黑白都可以。
@@ -153,7 +158,6 @@ def read_layers(rows, notes=None, parts=None):
 
     With ``parts`` (the movements of a whole answer) it returns ``(layers, parts)``: a layer that leaves takes its
     own movement along, and the others keep theirs."""
-    from .precision_language import validate_layers
     if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
         raise ValueError('缺少图层')
     if len(rows) > MOST:
@@ -170,8 +174,32 @@ def read_layers(rows, notes=None, parts=None):
     subject = next((r for r in rows if r.get('role') == 'focus'), None) or next(
         (r for r in rows if r['kind'] not in ('arc', 'ticks')), rows[0])
     rows = [dict(r, role='focus' if r is subject else 'accent', id=f'L{i+1}') for i, r in enumerate(rows)]
-    validate_layers(rows)
+    rows = _fit_brush_detail(rows, notes)
     return rows if parts is None else (rows, acted)
+
+
+def _fit_brush_detail(rows, notes):
+    """Retain strokes, washes, colours and layer indices. Each dry gap adds a separate outline."""
+    from .precision_language import validate_layers
+    from .precision_vector import VectorBudgetExceeded
+    try:
+        validate_layers(rows)
+        return rows
+    except VectorBudgetExceeded:
+        brushes = {i: row.get('dry', .45) for i, row in enumerate(rows) if row['kind'] == 'brush'}
+        for limit in (.5, .3, .15, .05):
+            changes = {i: v for i, v in brushes.items() if type(v) in (int, float) and v > limit}
+            if not changes:
+                continue
+            fitted = [dict(row, dry=limit) if i in changes else row for i, row in enumerate(rows)]
+            try:
+                validate_layers(fitted)
+            except VectorBudgetExceeded:
+                continue
+            if notes is not None:
+                notes.extend(dict(path=f'layers[{i}].dry', given=v, used=limit) for i, v in changes.items())
+            return fitted
+        raise
 
 
 def _face(value, text):
@@ -207,7 +235,9 @@ def _particles(context, value, style, cap):
     subject = context.get('subject', '')
     given = value.get('atmosphere')
     given = given if isinstance(given, dict) else dict(mode=given)
-    mode = given.get('mode') if given.get('mode') in PARTICLES else 'off'
+    mode = given.get('mode', given.get('type'))
+    if mode not in PARTICLES:
+        mode = 'off'
     if re.search(r'(?:无|不要|不用|去掉|关闭|没有)粒子|no particles', subject, re.I):
         mode = 'off'
     cap = cap if cap in (0, 48, 96, 156) else 96
@@ -221,14 +251,25 @@ def _particles(context, value, style, cap):
                 color=snow if mode == 'snow' else style['energy'], accent=style['accent'])
 
 
+def _long_hex(color):
+    if isinstance(color, str) and re.fullmatch('#[a-fA-F0-9]{3}', color):
+        return '#'+''.join(c*2 for c in color[1:])
+    return color
+
+
 def read_style(value, rows, context, cap=96, notes=None, base=None):
     """The author's look. Only an edge its letters cannot be read against is moved."""
     value = value.get('style', value) if isinstance(value.get('style', value), dict) else value
     value = tame_style(value, notes, STYLE_RANGE)
+    palette = value.get('colors')
+    if isinstance(palette, dict):
+        for key in ROLES:
+            if key in palette:
+                if key in value and str(_long_hex(value[key])).casefold() != str(_long_hex(palette[key])).casefold():
+                    raise ValueError(f'色板和字形的 {key} 颜色不一致')
+                value.setdefault(key, palette[key])
     for key in ROLES:
-        color = value.get(key)
-        if isinstance(color, str) and re.fullmatch('#[a-fA-F0-9]{3}', color):
-            value[key] = '#'+''.join(c*2 for c in color[1:])
+        value[key] = _long_hex(value.get(key))
         if not isinstance(value.get(key), str) or not re.fullmatch('#[a-fA-F0-9]{6}', value[key]):
             raise ValueError('五种颜色 light、metal、deep、energy、accent 都要写成 #RRGGBB')
     from .precision_paint import FACES
@@ -253,8 +294,10 @@ def read_style(value, rows, context, cap=96, notes=None, base=None):
     if notes is not None and asked in FACES and style['face'] != asked:
         notes.append(dict(path='style.titleFace', given=asked, used=style['face']))
     kept = readable(style)
-    if kept is not style and notes is not None:
-        notes.append(dict(path='style.deep', given=style['deep'], used=kept['deep']))
+    if notes is not None:
+        for key in ('deep', 'edge'):
+            if kept[key] != style[key]:
+                notes.append(dict(path='style.'+key, given=style[key], used=kept[key]))
     from .open_scene import stage
     stage(rows, kept)
     return kept
@@ -345,6 +388,38 @@ def choose_layers(job, idea, answer):
         raise ValueError('图形画不出来：'+' / '.join(a.get('error') or '、'.join(a['check']['issues']) for a in attempts))
     job.context['selected_study'] = dict(index=chosen+1, name=attempts[chosen]['name'])
     return attempts[chosen]['layers']
+
+
+def geometry_answer(raw):
+    """Flash can leave field names such as fill unquoted between pixel arrays.
+
+    Only quote known names at a JSON decoder's property-name error. Never
+    touch quoted data, infer values, finish a broken stream or pick a duplicate.
+    """
+    import json
+    from ..providers import response_json
+    from ..providers.structured_output import StructuredResponseError, response_object
+
+    try:
+        return response_object(raw)
+    except StructuredResponseError as error:
+        if (error.category != 'structured_output_invalid_json' or not isinstance(raw, str)
+                or len(raw) > 65536 or not raw.strip().startswith('{')):
+            raise
+        text = raw
+        for _ in range(2 * MOST):
+            try:
+                response_json.loads(text)
+            except json.JSONDecodeError as syntax:
+                if syntax.msg != 'Expecting property name enclosed in double quotes':
+                    break
+                match = re.match(r'[a-zA-Z_]+(?=\s*:)', text[syntax.pos:])
+                if not match or match[0] not in FIELD:
+                    break
+                text = text[:syntax.pos] + json.dumps(match[0]) + text[syntax.pos+match.end():]
+            else:
+                return response_object(text)
+        raise
 
 
 def sketch_task(job, idea):

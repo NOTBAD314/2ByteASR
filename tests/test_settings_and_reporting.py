@@ -17,7 +17,7 @@ def test_default_cloud_models_use_qwen37_flash_for_both_stages():
 
 def test_default_qwen_asr_uses_api_while_firered_keeps_local_timing():
     assert DEFAULT_SETTINGS["models"]["qwen_asr_backend"] == "api"
-    assert DEFAULT_SETTINGS["models"]["qwen_asr_api_model"] == "qwen3-asr-flash"
+    assert DEFAULT_SETTINGS["models"]["qwen_asr_api_model"] == "qwen-audio-3.1-asr-flash-filetrans"
     assert DEFAULT_SETTINGS["models"]["firered_asr_backend"] == "local"
 
 
@@ -329,7 +329,10 @@ def test_degraded_success_is_still_a_successful_queue_result():
 
 
 def test_event_redaction_preserves_structured_edits(monkeypatch):
+    import subtitle_core
     monkeypatch.setattr(cache_module, "DASHSCOPE_API_KEY", "secret-token")
+    monkeypatch.setattr(subtitle_core, "DASHSCOPE_API_KEY", "updated-fixture")
+    assert cache_module.redact_runtime_secrets("secret-token updated-fixture") == "<redacted> <redacted>"
     value = cache_module._redact_runtime_payload(
         {"edits": [{"from": "secret-token", "to": "主播B"}], "count": 1}
     )

@@ -15,8 +15,12 @@ def capture_constraints(current, baseline=None, explicit_paths=()):
         return True,value
     def protect(path,origin):
         exists,value=get(current,path)
-        if not any(row['path']==list(path) for row in result):
-            result.append(dict(path=list(path),exists=exists,value=copy.deepcopy(value),origin=origin))
+        for row in result:
+            if row['path']==list(path):
+                if origin=='explicit_lock':
+                    row['origin']=origin
+                return
+        result.append(dict(path=list(path),exists=exists,value=copy.deepcopy(value),origin=origin))
     def diff(old,new,path=()):
         if isinstance(old,dict) and isinstance(new,dict):
             for key in sorted(old.keys()|new.keys()):

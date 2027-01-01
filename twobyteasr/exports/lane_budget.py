@@ -21,6 +21,7 @@ CARD_KEEP = 512 * MIB       # card memory left for the screen and other programs
 CARD_BASE = 256 * MIB       # the first context and the kernels, once
 CARD_LANE = 280 * MIB       # a lane in a context of its own at any size, and what its decoders and encoder keep per 1080p of picture
 CARD_PICTURES = 320 * MIB
+CARD_PROCESS = 256 * MIB    # what the driver and the kernels take once more in a second process
 SHARED_LANE, SHARED_PICTURES = 100 * MIB, 300 * MIB     # the same for lanes that share one context
 # Opening and closing one lane takes about 0.3 s. Another lane has to save more than that.
 FRAMES = (600, 3600, 18000)  # 1080p pictures from which a second, third and fourth lane do
@@ -47,6 +48,11 @@ def card_lanes(pixels, pictures_bytes, free):
 def own_contexts(lanes, pixels, pictures_bytes, free):
     """Whether so many lanes fit with a context each. A lane alone gains nothing from one."""
     return 1 < lanes <= _fit(pixels, pictures_bytes, free, CARD_LANE, CARD_PICTURES)
+
+
+def second_process(lanes, pixels, pictures_bytes, free):
+    """Whether the lanes, each in a context of its own, still fit when half of them live in another process (``lane_process``)."""
+    return lanes <= _fit(pixels, pictures_bytes, free - CARD_PROCESS, CARD_LANE, CARD_PICTURES)
 
 
 def load_lanes(device, requested=0):

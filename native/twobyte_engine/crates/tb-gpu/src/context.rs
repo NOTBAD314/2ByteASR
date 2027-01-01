@@ -1,6 +1,31 @@
 //! Opening the graphics device.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+// Leave room for the readback callback and surface release inside Qt's two seconds.
+const POLL_LIMIT: Duration = Duration::from_millis(1250);
+
+#[derive(Default)]
+struct DeviceState(Arc<OnceLock<String>>);
+
+impl DeviceState {
+    fn fail(&self, message: String) -> GpuError {
+        GpuError::Driver(self.0.get_or_init(|| message).clone())
+    }
+
+    fn check(&self) -> Result<(), GpuError> {
+        match self.0.get() {
+            Some(message) => Err(GpuError::Driver(message.clone())),
+            None => Ok(()),
+        }
+    }
+
+    fn after_wait(&self, result: Result<wgpu::PollStatus, wgpu::PollError>) -> Result<(), GpuError> {
+        result.map_err(|error| self.fail(format!("GPU wait failed: {error}")))?;
+        self.check()
+    }
+}
 
 use crate::GpuError;
 
@@ -37,7 +62,9 @@ pub struct GpuContext {
     /// Layout of the bind group every layer picture is drawn with.
     pub(crate) picture_layout: wgpu::BindGroupLayout,
     pub(crate) sampler: wgpu::Sampler,
+    pub(crate) plane_layout: OnceLock<wgpu::BindGroupLayout>,
     summary: AdapterSummary,
+    state: Arc<DeviceState>,
     driver_errors: Arc<Mutex<Vec<String>>>,
 }
 
@@ -72,15 +99,47 @@ impl GpuContext {
         // A device the driver has given up on answers nothing afterwards; the
         // next check reports it, and the application falls back.
         let sink = driver_errors.clone();
+        let state = Arc::new(DeviceState::default());
+        let lost = state.clone();
         device.set_device_lost_callback(move |reason, message| {
             if matches!(reason, wgpu::DeviceLostReason::Destroyed) {
                 return; // the engine was closed on purpose
             }
+            let message = format!("the graphics device was lost: {message}");
+            lost.fail(message.clone());
             if let Ok(mut errors) = sink.lock() {
-                errors.insert(0, format!("the graphics device was lost: {message}"));
+                errors.insert(0, message);
             }
         });
 
+        Self::assemble(instance, adapter, device, queue, state, driver_errors)
+    }
+
+    /// Clone the session handles only. The owner installs both error callbacks
+    /// and shares its first error with this context and the window presenter.
+    pub fn from_shared_device(
+        instance: &wgpu::Instance, adapter: &wgpu::Adapter, device: &wgpu::Device,
+        queue: &wgpu::Queue, failure: Arc<OnceLock<String>>,
+    ) -> Result<Self, GpuError> {
+        #[cfg(windows)]
+        {
+            use wgpu::wgc::resource::ParentDevice;
+            let invalid = || GpuError::Device("not a native DX12 queue".into());
+            queue.as_core().ok_or_else(invalid)?
+                .same_device(device.as_core().as_deref().ok_or_else(invalid)?)
+                .map_err(|e| GpuError::Device(format!("foreign queue: {e}")))?;
+        }
+        let state = Arc::new(DeviceState(failure));
+        state.check()?;
+        Self::assemble(instance.clone(), adapter.clone(), device.clone(), queue.clone(),
+            state, Arc::default())
+    }
+
+    fn assemble(
+        instance: wgpu::Instance, adapter: wgpu::Adapter, device: wgpu::Device,
+        queue: wgpu::Queue, state: Arc<DeviceState>, driver_errors: Arc<Mutex<Vec<String>>>,
+    ) -> Result<Self, GpuError> {
+        let side = device.limits().max_texture_dimension_2d.min(tb_scene::MAX_SIDE);
         let picture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("picture"),
             entries: &[
@@ -112,7 +171,9 @@ impl GpuContext {
         });
 
         let summary = AdapterSummary { max_texture_side: side, ..summarise(&adapter) };
-        Ok(Self { instance, adapter, device, queue, picture_layout, sampler, summary, driver_errors })
+        state.check()?;
+        Ok(Self { instance, adapter, device, queue, picture_layout, sampler, summary, state, driver_errors,
+            plane_layout: OnceLock::new() })
     }
 
     /// Every adapter the machine offers, in the order they would be chosen
@@ -134,6 +195,7 @@ impl GpuContext {
     }
 
     pub(crate) fn check_size(&self, width: u32, height: u32) -> Result<(), GpuError> {
+        self.state.check()?;
         let limit = self.max_texture_side();
         if width == 0 || height == 0 || width > limit || height > limit {
             return Err(GpuError::TooLarge { width, height, limit });
@@ -148,6 +210,7 @@ impl GpuContext {
 
     /// Turns any driver error reported since the last check into a failure.
     pub(crate) fn check_driver(&self) -> Result<(), GpuError> {
+        self.state.check()?;
         let errors = self.take_driver_errors();
         match errors.first() {
             Some(first) => Err(GpuError::Driver(first.clone())),
@@ -155,12 +218,41 @@ impl GpuContext {
         }
     }
 
-    /// Blocks until the device has finished everything submitted so far.
+    // A timeout may leave a buffer mapped by a later callback. Never reuse
+    // that device, even after another caller drains the diagnostics queue.
+    pub(crate) fn fail(&self, message: String) -> GpuError {
+        self.state.fail(message)
+    }
+
     pub(crate) fn wait(&self) -> Result<(), GpuError> {
-        self.device
-            .poll(wgpu::PollType::Wait { submission_index: None, timeout: None })
-            .map(|_| ())
-            .map_err(|error| GpuError::Driver(error.to_string()))
+        self.wait_for(None)
+    }
+
+    /// A readback only needs its copy to complete. Waiting for later frames
+    /// as well would serialize the GPU and the encoder.
+    pub(crate) fn wait_for(&self, submission_index: Option<wgpu::SubmissionIndex>) -> Result<(), GpuError> {
+        self.state.check()?;
+        let result = self.device.poll(wgpu::PollType::Wait { submission_index, timeout: Some(POLL_LIMIT) });
+        self.state.after_wait(result)
+    }
+}
+
+#[test]
+fn poll_timeout_cannot_be_cleared_by_a_late_success() {
+    let state = DeviceState::default();
+    let failure = state.after_wait(Err(wgpu::PollError::Timeout)).unwrap_err();
+    assert_eq!(state.check(), Err(failure.clone()));
+    assert_eq!(state.after_wait(Ok(wgpu::PollStatus::WaitSucceeded)), Err(failure));
+}
+
+#[test]
+fn device_failure_is_permanent_and_preserves_the_first_reason() {
+    let state = DeviceState::default();
+    state.check().unwrap();
+    state.fail("device lost".into());
+    state.fail("timeout".into());
+    for _ in 0..2 {
+        assert!(matches!(state.check(), Err(GpuError::Driver(reason)) if reason == "device lost"));
     }
 }
 

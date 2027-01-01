@@ -11,6 +11,14 @@
 //! the frame being prepared still needs them.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+// Replacing pixels in the same allocation must invalidate an old filtered
+// card, even across pools with identical layer keys or user content hashes.
+fn next_upload() -> u64 {
+    static SERIAL: AtomicU64 = AtomicU64::new(1);
+    SERIAL.fetch_add(1, Ordering::Relaxed)
+}
 
 use crate::{GpuContext, GpuError};
 
@@ -23,13 +31,12 @@ pub enum PixelFormat {
     Rgba8Premultiplied,
 }
 
-impl PixelFormat {
-    fn texture_format(self) -> wgpu::TextureFormat {
-        match self {
-            Self::Bgra8Premultiplied => wgpu::TextureFormat::Bgra8Unorm,
-            Self::Rgba8Premultiplied => wgpu::TextureFormat::Rgba8Unorm,
-        }
-    }
+/// Identical bytes can produce different pixels after interpreting their
+/// plane layout, matrix, range, transfer or chroma sample position.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Source {
+    Pixels(PixelFormat),
+    Yuv(crate::yuv::YuvLayout, tb_scene::ColorSpec),
 }
 
 /// What an upload did.
@@ -58,9 +65,10 @@ struct Entry {
     hash: u64,
     width: u32,
     height: u32,
-    format: PixelFormat,
+    source: Source,
     bytes: u64,
     last_used: u64,
+    upload_id: u64,
 }
 
 pub struct TexturePool {
@@ -104,7 +112,7 @@ impl TexturePool {
     /// Touch an exact resident surface before a foreign mutable buffer has to be copied.
     pub fn reuse(&mut self, key: &str, hash: u64, width: u32, height: u32, format: PixelFormat, bytes: usize) -> bool {
         let Some(entry) = self.entries.get_mut(key) else { return false };
-        if entry.hash != hash || entry.width != width || entry.height != height || entry.format != format
+        if entry.hash != hash || entry.width != width || entry.height != height || entry.source != Source::Pixels(format)
             || (width as usize).checked_mul(height as usize).and_then(|n| n.checked_mul(4)) != Some(bytes) {
             return false;
         }
@@ -134,10 +142,27 @@ impl TexturePool {
         if pixels.len() != expected {
             return Err(GpuError::BadPixels { expected, found: pixels.len() });
         }
+        self.store(ctx, key, hash, width, height, Source::Pixels(format), |texture| {
+            write_pixels(ctx, texture, width, height, pixels);
+            Ok(())
+        })
+    }
+
+    /// The writer receives an allocated destination only on a cache miss.
+    pub(crate) fn store(
+        &mut self,
+        ctx: &GpuContext,
+        key: &str,
+        hash: u64,
+        width: u32,
+        height: u32,
+        source: Source,
+        write: impl FnOnce(&wgpu::Texture) -> Result<(), GpuError>,
+    ) -> Result<Upload, GpuError> {
         self.clock += 1;
         let now = self.clock;
 
-        let same_shape = |entry: &Entry| entry.width == width && entry.height == height && entry.format == format;
+        let same_shape = |entry: &Entry| entry.width == width && entry.height == height && entry.source == source;
         match self.entries.get_mut(key) {
             Some(entry) if entry.hash == hash && same_shape(entry) => {
                 entry.last_used = now;
@@ -146,8 +171,13 @@ impl TexturePool {
             }
             Some(entry) if same_shape(entry) => {
                 // Same size: overwrite in place rather than allocate again.
-                write_pixels(ctx, &entry.texture, width, height, pixels);
+                if let Err(error) = write(&entry.texture) {
+                    // A failed conversion may already have changed the texture.
+                    self.remove(key);
+                    return Err(error);
+                }
                 entry.hash = hash;
+                entry.upload_id = next_upload();
                 entry.last_used = now;
                 self.uploads += 1;
                 return Ok(Upload::Sent);
@@ -158,18 +188,24 @@ impl TexturePool {
         if let Some(old) = self.entries.remove(key) {
             self.used_bytes -= old.bytes;
         }
+        use wgpu::{TextureFormat as F, TextureUsages as U};
+        let (format, usage) = match source {
+            Source::Pixels(PixelFormat::Bgra8Premultiplied) => (F::Bgra8Unorm, U::COPY_DST),
+            Source::Pixels(PixelFormat::Rgba8Premultiplied) => (F::Rgba8Unorm, U::COPY_DST),
+            Source::Yuv(..) => (F::Rgba8Unorm, U::STORAGE_BINDING),
+        };
         let texture = ctx.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("picture"),
             size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: format.texture_format(),
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            format,
+            usage: U::TEXTURE_BINDING | usage,
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
-        write_pixels(ctx, &texture, width, height, pixels);
+        write(&texture)?;
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let bind_group = ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("picture"),
@@ -179,10 +215,10 @@ impl TexturePool {
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&ctx.sampler) },
             ],
         });
-        let bytes = expected as u64;
+        let bytes = u64::from(width) * u64::from(height) * 4;
         self.entries.insert(
             key.to_owned(),
-            Entry { texture, bind_group, hash, width, height, format, bytes, last_used: now },
+            Entry { texture, bind_group, hash, width, height, source, bytes, last_used: now, upload_id: next_upload() },
         );
         self.used_bytes += bytes;
         self.uploads += 1;
@@ -216,6 +252,21 @@ impl TexturePool {
             reuses: self.reuses,
             evictions: self.evictions,
         }
+    }
+
+    pub(crate) fn upload_id(&self, key: &str) -> Option<u64> {
+        self.entries.get(key).map(|entry| entry.upload_id)
+    }
+
+    pub(crate) fn dimensions(&self, key: &str) -> Option<(u32, u32)> {
+        self.entries.get(key).map(|entry| (entry.width, entry.height))
+    }
+
+    pub(crate) fn matches_color(&self, key: &str, expected: tb_scene::ColorSpec) -> bool {
+        self.entries.get(key).is_some_and(|entry| match entry.source {
+            Source::Pixels(_) => true, // decoded by the existing display converter
+            Source::Yuv(_, spec) => spec == expected,
+        })
     }
 
     /// The bind group to draw `key` with, marking the picture as used now.

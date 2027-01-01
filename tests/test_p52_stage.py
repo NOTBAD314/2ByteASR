@@ -22,9 +22,9 @@ def _app():
 
 
 def test_brand_display_name_is_stable_across_locales():
-    assert BRAND_DISPLAY_NAME == "优兔泊"
-    assert translate("优兔泊", "en") == "优兔泊"
-    assert translate("优兔泊", "ja") == "优兔泊"
+    assert BRAND_DISPLAY_NAME == "兔白字幕"
+    assert translate(BRAND_DISPLAY_NAME, "en") == "Subtitle Studio"
+    assert translate(BRAND_DISPLAY_NAME, "ja") == "字幕スタジオ"
     assert translate("继续字幕编辑", "en") == "Continue subtitle editing"
 
 
@@ -32,16 +32,23 @@ def test_library_copy_and_library_button(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     _app()
     page = SubtitleStudioPage()
-    page.show()
-    page.show_project_hub()
-    assert page.project_library_title.text() == "继续字幕编辑"
-    assert page.project_library_brand.text() == "工程库"
-    assert page.filename.text() == "优兔泊"
-    assert hasattr(page, "studio_library_button")
-    assert page.studio_library_button.isVisible()
-    assert not page.studio_back_button.isVisible()
-    page.close_page()
-    page.deleteLater()
+    try:
+        page.resize(1400, 880)
+        page.show()
+        page.show_project_hub()
+        QApplication.processEvents()
+        assert page.resume_continue_button.text() == "继续编辑"
+        assert page.resume_continue_button is page.shelf_detail.continue_button
+        assert page.project_library_brand.text() == "工程库"
+        assert page.filename.text() == "2ByteASR  兔白字幕"
+        assert hasattr(page, "studio_library_button")
+        assert page.studio_library_button.isVisible() and page.studio_library_button.isChecked()
+        assert not page.studio_back_button.isVisible()
+    finally:
+        page.close_page()
+        page.close()
+        page.deleteLater()
+        QApplication.processEvents()
 
 
 def test_fill_editor_fits_current_full_color_controls():

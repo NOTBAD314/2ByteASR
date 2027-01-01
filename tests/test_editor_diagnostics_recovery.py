@@ -59,8 +59,10 @@ def test_desktop_module_inventory_waits_for_first_frame_and_studio_idle(monkeypa
     window._studio_loading_session = SimpleNamespace(active=True)
     page = SimpleNamespace(video=SimpleNamespace(playback_intended=True))
     busy = [False]
-    started = []
-    recorder = SimpleNamespace(_defer_gui_modules=True, _application_modules_started=False,
+    started, scheduled = [], []
+    timer = SimpleNamespace(is_alive=lambda: True, cancel=lambda: scheduled.append('cancel'))
+    recorder = SimpleNamespace(environment_timer=timer, _start_environment_timer=scheduled.append,
+                               _defer_gui_modules=True, _application_modules_started=False,
                                _finished=False, recording=False, _gui_window=None,
                                _record_application_modules=lambda: started.append(True))
     monkeypatch.setattr(editor_diagnostics.threading, 'Thread',
@@ -70,6 +72,7 @@ def test_desktop_module_inventory_waits_for_first_frame_and_studio_idle(monkeypa
     queue = Recorder._queue_application_modules
     queue(recorder, [])
     Recorder.gui_did_present(recorder, window)
+    assert scheduled == ['cancel', 12]
     queue(recorder, [])
     window._studio_loading_session.active = False
     queue(recorder, [page])

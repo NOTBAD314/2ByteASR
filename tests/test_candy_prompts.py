@@ -112,7 +112,16 @@ def test_dont_save_takes_the_recovery_point_with_it(tmp_path, answer, kept):
     from twobyteasr.projects.studio_project import recoverable_autosave
     path, official, candidate = fixture(tmp_path)
     assert recoverable_autosave(path) == candidate
-    page = SimpleNamespace(project=official, project_path=path, undo_stack=SimpleNamespace(isClean=lambda: False))
+    from twobyteasr.projects.project_read_cache import identity
+    from twobyteasr.projects.project_recovery_inspection import signature
+    from twobyteasr.projects.studio_project import autosave_effective_mtime_ns, load_project
+    # Only the recovery actually loaded by this window can be declined.
+    loaded = load_project(candidate)
+    assert loaded.cues[0].text == 'recovered' and official.cues[0].text == 'official'
+    loaded._loaded_recovery_source = candidate, identity(candidate), autosave_effective_mtime_ns(candidate)
+    loaded._loaded_recovery_signature = signature(candidate)
+    page = SimpleNamespace(project=loaded, project_path=path, _recovered_autosave_pending=True,
+                           undo_stack=SimpleNamespace(isClean=lambda: False))
     ProjectDirtyGuard(page).confirm('退出应用', choice_provider=lambda _action: getattr(DirtyGuardChoice, answer))
     assert candidate.exists() is kept
     assert (recoverable_autosave(path) is not None) is kept

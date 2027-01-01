@@ -205,17 +205,18 @@ def editable_copy(path, *, register=False) -> Path:
         portable = _copy_attachments(source, target)
         # A sync can replace the bytes in place and restore the timestamp.
         # Only the Document worker intentionally emits a different encoding.
-        if not native and identity(target)[-1] != origin[-1]:
+        candidate_mark = studio_mode.content_mark(target)
+        if not native and candidate_mark != 'sha256-' + origin[-1]:
             raise OSError('工程副本和来源内容不一致，已停止复制。请确认原工程后重试。')
         if identity(source) != origin:
             raise OSError('复制期间原工程已变化，请重新打开。')
         Path(staging).rename(destination)
     copy = destination / name
     if studio_mode.daily():
-        studio_mode.remember_import(copy)
+        studio_mode.remember_import(copy, expected=candidate_mark)
         # Studio is editing a new copy. The unmodified original remains outside.
         from ..projects import before_upgrade
-        before_upgrade.written(copy)
+        before_upgrade.written(copy, mark=candidate_mark)
     if register:
         if portable:
             from ..projects.project_summary import read_project_summary

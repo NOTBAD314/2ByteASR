@@ -55,7 +55,11 @@ class ReplaceRangeCuesCommand(ReplaceCuesCommand):
         self._archive_rows = copy.deepcopy(plan.archive)
         self._archive_ids = {str(row.get("id")) for row in plan.archive}
         self._archive_present = "source_archive" in (project.studio_state.get(KEY) or {})
-        if independent_captions(project):
+        from ..recognition.range_recognition import initializes_timeline
+        self._initialize_clock = initializes_timeline(project)
+        self._clock_present = '_cue_domain' in project.render_settings
+        self._old_clock = project.render_settings.get('_cue_domain')
+        if independent_captions(project) or self._initialize_clock:
             state = project.studio_state.get(KEY) or {}
             instances = state.get("instances") or {}
             keys = [*plan.removed_ids, *plan.inserted_ids]
@@ -79,6 +83,8 @@ class ReplaceRangeCuesCommand(ReplaceCuesCommand):
             if state_for(self.project).revision != revision:
                 self.outcome.update(applied=True, ui_error=str(exc))
                 return
+            if self._initialize_clock:
+                self._set_clock(cues is self.before)
             restore_roster(self.project, roster)
             for key, value in evidence.items():
                 if value is None:
@@ -88,11 +94,21 @@ class ReplaceRangeCuesCommand(ReplaceCuesCommand):
             self.outcome.update(applied=False, error=str(exc))
             self.setObsolete(True)
 
+    def _set_clock(self, forward):
+        if forward:
+            self.project.render_settings['_cue_domain'] = 'timeline'
+        elif self._clock_present:
+            self.project.render_settings['_cue_domain'] = self._old_clock
+        else:
+            self.project.render_settings.pop('_cue_domain', None)
+
     def _mutate(self, cues) -> None:
         if getattr(self, "_merge_caption_states", None) is not None:
             self.project.studio_state.setdefault(self._caption_key, {"version": 1, "instances": {}})
         super()._mutate(cues)
         forward = cues is self.after
+        if self._initialize_clock:
+            self._set_clock(forward)
         if forward:
             if self._coverage_after is None:
                 from ..recognition.speech_recovery_project import merge_project_range
@@ -113,7 +129,8 @@ class ReplaceRangeCuesCommand(ReplaceCuesCommand):
             if self._roster_after is None:
                 known = {speaker.id for speaker in self.project.speakers}
                 extras = [speaker for speaker in self.plan.extra_speakers if speaker.id not in known]
-                self.project.speakers.extend(copy.deepcopy(extras))
+                # A new list: the current one may be held by the previous command.
+                self.project.speakers = [*self.project.speakers, *copy.deepcopy(extras)]
                 register_range_speakers(self.project, extras)
                 clean_range_speakers(self.project)
                 self._roster_after = capture_roster(self.project)

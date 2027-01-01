@@ -37,7 +37,7 @@ from collections import Counter
 from copy import deepcopy
 from itertools import groupby
 
-from .edit_journal import splices_captions
+from .edit_journal import same_cue_order, splices_captions
 from .edit_journal_rows import RowPlaces
 
 COUNTER = 'appearance_generation'
@@ -270,7 +270,13 @@ class CaptionPlaces:
     def begin(self, data, records, named, reverse):
         """The step ``records`` (in the order they were made) comes next."""
         self.data = data
-        self.sorts = any(record[0][0] == 'cues' and record[0][2:] == ['id'] for record in records)
+        # Equal-length structural records also assert the position. Do not move
+        # an entire permutation if an older editor inserted a row before it.
+        self.sorts = any(
+            (record[0][0] == 'cues' and record[0][2:] == ['id']) or
+            (splices_captions(record) and len(record[1]) == len(record[2])
+             and not same_cue_order(record[1], record[2]))
+            for record in records)
         named = named or _typed_captions(records)
         ends = [record[3] + len(record[1]) + len(record[2]) if splices_captions(record) else record[0][1] + 1
                 for record in records if record[0][0] == 'cues' and (len(record[0]) > 1 or splices_captions(record))]

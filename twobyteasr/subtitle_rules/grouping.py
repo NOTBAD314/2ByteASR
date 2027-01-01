@@ -14,7 +14,24 @@ import time
 
 from twobyteasr.providers.ai_providers import provider_for_stage
 
-from subtitle_core import *  # noqa: F401,F403
+from twobyteasr.recognition.pipeline_defaults import (
+    GROUPING_API_RETRIES, GROUP_API_BATCH_MAX_CHARS, GROUP_API_BATCH_MAX_CUES, MIN_SUBTITLE_SECONDS,
+    PROTECTED_SOURCE_SHORT_CHARS,
+)
+from twobyteasr.recognition.pipeline_environment import CLOUD_BATCH_WORKERS, PARALLEL_CLOUD_BATCHES
+from twobyteasr.recognition.review_items import (
+    add_review_item, capture_review_items, extend_review_items,
+)
+from twobyteasr.recognition.transcript_data import (
+    SubtitleCue, deserialize_cues, serialize_cues, serialize_segments,
+)
+from twobyteasr.recognition.run_context import get_runtime_context
+from twobyteasr.subtitle_rules.text_rules import (
+    clean_subtitle_text, content_exact, content_only, display_length,
+)
+from twobyteasr.providers.llm_adapter import post_chat_completion
+from twobyteasr.subtitle_rules.correction_payload import split_items_for_api
+from ..recognition.pipeline_compat import legacy_attribute as __getattr__
 from .segmentation_profiles import current_profile as _current_language_profile
 from twobyteasr.subtitle_rules.segmentation import (
     firered_pause_character_gaps,
@@ -51,9 +68,7 @@ from twobyteasr.subtitle_rules.segmentation import (
 )
 
 
-# Resolve cache-backed helpers lazily. This module is imported through
-# subtitle_core during cache initialization, so eager wildcard imports can
-# otherwise miss functions defined later in that cycle.
+# Attach the current batch identity to progress events.
 _batch_trace = threading.local()
 JAPANESE_BATCH_MAX_CHARS = 900
 

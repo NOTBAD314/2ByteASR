@@ -83,7 +83,10 @@ def test_mixed_part_uses_global_ass_and_local_png_clock(job, monkeypatch, tmp_pa
     graph = args[args.index('-filter_complex')+1]
     assert 'trim=start=1.025000000,settb=1/(60),setpts=N' in graph
     assert 'settb=1/(60),setpts=N[staticclock]' in graph
-    assert 'settb=1/1000020,setpts=N*16667+1000021,ass=filename=segment.ass,setpts=PTS-STARTPTS' in graph
+    # Project time includes the half-ms cue-edge allowance and one libass tick.
+    assert 'settb=1/1002000,setpts=N*16700+1002502,ass=filename=segment.ass,setpts=PTS-STARTPTS' in graph
+    assert Fraction(1002502-1, 1002000) == Fraction(1) + Fraction(1, 2000)
+    assert Fraction(16700, 1002000) == Fraction(1, 60)
     assert str(tmp_path/'captions-60.ffconcat') in args
     assert 'fps=2:' in graph and 'min(960,iw)' in graph
     assert args.count('-filter_complex_threads') == 1

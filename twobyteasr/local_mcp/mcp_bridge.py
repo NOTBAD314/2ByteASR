@@ -226,7 +226,8 @@ class McpBridge(QObject):
         handler = getattr(self, "op_" + method, None) if method.isidentifier() else None
         if handler is None:
             from .production import OPERATIONS
-            if method in OPERATIONS:
+            from .director_harness_tools import DIRECTOR_TOOLS
+            if method in OPERATIONS or method in DIRECTOR_TOOLS:
                 handler = lambda socket=None, **values: self._production_call(method, values)
         if handler is None:
             self._send(socket, dict(ok=False, error=dict(code="unknown_method", message=method)))
@@ -249,6 +250,9 @@ class McpBridge(QObject):
         if getattr(self, "_production", None) is None:
             from .production import make_production_service
             self._production = make_production_service(self)
+        from .director_harness_tools import DIRECTOR_TOOLS, call_for_studio
+        if method in DIRECTOR_TOOLS:
+            return call_for_studio(self._production, method, params)
         return self._production.dispatch(method, **params)
 
     # ------------------------------------------------------------ project access

@@ -66,6 +66,14 @@ def opened(path, managed=True):
     return project
 
 
+def giving_way(path):
+    """The saved project with its short overlaps shortened: opening no longer does that by itself."""
+    from twobyteasr.subtitle_rules.display_timing import apply_project_editorial_handoffs
+    project = opened(path, managed=False)
+    apply_project_editorial_handoffs(project)
+    return save_project(project, path)
+
+
 def document(project):
     view = copy.copy(project)
     value = dict(cues=sorted((dict(vars(cue)) for cue in view.cues), key=lambda c: (c['start_ms'], c['end_ms'], c['text'])),
@@ -89,7 +97,7 @@ def ranges_around(project, kind):
 @pytest.mark.parametrize('locked', ((), ('S01',)))
 @pytest.mark.parametrize('kind', ('whole', 'head', 'tail', 'both'))
 def test_ripple_at_a_handoff_equals_the_ordinary_transaction(tmp_path, kind, locked):
-    path = save_project(recognised(7), tmp_path/'p.2byteproj')
+    path = giving_way(save_project(recognised(7), tmp_path/'p.2byteproj'))
     fast, plain = opened(path), opened(path, managed=False)
     assert root_of(fast) is not None
     start, ranges = document(fast), ranges_around(fast, kind)
@@ -97,10 +105,10 @@ def test_ripple_at_a_handoff_equals_the_ordinary_transaction(tmp_path, kind, loc
     assert commands[0].caption_roots is not None
     for command in commands:
         command.redo()
+    assert not vars(fast)['_formal_owner'].legacy          # before the check itself reads the whole document
     assert document(fast) == document(plain)
     commands[0].undo()
     assert document(fast) == start
-    assert not vars(fast)['_formal_owner'].legacy
 
 
 def test_manual_translation_epochs_follow_every_edit(tmp_path):

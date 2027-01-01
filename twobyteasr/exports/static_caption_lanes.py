@@ -16,6 +16,7 @@ fails is tried again with one lane fewer, and at last by the shared loop (``para
 from bisect import bisect_right
 from contextvars import copy_context
 from fractions import Fraction
+from functools import partial
 import os
 from queue import Empty, Full, Queue
 import threading
@@ -411,15 +412,39 @@ def pump_frames(spec, job, captions, sink, folder, lanes=1, cancelled=None, prog
         raise ValueError('one private MP4 per lane required')
     if not issubclass(lane_type, IndependentLane):
         lane_type = IndependentLane
-    pumps = Pumps(dict(spec, kernels=(*spec['kernels'], *static_caption_zoom.CardLayer.KERNELS)), captions, own_contexts(spec, lanes))
-    return run_lanes(pumps, job, partitions(spec, lanes), segment_files, lane_type, cancelled=cancelled, progress=progress, dump=dump)
+    from . import lane_process
+    bounds = partitions(spec, lanes)
+
+    def here(bounds, files, cancelled, counter=None):
+        return lanes_here(spec, job, captions, bounds, files, lane_type, cancelled=cancelled, progress=progress, counter=counter, dump=dump)
+    near = lane_process.kept(spec, lanes)
+    if near < lanes:
+        counter = _Progress(spec['count'], progress, static=True)
+        try:
+            return lane_process.run(spec, job, captions, bounds, segment_files, near, partial(here, counter=counter), cancelled, counter)
+        except lane_process.Lost as lost:
+            from .export_run_log import note_export
+            note_export('export_helper_lost', dict(error=str(lost)[:500]))
+            let_go(lost)
+            spec.get('left_to_qt', []).clear()
+            if cancelled and cancelled():
+                raise InterruptedError('已取消画面合成') from None
+        finally:
+            spec['one_process'] = True      # whoever asks again had a failure, and one process needs less of everything
+    return here(bounds, segment_files, cancelled)
+
+
+def lanes_here(spec, job, captions, bounds, files, lane_type=IndependentLane, *, cancelled=None, progress=None, counter=None, dump=None):
+    """These lanes in this process, each to its own file."""
+    pumps = Pumps(dict(spec, kernels=(*spec['kernels'], *static_caption_zoom.CardLayer.KERNELS)), captions, own_contexts(spec, len(bounds)))
+    return run_lanes(pumps, job, bounds, files, lane_type, cancelled=cancelled, progress=progress, counter=counter, dump=dump)
 
 
 def own_contexts(spec, lanes):
     return bool(lanes > 1 and spec.get('own_contexts', True) and os.environ.get(CONTEXTS, '').strip() != '0')
 
 
-def run_lanes(pump, job, bounds, files, lane_type, *, sink=None, cancelled=None, progress=None, dump=None):
+def run_lanes(pump, job, bounds, files, lane_type, *, sink=None, cancelled=None, progress=None, counter=None, dump=None):
     """Every lane from its first frame to its last. ``files`` names what each one writes. The first may be None: its packets go straight
     to ``sink`` (a writable file), and those of the later lanes, kept in NUT files meanwhile, follow in order."""
     from contextlib import ExitStack
@@ -458,7 +483,7 @@ def run_lanes(pump, job, bounds, files, lane_type, *, sink=None, cancelled=None,
             mux = outputs.enter_context(av.open(sink, 'w', format='nut'))
             stream = _video_stream(mux, job, spec)
         started = time.perf_counter()
-        counter = _Progress(spec['count'], progress, static=files[0] is not None)
+        counter = counter or _Progress(spec['count'], progress, static=files[0] is not None)
         finished = False
         try:
             for lane, part in zip(runs, files):

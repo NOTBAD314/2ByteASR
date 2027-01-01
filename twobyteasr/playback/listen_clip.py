@@ -1062,6 +1062,26 @@ class ListenPlayer(QObject):
         self._read_next()
 
     # -- waveform
+    def evidence_clip(self, project, item):
+        """Up to three seconds around the heard word, from this playback only. No extra decode."""
+        request, plan = self.last_request or {}, self.player.last_plan
+        if (not self._passed or not request or request.get('vocals') or request['item_id'] != item.get('id')
+                or plan is None or plan.request_id != request['plan_request']
+                or self._project() is not project or not self.sound_verified(project, item)):
+            return None
+        pcm = self.player.cached(plan)
+        if not pcm:
+            return None
+        from .cue_audio_preview import SAMPLE_RATE
+        import numpy as np
+        centre = (sum(request['suspect'])/2 - request['source_range'][0]) / request['rate']
+        first = max(0, round((centre - 1.5)*SAMPLE_RATE))
+        chunk = pcm[first*4:(first + SAMPLE_RATE*3)*4]   # 48 kHz stereo s16le
+        if len(chunk) < 12:
+            return None
+        mono = np.frombuffer(chunk, dtype='<i2', count=len(chunk)//12*6).reshape(-1, 6).mean(axis=1)
+        return mono.astype('<i2').tobytes(), len(mono)/16000.
+
     def waveform(self, bins=240):
         """Peaks of the clip that is loaded now, or None before its sound is decoded."""
         if self._window is None or self.player.last_plan is None:

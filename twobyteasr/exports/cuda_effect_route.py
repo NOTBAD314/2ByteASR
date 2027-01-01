@@ -34,6 +34,7 @@ from uuid import uuid4
 
 import numpy as np
 
+from .cut_frames import HALF, frame_count, frame_index, on_grid, source_offset
 from .export_acceleration import card_route_rests, note_card_failure
 from .export_resources import let_go
 
@@ -143,11 +144,15 @@ def eligible(job, graph, ffmpeg):
     except (ImportError, OSError, ValueError, StopIteration, IndexError):
         shape = None
     rate = Fraction(str(fps)).limit_denominator(100100)
-    offset = Fraction(clip['source_in_ms'] - clip['timeline_in_ms'], 1000)
+    begins, count = on_grid(start, rate), frame_count(duration, rate)
+    offset, ahead = source_offset(clip, asset, begins, 0, rate)
+    clock = dict(rate=rate, start=start, painted=begins + HALF, opens=begins + offset, ahead=ahead, count=count)
     if not shape or shape[:2] != (width, height) or shape[4] != rate or not shape[5]:
         raise Unsupported('source')
-    if start + duration + offset > shape[2] or start + offset < 0:
+    if clock['opens'] < -HALF or picture_at(clock, count - 1) * rate // 1 + 1 > (shape[2] + HALF) * rate:
         raise Unsupported('range')
+    if frame_index(clip['timeline_out_ms'], start, rate) < count:
+        raise Unsupported('range')           # the last frame lies behind the clip and stays black
     signature = shape[6]
     if signature[0] != 1 or signature[1] != 1:
         raise Unsupported('colour')          # BT.709 limited range (the coefficients here)
@@ -158,9 +163,8 @@ def eligible(job, graph, ffmpeg):
         raise Unsupported('source') from None
     if left is None:
         raise Unsupported('chroma')
-    count = int(-(-duration * rate // 1))
-    return dict(path=str(path), identity=(stat.st_size, stat.st_mtime_ns), width=width, height=height,
-                rate=rate, start=start, offset=offset, count=count, clip=clip, masks=masks, overlays=overlays,
+    return dict(clock, path=str(path), identity=(stat.st_size, stat.st_mtime_ns), width=width, height=height,
+                clip=clip, masks=masks, overlays=overlays,
                 color_signature=signature, chroma_left=left)
 
 
@@ -541,17 +545,22 @@ def qt_rows(local, matrix, width, height, picture_w, picture_h):
     return wrap(rows).astype(np.int32), fdx, fdy
 
 
+def picture_at(spec, index):
+    """The source time output frame ``index`` shows: the last picture that has begun by then (``cut_frames``)."""
+    return max(Fraction(0), spec['opens'] + Fraction(index) / spec['rate']) + spec['ahead']
+
+
 def frame_pose(spec, index):
     """(local, matrix, source seconds) of output frame ``index``, as effect_frames.paint computes them: ``layer_geometry`` in numbers.
-    A clip with parents or a camera never comes here (``eligible``)."""
+    A clip with parents or a camera never comes here (``eligible``). Curves and masks are read half a millisecond into the frame, from the
+    same source time as the picture (``picture_at``)."""
     from ..playback.video_compositor import _transform_dict
     from ..timeline import parenting
-    from ..timeline.clip_time_mapper import project_to_source_exact
     from ..timeline.layer_placement import picture_box
     from ..timeline.video_keyframes import sampled_effects, sampled_transform
     clip = spec['clip']
-    clock = spec['start'] + Fraction(index) / spec['rate']
-    source = project_to_source_exact(clip, clock)
+    clock = spec['painted'] + Fraction(index) / spec['rate']
+    source = max(Fraction(0), spec['opens'] + Fraction(index) / spec['rate']) + HALF
     source_ms = source * 1000
     effects = sampled_effects(clip.get('effects') or {}, source_ms)
     transform = parenting.at(sampled_transform(clip.get('transform') or {}, effects, source_ms), clock * 1000)
@@ -870,7 +879,7 @@ class Pump:
         if not self.guards:
             return 0
         if self.guard_ranges is not None:
-            clock = (self.spec['start'] + Fraction(index) / self.spec['rate']) * 100
+            clock = (self.spec['painted'] + Fraction(index) / self.spec['rate']) * 100
             current = bisect_right(self.guard_ranges, clock, key=lambda span: span[0]) - 1
             if current < 0 or clock >= self.guard_ranges[current][1]:
                 return 0
@@ -938,7 +947,7 @@ class Lane:
     def open_decoder(self, halted):
         try:
             self.first_pose = frame_pose(self.pump.spec, self.first)
-            self.decoder = _Decoder(self.pump.spec['path'], self.first_pose[2], halted)
+            self.decoder = _Decoder(self.pump.spec['path'], picture_at(self.pump.spec, self.first), halted)
         except BaseException as error:      # noqa: BLE001 - opened on a helper thread; raised by pump_frames
             self.failure.append(error)
 
@@ -962,7 +971,7 @@ class Lane:
         began = time.perf_counter()
         index = self.next
         local, matrix, source = self.first_pose if index == self.first else frame_pose(self.pump.spec, index)
-        picture = self.decoder.at(source)
+        picture = self.decoder.at(picture_at(self.pump.spec, index))
         self.stats['decode_wait'] = self.stats.get('decode_wait', 0.) + (time.perf_counter() - began)
         self.pending = (index, self.submit(picture, index, source, local, matrix))
         self.next += 1
@@ -1016,7 +1025,7 @@ class Lane:
             for i in edits:
                 self.calls['edits'][i].run()
             if self.overlays:
-                clock = pump.spec['start'] + Fraction(index) / pump.spec['rate']
+                clock = pump.spec['painted'] + Fraction(index) / pump.spec['rate']
                 for overlay in self.overlays:
                     overlay.draw(clock)
             self.prepared = key
@@ -1172,12 +1181,12 @@ class _Progress:
         self.next_update = 0.
         self.lock = threading.Lock()
 
-    def add(self):
+    def add(self, amount=1):
         if not self.callback:
             return
         from .studio_render import STAGE_COMPOSE_VIDEO, export_progress
         with self.lock:
-            self.done += 1
+            self.done += amount
             now = time.monotonic()
             if now < self.next_update and self.done != self.count:
                 return

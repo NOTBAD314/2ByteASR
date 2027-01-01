@@ -12,6 +12,8 @@ const JOURNAL: &str = "editor_branch_journal_v1";
 mod legacy_history;
 #[path = "studio_fields.rs"]
 mod studio_fields;
+#[path = "studio_commands.rs"]
+mod studio_commands;
 pub(crate) use legacy_history::apply_studio_delta;
 const PARENT: &str = "_rust_split_parent";
 

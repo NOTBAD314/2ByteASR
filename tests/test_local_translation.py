@@ -103,6 +103,28 @@ def source(count):
 
 
 # -- what is chosen ----------------------------------------------------------------------------
+def test_choice_is_current_during_and_after_a_home_scan(home, monkeypatch):
+    from pathlib import Path
+    from twobyteasr.runtime_paths import single_scan
+    path = local._state_file()
+    opened = []
+    read = Path.read_text
+
+    def counted(self, *args, **kwargs):
+        if self == path:
+            opened.append(self)
+        return read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', counted)
+    with single_scan():
+        assert local.selected() == local.selected() == ''
+        assert len(opened) == 1
+        local.choose('7b')
+        assert local.selected() == '7b'
+    path.write_text('{"use":""}', encoding='utf8')
+    assert local.selected() == ''
+
+
 def test_the_ai_service_stays_until_something_else_is_chosen(home, monkeypatch):
     from twobyteasr.providers import ai_providers
     monkeypatch.setattr(ai_providers, 'provider_for_stage', lambda settings, stage, **options: (settings, stage, options))
@@ -175,6 +197,7 @@ def hosts(home, monkeypatch):
     threading.Thread(target=http.serve_forever, daemon=True).start()
     base = f'http://127.0.0.1:{http.server_port}'
     monkeypatch.setattr(local, 'ENGINE_SOURCES', (dict(label='here', url=base, official=True),))
+    monkeypatch.setattr(local, 'ENGINE_BYTES', len(files[local.ENGINE_ARCHIVE]))
     monkeypatch.setattr(local, 'ENGINE_SHA256', hashlib.sha256(files[local.ENGINE_ARCHIVE]).hexdigest())
     monkeypatch.setattr(local.Model, 'sources', property(lambda self: [dict(label='here', url=base, official=True)]))
     monkeypatch.setattr(haas_runtime, '_stage_crt', lambda stage, *_: (stage / 'msvcp140.dll').write_bytes(b'x'))
@@ -192,7 +215,8 @@ def test_download_unpack_and_second_time_nothing(home, hosts):
     assert sorted(path.name for path in folder.iterdir()) == ['LICENSE-X', 'ggml-vulkan.dll', 'llama-server.exe', 'llama.dll', 'msvcp140.dll']
     assert sorted(path.name for path in folder.parent.iterdir() if path.is_dir()) == [local.ENGINE]
     assert model.present and model.path.read_bytes() == home.content and local.missing_bytes(model) == 0
-    assert {row[2] for row in seen} == {'here'}
+    assert {row[2] for row in seen if row[0] != '引擎 · 准备 Windows 运行库'} == {'here'}
+    assert any(row[0] == '引擎 · 准备 Windows 运行库' and row[2] in {'本机', 'PyPI'} for row in seen)
     hosts.asked.clear()
     local.install(control, lambda *row: None, model)
     assert hosts.asked == []
@@ -285,6 +309,30 @@ def test_the_translation_after_a_recognition_uses_the_same_choice(home, capsys):
     texts = [row['text'] for row in saved['translation_records']['records'].values()]
     assert texts == ['今天天气真好'] * 25 and '在这台电脑上用 Hy-MT3 翻译' in capsys.readouterr().out
     assert dict(told)['subtitle_translation']['failed'] == 0 and len(home.started) == 1
+
+
+def test_local_translation_never_borrows_polish_or_changes_engines_mid_task(home):
+    from dataclasses import replace
+    from twobyteasr.providers.ai_connection_record import translation_gate, READY
+    from twobyteasr.recognition.run_context import RuntimeContext
+    from twobyteasr.recognition.text_ai_plan import bind_text_ai_snapshots
+    from twobyteasr.subtitle_rules.recognition_translation import translate_runtime_cues
+    settings = {'switches': {'enable_ai_polish': False, 'use_ai_grouping': False}}
+    local.choose('7b')
+    assert not translation_gate(settings, cloud_gate=READY).ready
+    model = put(home)
+    assert translation_gate(settings, cloud_gate='no_key').ready
+    ctx = RuntimeContext(subtitle_output='translation', task_language='ja', translation_script='zh-Hans')
+    bind_text_ai_snapshots(ctx, settings, resolver=lambda *_a, **_k: pytest.fail('cloud snapshot'))
+    assert ctx.provider_snapshots == {}
+    local.choose('')
+    legacy = SimpleNamespace(record_run_event=lambda *a, **kw: None)
+    result = translate_runtime_cues([SimpleNamespace(text='いい天気ですね', start=0, end=2)], replace(ctx), legacy)
+    assert result['translations'] == {'1': '今天天气真好'}
+    assert len(home.started) == 1
+    local.choose('7b')
+    model.path.write_bytes(b'truncated')
+    assert not translation_gate(settings, cloud_gate=READY).ready
 
 
 # -- the window --------------------------------------------------------------------------------
@@ -410,3 +458,40 @@ def test_the_translate_window_follows_the_choice_and_runs_it(home):
     dialog.close()
     dialog.deleteLater()
     app.processEvents()
+
+@pytest.mark.parametrize('before,after', [('7b', ''), ('', '7b'), ('7b', '1.8b')])
+def test_queued_translation_cannot_switch_engine_in_either_direction(home, before, after):
+    from twobyteasr.recognition.service import RunOptions
+    from twobyteasr.recognition.task_journal import options_payload
+    from twobyteasr.recognition.text_ai_plan import bind_text_ai_snapshots
+    from twobyteasr.glossary.terminology import GlossarySnapshot
+    put(home)
+    local.choose(before)
+    opts = RunOptions(subtitle_output='bilingual')
+    payload = options_payload(opts)
+    assert str(home.root) not in str(payload)
+    local.choose(after)
+    for queued in [opts, RunOptions(**payload)]:
+        context = queued.create_runtime_context(SimpleNamespace(), _glossary_snapshot=GlossarySnapshot())
+        with pytest.raises(local.LocalServiceError, match='翻译引擎'):
+            bind_text_ai_snapshots(context, {}, resolver=lambda *_a, **_k: pytest.fail('cloud snapshot'))
+        with pytest.raises(local.LocalServiceError, match='翻译引擎'):
+            local.translation_provider({}, engine_identity=queued.translation_engine)
+
+
+def test_lost_file_field_never_means_send_to_cloud(home):
+    from PySide6.QtWidgets import QApplication
+    from twobyteasr.studio.studio_translation_dialog import SubtitleTranslationDialog
+    from tests.test_translation_dialog_layout import _page, _project
+    app = QApplication.instance() or QApplication([])
+    local.choose('file')
+    with pytest.raises(local.LocalServiceError):
+        local.translation_provider({})
+    dialog = SubtitleTranslationDialog(_page(_project()))
+    try:
+        assert not dialog.start_button.isEnabled()
+        assert '找不到本机' in dialog.service.text()
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+        app.processEvents()

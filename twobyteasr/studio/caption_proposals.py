@@ -46,7 +46,7 @@ def _changed_records(cmd):
 def check_translation_scope(project,cmd):
     """Check declared writes before any legacy/macro fallback can run."""
     before,after=cmd.before,cmd.after
-    targets=set(cmd.cue_ids)
+    targets={*cmd.cue_ids,*cmd.beside}
     old_view,new_view=before.get(_VIEW) or {},after.get(_VIEW) or {}
     old,new=((side.get(_RECORDS) or {}).get('records',{}) for side in (before,after))
     meta=read_fields(project,_META)
@@ -194,6 +194,8 @@ def _batch(cmd, state, meta, cues, delta):
         return False
     for key in changed:
         record = records.get(key) or {}
+        if key in cmd.beside:
+            continue                # its caption is away with an ignored speaker, where its text is looked up
         if key not in cues:
             # Only an explicit target can change a translation. Reconciliation
             # of other legacy rows stays with the original migration planner.
@@ -260,6 +262,8 @@ def _replace(cmd, state, meta, cues, delta):
             _put(delta, meta, [_META], 'language', cmd._language_after)
         old_rows = {row.id: row for row in cmd._delta.private_rows(cmd.before)}
         for item in cmd.changes:
+            if item.held:
+                continue
             old = old_rows.get(item.cue_id)
             _require(old is not None and (old.text, old.original_text) == (item.before, item.original_before)
                      and cues[item.cue_id].text == item.after)
@@ -268,7 +272,15 @@ def _replace(cmd, state, meta, cues, delta):
         for key, value in after[kind].items():
             _require(bank.get(key) == before[kind][key])
             _put(delta, bank, path, key, value)
+    for key, value in getattr(cmd, '_noted', ({}, {}))[1].items():
+        _require(state.get(key) == cmd._noted[0][key])
+        _put(delta, state, [_STATE], key, value or _MISSING)
     splice = cmd._translations
+    if not splice.active and getattr(cmd, '_records_after', None):
+        records = meta[_RECORDS]['records']
+        for key, value in cmd._records_after.items():
+            _require(records.get(key) == cmd._records_before[key])
+            _put(delta, records, [_META, _RECORDS, 'records'], key, value)
     if splice.active:
         # Same IDs on both sides. Reconciliation and script conversion may
         # update the same source record; emit exactly one final delta for it.
@@ -339,6 +351,12 @@ def prepare(project, cmd):
         return [], D.NONE
     writes = cmd.caption_writes()
     ids = set(writes.original) | set(writes.translations)
+    stored = getattr(cmd, '_stored_script', None)
+    if stored and stored.translation and stored.ids:
+        # A held record has no editable row. The full command commits both stores together.
+        return None
+    if stored:
+        ids.difference_update(stored.ids - set(writes.original))
     state = read_fields(project, _STATE)
     meta = read_fields(project, _META)
     if (kind in (ApplySafeFixesCommand, ConvertChineseScriptCommand)
@@ -368,6 +386,11 @@ def prepare(project, cmd):
         if not _replace(cmd, state, meta, cues, delta):
             return None
         dirty |= D.CUE_MODEL | D.CUE_TIMING | D.TIMELINE_INDEX
+    if stored:
+        for field, key, old, new in stored.links:
+            owner = state if field == _STATE else meta
+            _require(owner.get(key) == old)
+            _put(delta, owner, [field], key, new)
     for name, value in reviewed_inputs(project).items():
         _put(delta, state, [_STATE], name, value)
     if cues != before:
@@ -416,7 +439,8 @@ def project_caption(project, patches, dirty=None):
     from ..subtitle_rules.current_issues import LEGACY_INPUTS
     ranks, names = set(), {_STATE: {}, _META: {}}
     allowed = {_STATE: {'cue_statuses', 'review_confirmations', 'manual_caption_text', LEGACY_INPUTS,
-                        'caption_timeline', 'term_word_overrides', 'bilingual', 'bilingual_mode'},
+                        'caption_timeline', 'term_word_overrides', 'bilingual', 'bilingual_mode',
+                        'set_aside_edits', 'generated_edit_caption_stash'},
                _META: {_RECORDS, _VIEW, 'language'}}
     for record, _ in _updates(patches):
         path = record[0]

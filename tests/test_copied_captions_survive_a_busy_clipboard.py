@@ -135,11 +135,25 @@ def test_nothing_behind_the_name_is_not_an_error_message(board, page):
     assert not paste_captions(page) and page.save_state.text() == 'before' and not page.pasted()
 
 
-def test_a_program_that_leaves_only_the_text_does_not_lose_the_captions(board, page):
+def test_a_new_clipboard_owner_with_the_same_text_cannot_restore_caption_objects(board, page):
     page.chosen = ['a', 'b']
     assert copy_captions(page)
     board.keep_text_only()
-    assert paste_captions(page) and page.pasted() == ['第一句', '第二句']
+    assert not paste_captions(page) and not page.pasted()
+    assert page.undo_stack.count() == 0
+    assert not handle_key(page, key(Qt.Key.Key_V))
+    assert '重新复制' in page.save_state.text()
+
+
+@pytest.mark.parametrize('known', [False, True])
+def test_identical_text_is_not_object_ownership_even_when_the_sequence_is_unavailable(board, page, monkeypatch, known):
+    if not known:
+        monkeypatch.setattr(caption_clipboard, '_changes', lambda: None)
+    assert copy_captions(page)
+    board.put({'text/plain': board.data['text/plain']})
+    assert not paste_captions(page)
+    assert not page.pasted()
+    assert page.undo_stack.count() == 0
 
 
 @pytest.mark.parametrize('failed', [False, True])

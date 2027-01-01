@@ -14,6 +14,9 @@ pub(crate) use native::Native;
 #[cfg(test)]
 #[path = "studio_two_ways.rs"]
 mod two_ways;
+#[cfg(test)]
+#[path = "studio_regression.rs"]
+mod regression;
 
 enum Change {
     Legacy(Value),
@@ -153,6 +156,12 @@ fn retires_empty_link(root: &Value, delta: &Value) -> bool {
         && *unlink == json!([["av_track_groups"], [link], [], rank])
 }
 
+pub(crate) fn translation_record<'a>(root: &'a Value, key: &str) -> Option<&'a Value> {
+    let bank = &root["generation_metadata"]["translation_records"];
+    // An id such as "records" or "target" is not the entire modern header.
+    bank.get("records").filter(|rows| rows.is_object()).unwrap_or(bank).get(key)
+}
+
 pub(crate) fn validate_locks(old: &Value, new: &Value) -> Result<()> {
     let existing = by_id(old)?;
     let updated = by_id(new)?;
@@ -210,9 +219,16 @@ pub(crate) fn validate_locks(old: &Value, new: &Value) -> Result<()> {
         let c = existing[id];
         if locked(old, c) {
             ensure!(updated.get(id) == Some(&c), "locked caption");
+            let key = id.as_str().unwrap_or("");
             ensure!(
-                old["generation_metadata"]["translations"].get(id.as_str().unwrap_or(""))
-                    == new["generation_metadata"]["translations"].get(id.as_str().unwrap_or("")),
+                old["studio_state"]["manual_caption_text"].get(key)
+                    == new["studio_state"]["manual_caption_text"].get(key),
+                "locked manual caption"
+            );
+            ensure!(translation_record(old, key) == translation_record(new, key), "locked translation record");
+            ensure!(
+                old["generation_metadata"]["translations"].get(key)
+                    == new["generation_metadata"]["translations"].get(key),
                 "locked translation"
             );
         }
@@ -229,7 +245,8 @@ pub(crate) fn validate_locks(old: &Value, new: &Value) -> Result<()> {
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|t| t["locked"] == true)
+            .filter(|t| t["locked"] == true || (key == "video_tracks"
+                && t["id"] == "V1" && old["edit_sequence"]["video_track_locked"] == true))
         {
             let other = new[key]
                 .as_array()
@@ -277,6 +294,13 @@ impl Met {
 }
 
 impl Studio {
+    #[cfg(feature = "in-process")]
+    pub(crate) fn with_anchor(doc: &Document) -> Self {
+        let mut studio = Self::new("root".into());
+        studio.anchor = Some(doc.pin_studio());
+        studio
+    }
+
     pub fn new(head: String) -> Self {
         Self {
             initial: head.clone(),
@@ -704,6 +728,27 @@ impl Studio {
         path: &Path,
     ) -> Result<(Value, Option<Value>)> {
         ensure!(q["parent"] == self.head, "stale Studio parent");
+        if let Some(intent) = q.get("field_intent") {
+            ensure!(q["op"] == "studio_edit" && q.get("delta").is_none()
+                && q.get("targets").is_none() && q.get("decision").is_none()
+                && q.get("discard_unpublished").is_none()
+                && q["target"].as_str().is_some_and(|s| !s.is_empty() && !self.known(s))
+                && q["publish_token"].as_str().is_some_and(|s| s.len()==32), "invalid field intent envelope");
+            let delta = current.plan_fields(intent)?;
+            if delta.is_empty() {
+                let mut status = self.status();
+                status["accepted_delta"] = json!([]);
+                return Ok((status, Some(json!({"ids":[],"geometry_unchanged":true}))));
+            }
+            // Same admission, history format, lock checks and provisional rollback
+            // as a local field edit. The GUI projects these exact accepted records.
+            let mut request = json!({"op":"studio_edit","parent":self.head,"target":q["target"],
+                "publish_token":q["publish_token"]});
+            request["delta"] = Value::Array(delta);
+            let (mut result,update)=self.apply(&request,current,path)?;
+            result["accepted_delta"] = request["delta"].take();
+            return Ok((result,update));
+        }
         let target = q["target"]
             .as_str()
             .filter(|s| !s.is_empty())

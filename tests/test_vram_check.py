@@ -101,7 +101,7 @@ def test_parse_nvidia_smi_takes_every_card_and_skips_unreadable_rows():
 
 
 @pytest.mark.skipif(sys.platform == "darwin", reason="macOS has no NVIDIA check")
-def test_read_inventory_picks_the_largest_card_and_reports_failures(monkeypatch):
+def test_read_inventory_checks_device_zero_not_the_largest_card_and_reports_failures(monkeypatch):
     import subprocess
     from twobyteasr.system import processes
 
@@ -112,12 +112,39 @@ def test_read_inventory_picks_the_largest_card_and_reports_failures(monkeypatch)
         subprocess.CompletedProcess([], 9, "", "NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver.\n"),
     ])
     monkeypatch.setattr(processes, "run_hidden_subprocess", lambda *args, **kwargs: next(outputs))
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     card = vram_check.read_gpu_inventory(refresh=True)
-    assert card == GpuInventory("nvidia", "RTX 3090", 24576)
+    assert card == GpuInventory("nvidia", "RTX 2060", 6144)
+    assert assess(QUALITY, card).level == "insufficient"
     failed = vram_check.read_gpu_inventory(refresh=True)
     assert failed.status == "unknown" and "couldn't communicate" in failed.detail
     monkeypatch.setattr(vram_check, "_nvidia_smi", lambda: "")
     assert vram_check.read_gpu_inventory(refresh=True).status == "no_nvidia"
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="macOS has no NVIDIA check")
+def test_visibility_mask_and_unreadable_first_card_never_borrow_another_devices_memory(monkeypatch):
+    import subprocess
+    from twobyteasr.system import processes
+
+    monkeypatch.setattr(vram_check, "_CACHED", None)
+    monkeypatch.setattr(vram_check, "_nvidia_smi", lambda: "nvidia-smi.exe")
+    calls = []
+
+    def inventory(cmd, **kwargs):
+        calls.append(cmd)
+        data = ("Small GPU, [N/A]\nBig GPU, 24576" if "--id=0" in cmd else "Big GPU, 24576")
+        return subprocess.CompletedProcess(cmd, 0, data, "")
+
+    monkeypatch.setattr(processes, "run_hidden_subprocess", inventory)
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "1,0")
+    assert vram_check.read_gpu_inventory().total_mb == 24576 and "--id=1" in calls[0]
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0,1")
+    card = vram_check.read_gpu_inventory()
+    assert card.status == "unknown" and card.name == "Small GPU" and card.total_mb == 0
+    assert "--id=0" in calls[1]
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
+    assert vram_check.read_gpu_inventory().status == "no_nvidia" and len(calls) == 2
 
 
 def test_first_run_cuda_probe_result_is_reused():
@@ -152,8 +179,19 @@ def workshop(monkeypatch):
     app.processEvents()
 
 
+def probe_workshop(workshop):
+    from PySide6.QtTest import QTest
+    workshop._start_vram_check()
+    for _ in range(200):
+        if workshop._vram_job is None:
+            return
+        QTest.qWait(10)
+    pytest.fail("workshop probe did not finish")
+
+
 def test_workshop_download_reminds_and_moss_pro_button_uses_the_moss_pro_card_path(workshop, monkeypatch):
     monkeypatch.setattr(vram_check, "read_gpu_inventory", lambda **_kwargs: nvidia(6144))
+    probe_workshop(workshop)
     downloads, presets, asked = [], [], []
     monkeypatch.setattr(workshop, "download_combination", lambda keys, name: downloads.append(tuple(keys)))
     workshop.api_preset_requested.connect(presets.append)
@@ -175,18 +213,81 @@ def test_workshop_download_reminds_and_moss_pro_button_uses_the_moss_pro_card_pa
     assert downloads == [("qwen_asr",)] * 2 and asked == ["insufficient"] * 3
 
 
-def test_workshop_download_on_a_big_card_or_with_a_broken_check_goes_straight_on(workshop, monkeypatch):
+def test_workshop_download_on_a_big_card_or_with_a_broken_check_gives_a_choice(workshop, monkeypatch):
     downloads = []
     monkeypatch.setattr(workshop, "download_combination", lambda keys, name: downloads.append(tuple(keys)))
     monkeypatch.setattr(workshop, "_ask_vram", lambda assessment: pytest.fail("no reminder expected"))
     monkeypatch.setattr(vram_check, "read_gpu_inventory", lambda **_kwargs: nvidia(16303, "RTX 5070 Ti"))
+    probe_workshop(workshop)
     workshop._download(workshop._cards["qwen_local"].model)
 
     def broken(**_kwargs):
         raise RuntimeError("probe crashed")
     monkeypatch.setattr(vram_check, "read_gpu_inventory", broken)
+    probe_workshop(workshop)
+    asked = []
+    monkeypatch.setattr(workshop, "_ask_vram", lambda assessment: asked.append(assessment) or "cancel")
+    workshop._download(workshop._cards["moss"].model)
+    assert downloads == [("qwen_asr",)]
+    assert asked[0].level == "unknown" and "检查失败" in vram_check.warning_text(asked[0])[1]
+    monkeypatch.setattr(workshop, "_ask_vram", lambda assessment: "keep")
     workshop._download(workshop._cards["moss"].model)
     assert downloads == [("qwen_asr",), ("moss",)]
+
+
+def test_cpu_capable_worker_still_warns_when_cuda_will_have_too_little_memory(workshop, monkeypatch):
+    asked = []
+    monkeypatch.setattr(workshop, "_ask_vram", lambda result: asked.append(result) or "cancel")
+    for inventory in (GpuInventory("no_nvidia", "AMD Radeon"),
+                      vram_check.inventory_from_cuda_status(CudaRuntimeStatus(False, "cpu_torch", "", "", "RTX", 2048))):
+        workshop._vram_checked("done", inventory)
+        assert all(workshop._confirm_vram([key]) for key in ("glm_asr_nano", "canary_qwen", "funasr_nano"))
+    assert not asked
+    workshop._vram_checked("done", nvidia(2048, "Small GPU"))
+    assert workshop._confirm_vram(["mfa_aligner"])
+    for key in ("glm_asr_nano", "canary_qwen", "funasr_nano"):
+        assert not workshop._confirm_vram([key])
+        warning = asked[-1]
+        assert warning.level == "insufficient" and warning.keys == (key,)
+        _, body = vram_check.warning_text(warning)
+        assert "2.0 GB" in body and "不会自动改用 CPU" in body
+        assert "不会自动改用 CPU" in vram_check.inline_text(warning)
+    assert len(asked) == 3
+    workshop._vram_checked("done", nvidia(24576))
+    assert workshop._confirm_vram(["glm_asr_nano"]) and len(asked) == 3
+
+
+def test_workshop_never_waits_for_the_probe_or_replays_a_cancelled_download(workshop, monkeypatch):
+    from PySide6.QtTest import QTest
+    import threading
+    started, release = threading.Event(), threading.Event()
+    calls, downloads, asked = [], [], []
+
+    def slow():
+        calls.append(threading.get_ident())
+        started.set()
+        release.wait(5)
+        return nvidia(16303)
+
+    monkeypatch.setattr(vram_check, "read_gpu_inventory", slow)
+    monkeypatch.setattr(workshop, "download_combination", lambda keys, name: downloads.append(tuple(keys)))
+    monkeypatch.setattr(workshop, "_ask_vram", lambda assessment: asked.append(assessment) or "cancel")
+    try:
+        workshop._download(workshop._cards["moss"].model)
+        assert started.wait(1) and len(calls) == 1 and calls[0] != threading.get_ident()
+        assert not release.is_set() and workshop._vram_job.thread.is_alive()
+        assert not downloads and asked[0].level == "unknown" and "正在检查" in asked[0].inventory.detail
+        workshop._download(workshop._cards["sensevoice"].model)
+        for key in ("funasr_nano", "glm_asr_nano", "canary_qwen", "mfa_aligner"):
+            assert workshop._confirm_vram([key])
+        assert downloads == [("sensevoice",)] and len(asked) == 1
+    finally:
+        release.set()
+    for _ in range(100):
+        if workshop._vram_job is None:
+            break
+        QTest.qWait(10)
+    assert workshop._vram_job is None and downloads == [("sensevoice",)] and len(calls) == 1
 
 
 @pytest.mark.parametrize("preset", ["mosi_moss_pro", ""])

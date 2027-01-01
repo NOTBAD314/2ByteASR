@@ -12,6 +12,67 @@ from ..projects.studio_runtime_state import DirtyDomain, state_for
 
 
 MediaMutation = Callable[[SubtitleProject], None]
+_GRAPH = ('media_pool', 'video_tracks', 'audio_tracks', 'av_track_groups')
+_TRACKS = ('video_tracks', 'audio_tracks')
+
+
+def _copy_tracks(tracks):
+    from .studio_clip_edit import _copy_clip
+    result = []
+    for track in tracks:
+        if vars(track).keys() - type(track).__dataclass_fields__.keys():
+            result.append(copy.deepcopy(track))
+        else:
+            shell = copy.copy(track)
+            shell.clips = [_copy_clip(clip) for clip in track.clips]
+            result.append(shell)
+    return result
+
+
+def _working_graph(project, working):
+    # The mutation callback is free to edit any clip in place, including
+    # nested effect lists. Only the draft ever needs a private whole graph.
+    for name in _GRAPH:
+        source = getattr(project, name)
+        setattr(working, name, _copy_tracks(source) if name in _TRACKS else [copy.deepcopy(row) for row in source])
+
+
+def _graph_stamp(project):
+    """Reject even a stale *unchanged* sibling before projecting a delta."""
+    from hashlib import sha256
+    import orjson
+    graph = [getattr(project, name) for name in _GRAPH]
+    try:
+        raw = orjson.dumps(graph, option=orjson.OPT_SORT_KEYS)
+    except TypeError:
+        # Extension-owned values outside the JSON schema are rare. Keep the
+        # original equality test for them rather than accepting a lossy repr.
+        return copy.deepcopy(graph)
+    return sha256(raw).digest()
+
+
+class _RowEdit:
+    """Order plus owned changed assets or AV groups, addressed by stable ID."""
+
+    def __init__(self, key, rows, changed):
+        self.key = key
+        self.order = tuple(getattr(row, key) for row in rows)
+        self.rows = {getattr(row, key): copy.deepcopy(row) for row in rows if getattr(row, key) in changed}
+
+    @classmethod
+    def pair(cls, key, before, after):
+        old = {getattr(row, key): row for row in before}
+        new = {getattr(row, key): row for row in after}
+        if len(old) != len(before) or len(new) != len(after):
+            raise ValueError('媒体对象编号重复')
+        changed = {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
+        return cls(key, before, changed), cls(key, after, changed)
+
+    def resolve(self, live):
+        current = {getattr(row, self.key): row for row in live}
+        current.update(self.rows)
+        return [current[k] for k in self.order]
+
 
 
 class MediaPoolAssetsCommand(QUndoCommand):
@@ -44,8 +105,7 @@ def media_pool_import_command(project, mutate):
     from ..projects.document_read import read_fields
     with access(project):
         working = copy.copy(project)
-    for name in ('media_pool','video_tracks','audio_tracks','av_track_groups'):
-        setattr(working,name,copy.deepcopy(getattr(project,name)))
+    _working_graph(project, working)
     # The temporary AV graph reads lane ownership and gain only. Iterating
     # all studio fields would release the managed caption directory.
     state = read_fields(project, 'studio_state')
@@ -112,25 +172,62 @@ class MediaGraphCommand(QUndoCommand):
     ) -> None:
         super().__init__(str(text))
         self.project = project
-        self.before_pool = copy.deepcopy(project.media_pool)
-        self.before_tracks = copy.deepcopy(project.video_tracks)
-        self.before_audio_tracks = copy.deepcopy(project.audio_tracks)
-        self.before_av_track_groups = copy.deepcopy(project.av_track_groups)
-        self.after_pool = copy.deepcopy(after_pool)
-        self.after_tracks = copy.deepcopy(after_tracks)
-        for place, track in enumerate(self.after_tracks):       # as the project counts them: a track in the middle may have gone
-            track.z_index = place
-        self.after_audio_tracks = copy.deepcopy(after_audio_tracks)
-        self.after_av_track_groups = copy.deepcopy(after_av_track_groups)
+        from .studio_clip_edit import _TrackEdit
+        tracks = []
+        for rank, track in enumerate(after_tracks):
+            if track.z_index != rank:
+                track = copy.copy(track)
+                track.z_index = rank
+            tracks.append(track)
+        self._source = _graph_stamp(project)
+        self._edits = {}
+        for name, target in zip(_GRAPH, (after_pool, tracks, after_audio_tracks, after_av_track_groups)):
+            current = getattr(project, name)
+            if current == target:
+                continue
+            if name in _TRACKS:
+                self._edits[name] = _TrackEdit.pair(current, target)
+            else:
+                key = 'asset_id' if name == 'media_pool' else 'id'
+                self._edits[name] = _RowEdit.pair(key, current, target)
+        self.changed_media_fields = frozenset(self._edits)
         after_state = project.studio_state if after_state is None else after_state
         keys = set() if after_state is project.studio_state else {key for key in project.studio_state.keys() | after_state.keys()
                 if project.studio_state.get(key) != after_state.get(key)}
         self.before_state = {key: copy.deepcopy(project.studio_state[key]) for key in keys if key in project.studio_state}
         self.after_state = {key: copy.deepcopy(after_state[key]) for key in keys if key in after_state}
         self.state_keys = keys
-        self.relink = self._capture_relink()
+        self.relink = self._capture_relink() if 'media_pool' in self._edits else None
         from .studio_edit_sequence import sequence_of
         self.old_primary_lock = sequence_of(project).video_track_locked
+
+    def matches(self, project):
+        return self._source == _graph_stamp(project)
+
+    def _view(self, name, forward):
+        """For immediate comparison only. Always detach before lending out."""
+        current = getattr(self.project, name)
+        return self._edits[name][int(forward)].resolve(current) if name in self._edits else current
+
+    def _owned(self, name, forward):
+        rows = self._view(name, forward)
+        return _copy_tracks(rows) if name in _TRACKS else [copy.deepcopy(row) for row in rows]
+
+    # Legacy compound commands ask for one side of a proposed edit.
+    before_pool = property(lambda self: self._owned('media_pool', False))
+    after_pool = property(lambda self: self._owned('media_pool', True))
+    before_tracks = property(lambda self: self._owned('video_tracks', False))
+    after_tracks = property(lambda self: self._owned('video_tracks', True))
+    before_audio_tracks = property(lambda self: self._owned('audio_tracks', False))
+    after_audio_tracks = property(lambda self: self._owned('audio_tracks', True))
+    before_av_track_groups = property(lambda self: self._owned('av_track_groups', False))
+    after_av_track_groups = property(lambda self: self._owned('av_track_groups', True))
+
+    def primary_lock_after(self, track_id):
+        for lane in self._view('video_tracks', True):
+            if lane.id == track_id:
+                return bool(lane.locked)
+        return self.old_primary_lock
 
     def video_tracks_after(self):
         return self.after_tracks
@@ -139,11 +236,9 @@ class MediaGraphCommand(QUndoCommand):
         from ..projects.studio_project import borrowed_record
         from .studio_edit_sequence import sequence_of
         result = []
-        for name, a, b in [('video_tracks', self.before_tracks, self.after_tracks),
-                           ('audio_tracks', self.before_audio_tracks, self.after_audio_tracks),
-                           ('av_track_groups', self.before_av_track_groups, self.after_av_track_groups),
-                           ('media_pool', self.before_pool, self.after_pool)]:
-            if a != b:
+        for name in ('video_tracks', 'audio_tracks', 'av_track_groups', 'media_pool'):
+            if name in self._edits:
+                a, b = self._view(name, False), self._view(name, True)
                 changes(borrowed_record(a), borrowed_record(b), [name], result)
         changes(self.before_state, self.after_state, ['studio_state'], result)
         if self.relink:
@@ -231,13 +326,12 @@ class MediaGraphCommand(QUndoCommand):
         seq.empty_timeline = not seq.segments
         return before, (media, seq)
 
-    def _apply(self, media_pool, video_tracks, audio_tracks, av_track_groups, state=None) -> None:
-        pool_changed = media_pool != self.project.media_pool
-        tracks_changed = video_tracks != self.project.video_tracks
-        audio_tracks_changed = (
-            audio_tracks != self.project.audio_tracks
-            or av_track_groups != self.project.av_track_groups
-        )
+    def _apply(self, forward):
+        state = self.after_state if forward else self.before_state
+        video_tracks = self._view('video_tracks', forward)
+        pool_changed = 'media_pool' in self._edits
+        tracks_changed = 'video_tracks' in self._edits
+        audio_tracks_changed = bool({'audio_tracks', 'av_track_groups'} & self.changed_media_fields)
         dirty = DirtyDomain.AUTOSAVE | DirtyDomain.TIMELINE_PIXELS
         if self.state_keys:dirty |= DirtyDomain.VIDEO_TRACKS
         if pool_changed:
@@ -279,18 +373,16 @@ class MediaGraphCommand(QUndoCommand):
             action_id="media_relink" if self.relink else self.text(),
             dirty=dirty,
         ) as transaction:
-            if self.relink and media_pool is self.after_pool:
+            if self.relink and forward:
                 transaction.superseded_media = self._prior_offline
-            self.project.media_pool = copy.deepcopy(media_pool)
-            self.project.video_tracks = copy.deepcopy(video_tracks)
-            self.project.audio_tracks = copy.deepcopy(audio_tracks)
-            self.project.av_track_groups = copy.deepcopy(av_track_groups)
+            for name in self._edits:
+                setattr(self.project, name, self._owned(name, forward))
             for key in self.state_keys:
                 if key in (state or {}):self.project.studio_state[key] = copy.deepcopy(state[key])
                 else:self.project.studio_state.pop(key, None)
             if self.relink:
                 from .studio_edit_sequence import store_sequence
-                media, seq = self.relink[int(media_pool is self.after_pool)]
+                media, seq = self.relink[int(forward)]
                 # Consumers retain the canonical media and sequence objects.
                 vars(self.project.media).update(vars(media))
                 sequence.source_path = seq.source_path
@@ -305,22 +397,10 @@ class MediaGraphCommand(QUndoCommand):
             self._prior_offline = {}
 
     def redo(self) -> None:
-        self._apply(
-            self.after_pool,
-            self.after_tracks,
-            self.after_audio_tracks,
-            self.after_av_track_groups,
-            self.after_state,
-        )
+        self._apply(True)
 
     def undo(self) -> None:
-        self._apply(
-            self.before_pool,
-            self.before_tracks,
-            self.before_audio_tracks,
-            self.before_av_track_groups,
-            self.before_state,
-        )
+        self._apply(False)
 
 
 class TrackStateCommand(QUndoCommand):
@@ -423,8 +503,7 @@ def detached(project, captions=True):
     trial.generation_metadata                               # of a film just opened it is read out of the captions'
     for name in [name for name in vars(trial) if name.startswith('_') and name not in (*fields, '_external_asr')]:
         delattr(trial, name)                                # compact form, which goes here; the evidence is read when asked for
-    for name in ('media_pool', 'video_tracks', 'audio_tracks', 'av_track_groups'):
-        setattr(trial, name, copy.deepcopy(getattr(project, name)))
+    _working_graph(project, trial)
     trial.studio_state = state_to_change(project)
     trial.studio_state.pop(EDIT_JOURNAL_KEY, None)          # a cut writes the state out and reads it again: without it
     trial.cues = copy.deepcopy(project.cues) if captions else list(project.cues)
@@ -440,10 +519,7 @@ def media_graph_command(
     """Build one command by mutating an isolated copy of the media graph."""
 
     working = copy.copy(project)
-    working.media_pool = copy.deepcopy(project.media_pool)
-    working.video_tracks = copy.deepcopy(project.video_tracks)
-    working.audio_tracks = copy.deepcopy(project.audio_tracks)
-    working.av_track_groups = copy.deepcopy(project.av_track_groups)
+    _working_graph(project, working)
     working.studio_state = state_to_change(project)
     mutate(working)
     from ..projects.studio_project import sync_linked_av_contract

@@ -420,6 +420,15 @@ def replace_all(page, *, needle: str, replacement: str, scope: str) -> tuple[int
     return len(hits), len(values)
 
 
+def _locked_hits(page, hits):
+    from ..timeline.caption_locks import locked_ids
+    for layer in ('original', 'translation'):
+        keys = {h.cue_id for h in hits if getattr(h.target, 'layer', 'original') == layer}
+        if keys and locked_ids(page.session.project, page, keys, layer=layer):
+            return True
+    return False
+
+
 def apply_occurrences(
     page,
     hits: list[TextOccurrence],
@@ -437,11 +446,8 @@ def apply_occurrences(
     if occurrence_conflicts(hits):
         return 0, 0
     # Locks may have changed since the preview. Reject the checked set together.
-    from ..timeline.caption_locks import locked_ids
-    for layer in ('original','translation'):
-        keys = {h.cue_id for h in hits if getattr(h.target,'layer','original') == layer}
-        if keys and locked_ids(page.session.project, page, keys, layer=layer):
-            return 0, 0
+    if _locked_hits(page, hits):
+        return 0, 0
     if review_receipt is not None:
         review_receipt={**copy.deepcopy(review_receipt),'applied_changes':len(hits),
             'selected_changes':[{'cue_id':hit.cue_id,'span':list(hit.span),'from':hit.original,
@@ -983,6 +989,9 @@ class _TextPreviewDialog(QDialog):
         if not hits:
             bind_text(self.status_label, '没有可应用的预览')
             return
+        if _locked_hits(self._page, hits):
+            bind_text(self.status_label, '勾选内容含锁定字幕，本次未替换。请取消勾选或先解锁。')
+            return
         if occurrence_conflicts(hits):
             self.status_label.setText('同一位置选中了不同候选，请只保留一个后再应用；本次没有修改字幕。')
             return
@@ -1247,6 +1256,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self.find_edit.setToolTip(tr(
             "只输入半角逗号可搜索各种逗号；其他标点按你输入的全角或半角查找。数字、时间、网址和名称里的符号不会被当成标点。"))
         bind_text(self.find_edit, '要查找的文字，例如：尼奈', property='placeholderText')
+        self._replacement_of = ('', '')         # (查找, 替换为) as they stood when the find key was pressed
         self.replace_edit = QLineEdit()
         bind_text(self.replace_edit, '替换为，例如：她', property='placeholderText')
         for edit, icon_name in ((self.find_edit, "fa5s.search"), (self.replace_edit, "fa5s.pen")):
@@ -1255,6 +1265,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             edit.addAction(themed_icon(icon_name, "muted"), QLineEdit.ActionPosition.LeadingPosition)
             edit.textChanged.connect(self._queue_live_search)
             edit.installEventFilter(self)
+        self.find_edit.textChanged.connect(self._forget_replacement)
         # The find field ends in its match count; the replace field keeps its clear button.
         self.replace_edit.setClearButtonEnabled(True)
         self.count_badge = card.CountBadge(self.find_edit)
@@ -1271,7 +1282,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         layout.addLayout(fields)
         yield from budget.checkpoint()
 
-        self.lock_box = _option_chip("不修改锁定字幕", checked=True)
+        self.lock_box = _option_chip("隐藏锁定字幕", checked=True)
+        bind_text(self.lock_box, '取消勾选可查看锁定字幕，替换前仍需解锁。', property='toolTip')
         install_themed_icon(self.lock_box, "fa5s.lock", "secondary")
         self.case_box = _option_chip("区分大小写")
         self.word_box = _option_chip("全词匹配")
@@ -1417,6 +1429,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             if text:
                 self.prefill_find(text)
             else:
+                self._remember_replacement()
                 self._focus_find()
             return
         revision = getattr(self._page.session, 'generation', None)
@@ -1427,6 +1440,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
                 self._text_snapshot = None
             self._presented_project = (id(project), revision)
             self._search_project = None
+        self._remember_replacement()
         cue_text = '' if text else self._current_cue_query()
         self._return_focus = QApplication.focusWidget()
         self._prepare_after_paint = True
@@ -1447,6 +1461,18 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             self.find_edit.end(False)
         else:
             self._focus_find()
+
+    def _remember_replacement(self):
+        """The find key starts over: what stands in 替换为 belongs to the words that stand in 查找 now."""
+        self._replacement_of = (self.find_edit.text().strip(), self.replace_edit.text())
+
+    def _forget_replacement(self, text):
+        """Another word than the one the replacement was typed for: 冰虎宝 must not go into the next one too."""
+        words, replacement = self._replacement_of
+        if replacement and text.strip() and text.strip() != words:
+            self._replacement_of = ('', '')
+            if self.replace_edit.text() == replacement:
+                self.replace_edit.clear()
 
     def _current_cue_query(self) -> str:
         """With 查找键带入当前字幕 on: the first line of the caption E would open, in the
@@ -1748,11 +1774,13 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
     def prefill_find(self, text: str) -> None:
         """Start from text chosen elsewhere: it is the search, and the cursor
         waits in 替换为 so the old wording is never typed again."""
+        self._remember_replacement()
         self.find_edit.setText(text)
         self.replace_edit.setFocus()
 
     def _swap_fields(self) -> None:
         find, replace = self.find_edit.text(), self.replace_edit.text()
+        self._replacement_of = ('', '')
         self.find_edit.setText(replace)
         self.replace_edit.setText(find)
         self.find_edit.setFocus()
@@ -2042,6 +2070,9 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         hits = self._checked_hits()
         current = self._page.session.selected_cue_id
         hit = next((h for h in hits if h.cue_id == current), hits[0] if hits else None)
+        if hit and _locked_hits(self._page, [hit]):
+            bind_text(self.status_label, '勾选内容含锁定字幕，本次未替换。请取消勾选或先解锁。')
+            return
         ok = apply_occurrences(self._page, [hit], title=needle, binding=self._preview_binding)[0] if hit else 0
         if ok:
             self._offer_committed([hit], self._apply_extras([hit]))

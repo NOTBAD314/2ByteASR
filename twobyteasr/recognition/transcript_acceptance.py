@@ -148,7 +148,17 @@ def register_candidate(state, conflict_id, candidate, *, speaker_intervals=(), r
     probes = candidate.get('acoustic_samples') or []
     requested = result['identity']['requested_language']
     from ..subtitle_rules.language_rules import normalize_language
-    detected = [normalize_language(p.get('language')) for p in probes if p.get('request_language') is None and p.get('text')]
+    detected, seen = [], set()
+    for probe in probes:
+        if probe.get('request_language') is not None or not str(probe.get('text') or '').strip():
+            continue
+        if 'start' not in probe or 'end' not in probe:
+            continue
+        window = (round(probe['start']*16000), round(probe['end']*16000))
+        if window in seen or not row['start_sample'] <= window[0] < window[1] <= row['end_sample']:
+            continue
+        seen.add(window)
+        detected.append(normalize_language(probe.get('language')))
     if requested=='auto' and len(set(detected))==1:
         requested=detected[0]
     sound_agrees = len(detected) >= 2 and all(code == requested for code in detected)

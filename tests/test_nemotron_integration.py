@@ -33,7 +33,12 @@ def test_retired_backend_is_absent_from_current_sources_and_old_selection_disabl
     assert 'nemotron' not in lock['models'] and 'nemotron' not in lock['environments']
     assert not {'nemotron','qwen31_flash','qwen_audio_asr_flash','qwen_audio_filetrans'} & {m.key for m in MODELS}
     assert not {'qwen_filetrans','qwen31_flash','dashscope_qwen_audio'} & set(ASR_API_PRESETS)
-    assert resolve({'models':{'speaker_source':'nemotron'}})=='single'
+    # A retired preference no longer overrides the selected primary's speaker policy.
+    for primary, expected in (('moss', 'moss'), ('haas_ja', 'single'), ('api', 'native')):
+        assert resolve({'models': {'primary_asr_backend': primary, 'speaker_source': 'nemotron'}}) == expected
+        assert resolve({'models': {'primary_asr_backend': primary}}) == expected
+    assert resolve({'models': {'primary_asr_backend': 'api', 'qwen_asr_api_provider': 'fun_flash',
+                               'speaker_source': 'nemotron'}}) == 'single'
     assert {'qwen_local','qwen_aligner','qwen31_filetrans'} <= {m.key for m in MODELS}
     for file in ['nemotron_worker.py','scripts/install_nemotron.py','scripts/setup_nemotron_backend.ps1',
                  'twobyteasr/nemotron_diarization.py','twobyteasr/nemotron_stream.py']:
@@ -54,5 +59,7 @@ def test_retired_settings_migration_is_idempotent_keeps_workspace_and_main_roles
     assert upgraded['models']['qwen_asr_api_provider']=='qwen31_filetrans'
     assert upgraded['models']['qwen_asr_api_url']==models['qwen_asr_api_url']
     assert upgraded['models']['primary_asr_backend']=='moss' and upgraded['models']['qwen_asr_backend']=='local'
-    assert upgraded['models']['speaker_source']=='single' and upgraded['models']['oss_bucket']==models['oss_bucket']
-    assert any('retired' in x for x in warnings) and not any('retired' in x for x in second_warnings)
+    assert upgraded['models']['speaker_source']=='moss' and upgraded['models']['oss_bucket']==models['oss_bucket']
+    notice = 'cloud ASR qwen_filetrans migrated to Qwen Audio 3.1 Filetrans; endpoint ownership retained'
+    assert warnings.count(notice) == 1
+    assert not any('migrated' in message or 'retired' in message for message in second_warnings)

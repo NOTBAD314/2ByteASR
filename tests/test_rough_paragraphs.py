@@ -1,13 +1,13 @@
 import json
-from types import SimpleNamespace
 
 from PySide6.QtWidgets import QApplication
 
 from twobyteasr.projects.studio_project import StudioCue,StudioMedia,SubtitleProject
-from twobyteasr.studio.ai_rough_cut import analyze_cues_with_ai,merge_analysis_result,plan_project_rough_cut
+from twobyteasr.studio.ai_rough_cut import analyze_cues_with_ai, merge_analysis_result, plan_project_rough_cut, change_selection
 from twobyteasr.studio.rough_cut_timeline import INTERVALS, candidates, capture
 from twobyteasr.studio.rough_paragraphs import groups, parse, model_settings
-from twobyteasr.studio.rough_review import Review, change_selection
+from twobyteasr.studio import cut_list
+from twobyteasr.studio.cut_panel import CutPanel
 from twobyteasr.studio.studio_autocut import rough_cut_apply_command
 
 
@@ -45,15 +45,17 @@ def test_group_review_is_opt_in_one_command_and_reaction_survives():
     assert result.ok and set(result.suggestions)=={"1","2","3","4"}
     merge_analysis_result(p,result)
     assert not plan_project_rough_cut(p).cut_ranges
-    review=Review(None)
-    review.refresh(p.studio_state[INTERVALS],p)
-    assert review.model.rowCount()==1
-    assert len(review.current()["members"])==4
+    panel=CutPanel()
+    panel.set_project(p)
+    panel.show_rows(cut_list.rows_of(p), cut_ms=0)
+    rows=panel.list.rows
+    assert len(rows)==1 and len(rows[0].members)==4 and not rows[0].cut
     changes=[]
-    review.model.changed.connect(changes.append)
-    review.batch(2)
+    panel.decided.connect(changes.append)
+    panel._row_decided(rows[0], True)
     assert len(changes)==1 and len(changes[0])==4
-    change_selection(p,changes[0])
+    cut_list.decide(p, changes[0])
+    panel.close()
     plan=plan_project_rough_cut(p)
     assert len(plan.cut_ranges)==1 and plan.cut_ranges[0][1]<=10000
     command=rough_cut_apply_command(p,plan.cut_ranges,cue_ids=plan.marked_cue_ids)

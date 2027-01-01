@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from tests.studio_page_lifetime import dispose_test_pages  # noqa: F401
+
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtGui import QColor, QImage, QPixmap

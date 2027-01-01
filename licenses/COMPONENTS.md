@@ -8303,3 +8303,701 @@ A＝随源码分发；B＝实际Setup载荷（含离线wheel/实际附带开发�
 - 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
 
 <!-- studio-core-crates:end -->
+
+## Windows 2.0.1 原生媒体与时间轴依赖
+
+下列条目按 Windows x64 的 Cargo 普通依赖树列出，排除过程宏、测试和构建依赖。同一库在多个程序里使用时共用一份许可。对应的版本、文件位置、版权、Cargo.lock 校验值和原文摘要见 [studio-media-crates.json](studio-media-crates.json)。
+
+## 829. adler2（Windows 原生媒体与时间轴）— 2.0.1
+
+- 来源为 [crates.io adler2 2.0.1](https://crates.io/crates/adler2/2.0.1)，SHA-256 为 `320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa`。
+- 许可为 0BSD OR MIT OR Apache-2.0。[LICENSE-0BSD](materials/rust/adler2-2.0.1/LICENSE-0BSD) · [LICENSE-APACHE](materials/rust/adler2-2.0.1/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/adler2-2.0.1/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 830. allocator-api2（Windows 原生媒体与时间轴）— 0.2.22
+
+- 来源为 [crates.io allocator-api2 0.2.22](https://crates.io/crates/allocator-api2/0.2.22)，SHA-256 为 `57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-subtitle-search/allocator-api2-0.2.22/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-subtitle-search/allocator-api2-0.2.22/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 831. anyhow（Windows 原生媒体与时间轴）— 1.0.105
+
+- 来源为 [crates.io anyhow 1.0.105](https://crates.io/crates/anyhow/1.0.105)，SHA-256 为 `2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/anyhow-1.0.105/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/anyhow-1.0.105/LICENSE-MIT)
+- 使用位置为 `native/tubai-proxy.exe`。
+
+## 832. arc-swap（Windows 原生媒体与时间轴）— 1.9.5
+
+- 来源为 [crates.io arc-swap 1.9.5](https://crates.io/crates/arc-swap/1.9.5)，SHA-256 为 `84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-media/arc-swap-1.9.5/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/arc-swap-1.9.5/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`。
+
+## 833. arrayref（Windows 原生媒体与时间轴）— 0.3.9
+
+- 来源为 [crates.io arrayref 0.3.9](https://crates.io/crates/arrayref/0.3.9)，SHA-256 为 `76a2e8124351fda1ef8aaaa3bbd7ebbcb486bbcd4225aca0aa0d84bb2db8fecb`。
+- 许可为 BSD-2-Clause。[LICENSE](materials/rust/arrayref-0.3.9/LICENSE)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 834. arrayvec（Windows 原生媒体与时间轴）— 0.7.9
+
+- 来源为 [crates.io arrayvec 0.7.9](https://crates.io/crates/arrayvec/0.7.9)，SHA-256 为 `47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/arrayvec-0.7.9/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/arrayvec-0.7.9/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 835. ash（Windows 原生媒体与时间轴）— 0.38.0+1.3.281
+
+- 来源为 [crates.io ash 0.38.0+1.3.281](https://crates.io/crates/ash/0.38.0+1.3.281)，SHA-256 为 `0bb44936d800fea8f016d7f2311c6a4f97aebd5dc86f09906139ec848cf3a46f`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/ash-0.38.0+1.3.281/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/ash-0.38.0+1.3.281/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 836. bit-set（Windows 原生媒体与时间轴）— 0.11.1
+
+- 来源为 [crates.io bit-set 0.11.1](https://crates.io/crates/bit-set/0.11.1)，SHA-256 为 `56d87354e4229f54a44f7bf2435906a4656dba36026ab6eaca629a2c436a691c`。
+- 许可为 Apache-2.0 OR MIT。[LICENSE-APACHE](materials/rust/bit-set-0.11.1/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/bit-set-0.11.1/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 837. bit-vec（Windows 原生媒体与时间轴）— 0.10.2
+
+- 来源为 [crates.io bit-vec 0.10.2](https://crates.io/crates/bit-vec/0.10.2)，SHA-256 为 `72503af1e72be411d74ca45cd6b309878fcb35354e252fc2a3a8bda3a97082a0`。
+- 许可为 Apache-2.0 OR MIT。[LICENSE-APACHE](materials/rust/bit-vec-0.10.2/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/bit-vec-0.10.2/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 838. bitflags（Windows 原生媒体与时间轴）— 1.3.2
+
+- 来源为 [crates.io bitflags 1.3.2](https://crates.io/crates/bitflags/1.3.2)，SHA-256 为 `bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a`。
+- 许可为 MIT/Apache-2.0。[LICENSE-APACHE](materials/rust-studio-media/bitflags-1.3.2/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/bitflags-1.3.2/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 839. bitflags（Windows 原生媒体与时间轴）— 2.13.2
+
+- 来源为 [crates.io bitflags 2.13.2](https://crates.io/crates/bitflags/2.13.2)，SHA-256 为 `3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/bitflags-2.13.2/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/bitflags-2.13.2/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 840. block-buffer（Windows 原生媒体与时间轴）— 0.10.4
+
+- 来源为 [crates.io block-buffer 0.10.4](https://crates.io/crates/block-buffer/0.10.4)，SHA-256 为 `3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/block-buffer-0.10.4/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/block-buffer-0.10.4/LICENSE-MIT)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tubai-proxy.exe`。
+
+## 841. bytemuck（Windows 原生媒体与时间轴）— 1.25.2
+
+- 来源为 [crates.io bytemuck 1.25.2](https://crates.io/crates/bytemuck/1.25.2)，SHA-256 为 `95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797`。
+- 许可为 Zlib OR Apache-2.0 OR MIT。[LICENSE-APACHE](materials/rust/bytemuck-1.25.2/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/bytemuck-1.25.2/LICENSE-MIT) · [LICENSE-ZLIB](materials/rust/bytemuck-1.25.2/LICENSE-ZLIB)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 842. cfg-if（Windows 原生媒体与时间轴）— 1.0.5
+
+- 来源为 [crates.io cfg-if 1.0.5](https://crates.io/crates/cfg-if/1.0.5)，SHA-256 为 `4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/cfg-if-1.0.5/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/cfg-if-1.0.5/LICENSE-MIT)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`native/tubai-proxy.exe`、`tb_caption_fx.pyd`。
+
+## 843. codespan-reporting（Windows 原生媒体与时间轴）— 0.13.1
+
+- 来源为 [crates.io codespan-reporting 0.13.1](https://crates.io/crates/codespan-reporting/0.13.1)，SHA-256 为 `af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681`。
+- 许可为 Apache-2.0。[LICENSE](materials/rust/codespan-reporting-0.13.1/LICENSE)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 844. concurrent-queue（Windows 原生媒体与时间轴）— 2.5.0
+
+- 来源为 [crates.io concurrent-queue 2.5.0](https://crates.io/crates/concurrent-queue/2.5.0)，SHA-256 为 `4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973`。
+- 许可为 Apache-2.0 OR MIT。[LICENSE-APACHE](materials/rust/concurrent-queue-2.5.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/concurrent-queue-2.5.0/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 845. cpufeatures（Windows 原生媒体与时间轴）— 0.2.17
+
+- 来源为 [crates.io cpufeatures 0.2.17](https://crates.io/crates/cpufeatures/0.2.17)，SHA-256 为 `59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/cpufeatures-0.2.17/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/cpufeatures-0.2.17/LICENSE-MIT)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tubai-proxy.exe`。
+
+## 846. crc32fast（Windows 原生媒体与时间轴）— 1.5.6
+
+- 来源为 [crates.io crc32fast 1.5.6](https://crates.io/crates/crc32fast/1.5.6)，SHA-256 为 `fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-media/crc32fast-1.5.6/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/crc32fast-1.5.6/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 847. crossbeam-channel（Windows 原生媒体与时间轴）— 0.5.17
+
+- 来源为 [crates.io crossbeam-channel 0.5.17](https://crates.io/crates/crossbeam-channel/0.5.17)，SHA-256 为 `98b0cc327b5bc766e7fda9c9260cc0fa81b43a8e240440422dff70788e3f9ef1`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-media/crossbeam-channel-0.5.17/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/crossbeam-channel-0.5.17/LICENSE-MIT) · [LICENSE-THIRD-PARTY](materials/rust-studio-media/crossbeam-channel-0.5.17/LICENSE-THIRD-PARTY)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`。
+
+## 848. crossbeam-queue（Windows 原生媒体与时间轴）— 0.3.14
+
+- 来源为 [crates.io crossbeam-queue 0.3.14](https://crates.io/crates/crossbeam-queue/0.3.14)，SHA-256 为 `03e8bd762f7479489c70ed6c768ddca99d7296857de437a68dcb2a94365b3fae`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-media/crossbeam-queue-0.3.14/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/crossbeam-queue-0.3.14/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`。
+
+## 849. crossbeam-utils（Windows 原生媒体与时间轴）— 0.8.23
+
+- 来源为 [crates.io crossbeam-utils 0.8.23](https://crates.io/crates/crossbeam-utils/0.8.23)，SHA-256 为 `a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-subtitle-search/crossbeam-utils-0.8.23/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-subtitle-search/crossbeam-utils-0.8.23/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 850. crypto-common（Windows 原生媒体与时间轴）— 0.1.7
+
+- 来源为 [crates.io crypto-common 0.1.7](https://crates.io/crates/crypto-common/0.1.7)，SHA-256 为 `78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/crypto-common-0.1.7/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/crypto-common-0.1.7/LICENSE-MIT)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tubai-proxy.exe`。
+
+## 851. digest（Windows 原生媒体与时间轴）— 0.10.7
+
+- 来源为 [crates.io digest 0.10.7](https://crates.io/crates/digest/0.10.7)，SHA-256 为 `9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/digest-0.10.7/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/digest-0.10.7/LICENSE-MIT)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tubai-proxy.exe`。
+
+## 852. equivalent（Windows 原生媒体与时间轴）— 1.0.3
+
+- 来源为 [crates.io equivalent 1.0.3](https://crates.io/crates/equivalent/1.0.3)，SHA-256 为 `00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826`。
+- 许可为 Apache-2.0 OR MIT。[LICENSE-APACHE](materials/rust-subtitle-search/equivalent-1.0.3/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-subtitle-search/equivalent-1.0.3/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 853. etagere（Windows 原生媒体与时间轴）— 0.2.15
+
+- 来源为 [crates.io etagere 0.2.15](https://crates.io/crates/etagere/0.2.15)，SHA-256 为 `fc89bf99e5dc15954a60f707c1e09d7540e5cd9af85fa75caa0b510bc08c5342`。
+- 许可为 MIT/Apache-2.0。[LICENSE-APACHE](materials/rust-studio-media/etagere-0.2.15/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/etagere-0.2.15/LICENSE-MIT)
+- 使用位置为 `native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`。
+
+## 854. euclid（Windows 原生媒体与时间轴）— 0.22.14
+
+- 来源为 [crates.io euclid 0.22.14](https://crates.io/crates/euclid/0.22.14)，SHA-256 为 `f1a05365e3b1c6d1650318537c7460c6923f1abdd272ad6842baa2b509957a06`。
+- 许可为 MIT OR Apache-2.0。[COPYRIGHT](materials/rust-studio-media/euclid-0.22.14/COPYRIGHT) · [LICENSE-APACHE](materials/rust-studio-media/euclid-0.22.14/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/euclid-0.22.14/LICENSE-MIT)
+- 使用位置为 `native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`。
+
+## 855. fastrand（Windows 原生媒体与时间轴）— 2.5.0
+
+- 来源为 [crates.io fastrand 2.5.0](https://crates.io/crates/fastrand/2.5.0)，SHA-256 为 `da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223`。
+- 许可为 Apache-2.0 OR MIT。[LICENSE-APACHE](materials/rust-studio-core/fastrand-2.5.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/fastrand-2.5.0/LICENSE-MIT)
+- 使用位置为 `native/tubai-proxy.exe`。
+
+## 856. fdeflate（Windows 原生媒体与时间轴）— 0.3.7
+
+- 来源为 [crates.io fdeflate 0.3.7](https://crates.io/crates/fdeflate/0.3.7)，SHA-256 为 `1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-media/fdeflate-0.3.7/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/fdeflate-0.3.7/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 857. flate2（Windows 原生媒体与时间轴）— 1.1.11
+
+- 来源为 [crates.io flate2 1.1.11](https://crates.io/crates/flate2/1.1.11)，SHA-256 为 `626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/flate2-1.1.11/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/flate2-1.1.11/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 858. foldhash（Windows 原生媒体与时间轴）— 0.2.0
+
+- 来源为 [crates.io foldhash 0.2.0](https://crates.io/crates/foldhash/0.2.0)，SHA-256 为 `77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb`。
+- 许可为 Zlib。[LICENSE](materials/rust-subtitle-search/foldhash-0.2.0/LICENSE)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 859. font-types（Windows 原生媒体与时间轴）— 0.12.7
+
+- 来源为 [crates.io font-types 0.12.7](https://crates.io/crates/font-types/0.12.7)，SHA-256 为 `835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/font-types-0.12.7/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/font-types-0.12.7/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 860. generic-array（Windows 原生媒体与时间轴）— 0.14.7
+
+- 来源为 [crates.io generic-array 0.14.7](https://crates.io/crates/generic-array/0.14.7)，SHA-256 为 `85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a`。
+- 许可为 MIT。[LICENSE](materials/rust-studio-core/generic-array-0.14.7/LICENSE)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tubai-proxy.exe`。
+
+## 861. getrandom（Windows 原生媒体与时间轴）— 0.4.4
+
+- 来源为 [crates.io getrandom 0.4.4](https://crates.io/crates/getrandom/0.4.4)，SHA-256 为 `5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/getrandom-0.4.4/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/getrandom-0.4.4/LICENSE-MIT)
+- 使用位置为 `native/tubai-proxy.exe`。
+
+## 862. glam（Windows 原生媒体与时间轴）— 0.34.3
+
+- 来源为 [crates.io glam 0.34.3](https://crates.io/crates/glam/0.34.3)，SHA-256 为 `627003914c6057c9c8f0832ee4f870b5a4f599d0cfa83f4072675114860cd0ff`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/glam-0.34.3/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/glam-0.34.3/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`。
+
+## 863. glow（Windows 原生媒体与时间轴）— 0.18.0
+
+- 来源为 [crates.io glow 0.18.0](https://crates.io/crates/glow/0.18.0)，SHA-256 为 `263218b0ba2b0715c3370fb04674f5f8aa331594b521c94ff0a8e4a8472d1386`。
+- 许可为 MIT OR Apache-2.0 OR Zlib。[LICENSE-APACHE](materials/rust/glow-0.18.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/glow-0.18.0/LICENSE-MIT) · [LICENSE-ZLIB](materials/rust/glow-0.18.0/LICENSE-ZLIB)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`。
+
+## 864. glutin_wgl_sys（Windows 原生媒体与时间轴）— 0.6.1
+
+- 来源为 [crates.io glutin_wgl_sys 0.6.1](https://crates.io/crates/glutin_wgl_sys/0.6.1)，SHA-256 为 `2c4ee00b289aba7a9e5306d57c2d05499b2e5dc427f84ac708bd2c090212cf3e`。
+- 许可为 Apache-2.0。[LICENSE](materials/rust/glutin_wgl_sys-0.6.1/LICENSE)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`。
+
+## 865. gpu-allocator（Windows 原生媒体与时间轴）— 0.28.0
+
+- 来源为 [crates.io gpu-allocator 0.28.0](https://crates.io/crates/gpu-allocator/0.28.0)，SHA-256 为 `51255ea7cfaadb6c5f1528d43e92a82acb2b96c43365989a28b2d44ee38f8795`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/gpu-allocator-0.28.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/gpu-allocator-0.28.0/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 866. half（Windows 原生媒体与时间轴）— 2.7.1
+
+- 来源为 [crates.io half 2.7.1](https://crates.io/crates/half/2.7.1)，SHA-256 为 `6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/half-2.7.1/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/half-2.7.1/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 867. harfrust（Windows 原生媒体与时间轴）— 0.16.2
+
+- 来源为 [crates.io harfrust 0.16.2](https://crates.io/crates/harfrust/0.16.2)，SHA-256 为 `d29463af2039b1bd7ccf60cb9f11fafbfe14b18ab6fb1790dab57aba456e155f`。
+- 许可为 MIT。[LICENSE](materials/rust/harfrust-0.16.2/LICENSE) · [LICENSE-UNICODE](materials/rust/harfrust-0.16.2/LICENSE-UNICODE)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 868. hashbrown（Windows 原生媒体与时间轴）— 0.16.1
+
+- 来源为 [crates.io hashbrown 0.16.1](https://crates.io/crates/hashbrown/0.16.1)，SHA-256 为 `841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-subtitle-search/hashbrown-0.16.1/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-subtitle-search/hashbrown-0.16.1/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 869. hashbrown（Windows 原生媒体与时间轴）— 0.17.2
+
+- 来源为 [crates.io hashbrown 0.17.2](https://crates.io/crates/hashbrown/0.17.2)，SHA-256 为 `735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-subtitle-search/hashbrown-0.17.2/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-subtitle-search/hashbrown-0.17.2/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 870. indexmap（Windows 原生媒体与时间轴）— 2.15.0
+
+- 来源为 [crates.io indexmap 2.15.0](https://crates.io/crates/indexmap/2.15.0)，SHA-256 为 `79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78`。
+- 许可为 Apache-2.0 OR MIT。[LICENSE-APACHE](materials/rust-subtitle-search/indexmap-2.15.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-subtitle-search/indexmap-2.15.0/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 871. itoa（Windows 原生媒体与时间轴）— 1.0.19
+
+- 来源为 [crates.io itoa 1.0.19](https://crates.io/crates/itoa/1.0.19)，SHA-256 为 `3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/itoa-1.0.19/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/itoa-1.0.19/LICENSE-MIT)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tubai-proxy.exe`、`tb_caption_fx.pyd`。
+
+## 872. khronos-egl（Windows 原生媒体与时间轴）— 6.0.0
+
+- 来源为 [crates.io khronos-egl 6.0.0](https://crates.io/crates/khronos-egl/6.0.0)，SHA-256 为 `6aae1df220ece3c0ada96b8153459b67eebe9ae9212258bb0134ae60416fdf76`。
+- 许可为 MIT/Apache-2.0。[LICENSE-APACHE](materials/rust/khronos-egl-6.0.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/khronos-egl-6.0.0/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`。
+
+## 873. libc（Windows 原生媒体与时间轴）— 0.2.191
+
+- 来源为 [crates.io libc 0.2.191](https://crates.io/crates/libc/0.2.191)，SHA-256 为 `65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/libc-0.2.191/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/libc-0.2.191/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 874. libloading（Windows 原生媒体与时间轴）— 0.8.9
+
+- 来源为 [crates.io libloading 0.8.9](https://crates.io/crates/libloading/0.8.9)，SHA-256 为 `d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55`。
+- 许可为 ISC。[LICENSE](materials/rust/libloading-0.8.9/LICENSE)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 875. libm（Windows 原生媒体与时间轴）— 0.2.16
+
+- 来源为 [crates.io libm 0.2.16](https://crates.io/crates/libm/0.2.16)，SHA-256 为 `b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981`。
+- 许可为 MIT。[LICENSE.txt](materials/rust/libm-0.2.16/LICENSE.txt)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 876. lock_api（Windows 原生媒体与时间轴）— 0.4.14
+
+- 来源为 [crates.io lock_api 0.4.14](https://crates.io/crates/lock_api/0.4.14)，SHA-256 为 `224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/lock_api-0.4.14/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/lock_api-0.4.14/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 877. log（Windows 原生媒体与时间轴）— 0.4.35
+
+- 来源为 [crates.io log 0.4.35](https://crates.io/crates/log/0.4.35)，SHA-256 为 `5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/log-0.4.35/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/log-0.4.35/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 878. macro_rules_attribute（Windows 原生媒体与时间轴）— 0.2.3
+
+- 来源为 [crates.io macro_rules_attribute 0.2.3](https://crates.io/crates/macro_rules_attribute/0.2.3)，SHA-256 为 `b3ae8f6d608c795738406608304d30a2dfbdc8e58e44f7ba43236da5208ded3c`。
+- 许可为 Apache-2.0 OR MIT OR Zlib。[LICENSE-APACHE](materials/rust/macro_rules_attribute-0.2.3/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/macro_rules_attribute-0.2.3/LICENSE-MIT) · [LICENSE-ZLIB](materials/rust/macro_rules_attribute-0.2.3/LICENSE-ZLIB)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 879. memchr（Windows 原生媒体与时间轴）— 2.8.4
+
+- 来源为 [crates.io memchr 2.8.4](https://crates.io/crates/memchr/2.8.4)，SHA-256 为 `4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36`。
+- 许可为 Unlicense OR MIT。[COPYING](materials/rust-studio-core/memchr-2.8.4/COPYING) · [LICENSE-MIT](materials/rust-studio-core/memchr-2.8.4/LICENSE-MIT) · [UNLICENSE](materials/rust-studio-core/memchr-2.8.4/UNLICENSE)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tubai-proxy.exe`、`tb_caption_fx.pyd`。
+
+## 880. miniz_oxide（Windows 原生媒体与时间轴）— 0.8.9
+
+- 来源为 [crates.io miniz_oxide 0.8.9](https://crates.io/crates/miniz_oxide/0.8.9)，SHA-256 为 `1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316`。
+- 许可为 MIT OR Zlib OR Apache-2.0。[LICENSE](materials/rust-studio-media/miniz_oxide-0.8.9/LICENSE) · [LICENSE-APACHE.md](materials/rust-studio-media/miniz_oxide-0.8.9/LICENSE-APACHE.md) · [LICENSE-MIT.md](materials/rust-studio-media/miniz_oxide-0.8.9/LICENSE-MIT.md) · [LICENSE-ZLIB.md](materials/rust-studio-media/miniz_oxide-0.8.9/LICENSE-ZLIB.md)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 881. miniz_oxide（Windows 原生媒体与时间轴）— 0.9.1
+
+- 来源为 [crates.io miniz_oxide 0.9.1](https://crates.io/crates/miniz_oxide/0.9.1)，SHA-256 为 `b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c`。
+- 许可为 MIT OR Zlib OR Apache-2.0。[LICENSE](materials/rust/miniz_oxide-0.9.1/LICENSE) · [LICENSE-APACHE.md](materials/rust/miniz_oxide-0.9.1/LICENSE-APACHE.md) · [LICENSE-MIT.md](materials/rust/miniz_oxide-0.9.1/LICENSE-MIT.md) · [LICENSE-ZLIB.md](materials/rust/miniz_oxide-0.9.1/LICENSE-ZLIB.md)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 882. naga（Windows 原生媒体与时间轴）— 31.0.1
+
+- 来源为 [crates.io naga 31.0.1](https://crates.io/crates/naga/31.0.1)，SHA-256 为 `17ba9a16a6cd50901d4f029de1ad351bd014bcc23d883c66f1911b0f27b7f508`。
+- 许可为 MIT OR Apache-2.0。[LICENSE.APACHE](materials/rust/naga-31.0.1/LICENSE.APACHE) · [LICENSE.MIT](materials/rust/naga-31.0.1/LICENSE.MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 883. naga-types（Windows 原生媒体与时间轴）— 31.0.1
+
+- 来源为 [crates.io naga-types 31.0.1](https://crates.io/crates/naga-types/31.0.1)，SHA-256 为 `2428c828d90a9e4a88a0ad1a1e963136a5ae7e852c3bd9c120d6e0cdafa80cc3`。
+- 许可为 MIT OR Apache-2.0。[LICENSE.APACHE](materials/rust/naga-types-31.0.1/LICENSE.APACHE) · [LICENSE.MIT](materials/rust/naga-types-31.0.1/LICENSE.MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 884. num-traits（Windows 原生媒体与时间轴）— 0.2.19
+
+- 来源为 [crates.io num-traits 0.2.19](https://crates.io/crates/num-traits/0.2.19)，SHA-256 为 `071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/num-traits-0.2.19/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/num-traits-0.2.19/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 885. once_cell（Windows 原生媒体与时间轴）— 1.21.4
+
+- 来源为 [crates.io once_cell 1.21.4](https://crates.io/crates/once_cell/1.21.4)，SHA-256 为 `9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/once_cell-1.21.4/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/once_cell-1.21.4/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`native/tubai-proxy.exe`、`tb_caption_fx.pyd`。
+
+## 886. ordered-float（Windows 原生媒体与时间轴）— 5.4.0
+
+- 来源为 [crates.io ordered-float 5.4.0](https://crates.io/crates/ordered-float/5.4.0)，SHA-256 为 `c860fd3227ca4ac3cc032e2cd20cba3f02ccdf4b610538f8ee6584d56bb62e96`。
+- 许可为 MIT。[LICENSE-MIT](materials/rust/ordered-float-5.4.0/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 887. parking_lot（Windows 原生媒体与时间轴）— 0.12.5
+
+- 来源为 [crates.io parking_lot 0.12.5](https://crates.io/crates/parking_lot/0.12.5)，SHA-256 为 `93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/parking_lot-0.12.5/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/parking_lot-0.12.5/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 888. parking_lot_core（Windows 原生媒体与时间轴）— 0.9.12
+
+- 来源为 [crates.io parking_lot_core 0.9.12](https://crates.io/crates/parking_lot_core/0.9.12)，SHA-256 为 `2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/parking_lot_core-0.9.12/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/parking_lot_core-0.9.12/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 889. png（Windows 原生媒体与时间轴）— 0.17.16
+
+- 来源为 [crates.io png 0.17.16](https://crates.io/crates/png/0.17.16)，SHA-256 为 `82151a2fc869e011c153adc57cf2789ccb8d9906ce52c0b39a6b5697749d7526`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-media/png-0.17.16/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/png-0.17.16/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 890. pollster（Windows 原生媒体与时间轴）— 1.0.3
+
+- 来源为 [crates.io pollster 1.0.3](https://crates.io/crates/pollster/1.0.3)，SHA-256 为 `7e9b9cf600136f5b976fbc5727d58c26e1ecab8ee23088d44ef1c7af793550ab`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/pollster-1.0.3/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/pollster-1.0.3/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 891. presser（Windows 原生媒体与时间轴）— 0.3.1
+
+- 来源为 [crates.io presser 0.3.1](https://crates.io/crates/presser/0.3.1)，SHA-256 为 `e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/presser-0.3.1/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/presser-0.3.1/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 892. profiling（Windows 原生媒体与时间轴）— 1.0.18
+
+- 来源为 [crates.io profiling 1.0.18](https://crates.io/crates/profiling/1.0.18)，SHA-256 为 `3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5`。
+- 许可为 MIT OR Apache-2.0。[apache-2.0.txt](materials/common/apache-2.0.txt)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 893. pyo3（Windows 原生媒体与时间轴）— 0.30.1
+
+- 来源为 [crates.io pyo3 0.30.1](https://crates.io/crates/pyo3/0.30.1)，SHA-256 为 `229ca13b8a15bb0d1487b81ab975bfcd97513416499a8312011b6036e42e0de4`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/pyo3-0.30.1/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/pyo3-0.30.1/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 894. pyo3-ffi（Windows 原生媒体与时间轴）— 0.30.1
+
+- 来源为 [crates.io pyo3-ffi 0.30.1](https://crates.io/crates/pyo3-ffi/0.30.1)，SHA-256 为 `5e7ff73c555c286d212d4ce7e5fbda845a973c4f61bd5f160f5f2c3c2a04d1c4`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/pyo3-ffi-0.30.1/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/pyo3-ffi-0.30.1/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 895. range-alloc（Windows 原生媒体与时间轴）— 0.1.5
+
+- 来源为 [crates.io range-alloc 0.1.5](https://crates.io/crates/range-alloc/0.1.5)，SHA-256 为 `ca45419789ae5a7899559e9512e58ca889e41f04f1f2445e9f4b290ceccd1d08`。
+- 许可为 MIT OR Apache-2.0。[LICENSE.APACHE](materials/rust/range-alloc-0.1.5/LICENSE.APACHE) · [LICENSE.MIT](materials/rust/range-alloc-0.1.5/LICENSE.MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 896. raw-window-handle（Windows 原生媒体与时间轴）— 0.6.2
+
+- 来源为 [crates.io raw-window-handle 0.6.2](https://crates.io/crates/raw-window-handle/0.6.2)，SHA-256 为 `20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539`。
+- 许可为 MIT OR Apache-2.0 OR Zlib。[LICENSE-APACHE.md](materials/rust/raw-window-handle-0.6.2/LICENSE-APACHE.md) · [LICENSE-MIT.md](materials/rust/raw-window-handle-0.6.2/LICENSE-MIT.md) · [LICENSE-ZLIB.md](materials/rust/raw-window-handle-0.6.2/LICENSE-ZLIB.md)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 897. read-fonts（Windows 原生媒体与时间轴）— 0.47.0
+
+- 来源为 [crates.io read-fonts 0.47.0](https://crates.io/crates/read-fonts/0.47.0)，SHA-256 为 `a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/read-fonts-0.47.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/read-fonts-0.47.0/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 898. renderdoc-sys（Windows 原生媒体与时间轴）— 1.1.0
+
+- 来源为 [crates.io renderdoc-sys 1.1.0](https://crates.io/crates/renderdoc-sys/1.1.0)，SHA-256 为 `19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/renderdoc-sys-1.1.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/renderdoc-sys-1.1.0/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 899. rustc-hash（Windows 原生媒体与时间轴）— 1.1.0
+
+- 来源为 [crates.io rustc-hash 1.1.0](https://crates.io/crates/rustc-hash/1.1.0)，SHA-256 为 `08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2`。
+- 许可为 Apache-2.0/MIT。[LICENSE-APACHE](materials/rust/rustc-hash-1.1.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/rustc-hash-1.1.0/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 900. scopeguard（Windows 原生媒体与时间轴）— 1.2.0
+
+- 来源为 [crates.io scopeguard 1.2.0](https://crates.io/crates/scopeguard/1.2.0)，SHA-256 为 `94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/scopeguard-1.2.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/scopeguard-1.2.0/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 901. serde（Windows 原生媒体与时间轴）— 1.0.230
+
+- 来源为 [crates.io serde 1.0.230](https://crates.io/crates/serde/1.0.230)，SHA-256 为 `8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/serde-1.0.230/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/serde-1.0.230/LICENSE-MIT)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tubai-proxy.exe`、`tb_caption_fx.pyd`。
+
+## 902. serde_core（Windows 原生媒体与时间轴）— 1.0.230
+
+- 来源为 [crates.io serde_core 1.0.230](https://crates.io/crates/serde_core/1.0.230)，SHA-256 为 `10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/serde_core-1.0.230/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/serde_core-1.0.230/LICENSE-MIT)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tubai-proxy.exe`、`tb_caption_fx.pyd`。
+
+## 903. serde_json（Windows 原生媒体与时间轴）— 1.0.157
+
+- 来源为 [crates.io serde_json 1.0.157](https://crates.io/crates/serde_json/1.0.157)，SHA-256 为 `debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/serde_json-1.0.157/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/serde_json-1.0.157/LICENSE-MIT)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tubai-proxy.exe`、`tb_caption_fx.pyd`。
+
+## 904. sha2（Windows 原生媒体与时间轴）— 0.10.9
+
+- 来源为 [crates.io sha2 0.10.9](https://crates.io/crates/sha2/0.10.9)，SHA-256 为 `a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/sha2-0.10.9/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/sha2-0.10.9/LICENSE-MIT)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tubai-proxy.exe`。
+
+## 905. simd-adler32（Windows 原生媒体与时间轴）— 0.3.10
+
+- 来源为 [crates.io simd-adler32 0.3.10](https://crates.io/crates/simd-adler32/0.3.10)，SHA-256 为 `3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea`。
+- 许可为 MIT。[LICENSE.md](materials/rust-studio-media/simd-adler32-0.3.10/LICENSE.md)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 906. skrifa（Windows 原生媒体与时间轴）— 0.50.0
+
+- 来源为 [crates.io skrifa 0.50.0](https://crates.io/crates/skrifa/0.50.0)，SHA-256 为 `e85ba678a6023a063d0a78c8770f1c166674ef46af13523d05eff67430f79dfe`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/skrifa-0.50.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/skrifa-0.50.0/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 907. smallvec（Windows 原生媒体与时间轴）— 1.16.7
+
+- 来源为 [crates.io smallvec 1.16.7](https://crates.io/crates/smallvec/1.16.7)，SHA-256 为 `a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-media/smallvec-1.16.7/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/smallvec-1.16.7/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 908. spirv（Windows 原生媒体与时间轴）— 0.4.0+sdk-1.4.341.0
+
+- 来源为 [crates.io spirv 0.4.0+sdk-1.4.341.0](https://crates.io/crates/spirv/0.4.0+sdk-1.4.341.0)，SHA-256 为 `d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f`。
+- 许可为 Apache-2.0。[apache-2.0.txt](materials/common/apache-2.0.txt)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 909. stable_deref_trait（Windows 原生媒体与时间轴）— 1.2.1
+
+- 来源为 [crates.io stable_deref_trait 1.2.1](https://crates.io/crates/stable_deref_trait/1.2.1)，SHA-256 为 `6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/stable_deref_trait-1.2.1/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/stable_deref_trait-1.2.1/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 910. static_assertions（Windows 原生媒体与时间轴）— 1.1.0
+
+- 来源为 [crates.io static_assertions 1.1.0](https://crates.io/crates/static_assertions/1.1.0)，SHA-256 为 `a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust/static_assertions-1.1.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/static_assertions-1.1.0/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 911. strict-num（Windows 原生媒体与时间轴）— 0.1.1
+
+- 来源为 [crates.io strict-num 0.1.1](https://crates.io/crates/strict-num/0.1.1)，SHA-256 为 `6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731`。
+- 许可为 MIT。[LICENSE](materials/rust/strict-num-0.1.1/LICENSE)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 912. svg_fmt（Windows 原生媒体与时间轴）— 0.4.5
+
+- 来源为 [crates.io svg_fmt 0.4.5](https://crates.io/crates/svg_fmt/0.4.5)，SHA-256 为 `0193cc4331cfd2f3d2011ef287590868599a2f33c3e69bc22c1a3d3acf9e02fb`。
+- 许可为 MIT/Apache-2.0。[apache-2.0.txt](materials/common/apache-2.0.txt)
+- 使用位置为 `native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`。
+
+## 913. tempfile（Windows 原生媒体与时间轴）— 3.27.0
+
+- 来源为 [crates.io tempfile 3.27.0](https://crates.io/crates/tempfile/3.27.0)，SHA-256 为 `32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-core/tempfile-3.27.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/tempfile-3.27.0/LICENSE-MIT)
+- 使用位置为 `native/tubai-proxy.exe`。
+
+## 914. thiserror（Windows 原生媒体与时间轴）— 2.0.24
+
+- 来源为 [crates.io thiserror 2.0.24](https://crates.io/crates/thiserror/2.0.24)，SHA-256 为 `c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6`。
+- 许可为 MIT OR Apache-2.0。[LICENSE-APACHE](materials/rust-studio-media/thiserror-2.0.24/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/thiserror-2.0.24/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 915. tiny-skia（Windows 原生媒体与时间轴）— 0.11.4
+
+- 来源为 [crates.io tiny-skia 0.11.4](https://crates.io/crates/tiny-skia/0.11.4)，SHA-256 为 `83d13394d44dae3207b52a326c0c85a8bf87f1541f23b0d143811088497b09ab`。
+- 许可为 BSD-3-Clause。[LICENSE](materials/rust/tiny-skia-0.11.4/LICENSE)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 916. tiny-skia-path（Windows 原生媒体与时间轴）— 0.11.4
+
+- 来源为 [crates.io tiny-skia-path 0.11.4](https://crates.io/crates/tiny-skia-path/0.11.4)，SHA-256 为 `9c9e7fc0c2e86a30b117d0462aa261b72b7a99b7ebd7deb3a14ceda95c5bdc93`。
+- 许可为 BSD-3-Clause。[LICENSE](materials/rust/tiny-skia-path-0.11.4/LICENSE)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 917. typenum（Windows 原生媒体与时间轴）— 1.20.1
+
+- 来源为 [crates.io typenum 1.20.1](https://crates.io/crates/typenum/1.20.1)，SHA-256 为 `b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20`。
+- 许可为 MIT OR Apache-2.0。[LICENSE](materials/rust-studio-core/typenum-1.20.1/LICENSE) · [LICENSE-APACHE](materials/rust-studio-core/typenum-1.20.1/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-core/typenum-1.20.1/LICENSE-MIT)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tubai-proxy.exe`。
+
+## 918. unicode-bidi（Windows 原生媒体与时间轴）— 0.3.18
+
+- 来源为 [crates.io unicode-bidi 0.3.18](https://crates.io/crates/unicode-bidi/0.3.18)，SHA-256 为 `5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5`。
+- 许可为 MIT OR Apache-2.0。[COPYRIGHT](materials/rust-studio-media/unicode-bidi-0.3.18/COPYRIGHT) · [LICENSE-APACHE](materials/rust-studio-media/unicode-bidi-0.3.18/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/unicode-bidi-0.3.18/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 919. unicode-ident（Windows 原生媒体与时间轴）— 1.0.27
+
+- 来源为 [crates.io unicode-ident 1.0.27](https://crates.io/crates/unicode-ident/1.0.27)，SHA-256 为 `a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563`。
+- 许可为 (MIT OR Apache-2.0) AND Unicode-3.0。[LICENSE-APACHE](materials/rust/unicode-ident-1.0.27/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/unicode-ident-1.0.27/LICENSE-MIT) · [LICENSE-UNICODE](materials/rust/unicode-ident-1.0.27/LICENSE-UNICODE)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 920. unicode-properties（Windows 原生媒体与时间轴）— 0.1.5
+
+- 来源为 [crates.io unicode-properties 0.1.5](https://crates.io/crates/unicode-properties/0.1.5)，SHA-256 为 `993ad287eb20e8ba755312801cfe1413e0f25d604075863acaddca10b04c1833`。
+- 许可为 (MIT OR Apache-2.0) AND Unicode-3.0。[COPYRIGHT](materials/rust-studio-media/unicode-properties-0.1.5/COPYRIGHT) · [LICENSE-APACHE](materials/rust-studio-media/unicode-properties-0.1.5/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/unicode-properties-0.1.5/LICENSE-MIT) · [LICENSE-UNICODE](materials/rust-studio-media/unicode-properties-0.1.5/LICENSE-UNICODE)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 921. unicode-segmentation（Windows 原生媒体与时间轴）— 1.14.0
+
+- 来源为 [crates.io unicode-segmentation 1.14.0](https://crates.io/crates/unicode-segmentation/1.14.0)，SHA-256 为 `8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc`。
+- 许可为 MIT OR Apache-2.0。[COPYRIGHT](materials/rust-studio-media/unicode-segmentation-1.14.0/COPYRIGHT) · [LICENSE-APACHE](materials/rust-studio-media/unicode-segmentation-1.14.0/LICENSE-APACHE) · [LICENSE-MIT](materials/rust-studio-media/unicode-segmentation-1.14.0/LICENSE-MIT)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 922. unicode-width（Windows 原生媒体与时间轴）— 0.2.3
+
+- 来源为 [crates.io unicode-width 0.2.3](https://crates.io/crates/unicode-width/0.2.3)，SHA-256 为 `ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557`。
+- 许可为 MIT OR Apache-2.0。[COPYRIGHT](materials/rust/unicode-width-0.2.3/COPYRIGHT) · [LICENSE-APACHE](materials/rust/unicode-width-0.2.3/LICENSE-APACHE) · [LICENSE-MIT](materials/rust/unicode-width-0.2.3/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 923. wgpu（Windows 原生媒体与时间轴）— 31.0.1
+
+- 来源为 [crates.io wgpu 31.0.1](https://crates.io/crates/wgpu/31.0.1)，SHA-256 为 `317ad7329421c30fe5a69a906f730dc07af8a20df6341d9289fcff9af7a9b4cf`。
+- 许可为 MIT OR Apache-2.0。[LICENSE.APACHE](materials/rust/wgpu-31.0.1/LICENSE.APACHE) · [LICENSE.MIT](materials/rust/wgpu-31.0.1/LICENSE.MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 924. wgpu-core（Windows 原生媒体与时间轴）— 31.0.1
+
+- 来源为 [crates.io wgpu-core 31.0.1](https://crates.io/crates/wgpu-core/31.0.1)，SHA-256 为 `6db6d9be1e22e62742c9471baaa551f6a24accc60ae49deb1c57e43555072827`。
+- 许可为 MIT OR Apache-2.0。[LICENSE.APACHE](materials/rust/wgpu-core-31.0.1/LICENSE.APACHE) · [LICENSE.MIT](materials/rust/wgpu-core-31.0.1/LICENSE.MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 925. wgpu-core-deps-windows（Windows 原生媒体与时间轴）— 31.0.1
+
+- 来源为 [crates.io wgpu-core-deps-windows 31.0.1](https://crates.io/crates/wgpu-core-deps-windows/31.0.1)，SHA-256 为 `e74fbf1552b6da5fde02f849a941b88f3758e739f1a4d28eef9a5bce03b7a0c9`。
+- 许可为 MIT OR Apache-2.0。[LICENSE.APACHE](materials/rust/wgpu-core-deps-windows-31.0.1/LICENSE.APACHE) · [LICENSE.MIT](materials/rust/wgpu-core-deps-windows-31.0.1/LICENSE.MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 926. wgpu-hal（Windows 原生媒体与时间轴）— 31.0.1
+
+- 来源为 [crates.io wgpu-hal 31.0.1](https://crates.io/crates/wgpu-hal/31.0.1)，SHA-256 为 `97ba5a341557bbb85a670e1f710ea500d069013d4add5b23eea7548a3755e2db`。
+- 许可为 MIT OR Apache-2.0。[LICENSE.APACHE](materials/rust/wgpu-hal-31.0.1/LICENSE.APACHE) · [LICENSE.MIT](materials/rust/wgpu-hal-31.0.1/LICENSE.MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 927. wgpu-naga-bridge（Windows 原生媒体与时间轴）— 31.0.1
+
+- 来源为 [crates.io wgpu-naga-bridge 31.0.1](https://crates.io/crates/wgpu-naga-bridge/31.0.1)，SHA-256 为 `c4f06350741a4f03d1e075819766f5424b5fd5dafa7b3d150db2d1bda3901229`。
+- 许可为 MIT OR Apache-2.0。[LICENSE.APACHE](materials/rust/wgpu-naga-bridge-31.0.1/LICENSE.APACHE) · [LICENSE.MIT](materials/rust/wgpu-naga-bridge-31.0.1/LICENSE.MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 928. wgpu-sync（Windows 原生媒体与时间轴）— 31.0.1
+
+- 来源为 [crates.io wgpu-sync 31.0.1](https://crates.io/crates/wgpu-sync/31.0.1)，SHA-256 为 `3d69b34b28350a5c6690d7023ebf72be32c9d1abed381045a0b6bdc067f20ba8`。
+- 许可为 MIT OR Apache-2.0。[LICENSE.APACHE](materials/rust/wgpu-sync-31.0.1/LICENSE.APACHE) · [LICENSE.MIT](materials/rust/wgpu-sync-31.0.1/LICENSE.MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 929. wgpu-types（Windows 原生媒体与时间轴）— 31.0.1
+
+- 来源为 [crates.io wgpu-types 31.0.1](https://crates.io/crates/wgpu-types/31.0.1)，SHA-256 为 `0862eb6089dfbf04cf0a669346e700bd80299dba6c523c648b0d3fa57b155878`。
+- 许可为 MIT OR Apache-2.0。[LICENSE.APACHE](materials/rust/wgpu-types-31.0.1/LICENSE.APACHE) · [LICENSE.MIT](materials/rust/wgpu-types-31.0.1/LICENSE.MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 930. windows（Windows 原生媒体与时间轴）— 0.62.2
+
+- 来源为 [crates.io windows 0.62.2](https://crates.io/crates/windows/0.62.2)，SHA-256 为 `527fadee13e0c05939a6a05d5bd6eec6cd2e3dbd648b9f8e447c6518133d8580`。
+- 许可为 MIT OR Apache-2.0。[license-apache-2.0](materials/rust/windows-0.62.2/license-apache-2.0) · [license-mit](materials/rust/windows-0.62.2/license-mit)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 931. windows-collections（Windows 原生媒体与时间轴）— 0.3.2
+
+- 来源为 [crates.io windows-collections 0.3.2](https://crates.io/crates/windows-collections/0.3.2)，SHA-256 为 `23b2d95af1a8a14a3c7367e1ed4fc9c20e0a26e79551b1454d72583c97cc6610`。
+- 许可为 MIT OR Apache-2.0。[license-apache-2.0](materials/rust/windows-collections-0.3.2/license-apache-2.0) · [license-mit](materials/rust/windows-collections-0.3.2/license-mit)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 932. windows-core（Windows 原生媒体与时间轴）— 0.62.2
+
+- 来源为 [crates.io windows-core 0.62.2](https://crates.io/crates/windows-core/0.62.2)，SHA-256 为 `b8e83a14d34d0623b51dce9581199302a221863196a1dde71a7663a4c2be9deb`。
+- 许可为 MIT OR Apache-2.0。[license-apache-2.0](materials/rust/windows-core-0.62.2/license-apache-2.0) · [license-mit](materials/rust/windows-core-0.62.2/license-mit)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 933. windows-future（Windows 原生媒体与时间轴）— 0.3.2
+
+- 来源为 [crates.io windows-future 0.3.2](https://crates.io/crates/windows-future/0.3.2)，SHA-256 为 `e1d6f90251fe18a279739e78025bd6ddc52a7e22f921070ccdc67dde84c605cb`。
+- 许可为 MIT OR Apache-2.0。[license-apache-2.0](materials/rust/windows-future-0.3.2/license-apache-2.0) · [license-mit](materials/rust/windows-future-0.3.2/license-mit)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 934. windows-link（Windows 原生媒体与时间轴）— 0.2.1
+
+- 来源为 [crates.io windows-link 0.2.1](https://crates.io/crates/windows-link/0.2.1)，SHA-256 为 `f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5`。
+- 许可为 MIT OR Apache-2.0。[license-apache-2.0](materials/rust-studio-core/windows-link-0.2.1/license-apache-2.0) · [license-mit](materials/rust-studio-core/windows-link-0.2.1/license-mit)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`native/tubai-proxy.exe`、`tb_caption_fx.pyd`。
+
+## 935. windows-numerics（Windows 原生媒体与时间轴）— 0.3.1
+
+- 来源为 [crates.io windows-numerics 0.3.1](https://crates.io/crates/windows-numerics/0.3.1)，SHA-256 为 `6e2e40844ac143cdb44aead537bbf727de9b044e107a0f1220392177d15b0f26`。
+- 许可为 MIT OR Apache-2.0。[license-apache-2.0](materials/rust/windows-numerics-0.3.1/license-apache-2.0) · [license-mit](materials/rust/windows-numerics-0.3.1/license-mit)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 936. windows-result（Windows 原生媒体与时间轴）— 0.4.1
+
+- 来源为 [crates.io windows-result 0.4.1](https://crates.io/crates/windows-result/0.4.1)，SHA-256 为 `7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5`。
+- 许可为 MIT OR Apache-2.0。[license-apache-2.0](materials/rust/windows-result-0.4.1/license-apache-2.0) · [license-mit](materials/rust/windows-result-0.4.1/license-mit)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 937. windows-strings（Windows 原生媒体与时间轴）— 0.5.1
+
+- 来源为 [crates.io windows-strings 0.5.1](https://crates.io/crates/windows-strings/0.5.1)，SHA-256 为 `7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091`。
+- 许可为 MIT OR Apache-2.0。[license-apache-2.0](materials/rust/windows-strings-0.5.1/license-apache-2.0) · [license-mit](materials/rust/windows-strings-0.5.1/license-mit)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 938. windows-sys（Windows 原生媒体与时间轴）— 0.61.2
+
+- 来源为 [crates.io windows-sys 0.61.2](https://crates.io/crates/windows-sys/0.61.2)，SHA-256 为 `ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc`。
+- 许可为 MIT OR Apache-2.0。[license-apache-2.0](materials/rust-studio-core/windows-sys-0.61.2/license-apache-2.0) · [license-mit](materials/rust-studio-core/windows-sys-0.61.2/license-mit)
+- 使用位置为 `native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`native/tubai-proxy.exe`。
+
+## 939. windows-threading（Windows 原生媒体与时间轴）— 0.2.1
+
+- 来源为 [crates.io windows-threading 0.2.1](https://crates.io/crates/windows-threading/0.2.1)，SHA-256 为 `3949bd5b99cafdf1c7ca86b43ca564028dfe27d66958f2470940f73d86d75b37`。
+- 许可为 MIT OR Apache-2.0。[license-apache-2.0](materials/rust/windows-threading-0.2.1/license-apache-2.0) · [license-mit](materials/rust/windows-threading-0.2.1/license-mit)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 940. yoke（Windows 原生媒体与时间轴）— 0.8.4
+
+- 来源为 [crates.io yoke 0.8.4](https://crates.io/crates/yoke/0.8.4)，SHA-256 为 `417ef3fcf6c300b7dbd25c85531a746931c02ad536f3cf4786ed1e88223340b3`。
+- 许可为 Unicode-3.0。[LICENSE](materials/rust/yoke-0.8.4/LICENSE)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 941. zerocopy（Windows 原生媒体与时间轴）— 0.8.66
+
+- 来源为 [crates.io zerocopy 0.8.66](https://crates.io/crates/zerocopy/0.8.66)，SHA-256 为 `cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a`。
+- 许可为 BSD-2-Clause OR Apache-2.0 OR MIT。[LICENSE-APACHE](materials/rust/zerocopy-0.8.66/LICENSE-APACHE) · [LICENSE-BSD](materials/rust/zerocopy-0.8.66/LICENSE-BSD) · [LICENSE-MIT](materials/rust/zerocopy-0.8.66/LICENSE-MIT)
+- 使用位置为 `native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd`、`tb_caption_fx.pyd`。
+
+## 942. zerofrom（Windows 原生媒体与时间轴）— 0.1.8
+
+- 来源为 [crates.io zerofrom 0.1.8](https://crates.io/crates/zerofrom/0.1.8)，SHA-256 为 `0ec05a11813ea801ff6d75110ad09cd0824ddba17dfe17128ea0d5f68e6c5272`。
+- 许可为 Unicode-3.0。[LICENSE](materials/rust/zerofrom-0.1.8/LICENSE)
+- 使用位置为 `native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`tb_caption_fx.pyd`。
+
+## 943. zmij（Windows 原生媒体与时间轴）— 1.0.23
+
+- 来源为 [crates.io zmij 1.0.23](https://crates.io/crates/zmij/1.0.23)，SHA-256 为 `29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b`。
+- 许可为 MIT。[LICENSE-MIT](materials/rust-studio-core/zmij-1.0.23/LICENSE-MIT)
+- 使用位置为 `native/libtwobyte_cut_plan.rlib`、`native/tb_hevc_worker.exe`、`native/tb_media_export.exe`、`native/tb_media_runtime.dll`、`native/tb_playback.pyd`、`native/tubai-proxy.exe`、`tb_caption_fx.pyd`。
+
+## 944. NVIDIA nvEncodeAPI.h — n13.0.19.1
+
+[上游头文件](https://github.com/FFmpeg/nv-codec-headers/blob/n13.0.19.1/include/ffnvcodec/nvEncodeAPI.h)，Copyright (c) 2010-2024 NVIDIA Corporation。[MIT 许可原文](materials/rust-studio-media/nv-codec-headers-n13.0.19.1/LICENSE.txt)。本地仅移除末尾一个换行符。

@@ -18,7 +18,7 @@ from PySide6.QtCore import QLockFile
 from .export_issues import ExportIssue, export_issues, issues_from_error
 from .export_validation import validate_output
 from .output_delivery import StudioDelivery, length_ms, ranges
-from ..subtitle_rules.subtitle_translation import records_of, source_sha
+from ..subtitle_rules.subtitle_translation import read_records, source_sha
 from ..system.processes import run_hidden_subprocess
 
 
@@ -387,7 +387,7 @@ class Collection:
                 if asset is None or asset.offline or not Path(asset.canonical_source).is_file():
                     issues.append(ExportIssue("offline", "剪辑素材离线", clip.asset_id,
                                               track_id=track.id, start_ms=clip.timeline_in_ms))
-        records = records_of(p)
+        records = read_records(p)
         for cue in projected_cues(p, domain="timeline"):
             if cue.end_ms <= start or cue.start_ms >= end:
                 continue

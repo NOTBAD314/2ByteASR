@@ -16,7 +16,7 @@ from functools import lru_cache
 
 from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QFrame, QSizePolicy
+from PySide6.QtWidgets import QApplication, QFrame, QSizePolicy
 
 from ..i18n import current_language
 from .home_colours import Face, HomeColours, Plate, home_colours, mix
@@ -39,6 +39,20 @@ def brighter(colour: str, amount: float = 1.05) -> str:
 
 def plain_font(size: int, *, heavy: bool = False, playful: bool = False) -> QFont:
     """The interface face at ``size`` real px; heavy = the bundled 思源黑体 Heavy."""
+    app = QApplication.instance()
+    if app is not None and '_native_style' in app.__dict__:
+        # A card can measure and draw the same face hundreds of times during
+        # layout. Clients mutate their returned font (e.g. model name hinting).
+        return QFont(_native_font(size, heavy, playful, current_language() if heavy else ''))
+    return _make_font(size, heavy, playful)
+
+
+@lru_cache(maxsize=256)
+def _native_font(size, heavy, playful, language):
+    return _make_font(size, heavy, playful)
+
+
+def _make_font(size, heavy, playful):
     from .typography import application_font, heavy_font, playful_font
     font = application_font()
     if playful:
@@ -53,6 +67,19 @@ def plain_font(size: int, *, heavy: bool = False, playful: bool = False) -> QFon
 
 @lru_cache(maxsize=512)
 def _glyph(name: str, colour: str, device_px: int) -> QPixmap:
+    # The plate uses monochrome, solid-colour font icons. Keep one coverage
+    # mask per physical size and colour it without shaping the same glyph
+    # again. Other fonts, transparent ink and the classic path still use QTA.
+    if (isinstance(name, str) and name.startswith(('fa5s.', 'mdi6.')) and device_px <= 256
+            and colour != '#ffffff' and '_native_style' in QApplication.instance().__dict__):
+        ink = QColor(colour)
+        if ink.isValid() and ink.alpha() == 255:
+            picture = QPixmap(_glyph(name, '#ffffff', device_px))
+            if not picture.isNull():
+                with QPainter(picture) as paint:
+                    paint.setCompositionMode(QPainter.CompositionMode_SourceIn)
+                    paint.fillRect(picture.rect(), ink)
+                return picture
     import qtawesome as qta
     return qta.icon(name, color=colour).pixmap(QSize(device_px, device_px), 1.0)
 
@@ -302,13 +329,16 @@ class ThickButton(AnimatedButton):
 
     def _places(self, rect: QRectF) -> tuple:
         """(words that fit, left edge, icon side, gap) of the centred content."""
-        metrics = QFontMetricsF(self.text_font())
-        name, text = self.icon_name(), self.text().replace("&", "")
+        return self._measure_content(rect, QFontMetricsF(self.text_font()), self.icon_name())[:4]
+
+    def _measure_content(self, rect, metrics, name):
+        text = self.text().replace("&", "")
         side = self.px(self.text_size + 1) if name else 0
         gap = self.px(8) if name and text else 0
         room = rect.width() - 2 * min(self.px(self.pad), self.px(12)) - side - gap
         text = metrics.elidedText(text, Qt.TextElideMode.ElideRight, room) if text else ""
-        return text, rect.center().x() - (side + gap + metrics.horizontalAdvance(text)) / 2, side, gap
+        advance = metrics.horizontalAdvance(text)
+        return text, rect.center().x() - (side + gap + advance) / 2, side, gap, advance
 
     # 兔白 turns a gear and borrows a book (``design/bunny_button_fx.py``): the icon is drawn here, so
     # she asks where it is and how far it is turned; without an icon of its own the place stays empty.
@@ -328,7 +358,7 @@ class ThickButton(AnimatedButton):
         painter.setFont(font)
         metrics = QFontMetricsF(font)
         name = self.icon_name()
-        text, left, side, gap = self._places(rect)
+        text, left, side, gap, advance = self._measure_content(rect, metrics, name)
         if name and not self.icon().isNull():
             painter.save()
             painter.translate(left + side / 2, rect.center().y())
@@ -338,7 +368,7 @@ class ThickButton(AnimatedButton):
             painter.restore()
         if text:
             painter.setPen(QColor(face.ink))
-            painter.drawText(QRectF(left + side + gap, rect.top(), metrics.horizontalAdvance(text) + 4, rect.height()),
+            painter.drawText(QRectF(left + side + gap, rect.top(), advance + 4, rect.height()),
                              Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
 
 

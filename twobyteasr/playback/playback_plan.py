@@ -57,14 +57,94 @@ class IntervalIndex:
         return result
 
 
+def _source_key(path):
+    return str(path).replace("\\", "/").casefold()
+
+
+class SourceRates:
+    """Revision-local lookup of nominal source cadence and optional CFR grid."""
+
+    def __init__(self, assets):
+        self._missing = set()
+        self._index(assets)
+
+    def _index(self, assets):
+        self.by_path = {}
+        self.by_id = {}
+        self.rates = {}
+        for index, asset in enumerate(assets):
+            self.by_path.setdefault(_source_key(asset.canonical_source), index)
+            self.by_id[asset.asset_id] = index
+
+    def lookup(self, pool, path, asset_id=None):
+        # Keep indices, not detached asset objects. A freshly probed copy
+        # at the same position can have a new fingerprint or updated FPS.
+        key = _source_key(path)
+        index = self.by_id.get(asset_id)
+        asset = pool[index] if index is not None else None
+        if asset is None or asset.asset_id != asset_id or _source_key(asset.canonical_source) != key:
+            index = self.by_path.get(key)
+            if index is None and key in self._missing:
+                return None, None
+            if index is None or _source_key(pool[index].canonical_source) != key:
+                # A same-sized in-place reorder/relink can precede the
+                # revision notification. Repair once, including a negative
+                # result for a proxy path absent from the canonical pool.
+                self._index(pool)
+                index = self.by_id.get(asset_id)
+                if index is None or _source_key(pool[index].canonical_source) != key:
+                    index = self.by_path.get(key)
+                if index is None:
+                    self._missing.add(key)
+                    return None, None
+            asset = pool[index]
+        metadata = asset.video_metadata or {}
+        stamp = (getattr(asset, 'fingerprint', ''), metadata.get("frame_rate"), metadata.get("avg_frame_rate"),
+                 metadata.get("fps"), metadata.get("vfr"), metadata.get("variable_frame_rate"))
+        cached = self.rates.get(asset.asset_id)
+        if cached is None or cached[0] != stamp:
+            from ..timeline.media_edit_time import asset_frame_rate
+            nominal = asset_frame_rate(asset)
+            cfr = None if metadata.get("vfr") or metadata.get("variable_frame_rate") else nominal
+            cached = self.rates[asset.asset_id] = (stamp, (nominal, cfr))
+        return cached[1]
+
+
+def source_rates(project, path, *, asset_id=None, mapping_revision=None):
+    """Use the same media identity as the decoder. Never fall back to export settings."""
+    runtime = getattr(project, "_studio_state_runtime", None)
+    plan = getattr(runtime, "_playback_plan", None)
+    revision = getattr(runtime, "playback_revision", 0)
+    pool = getattr(project, "media_pool", ())
+    if (plan is not None and plan.revision == revision and plan.project_identity == id(project)
+            and len(plan.assets) == len(pool)):
+        if mapping_revision is not None:
+            if plan.rate_revision not in (None, mapping_revision):
+                plan.source_rates = SourceRates(pool)
+            plan.rate_revision = mapping_revision
+        return plan.source_rates.lookup(pool, path, asset_id)
+    # Before the first graph is ready, do not build a whole audio graph just
+    # to sample a caption. This lightweight index retires with the mapping.
+    stamp = id(project), id(pool), len(pool), revision
+    cached = getattr(runtime, "_source_rates", None)
+    if (cached is None or cached[0] != stamp
+            or mapping_revision is not None and cached[2] != mapping_revision):
+        cached = (stamp, SourceRates(pool), mapping_revision)
+        if runtime is not None:
+            runtime._source_rates = cached
+    return cached[1].lookup(pool, path, asset_id)
+
+
 def project_fps(project):
     """Frame rate of the project's reference picture, 0 when its media does not say."""
     reference = next((asset for asset in project.media_pool if asset.canonical_source == project.media.path), None)
     if reference is None:
         used = {clip.asset_id for track in project.video_tracks for clip in track.clips}
         reference = next((asset for asset in project.media_pool if asset.asset_id in used), None)
-    metadata = (reference.video_metadata or {}) if reference else {}
-    return float(metadata.get('fps') or (25 if not project.media.path else 0))
+    # Use the same exact probe fields as the active picture. The export
+    # settings still own any explicitly requested output cadence.
+    from ..timeline.media_edit_time import asset_frame_rate
+    return float(asset_frame_rate(reference) or (25 if not project.media.path else 0))
 
 
 def frame_duration_ms(fps):
@@ -116,6 +196,8 @@ class PlaybackPlan:
         self.project_identity = id(project)
         self.unified = None
         self.assets = {asset.asset_id: asset for asset in project.media_pool}
+        self.source_rates = SourceRates(self.assets.values())
+        self.rate_revision = None
         self.primary_track_id = primary_video_track_id(project)
         self.frame_ms = project_frame_ms(project)
         self.duration_ms = timeline_duration_ms(project)

@@ -9,11 +9,16 @@ import sys
 import threading
 
 _initial_settings = None
+_initial_settings_lock = threading.RLock()
 
 
 def settings_for_runtime(load):
-    """Keep dictionary identity for provider registries bound while Home was constructed."""
-    return load() if _initial_settings is None else _initial_settings
+    """Share one settings object even if an ASR stage starts before Home."""
+    global _initial_settings
+    with _initial_settings_lock:
+        if _initial_settings is None:
+            _initial_settings = load()
+        return _initial_settings
 
 
 def _object(path, *, strict=False):
@@ -129,12 +134,10 @@ class RecognitionUnavailable(RuntimeError):
 class RecognitionEntry:
     def __init__(self, root, launcher, build, *, on_verified=None):
         from ..storage.settings import load_runtime_settings
-        global _initial_settings
         core = sys.modules.get("subtitle_core")
-        settings = ((core.RUNTIME_SETTINGS,core.RUNTIME_SETTINGS_PATH,core.RUNTIME_SETTINGS_WARNINGS)
-                    if core is not None else load_runtime_settings())
-        if core is None:
-            _initial_settings = settings
+        # A background import can already be visible without having bound the settings yet.
+        settings = ((core.RUNTIME_SETTINGS, core.RUNTIME_SETTINGS_PATH, core.RUNTIME_SETTINGS_WARNINGS)
+                    if hasattr(core, "RUNTIME_SETTINGS_WARNINGS") else settings_for_runtime(load_runtime_settings))
         self.summary = HomeSummary(root, settings)
         self.launcher, self.build = launcher, build
         self._on_verified = on_verified
@@ -165,7 +168,8 @@ class RecognitionEntry:
                     self._on_verified()
                 self.modules = core, pipeline
                 self.summary = None
-                _initial_settings = None
+                with _initial_settings_lock:
+                    _initial_settings = None
         return self.modules
 
     def prewarm(self):

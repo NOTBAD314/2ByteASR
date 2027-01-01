@@ -959,7 +959,9 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
             if checked:
                 from .event_log import Sanitizer
                 sanitizer=instance.sanitizer if instance else Sanitizer()
-                self.content_preview.setPlainText("\n\n".join(f"{r['subtitle_id']}\n{sanitizer.string(r['text'])}\n{sanitizer.string(r['translation'])}" for r in self._selected))
+                from .support_privacy import selected_row
+                rows = (selected_row(row, sanitizer) for row in self._selected)
+                self.content_preview.setPlainText("\n\n".join(f"{r['subtitle_id']}\n{r['text']}\n{r['translation']}" for r in rows))
 
         # ---- export / copy / clean --------------------------------------
         def _choose_export(self):
@@ -1014,6 +1016,9 @@ def open_support_dialog(owner, page=None, *, settings_parent=None):
                 # Settings are optional. Keep the report usable, with an
                 # explicit missing entry rather than an unhandled GUI slot.
                 options['settings']={'_missing':[dict(stage='settings_summary',reason=type(exc).__name__)]}
+            if page is not None and options['scope'] in ('recent', 'session'):
+                from .support_snapshot import capture_studio
+                options['studio'] = capture_studio(page)
             self._export_ticket=object();owner._diagnostic_export_active=self._export_ticket
             self._exporting=True;self._jobs+=1
             self.export.setEnabled(False);self.folder.setEnabled(False);self.folder.hide();self.folder_action.setEnabled(False)

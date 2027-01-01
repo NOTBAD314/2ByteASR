@@ -1,0 +1,37 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "tb_media_runtime"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["python"]
+python = ["dep:pyo3", "tb_playback/bindings"]
+
+[dependencies]
+tb_hwencode = { path = "../tb_hwencode" }
+crossbeam-channel = "0.5"
+tb-gpu = { path = "../twobyte_engine/crates/tb-gpu" }
+tb-scene = { path = "../twobyte_engine/crates/tb-scene" }
+tb_playback = { path = "../tb_playback", default-features = false }
+tb_caption_fx = { path = "../tb_caption_fx", default-features = false }
+wgpu = { version = "=31.0.1", default-features = false, features = ["std", "dx12", "wgsl"] }
+pollster = "1"
+pyo3 = { version = "=0.30.1", optional = true, features = ["abi3-py310"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+opt-level = 3
+strip = "debuginfo"

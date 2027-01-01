@@ -149,6 +149,7 @@ def export_project_snapshot(project, *, start_ms=None, end_ms=None, width=None, 
     verify_export(project)
     from ..timeline.studio_edit_sequence import projected_cues
     from .render_snapshot import render_snapshot
+    from ..storage.half_characters import make_whole
     runtime = getattr(project, '_studio_state_runtime', None)
     if runtime is not None and runtime._active is not None:
         raise RuntimeError('不能在编辑事务提交前创建导出快照')
@@ -160,6 +161,8 @@ def export_project_snapshot(project, *, start_ms=None, end_ms=None, width=None, 
     if check_integrity:
         require_confirmed_empty_sources(project,visible)
     snapshot = _render_document(project, visible) if render_only else render_snapshot(project, cues=visible)
+    # Half an emoji cannot be drawn or written: the film leaves it out, the edited project keeps it.
+    make_whole(snapshot, keep=('path', 'canonical_source'))
     # Burn-in (libass, still frames, web renderer) shows the punctuation choice.
     from ..subtitle_rules.punctuation_style import mark_cues_styled, style_cues, use_mode
     if punctuation_mode is not None:

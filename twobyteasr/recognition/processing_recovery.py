@@ -7,7 +7,14 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
+from functools import cached_property
 from pathlib import Path
+
+from ..projects.document_read import (
+    evidence_view, read_fields, read_records, read_records_only, read_value,
+)
 
 KEY='processing_recovery'
 TERMINAL=frozenset({'completed','completed_no_change','proposals_pending','applied','removed'})
@@ -20,7 +27,7 @@ def digest(value):
 
 
 def _evidence(project):
-    return [(str(key),row) for key,row in project.asr_evidence.items() if str(key).startswith('segment:') and isinstance(row,dict)]
+    return [(str(key),row) for key,row in evidence_view(project).asr_evidence.items() if str(key).startswith('segment:') and isinstance(row,dict)]
 
 
 def _polish_detail(row):
@@ -32,65 +39,143 @@ def _input_text(row):
     return str(detail.get('input_text') or detail.get('original_text') or row.get('text') or '')
 
 
-def _join_before(project,parts,text):
-    if not parts or not parts[-1]['text'] or not text:return ''
-    from ..subtitle_rules.correction_risk import SPACED_LANGUAGES
-    language=(project.generation_metadata.get('language') or {}).get('code')
-    if not language:
-        from ..subtitle_rules.language_rules import detect_language
-        language=detect_language([cue.text for cue in project.cues])[0]
-    return ' ' if language in SPACED_LANGUAGES else ''
+def _time_key(cue):
+    return cue.start_ms, cue.end_ms, cue.id
 
 
-def _current_parts(project,refs,start,end):
-    parts=[];offset=0
-    from ..timeline.caption_frame_time import project_frame_rate
-    from ..timeline.clip_time_mapper import frame_tolerance_ms
-    tolerance=frame_tolerance_ms(float(project_frame_rate(project) or 0))
-    for cue in sorted(project.cues,key=lambda c:(c.start_ms,c.end_ms,c.id)):
-        if not set(cue.evidence_refs)&set(refs):continue
-        overlap=min(end,cue.end_ms)-max(start,cue.start_ms)
-        # Source refs can touch the previous caption by one rounded frame.
-        # Such a neighbour is context, not ownership of this failed utterance.
-        if overlap<=0:continue
-        if (overlap<=tolerance and end-start>50
-                and (cue.start_ms<start or cue.end_ms>end)):continue
-        separator=_join_before(project,parts,cue.text)
-        offset+=len(separator)
-        row={'cue_id':cue.id,'start_ms':cue.start_ms,'end_ms':cue.end_ms,'speaker_id':cue.speaker_id,
-             'text':cue.text,'evidence_refs':list(cue.evidence_refs),'offset':offset}
-        if separator:row['join_before']=separator
-        parts.append(row);offset+=len(cue.text)
-    return parts
+class _Index:
+    """One read of this particular manuscript. Never reuse after an edit."""
+
+    def __init__(self, project):
+        self.project = project
+
+    @cached_property
+    def by_id(self):
+        return {cue.id: cue for cue in read_records_only(self.project)}
+
+    @cached_property
+    def ordered(self):
+        return sorted(self.by_id.values(), key=_time_key)
+
+    @cached_property
+    def by_reference(self):
+        result = defaultdict(list)
+        for i, cue in enumerate(self.by_id.values()):
+            for ref in cue.evidence_refs:
+                result[ref].append((i, cue.id))
+        return result
+
+    def referenced(self, refs):
+        # Preserve document order for grouping, even when the file isn't in
+        # timeline order. One caption can carry several source receipts.
+        return [self.by_id[key] for _, key in sorted({
+            entry for ref in refs for entry in self.by_reference.get(ref, ())})]
+
+    @cached_property
+    def evidence(self):
+        return _evidence(self.project)
+
+    @cached_property
+    def stamped(self):
+        result = defaultdict(list)
+        for ref, row in self.evidence:
+            identity = (row.get('caption_arbitration', {}).get('processing_identity') or {})
+            result[str(identity.get('polish_record_id', ''))].append((ref, row))
+        return result
+
+    @cached_property
+    def quotes(self):
+        result = defaultdict(list)
+        for ref, row in self.evidence:
+            result[_input_text(row)].append((ref, row))
+        return result
+
+    @cached_property
+    def quote_times(self):
+        return {}
+
+    def matching(self, quote, time_ms):
+        entries = self.quotes.get(quote, ())
+        if time_ms is None or not entries:
+            return entries
+        if quote not in self.quote_times:
+            rows = sorted(entries, key=lambda pair: int(pair[1].get('start_ms', 0)))
+            self.quote_times[quote] = [int(row.get('start_ms', 0)) for _, row in rows], rows
+        times, rows = self.quote_times[quote]
+        return rows[bisect_left(times, time_ms-50):bisect_right(times, time_ms+50)]
+
+    @cached_property
+    def evidence_times(self):
+        from .time_window_index import TimeWindowIndex
+        return TimeWindowIndex([dict(start=int(row.get('start_ms', 0)), end=int(row.get('end_ms', 0)))
+                                for _, row in self.evidence])
+
+    def overlapping(self, start, end):
+        windows = self.evidence_times
+        return {self.evidence[i][0] for i in windows.indices(start, end)
+                if min(end, windows.rows[i]['end']) - max(start, windows.rows[i]['start']) > 10}
+
+    @cached_property
+    def gap(self):
+        from ..subtitle_rules.correction_risk import SPACED_LANGUAGES
+        language = (read_value(self.project, 'generation_metadata', 'language') or {}).get('code')
+        if not language:
+            from ..subtitle_rules.language_rules import detect_language
+            language = detect_language([cue.text for cue in self.by_id.values()])[0]
+        return ' ' if language in SPACED_LANGUAGES else ''
+
+    @cached_property
+    def tolerance(self):
+        from ..timeline.caption_frame_time import project_frame_rate
+        from ..timeline.clip_time_mapper import frame_tolerance_ms
+        return frame_tolerance_ms(float(project_frame_rate(self.project) or 0))
+
+    @cached_property
+    def translations(self):
+        return read_records(self.project)
+
+    def targets(self, unit):
+        if unit.get('capture_by_id'):
+            return [self.by_id[key] for key in set(unit.get('cue_ids', ())) if key in self.by_id]
+        start, end = unit.get('source_range_ms', (0, 0))
+        cues = self.referenced(unit.get('evidence_refs', ()))
+        # A reference may touch a neighbour by one rounded frame. Context
+        # alone does not grant ownership of a failed utterance.
+        result = []
+        for cue in cues:
+            overlap = min(end, cue.end_ms) - max(start, cue.start_ms)
+            if overlap <= 0 or (overlap <= self.tolerance and end-start > 50
+                                and (cue.start_ms < start or cue.end_ms > end)):
+                continue
+            result.append(cue)
+        return result
 
 
-def capture_unit(project,unit):
-    if unit.get('capture_by_id'):
-        chosen=set(unit.get('cue_ids',()))
-        parts=[];offset=0
-        for cue in sorted(project.cues,key=lambda c:(c.start_ms,c.end_ms,c.id)):
-            if cue.id not in chosen:continue
-            separator=_join_before(project,parts,cue.text)
-            offset+=len(separator)
-            parts.append({'cue_id':cue.id,'start_ms':cue.start_ms,'end_ms':cue.end_ms,'speaker_id':cue.speaker_id,
-                'text':cue.text,'evidence_refs':list(cue.evidence_refs),'offset':offset})
-            if separator:parts[-1]['join_before']=separator
-            offset+=len(cue.text)
-    else:parts=_current_parts(project,unit.get('evidence_refs',()),*unit.get('source_range_ms',(0,0)))
-    text=''.join(row.get('join_before','')+row['text'] for row in parts)
-    from ..subtitle_rules.subtitle_translation import records_of
-    return {'parts':parts,'text':text,'version':digest(parts),'project_id':str(project.project_id),
-            'job_id':str(project.generation_metadata.get('job_id') or ''),'media_path':project.media.path,
-            'translation_version':digest({p['cue_id']:records_of(project).get(p['cue_id']) for p in parts})}
+def capture_unit(project, unit, *, _index=None):
+    index = _index or _Index(project)
+    parts, offset = [], 0
+    for cue in sorted(index.targets(unit), key=_time_key):
+        separator = index.gap if parts and parts[-1]['text'] and cue.text else ''
+        offset += len(separator)
+        row = dict(cue_id=cue.id, start_ms=cue.start_ms, end_ms=cue.end_ms, speaker_id=cue.speaker_id,
+                   text=cue.text, evidence_refs=list(cue.evidence_refs), offset=offset)
+        if separator:
+            row['join_before'] = separator
+        parts.append(row)
+        offset += len(cue.text)
+    text = ''.join(row.get('join_before', '')+row['text'] for row in parts)
+    return {'parts': parts, 'text': text, 'version': digest(parts), 'project_id': str(project.project_id),
+            'job_id': str(read_value(project, 'generation_metadata', 'job_id') or ''), 'media_path': project.media.path,
+            'translation_version': digest({p['cue_id']: index.translations.get(p['cue_id']) for p in parts})}
 
 
-def input_matches(project,captured):
+def input_matches(project,captured, *, _index=None):
     if str(project.project_id)!=captured.get('project_id'):return False
-    if str(project.generation_metadata.get('job_id') or '')!=captured.get('job_id'):return False
+    if str(read_value(project,'generation_metadata','job_id') or '')!=captured.get('job_id'):return False
     if project.media.path!=captured.get('media_path'):return False
-    from ..subtitle_rules.subtitle_translation import records_of
-    if digest({p['cue_id']:records_of(project).get(p['cue_id']) for p in captured.get('parts',())})!=captured.get('translation_version'):return False
-    by_id={c.id:c for c in project.cues}
+    index = _index or _Index(project)
+    if digest({p['cue_id']:index.translations.get(p['cue_id']) for p in captured.get('parts',())})!=captured.get('translation_version'):return False
+    by_id = index.by_id
     actual=[]
     for row in captured.get('parts',()):
         cue=by_id.get(row['cue_id'])
@@ -101,21 +186,24 @@ def input_matches(project,captured):
     return digest(actual)==captured.get('version')
 
 
-def _pending_grouping(project,report):
+def _pending_grouping(project, report, index):
     """(batch, caption ids, reason) of every range delivered without AI line breaking."""
-    metadata=project.generation_metadata
+    metadata=read_fields(project,'generation_metadata')
     pending=(report.get('result') or {}).get('grouping_pending') or metadata.get('grouping_pending') or ()
     if not pending:return
     spans=(metadata.get('segmentation_source_spans') or {}).get('cues') or {}
+    owners = defaultdict(list)
+    for rank, cue in enumerate(index.ordered):
+        info = spans.get(cue.id) or {}
+        owned = {str(part.get('source_id')) for part in info.get('parts') or ()}
+        if owned and info.get('origin') not in {'ai_accepted', 'ai_targeted_correction'}:
+            owners[next(iter(owned))].append((rank, cue.id, owned))
     for row in pending:
-        if not isinstance(row,dict):continue
-        sources={str(key) for key in row.get('source_segment_ids') or ()}
-        ids=[]
-        for cue in sorted(project.cues,key=lambda c:(c.start_ms,c.end_ms,c.id)):
-            info=spans.get(cue.id) or {}
-            owned={str(part.get('source_id')) for part in info.get('parts') or ()}
-            if owned and owned<=sources and info.get('origin') not in {'ai_accepted','ai_targeted_correction'}:
-                ids.append(cue.id)
+        if not isinstance(row, dict):
+            continue
+        sources = {str(key) for key in row.get('source_segment_ids') or ()}
+        ids = [key for _, key in sorted((rank, key) for source in sources
+                                       for rank, key, owned in owners.get(source, ()) if owned <= sources)]
         if ids:yield str(row.get('batch_id')),ids,'断句没有完成，目前按识别出的原句分条'
 
 
@@ -125,24 +213,25 @@ def _failed_translation_target(project,report):
                {'subtitle_translation','subtitle_translation_failed','subtitle_translation_skipped'}),None)
     if not last or last['event']!='subtitle_translation_failed':return ''
     from ..subtitle_rules.subtitle_translation import DEFAULT_TARGET,normalize_target
-    chosen=(project.generation_metadata.get('subtitle_output') or {}).get('translation_script') or DEFAULT_TARGET
+    chosen=(read_fields(project,'generation_metadata').get('subtitle_output') or {}).get('translation_script') or DEFAULT_TARGET
     try:return normalize_target(chosen)
     except ValueError:return DEFAULT_TARGET
 
 
-def recover_units(project,report):
+def recover_units(project,report, *, _index=None):
     """Never use final caption index or a bare segment:N as a failed identity."""
-    report=report or {};meta=project.generation_metadata
+    lookup = _index or _Index(project)
+    report=report or {};meta=read_fields(project,'generation_metadata')
     job=str(report.get('job_id') or meta.get('job_id') or project.project_id)
     stored=copy.deepcopy((meta.get(KEY) or {}).get('units') or {})
     summary=report.get('polishing_summary') or meta.get('polishing_summary') or {}
     failed=list(dict.fromkeys(summary.get('fallback_ids') or ()))
     if not failed:
         failed=[str((row.get('caption_arbitration',{}).get('processing_identity') or {}).get('polish_record_id') or ref.partition(':')[2])
-            for ref,row in _evidence(project) if _polish_detail(row).get('response_state')=='fallback']
+            for ref,row in lookup.evidence if _polish_detail(row).get('response_state')=='fallback']
     review={str(r.get('cue_id')):r for r in report.get('review_items',())
             if r.get('category')=='校对回退' and r.get('cue_id') is not None}
-    evidence=_evidence(project);rows=[]
+    rows=[]
     for original in failed:
         key=f'{job}:polish:{original}'
         if key in stored and stored[key].get('status') in TERMINAL:
@@ -150,11 +239,12 @@ def recover_units(project,report):
         hint=review.get(str(original),{})
         quote=str(hint.get('text') or '')
         time_ms=round(float(hint.get('timestamp') or 0)*1000) if hint.get('timestamp') is not None else None
-        stamped=[(ref,row) for ref,row in evidence if str((row.get('caption_arbitration',{}).get('processing_identity') or {}).get('polish_record_id',''))==str(original)]
-        matches=stamped or [(ref,row) for ref,row in evidence if quote and _input_text(row)==quote
-            and (time_ms is None or abs(int(row.get('start_ms',0))-time_ms)<=50)]
-        if not matches and len(failed)==1:
-            matches=[(ref,row) for ref,row in evidence if _polish_detail(row).get('response_state')=='fallback']
+        matches = lookup.stamped.get(str(original))
+        if not matches and quote:
+            matches = lookup.matching(quote, time_ms)
+        if not matches and len(failed) == 1:
+            matches = [(ref, row) for ref, row in lookup.evidence if _polish_detail(row).get('response_state') == 'fallback']
+        matches = matches or ()
         unit=copy.deepcopy(stored.get(key) or {})
         unit.update(key=key,job_id=job,project_id=str(project.project_id),stage='polish',original_ids=[original],
             reason=(summary.get('failure_records') or {}).get(str(original),'polish_failed'),retryable=False)
@@ -162,7 +252,7 @@ def recover_units(project,report):
             ref,row=matches[0];detail=_polish_detail(row)
             unit.update(evidence_refs=[ref],source_range_ms=[int(row.get('start_ms',0)),int(row.get('end_ms',0))],
                 source_text_sha256=digest(_input_text(row)),failure_detail=copy.deepcopy(detail.get('validation_failure') or {}))
-            captured=capture_unit(project,unit)
+            captured=capture_unit(project,unit,_index=lookup)
             unit.update(input=captured,cue_ids=[p['cue_id'] for p in captured['parts']],
                 status=unit.get('status','failed'),retryable=bool(captured['parts']))
             if detail.get('validation_failure', {}).get('reason') == 'source_quote_not_found':
@@ -183,13 +273,14 @@ def recover_units(project,report):
         if prior and prior.get('status') in TERMINAL:
             rows.append(prior);return
         if prior and prior.get('completed_cue_ids'):
-            ids=[key for key in ids if key not in prior['completed_cue_ids']]
+            completed = set(prior['completed_cue_ids'])
+            ids=[key for key in ids if key not in completed]
         unit={**copy.deepcopy(prior or {}),'key':key,'job_id':job,'project_id':str(project.project_id),'stage':stage,
               'status':'failed','retryable':bool(ids),'cue_ids':list(ids),'capture_by_id':True,'reason':reason,**extra}
-        unit['input']=capture_unit(project,unit)
+        unit['input']=capture_unit(project,unit,_index=lookup)
         if not unit['input']['parts']:unit.update(status='blocked',retryable=False,reason='原失败字幕已移除；缺少可确认的当前输入')
         rows.append(unit)
-    refine=(project.studio_state or {}).get('ai_sentence_refine') or {}
+    refine=(read_fields(project,'studio_state') or {}).get('ai_sentence_refine') or {}
     for cue_id in refine.get('failed_cue_ids') or ():
         add_stage('grouping','refine-'+str(cue_id),[cue_id],refine.get('last_error') or '断句校验未通过')
     # 2026-11-16: batches the thinking-escalation retry rescued are not failed units, and that
@@ -203,18 +294,17 @@ def recover_units(project,report):
         if batch.startswith('E') or batch.split('.')[0] in rescued:continue
         start=round(float(event.get('segment_start',0))*1000);end=round(float(event.get('segment_end',0))*1000)
         source_ids=event.get('source_processing_ids') or ()
-        refs={'segment:'+str(key) for key in source_ids} if source_ids else {
-            ref for ref,row in evidence if min(end,int(row.get('end_ms',0)))-max(start,int(row.get('start_ms',0)))>10}
-        ids=[c.id for c in project.cues if refs.intersection(c.evidence_refs)]
+        refs = {'segment:'+str(key) for key in source_ids} if source_ids else lookup.overlapping(start, end)
+        ids = [cue.id for cue in lookup.referenced(refs)]
         add_stage('grouping','batch-'+str(event.get('batch_index')),ids,event.get('category') or '断句回退',diagnostic=event)
     # 2026-12-12: ranges delivered without AI line breaking. They were only named
     # in the status line, so neither 重试 nor 兔白处理 could finish them.
     covered={cue_id for unit in rows if unit['stage']=='grouping' for cue_id in unit.get('cue_ids') or ()}
-    for batch,ids,reason in _pending_grouping(project,report):
+    for batch,ids,reason in _pending_grouping(project,report,lookup):
         ids=[key for key in ids if key not in covered]
         if ids:add_stage('grouping','batch-'+batch,ids,reason)
-    from ..subtitle_rules.subtitle_translation import records_of,container_target
-    translation_records=records_of(project)
+    from ..subtitle_rules.subtitle_translation import container_target
+    translation_records=lookup.translations
     for cue_id,record in translation_records.items():
         if record.get('status')=='failed':
             add_stage('translation',cue_id,[cue_id],record.get('error') or '翻译未完成',target=container_target(project))
@@ -223,7 +313,7 @@ def recover_units(project,report):
     unfinished=_failed_translation_target(project,report)
     if unfinished and not translation_records:
         # The whole stage failed before one answer was stored: small ranges, as in the original run.
-        ids=[c.id for c in sorted(project.cues,key=lambda c:(c.start_ms,c.end_ms,c.id)) if str(c.text or '').strip()]
+        ids=[c.id for c in lookup.ordered if str(c.text or '').strip()]
         for index in range(0,len(ids),WHOLE_STAGE_CUES):
             add_stage('translation',f'whole-{index//WHOLE_STAGE_CUES+1}',ids[index:index+WHOLE_STAGE_CUES],
                       '翻译这一步没有完成',target=unfinished)
@@ -248,16 +338,18 @@ def recover_units(project,report):
 
 
 def failure_summary(project,report):
-    units=recover_units(project,report)
+    lookup = _Index(project)
+    units=recover_units(project,report,_index=lookup)
     failed=[u for u in units if u.get('status') not in TERMINAL]
     return {'units':units,'failed_tasks':len(failed),'retryable_tasks':sum(bool(u.get('retryable')) for u in failed),
             'affected_cues':len({c for u in failed for c in u.get('cue_ids',())}),
-            'pending_proposals':sum(u.get('status')=='proposals_pending' and input_matches(project,u['input']) for u in units)}
+            'pending_proposals':sum(u.get('status')=='proposals_pending' and input_matches(project,u['input'],_index=lookup) for u in units)}
 
 
 def effective_report(project,report, *, summary=None):
     """Reconcile current completion UI without editing historical diagnostics."""
     result=dict(report);summary=summary if summary is not None else failure_summary(project,report)
+    project = evidence_view(project)
     from .speech_recovery_project import project_ranges, current_state
     from .speech_coverage import KEY, counts as speech_counts
     if KEY in project.generation_metadata:
@@ -356,9 +448,11 @@ def refresh_completion_evidence(project,evidence):
     """Completion page and retry button read the same reconciled units."""
     if project is None or not evidence.get('display_payload'):return
     runtime=getattr(project,'_studio_state_runtime',None)
-    stamp=(id(project),getattr(runtime,'revision',0),id(project.cues),len(project.cues),
-           id(project.generation_metadata.get(KEY)), id(project.generation_metadata.get("translations")),
-           id(project.studio_state.get('recognition_review_decisions')))
+    cues = read_records_only(project)
+    meta = read_fields(project, 'generation_metadata')
+    stamp = (id(project), getattr(runtime, 'revision', 0), id(cues), len(cues),
+             id(meta.get(KEY)), id(meta.get("translations")),
+             id(read_value(project, 'studio_state', 'recognition_review_decisions')))
     if evidence.get('_current_review_stamp')==stamp:return
     original=evidence.setdefault('historical_payload',evidence['display_payload'])
     summary=failure_summary(project,original)

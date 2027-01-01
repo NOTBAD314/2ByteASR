@@ -238,7 +238,7 @@ def main():
     fault_file = (journal.directory/'worker-fault.log').open('a',encoding='utf-8')
     fault_file.write(json.dumps({'job_id':options.job_id,'pid':os.getpid(),'started_epoch':time.time(),
         'executable':sys.executable},ensure_ascii=False)+'\n');fault_file.flush()
-    faulthandler.enable(file=fault_file, all_threads=True)
+    faulthandler.enable(file=fault_file, all_threads=False)
     output = sys.stdout
     lock = threading.RLock()
     def emit(kind,value,**fields):

@@ -11,7 +11,16 @@ TEMPO = ('tb_tempo.dll', 'tb_tempo.json')
 TEMPO_SOURCE = 'native/tb_tempo/src/lib.rs'
 
 
+CANVAS = 'tb_timeline_canvas.cp310-win_amd64.pyd'
+EXTRA = ('libtwobyte_cut_plan.rlib', 'tubai-proxy.exe', 'twobyte_timeline.dll', CANVAS, 'tb_playback.pyd',
+         'tb_caption_fx.pyd', 'tb_media_runtime.dll', 'tb_hevc_worker.exe', 'tb_media_export.exe')
+
+
 def bundled(name):
+    if name == CANVAS:
+        return 'native/tb_timeline_canvas/artifacts/' + name
+    if name == 'tb_caption_fx.pyd':
+        return name
     return 'native/tb_tempo/artifacts/' + name if name in TEMPO else 'native/' + name
 
 
@@ -62,7 +71,7 @@ SEARCH_SOURCES = (
     'native/subtitle_search/crates/ss-wasm/Cargo.toml',
     'native/subtitle_search/crates/ss-wasm/src/lib.rs',
 )
-NATIVE = frozenset((*ROLES, SEARCH, *TEMPO, 'twobyte_gpu.cp310-win_amd64.pyd', 'tubai_core.dll', 'tubai_core.json'))
+NATIVE = frozenset((*ROLES, SEARCH, *EXTRA, *TEMPO, 'twobyte_gpu.cp310-win_amd64.pyd', 'tubai_core.dll', 'tubai_core.json'))
 
 
 def inspect(folder: Path, commit: str, tree: str):

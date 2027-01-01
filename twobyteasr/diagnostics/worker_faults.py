@@ -27,7 +27,7 @@ def enable_worker_faults(target):
             stream.close()
             return
         # Keep a single descriptor until interpreter shutdown, not per job.
-        faulthandler.enable(file=stream, all_threads=True)
+        faulthandler.enable(file=stream, all_threads=False)
         _fault_stream = stream
     except (OSError, RuntimeError, ValueError):
         if stream is not None:

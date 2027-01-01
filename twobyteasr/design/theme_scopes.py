@@ -59,7 +59,6 @@ def apply_scope(widget):
         widget._theme_full_sheet_pending = True
         return
     from .theme_manager import theme_decorated, theme_definition, theme_key
-    from .studio_theme import build_studio_qss
     from ..app import ui_zoom
     app = QApplication.instance()
     key = (getattr(app, '_applied_theme_key', None), theme_decorated(), ui_zoom.zoom_percent())
@@ -68,7 +67,13 @@ def apply_scope(widget):
         return
     widget._theme_scope_busy = True
     try:
-        if widget.objectName() == 'subtitleStudio':
+        if '_native_style' in app.__dict__:
+            # Only the bootstrap placeholder belongs to the application.
+            if widget.styleSheet() == SHELL_QSS:
+                widget.setStyleSheet('')
+            app._native_style.bind_scope(widget)
+        elif widget.objectName() == 'subtitleStudio':
+            from .studio_theme import build_studio_qss
             # Studio already owns a complete unscaled sheet. Do not apply it
             # and then prepend the same window rules for a second native
             # polish when Home is zoomed. One owner, one native style pass.

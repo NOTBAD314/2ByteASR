@@ -12,6 +12,7 @@ import uuid
 import zlib
 
 from ..storage.studio_checkpoint import _scan, decode, extension_groups, unpack
+from ..storage.version_space import MIB, catalog_space, live_bytes, require_space
 from .unified_storage import _Encoder, _copy_extensions, _index, _new_copy
 
 DEFAULTS = dict(reviewed=0, minutes=5, count=50, days=30, mib=4096, external="")
@@ -72,13 +73,13 @@ def worker(**request):
 
 def compare(left, right):
     def visible(data):
-        from .project_fields import formal
-        state = {k:v for k,v in data.get("studio_state",{}).items()
-                 if formal("studio_state",k) and k!="manual_caption_text"}
+        from .project_fields import formal, table
+        state = {k:v for k,v in data.get("studio_state",{}).items() if formal("studio_state", k)}
         state.pop("editor_branch_journal_v1", None)
         meta = {k:v for k,v in data.get("generation_metadata",{}).items()
                 if formal("generation_metadata",k) or k.startswith("ai_")}
-        return dict(data, studio_state=state, generation_metadata=meta, asr_evidence={})
+        roots = {k: data[k] for k in table()["root"]["formal"] if k in data}
+        return dict(roots, studio_state=state, generation_metadata=meta)
     return json.loads(worker(op="diff", a=visible(left), b=visible(right)))
 
 
@@ -129,12 +130,27 @@ class Vault:
             db.close()
 
     def options(self, change=None):
+        # Only an explicit destination choice can authorize a directory. Never
+        # probe a network mount while holding the local writer transaction.
+        folder = (change or {}).get("external")
+        if folder:
+            try:
+                location = _folder_identity(folder)
+            except OSError:
+                location = None
         with self.connect(bool(change)) as db:
             if change:
                 for k,v in change.items():
                     if k not in DEFAULTS or (k != "external" and (type(v) != int or v < 1)):
                         raise ValueError(k)
                     db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (k,json.dumps(v)))
+                if folder and location:
+                    _mirror_tables(db)
+                    db.execute("INSERT OR REPLACE INTO mirror_roots VALUES(?,?)", (folder, location))
+                    # A previously unreachable destination has no known identity.
+                    # Never redirect a pending transfer which already has one.
+                    db.execute("UPDATE pending_mirrors SET location=? WHERE folder=? AND location IS NULL",
+                               (location, folder))
             return {**DEFAULTS, **{k:json.loads(v) for k,v in db.execute("SELECT * FROM settings")}}
 
     def list(self):
@@ -158,11 +174,19 @@ class Vault:
             index = _index(encoder, frozen.ticket._data, revision, frozen.stamp, None)
             if frozen.extensions:
                 _copy_extensions(encoder,index,frozen.extensions)
+            # New compressed blocks, the second local copy, and their indexes.
+            self._reserve(len(encoder.data), len(referenced(index)))
             pos = 0
             for k,(size,n) in encoder.blocks.items():
                 db.execute("INSERT INTO blocks VALUES(?,?,?)",(k,n,memoryview(encoder.data)[pos:pos+size]))
                 pos += size
             return self._record(db,index,source,title,pin,kind)
+
+    def _reserve(self, new_bytes, keys):
+        # Only newly allocated blocks consume space. Refs and B-tree splits
+        # still cost pages even when almost all media and captions are shared.
+        estimate = 2 * (new_bytes + keys * 512 + 64 * 1024)
+        require_space(self.root, estimate, "本机版本和保护副本")
 
     def archive(self, raw, source, kind, title="", pin=False, when=None):
         """Archive only the sealed head, independent of a NAS or subsequent compaction."""
@@ -171,6 +195,10 @@ class Vault:
         if groups := extension_groups(index):
             index["foreign"] = sorted(groups)
         with self.connect(True) as db:
+            keys = referenced(index)
+            missing = sum(blocks[k][1] for k in keys if k in blocks and not
+                          db.execute("SELECT 1 FROM blocks WHERE k=?", (k,)).fetchone())
+            self._reserve(missing, len(keys))
             def supply(k):
                 start,size,n = blocks[k]
                 data = memoryview(raw)[start:start+size]
@@ -218,7 +246,50 @@ class Vault:
                    (key,os.path.normcase(os.path.abspath(source)),index["project_id"],when or time.time(),
                     kind,title,int(pin),json.dumps(info),packed,digest(packed)))
         db.executemany("INSERT INTO refs VALUES(?,?)",((key,k) for k in result["keys"]))
+        external = db.execute("SELECT v FROM settings WHERE k='external'").fetchone()
+        if external and (folder := json.loads(external[0])):
+            # Same transaction as the new version. Other processes, a restart, and
+            # even a prune before submit() all see the hold. It is not a user pin.
+            _mirror_tables(db)
+            db.execute("""INSERT INTO pending_mirrors(id,folder,checksum,location)
+                          VALUES(?,?,?,(SELECT location FROM mirror_roots WHERE folder=?))""",
+                       (key, folder, digest(packed), folder))
         return key
+
+    @staticmethod
+    def _pending(db):
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending_mirrors'").fetchone():
+            return {}
+        return dict(db.execute("SELECT id,folder FROM pending_mirrors"))
+
+    def pending_mirrors(self):
+        if not self.file.exists():
+            return {}
+        with self.connect() as db:
+            return self._pending(db)
+
+    def verify_destination(self, key, folder, location):
+        with self.connect() as db:
+            pending = self._pending(db)
+            if key not in pending:
+                return
+            if pending[key] != str(folder):
+                raise ValueError("外部备份位置不一致，已暂停复制")
+            if "location" not in {col[1] for col in db.execute("PRAGMA table_info(pending_mirrors)")}:
+                raise ValueError("请重新确认外部备份位置")
+            expected = db.execute("SELECT location FROM pending_mirrors WHERE id=?", (key,)).fetchone()[0]
+            if not expected:
+                raise ValueError("请在版本备份设置中确认外部备份文件夹")
+            if expected != location:
+                raise ValueError("外部备份盘或文件夹已更换，旧版本将留在本机等待原位置")
+
+    def confirm_mirror(self, key, folder, checksum):
+        with self.connect(True) as db:
+            if key in self._pending(db):
+                changed = db.execute("DELETE FROM pending_mirrors WHERE id=? AND folder=? AND checksum=?",
+                                     (key, str(folder), checksum)).rowcount
+                if not changed:
+                    raise ValueError("外部备份位置或版本已变化，暂时保留本机版本")
 
     def standby(self):
         return Vault(self.root / "redundant-v1")
@@ -304,11 +375,33 @@ class Vault:
                 _backfill(src, out, missing)
             return len(missing)
 
+    def usage(self):
+        """Physical sizes of both local catalogs, including indexes and reusable pages."""
+        return catalog_space(self), catalog_space(self.standby())
+
+    def compact_unused(self):
+        """Explicit maintenance only. SQLite owns the rewrite and the rollback journal."""
+        released = 0
+        for vault, measured in zip((self, self.standby()), self.usage()):
+            if not measured.free_bytes:
+                continue
+            with vault.connect(True) as db:
+                check_catalog(db)
+                before = vault.file.stat().st_size
+                require_space(vault.root, 2 * before, "压缩版本库")
+                db.commit()
+                db.execute("VACUUM")
+                db.execute("BEGIN")
+                check_catalog(db)
+                released += max(0, before - vault.file.stat().st_size)
+        return released
+
     def prune(self,policy,now=None):
         """Only rows of this private database. Keep latest by source and category, plus daily anchors."""
         cutoff = (now or time.time()) - policy["days"]*86400
         with self.connect(True) as db:
-            seen,dates,counts = set(),set(),{}
+            pending = self._pending(db)
+            anchors, dates, counts = {}, set(), {}
             candidates = []
             for r in db.execute("SELECT id,pid,source,stamp,kind,pinned FROM versions ORDER BY stamp DESC,rowid DESC"):
                 project = (r["source"],r["pid"])
@@ -316,33 +409,50 @@ class Vault:
                 day = (project,datetime.fromtimestamp(r["stamp"]).date())
                 expired = r["stamp"] < cutoff
                 counts[project] = counts.get(project,0)+1
-                if not r["pinned"] and group in seen and (expired or day in dates):
-                    candidates.append((r["id"],expired or counts[project]>policy["count"]))
-                seen.add(group)
+                if not r["pinned"] and r["id"] not in pending and group in anchors and (expired or day in dates):
+                    candidates.append((r["id"], expired or counts[project] > policy["count"], anchors[group]))
+                anchors.setdefault(group, r["id"])
                 dates.add(day)
-            size = db.execute("SELECT coalesce(sum(length(data)),0) FROM blocks").fetchone()[0]
-            size += db.execute("SELECT coalesce(sum(length(manifest)),0) FROM versions").fetchone()[0]
-            if not candidates or (size <= policy["mib"]*1048576 and not any(expired for _,expired in candidates)):
-                return size
-            # Keep both catalogs locked until their references have passed
-            # validation. An error in the standby must not commit primary GC.
-            check_catalog(db)
+            limit = policy["mib"] * MIB
             standby = self.standby()
             initial = not standby.file.exists()
-            with standby.connect(True) as other:
-                check_catalog(other)
-                missing = _missing(db, other)
-                if missing:
-                    if not initial:
-                        raise ValueError("保护副本未完成，已暂停回收，请重新打开程序")
-                    # A legacy standalone vault must be protected before its first GC.
-                    _backfill(db, other, missing)
-                for key,expired in reversed(candidates):
-                    if not expired and size <= policy["mib"]*1048576:
-                        continue
-                    size -= remove_version(db,key)
-                    remove_version(other,key)
-        return size
+            if candidates and (not initial or live_bytes(db) * 2 > limit or any(due for _, due, _ in candidates)):
+                with standby.connect(True) as other:
+                    # Reusable pages count in the disk inventory, not as a
+                    # reason to discard a further, otherwise retained version.
+                    size = live_bytes(db) + live_bytes(other)
+                    if size > limit or initial or any(due for _, due, _ in candidates):
+                        check_catalog(db)
+                        check_catalog(other)
+                        missing = _missing(db, other)
+                        if missing:
+                            if not initial:
+                                raise ValueError("保护副本未完成，已暂停回收，请重新打开程序")
+                            _backfill(db, other, missing)
+                        checked = set()
+                        for key, due, anchor in reversed(candidates):
+                            if not due and live_bytes(db) + live_bytes(other) <= limit:
+                                continue
+                            # Healthy refs do not prove the kept version is readable.
+                            # Check only groups losing history, once per transaction.
+                            if anchor not in checked:
+                                Vault._read(db, anchor)
+                                Vault._read(other, anchor)
+                                checked.add(anchor)
+                            remove_version(db, key)
+                            remove_version(other, key)
+        # Report the allocated bytes after both commits. Do not count the
+        # transaction's transient rollback journal as a permanent reduction.
+        # The detailed UI inventory also separates payload and indexes, but
+        # computing dbstat on every keystroke backup would scan the whole file.
+        total = 0
+        for vault in (self, standby):
+            for suffix in ("", "-wal", "-shm"):
+                try:
+                    total += vault.file.with_name(vault.file.name + suffix).stat().st_size
+                except FileNotFoundError:
+                    continue
+        return total
 
 
 _IDENTITY = "id,pid,source,stamp,kind,title,pinned,checksum"
@@ -422,6 +532,7 @@ def restore(vault, key, target, *, base=None, field=None, item=None, fork=False)
     if target.suffix.lower() != ".2byteproj" or target.exists():
         raise FileExistsError("请选择不存在的 .2byteproj 文件")
     raw,data,_ = vault.recover(key)
+    selected = data
     if base:
         entries = {r["id"]:r for r in vault.list()}
         for k in ("source","pid"):
@@ -446,12 +557,16 @@ def restore(vault, key, target, *, base=None, field=None, item=None, fork=False)
                     raise ValueError("说话人或样式已删除，请完整恢复")
             if any(ref not in current["asr_evidence"] for ref in chosen.get("evidence_refs",())):
                 raise ValueError("识别附件缺失，请完整恢复")
-        def merge_map(now, then, name):
-            previous = then.get(name,{})
-            if item in previous:
-                now.setdefault(name,{})[item] = previous[item]
+        def merge_map(now, then, name, entry=item):
+            previous = then.get(name, {})
+            if not isinstance(previous, dict) or not isinstance(now.get(name, {}), dict):
+                raise ValueError("字幕或轨道的附加信息无法合并，请完整恢复")
+            if entry in previous:
+                now.setdefault(name, {})[entry] = previous[entry]
             elif name in now:
-                now[name].pop(item,None)
+                now[name].pop(entry, None)
+                if not now[name] and name not in then:
+                    now.pop(name)
 
         state, past = current["studio_state"], data["studio_state"]
         if field=="audio_tracks":
@@ -464,7 +579,31 @@ def restore(vault, key, target, *, base=None, field=None, item=None, fork=False)
                     raise ValueError("主轨道已变更，请完整恢复")
                 current["edit_sequence"]=data["edit_sequence"]
         else:
-            merge_map(state,past,"manual_caption_text")
+            from ..timeline.studio_edit_sequence import source_cue_id_of
+            from ..subtitle_rules.current_issues import DECISIONS, LEGACY_INPUTS, LEGACY_SCOPES
+            timeline = current.get("render_settings", {}).get("_cue_domain") == "timeline"
+            if timeline != (data.get("render_settings", {}).get("_cue_domain") == "timeline"):
+                raise ValueError("字幕时间基准已变化，请完整恢复")
+            # A timeline cue can have a literal '#' in its persistent ID. Only
+            # legacy display projections share review status with a source.
+            review_key = item if timeline else source_cue_id_of(item)
+            merge_map(state, past, "cue_statuses", review_key)
+            for name in ("manual_caption_text", "term_word_overrides", "review_confirmations",
+                         "intentional_empty_sources", LEGACY_INPUTS, LEGACY_SCOPES):
+                merge_map(state, past, name)
+            merge_map(state, past, DECISIONS, "reviewed:" + item)
+            # Keep other captions' clocks, including when this cue did not have
+            # a receipt in the selected version. Never import a sibling's timing.
+            old_clock = past.get("caption_timeline", {})
+            clock = state.get("caption_timeline", {})
+            if old_clock.get("version", 1) != clock.get("version", 1):
+                raise ValueError("逐字时间记录版本不同，请完整恢复")
+            if item in old_clock.get("instances", {}) or item in clock.get("instances", {}):
+                clock = state.setdefault("caption_timeline", {"version": 1, "instances": {}})
+                merge_map(clock, old_clock, "instances")
+                clock.setdefault("instances", {})
+                if not old_clock and clock == {"version": 1, "instances": {}}:
+                    state.pop("caption_timeline")
             meta, old_meta = current["generation_metadata"],data["generation_metadata"]
             records = old_meta.get("translation_records",{})
             if records and "translation_records" not in meta:
@@ -484,16 +623,45 @@ def restore(vault, key, target, *, base=None, field=None, item=None, fork=False)
     if fork:
         if extension_groups(_scan(raw)[0]):
             raise ValueError("含不认识的扩展，请导出完整恢复副本")
-        data["project_id"] = uuid.uuid4().hex
+        base_id = data["project_id"]
+        # Fork the top-level maps so the original issue identities can still be checked.
+        data = dict(data, project_id=uuid.uuid4().hex, studio_state=dict(data["studio_state"]))
         data["studio_state"].pop("editor_branch_journal_v1",None)
+        if (data["studio_state"].get("current_issue_decisions")
+                or selected["studio_state"].get("current_issue_decisions")):
+            from .version_review import rebind_decisions
+            rebind_decisions(data, selected, item if base and field == "cues" else None, base_id=base_id)
         raw = json.dumps(data,ensure_ascii=False,allow_nan=False).encode()
     project = SubtitleProject.from_dict(data)
     if base:
         from ..timeline.studio_media_pool import validate_media_graph
         validate_media_graph(project)
+    from .version_attachments import copy_bytes
+    require_space(target.parent, len(raw) + copy_bytes(data, target), "恢复工程副本及附件")
     _clip_documents("export_for_save",data,target,lambda:_journal_in(data))
     _new_copy(target,raw)
     return target
+
+
+def _mirror_tables(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS mirror_roots(
+        folder TEXT PRIMARY KEY, location TEXT NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS pending_mirrors(
+        id TEXT PRIMARY KEY REFERENCES versions(id) ON DELETE RESTRICT, folder TEXT NOT NULL,
+        checksum TEXT NOT NULL, location TEXT)""")
+    if "location" not in {col[1] for col in db.execute("PRAGMA table_info(pending_mirrors)")}:
+        db.execute("ALTER TABLE pending_mirrors ADD COLUMN location TEXT")
+
+
+def _folder_identity(folder):
+    from ..storage.storage_service import safe_path
+    path = Path(folder)
+    if not path.is_absolute() or not path.is_dir():
+        raise OSError("外部备份位置未连接")
+    info = path.stat()
+    if not info.st_ino or not safe_path(path / "2ByteASR-Versions", (path,)):
+        raise ValueError("无法确认外部备份盘或文件夹身份")
+    return f"{info.st_dev}/{info.st_ino}"
 
 
 def external_vault(folder):
@@ -505,32 +673,64 @@ def external_vault(folder):
 
 
 def mirror(local,key,folder):
-    replicate(local,key,external_vault(folder))
+    location = _folder_identity(folder)
+    local.verify_destination(key, folder, location)
+    dest = external_vault(folder)
+    checksum = replicate(local, key, dest, external=True)
+    # Reopen the committed destination. Do not release the hold on a failed
+    # write, a partial copy or a corrupt previously shared block.
+    with dest.connect() as db:
+        Vault._read(db, key)
+        if db.execute("SELECT checksum FROM versions WHERE id=?", (key,)).fetchone()[0] != checksum:
+            raise ValueError("外部版本与本机版本不一致")
+    if _folder_identity(folder) != location:
+        raise ValueError("复制期间外部备份位置已变化，本机版本仍受保护")
+    local.confirm_mirror(key, folder, checksum)
 
 
-def replicate(local,key,dest):
+def replicate(local, key, dest, *, external=False):
     if dest.file == local.file:
         raise ValueError("请选择其他位置")
     with local.connect() as src, dest.connect(True) as out:
-        _replicate_row(src, out, key)
+        if external and key in local._pending(src):
+            # A durable RESTRICT reference protects the manifest and immutable
+            # blocks. Never hold a source transaction or a live SELECT cursor
+            # while waiting for a network drive. One block in memory at a time.
+            src.commit()
+        return _replicate_row(src, out, key)
 
 
 def _replicate_row(src, out, key):
     row = src.execute("SELECT * FROM versions WHERE id=?",(key,)).fetchone()
-    if row is None or out.execute("SELECT 1 FROM versions WHERE id=?",(key,)).fetchone():
-        return
+    if row is None:
+        raise ValueError("本机版本不存在，无法复制")
+    existing = out.execute("SELECT checksum,source,pid FROM versions WHERE id=?", (key,)).fetchone()
+    if existing is not None:
+        if tuple(existing) != (row["checksum"], row["source"], row["pid"]):
+            raise ValueError("同名版本内容不一致，未覆盖")
+        return row["checksum"]
     if digest(row["manifest"])!=row["checksum"]:
         raise ValueError("版本目录校验失败")
     expected=referenced(json.loads(unpack_manifest(row["manifest"])))
-    if expected!={k for k, in src.execute("SELECT k FROM refs WHERE id=?",(key,))}:
+    sizes = dict(src.execute("SELECT k,length(data) FROM refs JOIN blocks USING(k) WHERE id=?", (key,)))
+    if expected != sizes.keys():
         raise ValueError("版本引用不完整")
+    missing = {k for k in sizes if not out.execute("SELECT 1 FROM blocks WHERE k=?", (k,)).fetchone()}
+    # Include catalog repairs and first-use protection of an older standalone vault.
+    dest = Path(out.execute("PRAGMA database_list").fetchone()[2])
+    needed = sum(sizes[k] for k in missing) + len(sizes) * 512 + len(row["manifest"])
+    require_space(dest.parent, needed + 64 * 1024, "复制版本")
     out.execute("INSERT INTO versions VALUES(?,?,?,?,?,?,?,?,?,?)",tuple(row))
-    for (k,) in src.execute("SELECT k FROM refs WHERE id=?",(key,)):
-        if not out.execute("SELECT 1 FROM blocks WHERE k=?",(k,)).fetchone():
-            n,data = src.execute("SELECT n,data FROM blocks WHERE k=?",(k,)).fetchone()
+    for k in sizes:
+        if k in missing:
+            block = src.execute("SELECT n,data FROM blocks WHERE k=?",(k,)).fetchone()
+            if block is None:
+                raise ValueError("复制期间本机版本已变化")
+            n, data = block
             unpack(data,n,k)
             out.execute("INSERT INTO blocks VALUES(?,?,?)",(k,n,data))
         out.execute("INSERT INTO refs VALUES(?,?)",(key,k))
+    return row["checksum"]
 
 
 def inspect_file(vault,path,automatic=False):

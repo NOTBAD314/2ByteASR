@@ -21,6 +21,7 @@ from functools import lru_cache
 from typing import Any, Iterable, Mapping, Protocol, Sequence
 
 from ..projects.studio_project import StudioCue, SubtitleProject
+from .emoji_joiner import emoji_joiner as _emoji_joiner
 
 
 class QCSeverity(str, Enum):
@@ -1320,13 +1321,6 @@ def _halfwidth_alphanumerics(text: str) -> str:
 _FORMAT_INVISIBLE = frozenset("\u200b\u200c\u200d\u2060\ufeff")
 _SPACE_BEFORE_FULLWIDTH = "，。！？；：、）」』】》〉"
 _SPACE_AFTER_FULLWIDTH = "，。！？；：、（「『【《〈"
-
-
-def _emoji_joiner(text: str, index: int) -> bool:
-    if not 0 < index < len(text) - 1:
-        return False
-    return (unicodedata.category(text[index - 1]) in ("So", "Sk", "Mn")
-            and unicodedata.category(text[index + 1]) == "So")
 
 
 def _spelling_joiner(text: str, index: int) -> bool:

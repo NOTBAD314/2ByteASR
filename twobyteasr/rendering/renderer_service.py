@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import queue
 import subprocess
 import threading
@@ -456,6 +457,8 @@ class RendererService:
         )
 
     def warm_live(self, *, timeout=10.0):
+        if os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1":
+            return {}  # Unsupported scenes still start the browser on demand.
         return self._live_request({"type": "warm_live"}, timeout=timeout)
 
     def live_frame(self, *, cue_ms: float, stage_ms: float, timeout: float = 5.0) -> bytes:
@@ -464,6 +467,8 @@ class RendererService:
             {"type": "live_frame", "cue_ms": float(cue_ms), "stage_ms": float(stage_ms)},
             timeout=timeout,
         )
+        if "native_png" in payload:
+            return payload["native_png"]
         data = str(payload.get("png_base64") or "")
         if not data:
             raise RendererServiceError("renderer live frame returned no image")
@@ -496,6 +501,8 @@ class RendererService:
             timeout=timeout, still_current=still_current,
         )
         self.last_live_pause_metrics = {key:payload.get(key) for key in ('driver_ms','settle_ms','capture_ms','total_ms')}
+        if "native_png" in payload:
+            return payload["native_png"]
         data = str(payload.get("png_base64") or "")
         if not data:
             return None
@@ -592,14 +599,34 @@ class LiveRendererSession:
     def __init__(self, service: RendererService, session_id: str | None = None):
         self.service = service
         self.session_id = session_id or uuid.uuid4().hex
+        self.native_page = None
+        self._browser_bound = False
 
     def _live_request(self, message, *, timeout, still_current=None):
+        if self.native_page is not None:
+            try:
+                return self.native_page.request(message, still_current)
+            except (RuntimeError, ValueError, ImportError, OSError) as error:
+                page, self.native_page = self.native_page, None
+                page.replay(self, error)
         options = {'timeout':timeout}
         if still_current is not None:
             options['still_current'] = still_current
         return self.service._live_request(dict(message, session_id=self.session_id), **options)
 
-    live_set = RendererService.live_set
+    def live_set(self, html, *, width, height, timeout=45.):
+        if not isinstance(html, str):
+            from .native_caption_fx import NativeWebDocument, NativeWebPage
+            if isinstance(html, NativeWebDocument):
+                if self._browser_bound:
+                    self.close()
+                    self._browser_bound = False
+                self.native_page = NativeWebPage(html, width, height)
+                return
+        self.native_page = None
+        RendererService.live_set(self, html, width=width, height=height, timeout=timeout)
+        self._browser_bound = True
+
     live_frame = RendererService.live_frame
     live_play = RendererService.live_play
     live_pause = RendererService.live_pause

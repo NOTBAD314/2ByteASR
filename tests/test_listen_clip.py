@@ -572,6 +572,29 @@ def test_player_plays_reports_the_requested_range_and_ends(app, tmp_path):
     player.shutdown()
 
 
+def test_only_the_verified_played_clip_can_supply_short_audio_evidence(app, tmp_path):
+    project = _project(tmp_path)
+    player, fake, *_ = _listen(app)
+    item = _item(11.2, 11.4, key="a")
+    try:
+        assert player.play(project, item)
+        fake.start_output()
+        # Four seconds of stereo PCM in the playback cache. The captured evidence is mono and bounded.
+        fake.cache[preview_cache_key(fake.last_plan)] = b"\x00\x10\x00\x20" * (4 * 48000)
+        assert player.evidence_clip(project, item) is None
+        fake.finish()
+        data, seconds = player.evidence_clip(project, item)
+        assert seconds == 3. and data == b"\x00\x18" * (3 * 16000)
+        assert player.evidence_clip(project, dict(item, id="someone-else")) is None
+        player.last_request["vocals"] = True
+        assert player.evidence_clip(project, item) is None
+        player.last_request["vocals"] = False
+        player.last_request["plan_request"] = "stale"
+        assert player.evidence_clip(project, item) is None
+    finally:
+        player.shutdown()
+
+
 def test_loop_restarts_after_the_pause_and_stop_ends_it(app, tmp_path):
     project = _project(tmp_path)
     player, fake, states, _failures, _positions = _listen(app)

@@ -11,8 +11,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QWidget
 
-from tests.test_managed_recognition_project_20261207 import opened, recognised
-from twobyteasr.subtitle_rules.display_timing import apply_project_editorial_handoffs
+from tests.test_managed_recognition_project_20261207 import giving_way, opened, recognised
 from twobyteasr.projects import edit_journal
 from twobyteasr.projects.document_read import read_cue_by_id
 from twobyteasr.projects.studio_project import load_project, save_project
@@ -263,10 +262,3 @@ def test_two_steps_become_one_without_losing_a_record(left, right, packed):
     whole = edit_journal.joined(*parts)
     assert list(whole) == first + second and len(whole) == left + right and bool(whole) is bool(left + right)
     assert list(whole[:2]) == (first + second)[:2]
-
-
-def giving_way(path):
-    """The saved project with its short overlaps shortened: opening no longer does that by itself."""
-    project = opened(path, managed=False)
-    apply_project_editorial_handoffs(project)
-    return save_project(project, path)

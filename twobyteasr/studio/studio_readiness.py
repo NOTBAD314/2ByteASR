@@ -547,7 +547,7 @@ class StudioReadiness(QObject):
                 reused = value is not None
                 if value is None:
                     from functools import partial
-                    value = read_for_studio(path, partial(load_project, defer_caption_index=True,
+                    value = read_for_studio(path, partial(load_project, whole_text=True, defer_caption_index=True,
                                                          cancel_check=retired))
                 release_open_bytes(path)
                 if retired():
@@ -640,7 +640,11 @@ class StudioReadiness(QObject):
         if error:
             self.fail('读取工程', error, detail=getattr(project, '_studio_traceback', ''))
             from ..projects.studio_project import ProjectValidationError
-            if isinstance(project, ProjectValidationError):
+            from ..timeline.studio_caption_timeline import CaptionPathMismatch
+            if isinstance(project, CaptionPathMismatch):
+                from ..projects.studio_project_controller import offer_caption_rescue
+                offer_caption_rescue(self.page, self.path, project)
+            elif isinstance(project, ProjectValidationError):
                 from ..projects.subtitle_consistency_ui import show_load_failure
                 show_load_failure(self.page, self.path, project, getattr(self, '_open_restored', None))
             return

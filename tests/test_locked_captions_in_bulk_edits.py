@@ -102,10 +102,10 @@ def film_fix(page):
 
 def script_fix(page):
     from twobyteasr.studio import studio_script_match
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(studio_script_match, 'apply_reference_fixes_to_cues',
-                      lambda cues, _fixes: {cue.id: cue.text.replace('元神', '原神') for cue in cues})
-        assert studio_script_match.apply_reference_fixes(page, [object()])
+    from twobyteasr.recognition.script_reference import ReferenceFix
+    fixes = [ReferenceFix(cue.id, (at, at+2), '元神', '原神', 1.)
+             for cue in page.project.cues for at in [cue.text.index('元神')]]
+    assert studio_script_match.apply_reference_fixes(page, fixes)
 
 
 @pytest.mark.parametrize('act,changed', [
@@ -131,7 +131,7 @@ def test_nothing_is_done_when_every_target_is_locked(page):
     before, steps = state(page), page.undo_stack.count()
     for act in (she('_merge_cues', **{'from': 1, 'to': 2}), she('_replace_text', find='第0句', replace='第零句', scope='all'),
                 she('_replace_text', find='元神', replace='原神', number=1), she('_shift_timing', ms=100, number=1)):
-        with pytest.raises(ToolError, match='已锁定'):
+        with pytest.raises(ToolError, match='已锁定|锁定了'):
             act(page)
     page.cue_controller.merge_with_next('c0')
     page.cue_controller.merge_pair('c4', 'c5')
@@ -142,10 +142,10 @@ def test_nothing_is_done_when_every_target_is_locked(page):
 
 def test_she_says_how_many_were_left_alone_and_unlocking_reaches_them(page):
     said = she('_replace_text', find='元神', replace='原神', scope='all')(page)[0]
-    assert '6 条字幕' in said and '锁住的 6 条没有改' in said
+    assert '6 条字幕' in said and '跳过锁定的字幕 6 条，没有改' in said
     lock(page)
     said = she('_replace_text', find='元神', replace='原神', scope='all')(page)[0]
-    assert '锁住' not in said and not any('元神' in cue.text for cue in page.project.cues)
+    assert '锁定' not in said and not any('元神' in cue.text for cue in page.project.cues)
 
 
 def test_a_locked_translation_track_leaves_the_original_open(page):

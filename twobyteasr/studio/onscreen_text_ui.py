@@ -23,7 +23,7 @@ import threading
 from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QProgressBar,
+    QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QProgressBar,
     QPushButton, QVBoxLayout, QWidget,
 )
 
@@ -391,11 +391,13 @@ class OnscreenTextDialog(QDialog):
 
         plate_row = QHBoxLayout()
         plate_row.addWidget(QLabel(tr('底板')))
-        from ..exports.subtitle_export_widgets import SegmentedChoice
-        self.plate = SegmentedChoice((('median', '背景中位色底板'), ('none', '不加底板')))
-        self.plate.set_value('median')
-        self.plate.setToolTip(tr('底板取原文字周围画面的中位色，盖住原来的字，新字写在上面'))
-        plate_row.addWidget(self.plate, 1)
+        from ..design.soft_widgets import SegmentedControl
+        self.plate = QComboBox()
+        self.plate.addItem(tr('背景中位色底板'), 'median')
+        self.plate.addItem(tr('不加底板'), 'none')
+        self.plate_segments = SegmentedControl(self.plate, self)
+        self.plate_segments.setToolTip(tr('底板取原文字周围画面的中位色，盖住原来的字，新字写在上面'))
+        plate_row.addWidget(self.plate_segments, 1)
         layout.addLayout(plate_row)
 
         actions = QHBoxLayout()
@@ -592,7 +594,7 @@ class OnscreenTextDialog(QDialog):
         if captions_belong_to_parent(self.page):
             return
         from ..timeline.subtitle_import_command import ImportSubtitlesCommand
-        plan = ot.plan_track(self.project, items, plate=self.plate.value())
+        plan = ot.plan_track(self.project, items, plate=self.plate.currentData())
         changed, tracks = getattr(self.page, '_changed', None), getattr(self.page, '_populate_speakers', None)
         command = ImportSubtitlesCommand(self.project, plan, changed if callable(changed) else None,
                                          tracks if callable(tracks) else None)

@@ -249,6 +249,8 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
                     models[slot] = owners.pop()
                     setattr(segment, field, join_pieces(r['text'] for r in readings))
             first = 'firered' if source.startswith('moss-') else 'primary'
+            segment.caption_arbitration['source_models'] = dict(
+                primary=models.get('primary'), timeline=models.get('firered'), review=models.get('qwen'))
             segment._recorded_review_models = dict(first=models.get(first), review=models.get('qwen'))
             # Whole-cue QC rightly excludes a reading shorter than a hand edit.
             # It may still prove a spelling inside the original timed phrase.
@@ -478,8 +480,16 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
     receipt['rejected_changes']=sum(len(row.get('rejected_edits',())) for row in details.values())
     from .proofread_rules import effective_length, full_word_pair, normalize_occurrence
     cue_texts = {cue.id: cue.text for cue in cues}
-    hits = [normalized for hit in hits
-            if (normalized := normalize_occurrence(hit, cue_texts[hit.cue_id], resolver)) is not None]
+    # A character diff and a retrieved spelling can expand to the same whole
+    # term. Keep the original (first) proposal and its selection policy. Two
+    # different spellings at that position must still require a decision.
+    unique = {}
+    for hit in hits:
+        normalized = normalize_occurrence(hit, cue_texts[hit.cue_id], resolver)
+        if normalized is not None:
+            key = (normalized.target_key, normalized.span, normalized.original, normalized.replacement)
+            unique.setdefault(key, normalized)
+    hits = list(unique.values())
     receipt['proposed_changes'] = len(hits)
     receipt['proposed_cues'] = len({hit.cue_id for hit in hits})
     receipt['automatic_changes'] = sum(hit.default_selected for hit in hits)

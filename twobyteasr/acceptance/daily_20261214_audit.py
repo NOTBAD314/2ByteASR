@@ -30,7 +30,7 @@ CHANGED = ('app.bunny_errands', 'app.bunny_loop_player', 'app.bunny_puck', 'app.
            'media.smart_object_mask', 'playback.playback_gc_budget', 'playback.rolling_preview',
            'playback.video_decode_worker', 'projects.studio_revisions', 'providers.provider_input_budget',
            'studio.ai_actions', 'studio.ai_cut_ui', 'studio.ai_rough_cut', 'studio.chapter_bar_ui', 'studio.parenting_ui',
-           'studio.rough_cut_timeline', 'studio.rough_cut_ui', 'studio.studio_autocut', 'studio.studio_loading',
+           'studio.rough_cut_timeline', 'studio.cut_panel', 'studio.studio_cut_flow', 'studio.studio_autocut', 'studio.studio_loading',
            'studio.studio_rough_cut_marks', 'studio.studio_ui', 'studio.studio_video_flow', 'studio.studio_workspace',
            'studio.tool_tab_bar', 'timeline.cut_ai', 'timeline.cut_board', 'timeline.cut_cli', 'timeline.cut_compile',
            'timeline.cut_sheet', 'timeline.studio_commands')

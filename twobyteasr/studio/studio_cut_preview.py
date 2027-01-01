@@ -27,6 +27,7 @@ class StudioCutPreview(QObject):
     """
     completed = Signal(object)
     SETTLE_MS = 180            # the film stands still this long before the newest list is loaded
+    GAP_SETTLE_MS = 24         # start a paused gap handoff on the next settled GUI turn
     SETTLE_TRIES = 20          # a seek or an opening file is waited for, never longer than this
     WRITE_LATER_MS = 150       # while the film plays, its next list is written after the edit is on screen
     WORTH_A_SEEK_MS = 500      # less film than this ahead is not worth a seek of its own
@@ -48,6 +49,8 @@ class StudioCutPreview(QObject):
         self.on_screen = None      # (clip, its source begin, its timeline begin) as last played; an edit clears the page's
         self._seek_sent = False
         self._settle_tries = 0
+        self._settling_gap = None
+        self._has_gap = False
         self.writing = QTimer(self)
         self.writing.setSingleShot(True)
         self.writing.setInterval(self.WRITE_LATER_MS)
@@ -64,13 +67,19 @@ class StudioCutPreview(QObject):
             return project_edl.describe(project, plan)
         return describe_primary_cut_preview(project, plan)
 
+    def _request(self, project, plan):
+        spec = self._describe(project, plan)
+        self.requested = (plan, spec)
+        self._settling_gap = None
+        self._has_gap = isinstance(spec, project_edl.EditList) and any(not r.path for r in spec.runs)
+        return spec
+
     def refresh(self, project):
         plan = playback_plan(project)
         if self.requested is not None and self.requested[0] is plan:
             return
-        spec = self._describe(project, plan)
+        spec = self._request(project, plan)
         self.pending_start = None
-        self.requested = (plan, spec)
         same = None
         if spec is not None:
             if self.ready is not None and self.ready[1] == spec:
@@ -156,7 +165,7 @@ class StudioCutPreview(QObject):
             return
         plan = playback_plan(page.project)
         if self.requested is None or self.requested[0] is not plan:
-            self.requested = (plan, self._describe(page.project, plan))
+            self._request(page.project, plan)
         current = self.requested
         if self.ready is not None and self.ready[0] is current[0]:
             self.settle()
@@ -216,7 +225,8 @@ class StudioCutPreview(QObject):
         owner = page.video._play_intent_owner()
         request = self.requested
         point = int(page.timeline.playhead_ms)
-        QTimer.singleShot(180, self, lambda: self._bind_paused(request, owner, point))
+        delay = self.GAP_SETTLE_MS if self._has_gap else self.SETTLE_MS
+        QTimer.singleShot(delay, self, lambda: self._bind_paused(request, owner, point))
 
     def _bind_paused(self, request, owner, point):
         page = self.page
@@ -250,8 +260,14 @@ class StudioCutPreview(QObject):
     def settle(self):
         """After an edit, load its list while the film stands still. Play then only has to run it."""
         if self.automatic and getattr(self.page.video, '_paused', False) and self._behind():
+            # A deletion leaving a hole needs the black segment and its PCM
+            # schedule before Play. Refreshes of the same paused view must
+            # not continually postpone the same handoff.
+            if self._has_gap and self._settling_gap is self.ready and self.settling.isActive():
+                return
+            self._settling_gap = self.ready if self._has_gap else None
             self._settle_tries = 0
-            self.settling.start()
+            self.settling.start(self.GAP_SETTLE_MS if self._has_gap else self.SETTLE_MS)
 
     @Slot()
     def _settled(self):
@@ -268,7 +284,7 @@ class StudioCutPreview(QObject):
                 or getattr(getattr(page, '_caption_seek_preparation', None), 'pending', None)):
             self._settle_tries += 1
             if self._settle_tries < self.SETTLE_TRIES:
-                self.settling.start()
+                self.settling.start(self.SETTLE_MS)
             return
         point = int(page.timeline.playhead_ms)
         if self.bind(point):
@@ -324,6 +340,7 @@ class StudioCutPreview(QObject):
         film = self.requested[1] if self.requested is not None else None
         if (not self.automatic or self.bound is None or not isinstance(film, project_edl.EditList)
                 or not isinstance(self.bound[1], project_edl.EditList)
+                or self.bound[1].source_versions != film.source_versions
                 or self.bound[0].project_identity != self.requested[0].project_identity):
             return None
         return film
@@ -357,7 +374,8 @@ class StudioCutPreview(QObject):
             loaded = self.bound[1]
             self.map = found
             self.view = (plan, project_edl.EditList(
-                film.track_id, loaded.runs, film.duration_ms, loaded.sound if film.sound is not None else None), path)
+                film.track_id, loaded.runs, film.duration_ms, loaded.sound if film.sound is not None else None,
+                loaded.source_versions), path)
         self.shift = found.shift
         video.set_list_shift(found.shift)
         video._duration_override = video._duration = film.duration_ms/1000
@@ -509,6 +527,7 @@ class StudioCutPreview(QObject):
             self.cancel.set()
         self.pending_start = None
         self.settling.stop()
+        self._settling_gap = None
         self.writing.stop()
         self.requested = self.ready = self.bound = None
         self._forget_map()

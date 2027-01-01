@@ -711,9 +711,6 @@ class LayerOperations:
         playhead = int(getattr(getattr(page, "timeline", None), "playhead_ms", 0) or 0)
         captions = any("cue_ids" in args or tool in CLIP_WRITES for tool, args in plan)
         locked = locked_caption_speakers(project, page)
-        run = _Run(detached(project, captions), playhead, saved=page.session.project_path, locked_speakers=locked)
-        copied, writing = run.project, Writing(run.project, run.push)
-        run.writing = writing
         clashes, film = [], edit_ledger.recording_spans(project)
 
         def compare(number, tool, args, spans, change=None, whole=False):
@@ -731,36 +728,66 @@ class LayerOperations:
             if whole:
                 goes_by["clip_ids"] = [args[name] for name in ("clip_id", "parent_clip_id", "mask_clip_id") if args.get(name)]
             clashes.extend((f"第 {number} 步（{tool}）：" if numbered else "") + said for said in seen.clashes(project, **goes_by))
-        for number, (tool, args) in enumerate(plan, 1):
-            spans = film if number == 1 else edit_ledger.recording_spans(copied)
-            try:
-                run.step(tool, copy.deepcopy(args))
-            except BridgeError as error:
-                compare(number, tool, args, spans, whole=True)          # perhaps it failed because of what the user did
-                self.refuse_clashes(clashes)
-                if not numbered:
-                    raise
-                raise BridgeError("plan_failed", f"第 {number} 步（{tool}）没有通过：{error}。整个计划都没有应用。") from None
-            change = run.note(writing)
-            compare(number, tool, args, spans, change)
-        self.refuse_clashes(clashes)
-        if captions or sequence_of(copied) != sequence_of(project):     # more than the media graph changes
-            writing.guard.check(copied)                     # a refusal after the first push would cost the user what they can redo
-            run = self._step_by_step(page, project, tr(label), plan, playhead, locked)
+
+        def checked(run):
+            grouped = None if seen.unread else run.grouped_cuts(plan)
+            if grouped is not None:
+                try:
+                    run.cut_together(grouped)
+                except (BridgeError, ValueError) as error:
+                    raise BridgeError("plan_failed", f"批量删除没有通过：{error}。整个计划都没有应用。") from None
+                return grouped
+            for number, (tool, args) in enumerate(plan, 1):
+                spans = film if number == 1 or not seen.unread else edit_ledger.recording_spans(run.project)
+                try:
+                    run.step(tool, copy.deepcopy(args))
+                except BridgeError as error:
+                    compare(number, tool, args, spans, whole=True)          # perhaps it failed because of what the user did
+                    self.refuse_clashes(clashes)
+                    if not numbered:
+                        raise
+                    raise BridgeError("plan_failed", f"第 {number} 步（{tool}）没有通过：{error}。整个计划都没有应用。") from None
+                change = run.note(run.writing)
+                compare(number, tool, args, spans, change)
+            self.refuse_clashes(clashes)
+
+        # Studio already has an isolated draft and an atomic Rust acceptance
+        # barrier. Validate the same commands there exactly once. A plain Qt
+        # stack still needs a disposable trial to preserve its redo branch.
+        trying = getattr(page.undo_stack, "trying", None)
+        trial = (trying(project, tr(label)) if captions and trying and getattr(page.undo_stack, "step", None) is None
+                 else None)
+        if trial is not None:
+            with trial as step:
+                run = _Run(step.project, playhead, step.push, getattr(page, "_changed", None),
+                           saved=page.session.project_path, locked_speakers=locked)
+                run.writing = Writing(step.project, step.push)
+                checked(run)
+                run.writing.close()
+                if step.refused:
+                    raise BridgeError("refused", "时间轴已变化或有锁定的内容，整个计划都没有应用。")
         else:
-            writing.close()
-            if EDIT_JOURNAL_KEY in project.studio_state:
-                copied.studio_state[EDIT_JOURNAL_KEY] = project.studio_state[EDIT_JOURNAL_KEY]
-            page.undo_stack.push(MediaGraphCommand(
-                project, copied.media_pool, copied.video_tracks, copied.audio_tracks, copied.av_track_groups, tr(label),
-                after_state=copied.studio_state))
+            copied = detached(project, captions)
+            run = _Run(copied, playhead, saved=page.session.project_path, locked_speakers=locked)
+            writing = run.writing = Writing(copied, run.push)
+            grouped = checked(run)
+            if captions or sequence_of(copied) != sequence_of(project):     # more than the media graph changes
+                writing.guard.check(copied)                     # a refusal after the first push would cost the user what they can redo
+                run = self._step_by_step(page, project, tr(label), plan, playhead, locked, grouped)
+            else:
+                writing.close()
+                if EDIT_JOURNAL_KEY in project.studio_state:
+                    copied.studio_state[EDIT_JOURNAL_KEY] = project.studio_state[EDIT_JOURNAL_KEY]
+                page.undo_stack.push(MediaGraphCommand(
+                    project, copied.media_pool, copied.video_tracks, copied.audio_tracks, copied.av_track_groups, tr(label),
+                    after_state=copied.studio_state))
         if any(tool in CLIP_WRITES for tool, _args in plan):
             _refresh_cut(page)
         _refresh(page, playhead, any(tool in ("create_adjustment_layer", "add_effect") for tool, _args in plan))
         return run.done
 
     @staticmethod
-    def _step_by_step(page, project, text, plan, playhead, locked=()):
+    def _step_by_step(page, project, text, plan, playhead, locked=(), grouped=None):
         """The same steps as commands, all in one step of the history."""
         from ..studio.rehearsal import one_step
         from ..timeline.edit_ledger_commands import Writing
@@ -768,9 +795,12 @@ class LayerOperations:
             run = _Run(step.project, playhead, step.push, getattr(page, "_changed", None), saved=page.session.project_path,
                        locked_speakers=locked)
             writing = run.writing = Writing(step.project, step.push)
-            for tool, args in plan:
-                run.step(tool, copy.deepcopy(args))
-                run.note(writing)
+            if grouped is not None:
+                run.cut_together(grouped)
+            else:
+                for tool, args in plan:
+                    run.step(tool, copy.deepcopy(args))
+                    run.note(writing)
             writing.close()
         return run
 

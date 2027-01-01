@@ -130,7 +130,9 @@ def test_action_matches_actual_state(state,label,enabled):
 
 def test_tab_change_recomputes_actions_instead_of_only_filtering():
     called=[]
-    page=NS(browser_role='primary',_refresh_role_subtitle=lambda:None,tab_group=NS(buttons=lambda:[]),_cards={},detail_model_key='none',_registry='existing',refresh=lambda **kw:called.append(kw))
+    page=NS(browser_role='primary',_ui_built=False,isVisible=lambda:False,
+            _refresh_role_subtitle=lambda:None,tab_group=NS(buttons=lambda:[]),_cards={},
+            detail_model_key='none',_registry='existing',refresh=lambda **kw:called.append(kw))
     w.ModelWorkshopPage._set_role(page,'timeline')
     assert called==[{'registry':'existing','check_status':False}]
 

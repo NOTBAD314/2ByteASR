@@ -324,6 +324,12 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
     project = controller.session.project
     if project is None or getattr(page, '_save_capture_in_progress', False):
         return None
+    if queue_for(page).switching_path:
+        message = '正在另存工程，请等另存完成再保存'
+        bind_text(page.save_state, message)
+        if on_finished is not None:
+            on_finished(None, RuntimeError(message))
+        return None
     target = destination or controller.session.project_path
     choosing_path = destination is not None or target is None
     conflict = not choosing_path and getattr(page, '_save_conflict', None) == (id(project), controller.session.generation)
@@ -360,6 +366,9 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
         if (conflict or attached(project) is not None) and target.exists():
             bind_text(page.save_state, '请使用尚未占用的副本文件名')
             return None
+    target = Path(target)
+    if target.suffix.lower() != '.2byteproj':
+        target = target.with_suffix('.2byteproj')
     from .unified_document import check_destination
     try:
         check_destination(target)
@@ -425,7 +434,8 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                duration_ms=trace.events[-1]['duration_ms'], revision=revision_id)
         bind_text(page.save_state, '正在后台保存工程…')
         request = SaveRequest('formal', revision, Path(target), trace,
-                              exclusive=conflict or (choosing_path and isinstance(revision, BackgroundRevision)),
+                              exclusive=conflict or choosing_path, switch=conflict or choosing_path,
+                              manual=interactive and on_finished is None,
                               writer=save_project_fn if save_project_fn is not save_project else None)
 
         def complete(outcome):

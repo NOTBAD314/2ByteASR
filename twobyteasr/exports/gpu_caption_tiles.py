@@ -57,15 +57,17 @@ def samples(path, start, rate, count):
     return result
 
 
-def tiles(ffmpeg, ass_path, ass_filter, start, rate, count, width, height, cancelled):
+def tiles(ffmpeg, ass_path, ass_filter, start, rate, count, width, height, cancelled, *, mapping=None):
     from ..system.processes import popen_hidden_subprocess
     import subprocess
     import time
-    mapping = samples(ass_path,start,rate,count)
+    if mapping is None:
+        mapping = samples(ass_path,start,rate,count)
     unique = sorted({i for i in mapping if i is not None})
     images = {}
     if not unique:
         return [None] * len(mapping)
+    from .gpu_caption_strip import any_of
     from itertools import groupby
     from tempfile import TemporaryDirectory, TemporaryFile
     from threading import Event, Thread
@@ -78,7 +80,7 @@ def tiles(ffmpeg, ass_path, ass_filter, start, rate, count, width, height, cance
         run = [i-lo for _, i in group]
         ranges.append(f'between(n,{run[0]},{run[-1]})' if len(run)>1 else f'eq(n,{run[0]})')
     clock = _caption_clock(start+lo/rate,rate)
-    graph = f"{clock},select='{'+'.join(ranges)}',{ass_filter}:alpha=1,setpts=N/({rate}*TB)"
+    graph = f"{clock},select='{any_of(ranges)}',{ass_filter}:alpha=1,setpts=N/({rate}*TB)"
     with TemporaryDirectory(prefix='caption-tiles-') as folder, TemporaryFile() as errors:
         script = Path(folder) / 'tiles.ffgraph'
         script.write_text(graph, encoding='utf-8')

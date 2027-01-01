@@ -26,7 +26,16 @@ def test_inclusive_in_exclusive_out_also_for_inverted_and_feathered():
     assert mask.alpha(200, (80, 40))[0, 0] == mask.alpha(299, (80, 40))[0, 0] == 255
 
 
-def test_extract_click_owns_alpha_range_identity_and_one_undo(studio_masks):
+@pytest.mark.parametrize('duration', [100, 3000])
+def test_extract_click_owns_alpha_range_identity_and_one_undo(studio_masks, duration, tmp_path, monkeypatch):
+    import json
+    from twobyteasr.projects import studio_project
+    from twobyteasr.timeline.still_length import default_still_ms
+    settings = tmp_path / 'still-settings.json'
+    if duration == 100:
+        settings.write_text(json.dumps({'studio_preferences': {'still_duration_seconds': 0.1}}), 'utf8')
+    monkeypatch.setattr(studio_project, 'studio_settings_path', lambda: settings)
+    assert default_still_ms() == duration
     from PySide6.QtGui import QColor, QImage
     from twobyteasr.studio.object_mask_ui import _picture
     from twobyteasr.timeline.object_masks import EFFECT_KEY
@@ -53,7 +62,9 @@ def test_extract_click_owns_alpha_range_identity_and_one_undo(studio_masks):
     result = _picture(image, [cutout], 499)
     assert result.pixelColor(35,35).alpha()==210 and result.pixelColor(2,2).alpha()==0
     assert _picture(image, [cutout],500).pixelColor(35,35).alpha()==210
-    assert clip.timeline_out_ms == 100 and clip.asset_id != source.asset_id
+    assert (clip.timeline_in_ms, clip.timeline_out_ms) == (0, duration)
+    assert (clip.source_in_ms, clip.source_out_ms) == (0, duration)
+    assert clip.asset_id != source.asset_id
     assert page.undo_stack.index() == start+3
     page.undo_stack.undo()
     assert len(page.project.video_tracks)==1 and ObjectMask.from_dict(source.effects[EFFECT_KEY][0]) == original
@@ -83,8 +94,10 @@ def test_editor_gestures_change_preview_and_survive_project_reopen(studio_masks,
     page, control = studio_masks
     track,clip = control.target[:2]
     page._video_clip_selected(track.id,clip.id)
-    page.context_drawer.setCurrentIndex(page.video_transform_tab_index)
-    editor = page.video_keyframe_editor
+    from twobyteasr.studio.tool_panel_pages import show_keyframe_section
+    editor = show_keyframe_section(page)
+    assert editor is page.video_keyframe_editor
+    assert page.context_drawer.currentIndex() == page.video_transform_tab_index
     await_gui(lambda: editor.isVisible() and editor.ms==0, lambda: (editor.isVisible(),editor.ms))
     assert page.video_clip_controls.isAncestorOf(editor)  # 2026-12-04: a section of the 视频 page
     # 2026-12-04 (user): 位置 and 缩放 are one row each; X and Y are keyed together.
@@ -102,16 +115,40 @@ def test_editor_gestures_change_preview_and_survive_project_reopen(studio_masks,
     editor.ease.setCurrentIndex(editor.ease.findData('ease-in')); editor.change_ease()
     assert page._multitrack_preview_layers(300)[0]['transform']['position_x']==pytest.approx(.5+(want_x-.5)*.25)
     editor.next.click(); assert page.timeline.playhead_ms==600
-    strip = editor.strip
-    lane_top = next(entry[2] for entry in strip.entries if entry[0]=='lane' and entry[1]==editor.selector.currentIndex())
-    def point(ms): return QPoint(round(strip.coordinate(ms)),lane_top+10)
-    moved = strip.stamp(point(400).x()); index=page.undo_stack.index()
-    QTest.mousePress(strip,Qt.LeftButton,pos=point(600)); QTest.mouseMove(strip,point(400)); QTest.mouseRelease(strip,Qt.LeftButton,pos=point(400))
-    assert editor.times()==[0,moved] and page.timeline.playhead_ms==moved and page.undo_stack.index()==index+1
-    page.undo_stack.undo(); assert editor.times()==[0,600]
-    QTest.mouseClick(strip,Qt.LeftButton,pos=point(600)); assert page.timeline.playhead_ms==600
-    editor.diamond.click(); assert editor.times()==[0]
-    page.undo_stack.undo(); assert editor.times()==[0,600]
+    # Transform keys are on their own visible position lane. The lower strip
+    # is for effects and masks. Dragging a key there used to move the playhead
+    # too, but the current transform tool keeps the preview clock in place.
+    listing = page.video_motion_list
+    listing.refresh(force=True)
+    strip = listing.rows['position'].track
+    assert editor.motion_hidden and strip.isVisible() and strip.times() == [0, 600]
+    assert all(editor.rows[row[1]].group != 'motion' for row in editor.strip.entries if row[0] == 'lane')
+    start = QPoint(round(strip.x_of(600)), round(strip.key_y(600)))
+    end = QPoint(round(strip.x_of(400)), start.y())
+    moved = strip.ms_at(strip.x_of(600) + end.x() - start.x())
+    assert 0 < moved < 600
+    index = page.undo_stack.index()
+    QTest.mousePress(strip, Qt.LeftButton, pos=start)
+    QTest.mouseMove(strip, end)
+    QTest.mouseRelease(strip, Qt.LeftButton, pos=end)
+    assert strip.times() == [0, moved] and page.timeline.playhead_ms == 600
+    assert page.undo_stack.index() == index + 1
+    assert all([point[0] for point in clip.effects[MOTION][axis]] == [0, moved]
+               for axis in ('position_x', 'position_y'))
+    page.undo_stack.undo()
+    assert strip.times() == [0, 600]
+    QTest.mouseClick(strip, Qt.LeftButton, pos=start)
+    assert listing.gestures.selection == {('position', 600)} and page.timeline.playhead_ms == 600
+    assert page.video_property_keys['position'].toggle()
+    assert strip.times() == [0]
+    page.undo_stack.undo()
+    assert strip.times() == [0, 600]
+    # The folded auxiliary strip refreshes when requested. The visible
+    # transform lane and both saved axes must already reflect the undo.
+    assert all([point[0] for point in clip.effects[MOTION][axis]] == [0, 600]
+               for axis in ('position_x', 'position_y'))
+    editor.refresh()
+    assert editor.times() == [0, 600]
     editor.seek(300)
     if capture := os.getenv('W3B_EDITOR_CAPTURE'):
         await_gui(lambda: editor.strip.width()>150)

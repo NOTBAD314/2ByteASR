@@ -1,7 +1,23 @@
 """timing stage implementation extracted from subtitle_core."""
 
-# The core owns runtime configuration; these imports preserve the existing public contract.
-from subtitle_core import *  # noqa: F401,F403
+from twobyteasr.recognition.pipeline_defaults import (
+    BOUNDARY_VAD_LOOKBACK_SECONDS, BOUNDARY_VAD_MIN_GAP_SECONDS,
+    BOUNDARY_VAD_SHORT_GAP_ONSET_LEAD_SECONDS, COMPLETE_PHRASE_SOFT_MAX_CHARS,
+    FIRERED_EFFECTIVE_TOKEN_OUTSIDE_TOLERANCE_SECONDS, ISOLATED_CUE_TAIL_SECONDS, MAX_SUBTITLE_SECONDS,
+    MIN_SUBTITLE_SECONDS, NORMALIZE_MAX_CHARS_PER_SECOND, REVIEW_FAST_CHARS_PER_SECOND,
+    REVIEW_LOW_CONFIDENCE, REVIEW_TIMING_DIFFERENCE_SECONDS, SHORT_DISPLAY_GAP_BRIDGE_SECONDS,
+    TIMELINE_FPS, VAD_ONSET_CONTAINMENT_PAD_SECONDS, VAD_ONSET_SNAP_MAX_LEAD_SECONDS,
+    VAD_ONSET_SNAP_MIN_LEAD_SECONDS,
+)
+from twobyteasr.recognition.review_items import add_review_item
+from twobyteasr.recognition.transcript_data import SubtitleCue, WordUnit
+from twobyteasr.recognition.cache import record_run_event
+from twobyteasr.subtitle_rules.text_rules import (
+    clean_subtitle_text, content_exact, content_only, display_length,
+)
+from statistics import median
+from difflib import SequenceMatcher
+from ..recognition.pipeline_compat import legacy_attribute as __getattr__
 from twobyteasr.recognition.run_context import get_runtime_context
 from twobyteasr.subtitle_rules.language_rules import finished_cue_limits
 from twobyteasr.subtitle_rules.text_similarity import phonetic_text
@@ -226,9 +242,6 @@ def _repair_cue_on_own_timeline_unmapped(cue):
 
 
 def _segment_content_timeline(*args, **kwargs):
-    """延迟导入：见 _firered_token_start 的说明——这两个符号定义在
-    segmentation/segmentation_alignment 尾部，经 segmentation 的尾部回写
-    才进入 subtitle_core；本模块顶部 star import 的时机早于该回写。"""
     from twobyteasr.subtitle_rules.segmentation_alignment import segment_content_timeline
 
     return segment_content_timeline(*args, **kwargs)
@@ -796,10 +809,6 @@ def relock_display_timing(cues, audio_seconds, timeline_fps=TIMELINE_FPS, *, sta
 
 
 def _firered_token_start(token):
-    """延迟导入：firered_token_start 定义在 segmentation_alignment 尾部，
-    经 segmentation 的尾部回写才进入 subtitle_core。本模块顶部 ``import *``
-    的时机早于该回写（循环导入时序），直接顶部导入或使用泄漏名会在特定
-    入口顺序下 NameError；调用时导入则所有模块都已初始化完毕。"""
     from twobyteasr.subtitle_rules.segmentation_alignment import firered_token_start
 
     return firered_token_start(token)
@@ -1071,9 +1080,3 @@ def collect_review_items(segments, cues, speech_regions, firered_tokens=()):
                      segments=len(segments), cues=len(cues), acoustic_tokens=len(firered_tokens),
                      token_lookup='interval_index_preserving_input_order')
     return get_runtime_context().review_items
-
-
-import subtitle_core as _core
-for _name in __all__:
-    setattr(_core, _name, globals()[_name])
-del _core, _name

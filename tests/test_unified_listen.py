@@ -58,6 +58,7 @@ def test_worker_personal_decision_has_priority_over_project_history(worker, take
     key, snapshot = _accept_keep(worker)
     assert listen_outbox.reconcile(snapshot)[key]['learned']
     sample = listen_learning.samples()[0]['id']
+    assert listen_learning.active_samples([key]) == {key: sample}
     if take_back == 'withdraw':
         assert listen_learning.undo_recent()
     elif take_back == 'delete':
@@ -70,11 +71,13 @@ def test_worker_personal_decision_has_priority_over_project_history(worker, take
         assert listen_learning.disable_sample(sample)
     for _ in range(2):
         session.checkout(head)
+        assert not listen_learning.active_samples([key])
         session.checkout('checked')
         receipt = listen_outbox.reconcile(session._send('studio_snapshot'))[key]
         assert not receipt['pending']
         if take_back != 'disabled':
             assert not receipt['learned']
+        assert not listen_learning.active_samples([key])
         assert not listen_learning.samples(usable=True)
 
 
@@ -286,6 +289,20 @@ def test_transaction_and_checkout(desk, choice):
             assert store.db.execute('SELECT count(*) FROM decisions').fetchone()[0] == 1
 
 
+def test_explicit_listen_then_apply_does_not_turn_the_result_into_training(desk):
+    page, session, item, _ = desk
+    original = text_of(page.project, 'c0')
+    record = commands.make_record(page.project, item, 'correct', typed='保密协定。',
+                                  edit_intent='ASR_SUBSTITUTION', sound_checked=True)
+    result = commands.apply(page, record, item=item, learning=None)
+    assert result.ok and not result.learned['learned'] and text_of(page.project, 'c0') == '保密协定。'
+    page.undo_stack.undo()
+    assert text_of(page.project, 'c0') == original
+    page.undo_stack.redo()
+    session.reconcile()
+    assert text_of(page.project, 'c0') == '保密协定。' and not listen_learning.samples()
+
+
 def test_busy_after_commit_then_retry(desk, monkeypatch):
     page, session, first, _ = desk
     with monkeypatch.context() as patch:
@@ -381,6 +398,8 @@ def test_repeated_unheard_confirmation_keeps_earlier(desk):
     again = commands.make_record(page.project, first, 'keep_spoken', sound_checked=False)
     result = commands.apply(page, again, item=first)
     assert result.learned['reason'] == 'kept_earlier', result.message
+    key = again['decision_id']
+    assert listen_learning.active_samples([key])[key] == listen_learning.samples()[0]['id']
     assert sum(r['valid'] for r in listen_learning.samples()) == 1
     page.undo_stack.undo()
     assert sum(r['valid'] for r in listen_learning.samples()) == 1

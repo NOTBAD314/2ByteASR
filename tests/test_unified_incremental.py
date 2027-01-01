@@ -178,7 +178,7 @@ def test_shutdown_recovery_advances_same_checkpoint_and_rejects_older(studio):
 
 
 @pytest.mark.parametrize('field, mutate', [
-    ('素材來源', lambda p: setattr(p.media, 'path', 'unpublished.mp4')),
+    ('素材来源', lambda p: setattr(p.media, 'path', 'unpublished.mp4')),
     ('video_tracks', lambda p: setattr(p.video_tracks[0].clips[0].transform, 'scale_x', 1.17)),
     ('video_tracks', lambda p: setattr(p.video_tracks[0].clips[0], 'enabled', 1)),
     ('video_tracks', lambda p: p.video_tracks[0].clips[0].effects['chromaKey'].update(enabled=True)),

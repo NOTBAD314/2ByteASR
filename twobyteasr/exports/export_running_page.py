@@ -19,7 +19,7 @@ import time
 from collections import deque
 
 from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimation
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QTextEdit, QToolButton,
     QVBoxLayout, QWidget,
@@ -65,29 +65,49 @@ class PercentLabel(QLabel):
     def __init__(self, text: str = "…"):
         super().__init__(text)
         self._ink, self._accent, self._muted = QColor("#292a27"), QColor("#4f8557"), QColor("#87837a")
+        self._stamp = None
+        self._number = _font(TITLE_FONT_FAMILIES, 84, heavy=True)
+        self._waiting = _font(TITLE_FONT_FAMILIES, 44, heavy=True)
+        self._unit = _font(TITLE_FONT_FAMILIES, 26, heavy=True)
+        for font in (self._number, self._waiting):
+            font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, -2.)
         self.setFixedSize(186, 82)
 
     def set_colors(self, ink: str, accent: str, muted: str) -> None:
         self._ink, self._accent, self._muted = QColor(ink), QColor(accent), QColor(muted)
+        self._stamp = None
         self.update()
 
     def paintEvent(self, _event) -> None:
+        # The animated bar and video can expose this label many times between
+        # integer percentages. Keep only the last native-resolution glyphs.
+        scale = self.devicePixelRatioF()
+        key = self.text(), self.width(), self.height(), scale
+        if key != self._stamp:
+            self._image = self._render_value(key[0], scale)
+            self._stamp = key
         painter = QPainter(self)
+        painter.drawPixmap(0, 0, self._image)
+        painter.end()
+
+    def _render_value(self, text, scale):
+        image = QPixmap(math.ceil(self.width()*scale), math.ceil(self.height()*scale))
+        image.setDevicePixelRatio(scale)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        text = self.text()
         digits = text[:-1] if text.endswith("%") else text
-        big = _font(TITLE_FONT_FAMILIES, 84 if text.endswith("%") else 44, heavy=True)   # "…" before the first figure stays quiet
-        big.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, -2.0)
-        metrics = QFontMetricsF(big)
+        big = self._number if text.endswith("%") else self._waiting
         baseline = self.height() - 8.0
         painter.setFont(big)
         painter.setPen(self._ink if text.endswith("%") else self._muted)
         painter.drawText(0, round(baseline), digits)
         if text.endswith("%"):
-            painter.setFont(_font(TITLE_FONT_FAMILIES, 26, heavy=True))
+            painter.setFont(self._unit)
             painter.setPen(self._accent)
-            painter.drawText(round(metrics.horizontalAdvance(digits) + 4), round(baseline), "%")
+            painter.drawText(round(QFontMetricsF(big).horizontalAdvance(digits) + 4), round(baseline), "%")
         painter.end()
+        return image
 
 
 class MiddleElidedLabel(QLabel):
@@ -162,6 +182,8 @@ class SegmentedProgress(QProgressBar):
         self.setStyleSheet(f"QProgressBar {{ min-height: {self.HEIGHT}px; max-height: {self.HEIGHT}px; border: 0; background: transparent; }}")
         self.setFixedHeight(self.HEIGHT)
         self._segments: list[tuple[float, float, str, float | None]] = []
+        self._geometry_key = None
+        self._stripe_key = None
         self._track, self._fill = QColor("#e1d7c8"), QColor("#4f8557")
         self._phase = 0.0
         self._clock = QTimer(self)
@@ -217,9 +239,14 @@ class SegmentedProgress(QProgressBar):
         painter.setPen(Qt.PenStyle.NoPen)
         height = float(self.height())
         segments = self._segments or [(0.0, float(self.width()), "waiting", None)]
-        for index, (left, right, state, fraction) in enumerate(segments):
-            box = QRectF(left, 0, max(0.0, right - left), height)
-            shape = self._block(box, index == 0, index == len(segments) - 1)
+        key = height, tuple((left, right) for left, right, *_ in segments)
+        if key != self._geometry_key:
+            self._blocks = []
+            for index, (left, right) in enumerate(key[1]):
+                box = QRectF(left, 0, max(0.0, right-left), height)
+                self._blocks.append((box, self._block(box, index == 0, index == len(segments)-1)))
+            self._geometry_key = key
+        for (box, shape), (_, _, state, fraction) in zip(self._blocks, segments):
             painter.setBrush(self._track)
             painter.drawPath(shape)
             if state == "complete":
@@ -260,18 +287,22 @@ class SegmentedProgress(QProgressBar):
         painter.fillRect(filled, fill)
         stripe = QColor(255, 255, 255, 64 if known else 110)
         painter.setBrush(stripe)
-        lean = box.height()
-        x = filled.left() - self.STRIPE * 2 + self._phase
         painter.setClipRect(filled, Qt.ClipOperation.IntersectClip)
-        while x < filled.right():
+        key = box.width(), box.height()
+        if key != self._stripe_key:
+            lean = box.height()
+            x = -self.STRIPE * 2
             band = QPainterPath()
-            band.moveTo(x, box.bottom())
-            band.lineTo(x + lean, box.top())
-            band.lineTo(x + lean + self.STRIPE / 2, box.top())
-            band.lineTo(x + self.STRIPE / 2, box.bottom())
-            band.closeSubpath()
-            painter.drawPath(band)
-            x += self.STRIPE
+            while x < box.width():
+                band.moveTo(x, lean)
+                band.lineTo(x + lean, 0)
+                band.lineTo(x + lean + self.STRIPE/2, 0)
+                band.lineTo(x + self.STRIPE/2, lean)
+                band.closeSubpath()
+                x += self.STRIPE
+            self._stripes, self._stripe_key = band, key
+        painter.translate(filled.left() + self._phase, box.top())
+        painter.drawPath(self._stripes)
         painter.restore()
 
 

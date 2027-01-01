@@ -736,6 +736,8 @@ def rank_candidates_with_llm(project, locals_, *, runtime_settings=None, skill=N
             reasoning_user_override=True,
             response_format={"type": "json_object"}, stage="studio_highlight",
             structured_retry_system_prompt=GENERIC_SYSTEM_PROMPT, json_schema=schema, cancel_check=cancel_check)
+    if cancel_check and cancel_check():
+        raise RuntimeError("分析已取消")
     from .highlight_quality import editorial_pass
     if receipt is not None:
         trace = getattr(provider, 'last_invocation_trace', None) or {}
@@ -885,6 +887,8 @@ def analyze_highlights(project, *, danmaku_path="", mode="subtitles_xml", runtim
             elif receipt.get('compatibility') == 'ungraded_thinking':
                 llm_error += '已请求开启思考，此端点不区分推理强度。'
         except Exception as exc:
+            if getattr(exc, 'category', '') == 'cancelled':
+                raise
             checkpoint("正在保留本地建议", 85)
             ranked = candidates_from_local(project, locals_, limit=target_count, max_seconds=max_seconds)
             if receipt.get("empty_response") and project.cues:

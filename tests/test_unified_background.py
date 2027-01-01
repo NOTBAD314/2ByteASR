@@ -369,3 +369,65 @@ def test_cold_save_profile(studio):
           'total_ms', round((time.perf_counter()-start)*1000, 2))
     assert len(load_project(saved).cues) == size
     assert len(load_project(target).cues) == size - 1
+
+
+def test_rust_save_burst_bounds_pins_and_fences_an_external_version(studio, monkeypatch):
+    from twobyteasr.projects.unified_document import FrozenTicket
+    from twobyteasr.projects.project_disk import SaveConflictError
+    page, project, core = studio
+    path = page.session.project_path
+    entered, release = threading.Event(), threading.Event()
+    read = FrozenTicket.read
+    results = []
+
+    def held(ticket):
+        entered.set()
+        assert release.wait(10)
+        return read(ticket)
+
+    monkeypatch.setattr(FrozenTicket, 'read', held)
+    try:
+        assert page.project_controller.save(on_finished=lambda *args: results.append(args))
+        assert entered.wait(3)
+        for _ in range(10):
+            page.undo_stack.undo()
+            page.save()
+            page.undo_stack.redo()
+            page.save()
+        queue = page._persistence_queue
+        assert queue.max_pending == 1 and queue.requests_coalesced >= 19
+        assert len(queue.callbacks) == 2
+        foreign = path.read_bytes().replace(b'Line 1', b'Line Y')
+        assert foreign != path.read_bytes()
+        path.write_bytes(foreign)
+    finally:
+        release.set()
+        drain(page)
+    assert isinstance(results[0][1], SaveConflictError)
+    assert path.read_bytes() == foreign and not page.undo_stack.isClean()
+
+
+def test_inflight_same_snapshot_callback_limit_is_explicit(studio, monkeypatch):
+    from twobyteasr.projects.unified_document import FrozenTicket
+    page, project, core = studio
+    entered, release = threading.Event(), threading.Event()
+    read = FrozenTicket.read
+    results = []
+
+    def held(ticket):
+        entered.set()
+        assert release.wait(10)
+        return read(ticket)
+
+    monkeypatch.setattr(FrozenTicket, 'read', held)
+    try:
+        for _ in range(40):
+            page.project_controller.save(on_finished=lambda *args: results.append(args))
+            assert entered.wait(2)
+        queue = page._persistence_queue
+        assert sum(map(len, queue.callbacks.values())) <= 32
+        assert queue.max_pending <= 4 and results and all(error for _, error in results)
+    finally:
+        release.set()
+        drain(page)
+    assert len(results) == 40 and any(path and not error for path, error in results)

@@ -29,7 +29,7 @@ from twobyteasr.studio import ai_reading, ai_reading_consent, rough_cut_guard as
 from twobyteasr.studio.ai_rough_cut import (
     REASON_FILLER, active_cut_cue_ids, get_rough_cut_marks, merge_suggested_marks, plan_project_rough_cut,
 )
-from twobyteasr.studio.rough_cut_ui import RoughCutControlBar
+from twobyteasr.studio.rough_cut_reminders import CutReminders
 from twobyteasr.studio.studio_autocut import rough_cut_apply_command
 from twobyteasr.timeline.studio_edit_sequence import VideoSegment, ensure_edit_sequence, source_cue_id_of
 
@@ -553,23 +553,21 @@ def panel(app, paid):
     def make(project=None, settings=DEEPSEEK, marks=(GOAL, END)):
         project = project or project_of()
         merge_suggested_marks(project, {cue_id: REASON_FILLER for cue_id in ids(project, *marks)})
-        bar = RoughCutControlBar()
-        bar.reminders.use_ai(lambda: settings)
-        bar.resize(451, 700)
-        bar.show()
-        bar.set_project(project)
-        bars.append(bar)
-        wait(lambda: bar.reminders._result is not None and bar.reminders._job is None)
-        return bar.reminders
+        box = CutReminders()
+        box.use_ai(lambda: settings)
+        box.resize(451, 700)
+        box.refresh(project)
+        bars.append(box)
+        wait(lambda: box._result is not None and box._job is None)
+        return box
     yield make
     paid.go.set()
-    for bar in bars:
-        box = bar.reminders
+    for box in bars:
         wait(lambda box=box: box._job is None and box._ai is None)
         if box.consent is not None:
             box.consent.reject()
-        bar.close()
-        bar.deleteLater()
+        box.close()
+        box.deleteLater()
 
 
 def ask(box):
@@ -718,17 +716,16 @@ def test_a_reading_that_ends_while_nobody_looks_is_there_afterwards(panel, paid)
 
 
 def test_a_panel_without_ai_has_no_button(app):
-    bar = RoughCutControlBar()
-    bar.show()
+    box = CutReminders()
     project = project_of()
     merge_suggested_marks(project, {cue_id: REASON_FILLER for cue_id in ids(project, GOAL)})
-    bar.set_project(project)
-    wait(lambda: bar.reminders._result is not None and bar.reminders._job is None)
-    assert bar.reminders.isVisible() and bar.reminders.ask.isHidden()
-    bar.close()
-    bar.deleteLater()
+    box.refresh(project)
+    wait(lambda: box._result is not None and box._job is None)
+    assert box.isVisible() and box.ask.isHidden()
+    box.close()
+    box.deleteLater()
 
 
 def test_the_studio_page_offers_it():
-    text = (Path(ai_reading.__file__).parent / 'studio_workspace.py').read_text(encoding='utf-8')
-    assert 'rc_bar.reminders.use_ai(' in text
+    text = (Path(ai_reading.__file__).parent / 'studio_cut_flow.py').read_text(encoding='utf-8')
+    assert 'panel.reminders.use_ai(' in text

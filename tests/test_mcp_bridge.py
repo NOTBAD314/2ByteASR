@@ -246,7 +246,15 @@ def test_official_sdk_client_full_flow(bridge):
             async with ClientSession(read, write) as session:
                 init = await session.initialize()
                 log["protocol"] = init.protocol_version
-                log["tools"] = sorted(t.name for t in (await session.list_tools()).tools)
+                registered = (await session.list_tools()).tools
+                log["tools"] = sorted(t.name for t in registered)
+                tools = {t.name: t for t in registered}
+                assert len(tools) == len(registered)
+                catalog = await session.read_resource("tubai://tools/catalog")
+                group = tools["preview_text_edits"].meta["2byteasr/group"]
+                assert "preview_text_edits" in json.loads(catalog.contents[0].text)[group]
+                detail = await session.read_resource("tubai://tools/detail/preview_text_edits")
+                assert json.loads(detail.contents[0].text)["inputSchema"] == tools["preview_text_edits"].input_schema
 
                 async def tool(tool_name, **args):
                     result = await session.call_tool(tool_name, args)
@@ -278,7 +286,7 @@ def test_official_sdk_client_full_flow(bridge):
         time.sleep(0.01)
     thread.join(5)
     assert log.get("done"), (log.get("error"), sorted(log))
-    assert "preview_text_edits" in log["tools"] and "run_shell" not in log["tools"] and len(log["tools"]) == 99
+    assert "preview_text_edits" in log["tools"] and "run_shell" not in log["tools"] and len(log["tools"]) == 104
     assert {"preview_replace", "preview_punctuation_style"} <= set(log["tools"])
     assert {"list_glossaries", "search_glossary", "preview_glossary_changes"} <= set(log["tools"])
     # A real handshake plus tool calls: the app now knows the client actually connected.
@@ -378,7 +386,7 @@ def test_export_formats_once_only_punctuation_and_authorized_folder(bridge, tmp_
     with pytest.raises(RuntimeError, match="bad_params"):
         call("export", formats=["exe"])
     with pytest.raises(RuntimeError, match="bad_params"):
-        call("export", destination="C:\Windows")
+        call("export", destination=r"C:\Windows")
     linked = tmp_path / "linked"
     subprocess.run(["cmd", "/c", "mklink", "/J", str(linked), str(allowed)], check=True, capture_output=True)
     try:

@@ -437,6 +437,98 @@ class ClipSteps:
         self.told.update(what=f"删掉「{name}」", about=f"delete:{clip.id}")
         return self._answer(result, [*notes, *self._lost_transitions(before)])
 
+    def grouped_cuts(self, plan):
+        """Map independent cuts back to the uncut recording before touching the draft.
+
+        A step names the film left by its predecessors. Crossings, partial
+        captions, extra layers and ambiguous frame edges require observation
+        after each step, so they stay with the sequential interpreter.
+        """
+        if len(plan) < 2 or not all(tool == "cut_out" for tool, _ in plan):
+            return None
+        from bisect import bisect_right
+        from ..projects.document_read import read_cues
+        from ..timeline.cut_clock import STEMS
+        from ..timeline.studio_caption_timeline import DISABLED_KEY
+        from ..timeline.studio_edit_sequence import timeline_duration_ms
+        from .production_layers import _ms
+        p = self.project
+        if (p.studio_state.get(DISABLED_KEY) or p.studio_state.get(STEMS)
+                or any(not c.linked_video_clip_id for t in p.audio_tracks for c in t.clips)
+                or self.writing.table["objects"] or self._transitions()):
+            return None
+        lanes = [t for t in p.video_tracks if t.clips]
+        if len(lanes) != 1 or not self._is_main(lanes[0]):
+            return None
+        clips = lanes[0].clips
+        duration = timeline_duration_ms(p)
+        if (clips[0].timeline_in_ms or clips[-1].timeline_out_ms != duration
+                or any(a.timeline_out_ms != b.timeline_in_ms for a, b in zip(clips, clips[1:]))
+                or any(c.playback_rate != 1 or set(c.effects or ()) - {"blendMode", "chromaKey"}
+                       or (c.effects or {}).get("blendMode", "normal") != "normal"
+                       or ((c.effects or {}).get("chromaKey") or {}).get("enabled") for c in clips)):
+            return None
+        entries = []
+        for _, args in plan:
+            if (args.keys() - {"start_s", "end_s", "why", "asked"}
+                    or not {"start_s", "end_s"} <= args.keys() or args.get("asked", False) is not False):
+                return None
+            try:
+                start = _ms(args["start_s"], "start_s")
+                end = _ms(args["end_s"], "end_s")
+            except BridgeError:
+                return None  # use the ordinary diagnostic with the failing step number
+            if start <= 0 or end >= duration or end-start < SHORTEST_MS:
+                return None
+            a, b = start, end
+            for left, right, *_ in reversed(entries):
+                if b < left:
+                    continue
+                if a <= left:
+                    return None
+                a, b = a + right-left, b + right-left
+            if self._film_frame(a) != a or self._film_frame(b) != b:
+                return None
+            duration -= end-start
+            entries.append((start, end, a, b, duration, str(args.get("why") or "").strip()[:200]))
+        ordered = sorted((a, b) for _, _, a, b, *_ in entries)
+        starts = [a for a, _ in ordered]
+        removed = {a: [] for a in starts}
+        for cue in read_cues(p):
+            rank = bisect_right(starts, cue.start_ms) - 1
+            if rank + 1 < len(starts) and cue.end_ms > starts[rank+1]:
+                return None
+            if rank >= 0:
+                a, b = ordered[rank]
+                if cue.start_ms < b:
+                    if cue.end_ms > b:
+                        return None
+                    removed[a].append(cue.id)
+        return entries, ordered, removed
+
+    def cut_together(self, grouped):
+        from ..timeline.cut_clock import after_cut
+        from ..timeline.cut_sheet import short_time
+        from .production_layers import _seconds
+        entries, ranges, removed = grouped
+        cut = self._cut(ranges, "用户点名要连它一起删才带 asked=true")
+        if (cut["captions_shortened"]
+                or set(cut["captions_removed"]) != {key for keys in removed.values() for key in keys}):
+            raise _refused("批量删除后的字幕与计划不一致，请重新读取时间轴")
+        notes = []
+        for start, end, a, b, duration, why in entries:
+            length = end-start
+            notes.append(dict(what=f"删掉 {short_time(start)}–{short_time(end)}（{length / 1000:.1f} 秒）",
+                              why=why, about="cut", span=(after_cut(a, ranges),) * 2, fixed=True))
+            detail = [f"后面的画面、字幕和声音都提前了 {_say(length)} 秒，后面的时间要重新读"]
+            if not self.done:
+                detail.extend(cut["notes"])
+            self.done.append(self._answer(dict(start_s=_seconds(start), end_s=_seconds(end),
+                                              cut_s=_seconds(length), film_s=_seconds(duration),
+                                              captions_removed=removed[a], captions_shortened=[]), detail))
+        for result, change in zip(self.done, self.writing.note_each(notes)):
+            result["edit_id"] = change["id"]
+
     def cut_out(self, start_s, end_s, asked=False):
         from ..timeline.cut_sheet import short_time
         from ..timeline.studio_edit_sequence import timeline_duration_ms

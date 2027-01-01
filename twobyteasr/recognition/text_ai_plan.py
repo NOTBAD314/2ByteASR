@@ -33,10 +33,21 @@ def bind_text_ai_snapshots(context, settings: dict, *, resolver=None) -> TextAIP
     plan = text_ai_plan(settings, purpose=context.recognition_purpose)
     resolver = resolver or resolve_provider_snapshot
     roles = list(plan.roles)
-    # Translation/search borrow the polish service, not the proofreading switch.
-    # Freeze their credentials at task creation even if proofreading is disabled.
+    # Freeze the translator before a background job can observe a settings change.
+    translating = getattr(context, 'subtitle_output', 'original') != 'original'
+    context.local_translator = None
+    if translating and context.recognition_purpose != 'analysis':
+        from ..local_models import local_translation
+        identity, choice = local_translation.selection()
+        if getattr(context, 'translation_engine', '') not in ('', identity):
+            raise local_translation.LocalServiceError('翻译引擎已更换或不可用，请重新选择后再翻译。')
+        context.local_translator = choice
+        context.translation_engine = identity
+        if identity == 'local-missing':
+            raise local_translation.LocalServiceError('本机翻译未就绪，请检查 Hy-MT3 模型和引擎。')
+    # Only cloud translation and search borrow the polish service.
     if (context.recognition_purpose != 'analysis' and
-            (getattr(context, 'subtitle_output', 'original') != 'original' or
+            ((translating and context.local_translator is None) or
              bool(getattr(context, 'enable_term_search', False)))):
         if 'polish' not in roles:
             roles.append('polish')

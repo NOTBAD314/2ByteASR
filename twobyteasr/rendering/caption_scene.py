@@ -11,6 +11,7 @@ import copy
 import functools
 import hashlib
 import math
+import os
 import threading
 import time
 
@@ -114,10 +115,19 @@ def active_cues(page, milliseconds):
 
 def plate_needs_scene(project, cues):
     """An advanced caption on a plate. Alone on screen it is drawn by a renderer of its own, which has no
-    plate, while the player's subtitle track is off; the scene draws both."""
+    plate, while the player's subtitle track is off; the scene draws both.
+    This is also the existing single-cue ownership check in Studio. A prepared
+    native animation belongs on its timed scene, not the single still proxy.
+    """
     from ..caption_style.onscreen_plate import has_plate
     from ..caption_style.style_recipe import route_recipe
     from ..caption_style.style_resolution import recipe_for_cue
+    if os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1" and len(cues) == 1:
+        from .native_caption_fx import solo_scene_ready
+        if solo_scene_ready(project, cues[0]):
+            payload = recipe_for_cue(project.style_recipes, cues[0])
+            if payload and route_recipe(payload).engine == 'remotion':
+                return True
     return any(has_plate(cue) and (payload := recipe_for_cue(project.style_recipes, cue))
                and route_recipe(payload).engine == 'remotion' for cue in cues)
 
@@ -300,6 +310,14 @@ class SceneRasterizer:
             self.layouts[layout_key] = layout
             while len(self.layouts) > 64:
                 self.layouts.popitem(last=False)
+
+        if os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1":
+            from .native_caption_fx import try_scene_frame
+            result = try_scene_frame(prepared_cues, layout, milliseconds, width, height, measure_cue_geometry)
+            if result is not None:
+                if self.web_cache is not None and retire_web:
+                    self.web_cache.retain(())
+                return result
 
         if self.web_cache is not None and retire_web:
             self.web_cache.retain((p.snapshot_hash, generation, width, height)
@@ -484,6 +502,10 @@ def animated_caption(prepared):
     if getattr(getattr(prepared, 'follow', None), 'moving', False):
         return True
     snapshot=prepared.snapshot
+    if os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1":
+        from .native_caption_fx import continuous_effect
+        if continuous_effect(snapshot):
+            return True
     if getattr(snapshot, 'caption_keys', None) or getattr(snapshot, 'caption_opacity', 1.) != 1.:
         return True
     if any((getattr(snapshot, 'word_animation', None) or {}).get(key) for key in ('spans','units')):
@@ -500,9 +522,17 @@ def scene_raster_geometry(page, rect, prepared):
     """Static native pixels survive viewport moves; HTML/motion retain exact sizing."""
     dpr=max(1.,float(page.video.devicePixelRatioF()))
     width=max(1,round(rect.width()*dpr));height=max(1,round(rect.height()*dpr))
-    factor=min(1.,math.sqrt(1_200_000/(width*height)))
-    natural=(max(1,round(width*factor)),max(1,round(height*factor)))
-    reusable=bool(prepared) and all(p is not None and hasattr(p,'snapshot') and not p.web
+    native_size = False
+    if os.environ.get("TWOBYTEASR_NATIVE_CAPTION_FX") == "1":
+        from .native_caption_fx import native_viewport
+        native_size = native_viewport(prepared)
+    if native_size:
+        factor = min(1., 4096/max(width, height), math.sqrt(3840*2160/(width*height)))
+        natural = (max(1, int(width*factor)), max(1, int(height*factor)))
+    else:
+        factor=min(1.,math.sqrt(1_200_000/(width*height)))
+        natural=(max(1,round(width*factor)),max(1,round(height*factor)))
+    reusable=not native_size and bool(prepared) and all(p is not None and hasattr(p,'snapshot') and not p.web
                                     and not animated_caption(p) for _,p in prepared)
     if reusable:
         overlay=page.position_overlay;media=page.project.media
@@ -565,6 +595,8 @@ class CaptionScene(QObject):
         self._hold = None
         self._cleared_token = None
         self._last_preheat = 0.0
+        self._started_playing = False
+        self._primed = None
         self._glyph_ready_keys=frozenset()
         self._media_ms=0.
         self._short_active=False
@@ -675,12 +707,18 @@ class CaptionScene(QObject):
     def present(self, cues, milliseconds):
         page = self.page
         self._media_ms=float(milliseconds)
+        if not getattr(page.video, "_paused", True):
+            self._started_playing = True
         speed=max(1.,float(getattr(page.video,'_playback_rate',1.) or 1.))
         self._short_active=not bool(getattr(page.video,'_paused',True)) and any((c.end_ms-c.start_ms)/speed<=140 for c in cues)
         if self.closed or page.project is not self.project:
             return False
         panel=getattr(page,'caption_transform_panel',None)
         if panel is not None:panel.refresh_gesture_targets(cues)
+        if getattr(getattr(page.video, 'controller', None), 'owns_captions', False):
+            if self.active:
+                self.yield_to_video()
+            return True
         raster_only = getattr(getattr(page.video, 'controller', None), 'supports_native_subtitles', True) is False
         audio_tail = getattr(page, '_audio_tail_visual_active', lambda:False)()
         from ..timeline.studio_caption_timeline import independent_captions
@@ -756,6 +794,8 @@ class CaptionScene(QObject):
             return True
         page.video.set_native_subtitle_visible(False)
         if not cues:
+            if token_changed and getattr(page.video, "_paused", True):
+                self._prime_first_play(milliseconds, rect)
             # A gap is presented on every tick. One withdrawal per active set
             # is the state change; repeating it flooded mpv's IPC queue and
             # the trace with ~126 overlay-remove commands per second.
@@ -852,8 +892,7 @@ class CaptionScene(QObject):
         video = self.page.video
         if session is None or not callable(getattr(video.controller, 'post_raw_overlay', None)):
             return False
-        from ..timeline.caption_frame_time import project_frame_rate
-        fps = project_frame_rate(self.project)
+        fps = self._observation_rate()
         moving = self._moving
         if moving is None or (moving.token, moving.content) != (token, content):
             from .caption_pixel_cache import device_rect
@@ -879,6 +918,23 @@ class CaptionScene(QObject):
         self._motion_tick = True
         self.last_request = None            # a pause asks for the exact frame, with its geometry
         return True
+
+    def yield_to_video(self):
+        """Retire the current publication when static captions join the video raster.
+
+        A later gesture or animated cue can use this scene again. Invalidate
+        the request token before removing the slot so late paints cannot win.
+        """
+        self._stop_motion()
+        self._hold_timer.stop()
+        with self.lock:
+            self.token = self.last_request = self._hold = self.published = None
+            self.pending = self._delivery_pending = None
+            self._cleared_token = None
+            self.active = False
+        self.page.video._web_live_epoch += 1
+        self.page.video.clear_caption_boundaries()
+        self.page.video.remove_compositor_overlay(self.page.video.ADVANCED_OVERLAY_ID, force=True)
 
     def _stop_motion(self):
         moving, self._moving = self._moving, None
@@ -961,6 +1017,35 @@ class CaptionScene(QObject):
     def motion_epoch(token):
         return tuple(token[:4]) + tuple(token[6][:2])
 
+    def _observation_rate(self):
+        rate = getattr(self.page, "_caption_clock_rate", None)
+        if callable(rate):
+            return rate()
+        from ..timeline.caption_frame_time import project_frame_rate
+        return project_frame_rate(self.project)
+
+    def _prime_first_play(self, milliseconds, rect):
+        """Queue just the next two static cards after the foreground has priority."""
+        if (self._started_playing or self.wanted_times or not self.active or self.closed
+                or getattr(self.page, "_timeline_scrub_active", False)
+                or getattr(self, "_audit_preheat_mode", "normal") == "off"
+                or getattr(getattr(self.page, "_caption_seek_preparation", None), "pending", None)):
+            return
+        runtime = getattr(getattr(self.page, "session", None), "runtime", None)
+        if runtime is None:
+            return
+        following = runtime.started_by(int(milliseconds))
+        times = tuple(runtime._cue_starts[following:following + 2])
+        revision = self.page._revision_store.render
+        key = revision.mapping_revision, revision.visual_revision, times, rect.getRect()
+        if not times or key == self._primed:
+            return
+        self._primed = key
+        self.warm_times(times)
+        if self.wanted_times:
+            # At a blank opening no current cue starts the preparation worker.
+            self.page._prepare_caption_window(milliseconds, prepare_pixels=False)
+
     def warm_current(self):
         if self.closed or self.page.project is not self.project:return
         rect=self.page.position_overlay._content_rect().toRect()
@@ -986,9 +1071,9 @@ class CaptionScene(QObject):
         return previous[:3] != token[:3] or previous[4:] != token[4:]
 
     def animation_key(self,token,prepared,milliseconds):
-        from ..timeline.caption_frame_time import project_frame_rate
-        rate=project_frame_rate(self.project)
-        frame=round(float(milliseconds)*float(rate)/1000) if rate is not None else float(milliseconds)
+        # This also runs on the raster thread. Use the immutable sample itself
+        # at IPC precision, never the GUI's current clip or an average FPS.
+        frame = round(float(milliseconds) * 1000)
         return (self.frame_key(token),tuple(getattr(p,'snapshot_hash',None) for _,p in prepared),
                 'animation',token[1],frame)
 
@@ -1028,6 +1113,8 @@ class CaptionScene(QObject):
 
     def warm_times(self, times, *, include_motion=False):
         """Rasterise the scenes at ``times`` ahead of a jump there (review navigation)."""
+        if getattr(getattr(self.page.video, 'controller', None), 'owns_captions', False):
+            return
         if self.closed or self.page.project is not self.project:
             return
         rect = self.page.position_overlay._content_rect().toRect()
@@ -1143,7 +1230,10 @@ class CaptionScene(QObject):
 
     def preheat(self,milliseconds,rect,generation,width,height):
         """Prepare upcoming static active sets before their first visible tick."""
-        if getattr(self.page.video,'_paused',True) or getattr(self,'_audit_preheat_mode','normal')=='off':
+        if getattr(self.page.video, "_paused", True):
+            self._prime_first_play(milliseconds, rect)
+            return
+        if getattr(self, "_audit_preheat_mode", "normal") == "off":
             return
         self._last_preheat=time.perf_counter()
         runtime=self.page.session.runtime
@@ -1193,8 +1283,7 @@ class CaptionScene(QObject):
                 keys=[motion_raster_key(p,width,height) for _,p in prepared]
                 raw=callable(getattr(getattr(self.page.video,'controller',None),'post_raw_overlay',None))
                 if short and raw and all(key is not None and key in self._glyph_ready_keys for key in keys):
-                    from ..timeline.caption_frame_time import project_frame_rate
-                    fps=project_frame_rate(self.project)
+                    fps = self._observation_rate()
                     if fps is not None:
                         fps=float(fps);end=min(c.end_ms for c in cues)
                         first=math.ceil(at*fps/1000-1e-7);last=math.ceil(end*fps/1000-1e-7)
@@ -1247,6 +1336,8 @@ class CaptionScene(QObject):
                                       ('position_y','y',page.project.render_settings.get('play_res_y',1080))):
                 if field in changes:placement[target]=float(changes[field])/max(1,size)
             web=replace(web,text=text,duration=max(.05,(cue.end_ms-cue.start_ms)/1000),placement=placement)
+        if getattr(prepared, "native_fx_ready", False):
+            prepared = replace(prepared, native_fx_ready=False)
         return replace(prepared,snapshot=snapshot,snapshot_hash=snapshot.stable_hash(),web=web)
 
     def work(self):

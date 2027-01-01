@@ -222,6 +222,64 @@ def test_every_setting_of_the_two_old_panels_reaches_the_search(page):
     assert heard["host_reference"] == {"cue_ids": ["c1"]} and heard["locked_auditions"]
 
 
+def test_host_reference_belongs_to_tune_even_before_highlights_are_built(page, monkeypatch):
+    from PySide6.QtWidgets import QComboBox, QDialog, QListWidget
+    from twobyteasr.recognition import speakers
+    monkeypatch.setattr(speakers, "load_host_voiceprint_registry", lambda: {"hosts": []})
+    panel = page.panel
+    panel.tune.mode.setCurrentIndex(panel.tune.mode.findData("host"))
+    accepted = []
+
+    def choose(dialog):
+        source = dialog.findChild(QComboBox)
+        items = dialog.findChild(QListWidget)
+        if not accepted:
+            source.setCurrentIndex(1)
+            for index in range(2):
+                items.item(index).setCheckState(Qt.Checked)
+                accepted.append(items.item(index).data(Qt.UserRole)[0])
+            return QDialog.Accepted
+        assert source.currentIndex() == 1 and items.item(0).checkState() == Qt.Checked
+        source.setCurrentIndex(0)
+        return QDialog.Rejected
+
+    monkeypatch.setattr(QDialog, "exec", choose)
+    panel.tune.host_button.click()
+    panel.tune.host_button.click()
+    assert len(accepted) == 2 and panel.tune.host == {"cue_ids": accepted}
+    assert not page._highlight_surface.controls_ready
+    find(page)
+    assert page.asked["wanted"][-1]["host_reference"] == {"cue_ids": accepted}
+    panel.set_project(talk())
+    assert not panel.tune.host
+
+
+def test_context_menu_speaker_uses_the_clicked_voice_and_can_be_undone():
+    from PySide6.QtWidgets import QMenu
+    from twobyteasr.studio.rough_cut_timeline import INTERVALS
+    from twobyteasr.studio.ai_rough_cut import active_cut_cue_ids
+    project = talk()
+    for n, cue in enumerate(project.cues):
+        cue.speaker_id = 'S02' if n in (1, 4) else 'S01'
+    page = Page(project)
+    try:
+        menu = QMenu(page)
+        page._append_rough_cut_context_actions(menu, 'c1')
+        next(action for action in menu.actions() if '剪此说话人' in action.text()).trigger()
+        data = project.studio_state[INTERVALS]
+        assert set(data['background_ids']) == {'c1', 'c4'}
+        # c1 follows an unfinished sentence. The speaker shortcut cannot
+        # bypass the protection for a possible reaction.
+        assert next(r for r in data['records'] if r['cue_id'] == 'c1')['protected']
+        assert set(active_cut_cue_ids(project)) == {'c4'}
+        assert page.undo_stack.count() == 1
+        page.undo_stack.undo()
+        assert not active_cut_cue_ids(project)
+    finally:
+        page.close()
+        page.deleteLater()
+
+
 def test_no_key_says_so_and_still_finds_the_pauses(page):
     page.runtime_settings = {"no_key": True}
     flow.refresh(page)

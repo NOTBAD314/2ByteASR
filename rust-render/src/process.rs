@@ -214,6 +214,9 @@ impl Drop for OwnedChild {
 fn supervise(mut cmd: Command, stage: &str, id: usize) -> Result<String> {
     check()?;
     let units = command_units(&cmd);
+    // Keep command_utf16 comparable across hosts. Only CreateProcessW takes
+    // a single quoted UTF-16 command line. On Unix, spawn checks argv + env.
+    #[cfg(windows)]
     ensure!(
         units <= 32767,
         "{stage} {id}: command too long ({units} UTF-16 units)"
@@ -319,6 +322,24 @@ mod tests {
         let mut cmd = Command::new("exe");
         cmd.args(["", "a b\\", "😀"]);
         assert_eq!(command_units(&cmd), 5 + 3 + 8 + 3 + 1);
+    }
+    #[test]
+    fn create_process_limit_is_windows_only() {
+        // No child runs. A missing executable distinguishes reaching spawn
+        // from rejecting a valid Unix argument at the Windows boundary.
+        let dir = tempfile::tempdir().unwrap();
+        for units in [32767, 32768] {
+            let mut cmd = Command::new(dir.path().join("missing"));
+            cmd.arg("x".repeat(units - command_units(&cmd) - 1));
+            assert_eq!(command_units(&cmd), units);
+            let error = supervise(cmd, "probe", 0).unwrap_err().to_string();
+            let expected = if cfg!(windows) && units > 32767 {
+                "command too long"
+            } else {
+                "spawn"
+            };
+            assert!(error.contains(expected), "{error}");
+        }
     }
     #[test]
     fn bounded_errors() {

@@ -62,7 +62,9 @@ def _fixture(tmp_path):
 def test_encoder_choices_only_show_machine_available_items():
     choices = encoder_choices(FFMPEG, "h264")
     assert "libx264" in choices
-    assert all(name in {"h264_nvenc", "h264_qsv", "h264_amf", "libx264"} for name in choices)
+    assert all(name in {"h264_nvenc", "h264_qsv", "h264_amf", "h264_mf", "libx264"} for name in choices)
+    if "h264_mf" in choices:
+        assert probe_encoder(str(FFMPEG.resolve()), "h264_mf")
     assert probe_encoder(str(FFMPEG.resolve()), "libx264")
 
 

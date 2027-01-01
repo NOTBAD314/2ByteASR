@@ -1,0 +1,17 @@
+[package]
+name = "tb-chaos-fuzz"
+version = "0.1.0"
+publish = false
+edition = "2024"
+license = "GPL-3.0-only"
+
+[dependencies]
+anyhow = "1"
+serde_json = { version = "1", features = ["arbitrary_precision", "float_roundtrip"] }
+twobyte-document = { path = "../../rust-document", features = ["in-process"] }
+twobyte-timeline = { path = "../../rust-timeline" }
+twobyte-cut-plan = { path = "../../rust-cut-plan" }
+
+[profile.release]
+overflow-checks = true
+debug-assertions = true

@@ -7,7 +7,9 @@ Disk values are JSON only. A damaged tail is never silently treated as saved.
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 from contextlib import contextmanager
+from threading import Lock
 from dataclasses import dataclass
 from hashlib import sha256
 import json
@@ -20,7 +22,7 @@ import zlib
 
 from ..storage.temporary_file import sweep
 from ..storage.studio_checkpoint import (FAMILY, MAGIC, NewerProject, _DIRECTORY, _HEADER, _JOURNAL, _LIMIT, _TOTAL,
-                                         _check, _scan, decode, extension_groups, unpack)
+                                         _check, _scan, _scan_tail, decode, extension_groups, unpack)
 
 
 _LOG = logging.getLogger(__name__)
@@ -55,9 +57,11 @@ class CueBlocks:
             yield from block.thaw()
 
 
-def read_ticket(raw):
+def read_ticket(raw, *, known=None):
     import orjson
     from .studio_revisions import DeferredJSON
+    sparse = raw.startswith(b'2BYTET03')
+    _check(raw.startswith(b'2BYTET02') or sparse and known is not None)
     end = 16 + int.from_bytes(raw[8:16], 'little')
     status, root, index, cues = orjson.loads(raw[end:])
     _check(len(index) == 3 and 'cues' not in root)
@@ -71,9 +75,15 @@ def read_ticket(raw):
     blocks, sizes = [], []
     for size, count, digest, rows in cues:
         _check(type(size) is int and type(count) is int and type(rows) is int
-               and 0 < size <= _LIMIT and 0 < count <= _LIMIT and pos + size <= end
+               and 0 <= size <= _LIMIT and 0 < count <= _LIMIT and pos + size <= end
                and (rows == _CUES if len(blocks) < len(cues) - 1 else 0 < rows <= _CUES))
-        blocks.append(DeferredJSON(_Packed(raw[pos:pos + size], count, digest, False)))
+        if size:
+            block = DeferredJSON(_Packed(raw[pos:pos + size], count, digest, False))
+        else:
+            _check(sparse and isinstance(digest, str) and digest in known)
+            block, length = known[digest]
+            _check(length == rows and block.source.count == count and block.source.digest == digest)
+        blocks.append(block)
         sizes.append(rows)
         pos += size
     root['cues'] = CueBlocks(blocks, sizes)
@@ -347,14 +357,13 @@ def _history_blocks(encoder, session, index, parts, nodes):
     session._saved_journal_blocks = updated
 
 
-def _keep_foreign(encoder, index, old, raw):
+def _keep_foreign(encoder, index, old, raw, blocks):
     """What a later version of the program put into the file stays in it, though this one cannot show it."""
     from .studio_revisions import DeferredJSON
     groups = extension_groups(old)
     fields = {name: key for name, key in old['fields'].items() if name not in index['fields'] and name != 'autosave'}
     if not groups and not fields:
         return
-    blocks = _scan(raw)[1]
 
     def stay(key):
         start, size, count = blocks[key]
@@ -434,15 +443,86 @@ def _writer(path):
         yield file
 
 
-def _append(path, prefix, suffix, publication=None):
+@dataclass(frozen=True)
+class _Prefix:
+    token: tuple
+    raw: bytes
+    digest: object
+    directory: tuple | None
+
+
+# Keep only a few recently used byte streams, never a live project or a
+# writable view. A platform without a file ID and change clock rereads.
+_CHUNK = 1 << 20
+_CACHE_BYTES = 96 << 20
+_prefixes = OrderedDict()
+_cache_lock = Lock()
+
+
+def _version(path, stream=None):
+    from .project_recovery_inspection import _changed_at
+    path = Path(path)
+    st = path.stat()
+    change = _changed_at(path, st)
+    if stream is not None:
+        from .project_disk import SaveConflictError
+        opened = os.fstat(stream.fileno())
+        if (not os.path.samestat(st, opened)
+                or (st.st_size, st.st_mtime_ns) != (opened.st_size, opened.st_mtime_ns)
+                or os.name != 'nt' and st.st_ctime_ns != opened.st_ctime_ns):
+            raise SaveConflictError('打开的工程与磁盘路径不一致，未采用本次内容')
+    if not st.st_ino or not change or st.st_nlink != 1 or path.is_symlink():
+        return None
+    return os.path.normcase(str(path.resolve())), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, change
+
+
+def _cached(token):
+    if token is None:
+        return None
+    with _cache_lock:
+        item = _prefixes.get(token[0])
+        return item if item and item.token == token else None
+
+
+def _remember(token, raw, digest, directory=None):
+    if token is None or len(raw) > _CACHE_BYTES // 2 or token[3] != len(raw):
+        return
+    with _cache_lock:
+        _prefixes[token[0]] = _Prefix(token, raw, digest, directory)
+        _prefixes.move_to_end(token[0])
+        while len(_prefixes) > 4 or sum(len(p.raw) for p in _prefixes.values()) > _CACHE_BYTES:
+            _prefixes.popitem(last=False)
+
+
+def _verify_prefix(stream, path, prefix):
+    from .project_disk import SaveConflictError
+    cached = _cached(_version(path, stream))
+    if cached is not None and cached.raw is prefix:
+        # The exclusively opened file has the same identity and change
+        # clock as the validated bytes, and this exact object is immutable.
+        stream.seek(len(prefix))
+        return cached.digest.copy()
+    digest = sha256()
+    for offset in range(0, len(prefix), _CHUNK):
+        expected = memoryview(prefix)[offset:offset+_CHUNK]
+        chunk = stream.read(len(expected))
+        if chunk != expected:
+            raise SaveConflictError('工程已更改，无法追加保存')
+        digest.update(chunk)
+    return digest
+
+
+def _append(path, prefix, suffix, publication=None, *, directory=None):
     from .project_disk import SaveConflictError
     from .project_read_cache import identity
     with _writer(path) as stream:
         if publication is not None:
             publication.check()
         before = os.fstat(stream.fileno())
-        if before.st_size != len(prefix) or stream.read() != prefix:
+        if before.st_size != len(prefix):
             raise SaveConflictError('工程已更改，无法追加保存')
+        digest = _verify_prefix(stream, path, prefix)
+        digest.update(suffix)
         try:
             if stream.write(suffix) != len(suffix):
                 raise OSError('工程写入不完整')
@@ -451,6 +531,9 @@ def _append(path, prefix, suffix, publication=None):
             elapsed = (time.perf_counter() - started) * 1000
             stream.seek(len(prefix))
             _check(stream.read() == suffix)
+            # Capture under our writer lock. Never associate these bytes
+            # with a replacement that arrived after the handle was closed.
+            written = _version(path, stream)
         except BaseException:
             stream.truncate(len(prefix))
             os.fsync(stream.fileno())
@@ -468,7 +551,11 @@ def _append(path, prefix, suffix, publication=None):
     if publication is not None:
         incoming = identity(path)
         _check(incoming[1:4] == (before.st_dev, before.st_ino, len(prefix) + len(suffix)))
+        if incoming[-1] != digest.hexdigest():
+            raise SaveConflictError('工程已被其他程序更改，未接收保存回执')
         publication.incoming = incoming
+    if written and len(prefix) + len(suffix) <= _CACHE_BYTES // 2:
+        _remember(written, prefix + suffix, digest, directory)
     return elapsed
 
 
@@ -489,16 +576,60 @@ def newer_backup(path):
     return None
 
 
+def missing_seal_tail(target, written, files, seal):
+    """A torn checksum can be proved ours. Never replace an edited payload or a newer format."""
+    if not seal:
+        return False
+    raw = _saved(target)  # propagates NewerProject even for a changed magic
+    if not raw:
+        return False
+    try:
+        _scan(raw)
+    except NewerProject:
+        raise
+    except (ValueError, RecursionError):
+        missing = written[0][3] - len(raw)
+        if (files[1:] != written[1:] or files[0][:3] != written[0][:3]
+                or not 0 < missing <= len(seal)):
+            return False
+        try:
+            _, _, digest, _ = _scan(raw + seal[-missing:])
+        except NewerProject:
+            raise
+        except (ValueError, RecursionError):
+            return False
+        return digest == seal
+    return False
+
+
 def _saved(path):
     """The bytes of a save of ours, b'' of any other file. Read as patiently as it is written: a scanner that lets
     nobody read lets go soon."""
     for attempt in range(7):
         try:
+            token = _version(path)
+            cached = _cached(token)
+            if cached is not None:
+                return cached.raw
             with Path(path).open('rb') as file:
+                opened = _version(path, file)
                 magic = file.read(len(MAGIC))
                 if magic != MAGIC and magic.startswith(FAMILY) and magic[len(FAMILY):].isdigit():
                     raise NewerProject
-                return MAGIC + file.read() if magic == MAGIC else b''
+                if magic != MAGIC:
+                    return b''
+                digest = sha256(magic)
+                parts = [magic]
+                while chunk := file.read(_CHUNK):
+                    digest.update(chunk)
+                    parts.append(chunk)
+                raw = b''.join(parts)
+                if _version(path, file) != opened:
+                    from .project_disk import SaveConflictError
+                    raise SaveConflictError('读取时工程已改变，未采用本次内容')
+                if opened is not None:
+                    _remember(opened, raw, digest)
+                return raw
         except PermissionError:
             if attempt == 6:
                 raise
@@ -562,6 +693,11 @@ def _save(background, request, publication):
     from .media_graph_integrity import graph_integrity, sealed_integrity
     started = time.perf_counter()
     target = Path(request.path)
+    if request.kind == 'formal':
+        from .project_disk import path_key, SaveConflictError
+        if publication.key != path_key(target):
+            raise SaveConflictError('工程与保存凭据的路径不一致')
+        publication.check()
     root = background.ticket._data  # Already verified by BackgroundRevision.resolve().
     revision = request.revision
     recovery = None
@@ -599,7 +735,10 @@ def _save(background, request, publication):
     old, known, previous = None, {}, bytes(32)
     if prefix:
         try:
-            old, known, previous, _ = _scan(prefix)
+            cached = _cached(_version(target))
+            scanned = cached.directory if cached is not None and cached.raw is prefix else None
+            old, known, previous, _ = scanned or _scan(prefix)
+            old_blocks = known
         except NewerProject:
             raise
         except (ValueError, RecursionError) as error:
@@ -617,7 +756,7 @@ def _save(background, request, publication):
     encoder = _Encoder(known)
     index = _index(encoder, root, revision, background.stamp, recovery)
     if old is not None:
-        _keep_foreign(encoder, index, old, whole)
+        _keep_foreign(encoder, index, old, whole, old_blocks)
     elif background.extensions:
         _copy_extensions(encoder, index, background.extensions)
     active = set(index['cues'])
@@ -625,6 +764,7 @@ def _save(background, request, publication):
         active.update(index.get(group, {}).values())
     index['live_bytes'] = sum(known[key][1] if key in known else encoder.blocks[key][0] for key in active)
     frame = encoder.frame(index, previous)
+    directory = _scan_tail(frame, previous, known, len(prefix)) if prefix else None
     encoded = time.perf_counter()
     if recovery is not None:
         verify_target()
@@ -636,7 +776,7 @@ def _save(background, request, publication):
             except OSError as error:            # held or read-only: the save itself does not wait for it
                 _LOG.warning('上一次的备份写不进去，工程照常保存：%s', error)
         backup_done = time.perf_counter()
-        sync = _append(target, prefix, frame, publication if recovery is None else None)
+        sync = _append(target, prefix, frame, publication if recovery is None else None, directory=directory)
         phases = dict(persist_ms=(time.perf_counter()-encoded)*1000, fsync_ms=sync,
                       bytes_written=len(frame), backup_ms=(backup_done-encoded)*1000)
     elif exclusive:
@@ -661,7 +801,7 @@ def _save(background, request, publication):
         from .studio_project import remember_checkpoint_sources
         remember_checkpoint_sources(target)
         if request.session_id:
-            _remember_generation(target, revision.generation)
+            _remember_generation(target, revision.generation, seal=bytes(frame[-32:]))
     from .version_service import after_save
     after_save(request.path, prefix, frame, recovery is not None)
     phases.update(materialize_ms=(materialized-started)*1000, serialize_ms=(encoded-materialized)*1000,

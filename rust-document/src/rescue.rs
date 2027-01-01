@@ -66,6 +66,10 @@ fn rows(v: &Value) -> BTreeMap<&str, &Value> {
 fn category(path: &str) -> &'static str {
     for (needle, name) in [
         ("translat", "译文"),
+        ("render_settings", "渲染设置"),
+        ("glossary_ids", "词库"),
+        ("original_outputs", "原始输出"),
+        ("report_path", "识别报告"),
         ("speaker", "说话人"),
         ("keyframe", "关键帧"),
         ("gain", "音量"),
@@ -185,22 +189,10 @@ fn diff(a: &Value, b: &Value) -> Vec<Value> {
             out.push(json!(["新增字幕", id, r["start_ms"], r["end_ms"]]))
         }
     }
-    for k in [
-        "media",
-        "media_pool",
-        "speakers",
-        "video_tracks",
-        "audio_tracks",
-        "av_track_groups",
-        "styles",
-        "effects",
-        "style_recipes",
-        "edit_sequence",
-        "studio_state",
-        "generation_metadata",
-        "edit_history",
-    ] {
-        walk(&a[k], &b[k], k, &mut out)
+    for k in crate::fields::formal_roots() {
+        if k != "cues" {
+            walk(&a[k], &b[k], k, &mut out)
+        }
     }
     out
 }

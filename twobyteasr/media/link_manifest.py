@@ -296,7 +296,9 @@ def relocate_project_downloads(project, project_path: Path) -> int:
     for segment in sequence.segments:
         segment.source_path = moved.get(segment.source_path,segment.source_path)
     project.media.path = moved.get(project.media.path,project.media.path)
-    for receipt in project.studio_state.get("caption_timeline",{}).get("instances",{}).values():
+    left_out = (project.studio_state.get("generated_edit_caption_stash") or {}).get("entries",())
+    for receipt in (*project.studio_state.get("caption_timeline",{}).get("instances",{}).values(),
+                    *(entry["receipt"] for entry in left_out if entry.get("receipt"))):
         if receipt.get("source_path") in moved:
             receipt["source_path"] = moved[receipt["source_path"]]
         for span in receipt.get("source_spans",[]):

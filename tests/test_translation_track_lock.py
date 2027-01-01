@@ -19,7 +19,7 @@ def test_only_unlocked_cues_are_requested_and_written(scope, service, workbench)
     assert all(row['id'] != 'c1' for body in service.bodies for row in body['lines'])
     assert set(st.records_of(page.project)) == service.asked
     assert set(page.project.generation_metadata[st.RENDER_KEY]) == service.asked
-    assert '锁住的 1 条没有发送' in dialog.status.text()
+    assert dialog.status.text() == '跳过锁定的字幕 1 条，未发送。'
     page.undo_stack.undo()
     assert not st.records_of(page.project)
     page.undo_stack.redo()
@@ -49,7 +49,7 @@ def test_lock_while_waiting_protects_failed_and_successful_results(service, work
     assert set(st.records_of(page.project)) == {'c1'}
     assert set(page.project.generation_metadata[st.RENDER_KEY]) == {'c1'}
     assert dialog._result.discarded == {'c0': 'locked', 'c2': 'locked'}
-    assert '翻译期间锁住的 2 条' in dialog.status.text()
+    assert dialog.status.text() == '跳过锁定的字幕 2 条，翻译期间已锁定，未写入。'
 
 
 def test_lock_after_response_protects_manual_suggestions(service, workbench):

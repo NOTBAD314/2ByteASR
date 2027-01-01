@@ -387,6 +387,25 @@ def history_entry(plan: SplicePlan, requested=None, **extra) -> dict:
             "replaced_translation_records": copy.deepcopy(plan.replaced_translations), **extra}
 
 
+def initializes_timeline(project):
+    """Range receipts use timeline time. Do not relabel a cut source manuscript."""
+    domain = project.render_settings.get('_cue_domain')
+    if domain == 'timeline':
+        return False
+    if domain not in (None, '', 'source', 'legacy'):
+        raise ValueError('无法确认字幕的时间坐标，保留原稿')
+    from ..timeline.studio_edit_sequence import caption_projection_sequence
+    from ..projects.studio_project import _normalized_media_source as source
+    if not project.cues:
+        return True
+    sequence = caption_projection_sequence(project)
+    if not sequence.is_linear_source() or any(
+            source(segment.source_path or sequence.source_path) != source(project.media.path)
+            for segment in sequence.segments):
+        raise ValueError('原字幕与识别范围不在同一时间轴，请先打开原工程核对素材')
+    return True
+
+
 def apply_plan(project, plan: SplicePlan, entry: dict | None = None) -> None:
     """Write ``plan`` straight into ``project`` (the worker's result project; no undo)."""
     from ..timeline.studio_caption_timeline import KEY
@@ -399,6 +418,8 @@ def apply_plan(project, plan: SplicePlan, entry: dict | None = None) -> None:
             for row in project.generation_metadata.get(HISTORY_KEY, ()) if entry.get('result_key')):
         return False
     removed = set(plan.removed_ids)
+    if initializes_timeline(project):
+        project.render_settings['_cue_domain'] = 'timeline'
     project.cues = copy.deepcopy(plan.cues)
     from ..projects.range_speakers import register_range_speakers, clean_range_speakers
     known = {speaker.id for speaker in project.speakers}

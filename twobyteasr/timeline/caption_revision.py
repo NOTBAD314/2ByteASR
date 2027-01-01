@@ -358,8 +358,11 @@ class CaptionRevision:
         root.base_state = _PACK({k:v for k,v in project.studio_state.items() if k != EDIT_JOURNAL_KEY})
         root.base_metadata = _PACK(dict(inline))
         root.state_keys = frozenset(blobs)
+        # Checking speaker visibility must not unpack every proposal. The sealed
+        # per-field bytes still belong to render_state and to the saved project.
         root.light = _PACK({k:v for k,v in project.studio_state.items()
-                            if k not in (KEY, 'term_word_overrides', 'cue_statuses', EDIT_JOURNAL_KEY)})
+                            if k not in (KEY, 'term_word_overrides', 'cue_statuses', EDIT_JOURNAL_KEY,
+                                         'glossary_proofread_review')})
         root.cost = EditCost()
         return root.seal()
 
@@ -482,7 +485,8 @@ class CaptionRevision:
         def entry(key):
             if key == EDIT_JOURNAL_KEY and isinstance(base.state_blobs[key], FrozenMap):
                 return base.state_blobs[key]
-            if key == EDIT_JOURNAL_KEY or (key in light and len(base.state_blobs.get(key, b'')) >= 8192):
+            if key in (EDIT_JOURNAL_KEY, 'glossary_proofread_review') or (
+                    key in light and len(base.state_blobs.get(key, b'')) >= 8192):
                 return FrozenBlob(base.state_blobs[key])
             return freeze_json(light[key]) if key in light else CaptionField(self, 'studio_state', key)
         value = FrozenMap(tuple((key, entry(key)) for key in sorted(self.state_keys)))

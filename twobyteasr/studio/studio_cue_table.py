@@ -132,9 +132,9 @@ def _cue_status(project: SubtitleProject | None, cue: StudioCue, risks: dict | N
         if reviewed and reviewed.get('input_version') == reviewed_version(project, cue):
             return 'done'
     statuses = read_fields(project, 'studio_state').get("cue_statuses", {}) if project else {}
-    if isinstance(statuses, dict):
+    if isinstance(statuses, Mapping):
         value = str(statuses.get(_review_key(project, cue), "") or "").strip().lower()
-        if value in {"pending", "done"}:
+        if value in {"pending", "done", "issue"}:
             return value
     if not cue.text.strip() or cue.end_ms <= cue.start_ms:
         return "issue"
@@ -221,7 +221,7 @@ def cue_translation_needs_update(project: SubtitleProject | None, cue: StudioCue
     """O(1) dirty check: True when the source cue changed after translation."""
     if project is None:
         return False
-    from ..subtitle_rules.subtitle_translation import NEEDS_UPDATE, normalize_source, records_of, status_of
+    from ..subtitle_rules.subtitle_translation import NEEDS_UPDATE, normalize_source, status_of
     from ..projects.document_read import read_records
     records = read_records(project)
     key = _source_key(cue)
@@ -1344,6 +1344,9 @@ class CueReadingDelegate(QStyledItemDelegate):
         return c.card, c.card_line, 1.0, c.lip
 
     def paint(self, painter, option, index) -> None:
+        self._paint_card(painter, option, index)
+
+    def _paint_card(self, painter, option, index, *, frame_only=False) -> None:
         from ..design.ui_theme import blend_hex
         model = index.model()
         cue = model.record_at(index.row())
@@ -1388,8 +1391,6 @@ class CueReadingDelegate(QStyledItemDelegate):
         top = rect.top() + self.PAD_Y
         line_h = max(22, meta_metrics.height() + 6)
         x = rect.left() + self.PAD_X
-        text_color = QColor(theme.text)
-        muted = QColor(theme.text_muted)
 
         risks = model.paint_risks()
         level = _cue_review_level(project, cue, risks)
@@ -1426,10 +1427,11 @@ class CueReadingDelegate(QStyledItemDelegate):
             self._hidden_retranslate_rows.discard(index.row())
 
         # start time, in the monospace face
-        painter.setFont(mono_font)
-        painter.setPen(QColor(colours.ink_soft))
-        painter.drawText(QRectF(x, top, stamp_w, line_h),
-                         int(Qt.AlignmentFlag.AlignVCenter), stamp)
+        if not frame_only:
+            painter.setFont(mono_font)
+            painter.setPen(QColor(colours.ink_soft))
+            painter.drawText(QRectF(x, top, stamp_w, line_h),
+                             int(Qt.AlignmentFlag.AlignVCenter), stamp)
         x += stamp_w + 8
 
         # speaker chip (display name of the stable identity): a block in the speaker's own colour,
@@ -1553,6 +1555,18 @@ class CueReadingDelegate(QStyledItemDelegate):
             painter.drawText(retranslate_rect, int(Qt.AlignmentFlag.AlignCenter), self._retranslate_label(model, cue))
             painter.setFont(meta_font)
 
+        if not frame_only:
+            self._paint_words(painter, option, model, cue, theme, palette, mono_font,
+                              line_h, number_w, number, playing, cut_reason)
+        painter.restore()
+
+    def _paint_words(self, painter, option, model, cue, theme, palette, mono_font,
+                     line_h, number_w, number, playing, cut_reason):
+        from ..design.ui_theme import blend_hex
+        text_color = QColor(theme.text)
+        muted = QColor(theme.text_muted)
+        top = option.rect.top() + self.PAD_Y
+        right = option.rect.right() - self.PAD_X
         # cue number and playback marker on the right of line one
         painter.setFont(mono_font)
         painter.setPen(muted)
@@ -1614,4 +1628,3 @@ class CueReadingDelegate(QStyledItemDelegate):
                                                              max(40, text_rect.width()))):
                 painter.drawText(QRectF(text_rect.left(), text_rect.top() + number_line * spacing, text_rect.width(), spacing),
                                  int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), line)
-        painter.restore()

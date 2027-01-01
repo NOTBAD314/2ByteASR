@@ -54,8 +54,12 @@ def bind_video_clock(page):
     get_layers = page._multitrack_preview_layers
 
     def layers(clock):
+        from ..playback import unified_render
         result = []
-        for layer in get_layers(clock):
+        rows = get_layers(clock)
+        if unified_render.enabled():
+            rows = unified_render.retain_sources(page, rows, clock)
+        for layer in rows:
             sampled = sample_layer(layer)
             live = page._video_transform_preview_overrides.get(layer.get('clip_id'))
             if live and sampled is not layer:

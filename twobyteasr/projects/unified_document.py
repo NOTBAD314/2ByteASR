@@ -51,12 +51,36 @@ def _abandon_ticket(directory, process):
 
 class FrozenTicket:
     """Single version across the process boundary, valid after the editor closes."""
-    def __init__(self, session, *, storage=False):
+    def __init__(self, session, *, storage=False, within=None):
+        from .rust_native_commands import binary_only
         self._lock=threading.Lock()
         self._data=None
         self.received = False
         self._new_folder=session.ticket_folder
-        ack=session._send('studio_freeze',again=self._folder,path=self._folder()['path'],storage=storage)
+        # Retain the exact dictionary advertised to the worker. A later
+        # background read may finish first and publish a different dictionary.
+        self._binary = storage and binary_only()
+        self._blocks = getattr(session, '_ticket_blocks', {}) if self._binary else {}
+        if self._binary:
+            self._cache_owner = weakref.ref(session)
+        try:
+            ack=session._send('studio_freeze', again=self._folder, path=self._folder()['path'], storage=storage,
+                              **({'known_cues':list(self._blocks)} if self._blocks else {}),
+                              **({'within': within} if within is not None else {}))
+        except Exception as error:
+            if within is not None and hasattr(self, '_directory'):
+                # Only a definite try_send refusal guarantees no Rust writer
+                # will publish a receipt. rmdir atomically requires emptiness.
+                if type(error) is RuntimeError and error.args == ("snapshot queue full; retry after saving",):
+                    try:
+                        self._path.rmdir()
+                    except OSError:
+                        _abandon_ticket(self._directory, session.client.proc)
+                    else:
+                        self._directory.cleanup()
+                else:
+                    _abandon_ticket(self._directory, session.client.proc)
+            raise
         # Read after the answer: asking can bring in a new worker with its own revisions.
         self.head=session.head
         self.revision=session.client.revision
@@ -129,12 +153,19 @@ class FrozenTicket:
             raw=file.read_bytes()
             if sha256(raw).hexdigest()!=digest:
                 raise RuntimeError('背景快照校验不符，已停止写入')
-            if raw.startswith(b'2BYTET02'):
+            if raw.startswith((b'2BYTET02', b'2BYTET03')):
                 from .unified_storage import read_ticket
-                status,payload=read_ticket(raw)
+                status,payload=(read_ticket(raw, known=self._blocks) if raw.startswith(b'2BYTET03')
+                                else read_ticket(raw))
             else:
+                if self._binary:
+                    raise ValueError('二进制保存未收到原生数据块，已停止写入')
                 status,payload=orjson.loads(raw)
             self._verify(status)
+            if self._binary and (owner := self._cache_owner()) is not None:
+                from .rust_native_commands import remember_blocks
+                remember_blocks(owner, payload['cues'])
+                self._blocks = {}
             self._data=payload
             self._retire()
             return self._data
@@ -541,7 +572,8 @@ class Unified:
         self.client=DocumentClient(path)
         atexit.register(self.close)
         try:
-            self._send('studio_bind',head=self.head)
+            ready = self._send('studio_bind',head=self.head)
+            self.field_intents = ready.get('field_intents_v1') is True
             if packing is not None:
                 packing.join()
                 self.anchor=packed.pop()
@@ -631,7 +663,8 @@ class Unified:
         try:
             client=DocumentClient(path)
             try:
-                client.request('studio_bind',head=head)
+                ready = client.request('studio_bind',head=head)
+                self.field_intents = ready.get('field_intents_v1') is True
                 result=client.request('studio_restore',anchor=self.anchor,accepted=True,
                                       path_edges=_path_edges(graph,self.anchor['head'],head))
             except BaseException:
@@ -642,7 +675,7 @@ class Unified:
             raise WorkerLost('剪辑核心已中断，暂时不能编辑或保存。画面上的内容会写入恢复点。') from error
         self.client, self.head = client, head
         self._verifier=ProjectionVerifier(self.anchor, graph)
-        self._last_storage=self._last_frozen=lambda: None
+        self._last_binary=self._last_storage=self._last_frozen=lambda: None
         self.playback_revision=getattr(getattr(project, '_studio_state_runtime', None), 'playback_revision', 0)
         beyond=result.get('unpublished')
         self.broken=self._suspect and bool(beyond)
@@ -688,7 +721,7 @@ class Unified:
                 result = self.client.request(op, **data)
         except WorkerLost:
             candidate = None  # never advertise a pin across a worker restart
-            if op in ('studio_bind','studio_restore'):
+            if op in ('studio_bind','studio_restore') or (op == 'studio_freeze' and data.get('within') is not None):
                 raise
             self._restart()
             if op=='studio_checkout' and self.head==data['target']:
@@ -710,19 +743,26 @@ class Unified:
         patch=result.get('patch') or {}
         receipt.update(self.client.transport_stats)
         receipt.update(boundary_rows=len(patch.get('rows',())),shifted=patch.get('shifted',0),
-                       intent=data.get('command',{}).get('op'),wire_bytes=len(result.get('wire','')))
+                       intent=data.get('command',{}).get('op') or data.get('field_intent',{}).get('kind'),
+                       wire_bytes=len(result.get('wire','')))
         self.last_receipt=receipt
         append_receipt(self.log, json.dumps(dict(op=op,head=self.head,pid=self.client.proc.pid,
-            revision=self.client.revision,records=len(data.get('delta',[])),
+            revision=self.client.revision,records=len(result.get('accepted_delta',data.get('delta',[]))),
             elapsed_ms=round((time.perf_counter()-t)*1000,3),**receipt))+'\n')
         return result
 
     def commit(self,parent,target,records,decision=None):
         if self.head!=parent:
             raise RuntimeError('Studio head changed')
-        delta=records if isinstance(records,list) else list(records)
+        from .rust_native_commands import FieldIntent
         token=getattr(self,'_publishing_token',None)
         try:
+            if isinstance(records, FieldIntent):
+                if not token or decision is not None or not self.field_intents:
+                    raise RuntimeError('当前工程无法接受这次局部编辑')
+                return self._send('studio_edit', parent=parent, target=target, publish_token=token,
+                                  field_intent=records.body)
+            delta=records if isinstance(records,list) else list(records)
             return self._send('apply_listen_decision' if decision else 'studio_edit',
                               **({'publish_token':token} if token else {}),
                               parent=parent,target=target,delta=delta,decision=decision,
@@ -754,6 +794,8 @@ class Unified:
                         raise
                     self.note('compatibility',reason='step_out_of_reach',error=str(error))
                     raise RuntimeError(OUT_OF_REACH) from error
+            from ..diagnostics.native_ownership import record_write
+            record_write(self, 'checkout')
             self.reconcile()
             return result
 
@@ -784,12 +826,13 @@ class Unified:
         request_log.run(refill)
         return folder
 
-    def freeze(self, *, storage=False):
-        key = '_last_storage' if storage else '_last_frozen'
+    def freeze(self, *, storage=False, within=None):
+        from .rust_native_commands import binary_only
+        key = ('_last_binary' if binary_only() else '_last_storage') if storage else '_last_frozen'
         previous=getattr(self,key,lambda:None)()
         if previous and previous.revision==self.client.revision and previous.head==self.head and not self.broken:
             return previous
-        ticket=FrozenTicket(self, storage=storage)
+        ticket=FrozenTicket(self, storage=storage, within=within)
         setattr(self, key, weakref.ref(ticket))
         return ticket
 
@@ -821,7 +864,9 @@ class Unified:
             raise RuntimeError('渲染设置或词库与 Rust 版本不一致，已停止保存')
         fields={}
         same = self._verifier.check_cues(revision.cues, root['cues'])
-        if not (same and isinstance(revision.cues, CaptionTree) and revision.content_token is not None):
+        from .unified_storage import CueBlocks
+        if not (same and (isinstance(revision.cues, CaptionTree) and revision.content_token is not None
+                          or writes and isinstance(root['cues'], CueBlocks) and isinstance(revision.cues, tuple))):
             fields['cues']=tuple(RenderCueDTO.capture(StudioCue(**row)) for row in root['cues'])
         for name in ('styles','speakers'):
             rows=_whole([r.to_dict() for r in getattr(revision,name)],name)
@@ -840,6 +885,10 @@ class Unified:
                 if isinstance(payload, DeferredJSON):
                     fields[name] = payload
                     continue
+            elif name in ('video_tracks', 'audio_tracks', 'edit_sequence'):
+                from .studio_revisions import DeferredJSON
+                if isinstance(payload, DeferredJSON):
+                    payload = payload.thaw()
             held = None if from_ticket else thaw_json(getattr(revision,name))
             if name == 'media_pool':
                 # What a probe or a missing disk says about a file is the editor's to note.

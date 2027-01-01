@@ -125,12 +125,17 @@ def body(endpoint, parameters, sound, kind):
 
 def unanswered(error):
     """What a refused stretch leaves behind when asking again cannot help: silence, or the service's content review."""
+    if getattr(error, 'http_status', None) not in (None, 400, 422):
+        return None  # rate limits and uncertain server errors must keep their retry/ownership semantics
     code = str(getattr(error, 'code', '') or getattr(error, 'category', '') or '')
-    said = f'{code} {error}'
-    if any(mark in said for mark in NOTHING_SAID):
-        return {'no_words': NOTHING_SAID[0]}
     if 'datainspection' in code.casefold().replace('_', ''):
         return {'content_blocked': str(error)[:300]}
+    # Only a positive service refusal is evidence of silence. Arbitrary error text
+    # can quote the same code (for example, a rejected configuration).
+    marks = (*NOTHING_SAID, 'SUCCESS_WITH_NO_VALID_FRAGMENT')
+    message = getattr(error, 'provider_message', str(error)).strip()
+    if code in marks or (code in ('', 'CLIENT_ERROR') and message in marks):
+        return {'no_words': NOTHING_SAID[0]}
     return None
 
 

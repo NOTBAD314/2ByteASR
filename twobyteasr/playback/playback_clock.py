@@ -151,16 +151,19 @@ class PlaybackClock:
         After seek/resume a decoder can remain on its first frame: advancing
         caption identity by wall time showed the next cue, then its predecessor.
         """
-        if self._paused or self._exact_seek_pending or rate is None:
+        # None means no trustworthy CFR grid (VFR, EDL, retimed source).
+        # It does not turn an interpolated playhead into an observed PTS.
+        if (self._paused or self._exact_seek_pending or not self._actor_sequence
+                or self._source_generation < self._generation):
             return self._snapshot.presentation_media_ms
         from ..timeline.caption_frame_time import observed_frame_ms
         return observed_frame_ms(self._observed_media_ms,rate)
 
     def milliseconds_until_media_frame(self, target_ms, rate, *, now_perf=None):
-        if rate is None or self._observed_perf_counter_ts is None:
+        if (self._observed_perf_counter_ts is None or self._paused or self._exact_seek_pending
+                or self._source_generation < self._generation):
             return max(0.,float(target_ms)-self._snapshot.presentation_media_ms)/max(.1,self._playback_rate)
-        from ..timeline.caption_frame_time import observed_frame_ms
-        base=observed_frame_ms(self._observed_media_ms,rate)
+        base = self.media_frame_ms(rate)
         now=time.perf_counter() if now_perf is None else now_perf
         return max(0.,float(target_ms-base)/max(.1,self._playback_rate)
                    -max(0.,now-self._observed_perf_counter_ts)*1000)

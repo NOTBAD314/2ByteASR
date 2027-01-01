@@ -240,8 +240,11 @@ def test_a_folder_of_an_export_is_on_record_until_it_is_gone(tmp_path, monkeypat
     with _notes(monkeypatch, tmp_path / 'notes') as notes:
         with pytest.raises(RuntimeError):
             with export_scratch.scratch_folder('.parallel-video-', tmp_path) as folder:
-                (folder / 'inner').mkdir()
-                (folder / 'inner' / 'segment.mp4').write_bytes(b'x')
+                # parallel_video_export gives roughcut_windows a private folder per segment.
+                from pathlib import Path
+                from tempfile import mkdtemp
+                private = Path(mkdtemp(dir=folder))
+                (private / 'cuts.ffconcat').write_bytes(b'ffconcat version 1.0\n')
                 record, = notes.glob('*.json')
                 assert json.loads(record.read_text(encoding='utf-8'))['pid']
                 raise RuntimeError('the export stopped')
@@ -340,7 +343,7 @@ def test_a_folder_a_sync_program_has_marked_is_still_removed(tmp_path, monkeypat
     from types import SimpleNamespace
     folder = tmp_path / '.cuda-effects-x'
     folder.mkdir()
-    (folder / 'part.nut').write_bytes(b'x')
+    (folder / 'cuda-lane-1.nut').write_bytes(b'x')
     info = folder.lstat()
     real = type(folder).lstat
 

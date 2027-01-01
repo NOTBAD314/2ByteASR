@@ -458,4 +458,4 @@ def revision_request(concept, text) -> tuple[str, dict]:
         return text, dict(art_revision=True)
     if scope == MOVE:
         return text, {}
-    return text+'\n只改上面点名的地方；没有点名的字面材质、颜色、底框、构图和动作都照当前稿保留。', dict(full_redo=True)
+    return text+'\n只改上面点名的地方；没有点名的字面材质、颜色、底框、构图和动作都照当前稿保留。', dict(scoped_revision=True)

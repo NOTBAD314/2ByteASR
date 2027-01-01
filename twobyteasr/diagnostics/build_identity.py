@@ -22,6 +22,11 @@ BUILD_METADATA_FILENAME = "2byteasr_build.json"
 # The delivery and its fingerprint share this exclusion boundary. Historical
 # license records stay included; retired executables, installers and vendors do not.
 _RETIRED_DELIVERY_FILES = frozenset({
+    'twobyteasr/projects/recovery_source_review.py',
+    'twobyteasr/acceptance/container_preview.py',
+    'twobyteasr/acceptance/ultra_acoustics.py',
+    'twobyteasr/studio/rough_cut_ui.py',
+    'twobyteasr/studio/rough_review.py',
     'optional_model_worker.py',
     'requirements-diarizen.in', 'requirements-diarizen.lock',
     'requirements-vibevoice.in', 'requirements-vibevoice.lock',
@@ -41,7 +46,7 @@ _RETIRED_DELIVERY_FILES = frozenset({
     'twobyteasr/caption_design/visual_vocabulary.py',
     'twobyteasr/caption_design/atmosphere.py',
 })
-_RETIRED_DELIVERY_ROOTS = ('third_party/DiariZen/', 'third_party/VibeVoice/')
+_RETIRED_DELIVERY_ROOTS = ('third_party/DiariZen/', 'third_party/VibeVoice/', 'outputs/roughcut-20261204/')
 
 
 def is_current_delivery_file(relative: str) -> bool:
@@ -53,6 +58,8 @@ _SOURCE_EXTENSIONS = {
     ".cpp",
     ".cs",
     ".css",
+    ".cu",
+    ".cuh",
     ".html",
     ".js",
     ".json",
@@ -65,6 +72,17 @@ _SOURCE_EXTENSIONS = {
 }
 _SOURCE_ROOTS = ("launcher/", "packaging/", "scripts/", "twobyteasr/", "assets/cover-templates/", "assets/gimp/", "assets/theme-examples/")
 _SOURCE_FILES = {
+    "native/tb_caption_fx/fonts/NotoColorEmoji-flagsonly-OFL.txt",
+    "native/tb_caption_fx/fonts/NotoColorEmoji-flagsonly-SOURCE.json",
+    "native/tb_caption_fx/fonts/NotoColorEmoji-flagsonly.ttf",
+    "native/media_index/bridge.py",
+    "native/media_index/engine.py",
+    "native/media_index/source.py",
+    "rust-render/rescue.py",
+    "rust-render/rescue_window.py",
+    "rust-render/snapshot.py",
+    "sensevoice_worker.py",
+    "mlx_worker.py",
     '.github/workflows/macos-experimental.yml',
     "packaging/version_info.txt",
     "LICENSE", "PROJECT_LICENSE.md", "SOURCE_DELIVERY.md", "BUILD_FROM_SOURCE.md",
@@ -224,25 +242,29 @@ def _version_payload(root: Path) -> dict[str, object]:
     return value if isinstance(value, dict) else {}
 
 
+# The daily builds the document/render workers and GPU extension separately.
+# Hash the inputs (including path dependencies and embedded shaders), never
+# binaries or Cargo's generated Rust files. Research crates count as source
+# too. Only the daily's worker receipt says which ones actually shipped.
+def _is_native_source(name: str) -> bool:
+    if any(part in {"target", "artifacts", "dist", "build", "tmp"} for part in name.split("/")[:-1]):
+        return False
+    return (name.endswith(("/Cargo.toml", "/Cargo.lock", "/.cargo/config.toml", ".rs", ".wgsl", ".cu", ".cuh", ".c", ".h"))
+            or (name.startswith("native/subtitle_search/crates/") and name.endswith(".txt")))
+
+
 def _is_source_file(relative: str) -> bool:
     normalized = relative.replace("\\", "/")
     if not is_current_delivery_file(normalized):
         return False
-    if normalized.startswith("native/subtitle_search/"):
-        return (normalized.endswith(("/Cargo.toml", "/Cargo.lock", "/.cargo/config.toml"))
-                or ("/crates/" in normalized and normalized.endswith((".rs", ".txt"))))
-    if normalized == "native/tb_tempo/src/lib.rs":
+    if normalized in _SOURCE_FILES or normalized in _RENDERER_SOURCE_FILES:
         return True
-    if normalized.startswith("native/tubai_core/src/") and normalized.endswith(".rs"):
-        return True
-    if normalized in {"native/tubai_core/Cargo.toml", "native/tubai_core/Cargo.lock"}:
-        return True
+    if normalized.startswith(("rust-", "native/")) and "/" in normalized:
+        return _is_native_source(normalized)
     if normalized.startswith('licenses/optional-models/'):
         return True
     if normalized.startswith('assets/cover-templates/'):
         return Path(normalized).suffix.lower() in {'.psd','.xcf','.png','.json','.md'}
-    if normalized in _SOURCE_FILES or normalized in _RENDERER_SOURCE_FILES:
-        return True
     if normalized.startswith(_RENDERER_SOURCE_ROOTS):
         return Path(normalized).suffix.lower() in _SOURCE_EXTENSIONS
     return normalized.startswith(_SOURCE_ROOTS) and Path(normalized).suffix.lower() in _SOURCE_EXTENSIONS

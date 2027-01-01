@@ -9,6 +9,7 @@ const TABLE: &str = include_str!("../../twobyteasr/projects/project_fields.json"
 pub(crate) const GROUPS: [&str; 2] = ["studio_state", "generation_metadata"];
 
 struct Table {
+    root: Vec<String>,
     formal: HashMap<&'static str, HashSet<String>>,
     listed: HashMap<&'static str, HashSet<String>>,
     unrecorded: HashMap<&'static str, HashSet<String>>,
@@ -26,6 +27,7 @@ static FIELDS: LazyLock<Table> = LazyLock::new(|| {
             .collect()
     };
     Table {
+        root: serde_json::from_value(table["root"]["formal"].clone()).expect("formal roots"),
         formal: GROUPS
             .map(|g| (g, &names(&table[g]["formal"]) | &names(&table[g]["history"])))
             .into(),
@@ -42,6 +44,11 @@ static FIELDS: LazyLock<Table> = LazyLock::new(|| {
         record_notes: names(&table["generation_metadata"]["record_notes"]),
     }
 });
+
+/// Stable display order, shared with the Python snapshot and version browser.
+pub(crate) fn formal_roots() -> &'static [String] {
+    &FIELDS.root
+}
 
 /// Only a command changes a formal entry. The editor owns every other one, listed or not.
 pub(crate) fn formal(group: &str, key: &str) -> bool {

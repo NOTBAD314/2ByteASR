@@ -137,3 +137,130 @@ def test_haas_review_dispatch_uses_task_language_and_shared_audio(monkeypatch):
     with activate_runtime_context(RuntimeContext(requested_language='en')):
         assert asr.transcribe_qwen_reference('fixture.wav', spans, audio, backend_override='haas_ja') == []
     assert calls == [(audio, spans, 'ja')]
+
+
+def _card(monkeypatch, *, driver=True, ready=True):
+    from twobyteasr.recognition import haas_backend
+    from twobyteasr.system import vram_check
+    monkeypatch.setattr(vram_check, 'nvidia_driver_installed', lambda: driver)
+    monkeypatch.setattr(haas_backend, 'card_ready', lambda quantization: ready)
+    return haas_backend
+
+
+def test_the_card_is_used_by_itself_also_with_the_settings_saved_before(monkeypatch):
+    from twobyteasr.storage.settings import DEFAULT_SETTINGS
+    haas = _card(monkeypatch)
+    # Every settings file saved before 2027-01-01 says "cpu": that was the default, nobody chose it.
+    for saved in ({}, {'models': {'haas_device': 'cpu'}}, {'models': {'haas_device': 'auto'}}, DEFAULT_SETTINGS):
+        assert (configuration(saved).device, haas.card_waits(saved)) == ('cuda', False)
+    assert configuration({'models': {'haas_device': 'cpu_only'}}).device == 'cpu'
+    _card(monkeypatch, ready=False)
+    assert configuration({}).device == 'cpu' and haas.card_waits({})
+    assert not haas.card_waits({'models': {'haas_device': 'cpu_only'}})
+    assert configuration({'models': {'haas_device': 'cuda'}}).device == 'cuda'
+    _card(monkeypatch, driver=False, ready=False)
+    assert not haas.card_waits({})
+
+
+@pytest.mark.parametrize('device,survives', [('auto', True), ('cpu', True), ('cuda', False)])
+def test_a_card_that_fails_is_followed_by_the_processor_unless_the_user_chose_it(monkeypatch, capsys, device, survives):
+    import numpy as np
+    from twobyteasr.recognition import cache
+    from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
+    haas = _card(monkeypatch)
+    used, events = [], []
+
+    def decode(audio, batch, config, *rest):
+        used.append(config.device)
+        if config.device == 'cuda':
+            raise RuntimeError('out of memory')
+        return [{'start': first / 16000, 'text': '日本語'} for first, _ in batch]
+
+    monkeypatch.setattr(haas, 'bundle', lambda config: (config.device, None))
+    monkeypatch.setattr(haas, '_decode_batch', decode)
+    monkeypatch.setattr(haas, 'BATCH_WINDOWS', 1)
+    monkeypatch.setattr(cache, 'record_run_event', lambda name, **values: events.append((name, values)))
+    context = RuntimeContext(asr_settings_snapshot={'models': {'haas_device': device}}, requested_language='ja',
+                             task_language='ja')
+    regions = [{'start': 0., 'end': 20.}, {'start': 40., 'end': 60.}]
+    with activate_runtime_context(context):
+        if not survives:
+            with pytest.raises(RuntimeError, match='out of memory'):
+                haas.transcribe(np.zeros(60 * 16000, 'float32'), regions, context)
+            return
+        rows = haas.transcribe(np.zeros(60 * 16000, 'float32'), regions, context)
+    assert used == ['cuda', 'cpu', 'cpu']           # the card is not asked again for the rest
+    assert len(rows) == 2 and [name for name, _ in events if name == 'haas_card_failed'] == ['haas_card_failed']
+    assert events[-1][1]['device'] == 'cpu'
+    assert '改用 CPU 接着识别' in capsys.readouterr().out
+
+
+def test_stopping_the_task_on_the_card_does_not_start_it_again_on_the_processor(monkeypatch):
+    import numpy as np
+    from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
+    from twobyteasr.recognition.service import CancelledError
+    haas = _card(monkeypatch)
+    used = []
+
+    def decode(audio, batch, config, *rest):
+        used.append(config.device)
+        raise CancelledError('stop')
+
+    monkeypatch.setattr(haas, 'bundle', lambda config: (config.device, None))
+    monkeypatch.setattr(haas, '_decode_batch', decode)
+    context = RuntimeContext(asr_settings_snapshot={}, requested_language='ja', task_language='ja')
+    with activate_runtime_context(context), pytest.raises(CancelledError):
+        haas.transcribe(np.zeros(16000, 'float32'), [{'start': 0., 'end': 1.}], context)
+    assert used == ['cuda']
+
+
+def test_preparing_tries_the_card_and_leaves_the_processor_when_the_card_cannot(monkeypatch):
+    from twobyteasr.local_models import haas_preparation as setup
+    _card(monkeypatch)
+    tried = []
+
+    def prepare(config, source, verify_only, import_path=None):
+        tried.append(config.device)
+        if config.device == 'cuda':
+            raise RuntimeError('no CUDA')
+
+    monkeypatch.setattr(setup, '_prepare', prepare)
+    monkeypatch.setattr(setup, '_weights_present', lambda config: True)
+    assert setup.main(['--model', 'haas_ja_q8_0', '--device', 'auto']) == 0
+    assert tried == ['cuda', 'cpu']
+    monkeypatch.setattr(setup, '_weights_present', lambda config: False)     # the download failed, not the card
+    assert setup.main(['--model', 'haas_ja_q8_0', '--device', 'auto']) == 1
+    assert tried == ['cuda', 'cpu', 'cuda']
+    _card(monkeypatch, driver=False)
+    assert setup.main(['--model', 'haas_ja_q8_0', '--device', 'auto']) == 0
+    assert tried[-1] == 'cpu'
+
+
+def test_the_list_offers_the_card_only_while_the_processor_does_its_work(monkeypatch):
+    from types import SimpleNamespace
+    from twobyteasr.local_models import model_workshop as workshop
+    from twobyteasr.recognition import haas_backend
+    from twobyteasr.system import vram_check
+    page = SimpleNamespace(_cards={'haas_ja': SimpleNamespace(model=next(m for m in workshop.MODELS if m.key == 'haas_ja'))},
+                           runtime_settings={'models': {'haas_device': 'cpu'}}, _installed={'haas_ja_q8_0'},
+                           _active_download_dialog=lambda key: None)
+    page._active_haas_variant = lambda model: workshop.ModelWorkshopPage._active_haas_variant(page, model)
+    offer = lambda: workshop.ModelWorkshopPage._haas_card_offer(page)
+    state = dict(ready=False, driver=True)
+    monkeypatch.setattr(workshop, 'model_platform_available', lambda model: True)
+    monkeypatch.setattr(haas_backend, 'card_ready', lambda quantization: state['ready'])
+    monkeypatch.setattr(vram_check, 'nvidia_driver_installed', lambda: state['driver'])
+    assert offer() == '544.18 MiB'
+    page._active_download_dialog = lambda key: object()
+    assert offer() == ''                                       # it is being downloaded
+    page._active_download_dialog = lambda key: None
+    page._installed = set()
+    assert offer() == ''                                       # a first download brings the card along
+    page._installed = {'haas_ja_q8_0'}
+    state['ready'] = True
+    assert offer() == ''
+    state.update(ready=False, driver=False)
+    assert offer() == ''
+    state['driver'] = True
+    page.runtime_settings['models']['haas_device'] = 'cpu_only'
+    assert offer() == ''                                       # the user's own choice

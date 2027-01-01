@@ -65,7 +65,7 @@ def source_ranges(graph, job):
 
 
 @lru_cache(maxsize=128)
-def _damaged_streams(path, size, mtime):
+def _damaged_streams(path, size, mtime, revision=None):
     """For each truncated stream, keep its intact prefix and any reordered tail pictures.
 
     The MP4 index uses decode time. Earlier complete packets may have presentation
@@ -141,7 +141,14 @@ def truncated_recording(source, ranges=None):
     if path.suffix.lower() not in {'.mp4','.mov','.m4v','.m4a','.3gp','.3g2'}:
         return False
     stat = path.stat()
-    damaged = _damaged_streams(str(path.absolute()), stat.st_size, stat.st_mtime_ns)
+    from ..system.cache_identity import file_revision
+    try:
+        revision = file_revision(path, allow_scan=False)
+    except OSError:
+        # Keep checking the index when a trustworthy change clock is unavailable.
+        damaged = _damaged_streams.__wrapped__(str(path.absolute()), stat.st_size, stat.st_mtime_ns)
+    else:
+        damaged = _damaged_streams(str(path.absolute()), stat.st_size, stat.st_mtime_ns, revision)
     if ranges is None:
         return bool(damaged)
     return any(not _covered(spans, lo, hi, step)

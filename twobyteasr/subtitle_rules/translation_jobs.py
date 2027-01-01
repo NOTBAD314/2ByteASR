@@ -579,8 +579,8 @@ def project_saved(project) -> None:
     busy = {job.path for job in _live[key] if not job.done or job.out or job.steps}
     if _ended.get(key) == (by, busy, [(path, _state(path)) for path in files]):
         return                                          # nothing was translated since the last save
-    from .subtitle_translation import records_of
-    records = records_of(project)
+    from .subtitle_translation import read_records
+    records = read_records(project)
     done, cached = set(), set()
     for path in reversed(files):
         job = read(path)
@@ -630,13 +630,13 @@ def _left_for(path: Path, owner: str):
 def recovery_items(project, target: str) -> dict[str, list[str]]:
     """A display hint by owner, source and language. Dispatch also checks model and rules."""
     result = {'ready': [], 'verify': [], 'unknown': []}
-    from .subtitle_translation import records_of, source_sha
+    from .subtitle_translation import read_records, source_sha
     files = _files(str(getattr(project, 'project_id', '') or ''))
     if not files:
         return result
-    from ..projects.document_read import read_cues
-    records, by, newest = records_of(project), opened_project(project), {}
-    words = {cue.id: source_sha(cue.text) for cue in read_cues(project)
+    from ..projects.document_read import read_records_only
+    records, by, newest = read_records(project), opened_project(project), {}
+    words = {cue.id: source_sha(cue.text) for cue in read_records_only(project)
              if not (records.get(cue.id) or {}).get('cleared')
              and not str((records.get(cue.id) or {}).get('text') or '').strip()}
     owner = _owner(project)

@@ -100,6 +100,66 @@ class _Fields(FieldDirectory):
         self._load()
         return super().snapshot_metadata(clone)
 
+    def scope_review(self, command):
+        """The single-row text command lends its draft's writable caption list.
+
+        That normally releases the entire state bank, unpacking the saved review
+        and its replacement. Keep only the proposal row the command reads and
+        replaces. Any possible timing or import dependency keeps every caption.
+        """
+        from ..timeline.studio_commands import BatchReplaceTextCommand
+        from .edit_journal_capture import REVIEW
+        if (type(command) is not BatchReplaceTextCommand or not command.proofread_after
+                or not command.proofread_round or command.translation_values or len(command.after) != 1
+                or command.before == command.after
+                or command.proofread_keys != tuple(command.after)
+                or getattr(command.first_check, 'checks_text_only', False) is not True):
+            return
+        review = self.source.peek(REVIEW)
+        if (not isinstance(review, dict) or review.get('version') != 1
+                or review.get('round_id') != command.proofread_round or not isinstance(review.get('rows'), dict)):
+            return
+        key, = command.proofread_keys
+        rows = review['rows']
+        scoped = {key: deepcopy(rows[key])} if key in rows else {}
+        # A fresh draft has no live fields yet. Decode each other entry, taking
+        # the same immutable replacements and append-only journal as release().
+        values = {k: self._decode(k) for k in self if k not in (REVIEW, EDIT_JOURNAL_KEY) and k not in self.structural}
+        values[REVIEW] = dict(deepcopy({k: v for k, v in review.items() if k != 'rows'}), rows=scoped)
+        if EDIT_JOURNAL_KEY in self:
+            values[EDIT_JOURNAL_KEY] = self.peek(EDIT_JOURNAL_KEY)
+        draft = self.owner.project()
+        tree = self.root.tree
+        if self._independent_text(draft, tree) and (row := tree.get_by_id(key)) is not None:
+            from ..timeline.caption_revision import editable
+            # The caption never moves. Carry its real position into the journal,
+            # so the writer still validates it against the full document.
+            vars(draft)['cues'] = [editable(row)]
+            vars(draft)['_review_row'] = key, tree.row_number(key)
+            for name in self.structural.intersection(self):
+                bank = self.source.peek(name)
+                if name == 'caption_timeline':
+                    instances = bank['instances']
+                    selected = {key: deepcopy(instances[key])} if key in instances else {}
+                    values[name] = dict(deepcopy({k: v for k, v in bank.items() if k != 'instances'}), instances=selected)
+                else:
+                    values[name] = {key: deepcopy(bank[key])} if key in bank else {}
+        else:
+            values.update((k, self._decode(k)) for k in self.structural.intersection(self))
+        self.released = values
+
+    @staticmethod
+    def _independent_text(draft, tree):
+        """Display reconciliation may reach a different row through an existing handoff."""
+        from ..projects.document_read import read_fields
+        from ..projects.studio_revisions import FrozenMap
+        live = vars(draft)['_draft_of']
+        if (tree.original_ranks is not None or vars(live).get('_handoffs_seen')
+                or read_fields(live, 'generation_metadata').get('subtitle_imports')):
+            return False
+        return all(isinstance(row.transform, FrozenMap) and not any(
+            key == 'display_handoff' for key, _ in row.transform.items) for row in tree)
+
 
 class Draft(OwnedProject):
     """A project of its own whose fields come from another one at the first look at them."""
@@ -323,9 +383,10 @@ def _on(draft, project, command, said, outcomes):
 # --- the difference ----------------------------------------------------------------------------------------------
 
 def _cue_records(before, after, out):
+    from ..projects.edit_journal import same_cue_order
     old, new = list(before), list(after)
     row = lambda cue: cue.to_dict() if hasattr(cue, 'to_dict') else borrowed_record(cue)
-    if len(old) == len(new):
+    if same_cue_order(old, new):
         for rank, (a, b) in enumerate(zip(old, new)):
             if a is not b and a != b:
                 changes(row(a), row(b), ['cues', rank], out)
@@ -388,7 +449,18 @@ class _Banks:
         elif key in ('caption_timeline', 'term_word_overrides'):
             if self.ids is None:
                 self.ids = self._touched()
-            return self._some(a, b, 'instances' if key == 'caption_timeline' else None, self.ids, path, out)
+            inner = 'instances' if key == 'caption_timeline' else None
+            if len(self.steps) > 3 and len(self.ids) >= max(128, len(self.old.tree) // 4):
+                # Many cuts moved most rows. Individual lookups would walk
+                # every ancestor of each cue. The directory's own complete
+                # reader replays those cuts together with CaptionMoves.
+                def complete(bank):
+                    indexed = bank.get(inner) if inner else bank
+                    if not isinstance(indexed, IndexedDictionary):
+                        return bank
+                    return {**bank, inner: indexed.full()} if inner else indexed.full()
+                a, b = complete(a), complete(b)
+            return self._some(a, b, inner, self.ids, path, out)
         else:
             (left, first), (right, last) = self.old._translation_changes(), self.new._translation_changes()
             if first is not last:                           # an old project got its records in one of the steps
@@ -563,6 +635,8 @@ def rehearse(project, command):
     content = _content(project) if CHECK else None
     live = state_for(project)
     revision, draft = live.revision, draft_of(project)
+    if not CHECK and spec and '_draft_of' in vars(draft) and getattr(command, 'proofread_after', None):
+        vars(draft)['_formal_owner'].banks['studio_state'].scope_review(command)
     said, deltas, moved, outcomes = [], [], [], []
     runtime = vars(draft)['_studio_state_runtime']
     runtime.subscribe(deltas.append)
@@ -593,6 +667,8 @@ def rehearse(project, command):
         dirty |= delta.dirty
     selected = runtime.selected_cue_id if runtime.selected_cue_id != live.selected_cue_id else None
     tried = Rehearsed(command, deepcopy(records), dirty or None, said, selected, outcomes)
+    if place := vars(draft).get('_review_row'):
+        tried.review_row = place[0]
     tried.draft = draft if CHECK else None
     return tried
 
@@ -640,7 +716,7 @@ class Step:
         for delta in self._deltas:
             dirty |= delta.dirty
         chosen = self._runtime.selected_cue_id
-        tried = Rehearsed(command, deepcopy(records), dirty or None, self._said,
+        tried = Rehearsed(command, _own(records), dirty or None, self._said,
                           chosen if chosen != state_for(self.live).selected_cue_id else None, self._outcomes)
         tried.draft = self.project if CHECK else None
         tried.run_again = self.run_again and 'cues' in vars(self.live)      # else the accepted captions are one new view

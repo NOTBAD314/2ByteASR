@@ -89,6 +89,33 @@ def describe(ffmpeg, job, graph, cancelled):
     return ' · '.join((_video_text(stats), _audio_text(stats, tracks), quality, counts, scratch))
 
 
+def encoding_title(job, *, encoder='', lanes=0, packet_failed=False):
+    """Report the selected video encoder, independent of packet-copy eligibility."""
+    from ..i18n import tr
+    context = getattr(job, 'export_context', {}) or {}
+    receipt = getattr(job, 'completion_metadata', {}) or {}
+    settings = getattr(job, 'settings', None)
+    encoder = str(encoder or receipt.get('actual_encoder') or getattr(settings, 'encoder', ''))
+    if encoder.startswith('lib') and context.get('cpu_retry_from'):
+        return tr('硬件编码失败 · 已改用 CPU')
+    if packet_failed or context.get('packet_fallback'):
+        title = tr('视频复制已回退 · 完整重新编码')
+    elif getattr(job, 'ass_path', ''):
+        title = tr('烧录字幕 · 完整编码')
+    else:
+        title = tr('完整重新编码')
+    method = next((label for suffix, label in (('_nvenc', 'NVENC'), ('_qsv', 'QSV'), ('_amf', 'AMF'),
+                  ('_videotoolbox', 'VideoToolbox'), ('_mf', 'Media Foundation')) if encoder.endswith(suffix)),
+                  'CPU' if encoder.startswith('lib') else '')
+    if method == 'NVENC' and getattr(settings, 'preset', '') == 'p2':
+        method += ' p2'
+    count = receipt.get('parallel_segments') or lanes
+    if isinstance(count, int) and isinstance(lanes, int) and lanes > 0:
+        count = min(lanes, count)
+    sessions = tr('{count} 路', count=count) if count and method else ''
+    return ' · '.join(filter(None, (title, method, sessions)))
+
+
 def summary(job, receipt):
     stats = receipt.get('packet_export') or {'strategy': 'FULL_RENDER'}
     full = stats.get('strategy') == 'FULL_RENDER'
@@ -112,6 +139,11 @@ def summary(job, receipt):
     second = f"复制 {stats.get('copied_packets', 0)} 帧 · 重编码 {count or 0} 帧"
     if full and not count:
         second = '全片重编码'
+    encoder = receipt.get('actual_encoder') or getattr(getattr(job, 'settings', None), 'encoder', '')
+    if full and job.export_context.get('cpu_retry_from') and encoder.startswith('lib'):
+        return first + '\n' + second + ' · ' + encoding_title(job, encoder=encoder)
+    if full and job.export_context.get('full_encode_reason'):
+        return first + '\n' + second + ' · ' + job.export_context['full_encode_reason']
     return first + '\n' + second + (f' · 已回退（{fallback}）' if fallback else ' · 未回退')
 
 

@@ -37,7 +37,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # puppet/: the GPL source of the separately downloaded puppet core pack; tests/ builds and runs it (2026-12-10).
 # native/twobyte_engine/: the Rust source of the 3D engine module inside the installer (2026-12-12, 1.3.0).
 # rust-document/, rust-render/, rust-subtitles/ and native/: the Rust source of the 2.0 programs (2027-01-01).
-SCOPED_PREFIXES = ("twobyteasr/", "scripts/", "packaging/", "installer/", "launcher/", "lexicons/",
+SCOPED_PREFIXES = ("rust-proxy/", "rust-timeline/", "rust-cut-plan/", "native/tb_playback/", "native/tb_timeline_canvas/",
+                    "native/tb_caption_fx/", "native/tb_hwencode/", "native/tb_media_runtime/", "twobyteasr/", "scripts/", "packaging/", "installer/", "launcher/", "lexicons/",
                    "licenses/", ".github/workflows/", "docs/releases/", "docs/api-setup/", "renderer/", "tests/",
                    "assets/", "puppet/", "native/twobyte_engine/", "native/tubai_core/",
                    "native/subtitle_search/", "native/tb_tempo/", "rust-document/", "rust-render/", "rust-subtitles/")
@@ -50,7 +51,8 @@ TEST_INPUT_FILES = {"tests/package_layering_baseline.json"}
 # Trees the build snapshot holds whole: a base file under one of them that the snapshot lacks
 # was deleted from the source.  Licences are append-only, docs/releases/ keeps every
 # release's notes and pictures, and puppet/ and root files are not in the snapshot.
-SNAPSHOT_TREES = ("twobyteasr/", "scripts/", "packaging/", "installer/", "launcher/", "lexicons/", "renderer/",
+SNAPSHOT_TREES = ("rust-proxy/", "rust-timeline/", "rust-cut-plan/", "native/tb_playback/", "native/tb_timeline_canvas/",
+                    "native/tb_caption_fx/", "native/tb_hwencode/", "native/tb_media_runtime/", "twobyteasr/", "scripts/", "packaging/", "installer/", "launcher/", "lexicons/", "renderer/",
                   ".github/workflows/", "docs/api-setup/", "tests/", "assets/", "native/twobyte_engine/", "native/tubai_core/",
                   "native/subtitle_search/", "native/tb_tempo/", "rust-document/", "rust-render/", "rust-subtitles/")
 ROOT_FILES = {"LICENSE", "THIRD_PARTY_NOTICES.md", "PROJECT_LICENSE.md", "SOURCE_DELIVERY.md",

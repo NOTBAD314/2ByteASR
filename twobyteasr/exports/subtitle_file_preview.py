@@ -102,15 +102,15 @@ class SubtitleFilePreview(QObject):
         self._lock = threading.Lock()
         self._copy = (None, None)       # (what the copy was taken from, the copy)
 
-    def ask(self, project, file: PreviewFile, options: SubtitleExportOptions) -> int:
+    def ask(self, project, file: PreviewFile, options: SubtitleExportOptions, *, verified=None) -> int:
         from .subtitle_snapshot import SubtitleSnapshot, owned_export_project
         self._ticket += 1
         ticket = self._ticket
-        source = (id(project), project.project_id, project.updated_at,
+        source = (id(project), project.project_id, project.updated_at, id(verified),
                   getattr(getattr(project, "_studio_state_runtime", None), "revision", 0))
         taken, document = self._copy
         if taken != source:
-            document = [SubtitleSnapshot.capture(project), None]
+            document = [SubtitleSnapshot.capture(project) if verified is None else verified, None]
             self._copy = (source, document)
 
         def work():
@@ -119,7 +119,14 @@ class SubtitleFilePreview(QObject):
                     return
                 try:
                     if document[1] is None:
-                        document[1], document[0] = owned_export_project(document[0].materialize()), None
+                        if verified is None:
+                            local = document[0].materialize()
+                        else:
+                            # Rebuild from the checked ticket off-thread. Never
+                            # call the Studio writer or borrow the editor here.
+                            from ..projects.studio_project import SubtitleProject
+                            local = SubtitleProject.from_dict(verified.to_payload(), owned=True)
+                        document[1], document[0] = owned_export_project(local), None
                     text, ok = file_text(document[1], file, options), True
                 except Exception as exc:        # the same problem the export would report
                     text, ok = str(exc), False

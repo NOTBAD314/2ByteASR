@@ -38,6 +38,11 @@ def prepare(project,cmd):
                 elif key in directory:
                     del directory[key]
         setattr(view,name,directory)
+    if cmd.hand_typed:
+        # The caption root describes the new rows, but the typed-text map
+        # lives beside it. Apply the same copy-on-write projection as install()
+        # on the isolated directory before handing the delta to the writer.
+        cmd.hand_typed.apply(view, True)
     old=capture(project,spec)
     rows=delta(old,capture(view,spec,old),changes)
     cmd._prepared_caption_switch=True

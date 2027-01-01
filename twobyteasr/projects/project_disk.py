@@ -70,7 +70,9 @@ class Publication:
     def __init__(self, path, base, *, exclusive=False):
         self.path = path
         self.key = path_key(path)
-        self.expected = base if base and base[0] == self.key else None
+        if base is not None and not exclusive and base[0] != self.key:
+            raise SaveConflictError("保存路径与打开的工程不一致，已停止写入。")
+        self.expected = None if exclusive else base
         self.exclusive = exclusive
         self.incoming = None
 
@@ -111,9 +113,16 @@ def expected_version(path):
         return ticket.expected
 
 
+def exclusive_target(target):
+    ticket = _current.get()
+    return ticket is not None and ticket.exclusive and ticket.key == path_key(target)
+
+
 def before_replace(temporary, target):
     ticket = _current.get()
-    if ticket is not None and path_key(target) == ticket.key:
+    if ticket is not None:
+        if path_key(target) != ticket.key:
+            raise SaveConflictError("保存目标与提交路径不一致，未替换文件。")
         ticket.incoming = (ticket.key, *identity(temporary)[1:])
         ticket.check()
 

@@ -91,6 +91,9 @@ def test_directed_motion_revision_loads_current_guidance_without_surface_freeze(
     result=api.refine_web_theme_design(theme,'明确修改已否定主动作，保留框体、角色与材质',runtime_settings={'models':{}},art_revision=False)
     assert result.source=='refined',result.message
     assert result.theme['cueHtml']==proposed['cueHtml'] and result.theme['motionSpec']['buildMs']==701
-    assert len(sent)==1 and '材料稳定性与主题事件' in sent[0][1]['content'] and 'durationMs' in sent[0][1]['content']
+    from twobyteasr.caption_design.caption_material_direction import MOTION_DELIVERY
+    from twobyteasr.caption_design.design_guidance import load_design_guidance
+    guidance,receipt=load_design_guidance('')
+    assert len(sent)==1 and guidance in sent[0][1]['content'] and MOTION_DELIVERY in sent[0][1]['content']
     assert traces[0]['revision_kind']=='directed_repair'
-    assert traces[0]['design_skills']['version'].endswith('20260921.3')
+    assert traces[0]['design_skills']==receipt and receipt['files']

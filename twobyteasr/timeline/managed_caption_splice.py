@@ -15,6 +15,8 @@ from ..projects.studio_runtime_state import state_for, DirtyDomain as D
 
 
 def replace_rows(tree, operations, cost):
+    if len(operations) > 1 and all(not children for _, children in operations):
+        return tree.without_rows((key for key, _ in operations), cost)
     for anchor, children in operations:
         tree = tree.replace_row(anchor, children, cost)
     return tree
@@ -98,31 +100,36 @@ def prepare(project, action, ids, inserted, changed):
     if action == 'add' and tree.get_by_id(inserted.id) is not None:
         return None
 
-    # Compute receipt derivation, language joining, text marks and validation
-    # with the existing command over only the rows it owns.
-    from .studio_commands import _splice_merge_adjacent, _splice_add, _splice_delete
-    from ..projects.document_read import read_value
-    receipts = {r.id: value for r in old if (value := root.row_state(r.id)[0]) is not None}
-    state = {KEY: dict(version=1, instances=deepcopy(receipts))} if KEY in root.state_keys else {}
-    metadata = {'language':read_value(project,'generation_metadata','language',{})}
-    if action == 'merge' and header is not None:
-        metadata.update(
-            translations={r.id: text for r in old if (text := root.translation_at(r.id)) is not None},
-            translation_records=dict(header, records={
-                r.id: record for r in old if (record := root.translation_at(r.id, record=True)) is not None}))
-    small = SubtitleProject(media=project.media, cues=[editable(r) for r in old],
-                            render_settings={'_cue_domain':'timeline'}, studio_state=state,
-                            generation_metadata=metadata)
-    small.asr_evidence = root.evidence
     if action == 'delete':
-        command = _splice_delete(small, ids, None)
-    elif action == 'merge':
-        command = _splice_merge_adjacent(small, *small.cues, None)
+        # Removing a row derives no words, boundaries or new text. The
+        # sealed before-tree already owns the exact undo values.
+        children, boundaries, label, selection = (), {}, "Delete subtitles", None
     else:
-        command = _splice_add(small, inserted, None)
-    if command is None:
-        return None
-    children = tuple(RenderCueDTO.capture(cue) for cue in command._after_cues)
+        # Compute receipt derivation, language joining, text marks and validation
+        # with the existing command over only the rows it owns.
+        from .studio_commands import _splice_merge_adjacent, _splice_add
+        from ..projects.document_read import read_value
+        receipts = {r.id: value for r in old if (value := root.row_state(r.id)[0]) is not None}
+        state = {KEY: dict(version=1, instances=deepcopy(receipts))} if KEY in root.state_keys else {}
+        metadata = {'language':read_value(project,'generation_metadata','language',{})}
+        if action == 'merge' and header is not None:
+            metadata.update(
+                translations={r.id: text for r in old if (text := root.translation_at(r.id)) is not None},
+                translation_records=dict(header, records={
+                    r.id: record for r in old if (record := root.translation_at(r.id, record=True)) is not None}))
+        small = SubtitleProject(media=project.media, cues=[editable(r) for r in old],
+                                render_settings={'_cue_domain':'timeline'}, studio_state=state,
+                                generation_metadata=metadata)
+        small.asr_evidence = root.evidence
+        if action == 'merge':
+            command = _splice_merge_adjacent(small, *small.cues, None)
+        else:
+            command = _splice_add(small, inserted, None)
+        if command is None:
+            return None
+        children = tuple(RenderCueDTO.capture(cue) for cue in command._after_cues)
+        boundaries = command._caption_after or {}
+        label, selection = command.text(), command._selection_after
     if action == 'add':
         import bisect
         from dataclasses import replace
@@ -145,7 +152,7 @@ def prepare(project, action, ids, inserted, changed):
     after.splice_operations = marshal.dumps([(key,[r.to_dict() for r in rows]) for key,rows in operations], 4)
     after.wire_geometry = after.statuses = MappingProxyType({})
     after.boundaries = MappingProxyType({key:marshal.dumps((value,None),2)
-                                         for key,value in (command._caption_after or {}).items()})
+                                         for key,value in boundaries.items()})
     after.dirty_ranges = tuple((r.start_ms,r.end_ms) for r in (*old,*children))
     after.splice_ids = frozenset([r.id for r in old]+[r.id for r in children])
     if translated and action == 'delete':
@@ -177,10 +184,10 @@ def prepare(project, action, ids, inserted, changed):
         final.splice_ids = affected
         after = final
     runtime = state_for(project)
-    selected = command._selection_after or runtime.selected_cue_id
+    selected = selection or runtime.selected_cue_id
     if selected and after.tree.get_by_id(selected) is None:
         selected = after.tree[min(rank(selected),len(after.tree)-1)].id if len(after.tree) and tree.get_by_id(selected) else ''
-    result = ManagedSplice(project,root,after.seal(),after.splice_ids,command.text(),selected,changed)
+    result = ManagedSplice(project,root,after.seal(),after.splice_ids,label,selected,changed)
     result.translation_history = action == 'merge' and header is not None
     if action == 'merge':
         from .hand_typed import HandedOn
@@ -253,4 +260,8 @@ def prepare_intervals(project,values,name,changed=None):
     after.boundaries=MappingProxyType(boundaries)
     after.dirty_ranges=tuple(intervals)
     after.splice_ids=frozenset(values)
-    return ManagedIntervals(project,root,after.seal(),after.splice_ids,name,state_for(project).selected_cue_id,changed)
+    after.seal()
+    from .managed_handoffs import carries_further
+    if carries_further(project,root,after,after.splice_ids):
+        return None
+    return ManagedIntervals(project,root,after,after.splice_ids,name,state_for(project).selected_cue_id,changed)

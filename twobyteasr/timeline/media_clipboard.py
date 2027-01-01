@@ -23,11 +23,13 @@ class MediaSnapshot:
     manual_ids: frozenset[str] = frozenset()
     origins: dict = field(default_factory=dict)
     terms: dict = field(default_factory=dict)
+    annotations: dict = field(default_factory=dict)
 
 
 def capture(project, selection, locked=()):
     from ..subtitle_rules.subtitle_translation import _migrated_container
-    chosen = expand_linked_selection(project, deepcopy(selection))
+    from .semantic_recut import _associated, with_source_captions
+    chosen = with_source_captions(project, expand_linked_selection(project, deepcopy(selection)), locked=locked, copying=True)
     if (selection.video_ids - chosen.video_ids or selection.audio_ids - chosen.audio_ids
             or any(t.locked and any(c.linked_video_clip_id in chosen.video_ids for c in t.clips)
                    for t in project.audio_tracks)):
@@ -49,26 +51,31 @@ def capture(project, selection, locked=()):
     groups = [copy(g) for g in project.av_track_groups if g.linked
               and any(g.video_track_id == lane.id for _, lane in videos)]
     cues, receipts, translations = [], {}, {}
+    from ..projects.document_read import read_fields
+    from .semantic_splice import selected_draft
+    state = read_fields(project, 'studio_state')
     if chosen.cue_ids:
-        draft = _working_copy(project)
+        scope = selected_draft(project, chosen.cue_ids)
+        source_project = scope[0] if scope else project
+        draft = _working_copy(source_project)
         cues = [deepcopy(c) for c in draft.cues if c.id in chosen.cue_ids]
         if len(cues) != len(chosen.cue_ids) or any(c.speaker_id in locked for c in cues):
             raise ValueError('选区含已锁定或已失效的字幕，未复制')
         source = draft.studio_state.get(KEY, {}).get('instances', {})
-        records = (_migrated_container(project.generation_metadata, project.cues)[0] or {}).get('records', {})
+        records = (_migrated_container(source_project.generation_metadata, source_project.cues)[0] or {}).get('records', {})
         receipts = {c.id: deepcopy(source[c.id]) for c in cues if c.id in source}
         translations = {c.id: deepcopy(records[c.id]) for c in cues if c.id in records}
     start = min([c.timeline_in_ms for _, lane in videos + audios for c in lane.clips]
                 + [c.start_ms for c in cues])
-    manual = project.studio_state.get('manual_caption_text') or {} if cues else {}
+    manual = state.get('manual_caption_text') or {} if cues else {}
     protected = frozenset(c.id for c in cues if c.id in manual)
     from .retime_clock import ORIGINS
-    bank = project.studio_state.get(ORIGINS, {})
+    bank = state.get(ORIGINS, {})
     origins = {key: deepcopy(bank[key]) for key in chosen.video_ids if key in bank}
-    overrides = project.studio_state.get('term_word_overrides', {}) if cues else {}
+    overrides = state.get('term_word_overrides', {}) if cues else {}
     terms = {c.id: deepcopy(overrides[c.id]) for c in cues if c.id in overrides}
     return MediaSnapshot(project.project_id, chosen, videos, audios, groups, cues, receipts, translations,
-                         start, protected, origins, terms)
+                         start, protected, origins, terms, {c.id: _associated(draft.studio_state, c.id) for c in cues})
 
 
 def _restore(tracks, rows):
@@ -109,6 +116,11 @@ def paste_command(project, data, at, *, target=None, page=None, locked=()):
     limits = {asset.asset_id: media_edit_limit(asset) for asset in project.media_pool if asset.duration_ms}
     if any(c.source_out_ms > limits.get(c.asset_id, c.source_out_ms) for _, lane in data.videos + data.audios for c in lane.clips):
         raise ValueError('源素材已换成更短的文件，请重新复制')
+    from .semantic_splice import local_command
+    local = local_command(project, {cue.id for cue in data.cues}, lambda draft:
+                          paste_command(draft, data, at, target=target, page=page, locked=locks))
+    if local is not None:
+        return local
     draft = _working_copy(project)
     video, audio = draft.video_tracks, draft.audio_tracks
     _restore(video, data.videos)

@@ -184,21 +184,30 @@ def test_card_click_still_opens_project_after_window_fix(tmp_path, monkeypatch, 
     page = SubtitleStudioPage()
     monkeypatch.setattr(page.video, "load", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(page, "_generate_waveform", lambda *_args, **_kwargs: None)
-    page.show_project_hub()
-    QApplication.processEvents()
-    _wait_cover_backfill(page)
-    # 2026-12-20: the first card is the first project on the shelf (the cards are painted by one list).
-    # A click on it opens the project while the details are hidden, as here; with them showing it
-    # chooses the project and the double click opens it.
-    view = page.project_shelf
-    assert view.shown(), "no project on the shelf"
-    cell = view.visualRect(view.shelf.index(0))
-    point = QPoint(cell.center().x(), cell.top() + 60)
-    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
-    if not view.click_opens:
-        QTest.mouseDClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
-    QApplication.processEvents()
-    assert page._project_view_state == "open"
-    assert page.project_path == path.resolve()
-    assert page.project is not None
-    page.close_page()
+    from tests.test_page_open_library import _until
+    page.resize(1300, 820)
+    page.show()
+    try:
+        page.show_project_hub()
+        assert _until(lambda: page.project_shelf.shown()), "library scan did not publish the saved project"
+        _wait_cover_backfill(page)
+        # 2026-12-20: the first card is the first project on the shelf (the cards are painted by one list).
+        # A click on it opens the project while the details are hidden, as here; with them showing it
+        # chooses the project and the double click opens it.
+        view = page.project_shelf
+        assert view.shown(), "no project on the shelf"
+        cell = view.visualRect(view.shelf.index(0))
+        point = QPoint(cell.center().x(), cell.top() + 60)
+        QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+        if not view.click_opens:
+            QTest.mouseDClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+        QApplication.processEvents()
+        assert page._project_view_state == "open"
+        assert page.project_path == path.resolve()
+        assert page.project is not None
+        assert page.project.cues[0].text == "点击字幕"
+    finally:
+        page.close_page()
+        page.close()
+        page.deleteLater()
+        app.processEvents()

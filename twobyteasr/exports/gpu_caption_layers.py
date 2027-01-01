@@ -205,6 +205,7 @@ def _render(binary, ass_filter, start, rate, unique, width, height, box, folder,
     """Yield (y, u, v) float planes of the caption rectangle for each distinct frame, in order."""
     from ..system.processes import popen_hidden_subprocess
     from .native_frame_windows import _caption_clock
+    from .gpu_caption_strip import any_of
     from itertools import groupby
     x, y, w, h = box
     lo = unique[0]
@@ -213,7 +214,7 @@ def _render(binary, ass_filter, start, rate, unique, width, height, box, folder,
         run = [i - lo for _, i in group]
         ranges.append(f'between(n,{run[0]},{run[-1]})' if len(run) > 1 else f'eq(n,{run[0]})')
     ly, lu, lv = background
-    graph = (f"{_caption_clock(start + lo / rate, rate)},select='{'+'.join(ranges)}',"
+    graph = (f"{_caption_clock(start + lo / rate, rate)},select='{any_of(ranges)}',"
              f"scale={width}:{height}:flags=neighbor,setsar=1,format=yuv420p,lutyuv=y={ly}:u={lu}:v={lv},"
              f"{colour_tags(signature)}{ass_filter},crop={w}:{h}:{x}:{y}")
     script = Path(folder) / f'layers-{ly}.ffgraph'

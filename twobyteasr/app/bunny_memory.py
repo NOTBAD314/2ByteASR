@@ -19,6 +19,8 @@ import re
 import time
 from pathlib import Path
 
+from ..storage import kept_copy
+
 LIMITS = {'memory': (60, 160), 'knowledge': (30, 600), 'recipe': (20, 20)}     # (entries, characters each)
 KINDS = tuple(LIMITS)
 _SECRET = re.compile(r'(sk-[A-Za-z0-9]{8,}|api[_ -]?key|密码|password|token|secret|\b\d{12,}\b|[A-Za-z0-9+/]{32,})',
@@ -31,24 +33,26 @@ def store_path() -> Path:
     return Path(user_data_root()) / 'bunny' / 'memory.json'
 
 
+_update_memory = kept_copy.updating(lambda *args, **kwargs: store_path())
+
+
 def looks_secret(text: str) -> bool:
     return bool(_SECRET.search(str(text or '')))
 
 
 def load() -> list[dict]:
-    from ..storage import kept_copy
     try:
-        rows = (kept_copy.load(store_path()) or {}).get('entries')
+        rows = (kept_copy.shared_load(store_path()) or {}).get('entries')
     except (OSError, ValueError):
         return []
     return [row for row in rows or [] if isinstance(row, dict) and row.get('kind') in KINDS and row.get('text')]
 
 
 def _write(rows: list[dict]) -> None:
-    from ..storage import kept_copy
     kept_copy.write_json(store_path(), {'version': 1, 'entries': rows}, indent=1, private=True)
 
 
+@_update_memory
 def add(text: str, kind: str = 'memory', source: str = 'bunny', data: dict | None = None) -> dict:
     """A new entry; raises ValueError with a reason she or the page can say."""
     if kind not in KINDS:
@@ -78,6 +82,7 @@ def add(text: str, kind: str = 'memory', source: str = 'bunny', data: dict | Non
     return entry
 
 
+@_update_memory
 def remove(entry_id) -> dict | None:
     rows = load()
     try:
@@ -90,6 +95,7 @@ def remove(entry_id) -> dict | None:
     return gone
 
 
+@_update_memory
 def clear(kind: str | None = None) -> None:
     _write([row for row in load() if kind is not None and row['kind'] != kind])
 

@@ -15,7 +15,8 @@ from .export_filtergraph import _DEFAULTS, _transform
 
 
 @lru_cache(maxsize=32)
-def _stream_shape(path, size, mtime, *, infer_matrix=True, recording=False):
+def _stream_shape(path, size, mtime, *, infer_matrix=True, recording=False, revision=None):
+    """A revision in the cache key also separates same-size, same-mtime replacements."""
     import av
     with av.open(path,timeout=4) as mux:
         video = mux.streams.video[0]

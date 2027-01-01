@@ -65,8 +65,18 @@ BUILT_IN = (
                                        timeline=.34, widths={**DEFAULT.widths, 'left': .38})),
     ('picture', '大画面', DEFAULT.moved(places={'list': 'bottom_left', 'tools': 'bottom_right'}, timeline=.44)),
 )
+# A mode is an ordinary remembered layout. Empty and older stores retain their
+# previous selection and per-project widths. Only a deliberate pick changes it.
+SUBTITLE_MODE = 'subtitles'
+PROFESSIONAL_MODE = 'professional'
+MODES = (
+    (SUBTITLE_MODE, '极简字幕模式', DEFAULT.moved(
+        source='captions', tool='style', timeline=.30,
+        widths={**DEFAULT.widths, 'left': .26, 'right': .25})),
+    (PROFESSIONAL_MODE, '专业剪辑模式', DEFAULT.moved(source='captions', tool='style')),
+)
 # The four original presets and their ids also serve older menus and stored layouts.
-WORKSPACES = BUILT_IN + (
+WORKSPACES = BUILT_IN + MODES + (
     ('highlights', '精华挑选', DEFAULT.moved(tool='highlight', clip_tool='clips', source='captions', timeline=.32,
                                          widths={**DEFAULT.widths, 'left': .19, 'right': .32})),
     ('style', '字幕样式与动画', DEFAULT.moved(tool='style', timeline=.30, closed=frozenset({'list'}),

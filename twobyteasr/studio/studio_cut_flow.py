@@ -54,7 +54,7 @@ def connect(page, surface) -> None:
     panel.unlock.connect(lambda: unlock(page))
     panel.linked_toggled.connect(page._on_rough_cut_linked_toggled)
     panel.key_wanted.connect(page._open_ai_provider_settings)
-    panel.host_wanted.connect(lambda: choose_host(surface))
+    panel.host_wanted.connect(surface._choose_host_reference)
     page.undo_stack.indexChanged.connect(lambda _index: _history_moved(page))
 
 
@@ -252,6 +252,9 @@ def find(page, wanted, retry=None) -> None:
     if cuts.VOICE in wanted.kinds:
         background = tuple(compute_speaker_cut_marks(project, [wanted.speaker_id] if wanted.speaker_id else None))
     has_key, host = has_text_ai_key(settings), dict(panel.tune.host)
+    if has_key and wanted.needs_ai(cuts.has_highlights(project)):
+        from ..projects.version_service import snapshot as remember_version
+        remember_version(page, "AI 粗剪前")
     request = begin_request(page, "rough_cut")
     panel.searched_for = wanted
     panel.show_finding()
@@ -333,12 +336,6 @@ def ask_again(page) -> None:
     data = (project.studio_state.get(INTERVALS) or {}) if project is not None else {}
     wanted = panel.searched_for or panel.wanted()
     find(page, wanted, copy.deepcopy(data) if data.get("failed") else None)
-
-
-def choose_host(surface) -> None:
-    surface.ensure_controls()
-    surface._choose_host_reference()
-    surface.cut_panel.tune.set_host(surface.autocut_reference, surface.autocut_host.text())
 
 
 # ---------------------------------------------------------------- deciding
@@ -451,6 +448,7 @@ def apply(page) -> None:
     panel.show_cutting()
     try:
         check_rough_cut(project, plan.cut_ranges, page)
+        # HistoryStack protects the RoughCutApplyCommand once, at commit.
         from ..projects.document_read import read_records_only
         if project.video_tracks and (len(plan.cut_ranges) >= 8 or
                                      (len(plan.cut_ranges)>1 and len(read_records_only(project))>=400)):

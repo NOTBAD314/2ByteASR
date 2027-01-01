@@ -168,10 +168,23 @@ fn protected(root: &Value) -> Value {
             out[key] = value.clone();
         }
     }
-    let state = LOCKS.map(|key| ("studio_state", key));
-    for (group, key) in state.into_iter().chain([("generation_metadata", "translations")]) {
-        if let Some(value) = root[group].get(key) {
-            out[group][key] = value.clone();
+    for key in LOCKS {
+        if let Some(value) = root["studio_state"].get(key) {
+            out["studio_state"][key] = value.clone();
+        }
+    }
+    // A single protected row does not require a copy of the entire translation
+    // history. The translation-only layer already takes the full path.
+    for cue in root["cues"].as_array().into_iter().flatten() {
+        if crate::studio::locked(root, cue) && let Some(id) = cue["id"].as_str() {
+            for (group, name) in [("generation_metadata", "translations"), ("studio_state", "manual_caption_text")] {
+                if let Some(value) = root[group][name].get(id) {
+                    out[group][name][id] = value.clone();
+                }
+            }
+            if let Some(record) = crate::studio::translation_record(root, id) {
+                out["generation_metadata"]["translation_records"]["records"][id] = record.clone();
+            }
         }
     }
     out
@@ -486,8 +499,20 @@ impl Document {
                 | "original_outputs" => (),
                 _ => return None,
             }
-            if part(record, 0)? == "generation_metadata" && part(record, 1).is_none_or(|key| key == "translations") {
-                translated.push(part(record, 2));
+            // A cleared translation can change its record without a visible text entry.
+            // Include its owner in the subset that validate_locks sees.
+            match (part(record, 0)?.as_str(), part(record, 1).as_deref()) {
+                ("generation_metadata", None | Some("translations"))
+                | ("studio_state", None | Some("manual_caption_text")) => translated.push(part(record, 2)),
+                ("generation_metadata", Some("translation_records")) => {
+                    let key = part(record, 2);
+                    if key.as_deref() == Some("records") {
+                        translated.push(part(record, 3));
+                    } else {
+                        translated.push(key);
+                    }
+                }
+                _ => (),
             }
         }
         let wide = list.len() > 2_000;
@@ -498,9 +523,10 @@ impl Document {
         }
         let state = &self.root["studio_state"];
         let locks = check.is_some()
-            && LOCKS
+            && (self.tracks.values().any(|t| t.kind == "cue" && t.locked)
+                || LOCKS
                 .iter()
-                .any(|name| state[*name].as_array().is_some_and(|ids| !ids.is_empty()));
+                .any(|name| state[*name].as_array().is_some_and(|ids| !ids.is_empty())));
         if locks && (translation_locked(state) || translated.contains(&None)) {
             return None;
         }

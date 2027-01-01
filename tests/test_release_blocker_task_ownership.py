@@ -39,13 +39,13 @@ class Panel:
     def __init__(self):
         self.events = []
         self.cancel_button = SimpleNamespace(setEnabled=lambda v: None)
-        self.autocut_mode = SimpleNamespace(currentData=lambda: 'smart')
-        self.autocut_audio_track = SimpleNamespace(currentData=lambda: '')
         self.status = SimpleNamespace(setText=lambda v: self.events.append(v))
     def __getattr__(self, name):
         return lambda *a, **k: self.events.append((name, a))
 
 class Host(QObject, StudioEditAssemblyMixin, StudioVideoFlowMixin):
+    danmaku_discovery_signal = Signal(str, object)
+
     def __init__(self, p):
         super().__init__()
         self.project = p
@@ -64,9 +64,7 @@ class Host(QObject, StudioEditAssemblyMixin, StudioVideoFlowMixin):
 @pytest.fixture
 def host(tmp_path, monkeypatch):
     import twobyteasr.studio.studio_edit_assembly as assembly
-    import twobyteasr.studio.studio_video_flow as video
     monkeypatch.setattr(assembly, "HighlightAnalyzeWorker", DeferredWorker)
-    monkeypatch.setattr(video, "QThread", DeferredWorker)
     monkeypatch.setattr(assembly, "studio_message_box", lambda *a: pytest.fail("late failure dialog"))
     media = tmp_path / "synthetic.wav"
     media.write_bytes(b"test-only")
@@ -76,7 +74,7 @@ def host(tmp_path, monkeypatch):
     p.video_tracks[0].locked = False
     h = Host(p)
     yield h
-    for attr in ("_highlight_worker", "_autocut_worker"):
+    for attr in ("_highlight_worker", "_rough_cut_worker"):
         w = getattr(h, attr, None)
         if w and w.isRunning(): w.complete({} if attr == "_highlight_worker" else [])
 
@@ -115,28 +113,69 @@ def test_second_request_wins_and_late_failure_cannot_change_panel(host):
     new.complete(result())
     assert host.undo_stack.count() == 1
 
-@pytest.mark.parametrize("change", ["switch", "edit", "close"])
-def test_autocut_late_result_cannot_offer_old_ranges(host, change):
-    host._detect_autocut_silence(5, .3)
-    worker = host._autocut_worker
-    if change == "switch": host.project = copy.deepcopy(host.project)
-    if change == "edit": razor_video_command(host.project, 10000).redo()
-    if change == "close": host._close_requested = True
-    worker.complete([(3000, 8000)])
-    assert not any(e[0] == "show_autocut_preview" for e in host.highlight_panel.events if isinstance(e, tuple))
+class DeferredSearch(DeferredWorker):
+    found = Signal(object)
+    said = Signal(str, float)
 
-def test_autocut_preview_invalid_after_edit_or_repeated_apply(host):
-    host._detect_autocut_silence(5, .3)
-    host._autocut_worker.complete({'candidates':[{'start_ms':3000,'end_ms':8000}], 'removed_ms':5000,'duration_ms':60000})
-    razor_video_command(host.project, 10000).redo()
-    host._apply_autocut([(3000, 8000)])
-    assert host.undo_stack.count() == 0
-    host._detect_autocut_silence(5, .3)
-    host._autocut_worker.complete({'candidates':[{'start_ms':3000,'end_ms':8000}], 'removed_ms':5000,'duration_ms':60000})
-    host._apply_autocut([(3000, 8000)])
-    assert host.undo_stack.count() == 1
-    host._apply_autocut([(3000, 8000)])
-    assert host.undo_stack.count() == 1
+    def complete(self, value):
+        self.found.emit(value)
+        self.running = False
+        self.finished.emit()
+
+
+@pytest.fixture
+def pause_search(host, monkeypatch, tmp_path):
+    from twobyteasr.studio import cut_list, studio_cut_flow as flow
+    from tests.test_cut_panel import Page
+    monkeypatch.setattr(flow, '_Search', DeferredSearch)
+    page = Page(host.project)
+    wanted = cut_list.Wanted(kinds=frozenset({cut_list.PAUSE}), mode='silence')
+    def start():
+        flow.find(page, wanted)
+        found = cut_list.search(cut_list.capture(page.project, wanted), page.project, wanted, tmp_path,
+                                has_key=False, listen=lambda *a, **kw: dict(
+                                    mode='silence', duration_ms=60000, voices=[],
+                                    candidates=[dict(start_ms=3000, end_ms=8000, review=False,
+                                                     pause_ms=5000, audio_type='近静音', reason='没有持续人声')]))
+        assert found.result.ok
+        return page._rough_cut_worker, found
+    yield page, start
+    flow.cancel(page)
+    if getattr(page, '_rough_cut_worker', None):
+        page._rough_cut_worker.finished.emit()
+    page.close()
+
+
+@pytest.mark.parametrize("change", ["switch", "edit", "close", "reload"])
+def test_autocut_late_result_cannot_offer_old_ranges(pause_search, change):
+    page, start = pause_search
+    worker, found = start()
+    if change == "switch": page.project = copy.deepcopy(page.project)
+    if change == "edit": razor_video_command(page.project, 10000).redo()
+    if change == "close": page._close_requested = True
+    if change == "reload": page.session.generation += 1
+    worker.complete(found)
+    assert not page.panel.list.rows and not page.undo_stack.count()
+
+
+def test_autocut_preview_invalid_after_edit_or_repeated_apply(pause_search):
+    from twobyteasr.studio import studio_cut_flow as flow
+    from twobyteasr.timeline.studio_edit_sequence import timeline_duration_ms
+    page, start = pause_search
+    worker, found = start()
+    worker.complete(found)
+    assert page.panel.list.rows
+    razor_video_command(page.project, 10000).redo()
+    count = page.undo_stack.count()   # Showing a proposed list is now itself undoable.
+    flow.apply(page)
+    assert page.undo_stack.count() == count and timeline_duration_ms(page.project) == 60000
+    worker, found = start()
+    worker.complete(found)
+    count = page.undo_stack.count()
+    flow.apply(page)
+    assert page.undo_stack.count() == count + 1 and timeline_duration_ms(page.project) == 55000
+    flow.apply(page)
+    assert page.undo_stack.count() == count + 1 and timeline_duration_ms(page.project) == 55000
 
 
 def test_real_thread_cancel_is_retained_until_finished(host, monkeypatch):

@@ -2,7 +2,8 @@
 from copy import deepcopy
 from math import isfinite
 
-from ..timeline.easing import is_valid
+from ..timeline.curve_cut import cut_out
+from ..timeline.easing import is_valid, parts
 from ..timeline.video_keyframes import sample
 
 FIELDS = ('position_x', 'position_y', 'scale_x', 'scale_y', 'rotation', 'opacity')
@@ -53,20 +54,20 @@ def begin_later(cue, ms):
 
 
 def close_gap(cue, begin, end):
-    """``begin`` to ``end`` of the caption goes: what comes after it keeps the movement it had there."""
+    """``begin`` to ``end`` of the caption goes: every other moment keeps the pose it had, also half way through a curve."""
     if not any(row.get('keyframes') for row in (cue.transform or {}).get('language_layers', {}).values()):
         return
+    def part(points):
+        def pieces(left, right, low, high):
+            span = right[0] - left[0]
+            return [[round(left[0] + first * span), sample(points, left[0] + first * span, 0), curve]
+                    for first, _, curve in parts(left[2], (low - left[0]) / span, (high - left[0]) / span)]
+        return pieces
     cue.transform = deepcopy(cue.transform)
     for row in cue.transform['language_layers'].values():
-        for key, points in (row.get('keyframes') or {}).items():
-            if not points:
-                continue
-            was, now = (float(sample(points, ms, None)) for ms in (begin, end))
-            running = next((point[2] for point in reversed(points) if point[0] <= end), 'linear')
-            joint = [[begin - 1, was, 'hold'], [begin, now, 'hold' if running == 'hold' else 'linear']] if was != now else []
-            row['keyframes'][key] = ([list(point) for point in points if point[0] < begin - 1] + joint
-                                     + [[point[0] - (end - begin), *point[1:]] for point in points if point[0] > end]
-                                     or [[begin, now, 'linear']])
+        if row.get('keyframes'):
+            row['keyframes'] = {key: cut_out(points, begin, end, lambda ms, points=points: sample(points, ms, 0), part(points))
+                                if points else points for key, points in row['keyframes'].items()}
 
 
 def put(curves, key, stamp, value, ease=None):

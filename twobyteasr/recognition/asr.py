@@ -18,8 +18,20 @@ import wave
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-# The core owns runtime configuration; these imports preserve the existing public contract.
-from subtitle_core import *  # noqa: F401,F403
+from twobyteasr.recognition.pipeline_defaults import (
+    AUDIO_SAMPLE_RATE, FIRERED_CHUNK_SECONDS, FIRERED_CHUNK_STEP_SECONDS, QWEN_ASR_API_CHUNK_SECONDS,
+    QWEN_ASR_AUDIO_PAD_SECONDS, QWEN_ASR_CHUNK_SECONDS, QWEN_ASR_MAX_NEW_TOKENS,
+)
+from twobyteasr.recognition.pipeline_environment import (
+    CACHE_ROOT, CLOUD_BATCH_WORKERS, FIRERED_ASR_BACKEND, FIRERED_SOURCE_DIR, QWEN_ASR_BACKEND,
+    QWEN_ASR_BATCH_SIZE, RUNTIME_SETTINGS, SCRIPT_DIR, USE_FIRERED_BOUNDARY_REFINEMENT,
+    USE_QWEN_ASR_REFERENCE,
+)
+from twobyteasr.recognition.review_items import add_review_item
+from twobyteasr.recognition.cache import decode_audio_to_array, media_cache_context, record_run_event
+from twobyteasr.subtitle_rules.text_rules import clean_subtitle_text, content_only
+from ..recognition.pipeline_compat import legacy_attribute as __getattr__
+from twobyteasr.storage.half_characters import whole
 from twobyteasr.recognition.run_context import get_runtime_context
 from twobyteasr.recognition.service import CancelledError
 from twobyteasr.system.gpu_room import for_models, wanted
@@ -90,7 +102,7 @@ _TORCH_PATCH_LOCK = threading.RLock()
 
 
 def _legacy_runtime_value(name, fallback=None):
-    """Read mutable settings from the facade instead of the import-time star copy."""
+    """Resolve mutable settings at call time."""
     import subtitle_core
 
     return getattr(subtitle_core, name, fallback)
@@ -3436,7 +3448,7 @@ def _filetrans_download(requests_module, transcription_url: str) -> dict:
     response = requests_module.get(transcription_url, timeout=(10, 180))
     if response.status_code != 200:
         raise RuntimeError(f"下载识别结果失败（HTTP {response.status_code}）。")
-    return response.json()
+    return whole(response.json())
 
 
 def _filetrans_probability(row, fallback):
@@ -4994,32 +5006,18 @@ def transcribe_primary_reference(
         from .candidate_reprocess import replay_rows
         return replay_rows(shared_audio, task)
     if backend == 'qwen_local' and recovery_policy.get('explicit_local_range'):
-        import numpy as np
         from .cache import record_run_event
-        from ..subtitle_rules.language_rules import qwen_language_name
-        from .local_language_recovery import recognize_range
-        from .transcript_acceptance import digest, recovered_rows
+        from .local_language_recovery import acoustic_windows, recognize_range, validate_candidate
         candidate = task.language_recovery_result
         if candidate is None and recovery_policy.get('accepted_result_path'):
             candidate = json.loads(Path(recovery_policy['accepted_result_path']).read_text('utf8'))
         if candidate is not None:
-            from .alignment_audio import cached_pcm_digest
-            expected = cached_pcm_digest(shared_audio)
-            if candidate['identity']['pcm_sha256'] != expected:
-                raise RuntimeError('已恢复结果与当前范围音频不同，请重新识别该范围')
-            if (candidate['policy'].get('language') != qwen_language_name(task.requested_language)
-                    or any((r.get('generation') or {}).get('token_limit_reached') for r in candidate['rows'])):
-                raise RuntimeError('已有替代结果的语言或生成回执不匹配')
+            validate_candidate(candidate, shared_audio, task.requested_language)
             record_run_event('local_language_recovery_reuse', attempt_id=candidate['attempt_id'],
                              model=candidate['model'], source='verified_local_asr_artifact')
         else:
             duration = len(shared_audio)
-            probes = []
-            for fraction in (.05, .5, .9):
-                left = max(0, min(duration-8*16000, round(duration*fraction)))
-                right = min(duration, left+12*16000)
-                if right-left >= 6*16000:
-                    probes.append((left,right))
+            probes = acoustic_windows(duration)
             candidate = recognize_range(shared_audio,0,duration,language=task.requested_language,
                 cache_root=Path(media_cache_context(audio_path)['cache_dir'])/'local-language',
                 token=task.cancellation_token, acoustic_samples=probes, source_identity=task.media_identity,
@@ -5089,11 +5087,3 @@ def _transcribe_dedicated_reference(role, label, model_dir, worker_name, audio, 
         if not any(row["text"].strip() for row in rows):
             raise RuntimeError(label+' 正式 worker 未返回文字，请展开原始日志查看详情。')
         return rows
-
-
-# subtitle_core 通过 `from twobyteasr.recognition.asr import *` 使用本模块实现；
-# 反向注册保证 legacy 端访问到的也是这里的版本，避免循环导入下的两份实现分叉。
-import subtitle_core as _core
-for _name in __all__:
-    setattr(_core, _name, globals()[_name])
-del _core, _name

@@ -5,6 +5,23 @@ from ..projects.document_read import read_cues, read_fields
 from ..projects.studio_project import borrowed_record
 from ..projects.save_ownership import access
 
+REVIEW = 'glossary_proofread_review'
+
+
+def review_copy(value, paths):
+    """Isolate the rows a receipt can mutate before publishing a new review directory."""
+    if not isinstance(value, dict) or not isinstance(value.get('rows'), dict):
+        return deepcopy(value)
+    touched = set()
+    for path in paths:
+        if len(path) < 4 or path[2] != 'rows':
+            return deepcopy(value)
+        touched.add(path[3])
+    rows = value['rows'].copy()
+    for key in touched & rows.keys():
+        rows[key] = deepcopy(rows[key])
+    return dict(value, rows=rows)
+
 
 def scope(command):
     from ..timeline.studio_commands import SetCueFieldsCommand, BatchReplaceTextCommand, BatchTimingCommand, EditCueIntervalsCommand, SpliceCuesCommand
@@ -49,7 +66,13 @@ def scope(command):
             ids.update(command.translation_values)
             if command.translation_values: paths.update([(meta,'translations'),(meta,'translation_records')])
             if command.review_receipt: paths.add((meta,'glossary_review_jobs'))
-            if command.proofread_after: paths.add((state,'glossary_proofread_review'))
+            if command.proofread_after:
+                # A new round adds its header as well. In an existing round this
+                # command replaces only the named records (including translations).
+                if command.proofread_round:
+                    paths.update((state, REVIEW, 'rows', key) for key in command.proofread_keys)
+                else:
+                    paths.add((state, REVIEW))
             if command.glossary_after is not None: paths.add(('glossary_ids',))
     elif cls in (ManagedSplice, ManagedIntervals, SpliceCuesCommand, PasteCaptionsCommand, CaptionSplitCommand):
         ids = command.ids if cls is not SpliceCuesCommand else {c.id for c in (*command._before_cues,*command._after_cues)}
@@ -98,6 +121,11 @@ def capture(project, spec, before=None):
                 positions = {c.id:i for i,c in enumerate(rows)}
                 project._journal_row_positions = (rows,token,len(rows),positions)
             picked = {key:(positions[key],deepcopy(borrowed_record(rows[positions[key]]))) for key in ids if key in positions}
+            if (place := vars(project).get('_review_row')) is not None:
+                key, rank = place
+                if (len(rows) != 1 or set(picked) != {key} or not before or before[0][key][0] != rank):
+                    raise ValueError('字幕位置已变化')
+                picked[key] = rank, picked[key][1]
         else:
             picked = {}
             for key in ids:

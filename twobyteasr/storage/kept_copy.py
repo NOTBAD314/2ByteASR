@@ -16,6 +16,8 @@ calls ``forget``. A save that leaves less than half of what was there keeps the 
 from __future__ import annotations
 
 from datetime import datetime
+from functools import wraps
+from hashlib import sha256
 import json
 import logging
 import os
@@ -31,6 +33,49 @@ _UNSEEN_LOCK = threading.Lock()
 BUSY_WAITS = (.02, .05, .1, .2)  # a virus scanner or a sync tool lets go within this
 FULLER_COPIES = 3
 GONE = '(gone)'
+
+
+_updates = threading.local()
+
+
+def updating(resolve):
+    """Serialize a whole read/modify/write operation, including nested helpers.
+
+    Base versions live only for this transaction, never in settings or sidecars.
+    The digest also detects writers which do not take our lock.
+    """
+    def decorate(operation):
+        @wraps(operation)
+        def run(*args, **kwargs):
+            from .durable import locked
+            path = resolve(*args, **kwargs)
+            if path is None:  # session-only credentials
+                return operation(*args, **kwargs)
+            path = Path(path).resolve()
+            versions = getattr(_updates, 'versions', None)
+            if versions is None:
+                versions = _updates.versions = {}
+            if path in versions:
+                return operation(*args, **kwargs)
+            # Keep the persistent lock outside the family removed by forget().
+            with locked(path.with_name('.' + path.name)):
+                versions[path] = None
+                try:
+                    return operation(*args, **kwargs)
+                finally:
+                    versions.pop(path)
+        return run
+    return decorate
+
+
+def _observe(path, raw, *, committed=False):
+    versions = getattr(_updates, 'versions', None)
+    if not versions or (key := path.resolve()) not in versions:
+        return
+    version = sha256(raw).digest() if raw is not None else GONE
+    if not committed and versions[key] not in (None, version):
+        raise OSError(f'{path.name} 已被其他程序更改，请重新读取后再保存')
+    versions[key] = version
 
 
 def json_object(raw: bytes) -> dict:
@@ -212,12 +257,14 @@ def load(path, decode=json_object):
             raise
         return payload
     if raw is None:
+        _observe(path, None)
         _seen(path, True)
         good, payload = good_copy(path, decode)
         if good is not None:
             try:
                 if _bytes(path) is None:
                     write_bytes_atomic(path, good)
+                    _observe(path, good, committed=True)
                     leave_notice(path, None, restored=True)
                     _log.warning('%s 不见了，已换回上一次能用的内容', path)
             except OSError:
@@ -228,6 +275,7 @@ def load(path, decode=json_object):
         time.sleep(.025)                # a writer without an atomic replace may be half way
         raw = _bytes(path)
         payload, readable = _decoded(raw, decode)
+    _observe(path, raw)
     if readable:
         _seen(path, True)
         try:
@@ -243,11 +291,17 @@ def load(path, decode=json_object):
         if _bytes(path) == raw:         # nobody repaired or saved it meanwhile
             aside = set_aside(path, raw)
             write_bytes_atomic(path, good)
+            _observe(path, good, committed=True)
             leave_notice(path, aside, restored=True)
             _log.warning('%s 损坏，已换回上一次能用的内容；原件在 %s', path, aside)
     except OSError:
         _log.warning('暂时无法修复 %s', path, exc_info=True)
     return payload
+
+
+# Reads of these stores may restore a missing file or refresh the spare.
+# Serialize them with deletion too, so an old reader cannot restore a removed key.
+shared_load = updating(lambda path, *args, **kwargs: path)(load)
 
 
 def _just_written(path: Path) -> bool:
@@ -263,6 +317,7 @@ def write(path, raw: bytes, decode=json_object, *, private=False) -> Path:
     ``private``: keys and memories. What the user takes out of them must not stay in a fuller copy."""
     path = Path(path)
     current = _bytes(path)
+    _observe(path, current)
     with _UNSEEN_LOCK:
         unseen = str(path) in _UNSEEN       # until a reading succeeds: the caller may keep its defaults for hours
     aside = None
@@ -274,6 +329,7 @@ def write(path, raw: bytes, decode=json_object, *, private=False) -> Path:
             # drop everything in it.
             raise OSError(f'{path.name} 刚才被别的程序占用，没有读到原来的内容；为避免盖掉它，这次没有保存。请再试一次，不行就重新打开程序')
     write_bytes_atomic(path, raw)
+    _observe(path, raw, committed=True)
     if private:
         for fuller in path.parent.glob(path.name + '.last-good-fuller-*'):
             fuller.unlink(missing_ok=True)

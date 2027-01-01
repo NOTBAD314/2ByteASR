@@ -505,8 +505,11 @@ class SubtitleTranslationDialog(QDialog):
         # -- footer: which service, start / close --------------------------------
         footer = QFrame()
         footer.setObjectName('translationFooter')
-        buttons = QHBoxLayout(footer)
-        buttons.setContentsMargins(24, 12, 24, 16)
+        self._footer_layout = QHBoxLayout(footer)
+        self._footer_layout.setContentsMargins(24, 12, 24, 16)
+        self._footer_layout.setSpacing(8)
+        status_row = QHBoxLayout()
+        buttons = QHBoxLayout()
         buttons.setSpacing(8)
         self.service_dot = QLabel()
         self.service_dot.setObjectName('translationServiceDot')
@@ -535,12 +538,14 @@ class SubtitleTranslationDialog(QDialog):
         self.cancel_button = QPushButton(tr("关闭"))
         self.cancel_button.setObjectName('translationClose')
         self.cancel_button.clicked.connect(self._cancel_or_close)
-        buttons.addWidget(self.service_dot, 0, Qt.AlignmentFlag.AlignVCenter)
-        buttons.addSpacing(2)
-        buttons.addWidget(self.service, 1)
+        status_row.addWidget(self.service_dot, 0, Qt.AlignmentFlag.AlignVCenter)
+        status_row.addSpacing(2)
+        status_row.addWidget(self.service, 1)
+        self._footer_layout.addLayout(status_row, 1)
+        self._footer_layout.addLayout(buttons)
         buttons.addWidget(self.settings_button)
         buttons.addWidget(self.engine_button)
-        buttons.addSpacing(8)
+        buttons.addStretch(1)
         buttons.addWidget(self.cancel_button)
         buttons.addWidget(self.start_button)
         outer.addWidget(footer)
@@ -1134,14 +1139,21 @@ class SubtitleTranslationDialog(QDialog):
     def _show_engine(self) -> None:
         """Who translates, and what that one can take besides the text."""
         from ..local_models import local_translation
-        choice = local_translation.chosen()
-        self._provider_ready = self._describe_service() if choice is None else self._describe_local(choice)
-        self.settings_button.setVisible(choice is None and (
+        self._engine_identity, choice = local_translation.selection()
+        cloud = self._engine_identity == 'cloud'
+        self._provider_ready = self._describe_service() if cloud else self._describe_local(choice)
+        self.settings_button.setVisible(cloud and (
             not local_translation.offered() or self.service_dot.property('state') != 'ready'))
         self.engine_button.setVisible(local_translation.offered())
-        bind_text(self.engine_button, '用本机翻译' if self.settings_button.isVisibleTo(self._footer) else '更换')
+        both = self.settings_button.isVisibleTo(self._footer) and local_translation.offered()
+        bind_text(self.engine_button, '用本机翻译' if both else '更换')
+        # With both setup links visible, keep the full action row inside the card.
+        direction = QHBoxLayout.Direction
+        self._footer_layout.setDirection(direction.TopToBottom if both else direction.LeftToRight)
+        if self.isVisible():
+            self._fit_height()
         self._enable_tone()
-        bind_text(self.language_note, '只发字幕文字，不发音频；译文单独保存，原文、说话人和时间都不动。' if choice is None
+        bind_text(self.language_note, '只发字幕文字，不发音频；译文单独保存，原文、说话人和时间都不动。' if cloud
                   else '在这台电脑上翻译，字幕不会发出去；译文单独保存，原文、说话人和时间都不动。')
         if self._language_doubt:
             self.language_note.setText(self.language_note.text() + str(tr(self._language_doubt)))
@@ -1149,7 +1161,7 @@ class SubtitleTranslationDialog(QDialog):
     def _enable_tone(self) -> None:
         """Hy-MT3 only translates: it takes neither a tone nor a second, polishing pass."""
         from ..local_models import local_translation
-        chat = local_translation.chosen() is None
+        chat = not local_translation.selected()
         self.style_button.setEnabled(chat)
         self.refine_check.setEnabled(chat)
         for widget in (self.style_pill, self.style_peek, self.style_button, self.refine_check):
@@ -1157,15 +1169,16 @@ class SubtitleTranslationDialog(QDialog):
         self.local_tone_note.setVisible(not chat)
 
     def _describe_local(self, choice) -> bool:
-        if choice.ready:
-            bind_text(self.service, '本机 {name} · 不花钱，字幕不离开电脑', name=choice.title)
+        ready = bool(choice and choice.ready)
+        if ready:
+            bind_text(self.service, '本机 {name} · 离线翻译', name=choice.title)
         else:
-            bind_text(self.service, '找不到本机的 {name}，请重新选择', name=choice.title)
-        self.service.setToolTip(str(choice.path))
-        self.service_dot.setProperty('state', 'ready' if choice.ready else 'none')
+            bind_text(self.service, '找不到本机的 {name}，请重新选择', name=choice.title if choice else 'Hy-MT3')
+        self.service.setToolTip(str(choice.path) if choice else '')
+        self.service_dot.setProperty('state', 'ready' if ready else 'none')
         self._repolish(self.service_dot)
-        self.start_button.setEnabled(choice.ready)
-        return choice.ready
+        self.start_button.setEnabled(ready)
+        return ready
 
     def _choose_engine(self) -> None:
         from ..caption_design.studio_ai import GLOBAL_PROVIDER_REGISTRY
@@ -1300,7 +1313,12 @@ class SubtitleTranslationDialog(QDialog):
             return
         from ..local_models import local_translation
         from ..providers.llm_config import text_ai_key_missing
-        choice = local_translation.chosen()
+        identity, choice = local_translation.selection()
+        if identity != self._engine_identity or (identity != 'cloud' and not (choice and choice.ready)):
+            self._show_engine()
+            bind_text(self.status, '翻译引擎已更换或不可用，请重新选择后再翻译。')
+            self._show_result('info', '没有开始')
+            return
         if choice is None and text_ai_key_missing(GLOBAL_PROVIDER_REGISTRY.settings(), 'polish'):
             self._describe_service()
             self._run = None
@@ -1331,7 +1349,8 @@ class SubtitleTranslationDialog(QDialog):
         source = replace(source, inline_pairs=normalize_glossary(pairs))
         self._session_generation = getattr(getattr(self.page, "session", None), "generation", None)
         try:
-            provider = local_translation.translation_provider(GLOBAL_PROVIDER_REGISTRY.settings())
+            provider = local_translation.translation_provider(GLOBAL_PROVIDER_REGISTRY.settings(),
+                                                               engine_identity=identity)
         except Exception as exc:
             self._log({"event": "error", "error": str(exc)})
             self._on_finished(exc)

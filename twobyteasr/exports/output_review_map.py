@@ -70,7 +70,7 @@ def capture(book, key, cancelled=lambda: False):
     from .export_timeline import export_project_snapshot
     from ..timeline.studio_edit_sequence import sequence_of, source_cue_id_of
     from ..timeline.studio_transitions import transition_records
-    from ..subtitle_rules.subtitle_translation import records_of
+    from ..subtitle_rules.subtitle_translation import read_records
 
     _check(cancelled)
     s = book.settings(key)
@@ -101,7 +101,7 @@ def capture(book, key, cancelled=lambda: False):
             raise ValueError("复查片段编号重复")
         rows[name] = [kind, a, b, digest(data)]
 
-    translations = records_of(frozen) if s["translated"] else {}
+    translations = read_records(frozen) if s["translated"] else {}
     words = state.get("term_word_overrides", {})
     references = {}
     for index, cue in enumerate(frozen.cues):

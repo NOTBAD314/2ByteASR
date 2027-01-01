@@ -17,7 +17,7 @@ from pathlib import Path
 import sqlite3
 import threading
 
-from .adaptive_intent import clean, digest, matches
+from .adaptive_intent import clean, diff_parts, digest, matches
 from .listen_intent import (ACOUSTIC, DECISIONS, PAIRS, POLARITY, POSITIONS, REASONS, changed_pair, classify_correction,
                             classify_move, confirmed_name, content, eligibility, features_of, sound_key, suspect_of)
 from .listen_samples import AUDIO_CLIP_BYTES, FIELDS, Damaged, Missing, Newer, Store, path_for_samples, place_of
@@ -25,7 +25,7 @@ from .listen_samples import AUDIO_CLIP_BYTES, FIELDS, Damaged, Missing, Newer, S
 __all__ = ["record", "revoke", "restore", "stats", "advise", "reader", "for_recording", "enabled", "settings",
            "configure", "clear", "export", "import_", "rollback", "classify_correction", "classify_move",
            "eligibility", "samples", "disable_sample", "delete_sample", "recent", "undo_recent", "recalibrate",
-           "attach_audio", "purge_audio", "shadow_log", "model_report", "compare_models", "recommend",
+           "active_samples", "attach_audio", "purge_audio", "shadow_log", "model_report", "compare_models", "recommend",
            "seed_synthetic", "signature", "can_undo", "shutdown", "scope_weight", "problem", "start_fresh", "agreement"]
 
 DEFAULTS = dict(
@@ -207,6 +207,24 @@ def _context(context):
                 game=clean(context.get("game") or context.get("domain") or "", 128),
                 glossary=sorted(str(g)[:64] for g in context.get("glossary_ids") or ())[:32],
                 lanes=context.get("audio_lanes") if isinstance(context.get("audio_lanes"), dict) else {})
+
+
+def project_streamer(project_id, *, new_recording=False):
+    """An existing project never inherits the profile meant for the next recording."""
+    if not project_id and not new_recording:
+        return ""
+    from .adaptive_memory import Store as MemoryStore, path_for_memory
+    try:
+        path = path_for_memory()
+        if path.is_file():
+            with MemoryStore(path) as memory:
+                config = memory.settings()
+                if config["mode"] != "off":
+                    profile = memory.profile(project_id) if project_id else config
+                    return confirmed_name(profile.get("streamer"))
+    except (sqlite3.Error, OSError, ValueError, TypeError, KeyError):
+        pass
+    return ""
 
 
 def _runtime_context(runtime):
@@ -750,7 +768,8 @@ class Reader:
         self._weights = {}
         self.place = place_of(ctx["media"], ctx["stream"], ctx["project"])
         self.signature = digest("listen", index.state[0], index.state[1], self.options["enabled"],
-                                self.options["use_streamer"]) if self.active else ""
+                                self.options["use_streamer"],
+                                ctx["streamer"] if self.options["use_streamer"] else "") if self.active else ""
 
     def protects(self, start, end, text):
         """A person heard this word at this place of this recording. Seconds on the recognition clock."""
@@ -820,6 +839,50 @@ class Reader:
                               basis=[str(tr("你在 {count} 份录音里确认过这样改", count=count))]))
         return sorted(found, key=lambda x: x["span"])
 
+    def trusted_correction(self, item, *, terms=()):
+        """A single unambiguous substitution for this doubt, never an insertion, cut or blind batch."""
+        if (not self.active or self.index.synthetic or not self.options["auto_apply"]
+                or self.options["suggestions_only"] or not self.context["media"]
+                or self.context["language"] == "und" or item.get("state") != "open"
+                or item.get("label_case") or item.get("gone") or not item.get("cue_id")
+                or ((item.get("evidence") or {}).get("learned") or {}).get("protect")):
+            return None
+        text, span = item.get("text") or "", item.get("span")
+        if not span or span[0] >= span[1]:
+            return None
+        match = [c for c in self.corrections(text) if c["span"][0] < span[1] and span[0] < c["span"][1]]
+        if len(match) != 1 or not match[0]["auto"]:
+            return None
+        choice = match[0]
+        start, end = choice["span"]
+        source, target = text[start:end], choice["replacement"]
+        # changed_pair includes context to disambiguate a short word. The *actual* edit,
+        # not just those context characters, must lie inside the heard doubt.
+        left, old, new, _ = diff_parts(source, target)
+        low, high = start+left, start+left+len(old)
+        if not old or not new or not (span[0] <= low < high <= span[1]):
+            return None
+        for term in terms:
+            if term and text.find(term, max(0, low-len(term)+1), high+len(term)-1) >= 0:
+                return None
+        # The suggestion count can include imported answers, the same file, or a known project
+        # without a recording. None of those is independent first-hand evidence for applying one.
+        votes = {}
+        current = _place({}, item, self.context)["media"]
+        if not current:
+            return None
+        for row in self.index.pairs:
+            if row["source"] != source or row["origin"] != "user" or not row["media"] or row["media"] == current:
+                continue
+            weight = scope_weight(row, self.context, self.options, self.index.baselines)
+            if weight:
+                if row["target"] != target:
+                    return None
+                votes[row["media"]] = max(votes.get(row["media"], 0.), weight)
+        if len(votes) < 3 or sum(votes.values()) < 2.4:
+            return None
+        return dict(source=source, target=target, line=text[:start]+target+text[end:], intent=choice["intent"])
+
 
 def reader(context=None, path=None):
     """The reader for one context. Always an object; with the feature off or no samples it protects nothing."""
@@ -834,6 +897,9 @@ def reader(context=None, path=None):
     except Exception:                       # whatever went wrong (a damaged value too): not read, so nothing is let go
         _drop(path)
         return _unreadable(ctx)
+    if (index and index.options["enabled"] and index.options["use_streamer"] and not ctx["streamer"]
+            and context is not None and not isinstance(context, dict)):
+        ctx["streamer"] = project_streamer(ctx["project"], new_recording=True)
     return Reader(ctx, index)
 
 
@@ -1182,12 +1248,41 @@ def recalibrate(context, path=None):
     return _change(lambda store: store.baseline(ctx["streamer"], ctx["model"]), path)
 
 
-def attach_audio(sample_id, data, *, seconds=None, format="pcm_s16le_16k_mono", path=None):
+def active_samples(decisions, *, path=None):
+    """Live sample ids for the given decisions, including repeated confirmations of the same answer."""
+    keys = list(dict.fromkeys(key for key in decisions if key))
+    if not keys:
+        return {}
+    try:
+        from .listen_outbox import retained_answers
+        retained = retained_answers(keys) if path is None else {}
+        keys.extend(retained.values())
+        store = _read(path)
+        if store is None:
+            return {}
+        active = {}
+        with closing(store), store.transaction(write=False) as db:
+            for start in range(0, len(keys), 256):
+                batch = keys[start:start+256]
+                params = ",".join("?" for _ in batch)
+                active.update(db.execute(f"""SELECT d.id,s.id FROM decisions d
+                    JOIN samples s ON d.dedupe=s.dedupe
+                    JOIN decisions top ON top.id=s.decision_id AND top.version=d.version
+                    WHERE d.id IN ({params}) AND d.state='active' AND d.learned=1 AND d.off=0
+                    AND s.died IS NULL AND s.valid=1 AND s.disabled=0""", batch))
+        active.update({key: active[prior] for key, prior in retained.items() if prior in active})
+        return active
+    except (sqlite3.Error, OSError, ValueError, TypeError):
+        return {}       # a stale project flag is not proof when the store cannot answer
+
+
+def attach_audio(sample_id, data, *, seconds=None, format="pcm_s16le_16k_mono", path=None, decision_id=None):
     """Keep a short clip beside a sample. Only with 「保留短音频证据」 on; False otherwise or when it is too long."""
-    if not settings(path)["keep_audio"] or not data or len(data) > AUDIO_CLIP_BYTES:
+    if not data or len(data) > AUDIO_CLIP_BYTES or not _exists(path):
         return False
     with closing(_open(path)) as store:
-        return store.put_audio(sample_id, bytes(data), format=format, seconds=seconds)
+        return store.put_audio(sample_id, bytes(data), format=format, seconds=seconds,
+                               require_consent=True, decision_id=decision_id)
 
 
 def purge_audio(path=None):
@@ -1245,7 +1340,8 @@ def recommend(original, replacement, *, terms=(), path=None):
 
     Only with 「从日常修改推荐」 on. It offers; it never learns by itself.
     """
-    if not settings(path)["recommend_from_edits"]:
+    options = settings(path)
+    if not options["enabled"] or not options["recommend_from_edits"]:
         return None
     found = classify_correction(original, replacement, terms=terms)
     return found if found["intent"] in ("ASR_SUBSTITUTION", "ASR_DELETION", "ASR_INSERTION", "TERMINOLOGY") else None

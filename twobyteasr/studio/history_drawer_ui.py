@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from types import SimpleNamespace
 from functools import reduce
+from ..diagnostics.native_ownership import record_write
 from ..i18n import bind_text
 from ..projects.document_read import read_records_only
 from ..projects.edit_journal import SavedFields, SavedNodes, named_captions, last_written
@@ -263,7 +264,16 @@ def _settle(data, path, old, new, splice):
         parent, key = data, path[-1]
         for part in path[:-1]:
             parent = parent[part]
-        if not splice and project_fields.unlisted(path) and old != (
+        # A first dismissal can create an empty review/row. Undo must not
+        # remove suggestions delivered after that step, nor redo replace them.
+        review_container = (path[:2] == ['studio_state', 'glossary_proofread_review']
+                            and (len(path) == 2 or len(path) == 4 and path[2] == 'rows')
+                            and not (old and new) and any(
+                                isinstance(v, dict) and (v == {} or v.get('rows') == {})
+                                for v in old + new))
+        review_flag = (len(path) == 5 and path[:3] == ['studio_state', 'glossary_proofread_review', 'rows']
+                       and key in ('retained', 'dismissed'))
+        if not splice and (review_container or review_flag or project_fields.unlisted(path)) and old != (
                 [parent[key]] if type(parent) is list or key in parent else []):
             return
         if splice:
@@ -610,6 +620,14 @@ class HistoryStack(QUndoStack):
             prior, inspector, document, captions = getattr(self, '_panel_request', (None, False, False, False))
             if prior is not project or not timer.isActive():
                 inspector = document = captions = False
+            # Only a single isolated proofread command can prove which row to
+            # refresh. Coalesced edits, jumps and macros require a full refresh.
+            self._panel_review = None
+            if (not captions and not self.macro_depth and abs(index - previous) == 1
+                    and delta.local_caption_state and min(index, previous) < self.count()):
+                key = getattr(self.command(min(index, previous)), 'review_row', None)
+                if key and delta.affected_cue_ids == {key}:
+                    self._panel_review = (delta, key)
             # A following keystroke must not cancel an earlier clip update.
             self._panel_request = (project, inspector or not words, document or not (keyframes or words),
                                    captions or not keyframes)
@@ -623,6 +641,7 @@ class HistoryStack(QUndoStack):
 
     def _publish_panels(self):
         p,inspector,document,captions=self._panel_request
+        review, self._panel_review = getattr(self, '_panel_review', None), None
         self._panel_request = (None, False, False, False)
         if self.page.project is p:
             idx=self.index()
@@ -631,7 +650,21 @@ class HistoryStack(QUndoStack):
             if document:
                 self.documentIndexChanged.emit(idx)
             if captions:
-                self.captionsIndexChanged.emit(idx)
+                self._delivering_review = review
+                try:
+                    self.captionsIndexChanged.emit(idx)
+                finally:
+                    self._delivering_review = None
+
+    @property
+    def review_row(self):
+        """Only while delivering the exact delta that produced this signal."""
+        review = getattr(self, '_delivering_review', None)
+        if review and self.bound is not None and self.bound is self.page.project:
+            runtime = vars(self.bound).get('_studio_state_runtime')
+            if getattr(runtime, 'last_delta', None) is review[0]:
+                return review[1]
+        return None
 
     def _caption_text_only(self, delta, previous, index):
         """Only a known single text command leaves the clip panels and compositor untouched."""
@@ -735,6 +768,9 @@ class HistoryStack(QUndoStack):
         if attached(project) is not session or parent!=session.head or self.recording or self.macro_depth:
             raise ValueError('工程版本已变化，请重新选择')
         target=target or uuid4().hex
+        if getattr(self.page, '_versions_enabled', False):
+            from ..projects.version_service import before_command
+            before_command(self.page, command, operation=command['op'], label=label)
         typing=command['op']=='manual_text'
         if typing:
             from .native_text import note
@@ -786,6 +822,7 @@ class HistoryStack(QUndoStack):
                 del self.route[self.index():]
                 self.route.append(target)
             self._publish(project,{**self.graph,'head':target})
+            record_write(session, 'native')
             if typing:
                 if self.memory_observer and pending:
                     merged=self.index()==old_index and old_index and (front is None or self.command(0) is front)
@@ -907,6 +944,12 @@ class HistoryStack(QUndoStack):
                         durable=getattr(direct[0],'_durable_checkpoint',None)
                         projected=False
                         try:
+                            if 'accepted_delta' in receipt:
+                                delta = receipt['accepted_delta']
+                                if not delta:
+                                    return
+                                item['delta'] = delta
+                                node = compact_node(item)
                             view=getattr(direct[0],'_media_view',None)
                             if getattr(direct[0],'_prepared_caption_switch',False):
                                 from .splice_proposal import install
@@ -961,6 +1004,10 @@ class HistoryStack(QUndoStack):
             hint=state_for(project).last_delta if len(steps)==1 else None
             cursor=FieldCursor(self,'载入人工标注' if group else str(label),head,target,steps,group,
                                direct[1] if direct else getattr(hint,'dirty',None))
+            cursor.review_row = getattr(tried, 'review_row', None)
+            if direct and 'accepted_delta' in receipt:
+                from ..projects.rust_native_commands import connect_notifications
+                connect_notifications(cursor, direct[0])
             if direct and len(steps)>1:
                 cursor.media_view=getattr(direct[0],'_media_view',None)
             super().push(cursor)
@@ -990,6 +1037,8 @@ class HistoryStack(QUndoStack):
         elif session and target!=head and cursor is not None:
             cursor.review_published(self,False)
         if delta and target != head:
+            if session:
+                record_write(session, 'rehearsal' if tried is not None else 'delta' if direct else 'staged')
             self.editPublished.emit(project)
 
     def _playhead(self):
@@ -1042,7 +1091,7 @@ class HistoryStack(QUndoStack):
             raise RuntimeError('工程交易进行中，无法嵌套提交')
         if not self.macro_depth and getattr(self.page, "_versions_enabled", False):
             from ..projects.version_service import before_command
-            before_command(self.page, text)
+            before_command(self.page, None, operation='batch', label=text)
         project,index,front=self.bound,self.index(),self._front_at_limit()
         self.recording=True
         try:
@@ -1140,7 +1189,7 @@ class HistoryStack(QUndoStack):
             return super().push(command)
         if not self.macro_depth and getattr(self.page, "_versions_enabled", False):
             from ..projects.version_service import before_command
-            before_command(self.page, command.text())
+            before_command(self.page, command)
         pending = self.memory_observer.prepare(project, command) if self.memory_observer else None
         from ..caption_style.caption_parents import keep_children
         command = keep_children(project, command, self._playhead())
@@ -1256,7 +1305,7 @@ class HistoryStack(QUndoStack):
         if not self.macro_depth:
             if getattr(self.page, "_versions_enabled", False):
                 from ..projects.version_service import before_command
-                before_command(self.page, text)
+                before_command(self.page, None, operation='macro', label=text)
             self.macro_node = uuid4().hex
             self._rust_macro=bool(attached(project))
             if self._rust_macro:

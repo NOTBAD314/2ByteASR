@@ -13,10 +13,8 @@ from PySide6.QtWidgets import (
     QBoxLayout,
     QDoubleSpinBox,
     QFileDialog,
-    QFormLayout,
     QFrame,
     QGridLayout,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -41,7 +39,7 @@ from ..design.ui_theme import theme_definition
 
 from ..i18n_widgets import add_combo_item
 from ..i18n import bind_text
-from ..design.soft_widgets import (SegmentedControl, UnitField, WrapLayout, flexible_combo, set_pill, soft_card,
+from ..design.soft_widgets import (UnitField, WrapLayout, flexible_combo, set_pill, soft_card,
                                    soft_pill)
 from ..design.themed_icons import install_themed_icon
 
@@ -496,11 +494,6 @@ class HighlightAssistantPanel(QWidget):
     remove_from_bin_requested = Signal(str)
     candidate_move_requested = Signal(str, int)
     clear_bin_requested = Signal()
-    # 四十四轮：自动剪口播气口（min_silence_s, padding_s / timeline ranges）。
-    autocut_detect_requested = Signal(float, float)
-    autocut_apply_requested = Signal(object)
-    autocut_cancel_requested = Signal()
-    autocut_preview_requested = Signal(int, int)
     _skill_ready = Signal(object)
 
     def __init__(self, parent=None, *, deferred=False) -> None:
@@ -523,9 +516,8 @@ class HighlightAssistantPanel(QWidget):
         self._shown_skill: HighlightSkillAdapter | None = None
         self._skill_search_pending = False
         self._skill_ready.connect(self._skill_found)
-        from .rough_cut_ui import RoughCutControlBar
-        self.rough_cut_bar = RoughCutControlBar(self)
-        self.rough_cut_bar.hide()       # 2026-12-22: ``cut_panel`` took its place; it still keeps the fold state
+        # None follows the presence of highlights until the user picks a tab.
+        self._clips_chosen = None
         from .cut_panel import CutPanel
         self.cut_panel = CutPanel(self)
         self.controls_ready = False
@@ -560,10 +552,6 @@ class HighlightAssistantPanel(QWidget):
         self.clip_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.clip_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.clip_scroll.setWidget(self.clip_tools)
-        # 2026-10-23 (the user's picks): the two tools as tabs on top (design B)
-        # — finding clips and compressing speech pauses — their settings in
-        # cards (design A), compact candidate cards (design C).
-        self._tool = "clips"
         self.tool_tabs = QFrame()
         self.tool_tabs.setObjectName("softSegmented")
         self.tool_tabs.setProperty("tone", "soft")
@@ -588,8 +576,7 @@ class HighlightAssistantPanel(QWidget):
         layout.addWidget(self.tool_tabs)
         layout.addWidget(self.cut_panel, 1)
         layout.addWidget(self.clip_scroll, 1)
-        self.rough_cut_bar.fold_changed.connect(self._show_clip_tools)
-        self._show_clip_tools(self.rough_cut_bar.is_folded())
+        self._show_clip_tools(False)
 
     def _build_controls(self):
         self._ensure_tool_tabs()
@@ -875,123 +862,6 @@ class HighlightAssistantPanel(QWidget):
         self.config_toggle.toggled.connect(self._toggle_config)
         self._restore_ai_selection()
 
-        # 四十四轮：自动剪口播气口——长静音（气口）检出+波纹删除（可撤销）。
-        # 2026-10-23: its own tab (design B), one card (design A).
-        self.pause_area = QScrollArea()
-        self.pause_area.setObjectName("highlightPauseArea")
-        self.pause_area.setWidgetResizable(True)
-        self.pause_area.setFrameShape(QFrame.Shape.NoFrame)
-        self.pause_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        pause_content = QWidget()
-        pause_content.setObjectName("contextContent")
-        pause_layout = QVBoxLayout(pause_content)
-        pause_layout.setContentsMargins(0, 0, 4, 0)
-        pause_layout.setSpacing(10)
-        self.pause_area.setWidget(pause_content)
-        autocut, autocut_layout = soft_card()
-        autocut_layout.addLayout(card_title("压缩口播停顿", "fa5s.wave-square"))
-        self.autocut_mode = QComboBox()
-        self.autocut_mode.addItem('智能口播 · 本地人声检测', 'smart')
-        self.autocut_mode.addItem('仅静音 · 低音量检测', 'silence')
-        self.autocut_mode.addItem('直播 · 按字幕空白复核背景人声', 'live')
-        self.autocut_mode.addItem('主播优先 · 复核已标注的背景角色', 'host')
-        self.autocut_mode.addItem('压缩无人声过渡 · 含翻页配乐', 'compress')
-        self.autocut_mode.addItem('字幕空白 · 仅列出供试听', 'gaps')
-        self.autocut_audio_track = QComboBox()
-        self.autocut_audio_track.addItem('当前可听音轨混音（保护所有人声）', '')
-        self.autocut_preset = QComboBox(autocut)
-        for label, values in [('自然',(1.,.2)),('保守',(1.8,.3)),('紧凑',(.7,.15))]:
-            self.autocut_preset.addItem(label, values)
-        self.autocut_preset.hide()
-        for combo in (self.autocut_mode, self.autocut_audio_track):
-            flexible_combo(combo)
-        autocut_layout.addLayout(labelled('检测方式', (self.autocut_mode, 1)))
-        autocut_layout.addLayout(labelled('分析音轨', (self.autocut_audio_track, 1)))
-        self.autocut_reference = {}
-        self.autocut_host = QPushButton("未指定 · 保护所有人声")
-        self.autocut_host.clicked.connect(self._choose_host_reference)
-        self.autocut_mode.currentIndexChanged.connect(self._enable_host_reference)
-        autocut_layout.addLayout(labelled("主播参考", (self.autocut_host, 1)))
-        self.autocut_preset_segments = SegmentedControl(self.autocut_preset, emit_activated=False)
-        autocut_layout.addLayout(labelled('停顿节奏', (self.autocut_preset_segments, 1)))
-        advanced_toggle = QToolButton()
-        advanced_toggle.setObjectName("highlightLinkToggle")
-        bind_text(advanced_toggle, '调整停顿时长与保护量')
-        advanced_toggle.setCheckable(True)
-        advanced_toggle.setArrowType(Qt.ArrowType.RightArrow)
-        advanced_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        advanced_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
-        advanced_toggle.toggled.connect(lambda checked: advanced_toggle.setArrowType(
-            Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow))
-        autocut_layout.addWidget(advanced_toggle)
-        advanced = QWidget()
-        advanced_column = QVBoxLayout(advanced)
-        advanced_column.setContentsMargins(0, 0, 0, 0)
-        advanced_column.setSpacing(8)
-        autocut_layout.addWidget(advanced)
-        advanced.hide()
-        advanced_toggle.toggled.connect(advanced.setVisible)
-        self.autocut_min_silence = QDoubleSpinBox()
-        self.autocut_min_silence.setRange(0.5, 60.0)
-        self.autocut_min_silence.setDecimals(1)
-        self.autocut_min_silence.setValue(1.0)
-        self.autocut_min_silence.setSuffix(" 秒")
-        bind_text(self.autocut_min_silence, '没有检测到人声的连续停顿至少达到此时长才成为候选', property='toolTip')
-        advanced_column.addLayout(labelled("停顿时长 ≥", (UnitField(self.autocut_min_silence), 1)))
-        self.autocut_padding = QDoubleSpinBox()
-        self.autocut_padding.setRange(0.1, 3.0)
-        self.autocut_padding.setDecimals(2)
-        self.autocut_padding.setValue(0.20)
-        self.autocut_padding.setSuffix(" 秒")
-        bind_text(self.autocut_padding, '每个气口两侧保留的呼吸余量', property='toolTip')
-        advanced_column.addLayout(labelled("每侧各保留", (UnitField(self.autocut_padding), 1)))
-        self.autocut_preset.currentIndexChanged.connect(lambda _: (
-            self.autocut_min_silence.setValue(self.autocut_preset.currentData()[0]),
-            self.autocut_padding.setValue(self.autocut_preset.currentData()[1])))
-        self.autocut_detect_button = QPushButton("检测停顿")
-        self.autocut_detect_button.setObjectName("studioPrimary")
-        self.autocut_detect_button.clicked.connect(self._autocut_detect_clicked)
-        self.autocut_apply_button = QPushButton("应用已勾选停顿")
-        self.autocut_apply_button.setObjectName("studioPrimary")
-        self.autocut_apply_button.hide()
-        self.autocut_apply_button.clicked.connect(self._autocut_apply_clicked)
-        autocut_buttons = QHBoxLayout()
-        autocut_buttons.setSpacing(6)
-        autocut_buttons.addWidget(self.autocut_detect_button, 1)
-        autocut_buttons.addWidget(self.autocut_apply_button, 1)
-        self.autocut_cancel_button = QPushButton('取消检测')
-        self.autocut_cancel_button.hide()
-        self.autocut_cancel_button.clicked.connect(self.autocut_cancel_requested.emit)
-        autocut_buttons.addWidget(self.autocut_cancel_button)
-        autocut_layout.addLayout(autocut_buttons)
-        self.autocut_status = QLabel("智能口播保护所有人声。直播模式可复核无字幕人声，有独立麦克风时可选对应音轨。混音无法确认说话人，待确认项默认不勾选。应用会删除时间段，不能单独分离背景声。")
-        self.autocut_status.setObjectName("softMeta")
-        self.autocut_status.setWordWrap(True)
-        autocut_layout.addWidget(self.autocut_status)
-        self.autocut_results = QListWidget()
-        self.autocut_results.setMinimumHeight(110)
-        self.autocut_results.setMaximumHeight(210)
-        self.autocut_results.hide()
-        self.autocut_results.itemChanged.connect(self._autocut_selection_changed)
-        autocut_layout.addWidget(self.autocut_results)
-        self.autocut_review_controls = QWidget()
-        review_buttons = QHBoxLayout(self.autocut_review_controls)
-        review_buttons.setContentsMargins(0,0,0,0)
-        review_buttons.setSpacing(6)
-        for label, callback in [('全选',lambda:self._autocut_select_all(True)),
-                                 ('全不选',lambda:self._autocut_select_all(False)),
-                                 ('试听当前剪口',self._autocut_preview_clicked)]:
-            button=QPushButton(label);button.setProperty("softSize","sm");button.clicked.connect(callback);review_buttons.addWidget(button)
-        self.autocut_review_controls.hide()
-        autocut_layout.addWidget(self.autocut_review_controls)
-        self._autocut_ranges: list[tuple[int, int]] = []
-        # Audio pause detection remains available without captions/danmaku.
-        self.autocut_box = autocut
-        pause_layout.addWidget(autocut)
-        pause_layout.addStretch(1)
-        self.pause_area.hide()
-        tools_layout.addWidget(self.pause_area, 1)
-
         self.cancel_button = QPushButton("取消")
         self.cancel_button.setObjectName("studioButton")
         self.cancel_button.hide()
@@ -1203,17 +1073,15 @@ class HighlightAssistantPanel(QWidget):
         )
         self._apply_stage()
 
-    # ------------------------------------------------ 自动剪口播气口（四十四轮）
-
-    def _enable_host_reference(self):
-        self.autocut_host.setEnabled(self.autocut_detect_button.isEnabled()
-                                      and self.autocut_mode.currentData() not in ("silence","gaps"))
+    # ------------------------------------------------ 剪辑助手的主播参考
 
     def _choose_host_reference(self):
+        """The cut panel owns this selection even if the highlight page has never been opened."""
         from PySide6.QtWidgets import QDialog, QDialogButtonBox
         from ..recognition.speakers import load_host_voiceprint_registry
         from ..timeline.studio_edit_sequence import projected_cues
-        project = self._project
+        tune = self.cut_panel.tune
+        project = self.cut_panel.project
         if project is None:
             return
         dialog = QDialog(self)
@@ -1242,7 +1110,7 @@ class HighlightAssistantPanel(QWidget):
         layout.addWidget(note)
         items = QListWidget()
         layout.addWidget(items)
-        selected = set(self.autocut_reference.get("cue_ids", ()))
+        selected = set(tune.host.get("cue_ids", ()))
         for cue in cues:
             if cue.end_ms-cue.start_ms < 1800:
                 continue
@@ -1263,112 +1131,18 @@ class HighlightAssistantPanel(QWidget):
             return [items.item(i).data(Qt.ItemDataRole.UserRole) for i in range(items.count())
                     if items.item(i).checkState()==Qt.CheckState.Checked]
         source.setCurrentIndex(1 if selected else next((i for i in range(source.count())
-                                                       if source.itemData(i)==self.autocut_reference),0))
+                                                       if source.itemData(i)==tune.host),0))
         source.currentIndexChanged.connect(update)
         items.itemChanged.connect(update)
         update()
-        if dialog.exec() and project is self._project:
-            self.autocut_reference = source.currentData()
+        if dialog.exec() and project is self.cut_panel.project:
+            reference = source.currentData()
             label = source.currentText()
-            if source.currentIndex()==1:
-                self.autocut_reference = {"cue_ids":[cid for cid,_,_ in chosen()]}
+            if source.currentIndex() == 1:
+                reference = {"cue_ids": [cid for cid, _, _ in chosen()]}
                 label = f"已确认 {len(chosen())} 句主播参考"
-            self.autocut_host.setText(label)
-            if self._autocut_ranges:
-                self.autocut_cancel_requested.emit()
-            self.autocut_status.setText("已选择参考，请重新检测以更新结果。")
+            tune.set_host(reference, label)
         dialog.deleteLater()
-
-    def _autocut_detect_clicked(self) -> None:
-        self.autocut_detect_requested.emit(
-            float(self.autocut_min_silence.value()),
-            float(self.autocut_padding.value()),
-        )
-
-    def _autocut_apply_clicked(self) -> None:
-        ranges = self._autocut_selected_ranges()
-        if not ranges:
-            return
-        self.autocut_apply_requested.emit(ranges)
-
-    def set_autocut_busy(self, busy: bool, note: str = "") -> None:
-        self.autocut_detect_button.setEnabled(not busy)
-        self._enable_host_reference()
-        self.autocut_apply_button.setEnabled(not busy)
-        self.autocut_cancel_button.setVisible(busy)
-        for control in (self.autocut_mode,self.autocut_preset,self.autocut_audio_track,self.autocut_min_silence,self.autocut_padding):
-            control.setEnabled(not busy)
-        if note:
-            self.autocut_status.setText(note)
-
-    def show_autocut_preview(self, ranges_ms, total_ms: int, timeline_ms: int, *, analysis=None) -> None:
-        self._autocut_ranges = [(int(a), int(b)) for a, b in ranges_ms]
-        self._autocut_timeline_ms=timeline_ms
-        self._autocut_analysis=analysis or {}
-        self.autocut_results.blockSignals(True)
-        self.autocut_results.clear()
-        for index,(a,b) in enumerate(self._autocut_ranges):
-            detail=(analysis or {}).get('candidates',[])
-            reason=detail[index].get('reason','停顿候选') if index<len(detail) else '停顿候选'
-            confidence=detail[index].get('confidence','请试听') if index<len(detail) else '请试听'
-            readonly = index < len(detail) and detail[index].get("readonly")
-            action = "锁定" if readonly else "删除"
-            item=QListWidgetItem(f'{a/1000:.2f}–{b/1000:.2f}s · {action} {(b-a)/1000:.2f}s\n{confidence}')
-            item.setData(Qt.ItemDataRole.UserRole,(a,b))
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            review = index < len(detail) and detail[index].get('review')
-            if readonly:
-                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
-            else:
-                item.setCheckState(Qt.CheckState.Unchecked if review else Qt.CheckState.Checked)
-            item.setToolTip(reason+'\n'+confidence)
-            self.autocut_results.addItem(item)
-        self.autocut_results.blockSignals(False)
-        self.autocut_results.setVisible(bool(self._autocut_ranges))
-        self.autocut_review_controls.setVisible(bool(self._autocut_ranges))
-        if not self._autocut_ranges:
-            bind_text(self.autocut_status, (analysis or {}).get('diagnostic', '没有检出符合阈值的停顿。'))
-            self.autocut_apply_button.hide()
-            return
-        self.autocut_results.setCurrentRow(0)
-        self._autocut_selection_changed()
-        self.autocut_apply_button.setVisible(any(not row.get("readonly") for row in detail) or not detail)
-
-    def _autocut_selected_ranges(self):
-        return [tuple(self.autocut_results.item(i).data(Qt.ItemDataRole.UserRole))
-                for i in range(self.autocut_results.count()) if self.autocut_results.item(i).checkState()==Qt.CheckState.Checked]
-
-    def _autocut_selection_changed(self, *_):
-        ranges=self._autocut_selected_ranges()
-        removed=sum(b-a for a,b in ranges)
-        total=getattr(self,'_autocut_timeline_ms',0)
-        analysis=getattr(self,'_autocut_analysis',{})
-        predicted=max(analysis.get('fixed_end_ms',0),analysis.get('editable_end_ms',total)-removed)
-        bind_text(self.autocut_status, '{summary}\n{value0} 处候选，已勾选 {value1} 处，预计删除 {value2:.2f} 秒，应用后时间轴 {value3:.2f} 秒。', summary=analysis.get('diagnostic',''), value0=len(self._autocut_ranges), value1=len(ranges), value2=removed / 1000, value3=max(0, predicted) / 1000)
-        self.autocut_apply_button.setEnabled(bool(ranges))
-
-    def _autocut_select_all(self, selected):
-        self.autocut_results.blockSignals(True)
-        for i in range(self.autocut_results.count()):
-            item = self.autocut_results.item(i)
-            if item.flags() & Qt.ItemFlag.ItemIsUserCheckable:
-                item.setCheckState(Qt.CheckState.Checked if selected else Qt.CheckState.Unchecked)
-        self.autocut_results.blockSignals(False)
-        self._autocut_selection_changed()
-
-    def _autocut_preview_clicked(self):
-        item=self.autocut_results.currentItem()
-        if item:
-            a,b=item.data(Qt.ItemDataRole.UserRole)
-            self.autocut_preview_requested.emit(a,b)
-
-    def show_autocut_result(self, note: str) -> None:
-        self._autocut_ranges = []
-        self.autocut_results.clear()
-        self.autocut_results.hide()
-        self.autocut_review_controls.hide()
-        self.autocut_apply_button.hide()
-        self.autocut_status.setText(note)
 
     def _show_stage(self, stage: str) -> None:
         # The collapse toggle is the only settings entry; "candidates" means
@@ -1378,25 +1152,21 @@ class HighlightAssistantPanel(QWidget):
         self._stage = "settings" if self.config_toggle.isChecked() else "candidates"
         self._apply_stage()
 
-    def _show_clip_tools(self, folded: bool) -> None:
-        # The tab row on top replaces the folded rough-cut title row.
-        if folded:
+    def _show_clip_tools(self, clips: bool) -> None:
+        if clips:
             self.ensure_controls()
-        self.clip_scroll.setVisible(folded)
-        self.cut_panel.setVisible(not folded)
-        self.rough_tab_button.setChecked(not folded)
-        self.clips_tab_button.setChecked(folded)
+        self.clip_scroll.setVisible(clips)
+        self.cut_panel.setVisible(not clips)
+        self.rough_tab_button.setChecked(not clips)
+        self.clips_tab_button.setChecked(clips)
 
     def set_tool(self, tool: str) -> None:
-        """Show 剪掉多余的 (also asked for as "pauses") or 找值得剪的片段."""
+        """Both historical tool names open the unified cut list."""
         self._ensure_tool_tabs()
-        if tool in ("rough", "pauses"):
-            self.rough_cut_bar.set_folded(False, by_user=True)
-            self._show_clip_tools(False)
-            return
-        self.rough_cut_bar.set_folded(True, by_user=True)
-        self._show_clip_tools(True)
-        self._apply_stage()
+        self._clips_chosen = tool not in ("rough", "pauses")
+        self._show_clip_tools(self._clips_chosen)
+        if self._clips_chosen:
+            self._apply_stage()
 
     def _apply_stage(self) -> None:
         """Single source of truth for settings/candidates visibility.
@@ -1407,18 +1177,9 @@ class HighlightAssistantPanel(QWidget):
         so a later set_project_status never re-expands settings on top of a
         candidate list after analysis collapsed it.
         """
-        pauses = getattr(self, "_tool", "clips") == "pauses"
-        if hasattr(self, "pause_area"):
-            self.pause_area.setVisible(pauses)
-            self.config_header_host.setVisible(not pauses)
-        if pauses:
-            for widget in (self.empty_setup, self.settings_area, self.candidates_body):
-                widget.setVisible(False)
-            return
         has_candidates = self.results.count() > 0
-        if hasattr(self, "rough_cut_bar"):
-            # 2026-11-26: while clip candidates are listed, 文稿粗剪 folds to its title row (unless opened).
-            self.rough_cut_bar.auto_fold(has_candidates)
+        if self._clips_chosen is None:
+            self._show_clip_tools(has_candidates)
         compact_empty = (
             self._project is not None and self._auto_mode == "none" and not self._danmaku_path
         )
@@ -1428,8 +1189,6 @@ class HighlightAssistantPanel(QWidget):
         self.candidates_empty.setVisible(show_candidates_zone and not has_candidates)
         self.results.setVisible(show_candidates_zone and has_candidates)
         form_expanded = self.config_toggle.isChecked()
-        # Speech-pause detection has its own tab (2026-10-23); analysis
-        # settings follow the toggle.
         settings_shown = not compact_empty and form_expanded
         self.settings_area.setVisible(settings_shown)
         self.config_body.setVisible(not compact_empty and form_expanded)
@@ -1570,29 +1329,22 @@ class HighlightAssistantPanel(QWidget):
             bind_text(self.skill_label, '切片分析使用内置规则；口播停顿使用本地音频检测。')
 
     def retire_project(self):
-        """A hidden rough-cut bar must not keep a library cache entry alive."""
+        """Release both tools and any pending reference to the retiring project."""
         self._pending_project_status = None
         self._project = None
         self._clear_taste()
-        if self.rough_cut_bar._project is not None:
-            self.rough_cut_bar.set_project(None)
         self.cut_panel.set_project(None)
 
     def set_project_status(self, project: SubtitleProject | None, danmaku_path: str = "") -> None:
         if not self.controls_ready:
             self._pending_project_status = (project,danmaku_path)
-            self.rough_cut_bar.set_project(project)
             self.cut_panel.refresh_from_page()
             if self.isVisible() and project is not None and sequence_of(project).clip_candidates:
                 self.ensure_controls()
             return
-        if hasattr(self, "rough_cut_bar"):
-            self.rough_cut_bar.set_project(project)
-            self.cut_panel.refresh_from_page()
+        self.cut_panel.refresh_from_page()
         if project is not self._project:
             self._clear_taste()
-            self.autocut_reference = {}
-            self.autocut_host.setText("未指定 · 保护所有人声")
             self._source_count_key = None
             self.show_edit_result("")
             info=(project.studio_state.get('highlight_analysis') or {}) if project else {}
@@ -1600,15 +1352,6 @@ class HighlightAssistantPanel(QWidget):
             self._show_all=False
             self._analysis_note=''
             self._set_signals({})
-        previous = self.autocut_audio_track.currentData()
-        self.autocut_audio_track.blockSignals(True)
-        self.autocut_audio_track.clear()
-        self.autocut_audio_track.addItem('当前可听音轨混音（保护所有人声）','')
-        for track in (project.audio_tracks if project else []):
-            self.autocut_audio_track.addItem(f'{track.id} · {track.name or "音轨"}',track.id)
-        index=self.autocut_audio_track.findData(previous)
-        self.autocut_audio_track.setCurrentIndex(max(0,index))
-        self.autocut_audio_track.blockSignals(False)
         self._project = project
         from ..media.danmaku_binding import analysis_sources, primary_source
         selected_source=primary_source(project)
@@ -2085,7 +1828,7 @@ class HighlightAssistantPanel(QWidget):
         self.analysis_progress.setValue(percent)
 
     def showEvent(self, event) -> None:
-        # Rough cut already owns its controls. Only build the other two tools
+        # Rough cut already owns its controls. Only build the highlight tool
         # when selected, or when existing candidates should be shown automatically.
         self._ensure_tool_tabs()
         pending = self._pending_project_status
@@ -2208,7 +1951,6 @@ class HighlightAssistantPanel(QWidget):
 
     def refresh_theme_palette(self) -> None:
         if not self.controls_ready:
-            self.rough_cut_bar.refresh_theme_palette()
             return
         theme = theme_definition(theme_key())
         # One box per card: the list itself draws no frame or fill.
@@ -2251,8 +1993,6 @@ class HighlightAssistantPanel(QWidget):
         """)
         self.signal_detail.setStyleSheet(f"color:{theme.text};font-family:{CONTENT_FONT_STACK};font-size:13px;")
         self.bin.setStyleSheet(list_qss)
-        if hasattr(self, "rough_cut_bar"):
-            self.rough_cut_bar.refresh_theme_palette()
 
 
 def _whole_seconds(span) -> tuple[int, int]:

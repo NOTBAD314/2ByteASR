@@ -105,8 +105,15 @@ def _bounds(source):
 class ShapeCard(QObject):
     """The card; ``editor`` (``ShapePenEditor``) is its side on the picture."""
 
-    def __init__(self, page, layout):
+    def __init__(self, page, layout, *, deferred=False):
         super().__init__(page)
+        self.page = page
+        if not deferred:
+            for _ in self.build(layout):
+                pass
+
+    def build(self, layout):
+        page = self.page
         from ..design.soft_widgets import FoldCard, soft_label
         from .shape_card_parts import (AddButton, Caption, ColourBand, ColourCard, EaseField, FlatButton, KindStrip, ShutterRow, SoftBar,
                                        Surface, TagLayout)
@@ -115,7 +122,6 @@ class ShapeCard(QObject):
         from .shape_key_tracks import KeyTracks
         from .shape_operator_widgets import EffectsPart
         from .shape_preset_widgets import PresetTile, paint_anim, paint_look
-        self.page = page
         self._updating = False
         self.item_index = 0                 # the chosen shape of the shown clip
         self._clip_id = None
@@ -129,10 +135,13 @@ class ShapeCard(QObject):
         self._tag_state = None
         self.card = FoldCard('形状', expanded=True)
         self.card.setObjectName('videoShapeCard')
+        # Install the empty shell first. Reparenting a finished inspector under
+        # the live window's style repolishes every descendant in one turn.
+        self.card.hide()
+        layout.insertWidget(layout.indexOf(page.video_motion_card), self.card)
         self._followed = None
         self.follow = QTimer(self, interval=90)     # keyed values and ◆ follow a paused playhead (as the 变换 rows)
         self.follow.timeout.connect(self._follow_playhead)
-        self.follow.start()
         body = self.card.body_layout
         body.setSpacing(10)
         self._KeyDiamond = KeyDiamond
@@ -164,6 +173,7 @@ class ShapeCard(QObject):
                 grid.setColumnStretch(column, 1)
             return grid
 
+        yield
         # ---- the shapes of the layer, as tags that fill the row (a right click on one: up, down, delete)
         self.tag_row = QWidget()
         self.tag_row.setObjectName('video_shape_items')
@@ -188,6 +198,7 @@ class ShapeCard(QObject):
         self.join_row.hide()
         body.addWidget(self.join_row)
 
+        yield
         # ---- the three pages
         self.track = PageTrack(None)
         self.tab_group = QButtonGroup(self)
@@ -208,6 +219,7 @@ class ShapeCard(QObject):
                                  ' { background: transparent; border: none; }')
         body.addWidget(self.pages)
 
+        yield
         # ---- 形状: the kind, the drawing with its numbers, the path's buttons, the path effects
         shape_page, stack = page_stack()
         self.strip = KindStrip(None, KINDS)
@@ -221,6 +233,7 @@ class ShapeCard(QObject):
             self.spins[field] = self._spin(f'video_shape_{field}', low, high, decimals, '',
                                            lambda _v, field=field: self._geometry_changed(field, True),
                                            lambda field=field: self._geometry_changed(field, False))
+        yield
         self.diagram = ShapeDiagram(self)
         self.link_button = self.diagram.link
         self.link_button.setObjectName('video_shape_link')
@@ -255,11 +268,13 @@ class ShapeCard(QObject):
         self.path_grid.addWidget(self.first_button, 1, 0)
         self.path_grid.addWidget(self.reverse_button, 1, 1)
         stack.addWidget(self.path_row)
+        yield
         self.effects = EffectsPart(self)
         stack.addWidget(self.effects)
         stack.addStretch(1)
         self.pages.addWidget(shape_page)
 
+        yield
         # ---- 样式: the looks, a card per colour (its band opens the window with the rest), the soft edge
         style_page, stack = page_stack()
         self.look_tiles = {}
@@ -277,6 +292,7 @@ class ShapeCard(QObject):
         self.stroke_on.setObjectName('video_shape_stroke_on')
         self.stroke_on.toggled.connect(lambda on: self.set_style('stroke', 'on', on))
         self.style_rows, self.row_keys, self.style_values = {}, {}, {}
+        yield
         self.fill_color = ColourBand(None, 'fill', '填充：点开选颜色、透明和填充规则')
         self.stroke_color = ColourBand(None, 'stroke', '描边：点开选颜色、粗细、透明、线型、端点和拐角')
         for section, label, band, eye, name, tip in (('fill', '填充', self.fill_color, self.fill_on, 'fill.opacity', '在播放头处给填充的透明加或删关键帧'),
@@ -318,6 +334,7 @@ class ShapeCard(QObject):
         stack.addStretch(1)
         self.pages.addWidget(style_page)
 
+        yield
         # ---- 动画: one-click animations, the keyframe tracks, the trim mode and the ease of the key here
         motion_page, stack = page_stack()
         self.anim_tiles = {}
@@ -362,10 +379,9 @@ class ShapeCard(QObject):
         self.hint = soft_label('')
         self.hint.setWordWrap(True)
         body.addWidget(self.hint)
-        layout.insertWidget(layout.indexOf(page.video_motion_card), self.card)
-        self.card.hide()
         from .shape_pen_editor import ShapePenEditor
         self.editor = ShapePenEditor(self)
+        self.follow.start()
 
     # ---- widgets
     @staticmethod

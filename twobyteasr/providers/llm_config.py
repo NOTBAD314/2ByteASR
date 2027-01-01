@@ -15,6 +15,8 @@ from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from ..storage.kept_copy import updating
+
 _SESSION_SECRETS: dict[str, dict] = {}
 _SESSION_SECRETS_LOCK = threading.RLock()
 
@@ -382,6 +384,8 @@ def _read_secrets(*, read_only_path: Path | None = None) -> dict:
         return {"schema": 2}
 
 
+# The first read may migrate legacy keys or restore the spare copy.
+@updating(lambda path: path)
 def _read_secret_file(path: Path) -> dict:
     """The Windows store at ``path`` (migrating older stores once)."""
     try:
@@ -468,6 +472,25 @@ def resolve_api_key(stage: str) -> tuple[str, str]:
     return read_secret_value(*STAGE_SECRET_NAMES[stage])
 
 
+def _update_secrets(operation):
+    """Reread the encrypted store under the writer lock before changing aliases."""
+
+    @wraps(operation)
+    @updating(lambda *a, **kw: None if session_credentials_enabled() else secrets_path())
+    def change(*args, **kwargs):
+        global _DECRYPTED_SECRETS, _RECENT_SECRETS
+        _DECRYPTED_SECRETS = _RECENT_SECRETS = None
+        if keychain_storage_enabled():
+            with _SESSION_SECRETS_LOCK:
+                _SESSION_SECRETS.pop(str(secrets_path()), None)
+        if session_credentials_enabled():
+            with _SESSION_SECRETS_LOCK:
+                return operation(*args, **kwargs)
+        return operation(*args, **kwargs)
+    return change
+
+
+@_update_secrets
 def save_api_keys(
     *,
     polish_key: str = "",
@@ -577,6 +600,7 @@ def read_spark_credentials(url: str) -> dict:
             for key in ('app_id','api_key','api_secret')}
 
 
+@_update_secrets
 def save_spark_credentials(url: str, **values) -> Path:
     payload=_read_secrets();payload['schema']=2
     scope=_provider_key_id('spark_asr_v2',url)
@@ -1427,6 +1451,7 @@ def read_api_key(provider: str, base_url: str = "") -> tuple[str, str]:
     return "", "未配置"
 
 
+@_update_secrets
 def save_api_key_for(provider: str, base_url: str, key: str) -> Path:
     """Persist a non-empty key under a provider/endpoint id. Blank leaves prior value."""
     payload = _read_secrets()
@@ -1465,6 +1490,7 @@ def read_oss_credentials() -> tuple[str, str]:
     return key_id, key_secret
 
 
+@_update_secrets
 def save_oss_credentials(access_key_id: str, access_key_secret: str) -> Path:
     """保存 OSS AccessKey（DPAPI 加密）；留空字段保持原值。"""
     payload = _read_secrets()
@@ -1478,6 +1504,7 @@ def save_oss_credentials(access_key_id: str, access_key_secret: str) -> Path:
     return _write_encrypted_secrets(payload)
 
 
+@_update_secrets
 def delete_api_key_for(provider: str, base_url: str) -> Path:
     """Explicit CLEAR (P8C-R3.1): remove every scoped alias of this key.
 

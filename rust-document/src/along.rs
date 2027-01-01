@@ -1,23 +1,27 @@
 //! What moves with a cut and is neither a clip nor a caption: the in and out points, markers,
 //! chapters, volume curves and transitions. The editor works them out with the rules of its ordinary cut and sends both
-//! versions; they are one step with the cut, here and on undo.
+//! versions; they are one step with the cut, here and on undo. The list an ignored speaker waits for is added to here.
 use super::*;
 use anyhow::bail;
 
 const SEQUENCE: &str = "edit_sequence";
 const STATE: &str = "studio_state";
-const PLACES: [(&str, &str); 6] = [
+/// The edits made while somebody is ignored (``set_aside_captions.py``); there is none until the first.
+const WAITING: &str = "set_aside_edits";
+const PLACES: [(&str, &str); 7] = [
     (SEQUENCE, "in_point_ms"),
     (SEQUENCE, "out_point_ms"),
     (SEQUENCE, "markers"),
     (STATE, "chapter_bar"),
     (STATE, "audio_keyframes"),
     (STATE, "clip_transitions"),
+    (STATE, WAITING),
 ];
 
 pub(crate) struct Along {
     group: &'static str,
     key: &'static str,
+    /// Null: the field is not there. No field that goes along is ever null itself.
     was: Value,
     now: Value,
 }
@@ -25,7 +29,8 @@ pub(crate) struct Along {
 impl Along {
     pub(crate) fn record(&self, reverse: bool) -> Value {
         let (a, b) = if reverse { (&self.now, &self.was) } else { (&self.was, &self.now) };
-        json!([[self.group, self.key], [a], [b]])
+        let side = |value: &Value| if value.is_null() { json!([]) } else { json!([value]) };
+        json!([[self.group, self.key], side(a), side(b)])
     }
 }
 
@@ -39,6 +44,14 @@ pub(crate) fn takes(cmd: &Value, field: &str) -> bool {
 fn closed(ms: &Value, a: i64, b: i64) -> Result<i64> {
     let ms = ms.as_i64().context("a moment that is no whole number")?;
     Ok(if ms < b { ms.min(a) } else { ms - (b - a) })
+}
+
+/// The list with one more cut, as ``set_aside_captions.note`` writes it.
+fn noted(was: &Value, a: i64, b: i64) -> Result<Value> {
+    let mut now = if was.is_null() { json!({"version":1,"edits":[]}) } else { was.clone() };
+    let edits = now.get_mut("edits").and_then(Value::as_array_mut).context("invalid edits to wait for")?;
+    edits.push(json!({"kind":"cut","ranges":[[a, b]]}));
+    Ok(now)
 }
 
 /// What an edit may change of a transition: the clips it is between, and how long it can still be.
@@ -188,8 +201,16 @@ impl Document {
                 .find(|(group, key)| *path == json!([group, key]))
                 .context("a cut cannot take this field along")?;
             ensure!(found.iter().all(|part| part.key != key), "a field twice in a cut");
+            if key == WAITING {
+                // The list can be long, and every cut adds to it: a command only says that somebody waits.
+                ensure!(cut && *was == json!([]) && *now == json!([]), "{key} are written here");
+                let was = self.root[STATE].get(key).cloned().unwrap_or_default();
+                let now = noted(&was, a, b)?;
+                found.push(Along { group, key, was, now });
+                continue;
+            }
             let one = |side: &Value| match side.as_array().map(Vec::as_slice) {
-                Some([value]) => Ok(value.clone()),
+                Some([value]) if !value.is_null() => Ok(value.clone()),
                 _ => bail!("invalid field of a cut"),
             };
             let (was, now) = (one(was)?, one(now)?);
@@ -243,7 +264,11 @@ impl Document {
         let value = if forward { &part.now } else { &part.was }.clone();
         let key = part.key;
         if part.group == STATE {
-            Arc::make_mut(&mut self.root)[STATE][key] = value;
+            let state = &mut Arc::make_mut(&mut self.root)[STATE];
+            match state.as_object_mut() {
+                Some(state) if value.is_null() => drop(state.remove(key)),
+                _ => state[key] = value,
+            }
             return;
         }
         // The list of clips in the same record is long, and nothing but a file reads it.
@@ -263,6 +288,21 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_is_added_to_what_an_ignored_speaker_waits_for() {
+        let cut = json!({"kind":"cut","ranges":[[1000, 1400]]});
+        assert_eq!(noted(&Value::Null, 1000, 1400).unwrap(), json!({"version":1,"edits":[cut]}));
+        let was = json!({"version":1,"edits":[{"kind":"open","at":5,"width":9}],"since":{"S01":1}});
+        let now = json!({"version":1,"edits":[{"kind":"open","at":5,"width":9}, cut],"since":{"S01":1}});
+        assert_eq!(noted(&was, 1000, 1400).unwrap(), now);
+        for wrong in [json!({}), json!([]), json!("x"), json!({"edits":{}})] {
+            assert!(noted(&wrong, 1000, 1400).is_err(), "{wrong}");
+        }
+        let part = Along { group: STATE, key: WAITING, was: Value::Null, now: now.clone() };
+        assert_eq!(part.record(false), json!([[STATE, WAITING], [], [now]]));
+        assert_eq!(part.record(true), json!([[STATE, WAITING], [now], []]));
+    }
 
     #[test]
     fn a_volume_curve_goes_where_the_cut_puts_it() {

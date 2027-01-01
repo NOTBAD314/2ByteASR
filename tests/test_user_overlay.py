@@ -195,6 +195,18 @@ def test_a_text_change_reads_in_every_language_and_applies_at_once(app):
     label.close()
 
 
+def test_empty_profile_does_not_join_the_source_scan_before_home_builds(app, monkeypatch):
+    from twobyteasr.app import user_overlay, user_overlay_runtime
+    reads = []
+    monkeypatch.setattr(user_overlay_runtime, 'program_identity', lambda: reads.append(1) or 'test version')
+    runtime = user_overlay_runtime.install(app, safe=False)
+    assert not reads and not user_overlay.store_path().exists()
+    assert runtime.identity == runtime.identity == 'test version' and reads == [1]
+    user_overlay.add('note', '', '一次')
+    user_overlay_runtime.install(app, safe=False)
+    assert reads == [1, 1] and user_overlay.load()['last_app_version'] == 'test version'
+
+
 def test_after_an_update_what_no_longer_fits_is_paused_and_told_not_dropped(app):
     from twobyteasr.app import user_overlay, user_overlay_runtime
     user_overlay.add('text', '保存更改', '存起来')

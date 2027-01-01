@@ -1,4 +1,4 @@
-"""「先别剪」 in step ② of the 文稿粗剪: marked captions that belong to something the cut keeps (``rough_cut_guard``).
+"""「先别剪」 in the cut list after checking context: marked captions that belong to something the cut keeps (``rough_cut_guard``).
 
 A row says where, which words and why. A click goes there; 「保留」 takes the marks off its captions, one undo step.
 Nothing is changed unless the user clicks. The film is read once on a thread, and again after the captions change;

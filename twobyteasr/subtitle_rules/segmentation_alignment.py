@@ -4,11 +4,22 @@ import math
 import re
 from difflib import SequenceMatcher
 
-from subtitle_core import *  # noqa: F401,F403
+from twobyteasr.recognition.pipeline_defaults import (
+    FIRERED_EFFECTIVE_TOKEN_OUTSIDE_TOLERANCE_SECONDS, FIRERED_LONG_TOKEN_TAIL_SECONDS,
+    FIRERED_NORMAL_TOKEN_SECONDS, FIRERED_TEXT_ALIGNMENT_PAD_SECONDS,
+    FIRERED_TIMELINE_MAX_START_SHIFT_SECONDS, HARD_GAP_SECONDS, INTERNAL_BOUNDARY_MAX_SHIFT_SECONDS,
+    INTERNAL_BOUNDARY_MIN_VAD_SILENCE_RATIO, INTERNAL_HARD_GAP_SECONDS, MIN_SUBTITLE_SECONDS,
+    PROTECTED_SOURCE_GAP_SECONDS, REAL_PAUSE_HINT_SECONDS,
+)
+from twobyteasr.recognition.transcript_data import SubtitleCue, WordUnit
+from twobyteasr.subtitle_rules.text_rules import (
+    clean_subtitle_text, content_exact, content_only, display_length, simplify_chinese,
+)
+from ..recognition.pipeline_compat import legacy_attribute as __getattr__
 from twobyteasr.subtitle_rules.repeated_speech import timed_matcher
 from twobyteasr.subtitle_rules.text_similarity import phonetic_text
 from twobyteasr.subtitle_rules.language_rules import CONTENT_CHAR_CLASS
-from twobyteasr.subtitle_rules.segmentation import (
+from .segmentation_terms import (
     lexical_forbidden_boundary_offsets,
     segmenter_forbidden_boundary_offsets,
     semantically_awkward_boundary,
@@ -728,4 +739,3 @@ def boundary_alignment_units(text):
         units.extend((char, end) for char in spoken)
         index = end
     return units
-

@@ -583,8 +583,9 @@ def restore_checkpoint(path,subject,text,settings,selection):
         sources=[candidate/(f'geometry-repair-{i}' if i else 'geometry')/'provider-original.txt' for i in range(3)]
         attempts=[p for p in sources if p.is_file()]
         if attempts:
+            from .open_design import geometry_answer
             return dict(brief=brief,research=prior['reference_search'],directions=prior['directions'],
-                        geometry=response_object(attempts[-1].read_text('utf8')),used=len(attempts)-1,prior_path=str(root))
+                        geometry=geometry_answer(attempts[-1].read_text('utf8')),used=len(attempts)-1,prior_path=str(root))
     if (route['model']!=verdict.get('model') or verdict.get('accepted')
             or len(verdict['rounds']) not in (1,2) or not verdict['message'].startswith('定向修订失败')):
         raise ValueError('审核状态不支持续作')

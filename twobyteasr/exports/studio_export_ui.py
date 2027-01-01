@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QSizePolicy, QStackedWidget, QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
+from ..storage.half_characters import AS_JSON
 from ..projects.studio_project import SubtitleProject
 from ..system.platform_media import ffmpeg_tool
 from .export_request import ExportRequest
@@ -57,8 +58,17 @@ class _StudioExportRequest(ExportRequest):
     """Keep the route and one-job visual consent with the detached request."""
     accept_soft_shadow_ass: bool = False
     shared_snapshot: bool = False
+    cpu_retry_from: str = ''
+    pending_turbo: bool = False
 
     def build(self, *, cancelled=None):
+        if self.pending_turbo:
+            from dataclasses import replace
+            from .studio_render import pending_auto_nvenc
+            if pending_auto_nvenc(self.ffmpeg, cancelled):
+                self.settings = replace(self.settings, encoder='h264_nvenc', preset='p2',
+                                        quality_mode='cq', quality=_automatic_h264_cq(self.settings.quality, 'h264_nvenc'))
+            self.pending_turbo = False
         if self.shared_snapshot:
             # output_canvas mutates the design. A queued job must never
             # reflow the source used by the next job or another retry.
@@ -73,6 +83,8 @@ class _StudioExportRequest(ExportRequest):
         import hashlib
         from .smart_render import display_requires_advanced
         super()._choose_route(job, ranged)
+        if self.cpu_retry_from and job.settings.encoder.startswith('lib'):
+            job.export_context['cpu_retry_from'] = self.cpu_retry_from
         display_advanced = display_requires_advanced(self.project)
         self.advanced = self.advanced or display_advanced
         job.export_context.update(
@@ -166,6 +178,12 @@ AUTO_NVENC_CQ_OFFSET = 4
 # are constant-QP like NVENC, so they get the same offset (not measured on
 # those GPUs). Quick Sync ICQ is already calibrated to x264 CRF: no offset.
 AUTO_HARDWARE_CQ_OFFSET_SUFFIXES = ("_nvenc", "_amf", "_mf")
+
+
+def _automatic_h264_cq(quality, encoder):
+    # Both a warm scan and one finishing after the click must produce the
+    # same setting. h264_nvenc accepts CQ 0..51, not the generic 0..63.
+    return min(51 if encoder == 'h264_nvenc' else 63, quality + AUTO_NVENC_CQ_OFFSET)
 
 
 def encoder_label(name: str) -> str:
@@ -906,6 +924,8 @@ class StudioExportWorkspace(QWidget):
         super().__init__(parent)
         self.project, self.ass_path = project, str(ass_path)
         self._version_page = parent
+        from ..playback.playback_gc_budget import note_gui_interaction
+        note_gui_interaction()
         from ..projects.unified_document import attached
         self._preflight = None
         if attached(project) is not None:
@@ -1080,10 +1100,8 @@ class StudioExportWorkspace(QWidget):
         self.pages.addWidget(self._success_slot)
         if self._preflight is None:
             self._prepare_run_pages()
-        else:
-            # The launch controls stay disabled until the pinned revision is
-            # ready. Defer hidden pages until the settings have had a paint.
-            QTimer.singleShot(120, self, self._prepare_run_pages)
+        # Managed projects build the progress page after the settings' first
+        # paint, or immediately when export is requested. See ExportSetupPage.
         # The Studio's 设置入点 / 设置出点 keys, rebinds included (2026-10-17: were I / O literals).
         from ..projects.project_range import text_input_focused
         from ..studio import shortcut_registry
@@ -1097,8 +1115,15 @@ class StudioExportWorkspace(QWidget):
         from .export_setup_page import ExportSetupPage
         self.page = page = ExportSetupPage(self)
         self._last_subtitle_artifacts = ()
-        self.audio_delivery.hide()
+        if page.pending:
+            self._preflight.pending = True
+            self._preflight._status('正在准备工程预检…')
+            self._preflight._buttons()
+            return page
         page.show_kind("video")
+        # The initial encoder state may already match restored preferences,
+        # in which case no signal will rearrange the now hidden number cells.
+        page.arrange_encoding()
         if page.subtitles is not None:
             self._subtitle_destination_changed(self._selected_subtitle_destination_mode(), persist=False)
         QTimer.singleShot(0, self, self._restore_export_preferences)
@@ -1158,6 +1183,8 @@ class StudioExportWorkspace(QWidget):
         self._subtitle_destination_changed("custom")
 
     def _export_subtitles(self) -> None:
+        if self._released or self.page.pending or self.page.subtitles is None:
+            return
         if getattr(self, '_subtitle_task', None) is not None:
             return
         if self._preflight and not self._preflight.authorize(self._render_settings(commit=False)):
@@ -1284,13 +1311,17 @@ class StudioExportWorkspace(QWidget):
         bind_text(self.subtitle_export_status, '已复制 {value0} 个字幕路径', value0=len(self._last_subtitle_artifacts))
 
     def _prepare_run_pages(self):
+        self._prepare_running()
+        if not self._released and not hasattr(self, 'failure_page'):
+            self.failure_page = self._failure_page()
+            self.pages.addWidget(self.failure_page)
+
+    def _prepare_running(self):
         if self._released or hasattr(self, 'exporting_page'):
             return
         started = time.perf_counter()
         self.exporting_page = self._exporting_page()
-        self.failure_page = self._failure_page()
         self.pages.insertWidget(1, self.exporting_page)
-        self.pages.addWidget(self.failure_page)
         for line in self._pending_run_lines:
             self._append_running_log(line)
         self._pending_run_lines.clear()
@@ -1420,6 +1451,9 @@ class StudioExportWorkspace(QWidget):
         self.project_range_bar.mark(1)
 
     def open_outputs(self):
+        if self._released:
+            return
+        self.page.finish_setup()
         from .output_collection import Collection
         from .output_collection_ui import OutputPanel
         from .output_delivery import StudioDelivery
@@ -1551,7 +1585,7 @@ class StudioExportWorkspace(QWidget):
             choice.sync()
         for name in ('queue_button','export_button'):
             button=getattr(self,name,None)
-            if button is not None:button.setEnabled(not error)
+            if button is not None:button.setEnabled(not error and not self.page.pending)
         self._target_changed()
 
     def _range_mode_changed(self, *_args):
@@ -1562,6 +1596,13 @@ class StudioExportWorkspace(QWidget):
     def _refresh_encoders(self, available):
         self._capabilities = available
         self._product_presets = visible_product_presets(self.ffmpeg, available)
+        if self._released:
+            return
+        if self.page.pending:
+            if hasattr(self, 'picture_card'):
+                self._reload_preset_combo()
+                self._apply_codec_capabilities()
+            return
         selected = self.encoder.currentData()
         from PySide6.QtCore import QSignalBlocker
         with QSignalBlocker(self.encoder):
@@ -1570,15 +1611,28 @@ class StudioExportWorkspace(QWidget):
         self._reload_preset_combo()
         self._apply_codec_capabilities()
         self._encoder_changed()
+        if selected and selected != 'auto' and self.encoder.findData(selected) < 0:
+            self._cpu_retry = None
+            bind_text(self.actual_encoder_hint, '上次编码器当前不可用，已回退到自动选择。')
 
-    def _populate_encoders(self) -> None:
+    def _populate_encoders(self, *, requested=None) -> None:
         if not hasattr(self, "encoder"): return
-        self.encoder.clear(); self.encoder.addItem("自动", "auto")
         # Cache-only: the capability scan runs in the background and the
         # render worker does the authoritative probe at export time.
         choices = encoder_choices_from_snapshot(
             self._capabilities, str(self.codec.currentData() or "h264")
         ) or []
+        if self._capabilities is None:
+            # An unfinished scan is not evidence that the explicitly saved
+            # encoder is unavailable. The worker must still verify it.
+            from .studio_render import VIDEO_ENCODERS
+            wanted = requested or self._saved_export_preferences.get('encoder')
+            if wanted in VIDEO_ENCODERS.get(str(self.codec.currentData() or "h264"), ()) and wanted not in choices:
+                choices = [*choices, wanted]
+        if [self.encoder.itemData(i) for i in range(self.encoder.count())] == ["auto", *choices]:
+            return
+        self.encoder.clear()
+        self.encoder.addItem("自动", "auto")
         for choice in choices:
             self.encoder.addItem(encoder_label(choice), choice)
 
@@ -1609,25 +1663,28 @@ class StudioExportWorkspace(QWidget):
         return next((name for name in choices if not name.startswith("lib")), choices[0])
 
     def _encoder_changed(self, *_args) -> None:
+        if _args:
+            self._cpu_retry = None
         if not hasattr(self, "rate_control"):
             return
         encoder = self._resolved_encoder()
         friendly = encoder_label(encoder)
         bind_text(self.actual_encoder_hint, '完整编码时使用 {friendly}', friendly=friendly)
         previous = str(self.rate_control.currentData() or "")
-        self.rate_control.blockSignals(True)
-        self.rate_control.clear()
         # The short words stand side by side; CRF and CQ are named on the number they set.
         choices = (
             (("恒定质量", "crf"), ("目标码率", "target"), ("限制码率", "limited"))
             if encoder.startswith("lib")
             else (("恒定质量", "cq"), ("可变码率", "vbr"), ("恒定码率", "cbr"))
         )
-        for label, value in choices:
-            self.rate_control.addItem(label, value)
-        index = self.rate_control.findData(previous)
-        self.rate_control.setCurrentIndex(index if index >= 0 else 0)
-        self.rate_control.blockSignals(False)
+        if tuple(self.rate_control.itemData(i) for i in range(self.rate_control.count())) != tuple(
+                value for _, value in choices):
+            from PySide6.QtCore import QSignalBlocker
+            with QSignalBlocker(self.rate_control):
+                self.rate_control.clear()
+                for label, value in choices:
+                    self.rate_control.addItem(label, value)
+                self.rate_control.setCurrentIndex(max(0, self.rate_control.findData(previous)))
         self._rate_control_changed()
 
     def _rate_control_changed(self, *_args) -> None:
@@ -1686,12 +1743,15 @@ class StudioExportWorkspace(QWidget):
                 self.codec.setItemData(index, str(tr('当前 FFmpeg / GPU 不支持')), Qt.ItemDataRole.ToolTipRole)
 
     def _codec_changed(self, *_args) -> None:
+        self._cpu_retry = None
         if self.extension.currentData() == "webm" and self.codec.currentData() != "av1":
             self.codec.setCurrentIndex(self.codec.findData("av1")); return
         if self.extension.currentData() == "mov" and self.codec.currentData() == "av1": self.codec.setCurrentIndex(self.codec.findData("h264")); return
         self._populate_encoders(); self._encoder_changed(); self._target_changed()
 
     def _container_changed(self, *_args) -> None:
+        if getattr(getattr(self, 'page', None), 'pending', False):
+            return
         from .audio_export_ui import is_audio
         if is_audio(self):
             self.audio_delivery.update_settings(); return
@@ -1773,8 +1833,8 @@ class StudioExportWorkspace(QWidget):
     def _apply_preset_controls(self, payload: dict) -> None:
         self.extension.setCurrentIndex(max(0, self.extension.findData(payload.get("container", "mp4"))))
         self.codec.setCurrentIndex(max(0, self.codec.findData(payload.get("codec", "h264"))))
-        self._populate_encoders()
         encoder = str(payload.get("encoder") or "auto")
+        self._populate_encoders(requested=encoder)
         self.encoder.setCurrentIndex(max(0, self.encoder.findData(encoder)))
         quality = int(payload['quality']) if payload.get('quality') is not None else 20
         if quality <= 17:
@@ -1896,6 +1956,8 @@ class StudioExportWorkspace(QWidget):
             return
         if not hasattr(self, "status"): return
         self.status.setText(str(self.export_target().full_path))
+        if self.page.pending:
+            return
         checked = effective = None
         if self._preflight is not None:
             if not hasattr(self, '_plan_preview'):
@@ -2140,7 +2202,7 @@ class StudioExportWorkspace(QWidget):
         if (str(self.encoder.currentData() or "auto") == "auto" and codec == "h264"
                 and encoder.endswith(AUTO_HARDWARE_CQ_OFFSET_SUFFIXES) and rate_mode in {"cq", "crf"}):
             # The H.264 preset numbers were always run as x264 CRF; keep that picture.
-            quality += AUTO_NVENC_CQ_OFFSET
+            quality = _automatic_h264_cq(quality, encoder)
         resolution = self.resolution.currentData() or (0, 0)
         width, height = (self.custom_resolution_width.value(), self.custom_resolution_height.value()) if resolution[0] < 0 else resolution
         fps_value = float(self.custom_fps.value()) if float(self.fps.currentData() or 0.0) < 0 else float(self.fps.currentData() or 0.0)
@@ -2196,15 +2258,22 @@ class StudioExportWorkspace(QWidget):
                                                render_only=True, burn=self.burn_captions.isChecked(),
                                                end_ms=round(((start or 0)+effective)*1000),
                                                punctuation_mode=punctuation_override(self.project, self.burn_plain.isChecked()))
-        return _StudioExportRequest(
+        retry = getattr(self, '_cpu_retry', None)
+        request = _StudioExportRequest(
             ffmpeg=str(self.ffmpeg), shared_snapshot=self._preflight is not None,
             accept_soft_shadow_ass=self.shadow_compat.isChecked(),
+            cpu_retry_from=(retry[2] if retry and retry[:2] == (settings.codec, settings.encoder) else ''),
+            pending_turbo=(self._capabilities is None and self.encoder.currentData() == 'auto'
+                           and self.encoder_preset.currentData() == 'turbo'
+                           and settings.encoder == 'libx264' and settings.quality_mode == 'crf'),
             project=snapshot, output=Path(output), settings=settings, start=start, duration=duration, effective=effective,
             delivery=self.delivery_mode.currentData(), separate_audio=self.audio.currentData() == 'separate',
             needs_encoding=self._requires_encoding(), parallel=int(self.parallel_segments.currentData() or 0),
             project_path=str(self.project_path or ''), encoder=str(self.encoder.currentData() or 'auto'),
             availability=dict(getattr(self.project, '_media_availability', {}) or {}), preview=self._receive_export_preview,
             snapshot_seconds=time.perf_counter()-started)
+        self._cpu_retry = None
+        return request
 
     def _job(self, output: Path, settings=None) -> RenderJob:
         """The finished job at once, for callers without a worker of their own."""
@@ -2245,13 +2314,14 @@ class StudioExportWorkspace(QWidget):
         if self._released or self._running:
             return
         requested_started = time.monotonic()
+        self.page.finish_setup()
         from .audio_export_ui import is_audio, start_audio
         if self._preflight:
             self._commit_export_fields()
             if not self._preflight.authorize(self._render_settings(commit=False),
                     final=is_audio(self) or self.delivery_mode.currentData() == 'rescue'):
                 return
-        self._prepare_run_pages()
+        self._prepare_running()
         if is_audio(self): return start_audio(self)
         if self.delivery_mode.currentData() == 'rescue' and not self._running:
             return self._open_rescue()
@@ -2264,7 +2334,10 @@ class StudioExportWorkspace(QWidget):
         self._last_job = None
         self._export_notice = ''
         self._plan_preview.stop()
-        self._delivery_fallback = False
+        self._packet_failed = False
+        self._full_encode = False
+        self._video_encoder = ''
+        self._video_lanes = 0
         self._leave_when_ready, self._after_leaving = False, None
         self._progress_payload = export_progress(STAGE_PREPARE_PROJECT, step='capture', stage_label='读取工程')
         try:
@@ -2489,12 +2562,17 @@ class StudioExportWorkspace(QWidget):
 
     def _progress(self, payload: dict) -> None:
         data = {str(key): str(value) for key, value in dict(payload or {}).items()}
+        if data.get('video_encoder'):
+            self._video_encoder = data['video_encoder']
+        if data.get('video_lanes', '').isdecimal():
+            self._video_lanes = int(data['video_lanes'])
         if data.get('notice'):
             self._export_notice = data['notice']
-            if data.get('fallback') and ('完整重新编码' in data['notice'] or
-                    getattr(self._last_job, 'export_context', {}).get('packet_fallback')):
-                self._delivery_fallback = True
-                self._progress_payload = export_progress(STAGE_ENCODE, stage_label='完整重新编码')
+            if data.get('encode_mode') == 'full' or data.get('fallback_kind') == 'packet' or (
+                    data.get('fallback') and '完整重新编码' in data['notice']):
+                self._packet_failed = data.get('encode_mode') != 'full'
+                self._full_encode = True
+                self._progress_payload = export_progress(STAGE_PREPARE_PROJECT, stage_label='准备工程')
             self._append_running_log(data['notice'])
             if self._progress_payload:
                 self._paint_progress_copy(self._progress_payload)
@@ -2565,6 +2643,8 @@ class StudioExportWorkspace(QWidget):
                 self._pending_export_preview = (image, milliseconds, phase)
 
     def retranslate_ui(self):
+        if self.page.pending:
+            return
         self._refresh_context()
         self._refresh_subtitle_summary()
         for affix in (self.filename_prefix, self.filename_suffix):
@@ -2581,8 +2661,12 @@ class StudioExportWorkspace(QWidget):
         stage = str(payload.get("stage") or STAGE_PREPARE_PROJECT)
         if getattr(getattr(self._last_job, 'settings', None), 'output_kind', '') == 'audio':
             bind_text(self.processing_title, '正在导出工程音频')
-        elif getattr(self, '_delivery_fallback', False):
-            bind_text(self.processing_title, '已回退 · 完整重新编码')
+        elif not payload.get('packet_title') and (getattr(self, '_full_encode', False)
+                or getattr(self, '_video_encoder', '') or stage == STAGE_ENCODE):
+            from .delivery_feedback import encoding_title
+            bind_text(self.processing_title, encoding_title(self._last_job,
+                encoder=getattr(self, '_video_encoder', ''), lanes=getattr(self, '_video_lanes', 0),
+                packet_failed=getattr(self, '_packet_failed', False)))
         else:
             bind_text(self.processing_title, payload.get('packet_title') or
                       ('正在导出视频' if not getattr(self._last_job, 'ass_path', '') else '正在压制字幕视频'))
@@ -2690,6 +2774,8 @@ class StudioExportWorkspace(QWidget):
         (19 s on a long edit). The window reads the project; a worker makes the job and queues it,
         also when the page has been left by then.
         """
+        if self._released or self.page.pending:
+            return False
         if self._queue_worker is not None and self._queue_worker.is_alive():
             return False
         if self._preflight:
@@ -3001,6 +3087,7 @@ class StudioExportWorkspace(QWidget):
     def _show_failure(self, message: str) -> None:
         if self._released:
             return
+        self.page.finish_setup()
         self._prepare_run_pages()
         self._finish_run()
         self._last_failure = str(message)
@@ -3061,9 +3148,17 @@ class StudioExportWorkspace(QWidget):
         if job is None:
             return
         self._return_to_settings()
-        index = self.encoder.findData(_software_encoder(job.settings.codec))
-        if index >= 0:
-            self.encoder.setCurrentIndex(index)
+        software = _software_encoder(job.settings.codec)
+        if self._capabilities is None and self.encoder.findData(software) < 0:
+            self._populate_encoders(requested=software)
+        index = self.encoder.findData(software)
+        if index < 0:
+            return
+        self.encoder.setCurrentIndex(index)
+        failure = (job.export_context or {}).get('failure') or {}
+        if failure.get('retry_cpu'):
+            self._cpu_retry = (job.settings.codec, self.encoder.currentData(),
+                               failure.get('encoder') or job.settings.encoder)
         bind_text(self.actual_encoder_hint, '已切换到 CPU 编码。请检查质量、预设和音频设置后再开始导出；CQ 与 CRF 的相同数值不代表相同画质。')
         # Return to the explicit settings review. Hardware CQ and CPU CRF
         # numbers are not identical quality controls; the user submits again.
@@ -3171,6 +3266,9 @@ class StudioExportWorkspace(QWidget):
         if self._released:
             return
         self._released = True
+        opening = getattr(getattr(self, 'page', None), '_opening', None)
+        if opening is not None:
+            opening.close()
         if self._preflight:
             self._preflight.stop()
         if hasattr(self, '_plan_preview'):

@@ -43,6 +43,14 @@ class StudioThemeDraftController(QObject):
 
     def __init__(self, page):
         super().__init__(page)
+        from PySide6.QtCore import QCoreApplication
+        from .draft_state_writer import draft_writer
+        self._state_writer = draft_writer
+        app = QCoreApplication.instance()
+        if app is not None and not getattr(app, '_theme_draft_shutdown', False):
+            app.aboutToQuit.connect(draft_writer.shutdown)
+            app._theme_draft_shutdown = True
+        page.destroyed.connect(draft_writer.expedite)
         self.page = page
         self.current = None
         self.last_valid = None
@@ -187,6 +195,7 @@ class StudioThemeDraftController(QObject):
                 or not self.generation_running or self.page.project is not self.project):return
         if not self._accept_target():return
         event = dict(event)
+        new_phase = event['request_id'] not in self.compiler_phases
         self.compiler_phases[event['request_id']] = event
         self.active_stage = event
         changed = False
@@ -231,7 +240,7 @@ class StudioThemeDraftController(QObject):
             self.page.ai_concept_details.show()
             self._refresh_concept_choice()
         now = time.monotonic()
-        if changed or event.get('status') != 'running' or now-self._last_checkpoint >= 2:
+        if new_phase or changed or event.get('status') != 'running' or now-self._last_checkpoint >= 2:
             self._save_state()
             self._last_checkpoint = now
         self._tick()
@@ -470,7 +479,8 @@ class StudioThemeDraftController(QObject):
         """「换个方向重做」: the whole candidate anew; its peers and its present version stay."""
         return self.retry_technical_candidate(candidate_id,wanted.strip(),full_redo=True)
 
-    def retry_technical_candidate(self,candidate_id,feedback=None,*,full_redo=False,art_revision=False,recovery_mode='continue'):
+    def retry_technical_candidate(self,candidate_id,feedback=None,*,full_redo=False,art_revision=False,
+                                  scoped_revision=False,recovery_mode='continue'):
         from .candidate_attempt import CandidateAttempt
         candidate=next((c for c in self.design.get('concepts',[]) if c['id']==candidate_id),None)
         def reject(reason):
@@ -530,15 +540,20 @@ class StudioThemeDraftController(QObject):
         self.candidate_attempt=CandidateAttempt(self.root,self.current.request_id,candidate,recovery_mode)
         self._candidate_feedback(candidate_id,'已接受恢复任务 '+self.candidate_attempt.value['attempt_id'][:8]+' · 原版本保留',busy=True)
         self.cancel_event=threading.Event();cancel=self.cancel_event
+        self.user_cancelled = False
+        self.error = self.category = ''
+        self.failure_diagnostics = {}
         self.operation=self.current.request_id+'/candidate-retry/'+uuid.uuid4().hex
         operation=self.operation;draft=self.current
         self.provider_operation=operation
         self.generation_running=True
         retained_concepts=copy.deepcopy(self.design.get('concepts',[]))
-        self.active_stage=None;self.started=time.monotonic()
+        self.active_stage=None;self.started=self.task_started=time.monotonic()
         folder=self.root/'candidate-retries'/uuid.uuid4().hex
         self.page._ai_request_active=True;self.page._ai_cancel_event=cancel
-        (bind_text(self.page.ai_generate, '取消美术改版') if full_redo or art_revision else (bind_text(self.page.ai_generate, '取消局部微调') if feedback else bind_text(self.page.ai_generate, '取消局部修复')))
+        revision_kind = ('redo' if full_redo else 'art_revision' if art_revision else
+                         'scoped_revision' if scoped_revision else '')
+        (bind_text(self.page.ai_generate, '取消美术改版') if revision_kind else (bind_text(self.page.ai_generate, '取消局部微调') if feedback else bind_text(self.page.ai_generate, '取消局部修复')))
         self.page._show_ai_progress_bar(True)
         self._set_phase('PROVIDER',tr('{value0}候选 {value1} · 保留其他方向', value0=tr('重新创作' if full_redo else '局部修复'), value1=candidate_id))
         self.candidate_attempt.event('running','worker已提交',operation_id=operation)
@@ -548,26 +563,42 @@ class StudioThemeDraftController(QObject):
                 options=dict(ledger_root=folder,request_id=draft.request_id,
                     cancel_check=lambda:not self.provider_request_current(operation,draft.generation,cancel),
                     stage_callback=lambda text:self.stage.emit(operation,text))
-                if full_redo or art_revision:
+                if revision_kind:
                     from .authored_visual_revision import redesign_candidate
+                    from .design_task_budget import DesignTaskBudget
+                    from .theme_generation_policy import ThemeGenerationLimits
+                    models = self.settings.get('models', {})
+                    budget = DesignTaskBudget(ThemeGenerationLimits.from_settings(models).concepts,
+                                              models.get('ai_design_max_repair_calls', 2))
                     options['stage_event_callback']=lambda event:self.compiler_event.emit(operation,event)
                     suggestion=redesign_candidate(candidate['ledger_path'],candidate_id,feedback,self.settings,
-                        revision_kind='art_revision' if art_revision else 'redo',current_theme=candidate.get('authored_theme'),**options)
+                        revision_kind=revision_kind,current_theme=candidate.get('authored_theme'),
+                        locked_paths=candidate.get('locked_paths') or (),subtitle_text=draft.text,
+                        task_budget=budget,**options)
                 elif feedback:
                     from .authored_visual_revision import revise_candidate
-                    suggestion=revise_candidate(candidate['ledger_path'],candidate_id,feedback,self.settings,**options)
+                    suggestion=revise_candidate(candidate['ledger_path'],candidate_id,feedback,self.settings,
+                        current_theme=candidate.get('authored_theme'), locked_paths=candidate.get('locked_paths') or (), **options)
                 else:suggestion=retry_saved_candidate(candidate['ledger_path'],candidate_id,self.settings,
                     stage_event_callback=lambda event:self.compiler_event.emit(operation,event),recovery_mode=recovery_mode,**options)
                 # A child ledger may predate completed siblings. Publish only
                 # the requested candidate from that ledger, retaining the
                 # current immutable versions and previews of its peers.
                 revised=next(c for c in suggestion.concepts if c['id']==candidate_id)
-                if full_redo or art_revision:
+                if revision_kind:
                     # Do not replace a usable card with a new version that
                     # loses text or breaks motion after technical validation.
                     from .authored_preview import render_candidate_preview
-                    receipt=render_candidate_preview(revised,folder/'preview',draft.text,
-                        cancel_check=cancel.is_set,progress=lambda text:self.stage.emit(operation,text))
+                    check = options['cancel_check']
+                    budget.check(check)
+                    try:
+                        receipt=render_candidate_preview(revised,folder/'preview',draft.text,
+                            cancel_check=lambda: check() or budget.remaining() <= 0,
+                            progress=lambda text:self.stage.emit(operation,text))
+                    except Exception:
+                        budget.check(check)
+                        raise
+                    budget.check(check)
                     revised.update(motion_preview=receipt['motion'],preview_picture=receipt['picture'],
                         full_frame_preview=receipt['full_frame'],preview_receipt=receipt,
                         semantic_review=receipt.get('semantic_review','not_run'))
@@ -1153,6 +1184,7 @@ class StudioThemeDraftController(QObject):
         self.cancel_event.set()
         self.generation_running=False
         self.page._stop_storyboard_animation()
+        candidate_failure = self.candidate_attempt is not None
         self._finish_candidate_attempt('cancelled' if category=='cancelled' else 'failed',message)
         dialog=getattr(self,'_concept_dialog',None)
         if dialog is not None:
@@ -1172,11 +1204,14 @@ class StudioThemeDraftController(QObject):
         self.page._set_ai_input_sections_visible(True)
         self.page._show_ai_progress_bar(False)
         self.failure_diagnostics = {}
-        try:
-            ledger=json.loads((self.root/'creative'/'ledger.json').read_text('utf8'))
-            self.failure_diagnostics=dict(ledger.get('last_failure') or {})
-        except (OSError, ValueError, AttributeError):
-            pass
+        if candidate_failure:
+            self.failure_diagnostics = dict(category=category, message=message)
+        else:
+            try:
+                ledger=json.loads((self.root/'creative'/'ledger.json').read_text('utf8'))
+                self.failure_diagnostics=dict(ledger.get('last_failure') or {})
+            except (OSError, ValueError, AttributeError):
+                pass
         stage = self.failure_diagnostics.get('stage', '')
         stage_names = {'json_syntax':'JSON 格式解析', 'schema':'设计结构校验',
                        'request_receive':'请求接收', 'resource_resolution':'资源解析'}
@@ -1249,15 +1284,16 @@ class StudioThemeDraftController(QObject):
         self.last_export = folder
         self._save_state()
 
-    def diagnostics(self):
+    def diagnostics(self, *, for_writer=False):
         from .design_progress import receipt_state
+        phases = list(self.compiler_phases.values())
         return dict(request_id=self.current.request_id if self.current else '',phase=self.phase,
             provider=self.current.provider if self.current else '',model=self.current.model if self.current else '',
             scope=self.current.scope if self.current else '',content_hash=self.current.content_hash if self.current else '',
             error=self.error,category=self.category,events=self.events,evidence=self.evidence,
             failure_diagnostics=getattr(self,'failure_diagnostics',{}),
             animation_error=self.animation_error,animation_metrics=self.animation_metrics,
-            design=self.design,compiler_phases=receipt_state(list(self.compiler_phases.values())),
+            design=self.design,compiler_phases=phases if for_writer else receipt_state(phases),
             operation_id=self.operation,started_monotonic=self.started,last_output_monotonic=self.last_output,
             provider_operation_id=getattr(self,'provider_operation',''),
             output_source=self.output_source,cue_id=self.current.cue_id if self.current else '',
@@ -1267,6 +1303,5 @@ class StudioThemeDraftController(QObject):
 
     def _save_state(self):
         if not hasattr(self, 'root'): return
-        self.root.mkdir(parents=True,exist_ok=True)
-        from ..storage.atomic_files import write_text_atomic
-        write_text_atomic(self.root/'request.json',json.dumps(self.diagnostics(),ensure_ascii=False,indent=2))
+        self._state_writer.submit(self.root/'request.json', self.diagnostics(for_writer=True),
+            urgent=self.phase in {'CANCELLED', 'DISMISSED', 'FAILED', 'APPLIED', 'EXPORTED'})

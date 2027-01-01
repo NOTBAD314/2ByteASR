@@ -512,7 +512,12 @@ def encode_snapshot(value):
     """Seal a data-only transaction value without invoking extension copy hooks."""
     # Resolve the same complete input as a plain mapping. Report damaged
     # attachments before falling back to a conversion of wrapper types.
-    if isinstance(value, (FieldDirectory, EvidenceDirectory)):
+    if isinstance(value, EvidenceDirectory):
+        # Resolve on a private directory. A backup must not consume the live
+        # project's lazy references, even if reading a later attachment fails.
+        detached = value.snapshot(dict)
+        value = detached.copy()
+    elif isinstance(value, FieldDirectory):
         value = value.copy()
     try:
         return marshal.dumps(value)

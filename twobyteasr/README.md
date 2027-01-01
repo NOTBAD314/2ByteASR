@@ -9,6 +9,7 @@
 | 資料夾 | 放什麼 | 從哪裡開始讀 |
 | --- | --- | --- |
 | `app/` | 主視窗與程式外殼：首頁、進度頁、完成頁、新手教學、設定對話框、更新、單一實例 | `ui.py` 的 `run_desktop_app`、`MainWindow` |
+| `automation/` | 批量自動化配方、系列綁定、持久佇列、無窗命令列和專用面板。識別、工程和匯出由原服務負責 | `profile.py`、`runner.py`、`cli.py` |
 | `recognition/` | 辨識任務：佇列入口、流程協調、辨識方案、結果與歷史、呼叫本機模型 worker、說話人 | `service.py` 的 `run_media_queue` |
 | `providers/` | 外部 AI 與雲端服務：文字 AI（LLM）、雲端語音辨識、CLI 供應商、端點與金鑰、請求與診斷 | `ai_providers.py`、`llm_config.py`、`cloud_api_worker.py` |
 | `glossary/` | 詞庫（術語庫）：資料、匯入、查詢與啟用、建庫與學習、詞庫校對 | `terminology.py`（執行時的詞庫快照與替換）、`glossary_proofread.py`（校對頁，句子塊在 `proofread_blocks.py`） |
@@ -28,7 +29,7 @@
 | `design/` | 軟體本身的外觀與共用控制項：主題與配色、QSS、圖示、字型層級、介面動效 | `ui_theme.py`（主題定義）、`theme_manager.py`（套用） |
 | `local_models/` | 本機模型：模型清單與健康狀態、下載與儲存、模型工坊頁面、各模型支援哪些語言 | `model_registry.py`、`model_workshop.py`、`model_languages.py` |
 | `system/` | 這台電腦的執行環境：Python 執行環境登記與檢查、子程序、硬體、作業系統差異 | `processes.py`、`runtime_registry.py`、`environment.py` |
-| `storage/` | 使用者資料：設定檔、快取清點與清理、舊資料辨識、原子寫檔 | `settings.py`、`storage_service.py` |
+| `storage/` | 使用者資料：設定檔、快取清點與清理、舊資料辨識、原子寫檔、清掉 UTF-8 寫不出的半個字元 | `settings.py`、`storage_service.py` |
 | `container/` | 容器入口、模型路徑和容器內秘密轉接 | `launch.py` |
 | `diagnostics/` | 不改變行為的觀測：啟動與延遲追蹤、卡頓監看、程序紀錄、建置身分、診斷報告 | `startup_trace.py`、`build_identity.py` |
 | `local_mcp/` | 本機 MCP：讓外部 AI 用戶端在使用者核准下讀寫工程 | `mcp_bridge.py`、`mcp_stdio.py` |
@@ -53,7 +54,7 @@
 畫面與入口      app/  →  studio/
 功能            recognition/ providers/ glossary/ subtitle_rules/ projects/ timeline/
                 playback/ media/ exports/ caption_style/ caption_design/ rendering/
-                cover/ local_models/ local_mcp/ puppet/
+                cover/ local_models/ local_mcp/ puppet/ automation/
 共用基礎        design/（外觀）  system/  storage/  diagnostics/  根目錄模組
 驗收            acceptance/（只由驗收旗標與明確的驗收掛鉤延遲載入）
 ```

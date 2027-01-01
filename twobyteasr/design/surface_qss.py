@@ -37,26 +37,8 @@ QFrame#contextPanel QGroupBox::title {{ subcontrol-origin: margin; subcontrol-po
     left: 0; padding: 0; color: {t.text}; }}
 /* 2026-10-23: the 视频 panel (design C) is styled in design/soft_qss.py. */
 QFrame#timelineHost {{ background: {t.timeline}; border: 0; border-top: 1px solid {t.border}; }}
-QLabel#projectLibraryBrand {{ font-family: {TITLE_FONT_STACK}; font-size: {TYPE_SCALE['display']}px; font-weight: {WEIGHT_SCALE['heavy']}; }}
-QLabel#projectLibraryTitle {{ font-family: {TITLE_FONT_STACK}; font-size: {TYPE_SCALE['heading1']}px; font-weight: {WEIGHT_SCALE['heavy']}; }}
-QLabel#resumeProjectTitle {{ font-family: {TITLE_FONT_STACK}; font-size: {TYPE_SCALE['display']}px; font-weight: {WEIGHT_SCALE['heavy']}; }}
-QLabel#projectCardTitle {{ font-size: 14px; font-weight: 600; }}
-QLabel#projectCardMeta, QLabel#resumeProjectMeta {{ font-size: 12px; font-weight: 400; color: {t.text_secondary}; }}
-QToolButton#recentProjectCard, QFrame#resumeProjectCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {r['surface']}px; }}
-QToolButton#recentProjectCard:hover {{ background: {t.control_background}; border-color: {t.border_strong}; }}
-QToolButton#recentProjectCard:focus {{ border: 2px solid {t.focus}; }}
-QToolButton#recentProjectCard:checked {{ background: {t.accent_soft}; border: 2px solid {t.accent}; }}
-QToolButton#recentProjectCard:checked:hover {{ background: {t.accent_soft}; border: 2px solid {t.accent}; }}
-QToolButton#projectListRow:checked {{ background: {t.accent_soft}; border: 1px solid {t.accent}; }}
 QFrame#libraryManageBar {{ background: {t.surface}; border: 1px solid {t.accent}; border-radius: {r['surface']}px; }}
 QLabel#libraryManageCount {{ font-size: 13px; font-weight: 700; color: {t.text}; }}
-QPushButton#libraryManageAction {{ min-height: 34px; padding: 0 16px; border-radius: {r['control']}px;
-    background: {t.panel}; color: {t.text}; border: 1px solid {t.border_strong}; font-weight: 600; }}
-QPushButton#libraryManageAction:hover {{ background: {t.selected}; border-color: {t.text_muted}; color: {t.text}; }}
-QPushButton#libraryManageDanger {{ min-height: 34px; padding: 0 16px; border-radius: {r['control']}px;
-    background: {t.danger_soft}; color: {t.danger}; border: 1px solid {t.danger}; font-weight: 700; }}
-QPushButton#libraryManageDanger:hover {{ background: {t.danger}; color: {t.surface}; }}
-QPushButton#libraryManageDanger:disabled {{ color: {t.disabled}; border-color: {t.border}; background: {t.panel}; }}
 QTabWidget#contextDrawer QTabBar::tab {{ min-width: 36px; min-height: 32px; padding: 2px 4px; font-size: 12px; }}
 QTabWidget#contextDrawer[tabMode="icon"] QTabBar::tab {{ min-width: 36px; max-width: 44px; min-height: 32px; padding: 2px 4px; }}
 QFrame#settingsSurface {{ background: transparent; border: 0; border-radius: 0; }}

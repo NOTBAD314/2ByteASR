@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, QPoint, QSettings, Qt, Signal
 
-from ..i18n import bind_text, tr
+from ..i18n import tr
 
 KEY = 'studio/picture_bar_layout'               # UI state (QSettings), not the settings schema
 FULL, INLINE, HIDDEN = 'full', 'inline', 'hidden'
@@ -133,8 +133,8 @@ class PictureBarLayout(QObject):
             button.setObjectName('studioTool')
             button.setProperty('barMenu', True)
             install_themed_icon(button, 'fa5s.image')          # 「更多」 beside it is the bar's 「⋯」
-            for name in ('toolTip', 'accessibleName'):
-                bind_text(button, '画面工具：标尺、3D 视图和截图；窗口窄时画质和音量也在这里', property=name)
+            from .toolbar_more_menu import describe_picture_tools
+            describe_picture_tools(page)
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
             button.setIconSize(QSize(16, 16))
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)

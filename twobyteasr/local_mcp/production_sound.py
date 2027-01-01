@@ -324,7 +324,10 @@ def _cut(working, lane, moments) -> None:
                     (at - clip.timeline_in_ms) * clip.playback_rate)
                 clip.timeline_out_ms = right.timeline_in_ms = at
                 lane.clips.append(right)
-            elif at < picture[1].timeline_out_ms:       # another sound of the same picture may have cut it there
+            # Splitting a picture also creates siblings on its other streams.
+            # Their audio edges are synced after this loop. Trust the current
+            # picture bounds so another stream cannot split the same edge twice.
+            elif picture[1].timeline_in_ms < at < picture[1].timeline_out_ms:
                 _split(working, *picture, at)
 
 

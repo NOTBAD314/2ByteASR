@@ -443,6 +443,40 @@ class ObjectMask:
                    color, bool(record.get('above_text', False)), strength, max(-64, min(64, int(record.get('edge', 0)))))
 
 
+def union_region(regions, *, scratch=None):
+    """Combine region_alpha results using the same pixelwise maximum as full-size mattes.
+
+    Any inverted mask covers everything outside its box. Only the intersection of
+    those boxes can still contain partially or completely uncovered pixels.
+    """
+    if len(regions) == 1:
+        return regions[0]
+    inverted = [box for box, _, outside in regions if outside]
+    if inverted:
+        left, top, right, bottom = zip(*inverted)
+        x, y, r, b = max(left), max(top), min(right), min(bottom)
+    else:
+        boxes = [box for box, alpha, _ in regions if alpha.size]
+        if not boxes:
+            return (0, 0, 0, 0), None, 0
+        left, top, right, bottom = zip(*boxes)
+        x, y, r, b = min(left), min(top), max(right), max(bottom)
+    if r <= x or b <= y:
+        return (0, 0, 0, 0), None, 255
+    count = (b-y)*(r-x)
+    if scratch is None or scratch.size < count:
+        scratch = np.empty(count, np.uint8)
+    union = scratch[:count].reshape(b-y, r-x)
+    union.fill(0)
+    for (mx, my, mr, mb), alpha, _ in regions:
+        x0, y0, x1, y1 = max(x, mx), max(y, my), min(r, mr), min(b, mb)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        patch = union[y0-y:y1-y, x0-x:x1-x]
+        np.maximum(patch, alpha[y0-my:y1-my, x0-mx:x1-mx], out=patch)
+    return (x, y, r, b), union, 255 if inverted else 0
+
+
 def effect_size(size, strength, use):
     """Scale radius and block size with the picture. Strength 32 is the original mosaic."""
     shortest = min(size)

@@ -10,6 +10,7 @@ from ..projects.unified_document import attached
 
 
 _KEY = 'locked_speakers'
+_LEGACY = 'subtitle_track_locks'
 
 
 class _SetCaptionLocks(QUndoCommand):
@@ -18,15 +19,21 @@ class _SetCaptionLocks(QUndoCommand):
         self.project = project
         self.before = None if before is None else list(before)
         self.after = sorted(after)
+        legacy = read_value(project, 'studio_state', _LEGACY)
+        self.previous = None if legacy is None else list(legacy)
+        self.remaining = [key for key in legacy or () if key in self.after]
 
     def _apply(self, value):
+        keys = {_KEY} if self.previous is None else {_KEY, _LEGACY}
         with state_for(self.project).transaction(
                 self.project, action_id='caption.track_locks', dirty=DirtyDomain.AUTOSAVE,
-                studio_state_keys={_KEY}, replace_state_keys={_KEY}, snapshot_cues=False):
+                studio_state_keys=keys, replace_state_keys=keys, snapshot_cues=False):
             if value is None:
                 self.project.studio_state.pop(_KEY, None)
             else:
                 self.project.studio_state[_KEY] = list(value)
+            if self.previous is not None:
+                self.project.studio_state[_LEGACY] = list(self.remaining if value is self.after else self.previous)
 
     def redo(self):
         self._apply(self.after)
@@ -38,7 +45,10 @@ class _SetCaptionLocks(QUndoCommand):
         # No comparison of unrelated captions or recognition evidence. Undo must
         # restore an absent key as absent, including the first lock of a new file.
         old = [] if self.before is None else [self.before]
-        return [[['studio_state', _KEY], old, [self.after]]]
+        changes = [[['studio_state', _KEY], old, [self.after]]]
+        if self.previous is not None and self.previous != self.remaining:
+            changes.append([['studio_state', _LEGACY], [self.previous], [self.remaining]])
+        return changes
 
 
 def install(page):
@@ -51,7 +61,8 @@ def install(page):
         project = timeline.project
         if project is None or page.project is not project or attached(project) is None:
             return
-        current = set(read_value(project, 'studio_state', _KEY) or ())
+        from ..timeline.studio_caption_timeline import locked_caption_speakers
+        current = locked_caption_speakers(project)
         if current != timeline.locked_speakers:
             timeline.locked_speakers = current
             timeline.update()
@@ -70,6 +81,8 @@ def toggle(timeline, members, *, locked):
         (current.difference_update if locked else current.update)(members)
         if project:
             project.studio_state[_KEY] = sorted(current)
+            if locked and _LEGACY in project.studio_state:
+                project.studio_state[_LEGACY] = [s for s in project.studio_state[_LEGACY] if s not in members]
         timeline.subtitle_lock_changed.emit()
         return
     page = getattr(timeline, '_fx_page', None)
@@ -77,9 +90,11 @@ def toggle(timeline, members, *, locked):
         timeline.edit_blocked.emit(tr('工程已变化，未修改字幕轨道锁定状态。'))
         return
     before = read_value(project, 'studio_state', _KEY)
-    after = set(before or ())
+    from ..timeline.studio_caption_timeline import locked_caption_speakers
+    current = locked_caption_speakers(project)
+    after = current.copy()
     (after.difference_update if locked else after.update)(members)
-    if after == set(before or ()):
+    if after == current:
         return
     try:
         page.undo_stack.push(_SetCaptionLocks(project, before, after, not locked))

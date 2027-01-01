@@ -29,8 +29,13 @@ import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LOCK_PATH = PROJECT_ROOT / "dependencies.lock.json"
-WHEELS = PROJECT_ROOT / "wheels"
-PYTHON = PROJECT_ROOT / ".venv-main" / "Scripts" / "python.exe"
+# A linked source tree may use the checkout's existing interpreter and
+# offline wheelhouse. Only the disposable fixture slots below are writable.
+DEPS_ROOT = PROJECT_ROOT
+if not (PROJECT_ROOT / ".venv-main").is_dir() and Path(sys.prefix).name == ".venv-main":
+    DEPS_ROOT = Path(sys.prefix).parent
+WHEELS = DEPS_ROOT / "wheels"
+PYTHON = DEPS_ROOT / ".venv-main" / "Scripts" / "python.exe"
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "win32" or not PYTHON.is_file(),
@@ -109,7 +114,7 @@ def _make_venv(tmp_path, name, *, base_python=None):
     return target / "Scripts" / "python.exe"
 
 
-MOSS_BASE_PY = PROJECT_ROOT / ".venv-moss" / "Scripts" / "python.exe"
+MOSS_BASE_PY = DEPS_ROOT / ".venv-moss" / "Scripts" / "python.exe"
 
 
 def _moss_venv(tmp_path, name):
@@ -120,7 +125,7 @@ def _moss_editable_offline(python):
     """editable 安装 MOSS（--no-deps + --no-build-isolation，离线）。"""
     _pip_offline(python, ["setuptools==80.9.0", "wheel==0.45.1"])
     return subprocess.run(
-        [str(python), "-m", "pip", "install", "--no-index", "--no-deps",
+        [str(python), "-I", "-m", "pip", "install", "--no-index", "--no-deps",
          "--no-build-isolation",
          "-e", str(PROJECT_ROOT / "third_party" / "MOSS-Transcribe-Diarize")],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -130,7 +135,9 @@ def _moss_editable_offline(python):
 
 def _pip_offline(python, specs):
     result = subprocess.run(
-        [str(python), "-m", "pip", "install", "--no-index",
+        # Ignore the caller's PYTHONPATH: a package in the pytest process
+        # must not satisfy a requirement of this deliberately separate venv.
+        [str(python), "-I", "-m", "pip", "install", "--no-index",
          "--find-links", str(WHEELS)] + specs,
         capture_output=True, text=True, encoding="utf-8", errors="replace",
         timeout=600,
@@ -148,7 +155,7 @@ FIRERED_CHAIN = ["kaldiio==2.18.1", "kaldi-native-fbank==1.22.3",
                  "soundfile==0.14.0", "sentencepiece==0.2.2",
                  "textgrid==1.6.1"]
 MAIN_RUNTIME = MAIN_CONTRACT + FIRERED_CHAIN + [
-    "torch==2.11.0+cpu", "torchaudio==2.11.0+cpu"]
+    "torch==2.11.0+cpu", "torchaudio==2.11.0+cpu", "speechbrain==1.0.3", "psutil==7.2.2"]
 
 
 def _probe_with(monkeypatch, role, python_executable):
@@ -164,6 +171,8 @@ def _probe_with(monkeypatch, role, python_executable):
 def test_contract_reader_matches_lock(tmp_path):
     """Python reader 与 dependencies.lock.json 同源（无硬编码版本）。"""
     contract = env_module.environments_contract("main")
+    assert {f"{name}=={version}" for name, version in contract["packages"].items()} <= {
+        spec.replace("-", "_") for spec in MAIN_RUNTIME}
     assert contract["packages"]["transformers"] == "4.57.6"
     assert contract["packages"]["huggingface_hub"] == "0.36.2"
     contract = env_module.environments_contract("moss")
@@ -575,9 +584,16 @@ def test_case_f_moss_broken_does_not_block_firered_only(tmp_path, monkeypatch):
     monkeypatch.setattr(env_module, "environment_interpreter",
                         lambda _role: str(main_python))
     env_module.reset_preflight_cache()
+    # The current queue binds the actual input file before it calls the pipeline.
+    import wave
+    source = tmp_path / "audio.wav"
+    with wave.open(str(source), "wb") as wav:
+        wav.setparams((1, 2, 16000, 0, "NONE", ""))
+        wav.writeframes(bytes(32000))
     result = service_module.run_media_queue(
-        ["media.mp4"],
+        [str(source)],
         _legacy=_fake_legacy("firered")(),
         _pipeline=_fake_pipeline()(),
     )
-    assert result.exit_code == 0, "firered-only 配置不得被 moss 缺失阻断"
+    assert result.exit_code == 0, ("firered-only 配置不得被 moss 缺失阻断", result.results)
+    assert len(result.results) == 1 and result.results[0].media_path == str(source)

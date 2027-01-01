@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from . import response_json
+from ..storage.half_characters import whole
 from ..recognition.asr_capabilities import AUDIO_LANGUAGE_CODES as LANGUAGE_HINT_CODES
 from ..recognition.asr_capabilities import QWEN3_FILE_LANGUAGE_CODES
 
@@ -337,6 +338,25 @@ class SentenceRevisions:
                     native_diarization=self.native)
 
 
+def _refusal_body(body):
+    """A refusal may be JSON or one complete SSE event, even for HTTP 400."""
+    from .provider_stream import sse_data
+    if not 0 < len(body) <= 16384:
+        return b"{}"
+    raw = bytes(body)
+    if raw.lstrip().startswith(b'{'):
+        return raw
+    try:
+        frames = list(sse_data([raw], {}))
+    except ValueError:
+        return b"{}"
+    if len(frames) == 2 and frames[-1] == '[DONE]':
+        frames.pop()
+    if len(frames) != 1 or frames[0] == '[DONE]':
+        return b"{}"  # ambiguous: never turn this into a cached gap or permission to resubmit
+    return frames[0].encode('utf-8')
+
+
 def _flash_http_error(response, endpoint=None):
     from .provider_stream import retry_after_seconds
     status = response.status_code
@@ -349,19 +369,22 @@ def _flash_http_error(response, endpoint=None):
             body.extend(part)
             if len(body) > 16384:
                 break
-        detail = response_json.loads(body) if 0 < len(body) <= 16384 else {}
-    except (AttributeError, ValueError, OSError):
-        detail = {}
+        envelope = _refusal_body(body)
+        detail = response_json.loads(envelope)
+    except (AttributeError, ValueError, OSError, RecursionError):
+        envelope, detail = b"{}", {}
     # 2026-12-31: a refusal showed nothing but its number; the service says why.
     from .dashscope_service import explain
     from .recorded_job import refusal
     from .api_endpoints import EndpointInputError, parse_dashscope_address
     endpoint = endpoint or {}
-    code, message, _trace = refusal(getattr(response, "headers", None) or {}, bytes(body[:16384]) or b"{}",
+    code, message, _trace = refusal(getattr(response, "headers", None) or {}, envelope,
                                     str(endpoint.get("api_key") or ""))
     said = "：".join(part for part in (code, message) if part)
     error = ASRProtocolError(f"Qwen Flash HTTP {status}" + (f"（{said}）" if said else ""), category)
     error.code = code
+    error.http_status = status
+    error.provider_message = message
     try:
         place = parse_dashscope_address(str(endpoint.get("url") or ""))
         host, region = place.host, place.region_label
@@ -427,7 +450,7 @@ def flash(audio, endpoint, *, check=lambda: None, requests_module=None):
                 for data in sse_data(response.iter_content(65536), {}, lambda: (check(), False)[1]):
                     if data == '[DONE]':
                         break
-                    packet = response_json.loads(data)
+                    packet = whole(response_json.loads(data))
                     packets.append(packet)
                     revisions.consume(packet)
             else:

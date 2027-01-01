@@ -207,6 +207,7 @@ class LongMediaPipeline:
         self.speech_regions = []
         self.piece_vad=False;self.vad_by_index={};self.vad_events={};self.vad_execution_by_index={};self.vad_execution={}
         self.inputs, self.futures, self.coarse, self.results = {}, {}, {}, {}
+        self.settled_names = set()          # one spelling per name over all pieces (one_spelling.py)
         self._shard_tokens = {}
         self.total = 0
         self.extra_nodes = set()
@@ -820,6 +821,13 @@ class LongMediaPipeline:
             except (TypeError, ValueError):
                 return False
 
+        from ..glossary.terminology import runtime_snapshot
+        from ..subtitle_rules.one_spelling import unify_segments
+        with self.lock:
+            heard=[str(row.get('text') or '') for number,other in self.results.items() if number!=index
+                   for row in other.primary]
+            segments=unify_segments(segments,runtime_snapshot(self.legacy),language=context.task_language,
+                record=self.legacy.record_run_event,heard=heard,settled=self.settled_names)
         source_segments = segments
         segments = copy.deepcopy(segments)
         segments=apply_source_terms(segments,self.legacy)
@@ -857,11 +865,13 @@ class LongMediaPipeline:
                         if group_workers is not None and _supports_kwarg(self.legacy.group_subtitles, 'max_workers')
                         else {})
         from . import last_good_result
+        # Once more: 五十三 and 五十四 became 53 and 54 since the rows were prepared.
+        segments=prepare_effective_sources(segments,speech_regions=self.speech_regions)
         cues=self._step(index,'grouped','断句',lambda:last_good_result.grouped(
             lambda:self.legacy.group_subtitles(segments,
                 firered_tokens=tokens,speech_regions=speech,protect_all_source_boundaries=False,
                 cache_context=cache,use_ai=self.text_plan.group,provider_snapshot=context.provider_snapshot,
-                **group_kwargs),segments,self.legacy,context,self.text_plan.group))
+                **group_kwargs),segments,self.legacy,context,self.text_plan.group,tokens))
         from . import mai_boundaries
         if context.task_language == 'zh' and mai_boundaries.enabled(context, self.legacy):
             last_good_result.optional(lambda: mai_boundaries.repair_pauses(cues, segments, self.audio, self.legacy),

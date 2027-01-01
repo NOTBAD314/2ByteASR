@@ -7,8 +7,6 @@ shared 16 kHz audio (``load_shared_audio``).  A parameter that changes model
 output must be part of the stage signature.
 """
 
-# 显式导入本模块使用的 stdlib，不依赖 ``from subtitle_core import *`` 泄漏。
-# （subtitle_core 删除任何"看似无用"的导入都会让隐式依赖在运行期 NameError。）
 import hashlib
 import json
 import io
@@ -23,12 +21,27 @@ import time
 import uuid
 from contextlib import ExitStack, contextmanager
 
-# The core owns runtime configuration; these imports preserve the existing public contract.
-from subtitle_core import *  # noqa: F401,F403
+from twobyteasr.recognition.pipeline_defaults import (
+    AUDIO_SAMPLE_RATE, CACHE_SCHEMA_VERSION, CACHE_STAGE_VERSIONS, CONTENT_DOMAIN_HINT,
+    FIRERED_CHUNK_SECONDS, FIRERED_CHUNK_STEP_SECONDS, GROUP_LOGIC_VERSION, MAX_SUBTITLE_CHARS,
+    MAX_SUBTITLE_SECONDS, PIPELINE_BUILD_ID, POLISH_LOGIC_VERSION, PREFERRED_MAX_SUBTITLE_CHARS,
+    QWEN_ASR_AUDIO_PAD_SECONDS, QWEN_ASR_CHUNK_SECONDS, QWEN_ASR_MAX_NEW_TOKENS, STARTUP_SELF_TEST_ID,
+    TIMING_LOGIC_VERSION,
+)
+from twobyteasr.recognition.pipeline_environment import (
+    CACHE_ROOT, FIRERED_ASR_BACKEND, FIRERED_MODEL_DIR, GAME_PROFILES_PATH, GLOSSARY_PATH,
+    LEARNED_TERMS_PATH, QWEN_ASR_BATCH_SIZE, QWEN_ASR_MODEL, RUN_LOG_ROOT, USE_QWEN_ASR_REFERENCE,
+)
+from twobyteasr.recognition.review_items import capture_review_items, extend_review_items
+from ..recognition.pipeline_compat import legacy_attribute as __getattr__, legacy_callback
 from twobyteasr.recognition import reporting as task_reporting
 from twobyteasr.system.processes import popen_hidden_subprocess, run_hidden_subprocess
 from twobyteasr.recognition.run_context import get_runtime_context
 
+enabled_game_lexicon_signature = legacy_callback("enabled_game_lexicon_signature")
+runtime_content_profile_signature = legacy_callback("runtime_content_profile_signature")
+
+RUN_EVENT_LOG_PATH = get_runtime_context().event_log_path
 _EVENT_LOG_LOCK = threading.Lock()
 _EVENT_LOG_SESSION_LEASE = None
 _EVENT_LOG_SESSION_PATH = ""
@@ -96,13 +109,19 @@ def file_digest(path):
 
 
 def _runtime_secret_values():
+    from subtitle_core import DASHSCOPE_API_KEY, HF_TOKEN, polish_llm_settings, group_llm_settings
     runtime_keys = []
     for resolver in (polish_llm_settings, group_llm_settings):
         try:
             runtime_keys.append(resolver().get("api_key", ""))
         except Exception:
             pass
-    return tuple(secret for secret in (DASHSCOPE_API_KEY, HF_TOKEN, *runtime_keys) if secret)
+    # Some legacy workers inject an override on the stage itself. Redact
+    # both that value and the active facade's value, including after a switch.
+    candidates = (DASHSCOPE_API_KEY, HF_TOKEN, globals().get("DASHSCOPE_API_KEY"),
+                  globals().get("HF_TOKEN"), *runtime_keys)
+    values = dict.fromkeys(value for value in candidates if isinstance(value, str) and value)
+    return tuple(sorted(values, key=len, reverse=True))
 
 
 # One event redacts every string in its payload. Resolving the secrets (two
@@ -636,7 +655,7 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None, *, whole_fi
         base['prompt_echo'] = 1  # 2026-12-25: answers kept before this may hold the prompt itself
         policy = (runtime_context.recognition_snapshot or {}).get('language_recovery_policy') or {}
         if policy.get('explicit_local_range'):
-            base['local_range_contract'] = 'local-language-range-v3-measured-window-timing'
+            base['local_range_contract'] = 'local-language-range-v4-checked-window-receipts'
     if stage in {'grouped','grouped_local','final_timing'}:
         from ..subtitle_rules.grouping_quality import QUALITY_VERSION
         base['grouping_quality_version'] = QUALITY_VERSION
@@ -1304,27 +1323,3 @@ def cleanup_old_cache():
     StorageService, which rechecks those conditions for each registered file.
     Keep this legacy entry callable without starting cleanup in an active job.
     """
-
-
-import sys as _sys
-import subtitle_core as _core
-for _name in __all__:
-    setattr(_core, _name, globals()[_name])
-# ``twobyteasr.recognition.cache`` may be imported before the compatibility facade.  In that
-# circular-import order the extracted stage modules have already executed their
-# ``from subtitle_core import *`` while cache helpers were still unavailable.
-# Backfill the public helpers so direct package imports behave exactly like the
-# normal launcher import order.
-for _module_name in (
-    "twobyteasr.recognition.asr",
-    "twobyteasr.subtitle_rules.correction",
-    "twobyteasr.subtitle_rules.segmentation",
-    "twobyteasr.subtitle_rules.timing",
-    "twobyteasr.subtitle_rules.output",
-):
-    _module = _sys.modules.get(_module_name)
-    if _module is not None:
-        for _name in __all__:
-            if not hasattr(_module, _name):
-                setattr(_module, _name, globals()[_name])
-del _core, _module, _module_name, _name, _sys

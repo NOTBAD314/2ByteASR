@@ -229,6 +229,10 @@ def _picker_steps(window, roles):
     """The model pickers with every card, so that an opening shows real cards in its first frame."""
     if window._recognition_page_deferred or window._modal_host.isVisible():
         return
+    if 'twobyteasr.local_models.model_workshop' not in sys.modules:
+        from .studio_module_preload import import_module
+        import_module('twobyteasr.local_models.model_workshop')
+        yield
     if window.built_page('workshop') is None:
         window.workshop_page               # the first model picker needs it; alone it is half as long
         yield
@@ -302,6 +306,10 @@ def _history_steps(window):
 def _term_library_steps(window):
     # 2026-11-18: its first visit imported the glossary modules and built the
     # library after the switch (320-530 ms); see TermLibraryPage.prepare_hidden_steps.
+    if 'twobyteasr.glossary.main_ui_glossary' not in sys.modules:
+        from .studio_module_preload import import_module
+        import_module('twobyteasr.glossary.main_ui_glossary')
+        yield
     prepare = getattr(getattr(window, 'term_library_page', None), 'prepare_hidden_steps', None)
     if prepare is not None:
         yield from prepare()
@@ -443,6 +451,26 @@ def _editor_idle(window) -> bool:
             and not getattr(page, '_project_opening_path', '')
             and not getattr(getattr(page, '_readiness', None), 'active', False)
             and bool(getattr(page.video, '_paused', False)) and not recent_gui_interaction(.6))
+
+
+def prepare_artwork(window, page):
+    """Warm one part of a layer card at a time, only after the editor is ready and quiet."""
+    from .studio_module_preload import import_module
+    from ..studio.studio_workspace import prepare_artwork_cards
+
+    def steps():
+        for module in ('studio.text_card', 'studio.text_canvas_editor', 'studio.shape_card', 'studio.shape_pen_editor'):
+            import_module('twobyteasr.' + module)
+            yield
+        yield from prepare_artwork_cards(page)
+
+    def allowed():
+        return (not page._close_requested and window.built_page('studio') is page
+                and not getattr(window.__dict__.get('_studio_loading_session'), 'active', False)
+                and _editor_idle(window))
+
+    runner = page._artwork_preparation = IdlePreparation(page, steps(), allowed=allowed)
+    runner.start()
 
 
 def start_opening_modules(window) -> IdlePreparation:

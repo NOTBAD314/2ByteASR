@@ -58,14 +58,15 @@ def test_each_transform_value_has_its_own_keyframe_button_and_keyed_edits_record
 
 def test_rough_cut_methods_stack_at_the_docked_panel_width():
     from PySide6.QtWidgets import QApplication
-    from twobyteasr.studio.rough_cut_ui import WIDE_CARDS_AT, RoughCutControlBar
+    from twobyteasr.studio.cut_panel import CutPanel
     app = QApplication.instance() or QApplication([])
-    bar = RoughCutControlBar()
+    bar = CutPanel()
     try:
         bar.resize(451, 600); bar.show(); app.processEvents()
-        assert WIDE_CARDS_AT > 480 and bar._wide is False
-        rows = [bar.card_grid.getItemPosition(bar.card_grid.indexOf(card))[:2] for card in bar.cards]
-        assert rows == [(0, 0), (1, 0), (2, 0)]
+        rows = [row.geometry() for row in bar.kinds.values() if row.isVisible()]
+        assert len(rows) >= 3 and len({row.x() for row in rows}) == 1
+        assert all(a.bottom() < b.top() for a, b in zip(rows, rows[1:]))
+        assert all(0 < row.width() <= bar.width() for row in rows)
     finally:
         bar.close(); bar.deleteLater(); app.processEvents()
 

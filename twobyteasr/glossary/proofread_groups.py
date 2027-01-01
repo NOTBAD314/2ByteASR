@@ -2,7 +2,8 @@
 
 
 def group_rows(rows, entries, project, *, bilingual=False):
-    cues = {cue.id: cue for cue in project.cues} if project is not None else {}
+    from ..projects.document_read import read_records_only
+    cues = {cue.id: cue for cue in read_records_only(project)}
     entry_by_key = {entry.key: entry for entry in entries}
     groups = {}
     for row in rows:

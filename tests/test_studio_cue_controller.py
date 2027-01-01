@@ -5,6 +5,8 @@ from time import perf_counter
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from tests.studio_page_lifetime import dispose_test_pages  # noqa: F401
+
 from PySide6.QtCore import QObject, Signal, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractItemView, QApplication
@@ -329,12 +331,19 @@ def test_text_translation_timing_and_speaker_keep_one_undo_each(
     page.undo_stack.redo()
     assert page.project.cues[0].text == "修改文本"
 
+    from twobyteasr.projects.document_read import read_records
+    from copy import deepcopy
+    before = deepcopy(dict(read_records(page.project)))
+    previous = deepcopy(page.project.generation_metadata.get("translations"))
     page.undo_stack.clear()
     assert controller.set_translation("a", "First")
     assert page.undo_stack.count() == 1
     assert page.project.generation_metadata["translations"]["a"] == "First"
+    assert read_records(page.project)["a"]["text"] == "First"
     page.undo_stack.undo()
-    assert "a" not in page.project.generation_metadata["translations"]
+    # Undoing the first translation also restores the absence of the old table.
+    assert page.project.generation_metadata.get("translations") == previous
+    assert dict(read_records(page.project)) == before and "a" not in read_records(page.project)
 
     page.undo_stack.clear()
     assert controller.set_timing("a", 100, 1_300)
@@ -418,8 +427,10 @@ def test_controller_mutation_survives_save_and_reopen(tmp_path, monkeypatch):
     app = _app()
     page = _page(tmp_path, monkeypatch)
     target = page.project_path
+    from tests.test_studio_manual_save import drain
     page.cue_controller.set_text("a", "保存后文本")
     page.save()
+    drain(page)
     assert load_project(target).cues[0].text == "保存后文本"
     _finish(page)
 

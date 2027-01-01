@@ -591,7 +591,8 @@ def test_separated_voices_are_lowered_on_their_own_tracks(film):
     assert len(recording_volumes(at.project)) == 1                                 # the picture and its own sound stay whole
 
 
-def test_a_voice_on_the_recordings_second_sound_track(film):
+@pytest.mark.parametrize("game_muted", [False, True])
+def test_a_voice_on_the_recordings_second_sound_track(film, game_muted):
     """Screen recorders keep the game and the voice apart: both are heard, both follow one picture."""
     def recorded(voice, seconds):
         game, out = write(voice.with_name('game.wav'), tone(seconds, -40, 200)), voice.with_suffix('.mkv')
@@ -601,13 +602,32 @@ def test_a_voice_on_the_recordings_second_sound_track(film):
         return out
     at = film([-20, -20, -8, -20], wrapped=recorded)
     from twobyteasr.timeline.studio_media_commands import media_graph_command
-    at.page.undo_stack.push(media_graph_command(at.project, '打开人声', lambda working: [        # it starts silent
-        setattr(track, 'muted', False) for track in working.audio_tracks]))
+
+    def enable_voice(working):
+        for track in working.audio_tracks:
+            track.muted = game_muted and track.stream_ordinal != 1
+            if track.muted and track.clips:
+                track.clips[0].gain_db = -3.
+
+    at.page.undo_stack.push(media_graph_command(at.project, '打开人声', enable_voice))
+    saved, steps = at.project.to_dict(), at.page.undo_stack.count()
     done = at.job('lower_loud_lines')
     assert [row['cue_id'] for row in done['lowered']] == ['c3'] and done['lowered'][0]['edit_id']
     assert spoken(at, 4) == pytest.approx([-20, -20, done['target_db'], -20], abs=.4)
     voice = next(track for track in at.project.audio_tracks if track.stream_ordinal == 1)
     assert [(clip.timeline_in_ms, round(clip.gain_db)) for clip in voice.clips] == [(0, 0), (2850, -9), (4150, 0)]
+    pictures = at.project.video_tracks[0].clips
+    assert [(p.timeline_in_ms, p.timeline_out_ms) for p in pictures] == [(0, 2850), (2850, 4150), (4150, 6000)]
+    for stream in (0, 1):
+        lane, = (track for track in at.project.audio_tracks if track.clips and track.clips[0].stream_index == stream)
+        assert [(c.linked_video_clip_id, c.source_in_ms, c.source_out_ms, c.timeline_in_ms, c.timeline_out_ms)
+                for c in lane.clips] == [(p.id, p.source_in_ms, p.source_out_ms, p.timeline_in_ms, p.timeline_out_ms)
+                                         for p in pictures]
+        if stream == 0 and game_muted:
+            assert lane.muted and [c.gain_db for c in lane.clips] == [-3., -3., -3.]
+    assert at.page.undo_stack.count() == steps + 1
+    at.page.undo_stack.undo()
+    assert changed(saved, at.project.to_dict()) == []
 
 
 def test_a_line_that_is_not_there_or_not_loud_is_named(film):

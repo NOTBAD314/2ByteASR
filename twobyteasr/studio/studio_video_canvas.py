@@ -1004,3 +1004,8 @@ class MpvCanvas(
             workers=(self._web_overlay_thread, self._video_overlay_thread, subtitle_thread),
             controller=detached)
         return detached
+
+
+if os.environ.get("TWOBYTEASR_NATIVE_PLAYBACK") == "1" or os.environ.get("TWOBYTEASR_MEDIA_RUNTIME") == "1":
+    from ..playback.native_engine import canvas_type
+    MpvCanvas = canvas_type(MpvCanvas)

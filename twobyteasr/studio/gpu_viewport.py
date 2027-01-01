@@ -24,7 +24,8 @@ How it stays out of the way
   other, so dragging a control never builds a queue.
 * In ``surface`` mode the surface is released on the worker before the native window goes away
   (hide, close, a re-parenting that changes the window id, deletion of a parent). The Qt thread
-  waits for that, for at most ``RELEASE_SECONDS``.
+  waits for that, for at most ``RELEASE_SECONDS``. A stuck worker keeps its own hidden native
+  window until release, independent of the widget and its ancestors.
 * When the engine is switched off, missing, or fails, the widget shows a line of text saying so
   and emits ``unavailable``; nothing else in the application depends on it.
 
@@ -38,8 +39,8 @@ import logging
 import sys
 import threading
 
-from PySide6.QtCore import QEvent, QObject, QRectF, Qt, Signal
-from PySide6.QtGui import QImage, QPainter, QPlatformSurfaceEvent
+from PySide6.QtCore import QEvent, QObject, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QImage, QPainter, QPlatformSurfaceEvent, QWindow
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from ..i18n import tr
@@ -69,6 +70,30 @@ def fit_rect(frame_width, frame_height, width, height) -> tuple:
     else:
         fitted = (height * frame_width / frame_height, float(height))
     return (width - fitted[0]) / 2, (height - fitted[1]) / 2, fitted[0], fitted[1]
+
+
+# Only the GUI thread owns these. Neither a Python reference to a QWidget
+# nor ignoring its close event keeps a native *child* alive at parent teardown.
+_retiring = set()
+
+
+class _RetiringWindows(QTimer):
+    def __init__(self, thread, windows):
+        super().__init__()
+        self.thread_owner, self.windows = thread, windows
+        _retiring.add(self)
+        self.timeout.connect(self._check)
+        self.start(50)
+
+    def _check(self):
+        if self.thread_owner.is_alive():
+            return
+        self.stop()
+        for window in self.windows:
+            window.deleteLater()
+        self.windows = ()
+        _retiring.discard(self)
+        self.deleteLater()
 
 
 class _SurfaceWatcher(QObject):
@@ -124,12 +149,14 @@ class GpuViewportWidget(QWidget):
         self._scene = None              # (text, width, height, scale) not drawn yet
         self._last_scene = None         # the scene on screen, drawn again after a resize or an expose
         self._window = 0                # native handle to draw into; 0 = hidden
+        self._target = None             # detachable native child, owned on the GUI thread
         self._probe_window = None       # throwaway window for finding out the mode
         self._probe_handle = 0
         self._size = (0, 0)             # physical pixels
         self._dirty = False             # the window needs the last scene again
         self._letting_go = False        # the Qt thread is waiting for the worker to let go of the window
         self._closing = False
+        self._deferred = False
         self._released = threading.Event()
         self._released.set()
         self._frame_taken = threading.Event()
@@ -223,15 +250,21 @@ class GpuViewportWidget(QWidget):
 
     def _physical_size(self) -> tuple:
         ratio = self.devicePixelRatioF()
-        return max(1, round(self.width() * ratio)), max(1, round(self.height() * ratio))
+        # A fractional DPI must not ask for a readback larger than the view.
+        pixels = int if (self._mode or self._mode_override) == 'readback' else round
+        return max(1, pixels(self.width() * ratio)), max(1, pixels(self.height() * ratio))
 
     def _redraw(self) -> None:
+        if self._target is not None:
+            self._target.setGeometry(self.rect())
         with self._wake:
             self._size = self._physical_size()
             self._dirty = True
             self._wake.notify()
 
     def _attach(self) -> None:
+        if self._deferred:
+            self._fail(tr('GPU 视图未能及时释放，请重新打开视图。'))
         if self._failed or self._closing:
             return
         if not _window_kind() and self._mode_override != 'readback':
@@ -241,6 +274,15 @@ class GpuViewportWidget(QWidget):
         if native is not None and native is not self._watched:
             native.installEventFilter(self._watcher)
             self._watched = native
+        if (self._mode or self._mode_override) != 'readback' and self._target is None:
+            self._target = QWindow(native)
+            self._target.setFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowTransparentForInput
+                                  | Qt.WindowType.WindowDoesNotAcceptFocus)
+            self._target.setGeometry(self.rect())
+            if self._mode == 'surface':
+                self._target.show()
+        if self._target is not None:
+            handle = int(self._target.winId())
         if not self._mode and self._mode_override is None and self._probe_window is None:
             # Found out on a window of its own, so a driver that fails leaves this one untouched.
             self._probe_window = QWidget()
@@ -261,25 +303,54 @@ class GpuViewportWidget(QWidget):
     def _detach(self) -> None:
         """Has the worker release the surface and waits until it has, so the window can go away."""
         with self._wake:
-            if self._window == 0 and self._released.is_set():
+            if self._closing or (self._window == 0 and self._released.is_set()):
                 return
             self._window = 0
             self._letting_go = True
             self._wake.notify()
         self._frame_taken.set()
-        if self._thread is not None and self._thread.is_alive():
-            if not self._released.wait(RELEASE_SECONDS):
-                log.warning('GPU viewport: the surface was not released within %.0f s', RELEASE_SECONDS)
+        thread = self._thread
+        if thread is not None and thread.is_alive() and not self._released.wait(RELEASE_SECONDS):
+            # Do not reuse a delayed surface, even if Qt reuses the same id.
+            with self._wake:
+                self._closing = True
+                self._wake.notify()
+            self._defer_release(thread)
+            return
+        self._drop_target()
+
+    def _drop_target(self):
+        target, self._target = self._target, None
+        if target is not None:
+            target.hide()
+            target.deleteLater()
+
+    def _defer_release(self, thread):
+        self._deferred = True
+        log.warning('GPU viewport: deferring window destruction after %.2f s', RELEASE_SECONDS)
+        target, self._target = self._target, None
+        if target is not None:
+            target.hide()
+            target.setParent(None)
+        probe, self._probe_window = self._probe_window, None
+        _RetiringWindows(thread, tuple(w for w in (target, probe) if w is not None))
 
     def _stop_worker(self) -> None:
         with self._wake:
+            if self._closing:
+                return
             self._closing = True
             self._window = 0
             self._wake.notify()
         self._frame_taken.set()
-        thread, self._thread = self._thread, None
+        thread = self._thread
         if thread is not None and thread.is_alive() and thread is not threading.current_thread():
             thread.join(RELEASE_SECONDS)
+            if thread.is_alive():
+                self._defer_release(thread)
+                return
+        self._drop_target()
+        self._drop_probe_window()
 
     def _drop_probe_window(self) -> None:
         window, self._probe_window = self._probe_window, None
@@ -287,14 +358,24 @@ class GpuViewportWidget(QWidget):
             window.deleteLater()
 
     def _apply_mode(self, mode: str) -> None:
+        if self._closing or self._failed:
+            return
         self._mode = mode
         self._drop_probe_window()
         surface = mode == 'surface'
+        if not surface:
+            self._drop_target()
+            self._redraw()
+        elif self._target is not None:
+            self._target.show()
         self.setAttribute(Qt.WidgetAttribute.WA_PaintOnScreen, surface)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, surface)
         self.update()
 
     def _take_frame(self, pixels, report: dict) -> None:
+        if self._closing or not self._window:
+            self._frame_taken.set()
+            return
         width, height = report['width'], report['height']
         self._image_bytes = pixels
         self._image = QImage(pixels, width, height, width * 4, QImage.Format.Format_ARGB32_Premultiplied)
@@ -309,7 +390,11 @@ class GpuViewportWidget(QWidget):
             self.unavailable.emit(reason)
 
     def _show_notice(self, reason: str) -> None:
+        if self._closing and not self._deferred:
+            return
         self._failed = reason
+        if self._target is not None:
+            self._target.hide()
         self._drop_probe_window()
         # The notice is an ordinary child widget; it needs Qt to paint this window.
         self._mode = 'readback' if self._mode != 'readback' else self._mode
@@ -355,8 +440,10 @@ class GpuViewportWidget(QWidget):
                     self._last_scene = scene
                 if window != attached or closing:
                     if surface is not None:
-                        engine.destroy_surface(surface)
-                        surface = None
+                        # Release only once, including if the driver reports a
+                        # failure after the handle has already been removed.
+                        orphan, surface = surface, None
+                        engine.destroy_surface(orphan)
                     attached = 0
                     if closing:
                         return
@@ -371,7 +458,7 @@ class GpuViewportWidget(QWidget):
                     with self._wake:
                         if self._window == 0:
                             self._released.set()
-                if not attached or self._last_scene is None:
+                if self._closing or self._letting_go or not attached or self._last_scene is None:
                     continue
                 resized = size != configured
                 if resized and surface is not None:
@@ -382,7 +469,7 @@ class GpuViewportWidget(QWidget):
                 text, width, height, scale = self._last_scene
                 if mode == 'surface':
                     report = engine.render_to_surface(surface, text, scale=scale)
-                    if report.get('shown'):
+                    if not self._closing and self._window == attached and report.get('shown'):
                         self._frames += 1
                         if not self._report(self.frameShown.emit, dict(report)):
                             return
@@ -391,6 +478,8 @@ class GpuViewportWidget(QWidget):
                     fitted = min(1.0, size[0] / max(1, width), size[1] / max(1, height))
                     report, pixels = engine.render_bytes(text, scale=max(1 / 64, min(scale, fitted)))
                     self._frame_taken.clear()
+                    if self._closing or not self._window:
+                        continue
                     if not self._report(self._frameReady.emit, pixels, dict(report)):
                         return
                     self._frame_taken.wait(FRAME_TAKEN_SECONDS)
@@ -400,7 +489,9 @@ class GpuViewportWidget(QWidget):
             log.warning('GPU viewport stopped: %s', error)
             if self._engine_override is None:
                 gpu_engine.report_failure(error)
-            self._report(self._fail, tr('GPU 视图不可用：{reason}').format(reason=str(error).splitlines()[0]))
+            if not self._closing:
+                reason = str(error).splitlines() or [type(error).__name__]
+                self._report(self._fail, tr('GPU 视图不可用：{reason}').format(reason=reason[0]))
         finally:
             if surface is not None:
                 try:
@@ -409,11 +500,13 @@ class GpuViewportWidget(QWidget):
                     pass
             self._released.set()
 
-    @staticmethod
-    def _report(call, *arguments) -> bool:
+    def _report(self, call, *arguments) -> bool:
         """Emits a signal from the worker; False when the widget was deleted in the meantime."""
         try:
-            call(*arguments)
-            return True
+            with self._wake:
+                if self._closing:
+                    return False
+                call(*arguments)
+                return True
         except RuntimeError:
             return False

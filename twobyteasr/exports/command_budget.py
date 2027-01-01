@@ -198,19 +198,22 @@ def joined_color(ffmpeg, job, folder):
     return _color_tags(str(sample), stat.st_size, stat.st_mtime_ns)[:4]
 
 
-def split_ranges(job, parts, *, budget=RANGE_COST):
+def split_ranges(job, parts, inputs=None, *, budget=RANGE_COST):
     """Cut frame ranges further until the clips of each fit one command.
 
     A boundary on a clip's own edge starts that clip exactly as one long encode
     does. Edges covered by no other clip are preferred.
     """
-    rows = sorted(_used_clips(job))
+    rows = sorted(_used_clips(job) if inputs is None else inputs)
     edges = {}
     for first, last, _, _ in rows:
         edges[first] = edges[last] = 2
-    for edge in edges:
-        inside = [is_layer for first, last, _, is_layer in rows if first < edge < last]
-        edges[edge] = 0 if any(inside) else 1 if inside else 2
+    # Base clips are already non-overlapping. Only an overlay can turn a
+    # clean clip edge into a seam inside another input.
+    if any(is_layer for _, _, _, is_layer in rows):
+        for edge in edges:
+            inside = [is_layer for first, last, _, is_layer in rows if first < edge < last]
+            edges[edge] = 0 if any(inside) else 1 if inside else 2
     result = []
     for begin, stop in parts:
         while True:

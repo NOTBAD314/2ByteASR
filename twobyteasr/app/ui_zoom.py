@@ -22,7 +22,7 @@ import re
 
 from PySide6.QtCore import QAbstractNativeEventFilter, QEvent, QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication, QDialog, QGraphicsView, QLabel,
-                               QScrollBar, QSplitterHandle, QWidget)
+                               QScrollBar, QSplitterHandle, QStackedWidget, QWidget)
 
 from ..design.interface_zoom import (DEFAULT_PERCENT, SETTINGS_KEY, STEPS, _attr, _class_has, _scope_factor, _settings,  # noqa: F401
                                      _state, effective_factor, logical, px, zoom_factor, zoom_percent)
@@ -251,9 +251,10 @@ def _apply_icon(widget: QWidget, factor: float) -> None:
         widget.setIconSize(QSize(*target))
 
 
-def _apply_font(widget: QWidget, factor: float) -> None:
+def _apply_font(widget: QWidget, factor: float, native=None) -> None:
     if not widget.testAttribute(Qt.WidgetAttribute.WA_SetFont):
-        return
+        if native is None or factor == 1 or not native.inherited_font(widget):
+            return
     font = widget.font()
     pixel = font.pixelSize()
     current = pixel if pixel > 0 else font.pointSizeF()
@@ -362,12 +363,14 @@ def apply_to(root: QWidget | None, factor: float | None = None, *, defer_pages=F
     factor = effective_factor(root) if factor is None else float(factor)
     if abs(factor - 1.0) < 1e-6 and not _state["touched"] and root.property("_uiZoomApplied") is None:
         return 0  # nothing was ever scaled: leave startup alone
-    previous=root.property("_uiZoomApplied")
-    defer_pages = defer_pages and previous is not None and round(factor*100)>int(previous)
+    # A hidden branch can catch up on Show only when that hook is installed.
+    show_hook = defer_pages and hasattr(QApplication.instance(), '_theme_root_filter')
+    root._page_zoom_factor = factor
     _remember(root, "_uiZoomApplied", round(factor * 100))
     visited = 0
     if isinstance(root, QDialog) and root.isWindow():
         _fit_dialog(root, factor)
+    native = QApplication.instance().__dict__.get('_native_style')
     stack = [(root,factor)]
     while stack:
         widget,factor = stack.pop()
@@ -383,7 +386,7 @@ def apply_to(root: QWidget | None, factor: float | None = None, *, defer_pages=F
         if not widget.isWindow():
             _apply_sizes(widget, factor)
         _apply_icon(widget, factor)
-        _apply_font(widget, factor)
+        _apply_font(widget, factor, native)
         _apply_layout(widget.layout(), factor)
         if type(widget).__module__.startswith("twobyteasr"):
             widget.updateGeometry()  # painted widgets measure from zoomed fonts
@@ -393,46 +396,71 @@ def apply_to(root: QWidget | None, factor: float | None = None, *, defer_pages=F
                 hook(factor)
             except Exception:
                 pass
-        children=widget.findChildren(QWidget,options=Qt.FindChildOption.FindDirectChildrenOnly)
-        if defer_pages:
-            from PySide6.QtWidgets import QStackedWidget
-            if isinstance(widget,QStackedWidget):
-                if not widget.__dict__.get('_deferred_zoom_connected'):
-                    def scale_selected(i,stack=widget):
-                        page=stack.widget(i)
-                        pending=None if page is None else page.__dict__.pop('_deferred_page_zoom',None)
-                        if pending is not None:
-                            apply_to(page,pending,defer_pages=True)
-                    widget.currentChanged.connect(scale_selected)
-                    widget._deferred_zoom_connected=True
-                for child in children:
-                    if widget.indexOf(child)>=0 and child is not widget.currentWidget():
-                        child._deferred_page_zoom=factor
-                    else:
-                        stack.append((child,factor))
+        children = widget.findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly)
+        pages = isinstance(widget, QStackedWidget)
+        if not defer_pages and not pages:
+            stack.extend((child, factor) for child in children)
+            continue
+        if pages and defer_pages and not show_hook and not widget.__dict__.get('_deferred_zoom_connected'):
+            def scale_selected(i, stack=widget):
+                page = stack.widget(i)
+                pending = None if page is None else page.__dict__.pop('_deferred_page_zoom', None)
+                if pending is not None:
+                    apply_to(page, pending, defer_pages=True)
+            widget.currentChanged.connect(scale_selected)
+            widget._deferred_zoom_connected = True
+        for child in children:
+            if show_hook and child.isWindow():
+                continue  # independent dialogs get their own pass at the user's scale
+            if pages and widget.indexOf(child) >= 0:
+                # QStackedLayout includes hidden pages in its minimum. A page
+                # that was actually enlarged must shrink with its siblings.
+                previous = child.__dict__.get('_page_zoom_factor', 1.)
+                if defer_pages and child is not widget.currentWidget() and factor >= previous:
+                    child._deferred_page_zoom = factor
+                    continue
+                child._page_zoom_factor = factor
+            elif show_hook and child.isHidden():
+                child._deferred_page_zoom = factor
                 continue
-        stack.extend((child,factor) for child in children)
+            stack.append((child, factor))
     return visited
 
 
-def apply_to_changed(root: QWidget | None, factor: float | None = None) -> int:
-    """``apply_to`` for a page being switched to, skipped when nothing changed.
+class _StructureChanges(QObject):
+    """Only invalidate registered ancestors. ChildAdded can precede the child's constructor."""
 
-    A page already scaled at this zoom whose widget count is the same as after
-    its last pass keeps its state; widgets added since (lazily built content)
-    or a zoom step trigger a full pass. Window resizes re-run ``apply_to`` on
-    the current page for responsive code that re-sets sizes (2026-10-12).
-    """
+    def eventFilter(self, owner, event):
+        if isinstance(owner, QWidget):
+            while owner is not None:
+                state = owner.__dict__
+                if '_zoom_structure' in state:
+                    state['_zoom_structure'] += 1
+                if owner.isWindow():
+                    break
+                owner = owner.parentWidget()
+        return False
+
+
+def apply_to_changed(root: QWidget | None, factor: float | None = None) -> int:
+    """Skip unchanged pages without counting descendants or missing same-count replacements."""
     if root is None:
         return 0
     factor = zoom_factor() if factor is None else float(factor)
     if abs(factor - 1.0) < 1e-6 and not _state["touched"] and root.property("_uiZoomApplied") is None:
         return 0
-    count = len(root.findChildren(QWidget))
-    if root.property("_uiZoomApplied") == round(factor * 100) and root.property("_uiZoomCount") == count:
+    app = QApplication.instance()
+    if not hasattr(app, '_zoom_structure_filter'):
+        from ..design.app_events import listen
+        app._zoom_structure_filter = _StructureChanges(app)
+        listen(app._zoom_structure_filter, (QEvent.Type.ChildAdded, QEvent.Type.ChildRemoved))
+    state = root.__dict__
+    version = (round(factor * 100), state.setdefault('_zoom_structure', 0), getattr(app, '_theme_version', 0))
+    if (state.get('_zoom_version') == version and root.property('_uiZoomApplied') == version[0]
+            and '_deferred_page_zoom' not in state):
         return 0
-    visited = apply_to(root, factor)
-    root.setProperty("_uiZoomCount", len(root.findChildren(QWidget)))
+    visited = apply_to(root, factor, defer_pages=True)
+    state['_zoom_version'] = version
     return visited
 
 
@@ -450,7 +478,7 @@ def window_shown(window: QWidget) -> None:
     if getattr(window, '_owns_theme_sheet', False):
         apply_to_changed(window)
     else:
-        apply_to(window)
+        apply_to(window, defer_pages=True)
 
 
 def _shows_studio(window) -> bool:
@@ -553,6 +581,10 @@ class ZoomController(QObject):
         self._timer.setSingleShot(True)
         self._timer.setInterval(60)
         self._timer.timeout.connect(self._commit)
+        self._settled = QTimer(self)
+        self._settled.setSingleShot(True)
+        self._settled.setInterval(180)
+        self._settled.timeout.connect(self.apply_all)
         self._toast = None
         self._wheel_rest = 0
         from PySide6.QtGui import QKeySequence, QShortcut
@@ -588,7 +620,7 @@ class ZoomController(QObject):
     def wheel(self, delta):
         self._wheel_rest += delta
         if abs(self._wheel_rest) >= 60:
-            self.request(step(1 if self._wheel_rest > 0 else -1))
+            self.request(step(1 if self._wheel_rest > 0 else -1), wheel=True)
             self._wheel_rest = 0
 
     def eventFilter(self, watched, event):
@@ -600,10 +632,15 @@ class ZoomController(QObject):
         return False
 
     # applying -------------------------------------------------------------
-    def request(self, percent: int) -> None:
+    def request(self, percent: int, *, wheel=False) -> None:
+        self._settled.stop()
         self._pending = min(STEPS[-1], max(STEPS[0], int(percent)))
+        if '_native_style' in self._app.__dict__:
+            # Coalesce the wheel burst and toast into the same layout pass.
+            self._timer.start(0)
+            return
         self._show_toast(self._pending)
-        self._timer.start()
+        self._timer.start(60 if wheel else 16)
 
     def _commit(self) -> None:
         percent, self._pending = self._pending, None
@@ -613,10 +650,12 @@ class ZoomController(QObject):
             return
         set_zoom_percent(percent)
         self.apply_all()
+        if '_native_style' in self._app.__dict__:
+            self._show_toast(percent)
         self.changed.emit(percent)
         # Responsive code reacts to the relayout this caused and may re-set
         # constant sizes; one more pass after it settles scales those too.
-        QTimer.singleShot(180, self.apply_all)
+        self._settled.start()
 
     def apply_all(self) -> None:
         factor = zoom_factor()
@@ -627,6 +666,23 @@ class ZoomController(QObject):
             if filter_ is not None and window.parentWidget() is None and window.objectName() != "subtitleStudio":
                 filter_.apply_root(window)
             apply_to(window, factor, defer_pages=True)
+            if '_native_style' in self._app.__dict__:
+                pin = window.__dict__.get('home_studio_pin')
+                if pin is not None and pin.card.isVisible():
+                    # The floating library card follows the right column.
+                    # Settle its geometry before the native viewport paints,
+                    # rather than leaving the old height for an extra frame.
+                    window.layout().activate()
+                    window.content_layout.activate()
+                    window.pages.layout().activate()
+                    # This call satisfies the pending zero-delay home fit.
+                    # Any new request raised during it still runs normally.
+                    fit = window.__dict__.get('_home_fit_timer')
+                    if fit is not None:
+                        fit.stop()
+                    window._fit_home_rhythm()
+                    pin._sync_timer.stop()
+                    pin.sync(fit_now=True)
 
     def _show_toast(self, percent: int) -> None:
         window = QApplication.activeWindow() or self._window
@@ -677,8 +733,8 @@ def reapply_all(app: QApplication | None = None) -> None:
     if app is None or (zoom_percent() == DEFAULT_PERCENT and not _state["touched"]):
         return
     for window in list(app.topLevelWidgets()):
-        if window.isVisible() or window.property("_uiZoomApplied") is not None:
-            apply_to(window)
+        if window.isVisible():
+            apply_to(window, defer_pages=True)
 
 
 def install(app: QApplication, window: QWidget) -> ZoomController:

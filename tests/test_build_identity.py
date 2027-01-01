@@ -71,6 +71,58 @@ def test_source_snapshot_excludes_renderer_dependencies_and_outputs():
     assert _is_source_file("renderer/tmp/render.js") is False
 
 
+def test_native_sources_cover_daily_and_optional_workers_without_build_outputs(tmp_path):
+    import subprocess
+
+    from scripts.studio_worker_identity import SEARCH_SOURCES, TEMPO_SOURCE
+    from twobyteasr.diagnostics.build_identity import source_snapshot_files
+
+    sources = {
+        *SEARCH_SOURCES, TEMPO_SOURCE, "rust-render/snapshot.py", "twobyteasr/projects/project_fields.json",
+        "sensevoice_worker.py", "mlx_worker.py", "native/media_index/engine.py",
+        "native/twobyte_engine/crates/tb-py/Cargo.toml", "native/twobyte_engine/vendor/hokusai/src/lib.rs",
+        "native/twobyte_engine/crates/tb-gpu/src/shaders/layer.wgsl", "twobyteasr/exports/cut_caption.cu",
+        "twobyteasr/exports/cuda_effect_kernels.cu", "rust-document/build.rs",
+        "native/tb_caption_fx/fonts/NotoColorEmoji-flagsonly-OFL.txt",
+        "native/tb_caption_fx/fonts/NotoColorEmoji-flagsonly-SOURCE.json",
+        "native/tb_caption_fx/fonts/NotoColorEmoji-flagsonly.ttf",
+        "native/tb_hwencode/src/driver.c", "native/tb_hwencode/vendor/nvEncodeAPI.h",
+        "native/tb_media_runtime/src/bin/tb_media_export.rs", "native/tb_caption_fx/src/draw.wgsl", "native/tb_playback/src/gpu/video.wgsl",
+        "native/tb_timeline_canvas/src/timeline.wgsl", "native/tb_chaos_fuzz/src/main.rs",
+    }
+    for crate in ("rust-document", "rust-render", "rust-timeline", "rust-subtitles", "rust-proxy",
+                  "rust-cut-plan", "native/media_index", "native/twobyte_engine", "native/tubai_core",
+                  "native/tb_caption_fx", "native/tb_playback", "native/tb_timeline_canvas", "native/tb_chaos_fuzz"):
+        sources.update(f"{crate}/{leaf}" for leaf in ("Cargo.lock", "Cargo.toml", "src/lib.rs"))
+    outputs = {
+        "rust-render/target/debug/build/dep/out/generated.rs", "rust-proxy/target/release/tubai-proxy.exe",
+        "native/media_index/target/Cargo.lock", "native/twobyte_engine/artifacts/twobyte_gpu.pyd",
+        "native/twobyte_engine/artifacts/debug.wgsl", "native/tb_tempo/artifacts/tb_tempo.json",
+        "native/subtitle_search/target/crates/test/src/main.rs", "rust-timeline/README.md",
+        "native/tb_caption_fx/target/release/draw.wgsl", "native/tb_playback/target/debug/build/generated.rs",
+        "native/tb_timeline_canvas/artifacts/tb_timeline_canvas.pyd", "native/tb_chaos_fuzz/target/Cargo.lock",
+    }
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, timeout=10)
+    for name in sources | outputs:
+        assert _is_source_file(name.replace("/", "\\")) == (name in sources), name
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"before")
+    files = source_snapshot_files(tmp_path)
+    assert {p.relative_to(tmp_path).as_posix() for p in files} == sources
+    before = source_snapshot_sha256(tmp_path)
+    assert before == source_snapshot_sha256(tmp_path, files)
+    for name in outputs:
+        (tmp_path / name).write_bytes(b"after")
+    assert before == source_snapshot_sha256(tmp_path)
+    for name in ("rust-document/src/lib.rs", "native/twobyte_engine/crates/tb-gpu/src/shaders/layer.wgsl",
+                 "rust-timeline/Cargo.lock", "twobyteasr/exports/cuda_effect_kernels.cu"):
+        (tmp_path / name).write_bytes(b"after")
+        after = source_snapshot_sha256(tmp_path)
+        assert before[0] != after[0] and before[1] == after[1] == len(sources)
+        before = after
+
+
 def test_packaged_identity_loads_embedded_metadata(tmp_path: Path):
     metadata = tmp_path / "2byteasr_build.json"
     metadata.write_text(

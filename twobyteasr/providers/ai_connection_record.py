@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from .llm_config import secrets_path
@@ -120,7 +121,7 @@ def checked_at(settings: dict, stage: str = 'polish') -> str:
 
 
 def feature_gate(settings: dict, stage: str = 'polish', *, require_enabled: bool = True) -> str:
-    """May the AI-only features (translation, 术语库校对, 联网补充核验) be used? One of the constants above.
+    """May the text service be used? One of the constants above.
 
     They all use the 字幕校对 (polish) service, so that is the one checked; an
     account login (CLI) has no key but still needs a passed test.
@@ -148,3 +149,22 @@ def feature_gate(settings: dict, stage: str = 'polish', *, require_enabled: bool
 def service_gate(settings: dict, stage: str = 'polish') -> str:
     """Translation/search need a tested service, independently of segmentation/polish switches."""
     return feature_gate(settings, stage, require_enabled=False)
+
+
+@dataclass(frozen=True)
+class TranslationGate:
+    reason: str
+    local: bool
+
+    @property
+    def ready(self) -> bool:
+        return self.reason == READY
+
+
+def translation_gate(settings: dict, *, cloud_gate: str | None = None) -> TranslationGate:
+    """Only the selected translator can unlock translation. Never fall back to cloud."""
+    from ..local_models import local_translation
+    choice = local_translation.chosen()
+    if choice is not None or local_translation.selected():
+        return TranslationGate(READY if choice and choice.ready else 'local_missing', True)
+    return TranslationGate(cloud_gate if cloud_gate is not None else service_gate(settings), False)

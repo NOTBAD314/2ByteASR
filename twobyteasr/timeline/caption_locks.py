@@ -13,11 +13,33 @@ class CaptionWrites:
 
 
 def _locks(project, page):
-    timeline = getattr(page, 'timeline', None)
-    tracks = set(read_value(project, 'studio_state', 'locked_speakers') or ())
-    tracks.update(getattr(timeline, 'locked_speakers', None) or ())
+    from .studio_caption_timeline import locked_caption_speakers
+    tracks = locked_caption_speakers(project, page)
     singles = set(read_value(project, 'studio_state', 'locked_cue_ids') or ())
     return tracks, singles
+
+
+def translation_links(project, cue_ids, *, lookup=None):
+    """Include cleared/manual records and text shared by the parts of a split caption."""
+    if not cue_ids:
+        return set()
+    from ..projects.document_read import read_lookup
+    lookup = read_lookup(project) if lookup is None else lookup
+    root = root_of(project)
+    if root is None:
+        visible = read_value(project, 'generation_metadata', 'translations') or {}
+        records = (read_value(project, 'generation_metadata', 'translation_records') or {}).get('records') or {}
+    result = set()
+    for key in cue_ids:
+        cue = lookup.get(key)
+        if (getattr(cue, 'appearance_override', None) or {}).get('translation_group'):
+            result.add(key)
+        elif root is not None:
+            if root.translation_at(key, record=True) is not None or root.translation_at(key):
+                result.add(key)
+        elif key in records or visible.get(key):
+            result.add(key)
+    return result
 
 
 def _blocked_ids(project, tracks, singles, ids):
@@ -35,13 +57,16 @@ def _blocked_ids(project, tracks, singles, ids):
     return {row.id for row in rows if row.id in singles or row.speaker_id in tracks}
 
 
-def locked_ids(project, page=None, ids=None, *, layer='original'):
+def locked_ids(project, page=None, ids=None, *, layer='original', beside=()):
+    """``beside``: captions that are not on the timeline and would change with it, of ignored speakers."""
     tracks, singles = _locks(project, page)
     if not tracks and not singles:
         return set()
     if layer == 'translation' and 'translation' in tracks:
-        return set(ids) if ids is not None else {row.id for row in read_records_only(project)}
-    return _blocked_ids(project, tracks, singles, ids)
+        away = {row.id for row in beside}
+        return away | (set(ids) if ids is not None else {row.id for row in read_records_only(project)})
+    away = {row.id for row in beside if row.id in singles or row.speaker_id in tracks}
+    return away | _blocked_ids(project, tracks, singles, ids)
 
 
 def command_blocked(project, command, page=None):
@@ -53,6 +78,11 @@ def command_blocked(project, command, page=None):
     if not tracks and not singles:
         return False
     writes = describe()
+    stored = getattr(command, '_stored_script', None)
+    if stored and (not tracks.isdisjoint(stored.speakers) or not singles.isdisjoint(stored.ids)):
+        return True
+    if 'translation' in tracks and translation_links(project, getattr(command, '_merge_ids', ())):
+        return True
     if not tracks.isdisjoint(writes.destinations):
         return True
     ids = set(writes.translations)

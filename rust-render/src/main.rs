@@ -15,18 +15,31 @@ fn execute() -> Result<()> {
         .next()
         .context("usage: twobyte-render-worker SNAPSHOT.json NEW.mp4 | strip PROJECT")?;
     if input == "--studio-build-info" {
-        println!("{}", json!({
-            "role": "render",
-            "version": env!("CARGO_PKG_VERSION"),
-            "commit": option_env!("TWOBYTE_BUILD_COMMIT"),
-            "tree": option_env!("TWOBYTE_BUILD_TREE"),
-        }));
+        println!(
+            "{}",
+            json!({
+                "role": "render",
+                "studio_fonts": true,
+                "version": env!("CARGO_PKG_VERSION"),
+                "commit": option_env!("TWOBYTE_BUILD_COMMIT"),
+                "tree": option_env!("TWOBYTE_BUILD_TREE"),
+            })
+        );
         return Ok(());
     }
     let out = args.next().context("missing path")?;
     ensure!(args.next().is_none(), "unexpected argument");
     if input == "strip" {
         return strip::strip(out);
+    }
+    if input == "--check-snapshot" {
+        let job: Job = serde_json::from_slice(&fs::read(out)?)?;
+        job.validate()?;
+        for asset in &job.assets {
+            asset.check()?;
+        }
+        println!("{}", json!({"event":"valid","version":job.version}));
+        return Ok(());
     }
     let output = std::path::absolute(PathBuf::from(out))?;
     ensure!(

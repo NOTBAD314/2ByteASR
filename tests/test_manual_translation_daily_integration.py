@@ -103,6 +103,9 @@ def test_markdown_mode_switch_keeps_pending_plain_input(page):
 
 def test_native_paste_sequence_targets_translation_before_link_card(page):
     from twobyteasr.studio.studio_ui import SubtitleStudioPage
+    # This lightweight QWidget dispatches the real page method. Include its
+    # focus-owner check as well, so the test reaches the paste decision.
+    page._focus_owns_key = SubtitleStudioPage._focus_owns_key
     page.timeline.select_translation("a")
     page._shortcut_lookup = {"Ctrl+V":"paste_link"}
     page._command_callbacks = {"paste_link":lambda: pytest.fail("link card stole translation paste")}

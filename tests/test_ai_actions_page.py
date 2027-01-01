@@ -92,7 +92,8 @@ def _page(**kw):
 
 def test_catalog_groups_titles_and_unique_ids():
     ids = [action.id for action in catalog.ACTIONS]
-    assert len(ids) == len(set(ids)) == 15     # 2026-12-09: + 提炼到知识库、选片汇总表; 2026-12-13: + AI 剪辑
+    assert len(ids) == len(set(ids)) == 16
+    assert catalog.search("续剪")[0].id == "story_drafts"
     groups = dict(catalog.grouped())
     # 2026-12-23: four groups; what makes a document instead of changing the subtitles is 其他.
     assert list(groups) == ["文字处理", "时间与识别", "画面与素材", "其他"]

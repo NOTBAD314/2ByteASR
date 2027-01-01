@@ -2,7 +2,7 @@
 from collections import deque
 from . import adjustment_transform, color_grading_engine, layer_crop, space_composer
 from . import puppet_layer
-from . import content_layer, layer_shutter
+from . import content_layer, layer_shutter, unified_render
 from . import matte_paint
 from .live_effects import LiveEffects, staged
 from .video_effects_engine import later
@@ -164,6 +164,7 @@ class VideoCompositionWorker:
         self.projected = {}
         self.samples=deque(maxlen=1200)
         self.submitted_count = 0
+        self.pair_waits = self.pair_timeouts = 0
         self.rendered_count = 0
         self.invalidated_count = 0
         self.thread=threading.Thread(target=self._run,daemon=True,name='video-raster-compositor');self.thread.start()
@@ -172,9 +173,11 @@ class VideoCompositionWorker:
         layers = state['layers'] if state else ()
         streams = {x['clip_id']: (x['path'], x['generation'], x.get('decode_epoch')) for x in layers}
         signature = (state['size'], state['display_rect'], state['base'], state.get('publication_epoch'),
-                     state.get('model_epoch'),state.get('replay_epoch'),tuple(streams.items())) if state else None
+                     state.get('model_epoch'),state.get('replay_epoch'),tuple(streams.items()),
+                     state.get('caption_track'),state.get('unified_stack')) if state else None
         with self.condition:
             if signature != self.signature:
+                self._announced_track = None
                 self.version += 1
                 self.signature = signature
                 self.frames = {key: frame for key, frame in self.frames.items()
@@ -182,7 +185,7 @@ class VideoCompositionWorker:
                 self.dirty = True
             if (state is not None and self.state is not None and layers and state['project_ms'] != self.state['project_ms']
                     and all(layer.get('one_frame') for layer in layers)
-                    and any(layer.get('keyframe_source') or (layer.get('transform') or {}).get(parenting.FOLLOW)
+                    and any(state.get('caption_track') or layer.get('keyframe_source') or (layer.get('transform') or {}).get(parenting.FOLLOW)
                             or layer.get('transition_fx') or puppet_layer.has_puppet(layer.get('effects'))
                             or content_layer.moves(layer.get('effects'))
                             or redaction.places(layer.get('effects'), layer['source_ms']) != redaction.places(before.get('effects'), before['source_ms'])
@@ -203,6 +206,8 @@ class VideoCompositionWorker:
         """Project time of the pictures about to be drawn: the lowest layer with a running film tells it."""
         for layer, frame in current:
             if not layer.get('one_frame') and 'source_ms' in layer:
+                if (getattr(frame, 'render_info', None) or {}).get('first'):
+                    return state['project_ms']
                 return state['project_ms'] + (frame.pts_ms-layer['source_ms'])/float(layer.get('playback_rate') or 1.)
         return state['project_ms']
 
@@ -306,6 +311,10 @@ class VideoCompositionWorker:
             stride=image.bytesPerLine(), bytes=image.sizeInBytes(), display_rect=rect.getRect())
         context['submitted_at'] = time.perf_counter()
         if self.publish(image, rect, context) is not False:
+            track = self.state.get('caption_track') if self.state else None
+            if track is not None and track is not getattr(self, '_announced_track', None) and self.state.get('caption_submitted'):
+                self._announced_track = track
+                self.state['caption_submitted'](track)
             self.submitted_count += 1
             self.samples.append(context)
             return True
@@ -355,6 +364,8 @@ class VideoCompositionWorker:
         import math
         buffers = deque(maxlen=3);began=None
         previous_still = None
+        waiting_version = None
+        waiting_until = 0.
         timer = None
         timer_available = True
         while True:
@@ -412,9 +423,47 @@ class VideoCompositionWorker:
             else:
                 previous_still=None
             ahead=moment-state['project_ms']
+            if unified_render.enabled():
+                image = unified_render.playing(self, state, current, moment)
+                if image is unified_render.WAIT_FOR_LAYERS:
+                    # Followers arrive independently. Never mix N+1 on one
+                    # track with N on the other merely because it arrived
+                    # first. Wake on delivery or revocation, with a bounded
+                    # grace period for a stalled decoder before fallback.
+                    if waiting_version != version:
+                        waiting_version = version
+                        waiting_until = start + min(.1, max(.04, 2.5/(state.get('render_fps') or 30.)))
+                    remaining = waiting_until-time.perf_counter()
+                    if remaining > 0:
+                        self.pair_waits += 1
+                        with self.condition:
+                            self.condition.wait_for(
+                                lambda: self.closed or self.dirty or self.state is not state, timeout=remaining)
+                            if not self.closed and self.state is not None:
+                                self.dirty = True
+                        continue
+                    self.pair_timeouts += 1
+                    unified_render._route(self, 'play', 'legacy: timed out waiting for matching layer PTS')
+                    image = None
+                else:
+                    waiting_version = None
+                if image is not None:
+                    self.still = None
+                    rendered = time.perf_counter()
+                    context = dict(caller='video_compositor_worker', project_ms=round(moment),
+                                   publication_epoch=state.get('publication_epoch'), unified_wgpu=True,
+                                   layers=[self._frame_context(layer, frame) for layer, frame in current],
+                                   compose_start=start, compose_end=rendered, composition_ms=(rendered-start)*1000)
+                    with self.condition:
+                        self.rendered_count += 1
+                        if version != self.version:
+                            self.invalidated_count += 1
+                        elif not self.closed and self.state is not None and not (model_epoch and model_epoch.is_set()):
+                            self._submit(image, QRect(*state['display_rect']), context)
+                    continue
             current=[(self._sample(layer,frame,ahead),frame) for layer,frame in current]
             samples_for_key = current
-            still=self._still_picture(state,current,version) if current else None
+            still=self._still_picture(state,current,version) if current and not state.get('caption_track') else None
             held,self.still=self.still,None
             if still is not None and held is not None and held[0]==still:
                 # The very same picture object: the player's thread sees that it has it already.
@@ -447,7 +496,7 @@ class VideoCompositionWorker:
             # Knowing a picture again costs a digest of the film's pixels and room to keep it. A flat one that
             # is drawn in less than half a frame is drawn: kept, it took longer and filled the memory (2026-12-23).
             key = self.replay.key(state,samples_for_key,state['project_ms']+ahead) if (
-                enabled and state.get('full_preview',True) and still is None
+                enabled and not state.get('caption_track') and state.get('full_preview',True) and still is None
                 and (in_space or len(current)>1 and self.flat_ms>REPLAY_FROM_MS)) else None
             hit = self.replay.get(key)
             verify = bool(hit and os.environ.get('TWOBYTEASR_RENDER_CACHE')=='verify' and self.replay.hits%30==0)
@@ -600,6 +649,8 @@ class VideoCompositionWorker:
                 from .chapter_progress_bar import paint_on
                 paint_on(image, state['chapter_bar'], float(state['project_ms'] + ahead),
                          origin=(region.x(), region.y()), size=(width, height))
+            if state.get('caption_track'):
+                state['caption_track'].paint(image, moment)
             foreground = self.foreground(state, current)
             if state.get('verify_block') and len(current)==len(state['layers']):
                 from .render_cache_verify import verify as verify_block

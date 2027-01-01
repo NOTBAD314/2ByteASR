@@ -39,8 +39,7 @@ BUILD_MODULES = (
     'timeline.studio_track_delete', 'studio.toolbar_audio_buttons', 'studio.gain_scale',
     'studio.gain_fader', 'playback.project_loudness', 'diagnostics.audio_diagnostic_marker',
     'studio.project_loudness_panel', 'studio.timeline_zoom_slider', 'exports.frame_export_ui',
-    'cover.cover_document', 'cover.cover_render', 'cover.cover_canvas', 'cover.cover_editor',
-    'cover.cover_studio',
+    'cover.cover_document', 'cover.cover_studio',
     # The finished build and the project library's first entry.
     'design.loading_font', 'design.studio_qss', 'design.candy_chrome_qss', 'design.task_panel_qss',
     'design.usage_dialog_qss', 'design.native_visibility_commit', 'diagnostics.save_trace',
@@ -60,7 +59,7 @@ MODULES = (
     'providers.provider_service', 'glossary.glossary_learning', 'timeline.studio_commands',
     'caption_design.visual_design_graph', 'playback.playback_clock', 'playback.audio_engine',
     'timeline.media_time', 'playback.waveform_cache',
-    'caption_design.studio_ai', 'projects.studio_revisions', 'exports.studio_export_ui',
+    'caption_design.studio_ai', 'projects.studio_revisions',
     'caption_style.font_system', 'studio.studio_hub', 'studio.studio_sentence_refine_ui',
     'studio.studio_cue_controller', 'projects.studio_project_controller', 'studio.studio_review_ui',
     'caption_style.studio_style_controller', 'studio.studio_advanced_flow', 'studio.studio_ai_flow',
@@ -83,6 +82,9 @@ MODULES = (
 # in the middle of building the editor). Loaded while the window has nothing to do (``idle_prepare``);
 # an opening before that imports them itself, as it always did.
 OPENING_MODULES = (
+    # No export dialog or cover canvas is needed for a project click. Warm
+    # these on the GUI thread only while Home, the library or Studio rests.
+    'exports.studio_export_ui', 'cover.cover_render', 'cover.cover_canvas', 'cover.cover_editor',
     'studio.document_client', 'studio.unified_open', 'design.native_loading_cover', 'design.device_pixels',
     'design.painted_motion', 'design.transitions', 'design.mascot_assets', 'design.frame_clock',
     'app.bunny_events', 'app.onboarding', 'app.recent_project_checks', 'exports.subtitle_export_widgets',
@@ -215,7 +217,7 @@ class StudioModulePreloader(QObject):
                 # Loaded by another path: still let PySide do its one-time check now.
                 import_module(name)
                 if time.perf_counter() - began >= .008:
-                    self.timer.start(16)
+                    self.timer.start(0 if self.urgent() else 16)
                     return
         if not self.pending:
             self.completed = True

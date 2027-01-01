@@ -1,0 +1,3654 @@
+{
+  "format": "2ByteASR Windows studio media 2.0.1",
+  "target": "x86_64-pc-windows-msvc",
+  "edges": "normal,no-proc-macro",
+  "programs": {
+    "rust-proxy": {
+      "paths": [
+        "native/tubai-proxy.exe"
+      ],
+      "flags": [],
+      "cargo_lock": "rust-proxy/Cargo.lock",
+      "lock_sha256": "6a1e62701c4fe75fbce730bafd7e484fb6a042661d9d2c9af43bdc6c1124fcad"
+    },
+    "rust-timeline": {
+      "paths": [
+        "native/twobyte_timeline.dll"
+      ],
+      "flags": [],
+      "cargo_lock": "rust-timeline/Cargo.lock",
+      "lock_sha256": "d1aa6115d2ba7e35f478474f8507477a2463d7233088c634e81e7966a1088b9c"
+    },
+    "rust-cut-plan": {
+      "paths": [
+        "native/libtwobyte_cut_plan.rlib"
+      ],
+      "flags": [],
+      "cargo_lock": "rust-cut-plan/Cargo.lock",
+      "lock_sha256": "828c52807cb79ed4245b1c66d9de08b9db05129e5c9e498056e5a20d7432c4ea"
+    },
+    "native/tb_playback": {
+      "paths": [
+        "native/tb_playback.pyd",
+        "native/tb_hevc_worker.exe"
+      ],
+      "flags": [
+        "--features",
+        "python"
+      ],
+      "cargo_lock": "native/tb_playback/Cargo.lock",
+      "lock_sha256": "7e560c0097c0e80e9dc90f46231b3930bbdac709dda7b02f1fa9964ad56c0428"
+    },
+    "native/tb_timeline_canvas": {
+      "paths": [
+        "native/tb_timeline_canvas/artifacts/tb_timeline_canvas.cp310-win_amd64.pyd"
+      ],
+      "flags": [],
+      "cargo_lock": "native/tb_timeline_canvas/Cargo.lock",
+      "lock_sha256": "d0c8c55615c160a2e6285404d216932681bd35daf918c61597e9cfdce3ca287a"
+    },
+    "native/tb_caption_fx": {
+      "paths": [
+        "tb_caption_fx.pyd"
+      ],
+      "flags": [],
+      "cargo_lock": "native/tb_caption_fx/Cargo.lock",
+      "lock_sha256": "98a5eb6cbff031d3edc99bb6c3d76a22dd65ec88f56eb6dd7a8ba42a554ea9c8"
+    },
+    "native/tb_hwencode": {
+      "paths": [
+        "native/tb_media_runtime.dll",
+        "native/tb_media_export.exe"
+      ],
+      "flags": [],
+      "cargo_lock": "native/tb_hwencode/Cargo.lock",
+      "lock_sha256": "af23ffdfa526c7e2e5cc2042ebd6a660f940a9a841e3df7c893a35a31291f6a9"
+    },
+    "native/tb_media_runtime": {
+      "paths": [
+        "native/tb_media_runtime.dll"
+      ],
+      "flags": [],
+      "cargo_lock": "native/tb_media_runtime/Cargo.lock",
+      "lock_sha256": "5d4e3500606cba3e9a350ffeb0e558896afc9c2d00585005c9e217a680703278"
+    },
+    "native/tb_media_runtime#export": {
+      "paths": [
+        "native/tb_media_export.exe"
+      ],
+      "flags": [
+        "--no-default-features"
+      ],
+      "cargo_lock": "native/tb_media_runtime/Cargo.lock",
+      "lock_sha256": "5d4e3500606cba3e9a350ffeb0e558896afc9c2d00585005c9e217a680703278"
+    }
+  },
+  "rust_std": {
+    "version": "1.100.1",
+    "commit": "20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+    "notice": "licenses/materials/rust/rust-std-1.100.0/COPYRIGHT-library.html",
+    "notice_sha256": "626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799"
+  },
+  "linked": [
+    {
+      "name": "adler2",
+      "version": "2.0.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "0BSD OR MIT OR Apache-2.0",
+      "checksum": "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa",
+      "repository": "https://github.com/oyvindln/adler2",
+      "revision": "89a031a0f42eeff31c70dc598b398cbf31f1680f",
+      "copyright": [
+        "Copyright (C) Jonas Schievink <jonasschievink@gmail.com>"
+      ],
+      "authors": [
+        "Jonas Schievink",
+        "oyvindln"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/adler2-2.0.1/LICENSE-0BSD",
+          "sha256": "861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17"
+        },
+        {
+          "path": "licenses/materials/rust/adler2-2.0.1/LICENSE-APACHE",
+          "sha256": "8ada45cd9f843acf64e4722ae262c622a2b3b3007c7310ef36ac1061a30f6adb"
+        },
+        {
+          "path": "licenses/materials/rust/adler2-2.0.1/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "allocator-api2",
+      "version": "0.2.22",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014",
+      "repository": "https://github.com/zakarumych/allocator-api2",
+      "revision": "e5f95eb0f8ec7569c816d01bd9a4bb1415fb995e",
+      "copyright": [],
+      "authors": [
+        "Zakarum"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-subtitle-search/allocator-api2-0.2.22/LICENSE-APACHE",
+          "sha256": "20fe7b00e904ed690e3b9fd6073784d3fc428141dbd10b81c01fd143d0797f58"
+        },
+        {
+          "path": "licenses/materials/rust-subtitle-search/allocator-api2-0.2.22/LICENSE-MIT",
+          "sha256": "36516aefdc84c5d5a1e7485425913a22dbda69eb1930c5e84d6ae4972b5194b9"
+        }
+      ]
+    },
+    {
+      "name": "anyhow",
+      "version": "1.0.105",
+      "programs": [
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902",
+      "repository": "https://github.com/dtolnay/anyhow",
+      "revision": "c89c9b82b155f701a20eb4a9d3609ad09df5a62f",
+      "copyright": [],
+      "authors": [
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/anyhow-1.0.105/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/anyhow-1.0.105/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "arc-swap",
+      "version": "1.9.5",
+      "programs": [
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5",
+      "repository": "https://github.com/vorner/arc-swap",
+      "revision": "c88f8bfad9e013fad3fd6e2bba26ac6b975edb55",
+      "copyright": [
+        "Copyright (c) 2017 arc-swap developers"
+      ],
+      "authors": [
+        "Michal 'vorner' Vaner"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/arc-swap-1.9.5/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/arc-swap-1.9.5/LICENSE-MIT",
+          "sha256": "ff3f1cd12af8866d9bde961d6cc40df774cd131d484de31d3170c4b02b21a7b5"
+        }
+      ]
+    },
+    {
+      "name": "arrayref",
+      "version": "0.3.9",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "BSD-2-Clause",
+      "checksum": "76a2e8124351fda1ef8aaaa3bbd7ebbcb486bbcd4225aca0aa0d84bb2db8fecb",
+      "repository": "https://github.com/droundy/arrayref",
+      "revision": "f8d0299d863922db6c409d08098941e833b70d69",
+      "copyright": [
+        "Copyright (c) 2015 David Roundy <roundyd@physics.oregonstate.edu>"
+      ],
+      "authors": [
+        "David Roundy"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/arrayref-0.3.9/LICENSE",
+          "sha256": "1bc7e6f475b3ec99b7e2643411950ae2368c250dd4c5c325f80f9811362a94a1"
+        }
+      ]
+    },
+    {
+      "name": "arrayvec",
+      "version": "0.7.9",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d",
+      "repository": "https://github.com/bluss/arrayvec",
+      "revision": "f1a57539648565150cace9873f86240a7186aa0e",
+      "copyright": [
+        "Copyright (c) Ulrik Sverdrup \"bluss\" 2015-2023"
+      ],
+      "authors": [
+        "bluss"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/arrayvec-0.7.9/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/arrayvec-0.7.9/LICENSE-MIT",
+          "sha256": "4da95ec4ecb65b738d470b7d762894ad9c97da93e6cbfb18b570fc2c96f4b871"
+        }
+      ]
+    },
+    {
+      "name": "ash",
+      "version": "0.38.0+1.3.281",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "0bb44936d800fea8f016d7f2311c6a4f97aebd5dc86f09906139ec848cf3a46f",
+      "repository": "https://github.com/ash-rs/ash",
+      "revision": "b724b78dac8d83879ed7a1aad2b91bb9f2beb5cf",
+      "copyright": [
+        "Copyright 2016 Maik Klein",
+        "Copyright (c) 2016 ASH"
+      ],
+      "authors": [
+        "Maik Klein",
+        "Benjamin Saunders",
+        "Marijn Suijten"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/ash-0.38.0+1.3.281/LICENSE-APACHE",
+          "sha256": "0e8a410375e1ee5c75c6198b08b534fec6e5edef766cf971bab4a404542636ab"
+        },
+        {
+          "path": "licenses/materials/rust/ash-0.38.0+1.3.281/LICENSE-MIT",
+          "sha256": "c733ccf8ab25df175a63d9d844677b98e3a5ab8f8de1c1616087e6868a7f948e"
+        }
+      ]
+    },
+    {
+      "name": "bit-set",
+      "version": "0.11.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "56d87354e4229f54a44f7bf2435906a4656dba36026ab6eaca629a2c436a691c",
+      "repository": "https://github.com/contain-rs/bit-vec",
+      "revision": "cd5b4392be151fb507f3bdbf71ce1e73885dbc28",
+      "copyright": [
+        "Copyright (c) 2023 The Rust Project Developers"
+      ],
+      "authors": [
+        "Alexis Beingessner"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/bit-set-0.11.1/LICENSE-APACHE",
+          "sha256": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90"
+        },
+        {
+          "path": "licenses/materials/rust/bit-set-0.11.1/LICENSE-MIT",
+          "sha256": "f51ac2c59a222f7476ce507ca879960e2b64ea64bb2786eefdbeb7b0b538d1b7"
+        }
+      ]
+    },
+    {
+      "name": "bit-vec",
+      "version": "0.10.2",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "72503af1e72be411d74ca45cd6b309878fcb35354e252fc2a3a8bda3a97082a0",
+      "repository": "https://github.com/contain-rs/bit-vec",
+      "revision": "3de27646deb47a4bd01a6ebfc29e973f5fa32506",
+      "copyright": [
+        "Copyright (c) 2023 The Rust Project Developers"
+      ],
+      "authors": [
+        "Alexis Beingessner"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/bit-vec-0.10.2/LICENSE-APACHE",
+          "sha256": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90"
+        },
+        {
+          "path": "licenses/materials/rust/bit-vec-0.10.2/LICENSE-MIT",
+          "sha256": "f51ac2c59a222f7476ce507ca879960e2b64ea64bb2786eefdbeb7b0b538d1b7"
+        }
+      ]
+    },
+    {
+      "name": "bitflags",
+      "version": "1.3.2",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT/Apache-2.0",
+      "checksum": "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a",
+      "repository": "https://github.com/bitflags/bitflags",
+      "revision": "ed185cfb1c447c1b4bd6ac021c9ec3bb02c9e2f2",
+      "copyright": [
+        "Copyright (c) 2014 The Rust Project Developers"
+      ],
+      "authors": [
+        "The Rust Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/bitflags-1.3.2/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/bitflags-1.3.2/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ]
+    },
+    {
+      "name": "bitflags",
+      "version": "2.13.2",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06",
+      "repository": "https://github.com/bitflags/bitflags",
+      "revision": "80ce9b545acb0bd42150695fc351889cac1d8eb4",
+      "copyright": [
+        "Copyright (c) 2014 The Rust Project Developers"
+      ],
+      "authors": [
+        "The Rust Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/bitflags-2.13.2/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/bitflags-2.13.2/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ]
+    },
+    {
+      "name": "block-buffer",
+      "version": "0.10.4",
+      "programs": [
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71",
+      "repository": "https://github.com/RustCrypto/utils",
+      "revision": "6d35952d3d3b124bc1049ad6fb406b42b1ce4bfe",
+      "copyright": [
+        "Copyright (c) 2018-2019 The RustCrypto Project Developers"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/block-buffer-0.10.4/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/block-buffer-0.10.4/LICENSE-MIT",
+          "sha256": "d5c22aa3118d240e877ad41c5d9fa232f9c77d757d4aac0c2f943afc0a95e0ef"
+        }
+      ]
+    },
+    {
+      "name": "bytemuck",
+      "version": "1.25.2",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "checksum": "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797",
+      "repository": "https://github.com/Lokathor/bytemuck",
+      "revision": "f363643e951a7ac9e4b9921de982f2b0918902e3",
+      "copyright": [
+        "Copyright (c) 2019 Daniel \"Lokathor\" Gee."
+      ],
+      "authors": [
+        "Lokathor"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/bytemuck-1.25.2/LICENSE-APACHE",
+          "sha256": "e3ba223bb1423f0aad8c3dfce0fe3148db48926d41e6fbc3afbbf5ff9e1c89cb"
+        },
+        {
+          "path": "licenses/materials/rust/bytemuck-1.25.2/LICENSE-MIT",
+          "sha256": "9df9ba60a11af705f2e451b53762686e615d86f76b169cf075c3237730dbd7e2"
+        },
+        {
+          "path": "licenses/materials/rust/bytemuck-1.25.2/LICENSE-ZLIB",
+          "sha256": "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151"
+        }
+      ]
+    },
+    {
+      "name": "cfg-if",
+      "version": "1.0.5",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas",
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600",
+      "repository": "https://github.com/rust-lang/cfg-if",
+      "revision": "8b0a2b0fc1fa3b3741b9e72895f390cf499fe36f",
+      "copyright": [
+        "Copyright (c) 2014 Alex Crichton"
+      ],
+      "authors": [
+        "Alex Crichton"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/cfg-if-1.0.5/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/cfg-if-1.0.5/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ]
+    },
+    {
+      "name": "codespan-reporting",
+      "version": "0.13.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "Apache-2.0",
+      "checksum": "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681",
+      "repository": "https://github.com/brendanzab/codespan",
+      "revision": "ef354877a16c83e678051830b260a8f9a53778bd",
+      "copyright": [],
+      "authors": [
+        "Brendan Zabarauskas"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/codespan-reporting-0.13.1/LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ]
+    },
+    {
+      "name": "concurrent-queue",
+      "version": "2.5.0",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973",
+      "repository": "https://github.com/smol-rs/concurrent-queue",
+      "revision": "e874f701f8413de01948c4903f894e5c845d8950",
+      "copyright": [],
+      "authors": [
+        "Stjepan Glavina",
+        "Taiki Endo",
+        "John Nunley"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/concurrent-queue-2.5.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/concurrent-queue-2.5.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "cpufeatures",
+      "version": "0.2.17",
+      "programs": [
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280",
+      "repository": "https://github.com/RustCrypto/utils",
+      "revision": "9d92d5e95ab4c07c5d8bfd024bf2a17e96d20feb",
+      "copyright": [
+        "Copyright (c) 2020-2025 The RustCrypto Project Developers"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/cpufeatures-0.2.17/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/cpufeatures-0.2.17/LICENSE-MIT",
+          "sha256": "ae9baa7beea910273c2f384c2a6b721fb7bd02bda3436074a1072e4ee689f985"
+        }
+      ]
+    },
+    {
+      "name": "crc32fast",
+      "version": "1.5.6",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945",
+      "repository": "https://github.com/srijs/rust-crc32fast",
+      "revision": "1cc840080a9f59b95018683890a0bf870fb64526",
+      "copyright": [
+        "Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors"
+      ],
+      "authors": [
+        "Sam Rijs",
+        "Alex Crichton"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/crc32fast-1.5.6/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/crc32fast-1.5.6/LICENSE-MIT",
+          "sha256": "61d383b05b87d78f94d2937e2580cce47226d17823c0430fbcad09596537efcf"
+        }
+      ]
+    },
+    {
+      "name": "crossbeam-channel",
+      "version": "0.5.17",
+      "programs": [
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "98b0cc327b5bc766e7fda9c9260cc0fa81b43a8e240440422dff70788e3f9ef1",
+      "repository": "https://github.com/crossbeam-rs/crossbeam",
+      "revision": "2920c984290229ab4e0ca0452ef09e48a82063f3",
+      "copyright": [
+        "Copyright (c) 2019 The Crossbeam Project Developers",
+        "Copyright (c) 2009 The Go Authors. All rights reserved."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/crossbeam-channel-0.5.17/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/crossbeam-channel-0.5.17/LICENSE-MIT",
+          "sha256": "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/crossbeam-channel-0.5.17/LICENSE-THIRD-PARTY",
+          "sha256": "b16db96b93b1d7cf7bea533f572091ec6bca3234fbe0a83038be772ff391a44c"
+        }
+      ]
+    },
+    {
+      "name": "crossbeam-queue",
+      "version": "0.3.14",
+      "programs": [
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "03e8bd762f7479489c70ed6c768ddca99d7296857de437a68dcb2a94365b3fae",
+      "repository": "https://github.com/crossbeam-rs/crossbeam",
+      "revision": "2920c984290229ab4e0ca0452ef09e48a82063f3",
+      "copyright": [
+        "Copyright (c) 2019 The Crossbeam Project Developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/crossbeam-queue-0.3.14/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/crossbeam-queue-0.3.14/LICENSE-MIT",
+          "sha256": "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab"
+        }
+      ]
+    },
+    {
+      "name": "crossbeam-utils",
+      "version": "0.8.23",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6",
+      "repository": "https://github.com/crossbeam-rs/crossbeam",
+      "revision": "2920c984290229ab4e0ca0452ef09e48a82063f3",
+      "copyright": [
+        "Copyright (c) 2019 The Crossbeam Project Developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-subtitle-search/crossbeam-utils-0.8.23/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-subtitle-search/crossbeam-utils-0.8.23/LICENSE-MIT",
+          "sha256": "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab"
+        }
+      ]
+    },
+    {
+      "name": "crypto-common",
+      "version": "0.1.7",
+      "programs": [
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a",
+      "repository": "https://github.com/RustCrypto/traits",
+      "revision": "66a997ccf5776ce873da5a48e2885a9908e940f6",
+      "copyright": [
+        "Copyright (c) 2021 RustCrypto Developers"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/crypto-common-0.1.7/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/crypto-common-0.1.7/LICENSE-MIT",
+          "sha256": "3521672491a3479422d5fe1aca6645dd2984090f85da6e5205abfb18fb7a6897"
+        }
+      ]
+    },
+    {
+      "name": "digest",
+      "version": "0.10.7",
+      "programs": [
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292",
+      "repository": "https://github.com/RustCrypto/traits",
+      "revision": "344389411fd9718a0742435152e933a9e71461ee",
+      "copyright": [
+        "Copyright (c) 2017 Artyom Pavlov"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/digest-0.10.7/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/digest-0.10.7/LICENSE-MIT",
+          "sha256": "9e0dfd2dd4173a530e238cb6adb37aa78c34c6bc7444e0e10c1ab5d8881f63ba"
+        }
+      ]
+    },
+    {
+      "name": "equivalent",
+      "version": "1.0.3",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826",
+      "repository": "https://github.com/indexmap-rs/equivalent",
+      "revision": "4ee88130bd4ab3229e785533da2af641be22deac",
+      "copyright": [
+        "Copyright (c) 2016--2023"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-subtitle-search/equivalent-1.0.3/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-subtitle-search/equivalent-1.0.3/LICENSE-MIT",
+          "sha256": "7365cc8878a1d7ce155a58c4ca09c3d7a6be413efa5334a80ea842912b669349"
+        }
+      ]
+    },
+    {
+      "name": "etagere",
+      "version": "0.2.15",
+      "programs": [
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT/Apache-2.0",
+      "checksum": "fc89bf99e5dc15954a60f707c1e09d7540e5cd9af85fa75caa0b510bc08c5342",
+      "repository": "https://github.com/nical/etagere",
+      "revision": "f093428295b045fe3a2e6c5d6db9143f70a3b157",
+      "copyright": [
+        "Copyright 2020 Nicolas Silva",
+        "Copyright (c) 2020 Nicolas Silva"
+      ],
+      "authors": [
+        "Nicolas Silva"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/etagere-0.2.15/LICENSE-APACHE",
+          "sha256": "2d56a37f3d1e461f6b1539ab94e0e6bcc55443e376098aee85ac3b2890860290"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/etagere-0.2.15/LICENSE-MIT",
+          "sha256": "9cfc9c9a4608501b5da3746948d2be2dd709ad51f6bcb0c1c685760ee3dde31f"
+        }
+      ]
+    },
+    {
+      "name": "euclid",
+      "version": "0.22.14",
+      "programs": [
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "f1a05365e3b1c6d1650318537c7460c6923f1abdd272ad6842baa2b509957a06",
+      "repository": "https://github.com/servo/euclid",
+      "revision": "60f2bd96deec0c0683eeddd737e0dc070a25e9af",
+      "copyright": [
+        "Copyright (c) 2012-2013 Mozilla Foundation"
+      ],
+      "authors": [
+        "The Servo Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/euclid-0.22.14/COPYRIGHT",
+          "sha256": "ec82b96487e9e778ee610c7ab245162464782cfa1f555c2299333f8dbe5c036a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/euclid-0.22.14/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/euclid-0.22.14/LICENSE-MIT",
+          "sha256": "62065228e42caebca7e7d7db1204cbb867033de5982ca4009928915e4095f3a3"
+        }
+      ]
+    },
+    {
+      "name": "fastrand",
+      "version": "2.5.0",
+      "programs": [
+        "rust-proxy"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223",
+      "repository": "https://github.com/smol-rs/fastrand",
+      "revision": "7a1cc2c69ebde6cb3442809213db3fe19a2cb0ba",
+      "copyright": [],
+      "authors": [
+        "Stjepan Glavina"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/fastrand-2.5.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/fastrand-2.5.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "fdeflate",
+      "version": "0.3.7",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c",
+      "repository": "https://github.com/image-rs/fdeflate",
+      "revision": "c365c7e6ffa81feb2e1fb762eed7299f05c9b0ca",
+      "copyright": [],
+      "authors": [
+        "The image-rs Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/fdeflate-0.3.7/LICENSE-APACHE",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/fdeflate-0.3.7/LICENSE-MIT",
+          "sha256": "c77a4cf9da729987d0fe7ccd811e3bd27393914ddf3d23467c18cc22954513b3"
+        }
+      ]
+    },
+    {
+      "name": "flate2",
+      "version": "1.1.11",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4",
+      "repository": "https://github.com/rust-lang/flate2-rs",
+      "revision": "cd06529164c5447958f309e649ffe6c9d6329865",
+      "copyright": [
+        "Copyright (c) 2014-2026 Alex Crichton"
+      ],
+      "authors": [
+        "Alex Crichton",
+        "Josh Triplett"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/flate2-1.1.11/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/flate2-1.1.11/LICENSE-MIT",
+          "sha256": "025436edff4cfcdde17a5811fdea78892d8482efd1abdec5a17872d07a4f2112"
+        }
+      ]
+    },
+    {
+      "name": "foldhash",
+      "version": "0.2.0",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "Zlib",
+      "checksum": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb",
+      "repository": "https://github.com/orlp/foldhash",
+      "revision": "8f878c636fda9c9e93384824ea45e06d03f009f5",
+      "copyright": [
+        "Copyright (c) 2024 Orson Peters"
+      ],
+      "authors": [
+        "Orson Peters"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-subtitle-search/foldhash-0.2.0/LICENSE",
+          "sha256": "b1181a40b2a7b25cf66fd01481713bc1005df082c53ef73e851e55071b102744"
+        }
+      ]
+    },
+    {
+      "name": "font-types",
+      "version": "0.12.7",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d",
+      "repository": "https://github.com/googlefonts/fontations",
+      "revision": "ef666662f5985965bbbb726c4f77d15481831a1b",
+      "copyright": [
+        "Copyright 2019 Fontations Developers",
+        "Copyright (c) 2019 Fontations Developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/font-types-0.12.7/LICENSE-APACHE",
+          "sha256": "eba684204073ed715c4abb48129acdfd2bff8ae48339e6a7da3b341d3027b7f0"
+        },
+        {
+          "path": "licenses/materials/rust/font-types-0.12.7/LICENSE-MIT",
+          "sha256": "7b4c9a3946dfcea7967582760e963e27799e225dcf20565c8ef55324bb017427"
+        }
+      ]
+    },
+    {
+      "name": "generic-array",
+      "version": "0.14.7",
+      "programs": [
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "MIT",
+      "checksum": "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a",
+      "repository": "https://github.com/fizyk20/generic-array.git",
+      "revision": "1397d2bb40c406901b7827161b73b34b056cbe3a",
+      "copyright": [
+        "Copyright (c) 2015 Bartłomiej Kamiński"
+      ],
+      "authors": [
+        "Bartłomiej Kamiński",
+        "Aaron Trent"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/generic-array-0.14.7/LICENSE",
+          "sha256": "c09aae9d3c77b531f56351a9947bc7446511d6b025b3255312d3e3442a9a7583"
+        }
+      ]
+    },
+    {
+      "name": "getrandom",
+      "version": "0.4.4",
+      "programs": [
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f",
+      "repository": "https://github.com/rust-random/getrandom",
+      "revision": "c825e843b9fc1dd4b9b678241faeb4114efc0bf3",
+      "copyright": [
+        "Copyright (c) 2018-2026 The rust-random Project Developers",
+        "Copyright (c) 2014 The Rust Project Developers"
+      ],
+      "authors": [
+        "The Rand Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/getrandom-0.4.4/LICENSE-APACHE",
+          "sha256": "aaff376532ea30a0cd5330b9502ad4a4c8bf769c539c87ffe78819d188a18ebf"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/getrandom-0.4.4/LICENSE-MIT",
+          "sha256": "523a42c25d245dde9c015f882cec7f4555aad883382a6cf19b4b7d9b2cd5419b"
+        }
+      ]
+    },
+    {
+      "name": "glam",
+      "version": "0.34.3",
+      "programs": [
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "627003914c6057c9c8f0832ee4f870b5a4f599d0cfa83f4072675114860cd0ff",
+      "repository": "https://github.com/bitshifter/glam-rs",
+      "revision": "26f184cbb7e6e71c35c624aad1eeb5e33d6ac88d",
+      "copyright": [
+        "Copyright 2020 Cameron Hart"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/glam-0.34.3/LICENSE-APACHE",
+          "sha256": "be33ddb87a30fd321ab100e2d922cba512e50ec7a63d8e62e5bfc0798dd4b585"
+        },
+        {
+          "path": "licenses/materials/rust/glam-0.34.3/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "glow",
+      "version": "0.18.0",
+      "programs": [
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "checksum": "263218b0ba2b0715c3370fb04674f5f8aa331594b521c94ff0a8e4a8472d1386",
+      "repository": "https://github.com/grovesNL/glow",
+      "revision": "62250dc64e7e531c280beea251f39aa49ba0b2f1",
+      "copyright": [],
+      "authors": [
+        "Joshua Groves",
+        "Dzmitry Malyshau"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/glow-0.18.0/LICENSE-APACHE",
+          "sha256": "769f80b5bcb42ed0af4e4d2fd74e1ac9bf843cb80c5a29219d1ef3544428a6bb"
+        },
+        {
+          "path": "licenses/materials/rust/glow-0.18.0/LICENSE-MIT",
+          "sha256": "30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652"
+        },
+        {
+          "path": "licenses/materials/rust/glow-0.18.0/LICENSE-ZLIB",
+          "sha256": "b3ec01ad0869c5c50937bc68780cd0bb44e235ad858dfa54a7a381dced9b115a"
+        }
+      ]
+    },
+    {
+      "name": "glutin_wgl_sys",
+      "version": "0.6.1",
+      "programs": [
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "Apache-2.0",
+      "checksum": "2c4ee00b289aba7a9e5306d57c2d05499b2e5dc427f84ac708bd2c090212cf3e",
+      "repository": "https://github.com/rust-windowing/glutin",
+      "revision": "d9b4fd7036386c5f23b0a1015a31a986805d4db3",
+      "copyright": [
+        "Copyright 2022 Kirill Chibisov"
+      ],
+      "authors": [
+        "Kirill Chibisov"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/glutin_wgl_sys-0.6.1/LICENSE",
+          "sha256": "a4445427440043e8ce6fadf7a43fb906cb0d7f6c573a560a9f142cf9f9bf8ff4"
+        }
+      ]
+    },
+    {
+      "name": "gpu-allocator",
+      "version": "0.28.0",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "51255ea7cfaadb6c5f1528d43e92a82acb2b96c43365989a28b2d44ee38f8795",
+      "repository": "https://github.com/Traverse-Research/gpu-allocator",
+      "revision": "3d4466e3331c43d1f85b937b775427b07d7a32fe",
+      "copyright": [
+        "Copyright 2021 Traverse Research B.V.",
+        "Copyright (c) 2021 Traverse Research B.V."
+      ],
+      "authors": [
+        "Traverse Research"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/gpu-allocator-0.28.0/LICENSE-APACHE",
+          "sha256": "0178e21322b0e88aa3aeb3146f6a9611bc1f8df6d98bdfb34be28b9dd56a8107"
+        },
+        {
+          "path": "licenses/materials/rust/gpu-allocator-0.28.0/LICENSE-MIT",
+          "sha256": "ad41be6cc6538b29b9346648f41432b5e460bad6be073b5eeaa41320ea2921dc"
+        }
+      ]
+    },
+    {
+      "name": "half",
+      "version": "2.7.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b",
+      "repository": "https://github.com/VoidStarKat/half-rs",
+      "revision": "8cc891f3e4aad956eca7fa79b1f42f87ecd141ae",
+      "copyright": [],
+      "authors": [
+        "Kathryn Long"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/half-2.7.1/LICENSE-APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/half-2.7.1/LICENSE-MIT",
+          "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+        }
+      ]
+    },
+    {
+      "name": "harfrust",
+      "version": "0.16.2",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT",
+      "checksum": "d29463af2039b1bd7ccf60cb9f11fafbfe14b18ab6fb1790dab57aba456e155f",
+      "repository": "https://github.com/harfbuzz/harfrust",
+      "revision": "bc38b4e8f1e42a67b063e23151346edcabdb0a91",
+      "copyright": [
+        "Copyright (c) HarfBuzz developers",
+        "Copyright (c) 2020 Yevhenii Reizner",
+        "Copyright © 1991-2026 Unicode, Inc."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/harfrust-0.16.2/LICENSE",
+          "sha256": "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2"
+        },
+        {
+          "path": "licenses/materials/rust/harfrust-0.16.2/LICENSE-UNICODE",
+          "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+        }
+      ]
+    },
+    {
+      "name": "hashbrown",
+      "version": "0.16.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100",
+      "repository": "https://github.com/rust-lang/hashbrown",
+      "revision": "1876e4f02708b93903d55ef598f68e82a826518f",
+      "copyright": [
+        "Copyright (c) 2016 Amanieu d'Antras"
+      ],
+      "authors": [
+        "Amanieu d'Antras"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-subtitle-search/hashbrown-0.16.1/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-subtitle-search/hashbrown-0.16.1/LICENSE-MIT",
+          "sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2"
+        }
+      ]
+    },
+    {
+      "name": "hashbrown",
+      "version": "0.17.2",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc",
+      "repository": "https://github.com/rust-lang/hashbrown",
+      "revision": "838464314d0fac9e797c9dc1da99e5a4c07c54ae",
+      "copyright": [
+        "Copyright (c) 2016 Amanieu d'Antras"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-subtitle-search/hashbrown-0.17.2/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-subtitle-search/hashbrown-0.17.2/LICENSE-MIT",
+          "sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2"
+        }
+      ]
+    },
+    {
+      "name": "indexmap",
+      "version": "2.15.0",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "checksum": "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78",
+      "repository": "https://github.com/indexmap-rs/indexmap",
+      "revision": "ddc939061a3edc33f5e4d55645b0385631e81dcd",
+      "copyright": [
+        "Copyright (c) 2016--2017"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-subtitle-search/indexmap-2.15.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-subtitle-search/indexmap-2.15.0/LICENSE-MIT",
+          "sha256": "ecc269ef87fd38a1d98e30bfac9ba964a9dbd9315c3770fed98d4d7cb5882055"
+        }
+      ]
+    },
+    {
+      "name": "itoa",
+      "version": "1.0.19",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4",
+      "repository": "https://github.com/dtolnay/itoa",
+      "revision": "9339ca99a43c550b5ee36e2afe524d1c90413461",
+      "copyright": [],
+      "authors": [
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/itoa-1.0.19/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/itoa-1.0.19/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "khronos-egl",
+      "version": "6.0.0",
+      "programs": [
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT/Apache-2.0",
+      "checksum": "6aae1df220ece3c0ada96b8153459b67eebe9ae9212258bb0134ae60416fdf76",
+      "repository": "https://github.com/timothee-haudebourg/khronos-egl",
+      "revision": "5605af04fb91ca3e5cc314ac374d21c452bb6855",
+      "copyright": [],
+      "authors": [
+        "Timothée Haudebourg",
+        "Sean Kerr"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/khronos-egl-6.0.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/khronos-egl-6.0.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "libc",
+      "version": "0.2.191",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a",
+      "repository": "https://github.com/rust-lang/libc",
+      "revision": "ccc2ff4aaab962f7fde7b8edda7379c045b1ca12",
+      "copyright": [
+        "Copyright (c) The Rust Project Developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/libc-0.2.191/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust/libc-0.2.191/LICENSE-MIT",
+          "sha256": "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e"
+        }
+      ]
+    },
+    {
+      "name": "libloading",
+      "version": "0.8.9",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "ISC",
+      "checksum": "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55",
+      "repository": "https://github.com/nagisa/rust_libloading/",
+      "revision": "f4ec9e702de2d0778bccff8525dc44e4cacac2d1",
+      "copyright": [
+        "Copyright © 2015, Simonas Kazlauskas"
+      ],
+      "authors": [
+        "Simonas Kazlauskas"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/libloading-0.8.9/LICENSE",
+          "sha256": "b29f8b01452350c20dd1af16ef83b598fea3053578ccc1c7a0ef40e57be2620f"
+        }
+      ]
+    },
+    {
+      "name": "libm",
+      "version": "0.2.16",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT",
+      "checksum": "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981",
+      "repository": "https://github.com/rust-lang/compiler-builtins",
+      "revision": "dfd2203a4d6110820ad7bb65cafe1bf331a03a3d",
+      "copyright": [
+        "Copyright (c) 2018 Jorge Aparicio",
+        "Copyright © 2005-2020 Rich Felker, et al.",
+        "Copyright © 1993,2004 Sun Microsystems or",
+        "Copyright © 2003-2011 David Schultz or",
+        "Copyright © 2003-2009 Steven G. Kargl or",
+        "Copyright © 2003-2009 Bruce D. Evans or",
+        "Copyright © 2008 Stephen L. Moshier or",
+        "Copyright © 2017-2018 Arm Limited"
+      ],
+      "authors": [
+        "Alex Crichton",
+        "Amanieu d'Antras",
+        "Jorge Aparicio",
+        "Trevor Gross"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/libm-0.2.16/LICENSE.txt",
+          "sha256": "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7"
+        }
+      ]
+    },
+    {
+      "name": "lock_api",
+      "version": "0.4.14",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965",
+      "repository": "https://github.com/Amanieu/parking_lot",
+      "revision": "d7828fff7b5d6327ae608e82db45f888b344449a",
+      "copyright": [
+        "Copyright (c) 2016 The Rust Project Developers"
+      ],
+      "authors": [
+        "Amanieu d'Antras"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/lock_api-0.4.14/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/lock_api-0.4.14/LICENSE-MIT",
+          "sha256": "c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5"
+        }
+      ]
+    },
+    {
+      "name": "log",
+      "version": "0.4.35",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c",
+      "repository": "https://github.com/rust-lang/log",
+      "revision": "a46450ba763280c29d35b53aa8ad0ff1fc1d78d0",
+      "copyright": [
+        "Copyright (c) 2014 The Rust Project Developers"
+      ],
+      "authors": [
+        "The Rust Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/log-0.4.35/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/log-0.4.35/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ]
+    },
+    {
+      "name": "macro_rules_attribute",
+      "version": "0.2.3",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "Apache-2.0 OR MIT OR Zlib",
+      "checksum": "b3ae8f6d608c795738406608304d30a2dfbdc8e58e44f7ba43236da5208ded3c",
+      "repository": "https://github.com/danielhenrymantilla/macro_rules_attribute-rs",
+      "revision": "ecc27fb03c53d885036a4fa053db65a889991e0d",
+      "copyright": [
+        "Copyright 2019 Daniel Henry-Mantilla <daniel.henry.mantilla@gmail.com>",
+        "Copyright (c) 2019 Daniel Henry-Mantilla <daniel.henry.mantilla@gmail.com>",
+        "(C) 2019 Daniel Henry-Mantilla <daniel.henry.mantilla@gmail.com>"
+      ],
+      "authors": [
+        "Daniel Henry-Mantilla"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/macro_rules_attribute-0.2.3/LICENSE-APACHE",
+          "sha256": "388e98b08de12ba8a9d4575883c8b0386c747cea188ed459380fc58d60da15c9"
+        },
+        {
+          "path": "licenses/materials/rust/macro_rules_attribute-0.2.3/LICENSE-MIT",
+          "sha256": "603fb27ef3266ea516872eefd9ae587746b8c34614a35c0fb24e4e9e0c17e137"
+        },
+        {
+          "path": "licenses/materials/rust/macro_rules_attribute-0.2.3/LICENSE-ZLIB",
+          "sha256": "1c41c0e19caa2c20b0adfeb8219b606b21b7c63914aa3ae74ae3e091d7ce09ca"
+        }
+      ]
+    },
+    {
+      "name": "memchr",
+      "version": "2.8.4",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "Unlicense OR MIT",
+      "checksum": "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36",
+      "repository": "https://github.com/BurntSushi/memchr",
+      "revision": "9a179612d1a534ccd33546b9b21b44cc4ab3dfa6",
+      "copyright": [
+        "Copyright (c) 2015 Andrew Gallant"
+      ],
+      "authors": [
+        "Andrew Gallant",
+        "bluss"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/memchr-2.8.4/COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/memchr-2.8.4/LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/memchr-2.8.4/UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "miniz_oxide",
+      "version": "0.8.9",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT OR Zlib OR Apache-2.0",
+      "checksum": "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316",
+      "repository": "https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide",
+      "revision": "44e43c7786e379b2b1a7fde4aa0e63be719e583d",
+      "copyright": [
+        "Copyright 2013-2014 RAD Game Tools and Valve Software",
+        "Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC",
+        "Copyright (c) 2017 Frommi",
+        "Copyright (c) 2017-2024 oyvindln",
+        "Copyright (c) 2020 Frommi"
+      ],
+      "authors": [
+        "Frommi",
+        "oyvindln",
+        "Rich Geldreich richgel99@gmail.com"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/miniz_oxide-0.8.9/LICENSE",
+          "sha256": "4108245a1f2df9d4e94df8abed5b4ba0759bb2f9b40a6b939f1be141077ae50b"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/miniz_oxide-0.8.9/LICENSE-APACHE.md",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/miniz_oxide-0.8.9/LICENSE-MIT.md",
+          "sha256": "799e9ca9d179295ef372f25d3769cdda7d25bb2668add6a6a1e22d1e4c678b8d"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/miniz_oxide-0.8.9/LICENSE-ZLIB.md",
+          "sha256": "0a54e647fe54104658b5e563c04c6f9edf251710e47bce692e0bd990a4ddaa39"
+        }
+      ]
+    },
+    {
+      "name": "miniz_oxide",
+      "version": "0.9.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT OR Zlib OR Apache-2.0",
+      "checksum": "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c",
+      "repository": "https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide",
+      "revision": "4e582392df3a739d2b0dfd2c537dc33e8942be38",
+      "copyright": [
+        "Copyright 2013-2014 RAD Game Tools and Valve Software",
+        "Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC",
+        "Copyright (c) 2017 Frommi",
+        "Copyright (c) 2017-2024 oyvindln",
+        "Copyright (c) 2020 Frommi"
+      ],
+      "authors": [
+        "Frommi",
+        "oyvindln",
+        "Rich Geldreich richgel99@gmail.com"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/miniz_oxide-0.9.1/LICENSE",
+          "sha256": "4108245a1f2df9d4e94df8abed5b4ba0759bb2f9b40a6b939f1be141077ae50b"
+        },
+        {
+          "path": "licenses/materials/rust/miniz_oxide-0.9.1/LICENSE-APACHE.md",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "path": "licenses/materials/rust/miniz_oxide-0.9.1/LICENSE-MIT.md",
+          "sha256": "799e9ca9d179295ef372f25d3769cdda7d25bb2668add6a6a1e22d1e4c678b8d"
+        },
+        {
+          "path": "licenses/materials/rust/miniz_oxide-0.9.1/LICENSE-ZLIB.md",
+          "sha256": "0a54e647fe54104658b5e563c04c6f9edf251710e47bce692e0bd990a4ddaa39"
+        }
+      ]
+    },
+    {
+      "name": "naga",
+      "version": "31.0.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "17ba9a16a6cd50901d4f029de1ad351bd014bcc23d883c66f1911b0f27b7f508",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/naga-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/naga-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ]
+    },
+    {
+      "name": "naga-types",
+      "version": "31.0.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "2428c828d90a9e4a88a0ad1a1e963136a5ae7e852c3bd9c120d6e0cdafa80cc3",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/naga-types-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/naga-types-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ]
+    },
+    {
+      "name": "num-traits",
+      "version": "0.2.19",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841",
+      "repository": "https://github.com/rust-num/num-traits",
+      "revision": "7ec3d41d39b28190ec1d42db38021107b3951f3a",
+      "copyright": [
+        "Copyright (c) 2014 The Rust Project Developers"
+      ],
+      "authors": [
+        "The Rust Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/num-traits-0.2.19/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/num-traits-0.2.19/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ]
+    },
+    {
+      "name": "once_cell",
+      "version": "1.21.4",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50",
+      "repository": "https://github.com/matklad/once_cell",
+      "revision": "80fe900b21f6d76c1a2ed74d3343e8a3a88c46d0",
+      "copyright": [],
+      "authors": [
+        "Aleksey Kladov"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/once_cell-1.21.4/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/once_cell-1.21.4/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "ordered-float",
+      "version": "5.4.0",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT",
+      "checksum": "c860fd3227ca4ac3cc032e2cd20cba3f02ccdf4b610538f8ee6584d56bb62e96",
+      "repository": "https://github.com/reem/rust-ordered-float",
+      "revision": "2409c9f6bb3c6d8ebaa7678d07629cd56bf7f0b7",
+      "copyright": [
+        "Copyright (c) 2015 Jonathan Reem"
+      ],
+      "authors": [
+        "Jonathan Reem",
+        "Matt Brubeck"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/ordered-float-5.4.0/LICENSE-MIT",
+          "sha256": "f7715d38a3fa1b4ac97c5729740752505a39cb92ee83ab5b102aeb5eaa7cdea4"
+        }
+      ]
+    },
+    {
+      "name": "parking_lot",
+      "version": "0.12.5",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a",
+      "repository": "https://github.com/Amanieu/parking_lot",
+      "revision": "d7828fff7b5d6327ae608e82db45f888b344449a",
+      "copyright": [
+        "Copyright (c) 2016 The Rust Project Developers"
+      ],
+      "authors": [
+        "Amanieu d'Antras"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/parking_lot-0.12.5/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/parking_lot-0.12.5/LICENSE-MIT",
+          "sha256": "c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5"
+        }
+      ]
+    },
+    {
+      "name": "parking_lot_core",
+      "version": "0.9.12",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1",
+      "repository": "https://github.com/Amanieu/parking_lot",
+      "revision": "d7828fff7b5d6327ae608e82db45f888b344449a",
+      "copyright": [
+        "Copyright (c) 2016 The Rust Project Developers"
+      ],
+      "authors": [
+        "Amanieu d'Antras"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/parking_lot_core-0.9.12/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/parking_lot_core-0.9.12/LICENSE-MIT",
+          "sha256": "c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5"
+        }
+      ]
+    },
+    {
+      "name": "png",
+      "version": "0.17.16",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "82151a2fc869e011c153adc57cf2789ccb8d9906ce52c0b39a6b5697749d7526",
+      "repository": "https://github.com/image-rs/image-png",
+      "revision": "fbf256669ff23594bf4c618b61fde6a52b79e088",
+      "copyright": [
+        "Copyright (c) 2015 nwin"
+      ],
+      "authors": [
+        "The image-rs Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/png-0.17.16/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/png-0.17.16/LICENSE-MIT",
+          "sha256": "eaf40297c75da471f7cda1f3458e8d91b4b2ec866e609527a13acfa93b638652"
+        }
+      ]
+    },
+    {
+      "name": "pollster",
+      "version": "1.0.3",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "7e9b9cf600136f5b976fbc5727d58c26e1ecab8ee23088d44ef1c7af793550ab",
+      "repository": "https://github.com/zesterer/pollster",
+      "revision": "3870c2593a34f012868e874ec5e4552487ad0b6a",
+      "copyright": [
+        "Copyright (c) 2020-2021 Joshua Barretto"
+      ],
+      "authors": [
+        "Joshua Barretto"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/pollster-1.0.3/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/pollster-1.0.3/LICENSE-MIT",
+          "sha256": "cc02a53316678ca2575cc69d12daa7b1833935d4b7742c31fbab7bd74a481077"
+        }
+      ]
+    },
+    {
+      "name": "presser",
+      "version": "0.3.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa",
+      "repository": "https://github.com/EmbarkStudios/presser",
+      "revision": "eea263995892b761aae6307b0c2952cc7170a6bb",
+      "copyright": [
+        "Copyright (c) 2019 Embark Studios"
+      ],
+      "authors": [
+        "Embark",
+        "Gray Olson <gray@grayolson.com"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/presser-0.3.1/LICENSE-APACHE",
+          "sha256": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90"
+        },
+        {
+          "path": "licenses/materials/rust/presser-0.3.1/LICENSE-MIT",
+          "sha256": "090a294a492ab2f41388252312a65cf2f0e423330b721a68c6665ac64766753b"
+        }
+      ]
+    },
+    {
+      "name": "profiling",
+      "version": "1.0.18",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5",
+      "repository": "https://github.com/aclysma/profiling",
+      "revision": "8271551172eb6fa4cba47369aedd93790c623df9",
+      "copyright": [],
+      "authors": [
+        "Philip Degarmo"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/common/apache-2.0.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ]
+    },
+    {
+      "name": "pyo3",
+      "version": "0.30.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "229ca13b8a15bb0d1487b81ab975bfcd97513416499a8312011b6036e42e0de4",
+      "repository": "https://github.com/pyo3/pyo3",
+      "revision": "f168538672f2c32e32f7c1b702a502ee92de1edf",
+      "copyright": [
+        "Copyright (c) 2017-present PyO3 Project and Contributors.  https://github.com/PyO3",
+        "Copyright (c) 2023-present PyO3 Project and Contributors.  https://github.com/PyO3"
+      ],
+      "authors": [
+        "PyO3 Project and Contributors"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/pyo3-0.30.1/LICENSE-APACHE",
+          "sha256": "32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9"
+        },
+        {
+          "path": "licenses/materials/rust/pyo3-0.30.1/LICENSE-MIT",
+          "sha256": "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6"
+        }
+      ]
+    },
+    {
+      "name": "pyo3-ffi",
+      "version": "0.30.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "5e7ff73c555c286d212d4ce7e5fbda845a973c4f61bd5f160f5f2c3c2a04d1c4",
+      "repository": "https://github.com/pyo3/pyo3",
+      "revision": "f168538672f2c32e32f7c1b702a502ee92de1edf",
+      "copyright": [
+        "Copyright (c) 2017-present PyO3 Project and Contributors.  https://github.com/PyO3",
+        "Copyright (c) 2023-present PyO3 Project and Contributors.  https://github.com/PyO3"
+      ],
+      "authors": [
+        "PyO3 Project and Contributors"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/pyo3-ffi-0.30.1/LICENSE-APACHE",
+          "sha256": "32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9"
+        },
+        {
+          "path": "licenses/materials/rust/pyo3-ffi-0.30.1/LICENSE-MIT",
+          "sha256": "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6"
+        }
+      ]
+    },
+    {
+      "name": "range-alloc",
+      "version": "0.1.5",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "ca45419789ae5a7899559e9512e58ca889e41f04f1f2445e9f4b290ceccd1d08",
+      "repository": "https://github.com/gfx-rs/range-alloc",
+      "revision": "34a5b93f04850e25315f87841d2555f2c0e0ed80",
+      "copyright": [
+        "Copyright (c) 2023 The gfx-rs developers"
+      ],
+      "authors": [
+        "the gfx-rs Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/range-alloc-0.1.5/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/range-alloc-0.1.5/LICENSE.MIT",
+          "sha256": "ba00052102ed87948bb8822d6e1c496260c83042887b22bb5caad922ec025a60"
+        }
+      ]
+    },
+    {
+      "name": "raw-window-handle",
+      "version": "0.6.2",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "checksum": "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539",
+      "repository": "https://github.com/rust-windowing/raw-window-handle",
+      "revision": "5fda8e8420b069368e9450e70c2869e32dcdffc1",
+      "copyright": [
+        "Copyright (c) 2019 Osspial",
+        "Copyright (c) 2020 Osspial"
+      ],
+      "authors": [
+        "Osspial"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/raw-window-handle-0.6.2/LICENSE-APACHE.md",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "path": "licenses/materials/rust/raw-window-handle-0.6.2/LICENSE-MIT.md",
+          "sha256": "9c5a80639a57c1c945570e7ebbca0706305849ce3c098021325cca9db2f7acc4"
+        },
+        {
+          "path": "licenses/materials/rust/raw-window-handle-0.6.2/LICENSE-ZLIB.md",
+          "sha256": "ae895c8576e682f310fb70d93d9f99b1dd82872094c54a8f6cdfe2ca5c2d6ecb"
+        }
+      ]
+    },
+    {
+      "name": "read-fonts",
+      "version": "0.47.0",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897",
+      "repository": "https://github.com/googlefonts/fontations",
+      "revision": "73fab6938e44c6bd9f3afe2f4eda1cd66a603eec",
+      "copyright": [
+        "Copyright 2019 Fontations Developers",
+        "Copyright (c) 2019 Fontations Developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/read-fonts-0.47.0/LICENSE-APACHE",
+          "sha256": "eba684204073ed715c4abb48129acdfd2bff8ae48339e6a7da3b341d3027b7f0"
+        },
+        {
+          "path": "licenses/materials/rust/read-fonts-0.47.0/LICENSE-MIT",
+          "sha256": "7b4c9a3946dfcea7967582760e963e27799e225dcf20565c8ef55324bb017427"
+        }
+      ]
+    },
+    {
+      "name": "renderdoc-sys",
+      "version": "1.1.0",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832",
+      "repository": "https://github.com/ebkalderon/renderdoc-rs",
+      "revision": "0276afc3686dd3ee9475798ed8ab89026d74143d",
+      "copyright": [
+        "Copyright (c) 2022 Eyal Kalderon"
+      ],
+      "authors": [
+        "Eyal Kalderon"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/renderdoc-sys-1.1.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/renderdoc-sys-1.1.0/LICENSE-MIT",
+          "sha256": "24b2f2eff5a7622e87162823e260f00c6dfbce0e26d585d3d28c785f1edc80ed"
+        }
+      ]
+    },
+    {
+      "name": "rustc-hash",
+      "version": "1.1.0",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "Apache-2.0/MIT",
+      "checksum": "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2",
+      "repository": "https://github.com/rust-lang-nursery/rustc-hash",
+      "revision": "6fc9a706a9312ee801c7e77ca06c0782fa9eadef",
+      "copyright": [],
+      "authors": [
+        "The Rust Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/rustc-hash-1.1.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/rustc-hash-1.1.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "scopeguard",
+      "version": "1.2.0",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49",
+      "repository": "https://github.com/bluss/scopeguard",
+      "revision": "bb988222848d39b0b9037b29da3a3a1eb05ebf4b",
+      "copyright": [
+        "Copyright (c) 2016-2019 Ulrik Sverdrup \"bluss\" and scopeguard developers"
+      ],
+      "authors": [
+        "bluss"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/scopeguard-1.2.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/scopeguard-1.2.0/LICENSE-MIT",
+          "sha256": "fb77f0a9c53e473abe5103c8632ef9f0f2874d4fb3f17cb2d8c661aab9cee9d7"
+        }
+      ]
+    },
+    {
+      "name": "serde",
+      "version": "1.0.230",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9",
+      "repository": "https://github.com/serde-rs/serde",
+      "revision": "0233d417233589e5429d6235cacdb93d738d543a",
+      "copyright": [],
+      "authors": [
+        "Erick Tryzelaar",
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/serde-1.0.230/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/serde-1.0.230/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "serde_core",
+      "version": "1.0.230",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28",
+      "repository": "https://github.com/serde-rs/serde",
+      "revision": "0233d417233589e5429d6235cacdb93d738d543a",
+      "copyright": [],
+      "authors": [
+        "Erick Tryzelaar",
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/serde_core-1.0.230/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/serde_core-1.0.230/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "serde_json",
+      "version": "1.0.157",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
+      "repository": "https://github.com/serde-rs/json",
+      "revision": "fb0e0849a5f39efdf2847519d762fd130ec9f290",
+      "copyright": [],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/serde_json-1.0.157/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/serde_json-1.0.157/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "sha2",
+      "version": "0.10.9",
+      "programs": [
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283",
+      "repository": "https://github.com/RustCrypto/hashes",
+      "revision": "82c36a428f8d6f05f3bfccdedb243e9d1f85359d",
+      "copyright": [
+        "Copyright (c) 2006-2009 Graydon Hoare",
+        "Copyright (c) 2009-2013 Mozilla Foundation",
+        "Copyright (c) 2016 Artyom Pavlov"
+      ],
+      "authors": [
+        "RustCrypto Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/sha2-0.10.9/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/sha2-0.10.9/LICENSE-MIT",
+          "sha256": "b4eb00df6e2a4d22518fcaa6a2b4646f249b3a3c9814509b22bd2091f1392ff1"
+        }
+      ]
+    },
+    {
+      "name": "simd-adler32",
+      "version": "0.3.10",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT",
+      "checksum": "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea",
+      "repository": "https://github.com/mcountryman/simd-adler32",
+      "revision": "d93164f98d7fe2daf883f2e1bec82778dd26199a",
+      "copyright": [
+        "Copyright (c) [2021] [Marvin Countryman]"
+      ],
+      "authors": [
+        "Marvin Countryman"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/simd-adler32-0.3.10/LICENSE.md",
+          "sha256": "42a35170233e83e18856792e748de4c1ce4a63b2afce9a370c89ef3fe23f9f2d"
+        }
+      ]
+    },
+    {
+      "name": "skrifa",
+      "version": "0.50.0",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "e85ba678a6023a063d0a78c8770f1c166674ef46af13523d05eff67430f79dfe",
+      "repository": "https://github.com/googlefonts/fontations",
+      "revision": "73fab6938e44c6bd9f3afe2f4eda1cd66a603eec",
+      "copyright": [
+        "Copyright 2019 Fontations Developers",
+        "Copyright (c) 2019 Fontations Developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/skrifa-0.50.0/LICENSE-APACHE",
+          "sha256": "eba684204073ed715c4abb48129acdfd2bff8ae48339e6a7da3b341d3027b7f0"
+        },
+        {
+          "path": "licenses/materials/rust/skrifa-0.50.0/LICENSE-MIT",
+          "sha256": "7b4c9a3946dfcea7967582760e963e27799e225dcf20565c8ef55324bb017427"
+        }
+      ]
+    },
+    {
+      "name": "smallvec",
+      "version": "1.16.7",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b",
+      "repository": "https://github.com/smallvec/smallvec",
+      "revision": "e159bb3369c2271e2138d65bd805f6bf3c890af3",
+      "copyright": [
+        "Copyright (c) 2018 The Servo Project Developers"
+      ],
+      "authors": [
+        "The Servo Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/smallvec-1.16.7/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/smallvec-1.16.7/LICENSE-MIT",
+          "sha256": "0b28172679e0009b655da42797c03fd163a3379d5cfa67ba1f1655e974a2a1a9"
+        }
+      ]
+    },
+    {
+      "name": "spirv",
+      "version": "0.4.0+sdk-1.4.341.0",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "Apache-2.0",
+      "checksum": "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f",
+      "repository": "https://github.com/gfx-rs/rspirv",
+      "revision": "8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4",
+      "copyright": [],
+      "authors": [
+        "Lei Zhang"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/common/apache-2.0.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ]
+    },
+    {
+      "name": "stable_deref_trait",
+      "version": "1.2.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596",
+      "repository": "https://github.com/storyyeller/stable_deref_trait",
+      "revision": "30002b4228f7cdee309217b6bf6eee099dda0b00",
+      "copyright": [
+        "Copyright (c) 2017 Robert Grosse"
+      ],
+      "authors": [
+        "Robert Grosse"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/stable_deref_trait-1.2.1/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/stable_deref_trait-1.2.1/LICENSE-MIT",
+          "sha256": "5e05b024f653a5ce199e77cbbbd42fb5553562ec714b819421ed0c3e552a75d7"
+        }
+      ]
+    },
+    {
+      "name": "static_assertions",
+      "version": "1.1.0",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f",
+      "repository": "https://github.com/nvzqz/static-assertions-rs",
+      "revision": "18bc65a094d890fe1faa5d3ccb70f12b89eabf56",
+      "copyright": [
+        "Copyright (c) 2017 Nikolai Vazquez"
+      ],
+      "authors": [
+        "Nikolai Vazquez"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/static_assertions-1.1.0/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "licenses/materials/rust/static_assertions-1.1.0/LICENSE-MIT",
+          "sha256": "ea084a2373ebc1f0902c09266e7bf25a05ab3814c1805bb017ffa7308f90c061"
+        }
+      ]
+    },
+    {
+      "name": "strict-num",
+      "version": "0.1.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT",
+      "checksum": "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731",
+      "repository": "https://github.com/RazrFalcon/strict-num",
+      "revision": "edf5020c215063c3a9eb8fcac463c82eaceba6df",
+      "copyright": [
+        "Copyright (c) 2022 Yevhenii Reizner"
+      ],
+      "authors": [
+        "Yevhenii Reizner"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/strict-num-0.1.1/LICENSE",
+          "sha256": "3085885678bb161f6c472bbd331f66a2550b555eb76128f7f8247779128199c0"
+        }
+      ]
+    },
+    {
+      "name": "svg_fmt",
+      "version": "0.4.5",
+      "programs": [
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT/Apache-2.0",
+      "checksum": "0193cc4331cfd2f3d2011ef287590868599a2f33c3e69bc22c1a3d3acf9e02fb",
+      "repository": "https://github.com/nical/rust_debug",
+      "revision": "93f414cd572b5c2781df93dbdc068ed13443d05a",
+      "copyright": [],
+      "authors": [
+        "Nicolas Silva"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/common/apache-2.0.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ]
+    },
+    {
+      "name": "tempfile",
+      "version": "3.27.0",
+      "programs": [
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd",
+      "repository": "https://github.com/Stebalien/tempfile",
+      "revision": "5c8fa12eb584931b4f1bccfde87eb72fbfa7dc61",
+      "copyright": [
+        "Copyright (c) 2015 Steven Allen"
+      ],
+      "authors": [
+        "Steven Allen",
+        "The Rust Project Developers",
+        "Ashley Mannix",
+        "Jason White"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/tempfile-3.27.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/tempfile-3.27.0/LICENSE-MIT",
+          "sha256": "8b427f5bc501764575e52ba4f9d95673cf8f6d80a86d0d06599852e1a9a20a36"
+        }
+      ]
+    },
+    {
+      "name": "thiserror",
+      "version": "2.0.24",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6",
+      "repository": "https://github.com/dtolnay/thiserror",
+      "revision": "6e9c3187672d4500180e58ccf1944c0a40ca7d3e",
+      "copyright": [],
+      "authors": [
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/thiserror-2.0.24/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/thiserror-2.0.24/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "tiny-skia",
+      "version": "0.11.4",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "BSD-3-Clause",
+      "checksum": "83d13394d44dae3207b52a326c0c85a8bf87f1541f23b0d143811088497b09ab",
+      "repository": "https://github.com/RazrFalcon/tiny-skia",
+      "revision": "ce3fe9bab0659fb928d6c22c03b74e009a8a2b77",
+      "copyright": [
+        "Copyright (c) 2011 Google Inc. All rights reserved.",
+        "Copyright (c) 2020 Yevhenii Reizner All rights reserved."
+      ],
+      "authors": [
+        "Yevhenii Reizner"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/tiny-skia-0.11.4/LICENSE",
+          "sha256": "6d41e05f1d54fe726997cb0334ec539f1dff50600b1d5d90462ec2b392770ced"
+        }
+      ]
+    },
+    {
+      "name": "tiny-skia-path",
+      "version": "0.11.4",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "BSD-3-Clause",
+      "checksum": "9c9e7fc0c2e86a30b117d0462aa261b72b7a99b7ebd7deb3a14ceda95c5bdc93",
+      "repository": "https://github.com/RazrFalcon/tiny-skia/tree/master/path",
+      "revision": "ce3fe9bab0659fb928d6c22c03b74e009a8a2b77",
+      "copyright": [
+        "Copyright (c) 2011 Google Inc. All rights reserved.",
+        "Copyright (c) 2020 Yevhenii Reizner All rights reserved."
+      ],
+      "authors": [
+        "Yevhenii Reizner"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/tiny-skia-path-0.11.4/LICENSE",
+          "sha256": "6d41e05f1d54fe726997cb0334ec539f1dff50600b1d5d90462ec2b392770ced"
+        }
+      ]
+    },
+    {
+      "name": "typenum",
+      "version": "1.20.1",
+      "programs": [
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20",
+      "repository": "https://github.com/paholg/typenum",
+      "revision": "0db9a0f731981f29266b63586c29fa07e4477b1a",
+      "copyright": [
+        "Copyright 2014 Paho Lurie-Gregg",
+        "Copyright (c) 2014 Paho Lurie-Gregg"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/typenum-1.20.1/LICENSE",
+          "sha256": "db11fec9946737df39ca3898d9cd8c10ec6f6c3a884a6802b0ad0b81b4e8f23a"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/typenum-1.20.1/LICENSE-APACHE",
+          "sha256": "516b24e051bf5630880ebbd55c40a25ce9552ebaf8970a53e8976eb70e522406"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/typenum-1.20.1/LICENSE-MIT",
+          "sha256": "a825bd853ab71619a4923d7b4311221427848070ff44d990da39b0b274c1683f"
+        }
+      ]
+    },
+    {
+      "name": "unicode-bidi",
+      "version": "0.3.18",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5",
+      "repository": "https://github.com/servo/unicode-bidi",
+      "revision": "580b9c6c68fdb689916017e61d5052be3ed349b5",
+      "copyright": [
+        "Copyright (c) 2015 The Rust Project Developers"
+      ],
+      "authors": [
+        "The Servo Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/unicode-bidi-0.3.18/COPYRIGHT",
+          "sha256": "edb20b474f6cbd4f4db066b54a9e0f687d0009d309412a63431189b59b8e2a07"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/unicode-bidi-0.3.18/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/unicode-bidi-0.3.18/LICENSE-MIT",
+          "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
+        }
+      ]
+    },
+    {
+      "name": "unicode-ident",
+      "version": "1.0.27",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "checksum": "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563",
+      "repository": "https://github.com/dtolnay/unicode-ident",
+      "revision": "c1ac3afb721f3cea6527bc2255340a04d0de3ca0",
+      "copyright": [
+        "Copyright © 1991-2023 Unicode, Inc."
+      ],
+      "authors": [
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/unicode-ident-1.0.27/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "licenses/materials/rust/unicode-ident-1.0.27/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "path": "licenses/materials/rust/unicode-ident-1.0.27/LICENSE-UNICODE",
+          "sha256": "f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1"
+        }
+      ]
+    },
+    {
+      "name": "unicode-properties",
+      "version": "0.1.5",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "checksum": "993ad287eb20e8ba755312801cfe1413e0f25d604075863acaddca10b04c1833",
+      "repository": "https://github.com/unicode-rs/unicode-properties",
+      "revision": "b5594806088d6492327228a74d05c881b9b3c042",
+      "copyright": [
+        "Copyright (c) 2015 The Rust Project Developers",
+        "Copyright © 1991-2026 Unicode, Inc."
+      ],
+      "authors": [
+        "Charles Lew",
+        "Manish Goregaokar"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/unicode-properties-0.1.5/COPYRIGHT",
+          "sha256": "23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/unicode-properties-0.1.5/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/unicode-properties-0.1.5/LICENSE-MIT",
+          "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/unicode-properties-0.1.5/LICENSE-UNICODE",
+          "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+        }
+      ]
+    },
+    {
+      "name": "unicode-segmentation",
+      "version": "1.14.0",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc",
+      "repository": "https://github.com/unicode-rs/unicode-segmentation",
+      "revision": "35ee5c10a5ff119d9e9197a475bd27fbe260978f",
+      "copyright": [
+        "Copyright (c) 2015 The Rust Project Developers"
+      ],
+      "authors": [
+        "kwantam",
+        "Manish Goregaokar"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-media/unicode-segmentation-1.14.0/COPYRIGHT",
+          "sha256": "23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/unicode-segmentation-1.14.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust-studio-media/unicode-segmentation-1.14.0/LICENSE-MIT",
+          "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
+        }
+      ]
+    },
+    {
+      "name": "unicode-width",
+      "version": "0.2.3",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557",
+      "repository": "https://github.com/unicode-rs/unicode-width",
+      "revision": "f8c8b20d0ef0102dc4c136bcd5a1b39d2aef8a69",
+      "copyright": [
+        "Copyright (c) 2015 The Rust Project Developers"
+      ],
+      "authors": [
+        "kwantam",
+        "Manish Goregaokar"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/unicode-width-0.2.3/COPYRIGHT",
+          "sha256": "23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d"
+        },
+        {
+          "path": "licenses/materials/rust/unicode-width-0.2.3/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "licenses/materials/rust/unicode-width-0.2.3/LICENSE-MIT",
+          "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
+        }
+      ]
+    },
+    {
+      "name": "wgpu",
+      "version": "31.0.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "317ad7329421c30fe5a69a906f730dc07af8a20df6341d9289fcff9af7a9b4cf",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ]
+    },
+    {
+      "name": "wgpu-core",
+      "version": "31.0.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "6db6d9be1e22e62742c9471baaa551f6a24accc60ae49deb1c57e43555072827",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-core-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-core-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ]
+    },
+    {
+      "name": "wgpu-core-deps-windows",
+      "version": "31.0.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "e74fbf1552b6da5fde02f849a941b88f3758e739f1a4d28eef9a5bce03b7a0c9",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-core-deps-windows-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-core-deps-windows-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ]
+    },
+    {
+      "name": "wgpu-hal",
+      "version": "31.0.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "97ba5a341557bbb85a670e1f710ea500d069013d4add5b23eea7548a3755e2db",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-hal-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-hal-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ]
+    },
+    {
+      "name": "wgpu-naga-bridge",
+      "version": "31.0.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "c4f06350741a4f03d1e075819766f5424b5fd5dafa7b3d150db2d1bda3901229",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-naga-bridge-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-naga-bridge-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ]
+    },
+    {
+      "name": "wgpu-sync",
+      "version": "31.0.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3d69b34b28350a5c6690d7023ebf72be32c9d1abed381045a0b6bdc067f20ba8",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-sync-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-sync-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ]
+    },
+    {
+      "name": "wgpu-types",
+      "version": "31.0.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "0862eb6089dfbf04cf0a669346e700bd80299dba6c523c648b0d3fa57b155878",
+      "repository": "https://github.com/gfx-rs/wgpu",
+      "revision": "c1581b33f57e9fa48a2fa9dcaa2f7d367abd4951",
+      "copyright": [
+        "Copyright (c) 2026 The gfx-rs developers"
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/wgpu-types-31.0.1/LICENSE.APACHE",
+          "sha256": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+        },
+        {
+          "path": "licenses/materials/rust/wgpu-types-31.0.1/LICENSE.MIT",
+          "sha256": "f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25"
+        }
+      ]
+    },
+    {
+      "name": "windows",
+      "version": "0.62.2",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "527fadee13e0c05939a6a05d5bd6eec6cd2e3dbd648b9f8e447c6518133d8580",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-0.62.2/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-0.62.2/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "windows-collections",
+      "version": "0.3.2",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "23b2d95af1a8a14a3c7367e1ed4fc9c20e0a26e79551b1454d72583c97cc6610",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-collections-0.3.2/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-collections-0.3.2/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "windows-core",
+      "version": "0.62.2",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "b8e83a14d34d0623b51dce9581199302a221863196a1dde71a7663a4c2be9deb",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-core-0.62.2/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-core-0.62.2/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "windows-future",
+      "version": "0.3.2",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "e1d6f90251fe18a279739e78025bd6ddc52a7e22f921070ccdc67dde84c605cb",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-future-0.3.2/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-future-0.3.2/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "windows-link",
+      "version": "0.2.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "d468916ac27a36fb8a12bafc1bf5c0ec2fe92238",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/windows-link-0.2.1/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/windows-link-0.2.1/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "windows-numerics",
+      "version": "0.3.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "6e2e40844ac143cdb44aead537bbf727de9b044e107a0f1220392177d15b0f26",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-numerics-0.3.1/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-numerics-0.3.1/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "windows-result",
+      "version": "0.4.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-result-0.4.1/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-result-0.4.1/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "windows-strings",
+      "version": "0.5.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-strings-0.5.1/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-strings-0.5.1/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "windows-sys",
+      "version": "0.61.2",
+      "programs": [
+        "native/tb_timeline_canvas",
+        "rust-proxy"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/windows-sys-0.61.2/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust-studio-core/windows-sys-0.61.2/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "windows-threading",
+      "version": "0.2.1",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "MIT OR Apache-2.0",
+      "checksum": "3949bd5b99cafdf1c7ca86b43ca564028dfe27d66958f2470940f73d86d75b37",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "revision": "d468916ac27a36fb8a12bafc1bf5c0ec2fe92238",
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/windows-threading-0.2.1/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "path": "licenses/materials/rust/windows-threading-0.2.1/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "yoke",
+      "version": "0.8.4",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "417ef3fcf6c300b7dbd25c85531a746931c02ad536f3cf4786ed1e88223340b3",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "Manish Goregaokar"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/yoke-0.8.4/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ]
+    },
+    {
+      "name": "zerocopy",
+      "version": "0.8.66",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_hwencode",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "native/tb_timeline_canvas"
+      ],
+      "license": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "checksum": "cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a",
+      "repository": "https://github.com/google/zerocopy",
+      "revision": "6ad9091bae1e9e2d7007c3c77ee85a3386e688e2",
+      "copyright": [
+        "Copyright 2023 The Fuchsia Authors",
+        "Copyright 2019 The Fuchsia Authors."
+      ],
+      "authors": [],
+      "files": [
+        {
+          "path": "licenses/materials/rust/zerocopy-0.8.66/LICENSE-APACHE",
+          "sha256": "9d185ac6703c4b0453974c0d85e9eee43e6941009296bb1f5eb0b54e2329e9f3"
+        },
+        {
+          "path": "licenses/materials/rust/zerocopy-0.8.66/LICENSE-BSD",
+          "sha256": "83c1763356e822adde0a2cae748d938a73fdc263849ccff6b27776dff213bd32"
+        },
+        {
+          "path": "licenses/materials/rust/zerocopy-0.8.66/LICENSE-MIT",
+          "sha256": "1a2f5c12ddc934d58956aa5dbdd3255fe55fd957633ab7d0d39e4f0daa73f7df"
+        }
+      ]
+    },
+    {
+      "name": "zerofrom",
+      "version": "0.1.8",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export"
+      ],
+      "license": "Unicode-3.0",
+      "checksum": "0ec05a11813ea801ff6d75110ad09cd0824ddba17dfe17128ea0d5f68e6c5272",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "revision": "e9575f7e4b5aeddfeeb87ada5d3e715950e8233e",
+      "copyright": [
+        "Copyright © 2020-2024 Unicode, Inc."
+      ],
+      "authors": [
+        "The ICU4X Project Developers"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust/zerofrom-0.1.8/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        }
+      ]
+    },
+    {
+      "name": "zmij",
+      "version": "1.0.23",
+      "programs": [
+        "native/tb_caption_fx",
+        "native/tb_media_runtime",
+        "native/tb_media_runtime#export",
+        "native/tb_playback",
+        "rust-cut-plan",
+        "rust-proxy"
+      ],
+      "license": "MIT",
+      "checksum": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b",
+      "repository": "https://github.com/dtolnay/zmij",
+      "revision": "7b7cc48b58028e8af7be87e94c0c1c8936f1a57c",
+      "copyright": [],
+      "authors": [
+        "David Tolnay"
+      ],
+      "files": [
+        {
+          "path": "licenses/materials/rust-studio-core/zmij-1.0.23/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    }
+  ],
+  "new_to_catalog": [
+    "arc-swap 1.9.5",
+    "bitflags 1.3.2",
+    "crc32fast 1.5.6",
+    "crossbeam-channel 0.5.17",
+    "crossbeam-queue 0.3.14",
+    "etagere 0.2.15",
+    "euclid 0.22.14",
+    "fdeflate 0.3.7",
+    "miniz_oxide 0.8.9",
+    "png 0.17.16",
+    "simd-adler32 0.3.10",
+    "smallvec 1.16.7",
+    "svg_fmt 0.4.5",
+    "thiserror 2.0.24",
+    "unicode-bidi 0.3.18",
+    "unicode-properties 0.1.5",
+    "unicode-segmentation 1.14.0"
+  ],
+  "apache_2_0_common_text": [
+    "profiling",
+    "spirv",
+    "svg_fmt"
+  ],
+  "header": {
+    "id": "header:nv-codec-headers/nvEncodeAPI.h@n13.0.19.1",
+    "name": "nvEncodeAPI.h",
+    "version": "n13.0.19.1",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2010-2024 NVIDIA Corporation",
+    "scopes": [
+      "B"
+    ],
+    "paths": [
+      "native/tb_hwencode/vendor/nvEncodeAPI.h",
+      "native/tb_media_runtime.dll",
+      "native/tb_media_export.exe"
+    ],
+    "upstream": [
+      {
+        "url": "https://github.com/FFmpeg/nv-codec-headers/blob/n13.0.19.1/include/ffnvcodec/nvEncodeAPI.h",
+        "sha256": "4fe4094541ef0f8a13249d97a8692dc5f835a6e9dd42eeadb3e2f7321d54dc7e"
+      }
+    ],
+    "integration": "仅 NVIDIA 接口头文件。运行时从 Windows 系统目录加载驱动。",
+    "modification_status": "仅移除末尾一个换行符。",
+    "local_materials": [
+      "licenses/materials/rust-studio-media/nv-codec-headers-n13.0.19.1/LICENSE.txt"
+    ],
+    "license_evidence": [
+      {
+        "local": "licenses/materials/rust-studio-media/nv-codec-headers-n13.0.19.1/LICENSE.txt",
+        "sha256": "72b60be67644d841bfd54a042875b5846294d357040dd7ac8e38bde20d9e8f97"
+      }
+    ],
+    "version_evidence": {
+      "path": "native/tb_hwencode/vendor/nvEncodeAPI.h",
+      "checksum": "b3fbaaccc03c384a1f3fa8d0ab301d3081fbac26bde0df6efdd25e2caebed2c1"
+    },
+    "additional_conditions": [],
+    "required_materials": [
+      "保留版权声明和许可全文"
+    ],
+    "patches": [],
+    "official_sources": [
+      "https://github.com/FFmpeg/nv-codec-headers/blob/n13.0.19.1/include/ffnvcodec/nvEncodeAPI.h"
+    ],
+    "version_source": "https://github.com/FFmpeg/nv-codec-headers/blob/n13.0.19.1/include/ffnvcodec/nvEncodeAPI.h",
+    "pending": [],
+    "evidence_status": "已核对头文件及原文",
+    "author_target_compatibility": "仅涵盖头文件，不含驱动或编码专利许可。",
+    "copyright_evidence": [
+      "Copyright (c) 2010-2024 NVIDIA Corporation"
+    ],
+    "assembly_status": "已附原文"
+  }
+}

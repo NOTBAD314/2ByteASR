@@ -73,6 +73,17 @@ def published_coverage(job, receipt):
     elif ctx.get('cuda_effects_stream'):
         engine, gpu = 'cuda_effects', True
         advanced.append((0, count or 0))
+    elif (receipt.get('media_runtime') or {}).get('route') == 'D3D12-NVENC':
+        # Only the verified and published native receipt represents this job.
+        engine, gpu = 'tb_media_runtime', True
+        black = receipt['media_runtime'].get('black_intervals', ())
+        advanced.append((0, count or 0))
+    elif (ctx.get('raw_video_input') or {}).get('wgpu_format'):
+        # A failed attempt can precede an entirely different publication.
+        # Only a prepared W8 stream that actually supplied this film counts.
+        engine = 'unified_wgpu'
+        gpu = (receipt.get('unified_wgpu') or {}).get('device_type') in ('DiscreteGpu', 'IntegratedGpu', 'VirtualGpu')
+        advanced.append((0, count or 0))
     elif ctx.get('raw_video_input') or job.composition_resolved:
         engine = 'raster_ffmpeg'
         advanced.append((0, count or 0))
@@ -116,6 +127,9 @@ def published_coverage(job, receipt):
                 source_warmup=ctx.get('source_warmup'),
                 first_frame_basis=receipt.get('first_frame_basis'),
                 caption_assets=receipt.get('caption_assets'))
+    if engine == 'unified_wgpu':
+        info['unified_wgpu'] = dict(receipt.get('unified_wgpu') or {})
+        info['wgpu_stream'] = dict(receipt.get('wgpu_stream') or {})
     if count:
         painted = _union(advanced, count)
         total = _frames(painted)
@@ -136,6 +150,8 @@ class CoverageLog:
 
     def observe(self, event, payload):
         if event == 'studio_route' and payload.get('status') not in ('native', 'accepted_soft_shadow_ass'):
+            reason = payload.get('reason')
+        elif event == 'unified_wgpu' and payload.get('route') == 'legacy':
             reason = payload.get('reason')
         elif event.endswith(('_fallback', '_failure', '_retry')) or event in ('packet_table_distrusted','caption_layers_skipped'):
             reason = payload.get('error') or payload.get('reason') or payload.get('condition')

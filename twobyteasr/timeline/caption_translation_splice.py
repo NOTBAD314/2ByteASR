@@ -1,5 +1,6 @@
 """Keep translation records and their sentence groups through structural edits."""
 from copy import deepcopy
+from types import SimpleNamespace
 from ..subtitle_rules import subtitle_translation as translation
 from ..caption_style.text_marks import layer_marks
 from ..projects.studio_runtime_state import _json_snapshot
@@ -25,10 +26,36 @@ class RemovedTranslations:
                 view[key] = deepcopy(value)
 
 
+def _divided(sources, text, target):
+    """``text`` shared out between the pieces of one caption, or None when it cannot be."""
+    from ..subtitle_rules.translation_split import split_translation_text
+    pieces = []
+    for index in range(1, len(sources)):
+        halves = split_translation_text(sources[index-1], ''.join(sources[index:]), text, target)
+        if halves is None:
+            return None
+        pieces.append(halves[0])
+        text = halves[1]
+    return [*pieces, text]
+
+
+def stored_translations(project, cues):
+    """Copies of the records of ``cues`` (text only in an old project counts); no key without one."""
+    held = SimpleNamespace(generation_metadata=project.generation_metadata, cues=cues)
+    return {key: record for key, record in TranslationSplice(held, cues, []).before.items() if record}
+
+
 class TranslationSplice:
+    """The translation side of replacing the captions ``before`` by ``after``.
+
+    ``after`` was made out of ``before``: a split shares its translation out, a merge joins them.
+    A cut in the film takes captions away and brings others that have nothing to do with them: it
+    passes ``returning`` ({cue_id: record, or None for no translation}). These are used as they are,
+    and every other caption has its own translation or none.
+    """
     fields = (translation.RECORDS_KEY, translation.RENDER_KEY)
 
-    def __init__(self, project, before, after, *, stamp=None, derive=True):
+    def __init__(self, project, before, after, *, stamp=None, returning=None):
         self.ids = {cue.id for cue in before+after}
         metadata = project.generation_metadata
         stored = metadata.get(translation.RECORDS_KEY)
@@ -50,6 +77,9 @@ class TranslationSplice:
         self.before_container_present = 'translation_records' in metadata
         self.before_view_present = 'translations' in metadata
         self.before = {key: deepcopy(records.get(key)) for key in self.ids}
+        # A text typed into the view alone is in ``before``, but not in the stored record. Undo puts that one back.
+        kept = stored['records'] if translation._valid_container(stored) else self.before
+        self.stored = {key: deepcopy(kept.get(key)) for key in self.ids if kept.get(key) != self.before[key]}
         self.before_view = {key: metadata.get('translations', {}).get(key) for key in self.ids}
         self.after = deepcopy(self.before)
         self.after_view = deepcopy(self.before_view)
@@ -68,13 +98,17 @@ class TranslationSplice:
         for key in self.ids:
             self.after_view[key] = None
         source = [(cue, self.before.get(cue.id)) for cue in before if self.before.get(cue.id)]
-        # A ripple can delete complete lines while splitting a different
-        # caption. Counts alone establish no translation parentage.
-        if derive and len(before) == 1 and len(after) > 1 and source:
+        if returning is not None:
+            for cue in after:
+                self.after_view[cue.id] = self.before_view.get(cue.id)
+                if cue.id in returning:
+                    self.after[cue.id] = deepcopy(returning[cue.id])
+                    text = str((returning[cue.id] or {}).get('text') or '')
+                    self.after_view[cue.id] = text if text.strip() else None
+        elif len(before) == 1 and len(after) > 1 and source:
             parent, record = source[0]
-            from ..subtitle_rules.translation_split import split_translation_text
             from ..caption_style.text_marks import remap_marks
-            pieces = split_translation_text(after[0].text, after[1].text, record['text'], record.get('target', translation.DEFAULT_TARGET))
+            pieces = _divided([cue.text for cue in after], record['text'], record.get('target', translation.DEFAULT_TARGET))
             group = deepcopy(parent.appearance_override.get('translation_group') or
                 {'id': parent.id, 'original_translation': record['text'], 'original_source': parent.text,
                  'original_marks': deepcopy(layer_marks(parent, 'translation'))})
@@ -89,7 +123,7 @@ class TranslationSplice:
                     record['text'], value, layer_marks(parent, 'translation'))
                 self.after[cue.id] = linked
                 self.after_view[cue.id] = value
-        elif derive and len(before) > 1 and len(after) == 1 and source:
+        elif len(before) > 1 and len(after) == 1 and source:
             cue = after[0]
             texts, marks, groups, offset = [], [], set(), 0
             for parent, record in sorted(source, key=lambda item: (item[0].start_ms, item[0].id)):
@@ -113,7 +147,7 @@ class TranslationSplice:
         else:
             for cue in after:
                 self.after_view[cue.id] = self.before_view.get(cue.id)
-        self.active = any(value is not None for value in self.before.values())
+        self.active = any(value is not None for value in (*self.before.values(), *self.after.values()))
 
     def follow(self, cues, state):
         """Move the estimated translation marks onto the texts the records hold.
@@ -146,7 +180,7 @@ class TranslationSplice:
             meta['translation_records'] = _json_snapshot(self.template)
         records = meta['translation_records'].setdefault('records', {})
         view = meta.setdefault('translations', {})
-        for key, value in (self.after if forward else self.before).items():
+        for key, value in (self.after if forward else {**self.before, **self.stored}).items():
             if value is None: records.pop(key, None)
             else: records[key] = deepcopy(value)
         for key, value in (self.after_view if forward else self.before_view).items():

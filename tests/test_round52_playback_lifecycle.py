@@ -81,7 +81,13 @@ def test_tail_keep_resyncs_compositor_once_after_last_clip_ends(tmp_path):
     page.video._paused = True
     page._apply_active_video_track_volume = lambda _track_id: None
     calls: list[int] = []
-    page._sync_video_compositor = lambda timeline_ms: calls.append(int(timeline_ms))  # type: ignore[method-assign]
+    def sync(timeline_ms, *, layers=None, audio_layers=None):
+        if timeline_ms == 35_000:
+            assert layers is not None and len(layers) == 2
+        else:
+            assert not layers
+        calls.append(int(timeline_ms))
+    page._sync_video_compositor = sync
     try:
         # 播放头处于 V1+V2 重叠段：正常路径 resync（叠加层在列、标志复位）。
         assert page._activate_multitrack_preview(35_000) is not None

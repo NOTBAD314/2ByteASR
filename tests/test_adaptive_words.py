@@ -119,14 +119,19 @@ def by_hand(operation):
     def run(p, stack):
         from unittest.mock import MagicMock
         from twobyteasr.studio.studio_cue_controller import StudioCueController as Controller
-        host = MagicMock(session=NS(project=p, undo_stack=stack))
+        # Keep the controller's real lock checks and merge dispatch. A bare MagicMock returns
+        # truthy values for keeps_whole() and swallows merge_captions() instead of editing.
+        class HeadlessController(Controller):
+            def model_changed(self, *args, **kwargs):
+                pass  # no table to refresh in this fixture
+
+        host = HeadlessController(MagicMock(timeline=None), NS(project=p, undo_stack=stack))
         if operation == "split":
             f = next(c for c in p.cues if c.id == "f")
-            Controller.commit_text_split(host, "f", NS(kind="cut", position=5, split_ms=(f.start_ms+f.end_ms)//2,
-                                                       left_text=f.text[:5], right_text=f.text[5:]))
+            host.commit_text_split("f", NS(kind="cut", position=5, split_ms=(f.start_ms+f.end_ms)//2,
+                                           left_text=f.text[:5], right_text=f.text[5:]))
         else:
-            host._track_locked.return_value = False
-            Controller.merge_pair(host, "b", "c")
+            host.merge_pair("b", "c")
     return run
 
 

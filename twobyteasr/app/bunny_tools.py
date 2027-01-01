@@ -1502,7 +1502,11 @@ def run_background(items, *, ai_ready=None, settings=None, recognition_job_id=''
                     output = worker_call(worker, name, args)
                     receipts.append(f'- {name}：{output}')
                 except Exception as error:
-                    receipts.append(f'- {name}：未确认成功。{str(error)[:350]}')
+                    # This message also goes back to the provider. Keep local paths
+                    # and credentials out of the receipt, before truncating it.
+                    from ..diagnostics.event_log import Sanitizer
+                    reason = Sanitizer().string(str(error))
+                    receipts.append(f'- {name}：未确认成功。{reason[:350]}')
                 continue
             if TOOLS[name].run is not None:
                 tool_settings = {'_bunny_recognition_job_id': recognition_job_id} if name == 'analyze_recognition' else settings

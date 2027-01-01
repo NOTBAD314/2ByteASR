@@ -478,7 +478,7 @@ class MediaOperations:
             raise BridgeError('bad_params', f'候选 {"、".join(unsure)} 听不准有没有人，要由用户在「剪掉多余的」里一处一处确认。这次都没剪，去掉它们可以再提交')
         ranges = [(lookup[i]['start_ms'], lookup[i]['end_ms']) for i in candidate_ids]
         before = timeline_duration_ms(project)
-        command = ripple_ranges_command(project, ranges, page=page)
+        command = ripple_ranges_command(project, ranges, page=page, voices_moved=True)       # push_listed moves them
         try:
             touched = push_listed(project, page.undo_stack, command, merge_ranges(ranges), "剪掉没人说话的地方")
         except Locked:                                      # nothing changed: the other pauses it found can still be cut

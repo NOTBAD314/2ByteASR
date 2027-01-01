@@ -28,7 +28,7 @@ from typing import Any, Iterable, Mapping
 from ..storage.atomic_files import replace_atomic, whole_characters
 from ..storage.half_characters import whole
 from .field_flags import flag
-from .project_snapshot import copy_json_value
+from .project_snapshot import _is_qt, _qt_plain, copy_json_value
 
 
 PROJECT_SCHEMA_VERSION = 1
@@ -2307,16 +2307,42 @@ def _write_formal(payload, target, compact, owned, cooperative):
     return target
 
 
+# Cache only schema names, never an instance (or one of its transient
+# Qt/decoder owners). Avoid building a fresh fields() tuple for every cue.
+_RECORD_NAMES = {kind: tuple(item.name for item in fields(kind)) for kind in (
+    SubtitleProject, StudioMedia, MediaAsset, VideoTrack, VideoClip, VideoTransform,
+    AudioTrack, AudioClip, AVTrackGroup, StudioCue, StudioSpeaker, SubtitleStyle,
+)}
+
+
 def borrowed_record(value):
-    """Read dataclass fields synchronously. Mutable JSON fields still belong to the caller."""
-    if is_dataclass(value):
-        row = {item.name: borrowed_record(getattr(value, item.name)) for item in fields(value)}
-        if isinstance(value, AudioClip) and not value.effects:
-            row.pop('effects')
-        return row
-    if isinstance(value, list) and any(is_dataclass(entry) for entry in value):
-        return [borrowed_record(entry) for entry in value]
-    return value
+    """Synchronous schema view. Encode or detach before crossing a thread/process boundary.
+
+    Keep record owners alive across allocations, lazy field reads and GC. A
+    callback replacing a list during the walk must not change its membership.
+    Plain JSON subtrees are still borrowed, including packed history.
+    """
+    kind = type(value)
+    if kind in (str, int, float, bool, bytes, dict, type(None)):
+        return value
+    names = _RECORD_NAMES.get(kind)
+    if names is None:
+        if isinstance(value, list):
+            if any(is_dataclass(entry) or _is_qt(type(entry))
+                   for entry in value if type(entry) not in (str, int, float, bool, dict, list, type(None))):
+                return [borrowed_record(entry) for entry in tuple(value)]
+            return value
+        if _is_qt(kind):
+            # Never probe a QObject's attributes: its C++ owner may already
+            # be gone. Apply the same plain-value policy as worker snapshots.
+            return _qt_plain(value, "project record")
+        if not is_dataclass(value):
+            return value
+        names = tuple(item.name for item in fields(kind))
+    row = {name: borrowed_record(getattr(value, name)) for name in names}
+    if isinstance(value, AudioClip) and not row['effects']:
+        row.pop('effects')
+    return row
 
 
 def _write_out_journal(payload) -> None:
@@ -2440,12 +2466,8 @@ def borrowed_media_records(project):
                 video_tracks=videos, av_track_groups=[_media_fields(group) for group in project.av_track_groups])
 
 
-_MEDIA_RECORD_FIELDS = {kind: tuple(item.name for item in fields(kind))
-                       for kind in (MediaAsset, VideoTrack, VideoClip, VideoTransform, AudioTrack, AudioClip, AVTrackGroup)}
-
-
 def _media_fields(record):
-    names = _MEDIA_RECORD_FIELDS.get(type(record))
+    names = _RECORD_NAMES.get(type(record))
     if names is None:
         return borrowed_record(record)
     row = {name: getattr(record, name) for name in names}
@@ -2532,7 +2554,16 @@ def _publish_json(temporary, target, *, independent_previous=False):
     require_private_output(temporary)
     if _formal_target.get() == target:
         from . import before_upgrade
-        before_upgrade.written(temporary)       # its size and time stay as they are when it is renamed
+        before_upgrade.written(temporary)
+        from .project_disk import exclusive_target
+        if exclusive_target(target):
+            before_replace(temporary, target)
+            if os.name == 'nt':
+                os.rename(temporary, target)
+            else:
+                os.link(temporary, target)
+                temporary.unlink()
+            return 0.0
     if _formal_target.get() != target or not target.is_file():
         if _formal_target.get() == target:
             before_replace(temporary, target)
@@ -3465,8 +3496,13 @@ def _autosave_target(project_id: str, project_path, base, session_id: str, gener
         with _AUTOSAVE_TEXT_CACHES_LOCK:
             previous_generation = _AUTOSAVE_GENERATIONS.get(str(target))
             written = _AUTOSAVE_FILES.get(str(target))
+            seal = _AUTOSAVE_SEALS.get(str(target))
         if previous_generation is not None and written is not None and written != files:
-            raise OSError('恢复文件已由其他程序更改，未覆盖')
+            from .unified_storage import missing_seal_tail
+            if not missing_seal_tail(target, written, files, seal):
+                raise OSError('恢复文件已由其他程序更改，未覆盖')
+            if previous_generation > generation:
+                raise OSError('较新的恢复文件不完整，不能以较早的修改覆盖')
         if previous_generation is None and project_path:
             try:
                 recovered = load_recovery_point(target, project_path)
@@ -3912,6 +3948,7 @@ def _forget_autosave(key):
     _AUTOSAVE_CHECKPOINTS.pop(key, None)
     _AUTOSAVE_GENERATIONS.pop(key, None)
     _AUTOSAVE_FILES.pop(key, None)
+    _AUTOSAVE_SEALS.pop(key, None)
     _AUTOSAVE_TEXT_CACHES.pop(key, None)
 
 
@@ -3941,18 +3978,20 @@ def _remember_checkpoint(target, checkpoint):
             _AUTOSAVE_TEXT_CACHES.pop(oldest, None)
 
 
-def _remember_generation(target, generation):
+def _remember_generation(target, generation, *, seal=None):
     from .project_recovery_inspection import signature
     key = str(target)
     files = signature(target)
     with _AUTOSAVE_TEXT_CACHES_LOCK:
         _AUTOSAVE_FILES[key] = files
+        _AUTOSAVE_SEALS[key] = seal
         previous = _AUTOSAVE_GENERATIONS.pop(key, generation)
         _AUTOSAVE_GENERATIONS[key] = max(generation, previous)
         while len(_AUTOSAVE_GENERATIONS) > 64:
             oldest = next(iter(_AUTOSAVE_GENERATIONS))
             _AUTOSAVE_GENERATIONS.pop(oldest)
             _AUTOSAVE_FILES.pop(oldest, None)
+            _AUTOSAVE_SEALS.pop(oldest, None)
 
 
 def _autosave_overlay(project_path: Path, payload: Mapping[str, Any]) -> dict | None:
@@ -4065,6 +4104,7 @@ def _autosave_text_cache(target: Path):
 # Highest autosave generation this process wrote to each per-session target.
 _AUTOSAVE_GENERATIONS: dict[str, int] = {}
 _AUTOSAVE_FILES: dict[str, tuple] = {}
+_AUTOSAVE_SEALS: dict[str, bytes | None] = {}
 # Own recovery file -> the ones its session went on from (declined_recovery). A closing window
 # drops its other caches before its last write, which still has to note these.
 _AUTOSAVE_SOURCES: dict[str, list] = {}
@@ -4771,6 +4811,10 @@ def create_studio_outputs(
         from ..playback.audio_graph import capture_audio_graph
         acceptance['audio_graph_digest'] = digest(capture_audio_graph(project))
         acceptance['source_identities'] = copy.deepcopy(project.generation_metadata.get('input_source_identities') or {})
+    if (os.environ.get("TWOBYTEASR_ASR_NEXTGEN") == "1" and not recognition_snapshot
+            and not analysis_transcript and not project_path.exists()):
+        from ..recognition.nextgen_delivery import enrich_new_project
+        enrich_new_project(project)
     # Validate duplicate/conflicting delivery before touching committed files.
     try:
         from ..caption_style.subtitle_stacking import initialize_project_layout

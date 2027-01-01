@@ -132,7 +132,8 @@ class PageActions:
         from ..studio.studio_text_tools import cue_locked
         from ..studio.studio_text_tools import locked_caption_ids
         locked = locked_caption_ids(project, getattr(_studio, 'timeline', None))
-        closed = {cue.id for cue in getattr(project, "cues", ()) if cue_locked(cue, locked)}
+        from ..projects.document_read import read_records_only
+        closed = {cue.id for cue in read_records_only(project) if cue_locked(cue, locked)}
         shown = {index for slot in self.list.slots for index in slot if index is not None}
         return {self._rows[index]["cue_id"] for index in shown if self._rows[index]["target"].cue_id not in closed}
 
@@ -414,6 +415,8 @@ class PageActions:
         if on:
             self._close_slip()
             if words:
+                if words != self.search.text():
+                    self.replace_input.clear()      # it was typed for the words before
                 self.search.setText(words)
                 self._apply_filter()
             self.replace_bar.show()

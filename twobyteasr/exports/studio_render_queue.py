@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+from ..storage.half_characters import AS_JSON
 from ..projects.studio_project import studio_data_root
 from .studio_render import RenderJob, RenderSettings, run_render_job
 from .render_lifecycle import RenderRun, TERMINAL, join_workers
@@ -51,7 +52,7 @@ class RenderSnapshot:
 
     def __init__(self, data):
         encoded = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        object.__setattr__(self, "encoded", encoded.encode("utf-8"))
+        object.__setattr__(self, "encoded", encoded.encode("utf-8", AS_JSON))
 
 
 def _context_snapshot(value):
@@ -92,7 +93,7 @@ def _queue_entry(job, *, status="Queued"):
 
 
 def _compact(value):
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8", AS_JSON)
 
 
 @dataclass

@@ -284,7 +284,7 @@ class FilmstripCache(QObject):
         painter.drawPixmap(cell,pixmap,QRectF((bounds.width()-w)/2,(bounds.height()-h)/2,w,h))
         painter.restore()
 
-    def set_view(self,views):
+    def set_view(self,views, *, retain_identity=False):
         if self.closed:return
         if self._suspended:
             self._deferred_views=tuple(views)
@@ -292,7 +292,7 @@ class FilmstripCache(QObject):
         # Compatibility for callers with explicit short source spans. Production
         # passes pixel-derived FilmstripView cells, never a whole second range.
         views=tuple(v if isinstance(v,FilmstripView) else FilmstripView(v[0],tuple(range(max(0,int(v[1])//1000)*1000,int(v[2]),1000))) for v in views)
-        if not self.index_link:
+        if not self.index_link and not retain_identity:
             for source in {v.source for v in views}:
                 self.identities.pop(source, None)
         view_key=tuple((self.identity(v.source),v.visible,v.prefetch,v.owner,v.source_in_ms,v.source_out_ms,v.lod_ms) for v in views)

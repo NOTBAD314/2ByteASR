@@ -136,6 +136,7 @@ def _protected_spans(text, terms=()):
     spans = [m.span() for pattern in (FIXED, LEXICAL_NUMERALS, CLOCK, DATE, HOUR, FRACTION, A_BIT) for m in pattern.finditer(text)]
     if _chinese():
         spans = [span for span in spans if not THIRTEEN_POINT.match(text, span[0])]         # 十三点八秒 is 13.8
+        spans.extend(m.span() for m in number_names.NAMED_EXPRESSIONS.finditer(text))
         spans.extend(m.span() for m in number_names.WORDS.finditer(text))
     spans.extend(_adverb_shifen_spans(text))
     for match in APPROXIMATE.finditer(text):

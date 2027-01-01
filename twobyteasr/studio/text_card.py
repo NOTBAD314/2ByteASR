@@ -134,6 +134,10 @@ class TextCard(QObject):
         self.card = FoldCard('文字', expanded=True, trailing=self.scope)
         self.card.toggled.connect(self.scope.setVisible)        # folded, the summary is said there
         self.card.setObjectName('videoTextCard')
+        # Install the empty shell first. Reparenting a finished inspector under
+        # the live window's style repolishes every descendant in one turn.
+        self.card.hide()
+        layout.insertWidget(layout.indexOf(page.video_motion_card), self.card)
         body = self.card.body_layout
         body.setSpacing(px(7))
         self._KeyDiamond, self._px = KeyDiamond, px
@@ -501,8 +505,6 @@ class TextCard(QObject):
         self.hint = soft_label('')
         self.hint.setWordWrap(True)
         body.addWidget(self.hint)
-        layout.insertWidget(layout.indexOf(page.video_motion_card), self.card)
-        self.card.hide()
         from .text_canvas_editor import TextCanvasEditor
         self.editor = TextCanvasEditor(self)
         self._page_chosen(0)

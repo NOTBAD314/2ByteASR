@@ -210,14 +210,18 @@ def test_workbench_headed_source_pixels(app, tmp_path):
         assert page.project is not None, "Studio did not bind the temporary project"
         panel = page.media_pool_panel
         page.context_stack.setCurrentWidget(page.context_drawer)
-        page.context_drawer.setCurrentIndex(0)
+        page.context_drawer.setCurrentIndex(page.media_pool_tab_index)
         # 2026-12-03 (合并版 ③): one tool row inside the 素材 page; the type,
         # bin and colour rows left the panel top (they live in menus now).
         direct = [panel.search, panel.filter_button, panel.thumbnail_button, panel.list_button, panel.plus_button]
         def tray_visible():
             return [widget.isVisible() and page.context_panel.rect().contains(
                 QRect(widget.mapTo(page.context_panel, QPoint()), widget.size())) for widget in direct]
-        QTest.qWait(50)
+        deadline = time.monotonic() + 5
+        while not all(tray_visible()) and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(.01)
+        assert page.context_drawer.currentIndex() == page.media_pool_tab_index
         assert all(tray_visible())
         monitor = page.source_monitor
         class Guard:
@@ -329,7 +333,9 @@ def test_pool_menus_bins_tags_scrub_and_generator_undo(app, workbench, monkeypat
     card_menu = panel.build_context_menu(asset); menu = entries(card_menu)
     assert {'加到时间线（播放头处）', '预览 / 选段', '重新定位…', '标签色', '移至分箱', '新建', '导入素材…',
             '移除未使用的素材'} <= set(menu)
-    assert set(entries(panel.build_context_menu(None))) == {'新建', '导入素材…', '移除未使用的素材'}
+    assert set(entries(panel.build_context_menu(None))) == {
+        '新建', '导入素材…', '移除未使用的素材', '个人音效…', '导入 Lottie 动画…',
+        '从其他工程引用…', '工程依赖、归档与重新链接…'}
     monkeypatch.setattr(QInputDialog, 'getText', lambda *args: ('配乐', True))
     entries(menu['移至分箱'].menu())['新建分箱并移入…'].trigger()
     assert panel.bins.count() == 2 and panel.proxy.organization['members'][asset_id]

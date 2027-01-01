@@ -66,3 +66,49 @@ def test_multiline_selection_keeps_first_line_and_rebound_key(page, opened):
     press(e, Qt.Key_G)
     assert opened and opened[0].find_edit.text() == '一行'
     assert page.project.cues[0].text == '第一行\n第二行'
+
+
+def _replaced(page, find, replacement):
+    """One replacement with the keyboard, the way the user does it; the card closes."""
+    dialog = page._find_dialog
+    dialog.find_edit.setText(find); dialog.replace_edit.setText(replacement)
+    before = page.project.cues[0].text
+    dialog.apply_and_close()
+    for _ in range(100):                     # the search runs in slices
+        if not dialog.isVisible() and page.project.cues[0].text != before:
+            return dialog
+        QTest.qWait(20)
+    raise AssertionError('not replaced')
+
+
+def test_the_next_word_does_not_inherit_the_replacement_of_the_last_one(page, opened):
+    """2027-01-01 (user): 冰狐宝 → 冰虎宝, then Ctrl+F on another word still offered 冰虎宝."""
+    page._open_find_replace()
+    dialog = _replaced(page, '吉他', '钢琴')
+    assert page.project.cues[0].text.endswith('弹钢琴。')
+    page._open_find_replace_with('他')         # what the key does with a selection, see the tests above
+    assert dialog.focusWidget() is dialog.replace_edit
+    assert (dialog.find_edit.text(), dialog.replace_edit.text()) == ('他', '')
+    assert page.project.cues[0].text == '😀她说他和它，其他人弹钢琴。'
+
+
+def test_typing_another_word_also_starts_with_an_empty_replacement(page, opened):
+    page._open_find_replace()
+    dialog = _replaced(page, '吉他', '钢琴')
+    page._open_find_replace()
+    assert (dialog.find_edit.text(), dialog.replace_edit.text()) == ('吉他', '钢琴')       # nothing else chosen yet
+    dialog.find_edit.selectAll()
+    QTest.keyClicks(dialog.find_edit, 'a')
+    assert (dialog.find_edit.text(), dialog.replace_edit.text()) == ('a', '')
+
+
+def test_the_same_word_and_the_swap_button_keep_what_was_typed(page, opened):
+    page._open_find_replace()
+    dialog = _replaced(page, '吉他', '钢琴')
+    page._open_find_replace_with('吉他')
+    assert dialog.replace_edit.text() == '钢琴'
+    dialog._swap_fields()
+    assert (dialog.find_edit.text(), dialog.replace_edit.text()) == ('钢琴', '吉他')
+    dialog.replace_edit.setText('古筝')                                   # typed for this search: stays while it is refined
+    dialog.find_edit.setText('钢琴。')
+    assert dialog.replace_edit.text() == '古筝'

@@ -32,7 +32,8 @@ def saved_folders(ledger_path, limit=4):
 
 def _answer(path):
     try:
-        value = response_object(path.read_text('utf8'))
+        reader = open_design.geometry_answer if path.parent.name.startswith('geometry') else response_object
+        value = reader(path.read_text('utf8'))
     except (OSError, ValueError):
         return None
     return value if isinstance(value, dict) else None

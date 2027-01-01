@@ -250,7 +250,32 @@ def test_a_snapshot_holds_the_whole_content_of_the_attachments(tmp_path):
     project = load_project(attached(tmp_path, PROJECTS["short import"]()))
     directory = project.generation_metadata
     assert coverage.KEY in directory.refs                 # 還沒有人讀過附件
-    assert encode_snapshot(directory) == encode_snapshot(dict(directory))
+    before = directory.attachments()
+    packed = encode_snapshot(directory)
+    assert directory.attachments() == before
+    assert packed == encode_snapshot(dict(directory))
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_failed_full_snapshot_does_not_consume_earlier_attachments(tmp_path, missing):
+    project = PROJECTS["short import"]()
+    project.generation_metadata["independent_asr_runs"] = [{"text": "x" * 100000}]
+    directory = load_project(attached(tmp_path, project)).generation_metadata
+    assert isinstance(directory, EvidenceDirectory) and len(directory.refs) == 2
+    refs = directory.attachments()
+    last = list(directory.refs)[-1]
+    blob = tmp_path / directory.refs[last]["file"]
+    good = blob.read_bytes()
+    if missing:
+        blob.unlink()
+    else:
+        blob.write_bytes(good[:-38])
+    with pytest.raises(FileNotFoundError if missing else ValueError):
+        encode_snapshot(directory)
+    assert directory.attachments() == refs
+    blob.write_bytes(good)
+    assert encode_snapshot(directory)
+    assert directory.attachments() == refs
 
 
 def test_an_edit_that_fails_leaves_the_recognition_record_as_it_was(tmp_path):

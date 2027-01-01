@@ -15,14 +15,13 @@ from types import SimpleNamespace
 
 from . import cut_compile as cc, cut_sheet as cs, edit_ledger as el
 from .studio_transitions import KEY as TRANSITIONS
-from .cut_clock import after_cut, chapters_follow
+from .cut_clock import STEMS, after_cut, chapters_follow
 
 HARM = ('', '会被切掉一截', '会被整个删掉')
 SHORT_MS = 5000                 # a sound this long belongs to its moment; a longer one is music and outlives it
 NUDGED_MS = 2000                # the recording's sound may lie this far beside its picture, moved there to match it
 ALIKE = .1                      # a file this much longer or shorter than the recording was recorded beside it; music hardly is
 SPOKEN = re.compile(r'麦克风|麥克風|话筒|話筒|(?<![a-z])mic(?![a-z])|microphone', re.I)    # and one whose track or file says so
-STEMS = 'audio_stem_replacements'       # separated voices that stand in for a sound track: their tracks and from when to when
 PLACED = {'start', 'end', 'in', 'out', 'split'}
 
 
@@ -252,7 +251,7 @@ def cut_out(project, ranges, writing, *, label, sounds_label, named=(), locked_s
     if project.studio_state.get(STEMS) or any(not clip.linked_video_clip_id for track in project.audio_tracks for clip in track.clips):
         writing.push(media_graph_command(project, sounds_label,
                                          lambda working: gone.extend(shift_sounds(working, ranges, writing.table))))
-    writing.push(ripple_ranges_command(project, ranges, locked_speakers=locked_speakers, label=label))
+    writing.push(ripple_ranges_command(project, ranges, locked_speakers=locked_speakers, label=label, voices_moved=True))
     names = {**survivors(project, writing.state), **beheaded(project, writing.state, writing.table)}
     if names:
         writing.push(rename_command(project, names))

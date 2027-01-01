@@ -72,7 +72,8 @@ def forward_selection(project, start_ms, *, lane=None, locked_speakers=()):
 
 
 def move_selection_command(project, selection, delta_ms, *, page=None, locked_speakers=()):
-    selection = expand_linked_selection(project,selection)
+    from .semantic_recut import with_source_captions
+    selection = with_source_captions(project, expand_linked_selection(project, selection), page, locked_speakers)
     from .studio_caption_timeline import independent_captions
     if independent_captions(project) and not selection.video_ids and not selection.audio_ids:
         # A caption-only move already has a typed timing transaction. Avoid a
@@ -101,6 +102,11 @@ def move_selection_command(project, selection, delta_ms, *, page=None, locked_sp
     if not selection.cue_ids:
         from .studio_clip_edit import captions_stay
         return captions_stay(_move_selection)(project, selection, delta_ms, page, locked_speakers)
+    from .semantic_splice import local_command
+    scoped = local_command(project, selection.cue_ids, lambda draft:
+                           _move_selection(draft, selection, delta_ms, page, locked_speakers))
+    if scoped is not None:
+        return scoped
     return _move_selection(project, selection, delta_ms, page, locked_speakers)
 
 
@@ -152,7 +158,8 @@ def _editable_media(project, working, selection):
 
 
 def delete_selection_command(project, selection, *, page=None, locked_speakers=()):
-    selection=expand_linked_selection(project,selection)
+    from .semantic_recut import with_source_captions
+    selection = with_source_captions(project, expand_linked_selection(project, selection), page, locked_speakers)
     if not selection.video_ids and not selection.audio_ids:
         from .studio_commands import delete_cues_command
         from ..projects.document_read import read_selected
@@ -163,12 +170,21 @@ def delete_selection_command(project, selection, *, page=None, locked_speakers=(
     if not selection.cue_ids:
         from .studio_clip_edit import captions_stay
         return captions_stay(_delete_selection)(project, selection, page, locked_speakers)
+    from .semantic_splice import local_command
+    scoped = local_command(project, selection.cue_ids, lambda draft:
+                           _delete_selection(draft, selection, page, locked_speakers))
+    if scoped is not None:
+        return scoped
     return _delete_selection(project, selection, page, locked_speakers)
 
 
 def _delete_selection(project, selection, page, locked_speakers):
     from .studio_clip_edit import _working_copy, _finalize_edit, video_track_locked
+    from .semantic_recut import put_away, removed_uses
+    packets = (removed_uses(project, ids=selection.cue_ids, locked=locked_speakers)
+               if selection.video_ids and not selection.alone else {})
     working=_working_copy(project)
+    put_away(working.studio_state, packets)
     if selection.alone:
         _release_kept_partners(working, selection)
     items = _editable_media(project, working, selection)
@@ -216,7 +232,14 @@ def copy_selection_command(project, selection, delta_ms, *, page=None, locked_sp
 
     locked_speakers = locked_caption_speakers(project, page, locked_speakers)
 
+    from .semantic_recut import with_source_captions
     selection = expand_linked_selection(project, copy.deepcopy(selection))
+    selection = with_source_captions(project, selection, page, locked_speakers, copying=True)
+    from .semantic_splice import local_command
+    local = local_command(project, selection.cue_ids, lambda draft: copy_selection_command(
+        draft, selection, delta_ms, page=page, locked_speakers=locked_speakers))
+    if local is not None:
+        return local
     working = _working_copy(project)
     videos = [(t, c) for t in working.video_tracks for c in t.clips if c.id in selection.video_ids]
     audios = [(t, c) for t in working.audio_tracks for c in t.clips if c.id in selection.audio_ids]
@@ -266,10 +289,15 @@ def _duplicate(project, working, videos, audios, cues, delta_ms, page, locked_sp
     from . import clip_matte
     clip_matte.after_copy([clip for track in working.video_tracks for clip in track.clips if clip.id in copied.video_ids])
     receipts = working.studio_state.get(KEY, {}).get('instances', {})
+    from .semantic_recut import copy_annotations, take_cut_identity
+    from .studio_media_pool import primary_video_track_id
+    primary = primary_video_track_id(working)
     copied_cues = {}
+    live = {row.id for row in working.cues} if snapshot and cues else set()
     for cue in cues:
         clone = copy.deepcopy(cue)
-        clone.id = f'cue-{uuid.uuid4().hex[:12]}'
+        if not take_cut_identity(working.studio_state, snapshot, cue, live):
+            clone.id = f'cue-{uuid.uuid4().hex[:12]}'
         source_receipts = snapshot.receipts if snapshot is not None else receipts
         if cue.id in source_receipts:
             receipts[clone.id] = copy.deepcopy(source_receipts[cue.id])
@@ -281,6 +309,11 @@ def _duplicate(project, working, videos, audios, cues, delta_ms, page, locked_sp
         terms = snapshot.terms if snapshot is not None else working.studio_state.get('term_word_overrides', {})
         if cue.id in terms:
             working.studio_state.setdefault('term_word_overrides', {})[clone.id] = copy.deepcopy(terms[cue.id])
+        owner = next((video_ids[c.id] for track, c in videos
+                      if track.id == primary and c.timeline_in_ms <= cue.start_ms
+                      and cue.end_ms <= c.timeline_out_ms), None)
+        copy_annotations(working.studio_state, cue.id, clone.id, owner,
+                         snapshot=snapshot.annotations.get(cue.id, {}) if snapshot is not None else None)
         shift_caption(working, clone, delta)
         working.cues.append(clone)
         copied_cues[cue.id] = clone.id
@@ -306,7 +339,7 @@ def _duplicate(project, working, videos, audios, cues, delta_ms, page, locked_sp
         for parent, clone in copied_cues.items():
             if parent in records:
                 splice.after[clone] = _remap(records[parent], copied_cues)
-                splice.after_view[clone] = records[parent].get('text', '')
+                splice.after_view[clone] = records[parent].get('text') or None
                 splice.active = True
     command.copied_selection = copied
     return command

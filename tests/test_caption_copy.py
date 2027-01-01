@@ -115,3 +115,47 @@ def test_alt_drag_previews_only_and_commits_once_or_cancels():
         assert len(p.cues) == 3
     finally:
         t.close(); t._thumbnails.thread.join(2)
+
+@pytest.mark.parametrize('copy_kind', ['same document', 'cloned', 'legacy payload', 'different id'])
+def test_evidence_belongs_to_one_open_document_even_when_project_ids_match(copy_kind):
+    import json
+    from tests.test_highlight_recut_state import recording
+    original = recording()
+    cue = original.cues[0]
+    receipt = original.studio_state['caption_timeline']['instances'][cue.id]
+    assert cue.evidence_refs
+    receipt.update(source_spans=[{'source_cue_id': cue.id}], evidence_clock_offset_ms=0)
+    payload = json.loads(json.dumps(capture_captions(original, [cue.id])))
+    assert payload['rows'][0]['receipt']['words']
+    payload['rows'][0]['receipt']['translation_parent_ids'] = ['pass1', cue.id]
+    if copy_kind == 'legacy payload':
+        payload.pop('origin')
+    other = copy.deepcopy(original) if copy_kind in ('cloned','different id') else original
+    if copy_kind == 'cloned':
+        assert other.project_id == original.project_id
+        other.asr_evidence[cue.evidence_refs[0]]['text'] = '属于另一个工程的同名证据'
+    if copy_kind == 'different id':
+        other.project_id = 'different'
+    before = copy.deepcopy(other.asr_evidence)
+    command = PasteCaptionsCommand(other, payload, 9000)
+    key, = command.ids
+    command.redo()
+    added = next(c for c in other.cues if c.id == key)
+    timing = other.studio_state['caption_timeline']['instances'][key]
+    assert added.text == cue.text and added.start_ms == 9000
+    assert timing['words'][0]['start_ms'] >= 9000
+    if copy_kind == 'same document':
+        assert added.evidence_refs == cue.evidence_refs
+        assert timing['source_spans'] == receipt['source_spans']
+        assert timing['words'][0]['evidence_ref']
+        assert timing['translation_parent_ids'] == ['pass1', key]
+    else:
+        assert not added.evidence_refs
+        assert not {'source_cue_id', 'source_spans', 'evidence_refs', 'source_path',
+                    'evidence_clock_offset_ms', 'word_recovery'} & timing.keys()
+        assert all(not w.get('evidence_ref') for field in ('words','word_base_words') for w in timing[field])
+        assert timing['translation_parent_ids'] == [key]
+    assert other.asr_evidence == before
+    command.undo()
+    assert all(c.id != key for c in other.cues)
+    assert other.asr_evidence == before

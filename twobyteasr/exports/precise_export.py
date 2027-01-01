@@ -12,6 +12,10 @@ from .export_scratch import temporary_artifact
 from .export_validation import output_validation_options, publish_output, validate_output
 
 
+class FullEncodeRequired(ValueError):
+    """The requested output needs new pixels. The encoder has not failed."""
+
+
 @dataclass(frozen=True)
 class Plan:
     parts: tuple
@@ -102,14 +106,14 @@ def picture_parts(job, graph, *, allow_whole=False, placements_ms=None, timing=N
     from .effect_stream import has_video_effects
     s = job.settings
     if job.ass_path:
-        raise ValueError('启用了字幕烧录')
+        raise FullEncodeRequired('启用了字幕烧录')
     if (s.audio_codec not in ('copy', 'none', 'aac') or (not allow_whole and (s.codec != 'h264' or s.container != 'mp4' or s.pixel_format != 'yuv420p'))
             or s.profile or s.level or s.gop or s.b_frames != -1
             or s.quality_mode not in ('crf', 'cq') or job.export_context.get('force_video_encode')):
-        raise ValueError('指定了视频编码或画质转换')
+        raise FullEncodeRequired('指定了视频编码或画质转换')
     layout = direct_video_layout(graph)
     if not layout or layout['layers'] or has_video_effects(graph):
-        raise ValueError('有转场、画面合成或特效')
+        raise FullEncodeRequired('有转场、画面合成或特效')
     sources = {a['asset_id']: Path(a['canonical_source']).resolve() for a in graph['media_pool']}
     cursor = round((job.start_seconds or 0)*1000)
     origin = cursor
@@ -125,7 +129,7 @@ def picture_parts(job, graph, *, allow_whole=False, placements_ms=None, timing=N
         if ((a != cursor and (not parts or placements_ms is None))
                 or (speed != 1 and (timing is None or job.export_context.get('delivery_mode') == 'lossless')) or
                 any(val for key, val in (c.get('effects') or {}).items() if key not in ('blendMode', 'chromaKey'))):
-            raise ValueError('剪辑含空隙、变速或画面处理')
+            raise FullEncodeRequired('剪辑含空隙、变速或画面处理')
         start = c['source_in_ms'] + (a - c['timeline_in_ms']) * speed
         stop = start + (b - a) * speed
         if speed != 1 and 0 < stop - c['source_out_ms'] <= speed / 2:
@@ -223,7 +227,7 @@ def analyze(ffmpeg, job, graph, cancelled):
         wanted = s.fps or graph['fps'] or float(rate)
         if ((s.width or graph['width'], s.height or graph['height']) != (v['width'], v['height'])
                 or abs(float(rate)-wanted) > 1e-6):
-            raise ValueError('工程或输出需要缩放、转换帧率')
+            raise FullEncodeRequired('工程或输出需要缩放、转换帧率')
         if last > float(v['duration']) + .00051:
             raise ValueError('片段超出实际视频范围')
         whole &= first == 0 and abs(last - float(v['duration'])) <= .000501
@@ -236,7 +240,7 @@ def analyze(ffmpeg, job, graph, cancelled):
     pictures = tuple(pictures)
     if any(speed != 1 for _, speed in timing):
         if retimes and len(retimes) == len(pictures):
-            raise ValueError('所有画面均需变速处理')
+            raise FullEncodeRequired('所有画面均需变速处理')
         whole = copy_audio = False
         smart_first = True
     # Even a 1x edit may need boundary frames. Use the same source PPS
@@ -479,6 +483,7 @@ def _attempt(ffmpeg, job, graph, progress, cancelled, trace):
     cancelled = cancelled or (lambda: False)
     job.export_context.pop('inward_range', None)
     job.export_context.pop('packet_fallback', None)
+    job.export_context.pop('full_encode_reason', None)
     output = Path(job.output_path).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     def report(message):
@@ -569,7 +574,8 @@ def _attempt(ffmpeg, job, graph, progress, cancelled, trace):
             if any(identity(p) != stamp for p, stamp in frozen.items()):
                 raise RuntimeError('导出期间素材改变，请重新导出') from exc
             reason = str(exc)[:240] or type(exc).__name__
-            note_export('packet_fallback', dict(reason=reason))
+            planned = isinstance(exc, FullEncodeRequired)
+            note_export('full_encode_required' if planned else 'packet_fallback', dict(reason=reason))
             if job.export_context.get('preserve_audio_streams'):
                 raise ValueError(f'无法独立保留音轨：{reason}') from exc
             from .export_failure import can_retry_render_route
@@ -587,9 +593,14 @@ def _attempt(ffmpeg, job, graph, progress, cancelled, trace):
                     except (ValueError, OSError, TypeError):
                         pass
                 raise ValueError(f'无法无损复制视频：{reason}。可选智能渲染保持精确剪切、完整重新编码或返回修改。') from exc
-            job.export_context['packet_fallback'] = reason
-            if progress:
-                progress(dict(fallback='1', notice=f'改用完整重新编码：{reason}'))
+            if planned:
+                job.export_context['full_encode_reason'] = reason
+                if progress:
+                    progress(dict(encode_mode='full', notice=f'完整重新编码 · {reason}'))
+            else:
+                job.export_context['packet_fallback'] = reason
+                if progress:
+                    progress(dict(fallback='1', fallback_kind='packet', notice=f'改用完整重新编码：{reason}'))
             return None
         if any(identity(p) != stamp for p, stamp in {**plan.identities, **frozen}.items()):
             raise RuntimeError('导出期间素材改变，请重新导出')

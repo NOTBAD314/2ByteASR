@@ -696,7 +696,6 @@ class SubtitleTaskPanel(QDialog):
         self._timer = QTimer(self)
         self._timer.setInterval(200)
         self._timer.timeout.connect(self.refresh)
-        self._timer.start()
         self._spinner = QTimer(self)
         self._spinner.setInterval(90)
         self._spinner.timeout.connect(self._spin)
@@ -1020,6 +1019,13 @@ class SubtitleTaskPanel(QDialog):
         if self.current and row and row.get('audio_preview'):
             self.audition.emit(dict(task_id=self.current.task_id, record=row, enhanced=enhanced))
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._timer.start()
+        self.refresh(force=True)
+
     def hideEvent(self, event):
+        self._timer.stop()
+        self._spinner.stop()
         self.preview_dismissed.emit()
         super().hideEvent(event)

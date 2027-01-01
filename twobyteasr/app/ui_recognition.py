@@ -140,6 +140,7 @@ class RecognitionRoleCard(QFrame):
     def __init__(self, role: str, parent=None):
         super().__init__(parent)
         self.role = role
+        self._native_layout = '_native_style' in QGuiApplication.instance().__dict__
         self.setObjectName("recognitionRoleCard")
         self.setProperty("role", role)
         self.setProperty("uiZoomOwnSize", True)
@@ -333,6 +334,11 @@ class RecognitionRoleCard(QFrame):
 
     def resizeEvent(self, event):  # noqa: N802 - Qt override
         super().resizeEvent(event)
+        if self._native_layout:
+            row = self.parentWidget()
+            if isinstance(row, RecognitionPlanWidget) and row._placing:
+                row._fit_pending = True
+                return
         self._arrange()
         self._fit()
 
@@ -345,6 +351,16 @@ class RecognitionRoleCard(QFrame):
         self._fit()
 
     def _arrange(self) -> None:
+        if self._native_layout:
+            # Each sibling resize asks all three cards to fit their labels.
+            # Skip unchanged placements within this pass, including the
+            # LayoutRequest that setGeometry posts back to this same card.
+            key = (self.width(), self.height(), effective_factor(), self.devicePixelRatioF(), current_language(),
+                   self.role_label.text(), self.model_label.text(), self.model_label.text_size, self.model_id,
+                   self.recovery.text(), self.undo.text(), self.recovery.isHidden(), self.undo.isHidden())
+            if self.__dict__.get('_placed') == key:
+                return
+            self._placed = key
         scale, inset, low = self.scale(), px(16), logical(self.height()) < LANGUAGES_FROM
         width = self.width() - 2 * inset
         self.role_label.set_size(15 * min(scale, 1.4))
@@ -370,7 +386,8 @@ class RecognitionRoleCard(QFrame):
         fix = self.recovery.sizeHint()
         room = right - start - px(6)
         fix_width = fix.width() if fix.width() <= room + px(8) else px(34)
-        self.recovery.setGeometry(right - fix_width, round(top + (head - fix.height()) / 2), fix_width, fix.height())
+        fix_height = max(fix.height(), px(30)) if self._native_layout else fix.height()
+        self.recovery.setGeometry(right - fix_width, round(top + (head - fix.height()) / 2), fix_width, fix_height)
         back = self.undo.sizeHint()
         back_width = min(back.width(), max(px(30), right - start))
         self.undo.setGeometry(right - back_width + px(3), round(top + (head - back.height()) / 2), back_width, back.height())
@@ -474,6 +491,7 @@ class RecognitionPlanWidget(QWidget):
         self.card_height, self.pad = CARD_HEIGHT, 12
         self._other_names: tuple[str, ...] = ()
         self._name_fit = None
+        self._placing = self._fit_pending = False
         QGuiApplication.instance().fontDatabaseChanged.connect(self._forget_name_fit)
         self.cards: dict[str, RecognitionRoleCard] = {}
         for role in ("primary", "timeline", "review"):
@@ -513,8 +531,15 @@ class RecognitionPlanWidget(QWidget):
     def place_cards(self) -> None:
         room = self.rise_room()
         height = max(px(60), self.height() - room - px(self.pad))
-        for card, (left, width) in zip(self.cards.values(), columns(self.width(), 3)):
-            card.setGeometry(left, room - round(card.lift * room), width, height)
+        self._placing = True
+        try:
+            for card, (left, width) in zip(self.cards.values(), columns(self.width(), 3)):
+                card.setGeometry(left, room - round(card.lift * room), width, height)
+        finally:
+            self._placing = False
+        if self._fit_pending:
+            self._fit_pending = False
+            self.fit_names()
         self.update()
 
     def set_other_names(self, names) -> None:
@@ -527,6 +552,8 @@ class RecognitionPlanWidget(QWidget):
     @Slot()
     def _forget_name_fit(self) -> None:
         self._name_fit = None
+        for card in self.cards.values():
+            card.__dict__.pop('_placed', None)
 
     def fit_names(self) -> None:
         cards = list(self.cards.values())

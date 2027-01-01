@@ -11,7 +11,6 @@ from __future__ import annotations
 # How alike another recogniser's words have to be to count as hearing the line.
 HEARD_SIMILARITY = .55
 LOW_CONFIDENCE = .25
-MAX_LISTED = 20
 
 KEPT_UNCONFIRMED = 'voice_detector_silent'
 REVIEW_DETAIL = '语音检测没有在这里听到人声，也没有另一个模型听到同样的话；文字先保留，请听一下'
@@ -58,19 +57,19 @@ def judge_line(item, *, voice_seconds, duration, support=0.0, silent=False):
     return True, KEPT_UNCONFIRMED
 
 
-def record_lines(legacy, dropped, unconfirmed, *, stage):
-    """Leave a trace of every line this evidence touched; nothing vanishes silently."""
+def record_lines(legacy, dropped, unconfirmed, *, stage, source=''):
+    """Keep the full decision history. Only the review widget limits rows per page."""
     if dropped:
-        legacy.record_run_event('dialogue_lines_dropped', stage=stage, count=len(dropped), lines=[
-            dict(start=round(float(start), 3), end=round(float(end), 3), text=str(text)[:80], reason=reason)
-            for start, end, text, reason in dropped[:200]])
+        legacy.record_run_event('dialogue_lines_dropped', stage=stage, source=source, count=len(dropped), lines=[
+            dict(start=float(start), end=float(end), text=str(text), reason=reason)
+            for start, end, text, reason in dropped])
     if not unconfirmed:
         return
-    legacy.record_run_event('dialogue_lines_unconfirmed', stage=stage, count=len(unconfirmed), lines=[
-        dict(start=round(float(row.start), 3), end=round(float(row.end), 3), text=str(row.text)[:80])
-        for row in unconfirmed[:200]])
-    for row in unconfirmed[:MAX_LISTED]:
-        rest = len(unconfirmed) - MAX_LISTED
-        more = f'。另外还有 {rest} 句也是这样' if rest > 0 and row is unconfirmed[0] else ''
-        legacy.add_review_item(row.start, '多模型争议', REVIEW_DETAIL + more, row.text,
-                               priority=2, segment_id=row.segment_id)
+    legacy.record_run_event('dialogue_lines_unconfirmed', stage=stage, source=source, count=len(unconfirmed), lines=[
+        dict(start=float(row.start), end=float(row.end), text=str(row.text), segment_id=row.segment_id,
+             reason=KEPT_UNCONFIRMED, source=getattr(row, "primary_source", "") or source)
+        for row in unconfirmed])
+    for row in unconfirmed:
+        legacy.add_review_item(row.start, '多模型争议', REVIEW_DETAIL, row.text,
+                               priority=2, segment_id=row.segment_id, reason=KEPT_UNCONFIRMED,
+                               source=getattr(row, "primary_source", "") or source, stage=stage)

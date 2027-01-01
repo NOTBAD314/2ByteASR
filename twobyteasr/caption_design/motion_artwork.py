@@ -7,7 +7,7 @@ import time
 from ..providers.structured_output import response_object
 from .design_task_budget import DesignTaskBudget
 from .design_stream import StreamPreview, _view
-from .open_design import TASTE
+from .open_design import SHORT_SKETCH, TASTE, geometry_answer
 from .precision_language import art_skill
 from .theme_generation_policy import DesignTransportPolicy
 
@@ -16,7 +16,9 @@ BRIEF="""你为视频字幕设计可以换字的原创动画：一幅矢量图�
 参考真实作品时抓住它的神韵和辨识特征，自己重新画，不照搬标志、角色立绘或截图。用户给了参考图时，以图里看到的轮廓、颜色分布和字图关系为先。"""
 LABELS=dict(direction='构思分镜',geometry='精绘矢量主体',lettering='绘制字形与光效',
             motion='编排分层动作',review='渲染并检查画面',repair='修订当前阶段')
-CAP=dict(patch=6500,direction=1900,geometry=5200,lettering=2600,motion=2700,repair=7500)
+# Two independent sketches share one JSON document. Dense pixel work reached
+# 5,200 output tokens before the closing bracket on the production endpoint.
+CAP=dict(patch=6500,direction=1900,geometry=8192,lettering=2600,motion=2700,repair=7500)
 
 
 def compact(obj):
@@ -37,6 +39,7 @@ class ArtSession:
         if phase in ('lettering','motion') and 'layers' in context:
             context['drawings']=[dict(i=i,kind=r['kind']) for i,r in enumerate(context.pop('layers'))]
         message=self.brief+'\n'+TASTE+'\n创作数据 '+compact(context)+'\n当前唯一任务：'+contract
+        rejected = set()
         for attempt in range(3):
             self.budget.check(self.cancel)
             current='repair' if attempt else phase
@@ -82,11 +85,24 @@ class ArtSession:
             if seconds<=0:
                 raise TimeoutError('预留时间只够预览，已保存完成的阶段')
             start=time.monotonic()
-            raw=self.client.complete([dict(role='user',content=prompt)],
-                stage='studio_web_theme_'+current,operation_kind='generate',max_tokens=CAP[phase],
-                temperature=.5,enable_thinking=False,reasoning_user_override=True,timeout=seconds,
-                _timeout_policy=DesignTransportPolicy(total=seconds,read_idle=min(45.,seconds),
-                    deadline_monotonic=start+seconds),cancel_check=self.cancel,on_stream_event=stream)
+            try:
+                raw=self.client.complete([dict(role='user',content=prompt)],
+                    stage='studio_web_theme_'+current,operation_kind='generate',max_tokens=CAP[phase],
+                    temperature=.5,enable_thinking=False,reasoning_user_override=True,timeout=seconds,
+                    _timeout_policy=DesignTransportPolicy(total=seconds,read_idle=min(45.,seconds),
+                        deadline_monotonic=start+seconds),cancel_check=self.cancel,on_stream_event=stream)
+            except RuntimeError as exc:
+                # A broken stream can also be called truncated. Only a confirmed output
+                # limit permits one smaller sketch within the original repair budget.
+                diagnostic = getattr(exc.__cause__, 'diagnostics', None) or {}
+                if (phase != 'geometry' or attempt or getattr(exc, 'category', '') != 'structured_output_truncated'
+                        or diagnostic.get('finish_reason') not in ('length', 'max_tokens')
+                        or not self.budget.can_repair() or self.budget.provider_seconds() < 20):
+                    raise
+                self.budget.reserve('图层超出单次回复长度，改画一份精简稿', cancel_check=self.cancel)
+                contract = SHORT_SKETCH
+                message = self.brief+'\n'+TASTE+'\n创作数据 '+compact(context)+'\n当前唯一任务：'+contract
+                continue
             if not partial:safe.add(raw if isinstance(raw,str) else compact(raw))
             partial=raw if isinstance(raw,str) else compact(raw)
             received=received or time.monotonic()
@@ -94,7 +110,7 @@ class ArtSession:
             (folder/'timing.json').write_text(compact(dict(elapsed=time.monotonic()-start,chars=len(partial))),'utf8')
             self.budget.check(self.cancel)
             try:
-                payload=response_object(raw)
+                payload=geometry_answer(raw) if phase=='geometry' else response_object(raw)
                 if not isinstance(payload,dict):
                     raise ValueError('回复必须为 JSON 对象')
                 wrapper={'motion':'score','lettering':'style'}.get(phase)
@@ -104,8 +120,12 @@ class ArtSession:
                 publish()
                 return result
             except (ValueError,KeyError,TypeError) as exc:
-                if phase=='patch' or not self.budget.can_repair() or self.budget.remaining()<10 or attempt==2:
+                # Repeating the same rejected drawing and feedback cannot improve a third paid attempt.
+                failure = (partial.strip(), str(exc))
+                if (failure in rejected or phase=='patch' or not self.budget.can_repair()
+                        or self.budget.remaining()<10 or attempt==2):
                     raise
+                rejected.add(failure)
                 self.budget.reserve(str(exc),cancel_check=self.cancel)
                 message=self.brief+'\n'+contract+'\n创作数据 '+compact(context)+'\n原稿 '+partial[:7000]+'\n只重做当前阶段。校验反馈 '+str(exc)[:600]
 

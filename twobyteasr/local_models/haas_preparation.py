@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 import wave
+from dataclasses import replace
 from pathlib import Path
 
 from ..recognition.haas_backend import Configuration, SAMPLE_RATE, VARIANTS, runtime_executable
@@ -71,7 +72,8 @@ def _sample(config, root):
         if (stream.getframerate(), stream.getnchannels(), stream.getsampwidth()) != (SAMPLE_RATE, 1, 2):
             raise ValueError('Haas 自检音频格式不正确。')
         pcm = np.frombuffer(stream.readframes(stream.getnframes()), dtype='<i2').astype(np.float32) / 32768
-    settings = {'models': {'haas_quantization': config.quantization, 'haas_device': config.device}}
+    device = {'cpu': 'cpu_only'}.get(config.device, config.device)      # exactly the device under test
+    settings = {'models': {'haas_quantization': config.quantization, 'haas_device': device}}
     context = RuntimeContext(asr_settings_snapshot=settings, requested_language='ja', task_language='ja')
     with activate_runtime_context(context):
         rows = transcribe(pcm, [{'start': 0., 'end': len(pcm) / SAMPLE_RATE}], context)
@@ -136,6 +138,29 @@ def _prepare(config, source, verify_only, import_path=None):
             raise
 
 
+def _prepare_best(config, source, verify_only, import_path=None):
+    """The NVIDIA card where there is one; a card that cannot do it leaves the processor ready instead."""
+    from ..system.vram_check import nvidia_driver_installed
+    if nvidia_driver_installed():
+        try:
+            return _prepare(replace(config, device='cuda'), source, verify_only, import_path)
+        except Exception as error:
+            if not _weights_present(config):        # nothing to do with the card
+                raise
+            print(f'[模型工坊] 显卡没能跑起来（{error}），改为准备 CPU。', flush=True)
+            import_path = None
+    _prepare(config, source, verify_only, import_path)
+
+
+def _weights_present(config):
+    from ..model_integrity import ModelIntegrityError, verify_model_files
+    try:
+        verify_model_files(config.model_key, _model_path(config).parent, root=get_runtime_paths().install_root)
+    except (ModelIntegrityError, OSError):
+        return False
+    return True
+
+
 def _import_weights(source, destination, name, spec, sha256_file):
     if source.stat().st_size != spec['download_bytes']:
         raise ValueError('离线权重大小与当前量化版本不符。')
@@ -169,18 +194,20 @@ def main(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument('--model', choices=VARIANTS.values(), required=True)
     parser.add_argument('--source', choices=('AUTO', 'HF_OFFICIAL', 'HF_MIRROR', 'MODELSCOPE'), default='AUTO')
-    parser.add_argument('--device', choices=('cpu', 'cuda'), default='cpu')
+    parser.add_argument('--device', choices=('auto', 'cpu', 'cuda'), default='cpu')
     parser.add_argument('--verify', action='store_true')
     parser.add_argument('--import-file', type=Path)
     args = parser.parse_args(argv)
     if args.verify and args.import_file:
         parser.error('--verify and --import-file cannot be combined')
-    config = Configuration(next(variant for variant, key in VARIANTS.items() if key == args.model), args.device)
+    automatic = args.device == 'auto'
+    config = Configuration(next(variant for variant, key in VARIANTS.items() if key == args.model),
+                           'cpu' if automatic else args.device)
     if not getattr(sys, 'frozen', False):
         os.environ['TWOBYTEASR_DOWNLOAD_PYTHON'] = sys.executable
     try:
         _phase('preparing', model=args.model)
-        _prepare(config, args.source, args.verify, args.import_file)
+        (_prepare_best if automatic else _prepare)(config, args.source, args.verify, args.import_file)
     except Exception as exc:
         print('[2BYTEASR_INSTALL_ERROR] ' + json.dumps(dict(message=str(exc)), ensure_ascii=False), flush=True)
         return 1

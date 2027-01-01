@@ -388,9 +388,57 @@ _SPACE=_Lazy()
 _MATTES=matte_paint.Mattes('snapshot',wait=False)
 
 
+def _unified_snapshot(layers, selected, draft, stamp, size):
+    """Measure the actual W8 raster, leaving the selected source for the Looks thumbnail."""
+    from ..exports.frame_export import decode_frame
+    from ..playback import layer_crop, unified_render
+    from ..playback.render_frame_ir import deferred_effects
+    from ..playback.unified_planes import location, pack, stream_metadata
+    from ..playback.video_decode_worker import sdr_matrix
+    from .looks_widgets import LookPicture
+    rows, images, picture = [], [], None
+    for row in layers:
+        source = row.get('render_source') or row
+        effects = dict(source.get('effects') or {})
+        if row['clip_id'] == selected:
+            effects.update({color.GRADE: draft, color.LOOKS: None})
+        if deferred_effects(effects):
+            return None
+        raw = dict(source, effects=effects)
+        if raw.get('keyframe_source'):
+            raw['keyframe_source'] = raw['keyframe_source'][0], effects
+        rows.append(dict(row, render_source=raw))
+    for row in rows:
+        def capture(frame, sar):
+            info = dict(matrix=sdr_matrix(frame.colorspace, frame.height), full=frame.color_range == 2,
+                        chroma_location=location(stream_metadata(row['source_path'])))
+            row.update(unified_render.source_colour(row, info))
+            row['render_planes'] = pack(frame, sar)
+        target = unified_render.demand(row, stamp)
+        when = Fraction(str(row['source_ms'] if target is None else target))/1000
+        image, _ = decode_frame(row['source_path'], when, capture_source=capture)
+        if row.get('render_planes') is None:
+            row.pop('render_planes', None)
+        images.append(image)
+        if row['clip_id'] == selected:
+            local = max(0, stamp-row['timeline_in_ms'])
+            graded = color.color_image(layer_crop.picture(image, row), {color.GRADE: draft}, local)
+            picture = LookPicture(color.rgba_array(graded), local, None, row['source_ms'])
+    at = unified_render.preview_stamp(stamp, rows[0].get('render_fps'))
+    canvas = unified_render.preview(None, 'scopes', size, at, rows, images)
+    return (canvas, picture) if canvas is not None else None
+
+
 def preview_snapshot(layers, selected, draft, stamp, aspect, look=None):
     size=(max(2,round(300*aspect)),300) if aspect<1 else (480,max(2,round(480/aspect)))
-    canvas,picture=_paint_layers(layers,selected,draft,look,stamp,size)
+    from ..playback import unified_render
+    result = None
+    if unified_render.enabled() and layers and not color.has_look({color.LOOKS: look}):
+        try:
+            result = _unified_snapshot(layers, selected, draft, stamp, size)
+        except Exception as error:
+            unified_render.log.info('unified_wgpu scopes fallback: %s', error)
+    canvas,picture=result or _paint_layers(layers,selected,draft,look,stamp,size)
     pixels=color.rgba_array(canvas)
     wave=color.waveform(pixels,192,192)
     histogram=np.stack([np.bincount(pixels[...,channel].ravel(),minlength=256) for channel in range(3)])

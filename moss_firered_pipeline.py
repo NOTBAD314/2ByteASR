@@ -290,7 +290,12 @@ def _record_fused_review_classification(
     for segment in segments:
         has_firered = bool(segment.firered_text)
         has_qwen = bool(segment.qwen_text)
-        if has_firered and has_qwen:
+        independent = has_firered and has_qwen
+        if independent and (getattr(segment, 'caption_arbitration', None) or {}).get('source_models'):
+            from twobyteasr.recognition.review_decision import evidence_families, writer_family
+            families = {writer_family(segment), *evidence_families(segment)}
+            independent = len(families) == 3 and None not in families
+        if independent:
             similarity = legacy.asr_consensus_similarity(
                 segment.firered_text, segment.qwen_text
             )
@@ -343,6 +348,10 @@ def _real_three_source_cue_evidence(segments, *, limit=5):
             and segment.qwen_text
         ):
             continue
+        if (getattr(segment, 'caption_arbitration', None) or {}).get('source_models'):
+            from twobyteasr.recognition.review_decision import evidence_families, writer_family
+            if writer_family(segment) != 'moss' or evidence_families(segment) != ('firered', 'qwen3_asr'):
+                continue
         rows.append(
             {
                 "cue_id": int(segment.segment_id),
@@ -3229,7 +3238,7 @@ def build_moss_host_primary_segments(
         print(f"   [对白筛选] {len(dropped)} 个 MOSS 段没有留下（原文和原因记在处理记录里）。")
     if unconfirmed:
         print(f"   [对白筛选] {len(unconfirmed)} 句语音检测没听到人声，文字保留并列入待核对。")
-    record_lines(legacy, dropped, unconfirmed, stage="moss_host_assembly")
+    record_lines(legacy, dropped, unconfirmed, stage="moss_host_assembly", source="moss")
     if unchecked_other:
         _note_unchecked_other_speakers(unchecked_other, legacy)
     return result
@@ -3776,7 +3785,7 @@ def apply_alternate_dialogue_coverage(
         for index, segment in enumerate(kept, 1):
             segment.segment_id = index
     # Execute outside the cached conversion so every job records its own policy.
-    record_lines(legacy, dropped, unconfirmed, stage="alternate_dialogue_coverage")
+    record_lines(legacy, dropped, unconfirmed, stage="alternate_dialogue_coverage", source=backend)
     legacy.record_run_event("host_filter_summary", **summary)
     if unchecked:
         _note_unchecked_other_speakers(unchecked, legacy)
@@ -3795,6 +3804,19 @@ def apply_alternate_dialogue_coverage(
     return kept
 
 
+class _ReviewWindows:
+    """TimeWindowIndex with source order and the old zero default for missing endpoints."""
+
+    def __init__(self, rows, *, speech=False):
+        self.rows = rows
+        bounds = ((row.start, row.end) for row in rows) if speech else (
+            (row.get("start", 0.0), row.get("end", 0.0)) for row in rows)
+        self.index = TimeWindowIndex([dict(start=a, end=b) for a, b in bounds])
+
+    def between(self, start, end):
+        return (self.rows[i] for i in self.index.indices(start, end))
+
+
 def add_qwen_skeleton_gap_review_items(segments, qwen_chunks, moss_payload, legacy):
     """Flag text supported by Qwen but excluded from the host-only MOSS skeleton."""
     if not legacy.USE_QWEN_ASR_REFERENCE:
@@ -3803,6 +3825,8 @@ def add_qwen_skeleton_gap_review_items(segments, qwen_chunks, moss_payload, lega
     if not host_speakers or not qwen_chunks:
         return 0
     candidates = []
+    host_times = _ReviewWindows(segments, speech=True)
+    qwen_times = _ReviewWindows(qwen_chunks)
     for item in moss_payload.get("segments") or []:
         speaker = str(item.get("speaker") or "S00")
         if speaker in host_speakers:
@@ -3815,14 +3839,14 @@ def add_qwen_skeleton_gap_review_items(segments, qwen_chunks, moss_payload, lega
             continue
         host_overlap = sum(
             _time_overlap(start, end, segment.start, segment.end)
-            for segment in segments
+            for segment in host_times.between(start, end)
         )
         if host_overlap / max(0.01, duration) >= 0.20:
             continue
         qwen_context = legacy.clean_subtitle_text(
             " ".join(
                 legacy.clean_subtitle_text(chunk.get("text", ""))
-                for chunk in qwen_chunks
+                for chunk in qwen_times.between(start - .30, end + .30)
                 if float(chunk.get("end", 0.0)) >= start - 0.30
                 and float(chunk.get("start", 0.0)) <= end + 0.30
             )
@@ -3873,7 +3897,12 @@ def restore_qwen_supported_dialogue_segments(
     if not host_speakers or not qwen_chunks:
         return segments, 0
     restored = []
-    for index, item in enumerate(moss_payload.get("segments") or []):
+    others = moss_payload.get("segments") or []
+    host_times = _ReviewWindows(segments, speech=True)
+    qwen_times = _ReviewWindows(qwen_chunks)
+    moss_times = _ReviewWindows(others)
+    token_times = _ReviewWindows(firered_tokens or ())
+    for index, item in enumerate(others):
         speaker = str(item.get("speaker") or "S00")
         if speaker in host_speakers:
             continue
@@ -3892,11 +3921,11 @@ def restore_qwen_supported_dialogue_segments(
         if any(
             segment.speaker == speaker
             and _time_overlap(start, end, segment.start, segment.end) / max(0.01, duration) >= 0.5
-            for segment in segments
+            for segment in host_times.between(start, end)
         ):
             continue
         matched_qwen_chunks = [
-            chunk for chunk in qwen_chunks
+            chunk for chunk in qwen_times.between(start - .30, end + .30)
             if float(chunk.get("end", 0.0)) >= start - 0.30
             and float(chunk.get("start", 0.0)) <= end + 0.30
         ]
@@ -3910,7 +3939,7 @@ def restore_qwen_supported_dialogue_segments(
         if not qwen_candidate or qwen_similarity < 0.64:
             continue
         nearby_tokens = [
-            token for token in (firered_tokens or [])
+            token for token in token_times.between(start - MOSS_SPEAKER_PAD_SECONDS, end + MOSS_SPEAKER_PAD_SECONDS)
             if float(token.get("end", 0.0)) >= start - MOSS_SPEAKER_PAD_SECONDS
             and float(token.get("start", 0.0)) <= end + MOSS_SPEAKER_PAD_SECONDS
         ]
@@ -3955,7 +3984,8 @@ def restore_qwen_supported_dialogue_segments(
             and str(other.get("speaker") or "S00") != speaker
             and _time_overlap(start, end, float(other["start"]), float(other["end"]))
             >= MOSS_OVERLAP_CONFLICT_SECONDS
-            for other_index, other in enumerate(moss_payload.get("segments") or [])
+            for other_index in moss_times.index.indices(start, end)
+            for other in (others[other_index],)
         )
         restored.append(legacy.SpeechSegment(
             segment_id=0,
@@ -4018,6 +4048,19 @@ def _review_witnesses(segments, legacy, timeline_tokens=None):
         })
         result[id(segment)] = [text for text in (texts["firered"], texts["qwen"]) if text]
     return result
+
+
+def _fusion_sources(segments, originals, *, primary_model, axis_model, review_model):
+    # Dialogue restoration renumbers the original objects. Snapshot those same
+    # rows only after assigning the final IDs and the real model identities.
+    for segment in segments:
+        segment.caption_arbitration = dict(segment.caption_arbitration or {})
+        # Field names (firered_text / qwen_asr_text) are historical slots, not model IDs.
+        segment.caption_arbitration['source_models'] = dict(
+            primary='firered' if segment.primary_source == 'firered-gap-fill' else primary_model,
+            timeline=axis_model,
+            review=review_model)
+    return [copy.copy(row) for row in originals] if originals is not None else segments
 
 
 def reconcile_firered_moss_qwen(segments, legacy, *, timeline_tokens=None):
@@ -5934,7 +5977,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
         moss_payload["host_speakers"] = list(selected or sorted({segment.speaker for segment in segments}))
         legacy.record_run_event("host_speakers_propagated", hosts=moss_payload["host_speakers"],
                                 reason="validated_copy_kept_host_speakers", language="ja")
-    before_fusion = [copy.copy(row) for row in segments] if guard_policy['strict'] else segments
+    originals = segments if guard_policy['strict'] else None
     segments, _restored_dialogue_count = restore_qwen_supported_dialogue_segments(
         segments,
         qwen_chunks,
@@ -5950,6 +5993,10 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
         moss_payload,
         legacy,
     )
+    before_fusion = _fusion_sources(
+        segments, originals, primary_model=primary_model,
+        axis_model=axis_model if not firered_failed else '',
+        review_model=review_model if review_status == 'completed' else '')
     segments = reconcile_firered_moss_qwen(segments, legacy, timeline_tokens=firered_tokens)
     segments = protect_fusion(before_fusion, segments, guard_policy, legacy.record_run_event)
     qwen_failed = review_status in {"empty", "failed"}
@@ -6103,6 +6150,10 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     # only explicitly labelled names, never the old und/Chinese alias table.
     from twobyteasr.glossary.multilingual_terms import apply_source_terms
     import copy as _review_copy
+    # 冰狐宝, 冰虎宝, 冰狐堡: one name, one spelling, before anything reads the text.
+    from twobyteasr.subtitle_rules.one_spelling import unify_segments
+    segments = unify_segments(segments, term_snapshot, language=getattr(runtime_context, 'task_language', ''),
+                              record=legacy.record_run_event)
     source_segments = segments
     segments = _review_copy.deepcopy(segments)
     segments = apply_source_terms(segments, legacy, snapshot=term_snapshot)
@@ -6203,6 +6254,9 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             should_cache=lambda _rows: not pause_failures,
             extra_signature={'segments': legacy.serialize_segments(_unmarked), 'prompt': PAUSE_PROMPT,
                              'provider': runtime_context.provider_snapshot.fingerprint})
+    # Once more: since the rows were prepared 五十三 and 五十四 became 53 and 54. Line breaking
+    # keeps the two apart with a space, and its answer is checked against these rows.
+    segments = prepare_effective_sources(segments, speech_regions=speech_regions)
     # Segmentation conserves the adopted post-proofread source. Its legal
     # spelling/terminology edits are traced separately from later text loss.
     coverage_checkpoint(runtime_context.speech_coverage,'prepared_source',segments)
@@ -6211,7 +6265,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     from twobyteasr.recognition import last_good_result
     def grouped_stage(*args, **options):
         return last_good_result.grouped(lambda: legacy.run_cached_stage(*args, **options),
-                                        segments, legacy, runtime_context, grouping_uses_ai)
+                                        segments, legacy, runtime_context, grouping_uses_ai, firered_tokens)
     if grouping_profile.strategy=='space':
         # 2026-10-14: English lines are cut between words by the English rules
         # (twobyteasr/subtitle_rules/english_segmentation.py); the AI only picks break positions.

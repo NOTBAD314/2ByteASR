@@ -68,7 +68,11 @@ def _observations(row, role_models=None):
     original = decision.get('independent_input_evidence') or {}
     coverage = decision.get('source_coverage') or row.get('source_coverage') or {}
     primary = primary_model_id(row.get('primary_source'))
+    recorded = decision.get('source_models')
     role_models = role_models or {}
+    if recorded is not None:
+        role_models = {slot: independent_model(recorded.get(slot)) for slot in ('primary', 'timeline', 'review')}
+        primary = role_models['primary']
     if not primary and row.get('primary_source'):
         primary = role_models.get('primary', '')
     if not primary and not row.get('primary_source') and row.get('moss_text'):
@@ -84,7 +88,7 @@ def _observations(row, role_models=None):
     # A recorded review backend replaces a historical Qwen role label.
     review_models = [independent_model(key) for key in coverage
                      if independent_model(key) not in {'', primary, timeline, 'firered'}]
-    if len(review_models) == 1:
+    if recorded is None and len(review_models) == 1:
         values[2] = (review_models[0], values[2][1], 'qwen')
     if isinstance(row.get('hypotheses'), (tuple, list)):
         for hypothesis in row['hypotheses']:

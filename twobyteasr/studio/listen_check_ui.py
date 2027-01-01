@@ -11,11 +11,12 @@ or searches.
 """
 from __future__ import annotations
 
+import os
 import time
 
 from PySide6.QtCore import QObject, QPoint, QTimer, Qt
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QDialogButtonBox, QFrame, QLabel, QLineEdit,
-                               QSizePolicy, QVBoxLayout, QWidget)
+                               QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from ..i18n import bind_text, tr
 from ..subtitle_rules import listen_candidates as candidates, listen_label_set as label_set
@@ -96,6 +97,11 @@ class ListenCheck(QObject):
         self.labels = ListenLabels(self)    # the person's answers as a file: export, reload, the label set's progress
         self.active = False
         self.decisions_made = 0
+        self._personal_reader = None
+        self._pending_apply = None
+        self._after_play = QTimer(self)
+        self._after_play.setSingleShot(True)
+        self._after_play.timeout.connect(self._apply_heard)
         self._heard = {}                  # item id -> its doubtful part was played, audibly, from the recognised file
         self._heard_early = {}            # item id -> file it was played from while that file was still being compared
         self.timings = {}
@@ -148,6 +154,11 @@ class ListenCheck(QObject):
     def _build(self):
         page = self.page
         self.panel = parts.ListenPanel(page.cue_list_stack)
+        if os.environ.get("TWOBYTEASR_EVIDENCE_PROOFREAD") == "1":
+            self.panel.evidence = parts.chip("证据听校")
+            self.panel.evidence.setCheckable(False)
+            self.panel.evidence.clicked.connect(self._evidence)
+            self.panel.more.parentWidget().layout().addWidget(self.panel.evidence)
         page.cue_list_stack.addWidget(self.panel)
         view = self.panel.view
         view.binding_source = self.bindings
@@ -169,6 +180,9 @@ class ListenCheck(QObject):
         host.insertWidget(host.indexOf(page.review_summary_strip)+1, self.frame)
         self.frame.hide()
         strip = self.strip
+        from ..glossary.listen_learning_ui import personal_changes
+        personal_changes.changed.connect(self._personal_changed)
+        strip.apply_after_play.clicked.connect(self._hear_to_apply)
         strip.decided.connect(self.decide)
         strip.play_requested.connect(self.toggle_play)
         strip.exit_requested.connect(lambda: page._set_listen_mode(False))
@@ -193,6 +207,12 @@ class ListenCheck(QObject):
         if compared is not None:
             compared.connect(self._content_checked)
         self.labels.install()
+
+    def _evidence(self):
+        from .evidence_proofread_ui import show_evidence
+        item = self.current_item() or {}
+        if self.active and not item.get("label_case") and not item.get("gone"):
+            show_evidence(self.page, item.get("cue_id"), item.get("span"))
 
     def _trace(self):
         from .caption_trace_ui import show_trace
@@ -232,6 +252,7 @@ class ListenCheck(QObject):
         if not page.cue_list_panel.isVisible():
             page._set_major_panel_visible('cue_list', True)
         self._terms = None
+        self._show_listener_notice()
         self.rebuild()
         self.active = True
         # The first-run hint describes the editor's shortcuts. While listening
@@ -267,6 +288,8 @@ class ListenCheck(QObject):
         if not self.active:
             return
         self.active = False
+        self._pending_apply = self._personal_reader = None
+        self._after_play.stop()
         self._follow.stop()
         self._external.stop()
         self.strip.show_editor(False)
@@ -290,6 +313,8 @@ class ListenCheck(QObject):
     def drop(self):
         """The project is going away: forget its items."""
         self.items = candidates.ListenItems()
+        self._pending_apply = self._personal_reader = None
+        self._after_play.stop()
         self._heard.clear()
         self._heard_early.clear()
         self._terms = None
@@ -311,6 +336,8 @@ class ListenCheck(QObject):
         project = self.page.project
         started = time.perf_counter()
         self.items = label_set.build(project, advise=commands.learning_advise())
+        self._sync_learning()
+        self._personal_reader = self._reader()
         self._cue_count = len(project.cues) if project is not None else -1
         model = self.panel.model
         key = model.filter_key if keep else ('top' if self.items.counts().get('top') else 'open')
@@ -326,6 +353,43 @@ class ListenCheck(QObject):
                 self.select_row(max(0, row))
             finally:
                 self._quiet = False
+
+    def _show_listener_notice(self):
+        from ..recognition import tail_evidence
+        try:
+            available = tail_evidence.second_listener() is not None
+        except (ImportError, OSError, RuntimeError):
+            available = False
+        label = self.panel.listener_notice
+        bind_text(label, tail_evidence.MISSING_SECOND_LISTENER)
+        label.setVisible(not available)
+
+    def _sync_learning(self, changed=None):
+        return self.items.sync_learning(getattr(commands._learning(), 'active_samples', None), changed)
+
+    def _reader(self):
+        reader = getattr(commands._learning(), 'reader', None)
+        return reader(commands.learning_context(self.page.project)) if reader else None
+
+    def _personal_changed(self, store):
+        from ..glossary import listen_learning
+        if not self.active or self.page.project is None or store != listen_learning._key(None):
+            return
+        self._pending_apply = None
+        current = self.current_item()
+        if self.strip.editor.isVisible():
+            # Changing the library should never dismiss a correction being typed.
+            self._personal_reader = self._reader()
+            self.panel.model.items_changed(self._sync_learning())
+            self.panel.show_counts(self.items.counts())
+        else:
+            self._quiet = True
+            try:
+                self.rebuild(keep=current['id'] if current else None)
+            finally:
+                self._quiet = False
+            self.show_item()
+        self.show_stats()
 
     # ------------------------------------------------------------------ the current item
     def current_item(self):
@@ -362,6 +426,7 @@ class ListenCheck(QObject):
         self.panel.view.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _current_changed(self, _current=None, _previous=None):
+        self._pending_apply = None
         if not self.active:
             return
         if self.strip.editor.isVisible():
@@ -445,8 +510,16 @@ class ListenCheck(QObject):
         for name, button in strip.buttons.items():
             button.setEnabled(not allowed[name])
             button.setToolTip(allowed[name])
+        fix = self._trusted(item, self._personal_reader)
+        strip.apply_after_play.setVisible(bool(fix))
+        if fix:
+            strip.apply_after_play.setText(str(tr('听后应用「{text}」', text=fix['target'])))
+            strip.apply_after_play.setToolTip(str(tr('核实原声后，将「{before}」改成「{after}」。可撤销。',
+                                                     before=fix['source'], after=fix['target'])))
         strip.play_button.setEnabled(item is not None)
         strip.trace_button.setEnabled(bool(item and item.get('cue_id') and not item.get('gone')))
+        if hasattr(self.panel, "evidence"):
+            self.panel.evidence.setEnabled(not item or not (item.get("label_case") or item.get("gone")))
         strip.details_button.setEnabled(item is not None)
         if not keep_message:
             strip.say('')
@@ -534,6 +607,8 @@ class ListenCheck(QObject):
             self.player.stop()                              # the main transport plays: never two sounds at once
 
     def play(self):
+        self._after_play.stop()
+        self._pending_apply = None
         item, project = self.current_item(), self.page.project
         if item is None or project is None:
             return False
@@ -549,6 +624,9 @@ class ListenCheck(QObject):
         return ok
 
     def toggle_play(self):
+        if self._pending_apply:
+            self.strip.say('')
+            self._pending_apply = None
         item = self.current_item()
         if item is None:
             return
@@ -558,6 +636,7 @@ class ListenCheck(QObject):
             self.play()
 
     def _play_failed(self, item_id, message):
+        self._pending_apply = None
         item = self.current_item()
         if not self.active or item is None or item['id'] != item_id:
             return
@@ -583,6 +662,9 @@ class ListenCheck(QObject):
             self.strip.say_sound(str(tr(str((status or {}).get('message') or '这个素材不是识别时用的那个文件，不播放。'))), 'warn')
 
     def _player_state(self, item_id, state):
+        if self._pending_apply and (state in ('paused', 'failed') or (not state and not self._after_play.isActive())):
+            self._pending_apply = None
+            self.strip.say('')
         if not self.active:
             return
         playing = state in ('loading', 'playing', 'waiting')
@@ -607,6 +689,13 @@ class ListenCheck(QObject):
     def _player_passed(self, item_id):
         """The recognised file played past the end of this item's doubtful part (or to the clip's end).
         Only then, and only when it could be heard, does a decision on it count as made by ear."""
+        if self._pending_apply is not None and self._pending_apply[1] == item_id:
+            # Finish outside the playback callback. Recheck both consent and evidence after playback.
+            if self.active and self._audible() and self._sound_checked(item_id):
+                self._after_play.start(0)
+            else:
+                self._pending_apply = None
+                self.strip.say(str(tr('原声未核实，未自动改字。')), 'warn')
         if self.active and item_id and self._audible():
             if self._sound_checked(item_id):
                 self._heard[item_id] = True
@@ -746,7 +835,66 @@ class ListenCheck(QObject):
                 self._terms = ()
         return self._terms
 
-    def decide(self, name, *, typed=None, intent=None):
+    def _trusted(self, item, reader):
+        if (not item or not reader or not reader.options['auto_apply'] or self.options['vocals']
+                or not callable(getattr(self.player, 'sound_verified', None))):
+            return None
+        cue = _cue_of(self.page, item.get('cue_id'))
+        if (cue is None or cue.text != item.get('text') or commands.locked_reason(self.page.project, cue, self.page)):
+            return None
+        # Do not reuse the editor's cached terms: a glossary can change while the sound plays.
+        from ..subtitle_rules.punctuation_style import protected_terms_of
+        try:
+            return reader.trusted_correction(item, terms=protected_terms_of(self.page.project))
+        except Exception:
+            return None  # A failed evidence check can never permit a write.
+
+    def _hear_to_apply(self):
+        item = self.current_item()
+        if not self.active or self.strip.editor.isVisible():
+            return
+        fix = self._trusted(item, self._reader())
+        if not fix or fix != self._trusted(item, self._personal_reader):
+            self.strip.say(str(tr('修正依据已变化，未自动改字。')), 'warn')
+            return
+        if not self.play():
+            return
+        # Ordinary playback, automatic advancement and keyboard commands never arm this action.
+        request = (self.player.last_request or {}).get('plan_request')
+        if request:
+            self._pending_apply = (self.page.project, item['id'], request, fix)
+            self.strip.say(str(tr('听完疑点将自动应用这处修正，暂停可取消。')))
+
+    def _apply_heard(self):
+        pending, self._pending_apply = self._pending_apply, None
+        if not pending or not self.active:
+            return
+        project, key, request, fix = pending
+        item = self.current_item()
+        if (project is not self.page.project or not item or item['id'] != key
+                or request != (self.player.last_request or {}).get('plan_request')
+                or not self._audible() or not self._sound_checked(key) or not self._heard.get(key)
+                or self.strip.editor.isVisible() or fix != self._trusted(item, self._reader())):
+            self.strip.say(str(tr('修正依据已变化，未自动改字。')), 'warn')
+            return
+        self.decide('correct', typed=fix['line'], intent=fix['intent'], automatic=True)
+
+    def _attach_heard(self, item, record):
+        from ..glossary import listen_learning
+        if not listen_learning.settings()['keep_audio']:
+            return ''
+        try:
+            key = record['decision_id']
+            sample = listen_learning.active_samples([key]).get(key)
+            clip = self.player.evidence_clip(self.page.project, item) if sample else None
+            if clip and listen_learning.attach_audio(sample, clip[0], seconds=clip[1], decision_id=key):
+                return str(tr('已保留短音频'))
+        except Exception:
+            pass  # Keeping an optional clip must not interrupt an accepted decision.
+        return str(tr('未能保留短音频'))
+
+    def decide(self, name, *, typed=None, intent=None, automatic=False):
+        self._pending_apply = None
         page, project, item = self.page, self.page.project, self.current_item()
         if not self.active or item is None or project is None:
             return False
@@ -773,7 +921,8 @@ class ListenCheck(QObject):
             return False
         self._applying = True
         try:
-            result = commands.apply(page, record, item=item, **label_set.learning_of(project))
+            options = dict(learning=None) if automatic else label_set.learning_of(project)
+            result = commands.apply(page, record, item=item, **options)
         finally:
             self._applying = False
         if not result.ok:
@@ -791,14 +940,19 @@ class ListenCheck(QObject):
             changed = self.items.refresh(project, touched) if touched else []
             if item['id'] not in changed:
                 changed = self.items.refresh(project, None)
+        self._sync_learning(changed)
         self.panel.model.items_changed(changed)
         self.panel.show_counts(self.items.counts())
         said = str(tr(parts.DECISION_DONE.get(name, name)))
         learned = result.learned or {}
-        if learned.get('reason') == 'kept_earlier':
+        if automatic:
+            said = str(tr('已自动应用，可撤销。未新增学习样本。'))
+        elif learned.get('reason') == 'kept_earlier':
             said += ' · ' + str(tr('这次没核对原声，沿用之前听过的那条学习样本'))
         elif learned.get('learned'):
             said += ' · ' + str(tr('已记成一条学习样本'))
+            if record.get('sound_checked') and (note := self._attach_heard(item, record)):
+                said += ' · ' + note
         elif learned.get('reason') == 'unverified':
             said += ' · ' + str(tr('没核对原声，未学习'))
         elif not (record.get('learning_eligibility') or {}).get('eligible'):
@@ -838,6 +992,7 @@ class ListenCheck(QObject):
 
     def _history_moved(self, _index):
         if self.active and not self._applying:
+            self._pending_apply = None
             self._external.start()
 
     def _refresh_all(self):
@@ -851,6 +1006,7 @@ class ListenCheck(QObject):
             changed = list(self.items.by_id)
         else:
             changed = self.items.refresh(project, None)
+            changed.extend(self._sync_learning())
             self.panel.model.items_changed(changed)
             self.panel.show_counts(self.items.counts())
         if select:
@@ -880,6 +1036,7 @@ class ListenCheck(QObject):
 
     # ------------------------------------------------------------------ the correct editor
     def open_editor(self):
+        self._pending_apply = None
         item = self.current_item()
         if item is None or item.get('gone'):
             return
@@ -983,6 +1140,8 @@ class StudioListenCheckMixin:
         return bool(self._listen_mode and self._listen_check().run(action))
 
     def _listen_project_closed(self):
+        if offer := getattr(self, '_listen_offer', None):
+            offer.dismiss()
         if self._listen_mode:
             self._set_listen_mode(False)
         if self._listen_controller is not None:
@@ -1029,6 +1188,62 @@ def show_entry_count(page, count):
 
 
 # ---------------------------------------------------------------------- 标记为识别修正
+class _CorrectionOffer(QPushButton):
+    """Debounced edit suggestion. No interruption, automatic classification or automatic learning."""
+
+    def __init__(self, page):
+        super().__init__(page.cue_filter_track.parentWidget())
+        self.page = page
+        self.setObjectName('filterChip')
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        bind_text(self, '这像是识别错误，标记这次修正？')
+        self.parentWidget().layout().addWidget(self)
+        self.expiry = QTimer(self)
+        self.expiry.setSingleShot(True)
+        self.expiry.timeout.connect(self.dismiss)
+        self.clicked.connect(self._accept)
+        self.dismiss()
+
+    def offer(self, cue_id, before, after):
+        self.change = (self.page.project, cue_id, before, after)
+        self.setToolTip(f'{before} → {after}')
+        self.show()
+        self.expiry.start(12000)
+
+    def dismiss(self):
+        self.change = None
+        self.expiry.stop()
+        self.hide()
+
+    def _accept(self):
+        change = self.change
+        self.dismiss()
+        if not change:
+            return
+        project, cue_id, before, after = change
+        cue = _cue_of(self.page, cue_id)
+        from ..glossary import listen_learning
+        if (project is self.page.project and cue is not None and cue.text == after
+                and not commands.locked_reason(project, cue, self.page)
+                and listen_learning.recommend(before, after)):
+            open_recognition_fix(self.page, cue_id, original=before)
+
+
+def offer_recognition_fix(page, cue_id, before, after):
+    offer = getattr(page, '_listen_offer', None)
+    if offer is not None:
+        offer.dismiss()
+    if (getattr(page, '_listen_mode', False) or not getattr(page, 'cue_filter_track', None)
+            or not page.cue_filter_track.isVisible() or page.project is None):
+        return
+    from ..glossary import listen_learning
+    if listen_learning.recommend(before, after):
+        if offer is None:
+            offer = page._listen_offer = _CorrectionOffer(page)
+        offer.offer(cue_id, before, after)
+
+
 def _text_before_edit(page, cue_id):
     """The caption's text before its latest edit in this session's history, else the one recognised
     sentence it was made from, else ''. Only a first guess: the user sees and corrects it."""
@@ -1164,6 +1379,10 @@ class RecognitionFixDialog(QDialog):
         if not text or text == self.current_text or intent is None:
             self._say()
             return
+        cue = _cue_of(self.page, self.cue_id)
+        if cue is None or cue.text != self.current_text or commands.locked_reason(self.page.project, cue, self.page):
+            self._say(tr('这条字幕已更改或锁定，未标记。'))
+            return
         try:
             self.result_of_mark = commands.mark_recognition_fix(self.page, self.cue_id, text, edit_intent=intent)
         except commands.DecisionRefused as exc:
@@ -1172,13 +1391,18 @@ class RecognitionFixDialog(QDialog):
         except Exception:
             self._say(tr('没有记下：这条字幕现在不能标记。'))
             return
+        if not self.result_of_mark.ok:
+            self._say(tr(str(self.result_of_mark.message)))
+            return
         super().accept()
 
 
-def open_recognition_fix(page, cue_id):
+def open_recognition_fix(page, cue_id, *, original=None):
     if page.project is None or _cue_of(page, cue_id) is None:
         return None
     dialog = RecognitionFixDialog(page, cue_id)
+    if original is not None:
+        dialog.original.setText(original)
     page._listen_fix_dialog = dialog
     if dialog.exec() != QDialog.DialogCode.Accepted or dialog.result_of_mark is None:
         return None
@@ -1191,4 +1415,10 @@ def add_recognition_fix_menu(page, menu, cue_id):
     """「标记为识别修正…」 in a caption's menu: a normal edit only becomes a sample when the user says so."""
     action = menu.addAction(str(tr('标记为识别修正…')), lambda: open_recognition_fix(page, cue_id))
     action.setObjectName('markRecognitionFix')
+    if (os.environ.get("TWOBYTEASR_EVIDENCE_PROOFREAD", "") not in ("0", "off", "false")
+            and label_set.info(page.project) is None):
+        def show_card():
+            from .evidence_proofread_ui import show_evidence
+            show_evidence(page, cue_id)
+        menu.addAction(str(tr("证据听校")), show_card).setObjectName("evidenceProofreadEntry")
     return action

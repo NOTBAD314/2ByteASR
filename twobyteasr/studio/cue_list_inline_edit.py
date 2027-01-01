@@ -187,6 +187,9 @@ class CueListInlineEditor(QFrame):
         self._place_timer.setInterval(0)
         self._place_timer.timeout.connect(self.place)
         table.verticalScrollBar().valueChanged.connect(self._schedule_place)
+        # Switching workspaces changes the stretched caption column without
+        # necessarily scrolling or editing. Follow the actual row width.
+        table.horizontalHeader().sectionResized.connect(self._schedule_place)
         model = table.model()
         for signal in (model.modelReset, model.layoutChanged, model.rowsInserted, model.rowsRemoved):
             signal.connect(self._schedule_place)
@@ -356,9 +359,19 @@ class CueListInlineEditor(QFrame):
                 bar.setValue(min(bar.maximum(), bar.value() + needed))
                 area = self._row_area() or area
         top = area.top()
+        if getattr(self.table, 'reading', False) and height > area.height():
+            # A wrapped shortcut hint can reach the next caption's timestamp.
+            # Use the space in this card first. Long drafts still use the
+            # normal floating editor without resizing any table rows.
+            row = self.page.cue_model.row_for_cue_id(self.cue_id)
+            if row >= 0 and height <= self.table.rowHeight(row):
+                top = max(viewport.top(), self.table.rowViewportPosition(row), area.bottom() + 1 - height)
         if top + height > viewport.bottom():
             top = max(viewport.top(), viewport.bottom() - height)
         self._last_top = top
+        # The wrapped hint still contributes its previous fixed width to
+        # the frame minimum until Qt refreshes the layout.
+        self.layout().activate()
         self.setGeometry(area.left(), top, area.width(), height)
 
     def _height_for(self, width: int, *, hint: bool) -> int:

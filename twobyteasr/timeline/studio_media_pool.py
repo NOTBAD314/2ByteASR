@@ -289,6 +289,9 @@ def add_media_asset(
 def next_video_track_id(project: SubtitleProject) -> str:
     number = len(project.video_tracks) + 1
     existing = {track.id.casefold() for track in project.video_tracks}
+    # A source gives its further sound streams a lane only once per video track. The number of a track that is
+    # gone without clearing that note (its last clip was taken away) would leave those streams without a lane.
+    existing.update(str(track).casefold() for asset in project.media_pool for track in asset.audio_metadata.get('stream_lanes_for') or ())
     while f"v{number}" in existing:
         number += 1
     return f"V{number}"
@@ -643,8 +646,8 @@ def prune_emptied_tracks(project, occupied):
     candidates = occupied | {a for v, a in pairs if v in videos}
     audio = {a for a in candidates - retained if a in sounds and removable(sounds[a])}
     if videos or audio:
-        if 'audio_solo_track_ids' in state:
-            state['audio_solo_track_ids'] = [t for t in state['audio_solo_track_ids'] if t not in videos | audio]
+        from ..projects.settings_by_id import state_without_tracks
+        state.update(state_without_tracks(state, videos | audio))
         project.video_tracks = [t for t in project.video_tracks if t.id not in videos]
         project.audio_tracks = [t for t in project.audio_tracks if t.id not in audio]
         project.av_track_groups = [g for g in project.av_track_groups

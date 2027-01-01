@@ -166,6 +166,15 @@ class ProjectDirtyGuard:
         choice_provider: ChoiceProvider | None = None,
         on_saved: Callable | None = None,
     ) -> bool:
+        state = vars(self.page)
+        if state.get('_discard_progress') is not None:
+            return False
+        approved = state.pop('_discard_resume', None)
+        if approved is not None:
+            token, mirrors = approved
+            if token != self._token() or nested_navigation_pending(self.page):
+                return False
+            return self._finish_discard(token, mirrors, None, approved=True)
         paint = getattr(self.page, 'paint_card', None)
         if paint is not None:
             paint.finish_stroke()           # 2026-12-11 (M3): a stroke under the pen is part of what is asked about
@@ -194,36 +203,14 @@ class ProjectDirtyGuard:
             vars(self.page).pop("_nested_review_project", None)
             return True
         mirrors = _matching_names(self.page)
+        token = self._token()
         choice = (choice_provider or self._prompt)(str(action))
         if choice == DirtyGuardChoice.CANCEL:
             return False
         if choice == DirtyGuardChoice.DISCARD:
-            from .version_service import keep_discarded
-            if keep_discarded(self.page) is False:
-                from .save_refused import drop_anyway
-                if not drop_anyway(self.page):
-                    return False
-            active = getattr(getattr(self.page, '_persistence_queue', None), 'active', None)
-            if (active is not None and active.kind == 'recovery'
-                    and active.session_id == getattr(self.page, '_autosave_session_id', None)
-                    and active.revision.project_id == self.page.project.project_id):
-                active.discarded.set()
-            deadline = getattr(self.page, '_autosave_deadline', None)
-            if deadline is not None:
-                deadline.mark_succeeded()
-            editor = vars(self.page).get('_list_inline_editor')
-            if editor is not None:
-                editor.cancel()
-            if getattr(self.page, "_canvas_editor", None) is not None:
-                self.page._cancel_canvas_inline_edit()
-            timer = getattr(self.page, "_autosave_timer", None)
-            if timer is not None:
-                timer.stop()
-            self.page._discarded_recovery_stamp = (
-                id(self.page.project), getattr(self.page, "_autosave_generation", None))
-            self._discard_autosaves(mirrors)
-            vars(self.page).pop("_nested_review_project", None)
-            return True
+            if token != self._token():
+                return False
+            return self._begin_discard(token, mirrors, on_saved)
         save = getattr(self.page, "save", None)
         if not callable(save):
             return False
@@ -241,3 +228,140 @@ class ProjectDirtyGuard:
         from .save_refused import still_editing
         still_editing(self.page)
         return False
+
+    def _draft_token(self):
+        # A version contains committed rows. Include uncommitted text in the
+        # permission check without writing it to the project or to a log.
+        page = self.page
+        editor = vars(page).get('_list_inline_editor')
+        pending = []
+        if editor is not None and editor.has_pending_changes():
+            pending.append(('list', editor.cue_id, tuple(
+                (field.toPlainText(), field.composing) for field in editor.visible_fields())))
+        recovery = vars(page).get('_draft_recovery')
+        if recovery is not None:
+            draft = recovery.snapshot()
+            if draft:
+                payload = draft.get('payload', {})
+                pending.append(('canvas', draft.get('revision'), payload.get('cue_id'), payload.get('text')))
+        return tuple(pending)
+
+    def _token(self):
+        # A continuation can authorize only the revision the user saw. Checking
+        # the undo index alone misses coalesced edits and a new branch at the same depth.
+        from .unified_document import attached
+        page = self.page
+        project = getattr(page, 'project', None)
+        session = getattr(page, 'session', None)
+        runtime = getattr(project, '_studio_state_runtime', None)
+        writer = attached(project) if project is not None else None
+        stack = getattr(page, 'undo_stack', None)
+        return (id(project), getattr(page, 'project_path', None), getattr(session, 'generation', None),
+                getattr(page, '_autosave_session_id', None), getattr(page, '_autosave_generation', None),
+                getattr(runtime, 'revision', 0), id(writer), getattr(writer, 'head', None),
+                getattr(getattr(writer, 'client', None), 'revision', None),
+                getattr(stack, 'index', lambda: None)(), getattr(stack, 'count', lambda: None)(),
+                self._draft_token())
+
+    def _begin_discard(self, token, mirrors, on_saved):
+        from queue import SimpleQueue
+        from .version_service import keep_discarded
+        page = self.page
+        messages = SimpleQueue()
+        future = keep_discarded(page, messages.put)
+        if future is None or future is False or future.done():
+            return self._finish_discard(token, mirrors, future)
+
+        from .discard_progress import DiscardProgress
+        progress = page._discard_progress = DiscardProgress(page, future, messages)
+        if on_saved is None:
+            # The disk-reload path already holds a checked replacement document
+            # in its call frame. Service Qt normally until that decision is made.
+            try:
+                return bool(progress.exec()) and self._finish_discard(token, mirrors, future)
+            finally:
+                page._discard_progress = None
+                progress.deleteLater()
+
+        def resume(result):
+            if vars(page).get('_discard_progress') is not progress:
+                return
+            try:
+                accepted = bool(result) and self._allowed_to_discard(token, future)
+            finally:
+                page._discard_progress = None
+                progress.deleteLater()
+            if accepted:
+                # Every ordinary close/open continuation re-enters the guard.
+                # Do not mark the undo stack clean or leave a reusable permission.
+                page._discard_resume = (token, mirrors)
+                try:
+                    on_saved()
+                finally:
+                    vars(page).pop('_discard_resume', None)
+
+        progress.finished.connect(resume)
+        progress.open()
+        return False
+
+    def _allowed_to_discard(self, token, future):
+        from .save_refused import drop_anyway
+        from .version_service import failure
+        if token != self._token():
+            return False
+        if future is False:
+            if not drop_anyway(self.page):
+                return False
+        elif future is not None:
+            if not future.done() or future.cancelled():
+                return False
+            try:
+                future.result()  # already completed, never waits for the worker
+            except Exception as error:
+                failure(error)
+                if not drop_anyway(self.page):
+                    return False
+            else:
+                if token[-1]:
+                    from .save_refused import drop_uncommitted
+                    if not drop_uncommitted(self.page):
+                        return False
+        # A second question can run another event loop.
+        return self._can_finish(token)
+
+    def _can_finish(self, token):
+        if token != self._token():
+            return False
+        queue = getattr(self.page, '_persistence_queue', None)
+        if queue is None or not queue.busy:
+            return True
+        # A timer can start this session's recovery while the first question
+        # is open. Retract that one write, never a formal save or a queued edit.
+        active = queue.active
+        return (active is not None and active.kind == 'recovery'
+                and active.session_id == getattr(self.page, '_autosave_session_id', None)
+                and active.revision.project_id == self.page.project.project_id
+                and queue.pending is None and not queue.completing)
+
+    def _finish_discard(self, token, mirrors, future, *, approved=False):
+        if not (self._can_finish(token) if approved else self._allowed_to_discard(token, future)):
+            return False
+        queue = getattr(self.page, '_persistence_queue', None)
+        if queue is not None and queue.busy:
+            queue.active.discarded.set()
+        deadline = getattr(self.page, '_autosave_deadline', None)
+        if deadline is not None:
+            deadline.mark_succeeded()
+        editor = vars(self.page).get('_list_inline_editor')
+        if editor is not None:
+            editor.cancel()
+        if getattr(self.page, "_canvas_editor", None) is not None:
+            self.page._cancel_canvas_inline_edit()
+        timer = getattr(self.page, "_autosave_timer", None)
+        if timer is not None:
+            timer.stop()
+        self.page._discarded_recovery_stamp = (
+            id(self.page.project), getattr(self.page, "_autosave_generation", None))
+        self._discard_autosaves(mirrors)
+        vars(self.page).pop("_nested_review_project", None)
+        return True

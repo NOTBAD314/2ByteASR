@@ -225,6 +225,9 @@ def test_later_parallel_batches_still_get_sent_within_the_task_deadline(context,
     """
     _, owner, _ = context
     window = .58
+    # Match the live provider-aware planner as well as the scheduling assertion.
+    monkeypatch.setattr('twobyteasr.providers.subtitle_request_policy.remote_subtitle_batch_limits',
+                        lambda *a, **k: (1, 3500))
     monkeypatch.setattr('twobyteasr.providers.asr_provider_snapshot.task_provider_snapshot',
         lambda *_: replace(owner.provider_snapshot,
                            timeout_policy=TimeoutPolicy(connect=window, read_idle=window, total=window, queue=window)))
@@ -235,6 +238,8 @@ def test_later_parallel_batches_still_get_sent_within_the_task_deadline(context,
                         lambda: {'effective_workers': 2, 'source': 'fixture'})
     monkeypatch.setattr(polishing, 'PARALLEL_CLOUD_BATCHES', True)
     monkeypatch.setattr(polishing, 'CLOUD_BATCH_WORKERS', 4)
+    # Direct providers use the task's network budget rather than the local cap.
+    monkeypatch.setenv('TWOBYTEASR_AI_REQUESTS', '4')
     lock, active, peak, sent = threading.Lock(), [0], [0], []
     def complete(messages, **kwargs):
         with lock:
@@ -251,6 +256,7 @@ def test_later_parallel_batches_still_get_sent_within_the_task_deadline(context,
                         lambda *a, **k: SimpleNamespace(complete=complete))
     rows = [cue(i, f'第{i}段普通解说') for i in range(1, 8)]
     assert len(polishing.correction_batches(rows)) == 7
+    assert len(polishing.correction_batches(rows, owner.provider_snapshot)) == 7
     polishing.polish_subtitles(rows, '并行共享时限回归')
     summary = owner.polishing_summary
     assert summary['success_batches'] == 7 and summary['fallback_batches'] == 0

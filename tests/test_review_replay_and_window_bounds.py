@@ -51,11 +51,11 @@ def test_replay_window_ignores_an_overlapping_speaker_and_clamps_at_zero():
     assert review_playback_window(cue, [_cue("n", 2000, 3000)]) == (0, 2000 - REVIEW_NEXT_GUARD_MS)
 
 
-def _page(tmp_path, monkeypatch, cues):
+def _page(tmp_path, monkeypatch, cues, *, speakers=()):
     app = _app()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     duration = max(20_000, max((cue.end_ms for cue in cues), default=0) + 1000)
-    project = SubtitleProject(media=StudioMedia(path=str(tmp_path / "review.mp4"), duration_ms=duration), cues=cues)
+    project = SubtitleProject(media=StudioMedia(path=str(tmp_path / "review.mp4"), duration_ms=duration), cues=cues, speakers=list(speakers))
     path = save_project(project, tmp_path / "review.2byteproj")
     page = SubtitleStudioPage()
     monkeypatch.setattr(page.video, "load", lambda *_args, **_kwargs: None)
@@ -159,7 +159,8 @@ def test_review_strip_height_does_not_follow_the_candidate_count(tmp_path, monke
     app, page = _page(tmp_path, monkeypatch, cues)
     counts = {"c0": 1, "c1": 2, "c2": 4, "c3": 3}
 
-    def fake_candidates(project, cue):
+    def fake_candidates(project, cue, *, readings):
+        assert readings is not None
         return tuple(QCCandidate(f"{cue.text}{n}" * (1 + n), ("MOSS", "Qwen")[n % 2:n % 2 + 1])
                      for n in range(counts[cue.id]))
 
@@ -170,6 +171,7 @@ def test_review_strip_height_does_not_follow_the_candidate_count(tmp_path, monke
         for cue in cues:
             page.select_cue(cue.id)
             page._refresh_review_summary_strip()
+            assert len(page._review_candidates) == counts[cue.id]
             for _ in range(3):
                 app.processEvents()
             heights.append((page.review_summary_strip.height(), page.video.height()))

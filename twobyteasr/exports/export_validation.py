@@ -320,6 +320,7 @@ def publish_output(staged, output, job, metadata, *, cancelled=None):
 
 def output_validation_options(job):
     """Transient job controls; no saved project/settings contract changes."""
+    from .audio_validation import output_tracks
     context = job.export_context
     graph = job.direct_video_graph or job.video_graph
     audio = context.get('expected_output_audio')
@@ -331,8 +332,13 @@ def output_validation_options(job):
         cuts = [float(c[k])/1000-origin for t in graph.get('video_tracks', []) if t.get('enabled', True)
                 for c in t.get('clips', []) if c.get('enabled', True)
                 for k in ('timeline_in_ms', 'timeline_out_ms')]
+    if job.settings.audio_codec == 'none':
+        audio = False
+    tracks = output_tracks(job, graph) if audio is not False else None
+    if audio is None and tracks is not None:
+        audio = bool(tracks)
     return dict(mode=context.get('validation_mode') or os.environ.get('TWOBYTEASR_EXPORT_VALIDATION', 'quick'),
-        expected_audio=False if job.settings.audio_codec == 'none' else audio,
+        expected_audio=audio, expected_audio_tracks=tracks,
         cut_points=cuts)
 
 
@@ -417,13 +423,15 @@ def smart_windows(frames, rate, cuts):
 
 
 def validate_output(ffmpeg, path, *, duration=None, fps=None, cancelled=None, preview_path='',
-                    mode='quick', expected_audio=None, cut_points=(), reuse_decoders=False):
+                    mode='quick', expected_audio=None, cut_points=(), reuse_decoders=False, expected_audio_tracks=None):
     from contextlib import ExitStack
     with ExitStack() as resources:
-        return _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expected_audio,cut_points,resources,reuse_decoders)
+        return _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expected_audio,cut_points,
+                                resources,reuse_decoders,expected_audio_tracks)
 
 
-def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expected_audio,cut_points,resources,reuse_decoders):
+def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expected_audio,cut_points,resources,
+                     reuse_decoders,expected_audio_tracks):
     """Inspect staged bytes before publication; quick sampling is never full proof."""
     from .export_run_log import note_export
     from fractions import Fraction
@@ -437,6 +445,7 @@ def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expect
     data = read_metadata(path,sample_index=True,resources=resources,cancelled=cancelled) if mode != 'full' else None
     sample_keys = data.pop('_sample_keys',[]) if data else []
     sample_mux = data.pop('_sample_mux',None) if data else None
+    audio_clocks = data.pop('_audio_clocks', {}) if data else {}
     in_process = data is not None
     if not in_process:
         result = run_hidden_subprocess([str(ffmpeg.with_name('ffprobe.exe' if os.name == 'nt' else 'ffprobe')),
@@ -475,6 +484,13 @@ def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expect
                            f'与工程范围 {duration:.3f} 秒不一致（可能存在速度异常），已停止发布')
     if video_duration is None:
         raise RuntimeError('导出验证失败：无法确认独立视频时间轴时长')
+    audio_checks = []
+    if expected_audio is True or (expected_audio is not False and expected_audio_tracks is not None):
+        from .audio_validation import check_tracks
+        audio_checks = check_tracks(ffmpeg, path, data.get('format', {}), audio, duration or video_duration,
+                                    expected_audio_tracks, audio_clocks, cancelled)
+    audio_ranges = {row['stream_index']: (Fraction(str(row['planned_start_seconds'])),
+                                          Fraction(str(row['planned_end_seconds']))) for row in audio_checks}
     decode_started = time.perf_counter()
     windows = [(0., video_duration)] if mode == 'full' else validation_windows(video_duration, rate, cut_points)
 
@@ -510,9 +526,8 @@ def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expect
 
     def decode_window(window):
         if in_process:
-            if strict_rate:
-                return decode_sample(path,window,cancelled,max_threads=threads_per_decoder,strict_rate=strict_rate)
-            return decode_sample(path,window,cancelled,max_threads=threads_per_decoder)
+            return decode_sample(path, window, cancelled, max_threads=threads_per_decoder,
+                                 strict_rate=strict_rate, audio_ranges=audio_ranges)
         start, end = window
         command = [str(ffmpeg), '-v', 'error', '-xerror', '-nostdin']
         if mode == 'quick':
@@ -545,15 +560,14 @@ def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expect
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='export-validation') as pool:
         poster = pool.submit(make_poster) if preview_path else None
-        decoded = decode_indexed_anchors(sample_mux,sample_keys,windows,pool,cancelled) if sample_keys else None
+        decoded = decode_indexed_anchors(sample_mux,sample_keys,windows,pool,cancelled,audio_ranges) if sample_keys else None
         anchored = decoded is not None
         if decoded is None and reuse_decoders and in_process and len(windows)>workers:
             from .av_validation import decode_sample_batch
             batches = [windows[i::workers] for i in range(workers)]
             def check_batch(batch):
-                if strict_rate:
-                    return decode_sample_batch(path,batch,cancelled,threads_per_decoder,strict_rate=strict_rate)
-                return decode_sample_batch(path,batch,cancelled,threads_per_decoder)
+                return decode_sample_batch(path,batch,cancelled,threads_per_decoder,
+                                           strict_rate=strict_rate, audio_ranges=audio_ranges)
             decoded = sorted((row for rows in pool.map(check_batch,batches) for row in rows),
                              key=lambda row:row['start_seconds'])
         elif decoded is None:
@@ -571,6 +585,7 @@ def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expect
         decoded = compact
     preview_seconds = preview_timing.get('seconds', 0.)
     data['validation'] = dict(mode=mode, backend='pyav' if in_process else 'ffmpeg', full_decode=mode == 'full',
+        audio_tracks=audio_checks,
         coverage='complete_video_and_audio_decode' if mode == 'full' else 'metadata_and_bounded_samples',
         sample_method=('all_join_frames' if strict_rate else
                        'covering_keyframe_and_successor' if anchored else 'interval_decode'),

@@ -142,7 +142,8 @@ def test_v13_cache_identity_and_native_schema_preserve_strict_mandatory_fields(c
     from twobyteasr.providers.asr_provider_snapshot import POLISH_PROMPT_VERSION
     from twobyteasr.providers.cli_schema import request_schema
     _core, owner, _cache = context
-    assert POLISH_PROMPT_VERSION == 'correction-edits-v14-pronoun-gender'
+    assert POLISH_PROMPT_VERSION == 'correction-edits-v21-japanese-glossary-suggestions'
+    assert dict(owner.provider_snapshot.prompt_versions)['polished'] == POLISH_PROMPT_VERSION
     old_versions = dict(owner.provider_snapshot.prompt_versions)
     old_versions['polished'] = 'correction-edits-v13-optional-suspect-local-quarantine'
     old = replace(owner.provider_snapshot, prompt_versions=tuple(old_versions.items()))

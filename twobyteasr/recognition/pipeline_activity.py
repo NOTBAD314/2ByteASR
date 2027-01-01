@@ -70,8 +70,8 @@ def model_windows(key, label, total):
         yield step
 
 
-def announce_device(label, device, total):
-    """One log line: where the model runs (the CPU can take an hour on a long recording)."""
+def announce_device(label, device, total, *, hint=''):
+    """One log line: where the model runs (the CPU can take an hour on a long recording), and what would help."""
     on_gpu = str(device or '').startswith('cuda')
     print(f"   [{label}] 正在用 {'NVIDIA 显卡' if on_gpu else 'CPU'} 识别 {total} 段"
-          + ('。' if on_gpu else '，长素材会比较久。'), flush=True)
+          + ('。' if on_gpu else '，长素材会比较久。') + str(hint or ''), flush=True)

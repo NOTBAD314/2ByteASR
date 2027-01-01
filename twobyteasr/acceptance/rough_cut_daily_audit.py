@@ -1,14 +1,16 @@
 """Windows acceptance for the rough-cut actions and scheme dialogs."""
 from __future__ import annotations
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QPushButton, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QPushButton, QScrollArea, QWidget
 
 from ..glossary.quick_term_dialog import QuickTermCaptureDialog
 from ..projects.series_store import SeriesStore
 from ..studio.ai_rough_cut import REASON_RETAKE, active_cut_cue_ids, set_cue_cut_mark
 from ..studio.auto_pipeline_ui import AutoPipelineDialog
+from ..studio.cut_list import REDO
 from ..timeline.studio_edit_sequence import timeline_duration_ms
 
 
@@ -21,43 +23,54 @@ def _capture(widget, path, check):
 
 def _click_in_rough_cut(bar, button, check, action):
     QTest.qWait(40)
-    bar.body_scroll.ensureWidgetVisible(button, 0, 4)
+    area = bar.findChild(QScrollArea, 'cutListArea')
+    if area.isAncestorOf(button):
+        area.ensureWidgetVisible(button, 0, 4)
     QTest.qWait(40)
-    viewport = bar.body_scroll.viewport()
-    spot = button.mapTo(viewport, button.rect().center())
-    check(action + " is reachable in the scroll viewport",
-          viewport.rect().contains(spot) and button.visibleRegion().contains(button.rect().center())
-          and button.isEnabled())
+    check(action + " is reachable", button.isVisibleTo(bar) and button.isEnabled()
+          and button.visibleRegion().contains(button.rect().center()))
     QTest.mouseClick(button, Qt.MouseButton.LeftButton)
 
 
 def run(window, page, output, check):
     page._open_clip_assistant()
-    bar = page.highlight_panel.rough_cut_bar
+    surface = page.highlight_panel
+    surface.set_tool("rough")
+    bar = surface.cut_panel
     _capture(bar, output / "rough-cut-viewport.png", check)
-    _capture(bar.body, output / "rough-cut-three-steps.png", check)
-    check("short workbench shows the first step and can scroll to the rest",
-          bar.body_scroll.viewport().height() >= 140
-          and bar.title_label.height() >= 16
-          and bar.body_scroll.verticalScrollBar().maximum() > 0
-          and bar.step_pick.title.height() >= 14)
-    check("linking video is opt-in", not bar.linked_toggle.isChecked() and not bar.apply_button.isEnabled())
+    ask = bar.findChild(QScrollArea, 'cutAskArea')
+    _capture(ask.widget(), output / "rough-cut-options.png", check)
+    check("short workbench can reach every choice while the action stays visible",
+          ask.viewport().height() > 0 and bar.find_button.isVisible()
+          and ask.verticalScrollBar().maximum() + ask.viewport().height() >= ask.widget().height())
+    check("linking video is opt-in", not bar.tune.linked.isChecked() and not bar.apply_button.isVisible())
     project = page.project
     target = project.cues[1].id
     set_cue_cut_mark(project, target, marked=True, reason=REASON_RETAKE)
     page._refresh_rough_cut_ui()
     check("marked cue has a reason and enables the preview",
-          target in active_cut_cue_ids(project) and bar.seam_button.isEnabled())
-    _click_in_rough_cut(bar, bar.reason_chips[REASON_RETAKE], check, "hold the reason")
-    check("reason chip temporarily keeps the marked cue", target not in active_cut_cue_ids(project))
-    _click_in_rough_cut(bar, bar.reason_chips[REASON_RETAKE], check, "restore the reason")
-    check("reason chip restores the proposed cut", target in active_cut_cue_ids(project))
+          target in active_cut_cue_ids(project) and bar.play_button.isEnabled()
+          and any(row.kind == REDO and row.cut for row in bar.list.rows if row.key == target))
+    view = bar.list
+    row = next(i for i, item in enumerate(view.rows) if item.key == target)
+    area = bar.findChild(QScrollArea, "cutListArea")
+    area.ensureWidgetVisible(view)
+    view.ensure_visible(row)
+    QTest.qWait(80)
+    where = view._parts(row)["keep"].center().toPoint()
+    check("keep is reachable", view.viewport().visibleRegion().contains(where))
+    QTest.mouseClick(view.viewport(), Qt.LeftButton, Qt.NoModifier, where)
+    check("keep unmarks the cue", target not in active_cut_cue_ids(project) and page.undo_stack.canUndo())
+    # A bare reason mark has no backing search record to show once kept.
+    page.undo_stack.undo()
+    check("undo restores the retake and its reason", target in active_cut_cue_ids(project)
+          and any(row.kind == REDO and row.cut for row in view.rows if row.key == target))
     _capture(bar, output / "rough-cut-with-reason.png", check)
     initial_duration = timeline_duration_ms(project)
-    _click_in_rough_cut(bar, bar.seam_button, check, "start the seam preview")
+    _click_in_rough_cut(bar, bar.play_button, check, "start the seam preview")
     check("preview opens a seam session without changing the edit",
           bool(page._rough_cut_seam_session) and timeline_duration_ms(project) == initial_duration)
-    _click_in_rough_cut(bar, bar.seam_button, check, "stop the seam preview")
+    _click_in_rough_cut(bar, bar.play_button, check, "stop the seam preview")
     _click_in_rough_cut(bar, bar.apply_button, check, "apply the cut")
     check("cut shortens the timeline and can be undone",
           timeline_duration_ms(project) < initial_duration and page.undo_stack.canUndo())
@@ -108,9 +121,12 @@ def run(window, page, output, check):
         quick.reject()
 
     _capture(window, output / "studio-schemes-full-window.png", check)
-    QTest.mouseClick(bar.fold_button, Qt.MouseButton.LeftButton)
-    check("folding hides the steps and leaves the existing controls usable",
-          not bar.body_scroll.isVisible() and page.highlight_panel.clip_tools.isVisible())
-    QTest.mouseClick(bar.fold_button, Qt.MouseButton.LeftButton)
-    check("opening the steps restores their scroll area", bar.body_scroll.isVisible())
-
+    QTest.mouseClick(surface.clips_tab_button, Qt.MouseButton.LeftButton)
+    check("switching tools keeps the candidate controls usable",
+          not bar.isVisible() and surface.clip_tools.isVisible())
+    QTest.mouseClick(surface.rough_tab_button, Qt.MouseButton.LeftButton)
+    check("returning to the cut tool restores its controls", bar.isVisible() and bar.find_button.isVisible())
+    # The mark and scheme above were made on this private fixture. The
+    # coordinator closes the window immediately and cannot answer Save As.
+    if page.project_path and Path(page.project_path).resolve() == (output / "fixture.2byteproj").resolve():
+        page.undo_stack.setClean()

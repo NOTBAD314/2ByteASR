@@ -24,6 +24,7 @@ struct Plan {
     size: usize,
     groups: usize,
     paired: Option<usize>,
+    direct: bool,
 }
 
 // Half-open time ranges. Round absolute boundaries only, never clip lengths.
@@ -55,6 +56,27 @@ fn transform(v: &Video, width: u64, height: u64) -> Result<String> {
     Ok(format!(
         "scale={w}:{h}:flags=bicubic,crop={width}:{height}:{x}:{y}:exact=1,"
     ))
+}
+
+// The Studio caller supplies its trusted font directory separately from
+// the project. Escape the option parser, then the enclosing filtergraph.
+fn filter_path(path: &str) -> String {
+    fn escape(value: &str, special: &str) -> String {
+        let mut out = String::new();
+        for c in value.chars() {
+            if c.is_whitespace() || special.contains(c) {
+                out.push('\\');
+            }
+            out.push(c);
+        }
+        out
+    }
+    escape(&escape(path, "\\':"), "\\'[],;")
+}
+
+#[test]
+fn studio_font_path_is_one_filter_option() {
+    assert_eq!(filter_path("D:/a b,[字];'"), r"D\\:/a\\\ b\,\[字\]\;\\\'");
 }
 
 fn ffmpeg(dir: &Path) -> Command {
@@ -95,7 +117,7 @@ fn input(cmd: &mut Command, path: &str, source: u64, duration: u64) {
 fn audio_clip(a: &Audio, input: usize, label: &str) -> String {
     let samples = (a.end - a.start) * SAMPLES_PER_MS;
     let mut s = format!(
-        "[{input}:a:0]atrim=start={}ms,asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=end_sample={samples},asetpts=N/SR/TB",
+        "[{input}:a:0]atrim=start={}ms,asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_len={samples},atrim=end_sample={samples},asetpts=N/SR/TB",
         a.source.min(200)
     );
     if a.fade_in > 0 {
@@ -194,35 +216,67 @@ fn encode(j: &Job, dir: &Path, id: usize, plan: Plan) -> Result<()> {
     if paired.is_some() {
         graph.push(concat(&audios, false, "a"));
     }
-    let ass = if j.ass.is_empty() {
-        ""
-    } else {
-        "ass=movie.ass,"
-    };
+    let mut ass = String::new();
+    if !j.ass.is_empty() {
+        ass.push_str("ass=movie.ass");
+        if std::env::var_os("TWOBYTE_RENDER_PIPE").is_some()
+            && let Ok(fonts) = std::env::var("TWOBYTE_RENDER_FONTS")
+        {
+            let path = Path::new(&fonts);
+            ensure!(path.is_absolute() && path.is_dir(), "missing Studio fonts");
+            ass.push_str(":fontsdir=");
+            ass.push_str(&filter_path(&fonts.replace(std::path::MAIN_SEPARATOR, "/")));
+        }
+        ass.push(',');
+    }
+    // A positive sub-microsecond tick avoids truncation just below an
+    // exact millisecond. Restore the original frame clock after libass.
     graph.push(format!(
-        "[v]settb=1/{fps},setpts=N+{start},{ass}setpts=N[out]"
+        "[v]settb=1/({fps}*1000000),setpts=(N+{start})*1000000+1,{ass}settb=1/{fps},setpts=N[out]"
     ));
     filters(&mut cmd, dir, &format!("video{id}.txt"), &graph)?;
     cmd.args(["-map", "[out]", "-r", &fps.to_string(), "-c:v", &j.encoder]);
     if j.encoder == "h264_nvenc" {
         cmd.args(["-preset", "p4", "-rc", "vbr"]);
     } else {
-        cmd.args(["-preset", "medium", "-threads", "4"]);
+        cmd.args(["-preset", "medium"]);
+        // Studio's single-pass x264 preset leaves thread count at auto.
+        // Keep the cap for parallel groups, which run multiple encoders.
+        cmd.args(["-bufsize", &format!("{}k", 2 * j.maxrate_k)]);
+        if plan.groups > 1 {
+            cmd.args(["-threads", "4"]);
+        }
     }
-    let mp4 = format!("v{id}.mp4");
+    // A complete video group and exactly its linked, complete audio
+    // already share one filter graph. No temporary PCM or second mux.
+    if plan.direct {
+        if paired.is_some() {
+            cmd.args(["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]);
+        }
+        cmd.args(["-movflags", "+faststart"]);
+    }
+    let mp4 = if plan.direct {
+        String::from("movie.mp4")
+    } else {
+        format!("v{id}.mp4")
+    };
     cmd.args([
         "-b:v",
         &format!("{}k", j.bitrate_k),
         "-maxrate",
         &format!("{}k", j.maxrate_k),
-        "-bufsize",
-        &format!("{}k", 2 * j.bitrate_k),
         "-pix_fmt",
         "yuv420p",
         "-video_track_timescale",
         &(fps * 1000).to_string(),
         &mp4,
     ]);
+    if plan.direct {
+        // media::verify checks this exact file, including its frame count,
+        // audio format and duration, and decoding the tail before publication.
+        run(cmd, "encode", id)?;
+        return Ok(());
+    }
     let pcm = format!("a{id}.pcm");
     if paired.is_some() {
         pcm_output(&mut cmd, "[a]", &pcm);
@@ -388,7 +442,7 @@ fn mux(j: &Job, dir: &Path, plan: Plan) -> Result<()> {
             index += 1;
         }
         graph.push(format!(
-            "[{raw}]apad,atrim=end_sample={samples},asetpts=N/SR/TB[t{track}]"
+            "[{raw}]apad=whole_len={samples},atrim=end_sample={samples},asetpts=N/SR/TB[t{track}]"
         ));
         mix.push(format!("[t{track}]"));
     }
@@ -423,13 +477,20 @@ pub fn render(j: &Job, dir: &Path) -> Result<()> {
             .max()
             .unwrap_or(0),
     );
+    let groups = j.video.len().div_ceil(size);
+    let direct = groups == 1
+        && (j.audio.is_empty()
+            || (j.audio.len() == 1
+                && paired == Some(0)
+                && j.video.last().is_some_and(|v| v.end == j.duration_ms)));
     let plan = Plan {
         size,
-        groups: j.video.len().div_ceil(size),
+        groups,
         paired,
+        direct,
     };
     encode_groups(j, dir, plan)?;
-    mux(j, dir, plan)
+    if direct { Ok(()) } else { mux(j, dir, plan) }
 }
 
 #[cfg(test)]

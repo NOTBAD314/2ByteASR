@@ -9,7 +9,8 @@ from twobyteasr.studio.studio_timeline import WaveformTimeline
 
 
 def timeline(project):
-    return SimpleNamespace(project=project, waveform_caches={}, update=lambda: None)
+    return SimpleNamespace(project=project, cache=None, waveform_caches={},
+                           _media_refinement_ready=lambda **kwargs: None)
 
 
 def cache(source, duration):

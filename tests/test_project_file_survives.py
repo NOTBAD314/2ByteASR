@@ -412,3 +412,16 @@ def test_the_request_log_never_holds_the_window(tmp_path):
         request_log.write(slow, 'after\n')
         assert request_log.flush(10)
     assert not old.exists() and slow.path.read_text('utf8').endswith('after\n')
+
+
+@pytest.mark.parametrize('alter_body', [False, True])
+def test_torn_seal_never_acknowledges_an_older_save_or_replaces_edited_bytes(desk, alter_body):
+    saved(desk, 'one')
+    point = recovery(desk, 100)
+    partial = bytearray(point.read_bytes()[:-10])
+    if alter_body:
+        partial[-39] ^= 1
+    point.write_bytes(partial)
+    with pytest.raises(OSError, match='更改' if alter_body else '较新的恢复文件'):
+        recovery(desk, 200 if alter_body else 99)
+    assert point.read_bytes() == partial

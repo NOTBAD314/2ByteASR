@@ -17,6 +17,7 @@ struct Job {
     dir: std::path::PathBuf,
     status: Value,
     storage: bool,
+    known_cues: std::collections::HashSet<String>,
 }
 type PackedMedia = (crate::model::MediaKey, Vec<u8>, Value);
 
@@ -62,18 +63,21 @@ impl Job {
             ));
         }
         let (_, media, index) = kept.media.as_ref().context("missing media blocks")?;
-        let cues: Vec<_> = stored
-            .cues
-            .iter()
-            .map(|b| (b.packed.len(), b.raw, &b.digest, b.rows))
-            .collect();
-        let size = media.len() + stored.cues.iter().map(|b| b.packed.len()).sum::<usize>();
+        // T03 is a private transport, never a project format. Only omit a
+        // block whose complete digest the consumer pinned for this request.
+        let cues: Vec<_> = stored.cues.iter().map(|b| {
+            let len = if self.known_cues.contains(&b.digest) { 0 } else { b.packed.len() };
+            (len, b.raw, &b.digest, b.rows)
+        }).collect();
+        let size = media.len() + cues.iter().map(|entry| entry.0).sum::<usize>();
         let mut bytes = Vec::with_capacity(size + 65536);
-        bytes.extend_from_slice(b"2BYTET02");
+        bytes.extend_from_slice(if self.known_cues.is_empty() { b"2BYTET02" } else { b"2BYTET03" });
         bytes.extend_from_slice(&(size as u64).to_le_bytes());
         bytes.extend_from_slice(media);
-        for block in &stored.cues {
-            bytes.extend_from_slice(&block.packed);
+        for (block, entry) in stored.cues.iter().zip(&cues) {
+            if entry.0 != 0 {
+                bytes.extend_from_slice(&block.packed);
+            }
         }
         serde_json::to_writer(&mut bytes, &(&self.status, &stored.projection, index, cues))?;
         if media.len() > 16 * 1024 * 1024 || self.doc.rows.len() > 100_000 {
@@ -103,12 +107,27 @@ impl Job {
     }
 }
 pub struct Writer {
-    tx: Option<mpsc::Sender<Job>>,
+    tx: Option<mpsc::SyncSender<Job>>,
     join: Option<thread::JoinHandle<()>>,
+}
+
+/// Synchronous variant for the in-process driver, with the same block encoder.
+#[cfg(feature = "in-process")]
+pub(crate) fn encode_for_driver(doc: &Document, studio: &crate::studio::Studio) -> Result<Vec<u8>> {
+    Job {
+        doc: Arc::new(doc.pin_studio()),
+        history: studio.history_proof.clone(),
+        dir: Default::default(),
+        status: studio.status(),
+        storage: true,
+        known_cues: Default::default(),
+    }
+    .storage_ticket(&mut Kept::default())
 }
 impl Writer {
     pub fn new() -> Result<Self> {
-        let (tx, rx) = mpsc::channel::<Job>();
+        // Each queued Arc pins a full revision. Never block the editor on a slow disk.
+        let (tx, rx) = mpsc::sync_channel::<Job>(8);
         let handle = thread::Builder::new()
             .name("studio-snapshot".into())
             .spawn(move || {
@@ -134,7 +153,18 @@ impl Writer {
         status: Value,
         history: crate::studio::HistoryProof,
         storage: bool,
+        known: Option<&Value>,
     ) -> Result<Value> {
+        let mut known_cues = std::collections::HashSet::new();
+        if let Some(known) = known {
+            let rows = known.as_array().context("invalid block list")?;
+            ensure!(storage && rows.len() <= 4096, "invalid block count");
+            for row in rows {
+                let key = row.as_str().context("invalid block id")?;
+                ensure!(key.len() == 64 && key.bytes().all(|c| c.is_ascii_hexdigit())
+                    && known_cues.insert(key.to_owned()), "invalid or repeated block id");
+            }
+        }
         let dir = fs::canonicalize(folder)?;
         let parent = base
             .parent()
@@ -155,14 +185,18 @@ impl Writer {
         self.tx
             .as_ref()
             .context("missing writer")?
-            .send(Job {
+            .try_send(Job {
                 doc: Arc::clone(doc),
                 history,
                 storage,
+                known_cues,
                 dir,
                 status: status.clone(),
             })
-            .map_err(|_| anyhow::anyhow!("snapshot worker stopped"))?;
+            .map_err(|error| match error {
+                mpsc::TrySendError::Full(_) => anyhow::anyhow!("snapshot queue full; retry after saving"),
+                mpsc::TrySendError::Disconnected(_) => anyhow::anyhow!("snapshot worker stopped"),
+            })?;
         Ok(json!({"head":status["head"],"revision":status["revision"]}))
     }
 }
@@ -193,6 +227,7 @@ mod tests {
                 dir: Default::default(),
                 status: json!({}),
                 storage: true,
+                known_cues: Default::default(),
             };
             let started = Instant::now();
             let bytes = job.storage_ticket(kept)?;

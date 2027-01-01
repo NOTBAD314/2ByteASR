@@ -32,6 +32,7 @@ def test_lookup_never_spawns_even_with_no_preview_codec(tmp_path, monkeypatch):
 
 
 def test_mixed_cache_lookup_selects_each_matching_receipt_without_claiming_hardware(tmp_path, monkeypatch):
+    from hashlib import sha256
     from twobyteasr.exports import render_cache_worker as worker
     from twobyteasr.exports.render_cache_codec import stated
     from twobyteasr.exports.render_chunks import chunks
@@ -50,6 +51,7 @@ def test_mixed_cache_lookup_selects_each_matching_receipt_without_claiming_hardw
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"test")
         path.with_suffix(".json").write_text(json.dumps(dict(key=chunk.key, frames=chunk.frames,
+            version=2, sha256=sha256(path.read_bytes()).hexdigest(),
             bytes=4, media_mtime_ns=path.stat().st_mtime_ns, quality_ok=True, codec=codec.identity)))
     rows = []
     worker.run(dict(lookup=True, graph=graph, range=(0, 400), position=0, profile='preview'),

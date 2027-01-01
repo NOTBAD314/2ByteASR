@@ -1,4 +1,4 @@
-"""One Studio writer. Rust saves are FIFO, legacy requests can coalesce."""
+"""One bounded Studio writer. Only adjacent saves of the same destination can coalesce."""
 from collections import deque
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -14,7 +14,7 @@ from ..diagnostics.save_trace import SaveTrace
 from .studio_project import save_project_revision, save_autosave_revision, SubtitleProject
 from .unified_background import BackgroundRevision
 
-from .project_disk import SaveConflictError, write_lock as _write_lock, writing
+from .project_disk import SaveConflictError, path_key, write_lock as _write_lock, writing
 
 
 def same_content(left, right):
@@ -54,6 +54,11 @@ def newer_recovery_exists(project_id, path, formal_mtime_ns):
         return True  # A normal durable rewrite safely restores formal precedence.
 
 
+def _binary_save_requested():
+    from .rust_native_commands import binary_only
+    return binary_only() and os.environ.get('TWOBYTE_UNIFIED_STUDIO') == '1'
+
+
 @dataclass(frozen=True)
 class SaveRequest:
     kind: str
@@ -64,9 +69,14 @@ class SaveRequest:
     draft: object = None
     writer: object = None
     exclusive: bool = False
+    disk_base: object = None
+    owner: tuple = ()
+    switch: bool = False
+    manual: bool = False
     discarded: threading.Event = field(default_factory=threading.Event, compare=False, repr=False)
     retired: threading.Event = field(default_factory=threading.Event, compare=False, repr=False)
     queued_ns: int = field(default_factory=time.perf_counter_ns, compare=False, repr=False)
+    binary_only: bool = field(default_factory=_binary_save_requested)
 
     @property
     def save_id(self):
@@ -126,6 +136,15 @@ def _verify_saved_refinement(path, revision, previous=None, previous_revision=No
     return dict(task_id=state['task_id'], verified=ok, output_ids=sorted(output_ids) if ok else [])
 
 
+def _equivalent(left, right):
+    if isinstance(left, BackgroundRevision):
+        return (left.ticket is right.ticket and left.stamp == right.stamp
+                and left.proof == right.proof and left.legacy_media == right.legacy_media
+                and left.legacy_captions == right.legacy_captions and left.extensions == right.extensions
+                and same_content(left.snapshot, right.snapshot))
+    return same_content(left, right)
+
+
 class PersistenceQueue(QObject):
     completed = Signal(object)
     idle = Signal()
@@ -168,16 +187,62 @@ class PersistenceQueue(QObject):
     def saving_formal(self):
         return any(task is not None and task.kind == 'formal' for task in (self.active, self.pending))
 
+    @property
+    def switching_path(self):
+        return any(task and task.switch for task in (self.active, self.pending, *self._following))
+
+    def _bind(self, request):
+        if request.kind != 'formal':
+            return request
+        project = getattr(self.page, 'project', None)
+        owner = (id(project), getattr(getattr(self.page, 'session', None), 'generation', None))
+        base = getattr(project, '_studio_disk_version', None)
+        path = Path(request.path).absolute()
+        key = path_key(path)
+        # A detached copy has no right to overwrite an existing destination.
+        mismatch = base is not None and base[0] != key
+        current = getattr(getattr(self.page, 'session', None), 'project_path', None)
+        if mismatch and current and path_key(current) == key and not request.switch:
+            raise SaveConflictError('当前工程与磁盘基准路径不一致，请重新打开')
+        exclusive = request.exclusive or mismatch or bool(current and path_key(current) != key)
+        if exclusive:
+            base = None
+        elif base is None:
+            # Legacy callers can install an in-memory project without a load receipt.
+            # While its first save runs, never adopt an intermediate disk state.
+            prior = next((r for r in (self.active, self.pending, *self._following)
+                          if r and r.owner == owner and r.path == path), None)
+            if prior:
+                base, exclusive = prior.disk_base, prior.exclusive
+            else:
+                from .project_read_cache import identity
+                try:
+                    base = identity(path)
+                except FileNotFoundError:
+                    exclusive = True
+        return replace(request, path=path, owner=owner, disk_base=base, exclusive=exclusive)
+
     def submit(self, request, callback):
+        if self.switching_path:
+            request.trace.stop_gc()
+            if request.kind == 'recovery':
+                return None
+            raise RuntimeError('正在另存工程，请等另存完成再保存')
+        request = self._bind(request)
         # A writing, B pending, undo and save A again: coalescing the last
         # request with the active one would let B overwrite A afterwards.
-        previous = self.pending or self.active
-        if (previous is not None and not isinstance(previous.revision, BackgroundRevision)
-                and not isinstance(request.revision, BackgroundRevision)
-                and previous.kind == request.kind and previous.path == request.path
-                and previous.session_id == request.session_id and previous.draft is request.draft
-                and previous.writer is request.writer and previous.exclusive == request.exclusive
-                and same_content(previous.revision, request.revision)):
+        previous = self._following[-1] if self._following else self.pending or self.active
+        adjacent = (previous is not None and previous.kind == request.kind and previous.path == request.path
+                    and previous.binary_only == request.binary_only
+                    and previous.session_id == request.session_id and previous.draft is request.draft
+                    and previous.writer is request.writer and previous.exclusive == request.exclusive
+                    and previous.owner == request.owner and previous.disk_base == request.disk_base
+                    and previous.switch == request.switch and previous.manual == request.manual
+                    and type(previous.revision) is type(request.revision))
+        if request.kind == 'formal' and sum(map(len, self.callbacks.values())) >= 32:
+            request.trace.stop_gc()
+            raise RuntimeError('保存回调过多，请稍后重试')
+        if adjacent and _equivalent(previous.revision, request.revision):
             self.requests_coalesced += 1
             request.trace.counters['coalesced_same_version'] = 1
             self.callbacks[previous.save_id].append((request, callback))
@@ -192,11 +257,18 @@ class PersistenceQueue(QObject):
             superseded = None
             if self.pending is None:
                 self.pending = request
-            elif (self._following or isinstance(self.pending.revision, BackgroundRevision)
-                    or isinstance(request.revision, BackgroundRevision)):
+            elif adjacent and previous.manual and request.manual:
+                superseded = previous
+                if self._following:
+                    self._following[-1] = request
+                else:
+                    self.pending = request
+            elif len(self._following) < 3:
                 self._following.append(request)
             else:
-                superseded, self.pending = self.pending, request
+                del self.callbacks[request.save_id]
+                request.trace.stop_gc()
+                raise RuntimeError('保存队列已满，修改仍保留，请稍后重试')
             self.max_pending = max(self.max_pending, 1 + len(self._following))
             self.page._manual_save_in_progress = True
             # Publish the new slot *before* callbacks can submit another
@@ -225,9 +297,11 @@ class PersistenceQueue(QObject):
         context = copy_context()
         last_formal = self.last_formal
         save_lock = page._autosave_write_lock
-        # A pending save starts after the previous completion advanced this
-        # page's base. Never refresh that base by looking at the disk on click.
-        base = getattr(getattr(page, 'project', None), '_studio_disk_version', None)
+        base = request.disk_base
+        if request.kind == 'formal' and request.owner != (
+                id(getattr(page, 'project', None)), getattr(getattr(page, 'session', None), 'generation', None)):
+            self._finished(SaveOutcome(request, error=SaveConflictError('工程已切换，排队保存已取消')))
+            return
 
         def work(request=request):
             outcome = SaveOutcome(request)
@@ -243,6 +317,7 @@ class PersistenceQueue(QObject):
                     trace.add('writer.queue', request.queued_ns, launched_at)
                     trace.add('writer.thread_start', launched_at, time.perf_counter_ns())
                     background = None
+                    strict_binary = request.binary_only and request.kind == 'formal' and request.writer is None
                     if isinstance(request.revision, BackgroundRevision):
                         if (request.path
                                 and os.environ.get('TWOBYTE_UNIFIED_STUDIO') == '1'
@@ -258,6 +333,8 @@ class PersistenceQueue(QObject):
                                 revision = request.revision.resolve()
                             request = replace(request, revision=revision)
                             outcome.request = request
+                    if strict_binary and background is None:
+                        raise RuntimeError('二进制保存需要已绑定的 Rust 工程，已停止写入')
                     lock_started = time.perf_counter_ns()
                     guard = (writing(request.path, base, exclusive=request.exclusive)
                              if request.kind == 'formal' else _write_lock(request.path, request.revision.project_id))
@@ -277,6 +354,10 @@ class PersistenceQueue(QObject):
                             trace.counters['formal_rewrite_for_recovery_order'] = 1
                         if can_reuse and puppet_export_incomplete(request.path):
                             can_reuse = False          # write again, so the documents are copied again
+                        if can_reuse and strict_binary:
+                            from .unified_storage import MAGIC
+                            with Path(request.path).open('rb') as stream:
+                                can_reuse = stream.read(len(MAGIC)) == MAGIC
                         if can_reuse:
                             outcome.path = last_formal.path
                             outcome.identity = last_formal.identity
@@ -293,7 +374,7 @@ class PersistenceQueue(QObject):
                                     outcome.path = request.writer(detached, request.path)
                                     outcome.phases = dict(materialize_ms=0, serialize_ms=0,
                                         persist_ms=(time.perf_counter()-custom_started)*1000, fsync_ms=0)
-                                elif background is not None and (request.kind == 'recovery' or request.exclusive
+                                elif background is not None and (strict_binary or request.kind == 'recovery' or request.exclusive
                                                                   or background.extensions or Path(request.path).is_file()):
                                     from .unified_storage import save
                                     outcome.path, outcome.phases = save(background, request, ticket)
@@ -353,11 +434,13 @@ class PersistenceQueue(QObject):
         if outcome.posted_ns:
             outcome.request.trace.add('gui.receipt_wait', outcome.posted_ns, dispatch_started)
         if (outcome.error is None and outcome.request.kind == 'formal'
-                and isinstance(self.active.revision, BackgroundRevision) and outcome.disk_version is not None):
+                and outcome.disk_version is not None):
             # A different process can publish after the worker released the file lock,
             # even while this queued signal is waiting for the editor thread.
             from .project_disk import check_version
             try:
+                if path_key(outcome.path) != path_key(outcome.request.path):
+                    raise SaveConflictError('保存回执路径不一致')
                 check_version(outcome.path, outcome.disk_version)
             except (OSError, RuntimeError, ValueError) as error:
                 outcome.error = error
@@ -368,6 +451,18 @@ class PersistenceQueue(QObject):
             outcome.superseded = True
         if outcome.error is None and outcome.request.kind == 'formal':
             self.last_formal = outcome
+            saved = outcome.request
+
+            def advance(task):
+                if (task and task.kind == 'formal' and task.owner == saved.owner
+                        and task.path == saved.path and task.disk_base == saved.disk_base
+                        and not task.switch and not saved.switch
+                        and task.exclusive == saved.exclusive):
+                    return replace(task, disk_base=outcome.disk_version, exclusive=False)
+                return task
+
+            self.pending = advance(self.pending)
+            self._following = deque(advance(task) for task in self._following)
         self.page._manual_save_in_progress = self.saving_formal
         self.page._autosave_worker_running = False
         callbacks = self.callbacks.pop(outcome.request.save_id, ())

@@ -30,6 +30,9 @@ def _independent_project():
             StudioCue('c', 44_000, 46_000, '跨越剪点', 'S01')]
     project = SubtitleProject(media=StudioMedia('D:/rec.flv', duration_ms=60_000),
                               speakers=[StudioSpeaker('S01', '主播')], cues=cues)
+    # Every measured word below names this source. A missing reference is
+    # deliberately refused by the production alignment reader.
+    project.asr_evidence = {'e': dict(text=''.join(cue.text for cue in cues), start_ms=0, end_ms=60_000)}
     project.validate()
     project.render_settings['_cue_domain'] = 'timeline'
     project.studio_state[KEY] = {'version': 1, 'instances': {

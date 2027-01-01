@@ -255,8 +255,9 @@ class SourceInsertCommand(QUndoCommand):
             next(c for c in audio.clips if c.linked_video_clip_id == video_clip.id).stream_index = selection.stream_index
         elif selection.mode == 'audio':
             if audio_target == 'new':
-                number = 1
-                while any(t.id == f'A{number}' for t in working.audio_tracks):
+                from ..projects.settings_by_id import audio_ids_with_settings
+                number, taken = 1, {t.id for t in working.audio_tracks} | audio_ids_with_settings(working)
+                while f'A{number}' in taken:
                     number += 1
                 audio = AudioTrack(f'A{number}', f'A{number}', z_index=len(working.audio_tracks))
                 working.audio_tracks.append(audio)

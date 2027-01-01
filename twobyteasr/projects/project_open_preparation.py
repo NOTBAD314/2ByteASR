@@ -102,9 +102,15 @@ def _give_captions_their_translations(project):
     return True
 
 
+def migrate_captions(project):
+    """Validate the source clock before either open route installs its first timeline."""
+    from ..timeline.studio_caption_timeline import ensure_independent_captions
+    return ensure_independent_captions(project) or _give_captions_their_translations(project)
+
+
 def _prepare_document(project):
     from .subtitle_consistency import validate_project,SubtitleConsistencyError
-    from ..timeline.studio_caption_timeline import ensure_independent_captions,recover_caption_words
+    from ..timeline.studio_caption_timeline import recover_caption_words
     from ..timeline.caption_source_receipts import recover_caption_sources
     from ..recognition.speaker_roles import refresh_automatic_roles
     from .studio_project import speaker_track_preference
@@ -133,7 +139,7 @@ def _prepare_document(project):
                 hydrate_media_contract(project,identity,source_path=str(source),asset_id=main.asset_id)
     first=validate_project(project,stage='load')
     if not first.ok:raise SubtitleConsistencyError(first)
-    migrated = ensure_independent_captions(project) or _give_captions_their_translations(project)
+    migrated = migrate_captions(project)
     recovered = recover_caption_sources(project)
     from .caption_canvas import fit_design_canvas
     migrated |= fit_design_canvas(project)      # the captions' canvas takes the picture's shape
@@ -141,25 +147,6 @@ def _prepare_document(project):
     refresh_automatic_roles(project,speaker_track_preference())
     from ..subtitle_rules.current_issues import prepare_legacy_scopes
     prepare_legacy_scopes(project)
-    from .edit_journal import KEY as journal_key, well_formed
-    journal = project.studio_state.get(journal_key)
-    # A saved editing step already owns its caption ends. Replanning it on
-    # every reopening can shorten a manually moved caption by a frame or two.
-    # Still plan a preview below, and migrate untouched older recordings once.
-    has_steps = well_formed(journal) and bool(journal["nodes"])
-    if not has_steps and project.generation_metadata.get('display_overlap_audit',{}).get('status') != 'user_undone':
-        from ..subtitle_rules.display_timing import apply_project_editorial_handoffs
-        from .edit_journal import changes as differences, note_step
-        prior_handoffs = any(c.transform.get('display_handoff') for c in project.cues)
-        ends = [(c.end_ms, dict(c.transform)) for c in project.cues]
-        changes = apply_project_editorial_handoffs(project)
-        moved = []
-        for index, (cue, (end, transform)) in enumerate(zip(project.cues, ends)):
-            differences(end, cue.end_ms, ['cues', index, 'end_ms'], moved)
-            differences(transform, cue.transform, ['cues', index, 'transform'], moved)
-        note_step(project, copy.deepcopy(moved))
-        migrated |= prior_handoffs or any(pair['classification'] == 'editorial_handoff'
-                                          for pair in changes['pairs_before'])
     final = validate_project(project, stage='load') if migrated or recovered or words else first
     if not final.ok:raise SubtitleConsistencyError(final)
     from ..subtitle_rules.subtitle_translation import prepare_context_dependencies

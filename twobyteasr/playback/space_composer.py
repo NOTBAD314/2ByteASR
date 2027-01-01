@@ -272,6 +272,27 @@ class Frame:
         """The caller painted something (the canvas background) onto the frame before the layers."""
         self._base_painted = True
 
+    def unified_outlines(self, frame, rows):
+        """Project the exact sampled cards for selection, without drawing a second frame."""
+        import json
+        description = gpu_engine.module().describe_scene(json.dumps(frame.to_dict()['scene'], allow_nan=False))
+        self.view = description['view_projection']
+        for row, card, world in zip(rows, frame.layers, description['world_matrices']):
+            if not card.is_3d:
+                continue
+            key = str(row['clip_id'])
+            self.anchors[key] = tuple(space_math.point(world, 0., 0.))
+            x, y, width, height = card.rect
+            points = []
+            for u, v in ((x, y), (x+width, y), (x+width, y+height), (x, y+height)):
+                corner = space_math.point(world, u, v)
+                cx, cy, _, w = space_math.projected(self.view, *corner)
+                if w <= 1e-9:
+                    break
+                points.append(QPointF((cx/w+1)*self._size[0]/2, (1-cy/w)*self._size[1]/2))
+            if len(points) == 4:
+                self.outlines[key] = QPolygonF(points)
+
     def add(self, layer, image, local, matrix, *, opacity, mode=_OVER, fx=None, source_ms=None, stamp=None,
             limit=None) -> None:
         """A layer in stacking order, bottom first. ``local`` and ``matrix`` are what the caller

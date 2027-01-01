@@ -662,29 +662,26 @@ def _render_audio_track(ffmpeg, job, target, *, cancelled=None, progress=None, p
 
 def _source_identities(sources):
     from .parallel_video_export import SourceChanged
+    from ..system.cache_identity import file_revision
     result = {}
     try:
         for path in sources:
-            st = Path(path).stat()
-            result[path] = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+            # Existing raster feeders pin four stat fields. Fresh jobs
+            # use the filesystem change clock as well (or the full digest).
+            if isinstance(sources, dict) and isinstance(sources[path], tuple):
+                st = Path(path).stat()
+                result[path] = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+            else:
+                result[path] = file_revision(path)
     except OSError as exc:
         raise SourceChanged('导出时无法读取原素材，已停止发布') from exc
     return result
 
 
 def _raster_sources(job):
-    # export_range_graph removed hidden and out-of-range layers. Freeze
-    # canonical inputs as well as any derived, seekable media copies.
-    graph = job.video_graph
-    used = {c['asset_id'] for track in graph.get('video_tracks', ()) for c in track.get('clips', ())}
-    sources = {row.get(k) for row in graph.get('media_pool', ()) if row['asset_id'] in used
-               for k in ('original_source_path', 'canonical_source')}
-    if job.settings.audio_codec != 'none':
-        if graph.get('audio_mix') is None:
-            sources.add(job.media_path)
-        sources.update(row.get(k) for row in graph.get('audio_mix') or ()
-                       for k in ('original_source_path', 'source_path'))
-    return _source_identities({str(Path(p).absolute()) for p in sources if p})
+    from .render_inputs import render_inputs
+    active = render_inputs(job.video_graph, job)
+    return _source_identities(active.picture | active.audio)
 
 
 def _check_source_identities(original):
@@ -811,7 +808,7 @@ def composed_video_frame_count(job):
 
 
 @contextmanager
-def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=False):
+def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=False, unified_engine=None):
     """Resolve a media graph into a job whose media the caption routes can consume.
 
     ``stream=True`` (including static and advanced captions): no intermediate
@@ -819,6 +816,7 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=Fal
     stdin (``composed_stream_feeder``) and the audio from a prepared PCM file,
     so decode/paint and the final encode run once, concurrently.
     """
+    unified = stream and unified_engine is not None
     if not job.video_graph or not requires_video_composition(job.video_graph):
         yield replace(job, video_graph=None)
         return
@@ -831,10 +829,12 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=Fal
         originals = _raster_sources(replace(job, video_graph=graph))
         job = replace(job, video_graph=resolve_video_graph(graph, ffmpeg, cancelled=cancelled))
         sources = _raster_sources(job) | originals
+        if unified and job.ass_path:
+            sources.update(_source_identities({str(Path(job.ass_path).resolve())}))
         _check_source_identities(sources)
     parent = Path(job.output_path).resolve().parent
     parent.mkdir(parents=True, exist_ok=True)
-    if (not job.export_context.get('damage_recovery') and not job.video_graph.get('clip_transitions')
+    if (not unified and not job.export_context.get('damage_recovery') and not job.video_graph.get('clip_transitions')
             and identity_video_graph(job.video_graph, job.media_path)):
         # No application decoder will request source PTS here. FFmpeg already
         # owns the source clock, including VFR/nonzero origins; do not decode
@@ -860,7 +860,7 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=Fal
         diagnostic.write_text(json.dumps(dict(getattr(exc,'receipt',{}),stage='media_preflight',detail=str(exc)),ensure_ascii=False,indent=2),encoding='utf8')
         raise RuntimeError(f'{exc}\n诊断日志：{diagnostic}') from exc
     _check_source_identities(sources)
-    if (not job.export_context.get("damage_recovery") and not job.video_graph.get("clip_transitions") and identity_video_graph(job.video_graph,job.media_path)
+    if (not unified and not job.export_context.get("damage_recovery") and not job.video_graph.get("clip_transitions") and identity_video_graph(job.video_graph,job.media_path)
             and str(Path(job.media_path).resolve()) in indexes):
         index = indexes[str(Path(job.media_path).resolve())]
         yield replace(job,video_graph=None,edit_segments=(),settings=replace(job.settings,fps=job.settings.fps or float(index.fps)))
@@ -869,7 +869,11 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=Fal
         with temporary_artifact(job.output_path, 'composition') as folder, ExitStack() as resources:
             with export_phase('raster_composition_plan'):
                 plan = _composition_plan(Path(ffmpeg), job, cancelled=cancelled, indexes=indexes)
-            feed = _stream_feeder(Path(ffmpeg), job, plan, cancelled=cancelled)
+            if unified:
+                from .unified_export import stream_feeder
+                feed = stream_feeder(Path(ffmpeg), job, plan, cancelled=cancelled, opening=unified_engine)
+            else:
+                feed = _stream_feeder(Path(ffmpeg), job, plan, cancelled=cancelled)
             feed.sources = sources
             with export_phase('raster_pcm_start'):
                 audio = _prepare_pcm(ffmpeg, job, Path(folder) / 'audio.wav', resources, feed,
@@ -879,20 +883,22 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=Fal
             _STREAMS[token] = feed
             resources.callback(_STREAMS.pop, token, None)
             from .export_run_log import note_export
-            note_export('export_route', dict(route='streamed_raster_composition',
+            note_export('export_route', dict(route='unified_wgpu' if unified else 'streamed_raster_composition',
                 reason='media graph needs the raster compositor; frames stream into the final encode',
                 intermediate_video=False, audio_track=bool(audio)))
             settings = replace(job.settings, fps=plan['fps'],
                                audio_codec=("opus" if job.settings.container == "webm" else "aac")
                                if job.settings.audio_codec == "copy" else job.settings.audio_codec)
             yield replace(job, media_path=str(audio or job.media_path), settings=settings, edit_segments=(),
+                          ass_path='' if unified else job.ass_path,
                           video_graph=None, composition_resolved=True,
                           duration_seconds=plan['frame_clock']['duration_seconds'],
                           export_context=dict(job.export_context or {}, composed_video_frame_clock=plan['frame_clock'],
                               expected_output_audio=bool(audio) and job.settings.audio_codec != 'none',
                               _roughcut_color=_source_color(plan),
                               raw_video_input=dict(token=token, width=plan['width'], height=plan['height'],
-                                                   fps=plan['fps'], audio=bool(audio))))
+                                                   fps=plan['fps'], audio=bool(audio),
+                                                   **({'wgpu_format': feed.details['pixel_format']} if unified else {}))))
             if hasattr(feed, 'pcm'):
                 feed.pcm.result()
         return

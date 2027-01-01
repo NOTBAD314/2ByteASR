@@ -59,13 +59,16 @@ def test_confirmation_mru_empty_restart_exact_input_and_live_preview(workspace):
 
 def test_subtitle_only_shared_name_unique_speakers_and_no_video_start(workspace,monkeypatch):
     create,settings,tmp,app=workspace;ui=create()
+    ui.output_kind.setCurrentIndex(ui.output_kind.findData('subtitles'))
     ui.filename_prefix.setEditText('【自定义】 ')
     ui.filename_suffix.setEditText('_精剪')
     ui.subtitle_custom_directory.setText(str(tmp/'exports'))
-    ui._subtitle_destination_changed('custom')
+    ui.subtitle_destination_modes['custom'].setChecked(True)
     ui.subtitle_speaker_modes['per_speaker'].setChecked(True)
     monkeypatch.setattr('twobyteasr.exports.studio_export_ui.run_render_job',lambda *_:pytest.fail('subtitle export started video'))
     QTest.mouseClick(ui.subtitle_export_button,Qt.LeftButton)
+    from tests.test_export_subtitle_files_20261220 import wait
+    wait(app, lambda: ui._subtitle_task is None and bool(ui._last_subtitle_artifacts))
     paths=[item.path for item in ui._last_subtitle_artifacts]
     assert len(paths)==len(set(paths))==2
     assert all(path.name.startswith('【自定义】 原视频_精剪') and path.exists() for path in paths)

@@ -22,7 +22,7 @@ import unicodedata
 # Content characters shared by every text comparison: CJK ideographs, kana
 # (incl. ー and 々, not the ・ separator), Hangul syllables and jamo, accented
 # Latin and Cyrillic letters (2026-10-19) and ASCII letters/digits.
-CONTENT_CHAR_CLASS = (r"\u3400-\u9fff\u3005\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff"
+CONTENT_CHAR_CLASS = (r"\u3400-\u9fff\u3005\u3007\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff"
                       r"\u31f0-\u31ff\uff66-\uff9f\uac00-\ud7a3\u3131-\u318e"
                       r"\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u0400-\u04ffA-Za-z0-9"
                       r"\uff10-\uff19\uff21-\uff3a\uff41-\uff5a")

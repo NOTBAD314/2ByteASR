@@ -1,0 +1,12 @@
+{
+  "name": "Noto Color Emoji Flags",
+  "copyright": "Copyright 2022 Google Inc.",
+  "version": "Version 2.057;GOOG;noto-emoji:20260911:fc4ca365e7c20e78278ae702aa20434bfe704c8f",
+  "license": "OFL-1.1",
+  "source": "https://github.com/googlefonts/noto-emoji/blob/main/2D/fonts/NotoColorEmoji-flagsonly.ttf",
+  "sha256": "6d3b266ee9631119cd6fea9eea7ea2226874a441532e18908c5b839322f3c5dd",
+  "license_source": "https://github.com/googlefonts/noto-emoji/blob/main/2D/fonts/LICENSE",
+  "license_sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+  "modified": false,
+  "scope": "Regional indicator pairs with no single-glyph color match among supplied fonts."
+}

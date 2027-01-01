@@ -497,12 +497,12 @@ def test_wide_mix_groups_even_when_external_graph_alone_would_fit(tmp_path, monk
     from types import SimpleNamespace
     from twobyteasr.exports import command_budget, audio_batches
     job = SimpleNamespace(output_path=str(tmp_path / 'movie.mp4'))
-    rows = list(range(150))
+    rows = [dict(source_path=f'input-{i}.mp4', playback_rate=1.) for i in range(150)]
     def build(layers):
-        args = [part for index in layers for part in ('-i', f'input-{index}.mp4')]
+        args = [part for layer in layers for part in ('-i', layer['source_path'])]
         return ['ffmpeg', *args, '-filter_complex', 'anull,' * 6000 + 'anull']
     monkeypatch.setattr(command_budget, 'command_line_limit', lambda: 32767)
-    monkeypatch.setattr(audio_batches, 'grouped_layers', lambda *a, **kw: [0, 1])
+    monkeypatch.setattr(audio_batches, 'grouped_layers', lambda *a, **kw: rows[:2])
     with command_budget.fitted_command(FFMPEG, job, build, rows) as compact:
         assert compact.count('-i') == 2
         assert Path(compact[-1]).is_file()

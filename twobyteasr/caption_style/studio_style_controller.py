@@ -3392,6 +3392,12 @@ class StudioStyleController:
                 self._scope_project_ref = None
             return
         if previous is not project:
+            from os import getenv
+            if getenv("TWOBYTEASR_NATIVE_TIMELINE") == "1":
+                # A small next project may never run the bulk inspector.
+                # Release the former leaves, translation patches and scope IDs now.
+                self._scope_faces.leaves.clear()
+                self._mixed_value_cache.clear()
             try:
                 self._scope_project_ref = weakref.ref(project)
             except TypeError:

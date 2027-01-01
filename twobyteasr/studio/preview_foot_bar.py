@@ -322,8 +322,9 @@ class PreviewFootBar(QFrame):
             self.row.setSpacing(gap)
         folded = level >= 5 and self.fold_button is not None
         for held in (self.ruler_chip, self.view_switch, self.capture_button, self.proxy_button):
-            if held is not None and held.isHidden() != folded:
-                held.setVisible(not folded)
+            hidden = folded or (held is self.view_switch and getattr(self.page, '_minimal_workspace', False))
+            if held is not None and held.isHidden() != hidden:
+                held.setVisible(not hidden)
         if self.fold_button is not None and self.fold_button.isHidden() == folded:
             self.fold_button.setVisible(folded)
         if self.view_switch is not None and self.view_switch.caption.isHidden() != (level >= 2):
@@ -462,9 +463,8 @@ class PreviewFootBar(QFrame):
         page = self.page
         button = self.fold_button = page.picture_fold_button = QToolButton(self)
         button.setObjectName('footChipButton')
-        title = '代理、标尺、3D 视图和截图' if self.proxy_button is not None else '标尺、3D 视图和截图'
-        bind_text(button, title, property='toolTip')
-        bind_text(button, title, property='accessibleName')
+        from .toolbar_more_menu import describe_picture_tools
+        describe_picture_tools(page)
         button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         button.setIconSize(QSize(13, 13))
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)

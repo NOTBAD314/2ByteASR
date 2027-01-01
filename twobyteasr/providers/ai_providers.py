@@ -392,6 +392,8 @@ class OpenAICompatibleProvider(AIProvider):
     def complete(self, messages, *, max_tokens=3500, temperature=0.2, timeout=120.0,
                  cancel_check=None, stage="", json_schema=None, on_stream_event=None,
                  **kwargs) -> str:
+        from .llm_adapter import request_deadline
+        kwargs['_total_deadline'] = request_deadline(timeout, kwargs.get('_total_deadline'))
         options = dict(max_tokens=max_tokens, temperature=temperature, timeout=timeout,
                        cancel_check=cancel_check, stage=stage, json_schema=json_schema,
                        on_stream_event=on_stream_event, **kwargs)
@@ -415,6 +417,8 @@ class OpenAICompatibleProvider(AIProvider):
 
     def _complete_once(self, messages, *, max_tokens, temperature, timeout, cancel_check, stage,
                        json_schema, on_stream_event, **kwargs):
+        from .llm_adapter import check_send
+        check_send(cancel_check, kwargs['_total_deadline'])
         self.last_invocation_trace = dict(provider_id=self.provider_id,model=self.model,reported_usage=None)
         operation=kwargs.pop('operation_kind',None)
         scope=kwargs.pop('input_scope',None)
@@ -624,8 +628,8 @@ class OpenAICompatibleProvider(AIProvider):
             if require_caption_schema:
                 kwargs["require_response_format"] = True
                 kwargs.pop("structured_retry_system_prompt", None)
-        if kwargs.get("request_diagnostics") is not None:
-            kwargs["cancel_check"] = cancel_check
+        kwargs["cancel_check"] = cancel_check
+        check_send(cancel_check, kwargs['_total_deadline'])
         try:
             value = self._sender(
                 list(messages),

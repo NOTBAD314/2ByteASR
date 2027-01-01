@@ -154,7 +154,18 @@ class BarFit(QObject):
         self.level = None
         self._sizes = {}
         self._states_of = None
+        self.artwork = frozenset()
+        self.mask_tool = None
+        self.minimal = False
         bar.installEventFilter(self)
+
+    def set_minimal(self, minimal):
+        if self.minimal != minimal:
+            self.settle(lambda: setattr(self, 'minimal', minimal))
+
+    def mask_changed(self, _checked):
+        if self.minimal:
+            self.refit()
 
     def take_picture(self, quality=None, volume=None, glyph=None) -> None:
         """The picture's controls joined the playback capsule (``PICTURE_STEPS``), or left it again (no arguments)."""
@@ -170,6 +181,10 @@ class BarFit(QObject):
 
     # ------------------------------------------------------------------ measuring
     def _state(self, widget, level) -> str:
+        # Drawing can still own the canvas. Keep its checked tool visible
+        # until the user leaves it, without cancelling work or tracking.
+        if self.minimal and widget in self.artwork and not (widget is self.mask_tool and widget.isChecked()):
+            return 'hide'
         if self._states_of is not self.steps:           # every control's answer at every level, once per set of steps
             self._states_of, self._states = self.steps, {}
             for each in {widget for _, widgets in self.steps for widget in widgets}:
@@ -194,7 +209,7 @@ class BarFit(QObject):
             if width is None:
                 width = self._sizes[key] = button_width(widget, state != 'icon')
             return width
-        if widget.isHidden() and widget not in self.hides:
+        if widget.isHidden() and widget not in self.hides and widget not in self.artwork:
             return None                                             # hidden for a reason of its own
         return _hint(widget)
 
@@ -262,9 +277,9 @@ class BarFit(QObject):
         """Put every control the way this width needs. Each change is made only where it differs, so calling it
         again (it is called on every layout request) changes nothing and ends there."""
         level = self.level = self.level_for(self.bar.width())
-        for widget in {*self.worded, *self.hides, *self.sliders}:
+        for widget in {*self.worded, *self.hides, *self.sliders, *self.artwork}:
             state = self._state(widget, level)
-            if widget in self.hides and widget.isHidden() != (state == 'hide'):
+            if (widget in self.hides or widget in self.artwork) and widget.isHidden() != (state == 'hide'):
                 widget.setVisible(state != 'hide')
             if widget in self.worded and state != 'hide':
                 style = _ICON if state == 'icon' else _TEXT
@@ -461,6 +476,9 @@ def arrange_steps(page, timeline_layout, flat, transport_start, view_start, new_
                     page.timeline_options_button],
         slider=slider, quick=quick, worded=[new_layers[-1]])
     bar._refit = fit.refit
+    fit.artwork = frozenset((page.object_mask_tool_button, *new_layers))
+    fit.mask_tool = page.object_mask_tool_button
+    fit.mask_tool.toggled.connect(fit.mask_changed)
     page._timeline_bar_captions = captions
     yield from pause()
     from .picture_bar_layout import install
