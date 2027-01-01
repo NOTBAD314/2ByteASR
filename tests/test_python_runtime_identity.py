@@ -28,6 +28,10 @@ class RuntimeEntryTests(unittest.TestCase):
         for key in tuple(env):
             if key.startswith("TWOBYTEASR_") or key in {"2BYTEASR_USER_DATA_ROOT","2BYTEASR_MODEL_ROOT"}:
                 env.pop(key)
+        # The interpreter launched with -I must resolve this same isolated
+        # registry even on POSIX, where LOCALAPPDATA is not a system boundary.
+        env["2BYTEASR_USER_DATA_ROOT"]=str(self.root/"local")
+        env["TWOBYTEASR_TEST_ROOT"]=str(self.root)
         env.update(LOCALAPPDATA=str(self.root/"local"),APPDATA=str(self.root/"roaming"),
                    TWOBYTEASR_DEVELOPER_RUNTIMES="1",
                    TWOBYTEASR_CHILD_PROCESS_LOG=str(self.root/"children.jsonl"))
