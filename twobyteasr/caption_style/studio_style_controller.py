@@ -368,7 +368,7 @@ class StudioStyleController:
         self._preset_apply_marker = None
         self._edit_draft = None
         self._control_baseline = None
-        self._mixed_value_cache = {}
+        self._mixed_value_cache = None
         self._application = None
         self._bulk_application = None
         self._color_editor = None
@@ -3805,48 +3805,30 @@ class StudioStyleController:
             return
         from ..studio.presentation_scope import capture_scope
         scope = capture_scope(page)
-        chosen = set(scope.cue_ids)
-        selected_count = len(chosen)
-        if selected_count < 2 and scope.layer!='group':
+        if len(scope.cue_ids) < 2 and scope.layer!='group':
             return
         from .scoped_style import effective_layer_style,effective_layer_recipe
         layer_control = getattr(page, 'style_layer', None)
         layer = layer_control.currentData() if layer_control is not None else 'original'
         # Appearance mixed markers do not need each cue's position/scale.
-        from .caption_layer_transform import LAYER_KEY, layer_values
         names = {'font_family':'字体', 'latin_font_family':'英文字体', 'font_size':'字号', 'primary_color':'颜色', 'bold':'粗体',
                  'italic':'斜体', 'underline':'下划线', 'outline_width':'描边', 'outline_color':'描边色',
                  'shadow':'阴影', 'border_style':'背景', 'back_color':'背景色', 'alignment':'对齐', 'spacing':'字距'}
         from ..projects.studio_runtime_state import state_for
         from ..projects.document_read import root_of
-        key=(id(self.session.project),state_for(self.session.project).presentation_revision,layer,scope.cue_ids,
-             root.untranslated() if layer!='original' and (root:=root_of(self.session.project)) is not None else None)
-        cached=getattr(self,'_mixed_value_cache',{})
+        root=root_of(self.session.project)
+        key=(state_for(self.session.project).presentation_revision,layer,scope.cue_ids,
+             root.untranslated() if layer!='original' and root is not None else None)
+        # The project itself, not its address: a closed project's address goes to the next one.
+        owner,cached=getattr(self,'_mixed_value_cache',None) or (None,{})
+        if owner is None or owner() is not self.session.project:cached={}
         values_by_field=cached.get(key)
         if values_by_field is None:
-            from ..projects.document_read import read_value
-            translated = read_value(self.session.project,'generation_metadata','translations') or {}
             faces = {}
-            from ..projects.document_read import read_records_only
-            from ..timeline.caption_revision import editable
-            managed, looks = root_of(self.session.project) is not None, set()
-            for cue in read_records_only(self.session.project):
-                if cue.id not in chosen:continue
-                if managed:
-                    look=(cue.style_id,cue.base_preset_id,cue.speaker_id,cue.appearance_override,cue.transform,
-                          bool(translated.get(cue.id)) if layer!='original' else False)
-                    if look in looks:continue
-                    looks.add(look)
-                    cue=editable(cue)
-                for language in (('original','translation') if layer=='group' else (layer,)):
-                    if language=='translation' and not translated.get(cue.id):continue
-                    face_key=(cue.style_id,cue.base_preset_id,cue.speaker_id,
-                        json.dumps(cue.appearance_override,sort_keys=True,ensure_ascii=False) if cue.appearance_override else '',
-                        cue.transform.get('font_size'),json.dumps(layer_values(cue,language),sort_keys=True)
-                        if cue.transform.get(LAYER_KEY) else '',language)
-                    if face_key not in faces:
-                        face=effective_layer_style(self.session.project,cue,language)
-                        faces[face_key]=(face,effective_layer_recipe(self.session.project,cue,language,style=face))
+            for face_key, cue, language in self._faces_in_scope(root, scope, layer):
+                if face_key not in faces:
+                    face=effective_layer_style(self.session.project,cue,language)
+                    faces[face_key]=(face,effective_layer_recipe(self.session.project,cue,language,style=face))
             styles = tuple(face for face, _ in faces.values())
             recipes = tuple(recipe for _, recipe in faces.values())
             values_by_field={field:{str(getattr(item,field)) for item in styles} for field in names}
@@ -3855,9 +3837,9 @@ class StudioStyleController:
                 ('shadow_spec','阴影参数',[r.outline.get('shadow')for r in recipes]),
                 ('glow_spec','发光',[r.effects.get('glow')for r in recipes])):
                 values_by_field[field]={json.dumps(v,sort_keys=True,ensure_ascii=False) for v in values}
-            cached={k:v for k,v in cached.items() if k[:2]==key[:2]}
+            cached={k:v for k,v in cached.items() if k[0]==key[0]}
             if len(cached)>=8:cached.pop(next(iter(cached)))
-            cached[key]=values_by_field;self._mixed_value_cache=cached
+            cached[key]=values_by_field;self._mixed_value_cache=weakref.ref(self.session.project),cached
         labels=dict(names,fill_spec='填充',shadow_spec='阴影参数',glow_spec='发光')
         mixed = [title for field,title in labels.items() if len(values_by_field[field]) > 1]
         summary = getattr(page, 'style_scope_summary', None)
@@ -3875,6 +3857,41 @@ class StudioStyleController:
             button = host.findChild(page._style_color_button_type())
             if button is not None and len(values) > 1:
                 button.set_mixed_colors(values)
+
+    def _faces_in_scope(self, root, scope, layer):
+        """``(what decides the look, the first caption that has it, language)`` for the captions in scope."""
+        from ..projects.document_read import read_records_only, read_value
+        from ..timeline.caption_answers import face_of
+        from ..timeline.caption_revision import editable
+        project = self.session.project
+        languages = ('original', 'translation') if layer == 'group' else (layer,)
+        if root is not None and scope.scope in ('all', 'speaker') and not scope.locked_ids:
+            # The revision counts its looks and hands them on over a cut and its undo. One look
+            # belongs to one speaker: its captions are in scope together or not at all.
+            chosen = None if scope.scope == 'all' else set(scope.cue_ids)
+            for language in languages:
+                for face, (_, first) in root.faces(language).items():
+                    if chosen is None or first in chosen:
+                        yield face, editable(root.tree.get_by_id(first)), language
+            return
+        chosen = set(scope.cue_ids)
+        if root is not None and len(chosen)*4 < len(root.tree):
+            rows = map(root.tree.get_by_id, scope.cue_ids)          # they are in document order
+        else:
+            rows = (cue for cue in read_records_only(project) if cue.id in chosen)
+        translated = (read_value(project, 'generation_metadata', 'translations') or {}) if root is None else {}
+        looks = set()
+        for cue in rows:
+            own = 'translation' in languages and bool(root.translation_at(cue.id) if root is not None else translated.get(cue.id))
+            if root is not None:
+                look = cue.style_id, cue.base_preset_id, cue.speaker_id, cue.appearance_override, cue.transform, own
+                if look in looks:
+                    continue
+                looks.add(look)
+                cue = editable(cue)
+            for language in languages:
+                if language == 'original' or own:
+                    yield face_of(cue, language), cue, language
 
     def _show_latin_font(self, family, *, bold=False):
         combo = self.page.style_font_latin

@@ -53,7 +53,8 @@ class VaultInsert(QUndoCommand):
         super().__init__('贴图加入画中画' if pip else '从本机素材库加入时间线')
         staging = copy.copy(project)
         staging.media_pool = copy.deepcopy(project.media_pool)
-        staging.studio_state = dict(project.studio_state)
+        from ..projects.document_read import state_copy
+        staging.studio_state = state_copy(project.studio_state)
         staging.studio_state['source_monitor'] = copy.deepcopy(staging.studio_state.get('source_monitor', {}))
         duration, video, audio = vault_metadata(path, identity)
         asset = add_media_asset(staging, path, fingerprint=str(identity.get('fingerprint') or ''),

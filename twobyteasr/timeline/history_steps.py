@@ -11,7 +11,7 @@ from contextlib import contextmanager
 
 from PySide6.QtGui import QUndoCommand
 
-from ..projects.document_read import EDIT_JOURNAL_KEY
+from ..projects.document_read import EDIT_JOURNAL_KEY, StudioState, state_copy
 
 BACK = {'undo': 'redo', 'redo': 'undo'}
 
@@ -31,7 +31,8 @@ class OwnKeys:
 
     def put(self, fields, forward):
         """``fields`` as they stand now, with this step's own values of one side, as a new dictionary."""
-        fields = {key: value for key, value in dict(fields).items() if key not in self.keys}
+        fields = (state_copy(fields, self.keys) if isinstance(fields, StudioState)      # its history stays packed
+                  else {key: value for key, value in dict(fields).items() if key not in self.keys})
         fields.update(copy.deepcopy(self.sides[bool(forward)]))
         return fields
 

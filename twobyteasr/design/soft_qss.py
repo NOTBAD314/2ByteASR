@@ -342,6 +342,13 @@ def build_soft_studio_qss(t) -> str:
 {card} QPushButton#chapter_bar_open_wizard {{ background: {t.accent}; color: {t.text_on_accent}; }}
 {card} QPushButton#chapter_bar_open_wizard:hover {{ background: {t.accent_hover}; color: {t.text_on_accent}; }}
 {card} QPushButton#chapter_bar_open_wizard:pressed {{ background: {t.accent_pressed}; color: {t.text_on_accent}; }}
+/* The same for the button of the 速度 card; its other two rules: a restore button with nothing to restore, and why not. */
+{card} QPushButton#clip_speed_apply {{ background: {t.accent}; color: {t.text_on_accent}; }}
+{card} QPushButton#clip_speed_apply:hover {{ background: {t.accent_hover}; color: {t.text_on_accent}; }}
+{card} QPushButton#clip_speed_apply:pressed {{ background: {t.accent_pressed}; color: {t.text_on_accent}; }}
+{card} QPushButton#clip_speed_apply:disabled {{ background: {p.well}; color: {t.disabled}; }}
+{card} QPushButton#clip_speed_restore:disabled {{ background: transparent; color: {t.disabled}; }}
+{card} QLabel#clip_speed_refused {{ background: transparent; color: {k.warn}; font-size: 12px; }}
 {panel} QPushButton[buttonRole="danger"] {{ background: {k.fill}; color: {t.danger}; }}
 
 /* ---- segments and filter chips: the chosen one in the accent (A) ---- */

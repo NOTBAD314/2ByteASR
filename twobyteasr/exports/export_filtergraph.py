@@ -12,6 +12,7 @@ transitions and frame images keep the raster compositor.
 """
 from fractions import Fraction
 import math
+import re
 
 from .cut_frames import HALF, frame_count, frame_index, snap_subframe_gap, snapped_source
 from .export_preview import PREVIEW_SCALE, STATIC_PREVIEW_SCALE
@@ -177,14 +178,16 @@ def _scale_expression(transform, width, height, *, sx=None, sy=None, dynamic=Fal
 # Windows limits a whole command line to 32767 characters. Redaction tracks
 # carry one command per keyframe segment, so a long graph goes into a file.
 INLINE_GRAPH_LIMIT = 12000
+# FFmpeg looks at every filter of a graph before each step, so each picture paid for each clip of a long mix.
+# 2000 cuts, 40 minutes, tiny pictures: 35 s with one graph, 21 s with one for the pictures and one for the sound.
+SEPARATE_SOUND = 100        # filters of the mix; a short film keeps its one graph
 
 
 def script_long_filtergraph(command):
-    """Move an over-long ``-filter_complex`` value into a per-run script file."""
-    if '-filter_complex' not in command:
-        return command
-    at = command.index('-filter_complex')
-    if len(command[at + 1]) <= INLINE_GRAPH_LIMIT:
+    """Move every over-long ``-filter_complex`` value into a per-run script file."""
+    long = [at for at, option in enumerate(command[:-1])
+            if option == '-filter_complex' and len(command[at + 1]) > INLINE_GRAPH_LIMIT]
+    if not long:
         return command
     import tempfile
     import time
@@ -199,10 +202,13 @@ def script_long_filtergraph(command):
                 old.unlink()
         except OSError:
             pass
-    target = folder / f'{uuid.uuid4().hex}.ffgraph'
-    target.write_text(command[at + 1], encoding='utf-8')
-    # FFmpeg 7+: a leading slash reads the option value from the named file.
-    return [*command[:at], '-/filter_complex', str(target), *command[at + 2:]]
+    command = list(command)
+    for at in long:
+        target = folder / f'{uuid.uuid4().hex}.ffgraph'
+        target.write_text(command[at + 1], encoding='utf-8')
+        # FFmpeg 7+: a leading slash reads the option value from the named file.
+        command[at:at + 2] = ['-/filter_complex', str(target)]
+    return command
 
 
 def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), caption_filter=None, video_overlays=()):
@@ -239,17 +245,20 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
     if caption_filter:
         from .native_frame_windows import _caption_clock
         caption_filter = f'{_caption_clock(start + HALF, fps)},{caption_filter},setpts=PTS-STARTPTS'     # project time
+    from .shared_input import VIDEO_AHEAD, Request, cut_map, fan_out, follows, joins, reader_input, video_readers
     from .static_caption_fallback import thread_budget
-    filter_threads, decoder_threads = thread_budget(job.export_context.get('_workers', 1),
-                                                    len(layout['base']) + len(layout['layers']))
     assets = {a['asset_id']: a for a in graph['media_pool']}
     inputs, filters, pieces = [], [], []
     cursor = 0
-    input_count = 0
+    # Inputs are written after all clips are known: neighbours of one recording share a reader.
+    wanted = []         # (options before the seek, seek and window options, path, Request or None)
+
+    black_tags = (job.export_context.get('smart_gop') or {}).get('black_tags')      # a part that may begin in a gap
 
     def blank(frames):
         label = f'piece{len(pieces)}'
-        filters.append(f'color=c=black:s={width}x{height}:r={fps},trim=end_frame={frames},setpts=N/({fps}*TB)[{label}]')
+        filters.append(f'color=c=black:s={width}x{height}:r={fps},' + (f'setparams={black_tags},' if black_tags else '')
+                       + f'trim=end_frame={frames},setpts=N/({fps}*TB)[{label}]')
         pieces.append(f'[{label}]')
 
     def frame_window(clip, *, base=True):
@@ -260,28 +269,31 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
         # razor split) used to leave a whole black frame there, at frame 0
         # for the first clip. A gap shorter than one frame is not a visible
         # gap: the clip's first frame fills it.
-        if base:
+        # A worker cannot see how long the gap is that it begins in: the whole timeline has decided that.
+        if base and id(clip) in starts:
+            first = max(0, starts[id(clip)])
+        elif base:
             first = snap_subframe_gap(first, cursor, clip['timeline_in_ms'], start, fps)
         return first, last
 
     # A worker that begins inside a clip continues from the frame the clip began on.
     partition = job.export_context.get('_parallel_timeline')
-    begun = {}
+    begun, starts = {}, {}
     if partition and partition[1]:
         graph_origin, split_frame, full_count = Fraction(partition[0]), *partition[1:]
         previous = 0
         for clip in layout['base']:
             edge = max(0, frame_index(clip['timeline_in_ms'], graph_origin, fps))
             edge = snap_subframe_gap(edge, previous, clip['timeline_in_ms'], graph_origin, fps)
+            starts[id(clip)] = edge - split_frame
             end = min(full_count, frame_index(clip['timeline_out_ms'], graph_origin, fps))
             if end > edge:
                 if edge < split_frame < end:
                     begun[id(clip)] = graph_origin + edge/fps
                 previous = end
 
-    def clip_input(clip, first, last):
-        """Add one exact source window; return the timed filter prefix."""
-        nonlocal input_count
+    def clip_input(clip, first, last, *, base=False):
+        """Ask for one exact source window; return the timed filter prefix."""
         # A snapped first frame lies up to one frame before the clip; it shows
         # the clip's first source frame.
         source = project_to_source_exact(
@@ -302,10 +314,8 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
             frame = first + job.export_context.get('_static_first', 0)
             at = cut.stamp(frame)
             seek = (at + cut.stamp(frame-1))/2 if cut.source + frame > cut.first else 0
-            inputs.extend(['-threads', str(decoder_threads), *video_input_acceleration(job),
-                           '-ss', f'{float(seek):.9f}', '-i', source_path])
-            input_count += 1
-            return (f'[{input_count-1}:v:0]trim=end_frame={last-first},'
+            wanted.append((video_input_acceleration(job), ['-ss', f'{float(seek):.9f}'], source_path, None))
+            return (f'[clip{len(wanted)-1}source]trim=end_frame={last-first},'
                     f'settb=1/({fps}),setpts=N')
         shown, ahead = snapped_source(clip, assets[clip['asset_id']], start + first/fps, fps, rate, begun.get(id(clip)))
         from .video_seek_window import video_seek_window
@@ -326,14 +336,15 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
             seek = Fraction(0)
         trim = source - seek
         source_window = trim + (last-first)/fps*rate + 2/fps
-        inputs.extend(['-threads', str(decoder_threads)])
-        inputs.extend(video_input_acceleration(job))
-        if seek > 0:
-            inputs.extend(['-ss', f'{float(seek):.9f}'])
-        inputs.extend(['-t', f'{float(source_window):.9f}', '-i', source_path])
-        index = input_count
-        input_count += 1
-        stream = f'[{index}:v:0]'
+        request = None
+        if base and not still:
+            keyframe = (job.export_context.get('_video_seek_keyframes') or {}).get(f'{source_path}\n{float(source):.9f}')
+            request = Request(source_path, seek, source_window, source, source + (last-first)/fps*rate,
+                              None if keyframe is None else Fraction(str(keyframe)))
+        index = len(wanted)
+        wanted.append((video_input_acceleration(job), (['-ss', f'{float(seek):.9f}'] if seek > 0 else [])
+                       + ['-t', f'{float(source_window):.9f}'], source_path, request))
+        stream = f'[clip{index}source]'
         from ..media.redaction import active_redactions, ffmpeg_redaction_filters
         boxes = active_redactions(clip.get('effects'))
         if boxes:
@@ -345,7 +356,7 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
             boxes = [dict(box, start_ms=box['start_ms']-.5) for box in boxes]
             filters.extend(ffmpeg_redaction_filters(
                 boxes, int(metadata.get('width') or graph['width']), int(metadata.get('height') or graph['height']),
-                in_label=f'{index}:v:0', out_label=f'redacted{index}', tag=f'r{index}x', time_offset_s=float(seek)))
+                in_label=f'clip{index}source', out_label=f'redacted{index}', tag=f'r{index}x', time_offset_s=float(seek)))
             stream = f'[redacted{index}]'
         if job.export_context.get('effect_stream'):
             from .effect_stream import untagged_color
@@ -376,20 +387,89 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
         return apply_masks(filters, prefix, clip, assets[clip['asset_id']], shown, fps, last-first, f'input{index}',
                            mattes=job.export_context.get('_native_mask_mattes'))
 
-    for clip in layout['base']:
-        first, last = frame_window(clip)
-        if last <= first:
-            continue
-        if first > cursor:
-            blank(first-cursor)
+    def plain(clip):
+        """Nothing is done to this clip but to sample and fit its pictures."""
+        # FFmpeg starts a transport stream at another zero with a seek than without one.
+        path = assets[clip['asset_id']]['canonical_source']
+        return (not path.lower().endswith(('.ts', '.mts', '.m2ts'))
+                and not (job.export_context.get('_sample_clocks') or {}).get(clip['id'])
+                and not (assets[clip['asset_id']].get('video_metadata') or {}).get('generator')
+                and not any((clip.get('effects') or {}).get(name) for name in ('redactions', 'object_masks'))
+                and not any(item.get('sparse') for item in caption_overlays))
+
+    def run_input(run):
+        """The clips of one uninterrupted run through a recording: one source window, one set of filters."""
+        path = run[0][3].path
+        # Common time bases count tenths of a second exactly, so the seek adds no rounding to any cut.
+        seek = Fraction(math.floor(run[0][3].seek*10), 10)
+        request = Request(path, seek, run[-1][3].last + 2/fps - seek, run[0][3].first, run[-1][3].last, run[0][3].keyframe)
+        index = len(wanted)
+        wanted.append((video_input_acceleration(job), (['-ss', f'{float(seek):.9f}'] if seek > 0 else [])
+                       + ['-t', f'{float(request.window):.9f}'], path, request))
+        told = ''
+        if job.export_context.get('effect_stream'):
+            from .effect_stream import untagged_color
+            told = untagged_color(path)
+            told = told and told + ','
+        cuts = [(at, rate, last-first) for first, last, (at, rate), _ in run]
+        return (f"[clip{index}source]{told}tpad=stop_mode=clone:stop_duration={float(request.window):.9f},"
+                f"settb=AVTB,setpts='{cut_map(cuts, seek, fps)}',settb=1/({fps}),fps={fps}:start_time=0")
+
+    def add_piece(source, first, last):
         label = f'piece{len(pieces)}'
-        filters.append(clip_input(clip, first, last) + ','
+        filters.append(source + ','
                        f'scale={width}:{height}:force_original_aspect_ratio=decrease,'
                        f'pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,'
                        f'tpad=stop_mode=clone:stop_duration=0.1,trim=end_frame={last-first},'
                        f'settb=1/({fps}),setpts=N,settb=AVTB[{label}]')
         pieces.append(f'[{label}]')
+
+    sharing = job.export_context.get('shared_decode') != 'off'
+    cuts = []
+    for clip in layout['base']:
+        first, last = frame_window(clip)
+        if last > first:
+            cuts.append((clip, first, last))
+            cursor = last
+    end, cursor, place = cursor, 0, 0
+    while place < len(cuts):
+        clip, first, last = cuts[place]
+        if first > cursor:
+            blank(first-cursor)
+        run = []
+        while sharing and place + len(run) < len(cuts) and plain(cuts[place+len(run)][0]):
+            clip, first, last = cuts[place+len(run)]
+            path = assets[clip['asset_id']]['canonical_source']
+            if run and (path != run[0][3].path or first != run[-1][1]):
+                break
+            rate = Fraction(str(clip.get('playback_rate') or 1))
+            source = project_to_source_exact(clip, max(start + first/fps, Fraction(clip['timeline_in_ms'], 1000)))
+            until = source + (last-first)/fps*rate
+            if run and follows(run[-1][3], source):
+                request = Request(path, run[-1][3].seek, until + 2/fps - run[-1][3].seek, source, until, None)
+            else:
+                if not run and (place + 1 == len(cuts) or cuts[place+1][1] != last
+                                or assets[cuts[place+1][0]['asset_id']]['canonical_source'] != path):
+                    break       # no neighbour: the clip's own input
+                from .video_seek_window import video_seek_window
+                seek = Fraction(str(video_seek_window(ffmpeg, job, path, source, reader=reader)))
+                keyframe = (job.export_context.get('_video_seek_keyframes') or {}).get(f'{path}\n{float(source):.9f}')
+                request = Request(path, seek, until + 2/fps - seek, source, until,
+                                  None if keyframe is None else Fraction(str(keyframe)))
+                if run and not joins(run[-1][3], run[-1][3].seek + run[-1][3].window, request, VIDEO_AHEAD):
+                    break
+            shown, ahead = snapped_source(clip, assets[clip['asset_id']], start + first/fps, fps, rate, begun.get(id(clip)))
+            run.append((first, last, (shown+ahead, rate), request))
+        if len(run) > 1:
+            add_piece(run_input(run), run[0][0], run[-1][1])
+            cursor = run[-1][1]
+            place += len(run)
+            continue
+        clip, first, last = cuts[place]
+        add_piece(clip_input(clip, first, last, base=True), first, last)
         cursor = last
+        place += 1
+    cursor = end
     info = job.export_context.get('effect_stream')
     complete_raster = bool(info and info['spans'] == [(0, count)] and not pieces and not layout['layers'])
     if cursor < count and not complete_raster:
@@ -416,6 +496,29 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
         filters.append(f"{timeline}[layer{i}]overlay=x='{x}':y='{y}':eof_action=pass:format={blend_format}:"
                        f"enable='gte(n,{first})*lt(n,{last})'[stack{i}]")
         timeline = f'[stack{i}]'
+    readers = video_readers([request for *_, request in wanted]) if sharing else []
+    shared = {members[0]: members for members in readers if len(members) > 1}
+    followers = {index for members in shared.values() for index in members[1:]}
+    filter_threads, decoder_threads = thread_budget(job.export_context.get('_workers', 1),
+                                                    len(layout['base']) + len(layout['layers']) - len(followers))
+    names, fans = {}, []
+    input_count = 0
+    for index, (options, window, source_path, _) in enumerate(wanted):
+        if index in followers:
+            continue
+        if index in shared:
+            requests = [wanted[i][3] for i in shared[index]]
+            origin, window = reader_input(requests)
+            fans += fan_out(f'[{input_count}:v:0]', [(f'clip{i}source', r.seek, r.window)
+                            for i, r in zip(shared[index], requests)], origin, tag=f'reader{input_count}')
+        else:
+            names[f'[clip{index}source]'] = f'[{input_count}:v:0]'
+        inputs.extend(['-threads', str(decoder_threads), *options, *window, '-i', source_path])
+        input_count += 1
+    filters = fans + [re.sub(r'\[clip\d+source\]', lambda found: names.get(found[0], found[0]), text) for text in filters]
+    if shared:
+        from .export_run_log import note_export
+        note_export('shared_video_decode', dict(clips=len(wanted), readers=input_count))
     if info:
         from .effect_stream import attach_stream
         timeline = attach_stream(inputs, filters, timeline, job, fps, width, height)
@@ -427,12 +530,14 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
         from .native_frame_windows import _caption_clock
         clock = _caption_clock(start,fps)
     filters.append(f'{timeline}{clock},{ass_filter},setpts=PTS-STARTPTS[vout]')
-    audio_label = None
+    audio_label, audio_filters = None, []
     if job.settings.audio_codec != 'none':
         audio_inputs, audio_filters, audio_label = compile_audio_mix(
             ffmpeg, job, graph['audio_mix'], input_offset=input_count)
         inputs += audio_inputs
-        filters += audio_filters
+        if sum(text.count(',') + 1 for text in audio_filters) <= SEPARATE_SOUND:
+            filters += audio_filters
+            audio_filters = []
     video_label='[vout]'
     if any(item.get('sparse') for item in caption_overlays):
         # AVTB rounds 1/60 s to integer microseconds. Framesync must see
@@ -475,6 +580,7 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
         scale = STATIC_PREVIEW_SCALE if static_cpu else PREVIEW_SCALE
         filters.append('[previewfull]fps=2:round=up:start_time=0:eof_action=pass,'+scale+'[exportpreview]')
         video_label='[vfinal]'
-    args = inputs + ['-filter_complex_threads', str(filter_threads), '-filter_complex', ';'.join(filters), '-map', video_label]
+    args = inputs + ['-filter_complex_threads', str(filter_threads), '-filter_complex', ';'.join(filters),
+                     *(['-filter_complex', ';'.join(audio_filters)] if audio_filters else []), '-map', video_label]
     args += ['-map', audio_label] if audio_label else ['-an']
     return args + ['-t', f'{float(duration):.9f}']

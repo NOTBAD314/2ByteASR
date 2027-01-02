@@ -26,6 +26,13 @@ def _read_reply(stream, stopped):
     return read_packet(stream, cooperative=True, discard_if=obsolete)
 
 
+# A check of this many captions takes seconds (100,000: 16 to 25). It gets a process of its
+# own: the shared one also writes the saves, so a save, and with it opening another project,
+# waited for the whole check. The process ends with the check, or when the project is left,
+# and gives back the copy of the project it was checking.
+OWN_PROCESS_FROM=10_000
+
+
 class StudioQCWorker(QObject):
     ready=Signal(object,object,object,object)
     failed=Signal(object,str)
@@ -50,7 +57,8 @@ class StudioQCWorker(QObject):
         if self._closed or serial!=self._serial:self.discarded+=1;return
         try:
             from ..system.resident_worker import shared_worker
-            resident=shared_worker()
+            long=len(getattr(snapshot,'cues',()))>=OWN_PROCESS_FROM
+            resident=None if long else shared_worker()
             stopped=lambda:self._closed or serial!=self._serial
             if resident is not None:
                 from io import BytesIO
@@ -99,6 +107,7 @@ class StudioQCWorker(QObject):
             begin=time.perf_counter()
             write_packet(process.stdin,(snapshot,config,terminology))
             reply=_read_reply(process.stdout, stopped)
+            if long:self._end_process()
             if self._closed or serial!=self._serial:self.discarded+=1;return
             if 'error' in reply:raise RuntimeError(reply['error'])
             self.completed+=1
@@ -120,6 +129,9 @@ class StudioQCWorker(QObject):
     def cancel(self):
         self._serial+=1
         with self._work.condition:self._work.pending=None
+        self._end_process()
+
+    def _end_process(self):
         with self._lock:
             process,self._process=self._process,None
             job,self._job=self._job,None

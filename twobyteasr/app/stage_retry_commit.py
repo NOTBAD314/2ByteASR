@@ -94,6 +94,10 @@ def apply_unit(candidate,unit):
         if translation.discarded or translation.suggestions:
             result.update(status='failed',reason='字幕已锁定，请先解锁' if 'locked' in translation.discarded.values()
                           else '译文在重试期间已编辑；AI结果未覆盖人工译文')
+        if result.get('status')=='failed':
+            # As for grouping: the lines that are done leave the unit, the next retry sends only the rest.
+            from ..recognition.processing_recovery import narrow_translation
+            narrow_translation(candidate,result)
     ledger=candidate.generation_metadata.setdefault(KEY,{'version':1,'units':{}})
     ledger.setdefault('units',{})[result['key']]=result
     return result,replacements,translation

@@ -3083,6 +3083,8 @@ def build_moss_host_primary_segments(
     speaker_index = TimeWindowIndex(moss_segments)
     retained_native_rows = []
     dropped_no_speech = 0
+    from twobyteasr.recognition import held_sentences
+    held = held_sentences.Ledger(provider=str(moss_payload.get("primary_backend") or "moss"))
     unchecked_other = []
     from types import SimpleNamespace
     for index, moss in enumerate(moss_segments):
@@ -3094,6 +3096,8 @@ def build_moss_host_primary_segments(
         raw_moss_text = str(moss.get("text", "") or "")
         moss_text = clean(japanese_display_source(raw_moss_text) if japanese else raw_moss_text)
         if not content(moss_text):
+            held.hold(raw_moss_text, held_sentences.UNSUPPORTED, start, end, exact=held_sentences.MEASURED,
+                      sent=[[start, end]], speaker=speaker)
             continue
         speech_overlap = sum(
             _time_overlap(start, end, float(region["start"]), float(region["end"]))
@@ -3103,6 +3107,10 @@ def build_moss_host_primary_segments(
             moss, moss_text, speech_overlap, end - start, legacy
         ):
             dropped_no_speech += 1
+            if not _NON_SPEECH_ONLY_RE.fullmatch(moss_text):
+                heard = speech_overlap >= min(0.12, max(0.01, end - start) * 0.25)
+                held.hold(moss_text, held_sentences.LOW_CONFIDENCE if heard else held_sentences.NO_VOICE, start, end,
+                          exact=held_sentences.MEASURED, sent=[[start, end]], speaker=speaker)
             continue
 
         aligned_window = None
@@ -3235,6 +3243,7 @@ def build_moss_host_primary_segments(
         f"未再补入 {outside} "
         + ("个段外对齐时间片（属于未选说话人）。" if aligner_mode else "个段外 FireRed 字词。")
     )
+    held_sentences.note(held.rows())
     if dropped_no_speech:
         print(f"   [VAD拒绝] {dropped_no_speech} 个 MOSS 段缺少实际人声覆盖。")
     if unchecked_other:
@@ -4298,6 +4307,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     if vocal_pcm is None and primary_backend in INCREMENTAL_PRIMARY_BACKENDS:
         try:
             from twobyteasr.recognition.asr import NoRecognizedTextError
+            from twobyteasr.recognition import held_sentences
             from twobyteasr.recognition.incremental_asr import IncrementalASRPipeline
             from twobyteasr.media.media_service import GLOBAL_MEDIA_SERVICE
 
@@ -4312,18 +4322,26 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             def recognize_incremental(chunk_path, spec):
                 duration = max(0.02, (spec.end_ms - spec.start_ms) / 1000.0)
                 try:
-                    return legacy.transcribe_primary_reference(
-                        primary_backend,
-                        str(chunk_path),
-                        [{"start": 0.0, "end": duration}],
-                        None,
-                        duration,
-                    )
+                    with held_sentences.collecting() as held:
+                        return legacy.transcribe_primary_reference(
+                            primary_backend,
+                            str(chunk_path),
+                            [{"start": 0.0, "end": duration}],
+                            None,
+                            duration,
+                        )
                 except NoRecognizedTextError:
                     # A silent chunk (in-process or the packaged app's worker).
                     if primary_backend in INCREMENTAL_PRIMARY_BACKENDS:
                         return []
                     raise
+                finally:
+                    if held.rows():
+                        held_sentences.remember(held_file(), held_sentences.moved(held.rows(), spec.start_ms / 1000.0))
+
+            def held_file():
+                # The manifest of finished chunks keeps rows; a finished chunk is not recognized again.
+                return Path(cache_context["cache_dir"]) / "incremental-asr" / f"held-{incremental_pipeline.identity.key}.json"
 
             incremental_started = time.perf_counter()
             incremental_pipeline = IncrementalASRPipeline(
@@ -4342,6 +4360,8 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                 audio_stream=audio_stream or None,
             )
             incremental_primary_rows = list(incremental_pipeline.run())
+            if incremental_primary_rows:
+                held_sentences.deliver(held_sentences.remember(held_file(), ()))
             runtime_context.asr_provisional_cues = [dict(item) for item in incremental_primary_rows]
             runtime_context.asr_manifest_key = incremental_pipeline.identity.key
             legacy.record_run_event(
@@ -4563,7 +4583,7 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
                     chunks=len(references),
                 )
             else:
-                transcribe = (lambda:live_input.future.result()) if live_input is not None else lambda: with_task_pcm(shared_audio,legacy.transcribe_primary_reference,
+                transcribe = live_input.primary_rows if live_input is not None else lambda: with_task_pcm(shared_audio,legacy.transcribe_primary_reference,
                     primary_backend,media_path,speech_regions,shared_audio,audio_seconds)
                 if deferred_primary_cache is not None:
                     # VAD runs beside the whole-file upload; the cache entry is
@@ -4664,6 +4684,8 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
             ),
             selected=True,
         )
+        from twobyteasr.recognition import held_sentences
+        held_sentences.deliver(held_sentences.from_native_windows(value.get("chunks"), value))
         # A reused artifact's original receipt is provenance, not new calls.
         execution = dict(value.get("execution", {}))
         from twobyteasr.recognition import reporting
@@ -5114,10 +5136,13 @@ def _process_media(media_path, file_index, file_total, legacy, runtime_context, 
     def recover_coverage_range(start, end):
         _parallel_cancel_poll()
         if primary_backend == 'moss':
+            from twobyteasr.recognition import held_sentences
             recovery_context = dict(cache_context, cache_dir=str(Path(cache_context['cache_dir']) /
                                     'speech-recovery' / f'{round(start*16000)}-{round(end*16000)}'))
             recovered = transcribe_moss_global(media_path,
                 shared_audio[round(start*16000):round(end*16000)], legacy, recovery_context, window_recovery=False)
+            held_sentences.deliver(held_sentences.moved(
+                held_sentences.from_native_windows(recovered.get('chunks'), recovered), round(start*16000)/16000))
             return [dict(row, start=start+float(row['start']), end=start+float(row['end']),
                          speaker=f"RECOVERY_{round(start*16000)}_{row.get('speaker', 'UNKNOWN')}")
                     for row in recovered.get('segments', [])]

@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from time import perf_counter
 
 from ..timeline.media_time import MediaTimeMapping
-from ..playback.playback_clock import PlaybackPositionSnapshot, backward_replay_windows
+from ..playback.playback_clock import PlaybackPositionSnapshot, backward_replay_windows, decoder_speed
 from ..diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
 
 
@@ -23,6 +23,29 @@ _STEADY_CLOCK_SOURCES = frozenset(
      # wrote MEDIA_CLOCK_POSITION + OWNER 1,461 times in 295 s. Seeks and
      # state changes still log at once (``seeking`` / ``state_changed``).
      "property_change", "mpv_property_change", "legacy_property_poll"})
+
+
+def mapped_clip_rate(canvas) -> float:
+    """How much faster than the clock the player runs: the rate of a clip shown on the project clock."""
+    if not getattr(canvas, '_project_time_mapping_enabled', False):
+        return 1.0      # the clock counts the film's own time, or nothing is played
+    return getattr(canvas, '_mapped_clip_rate', 1.0)
+
+
+def clock_rate(canvas, player_speed) -> float:
+    """What a speed of the player means on the clock."""
+    return float(player_speed) / mapped_clip_rate(canvas)
+
+
+def observed_clock_rate(canvas, observation) -> float:
+    seen = observation.get('playback_rate')
+    return canvas._playback_rate if seen is None else clock_rate(canvas, seen)
+
+
+def clip_decoder_rate(canvas, transport_rate=None) -> float:
+    """How fast the shown clip's film runs, sound or picture: the speed of the page times that of the clip."""
+    rate = canvas._playback_rate if transport_rate is None else transport_rate
+    return float(rate or 1.0) * float(getattr(canvas, '_source_rate_multiplier', 1.0)) * mapped_clip_rate(canvas)
 
 
 class CanvasClockMixin:
@@ -160,6 +183,8 @@ class CanvasClockMixin:
         rate = float(payload.get("effective_rate") or self._playback_rate or 1.0)
         if self._clock_only and self._project_time_mapping_enabled:
             rate /= self._project_playback_rate
+        else:
+            rate = clock_rate(self, rate)
         discontinuity = (
             new_owner or source_generation != self._external_clock_source_generation
             or self._playback_clock.snapshot().source == "reset"
@@ -472,24 +497,27 @@ class CanvasClockMixin:
         return "source"
 
     def _decoder_speed(self, transport_rate):
-        return max(0.1, min(8.0, float(transport_rate or 1.0) * getattr(self, '_source_rate_multiplier', 1.0)))
+        return decoder_speed(clip_decoder_rate(self, transport_rate or 1.0))
 
-    def set_source_rate_multiplier(self, value):
+    def set_source_rate_multiplier(self, value, *, mapped=1.0):
         """Primary mapped clips: source clock advances at edit rate × UI rate.
 
         Keep UI/audio transport rate separate; AudioGraph already carries each
         clip's rate, so exposing decoder speed there would apply it twice.
+        ``mapped``: the rate of a clip that is shown on the project clock (any
+        other film): only the player runs at it, the clock does not.
         """
-        value=max(.01,float(value or 1.0))
-        if abs(value-getattr(self,'_source_rate_multiplier',1.0))<.0001:return
+        value,mapped=(max(.01,float(rate or 1.0)) for rate in (value,mapped))
+        if (abs(value-getattr(self,'_source_rate_multiplier',1.0))<.0001
+                and abs(mapped-getattr(self,'_mapped_clip_rate',1.0))<1e-6):return
         rate=self._playback_rate
         position=self.visual_position()
-        self._source_rate_multiplier=value
+        self._source_rate_multiplier,self._mapped_clip_rate=value,mapped
         if self.controller:
             speed=self._decoder_speed(rate)
             post=getattr(self.controller,'post_set_speed',None)
             if not callable(post) or not post(speed):self.controller.set_speed(speed)
-            snapshot=self._playback_clock.set_local_state(position*1000,playback_rate=speed,reason='clip_rate_change')
+            snapshot=self._playback_clock.set_local_state(position*1000,playback_rate=clock_rate(self,speed),reason='clip_rate_change')
             self._adopt_playback_snapshot(snapshot,emit=False)
 
     def _source_position_to_project_ms(

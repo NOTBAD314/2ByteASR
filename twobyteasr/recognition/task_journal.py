@@ -128,6 +128,21 @@ class FileLease:
         self.close()
 
 
+def wait_for_lease(path, *, stopped, waiting=None, sleep=time.sleep, seconds=7200):
+    """The lease of ``path`` once whoever holds it is done. None: ``stopped()`` said so, or it took too long."""
+    lease, deadline, told = FileLease(path), time.monotonic() + seconds, False
+    while True:
+        try:
+            return lease.acquire()
+        except TaskBusy:
+            if not told and waiting is not None:
+                waiting()
+            told = True
+            if stopped() or time.monotonic() >= deadline:
+                return None
+            sleep(.1)
+
+
 def read_record(path):
     path = Path(path)
     for candidate in (path, path.with_name("task.previous.json")):

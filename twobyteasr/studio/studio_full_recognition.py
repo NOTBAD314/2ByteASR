@@ -133,6 +133,9 @@ def merge_result(window, path, snapshot, context, reference):
     result = verify_result_reference(reference, project_path=path)
     meta = result.generation_metadata
     origin = meta.get("timeline_recognition") or {}
+    from .studio_range_recognition import gave_no_captions, keep_held_sentences
+    if gave_no_captions(result, snapshot):
+        raise ValueError(tr("没有生成可用字幕，原字幕和人工修改保持") + keep_held_sentences(page, project, result))
     if (not result.cues or origin.get("source_project_revision") != snapshot["project_revision"]
             or origin.get("source_project_id") != project.project_id):
         raise ValueError(tr("识别结果与当前任务不符"))

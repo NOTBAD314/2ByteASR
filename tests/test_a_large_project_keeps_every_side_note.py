@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication
 
 from tests.test_a_quick_edit_equals_the_ordinary_one import differences
 from tests.test_managed_recognition_project_20261207 import opened, recognised
-from twobyteasr.projects.document_read import read_fields, read_selected
+from twobyteasr.projects.document_read import StudioState, read_fields, read_selected
 from twobyteasr.projects.studio_project import load_project, save_project
 from twobyteasr.timeline import studio_commands as commands
 
@@ -131,7 +131,8 @@ def test_a_copy_is_complete_and_separate(pair):
     quick, plain = pair
     for name in HEAVY:
         whole = copy.deepcopy(getattr(quick, name))
-        assert whole == getattr(plain, name) and type(whole) is dict
+        assert whole == getattr(plain, name)
+        assert type(whole) is (StudioState if name == "studio_state" else dict)         # 只有這一份另有自己的型別：剪輯歷史留在壓縮的樣子
     whole = copy.deepcopy(quick)
     whole.studio_state["notes"]["a"].append("只改這份")
     whole.cues[0].text = "只改這份"

@@ -1,6 +1,9 @@
 """Audio readiness is an owned PCM observation, never a timeout or failure."""
+import time
 from dataclasses import dataclass
 
+#: The picture is told to start this long before the old sound has ended.
+RETIRED_S = .008
 
 FAILURE_STATES = frozenset({'ENDPOINT_FAILED', 'DECODER_FAILED', 'NO_OUTPUT_DEVICE', 'UNSUPPORTED_OUTPUT_FORMAT'})
 
@@ -45,4 +48,8 @@ def audio_readiness(request, observation, *, sync_inflight=False, default_bps=19
         buffered > 0 or int(observation.get('decoded_bytes') or 0) > 0
         or int(observation.get('sink_consumed_bytes') or 0) > 0))
     ready = buffered >= bps * prebuffer_seconds or short_complete
+    if ready and request.get('paused', True) and float(observation.get('retired_at') or 0.) - time.monotonic() > RETIRED_S:
+        # After a jump the native buffer first plays out what it had; no new sound
+        # comes sooner. A picture that did not wait for that stayed ahead for good.
+        return AudioReadiness(False, False, 'old_sound_ends')
     return AudioReadiness(ready, False, 'pcm_ready' if ready else 'waiting_pcm')

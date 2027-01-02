@@ -12,6 +12,7 @@ from time import perf_counter
 from PySide6.QtCore import QTimer
 
 from ..playback.studio_mpv import MpvController
+from .canvas_clock import clock_rate, mapped_clip_rate, observed_clock_rate
 
 
 class CanvasReconcileMixin:
@@ -92,7 +93,7 @@ class CanvasReconcileMixin:
             self._source_position_to_project_ms(float(observation['position'])),
             source_generation=generation,actor_sequence=sequence,
             observed_monotonic_ts=float(observation['observed_monotonic_ts']),
-            playback_rate=float(observation.get('playback_rate',self._playback_rate)),
+            playback_rate=observed_clock_rate(self,observation),
             paused=bool(observation.get('paused',self._paused)),seeking=bool(observation.get('seeking',False)),
             seek_completed=bool(observation.get('seek_completed',False)),
             source='cached_video_frame',presentation_media_ms=self.visual_position()*1000.,align_forward=True,
@@ -215,7 +216,7 @@ class CanvasReconcileMixin:
             if snapshot:
                 duration = snapshot.get("duration", self._duration)
                 paused = bool(snapshot.get("pause", self._paused))
-                speed = float(snapshot.get("speed", self._playback_rate) or self._playback_rate)
+                speed = float(snapshot.get("speed") or self._playback_rate * mapped_clip_rate(self))
                 eof_reached = bool(snapshot.get("eof-reached", False))
                 idle_active = bool(snapshot.get("idle-active", False))
                 seeking = bool(snapshot.get("seeking", False))
@@ -287,7 +288,7 @@ class CanvasReconcileMixin:
             else:
                 duration = self.controller.get_property("duration")
                 paused = bool(self.controller.get_property("pause", self._paused))
-                speed = float(self.controller.get_property("speed", self._playback_rate) or self._playback_rate)
+                speed = float(self.controller.get_property("speed", None) or self._playback_rate * mapped_clip_rate(self))
                 eof_reached = bool(self.controller.get_property("eof-reached", False))
                 idle_active = bool(self.controller.get_property("idle-active", False))
                 seeking = bool(self.controller.get_property("seeking", False))
@@ -394,7 +395,7 @@ class CanvasReconcileMixin:
                 source_generation=source_generation,
                 actor_sequence=actor_sequence,
                 observed_monotonic_ts=observed_at,
-                playback_rate=speed,
+                playback_rate=clock_rate(self, speed),
                 paused=paused,
                 seeking=seeking,
                 seek_completed=bool(observation.get('seek_completed') or witnessed or audio_ready),

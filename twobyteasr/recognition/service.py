@@ -1126,7 +1126,10 @@ def _run_media_queue(
                     error = _exception_message(exc, "字幕处理失败")
                     from .transcript_delivery import NoSpeechDetected
                     status = 'no_speech' if isinstance(exc, NoSpeechDetected) else 'failed'
-                    legacy.finish_media_report(status, elapsed_seconds=round(elapsed, 3), error=error)
+                    from .held_sentences import of_failure, review_items as held_items
+                    held = held_items(of_failure(exc))
+                    legacy.finish_media_report(status, elapsed_seconds=round(elapsed, 3), error=error,
+                                               **({"review_items": held} if held else {}))
                     report_json, report_text = legacy.task_reporting.report_paths_for_media(media_path)
                     results.append(MediaResult(media_path, status, elapsed_seconds=elapsed, error=error,
                         report_json_path=report_json if os.path.isfile(report_json) else '',

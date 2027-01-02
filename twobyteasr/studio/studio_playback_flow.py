@@ -13,6 +13,7 @@ from weakref import ref
 from PySide6.QtCore import QTimer, Qt, QObject, Signal, Slot
 from ..timeline.studio_edit_sequence import (sequence_of, timeline_duration_ms)
 from .studio_helpers import _format_ms, format_timeline_timecode
+from .canvas_clock import clip_decoder_rate
 from ..playback.transport_coordinator import Forwarded, TransportCoordinator, clock_domain_of, transport_of
 from ..timeline.studio_sequence_mapper import (source_to_timeline, timeline_to_source)
 from .studio_widgets import _icon
@@ -96,9 +97,16 @@ class StudioPlaybackFlowMixin:
         if not video._navigation_visible:return
         if not video._sync_timer.isActive():video._sync_timer.start()
         if not video._timer.isActive():video._timer.start()
+        player=video.controller
+        # Also without a player: it says that there is no picture now, not later on top of a newer message.
         video._reconcile_position()
         self._playhead_ui_pending=None
-        self._position_changed(video.visual_position(), _bypass_throttle=True)
+        if player:
+            self._position_changed(video.visual_position(), _bypass_throttle=True)
+        elif not getattr(self, '_loading_project_media', False):
+            # Without a player no seek ever moved this clock: its 0 is not where the playhead is. The time line
+            # still goes to the playhead now: half a second later it slid away under a drag that was beginning.
+            self._apply_project_playhead(self.timeline.playhead_ms)
         self.timeline.restore_transport_paint()
         self._studio_trace('FOREGROUND_TRANSPORT_RESTORED',
             generation=video._playback_clock.generation, paused=video._paused,
@@ -120,7 +128,7 @@ class StudioPlaybackFlowMixin:
             return None
         payload = engine.clock_observation()
         source = str(getattr(self, '_active_video_preview_source_path', ''))
-        rate = float(self.video._playback_rate) * float(getattr(self.video, '_source_rate_multiplier', 1.))
+        rate = clip_decoder_rate(self.video)
         if owned_audio_sample(payload, engine._last_payload,
                 generation=self.video._playback_clock.generation,
                 session=engine._session_generation, source=source, paused=paused, rate=rate):
@@ -179,7 +187,7 @@ class StudioPlaybackFlowMixin:
             str(self._active_video_preview_key), str(self._active_video_preview_clip_id),
             str(self._active_video_preview_source_path), self.video._playback_clock.generation,
             self.audio_engine._session_generation,
-            float(self.video._playback_rate) * float(getattr(self.video, '_source_rate_multiplier', 1.)),
+            clip_decoder_rate(self.video),
             int(project_ms), source_ms, receipt)
         import time
         self._audio_tail_seek_started = time.monotonic()
@@ -224,7 +232,7 @@ class StudioPlaybackFlowMixin:
             and pending.matches(project=self.project, key=str(self._active_video_preview_key),
                 clip=str(self._active_video_preview_clip_id), source=str(self._active_video_preview_source_path),
                 generation=self.video._playback_clock.generation, session=self.audio_engine._session_generation,
-                rate=float(self.video._playback_rate) * float(getattr(self.video, '_source_rate_multiplier', 1.))))
+                rate=clip_decoder_rate(self.video)))
 
     def _audio_tail_visual_active(self):
         if getattr(self, '_owned_audio_tail', None) is not None:
@@ -416,7 +424,7 @@ class StudioPlaybackFlowMixin:
                 or getattr(clock.snapshot(), 'source', '') == 'frame_step'
                 or segment.timeline_out_ms >= sequence.timeline_duration_ms):
             return
-        rate = max(.01, float(self.video._playback_rate) * float(getattr(self.video, '_source_rate_multiplier', 1.)))
+        rate = max(.01, clip_decoder_rate(self.video))
         remaining = (int(segment.source_out_ms) - int(source_ms)) / rate  # wall-clock ms
         if remaining <= 0 or remaining > self.PREDICTED_CUT_WINDOW_MS:
             return
@@ -969,6 +977,9 @@ class StudioPlaybackFlowMixin:
             cut_preview.abandon()
         transport_of(self).cancel_cut()
         target_ms = self.timeline._bounded_time_ms(round(seconds * 1000))
+        playing = getattr(self, '_edit_continuity', None)
+        if playing is not None:
+            target_ms = playing.seek_target(target_ms)
         seconds = target_ms / 1000.0
         if not cut_jump and accurate and getattr(self, '_loop_enabled', False):
             self._cue_loop_entered = False
@@ -1072,8 +1083,12 @@ class StudioPlaybackFlowMixin:
             short_preview = prepared and getattr(getattr(self, '_cut_preview', None), 'automatic', False)
             previous_dispatch = getattr(self, '_dispatching_project_seek', False)
             self._dispatching_project_seek = True
+            playing = getattr(self, '_edit_continuity', None)
             try:
-                self.video.seek(source_seconds, accurate=accurate or short_preview, project_ms=timeline_ms)
+                if playing is None or not playing.take_rebound(timeline_ms):
+                    self.video.seek(source_seconds, accurate=accurate or short_preview, project_ms=timeline_ms)
+                if playing is not None:
+                    playing.sought()
             finally:
                 self._dispatching_project_seek = previous_dispatch
             pending_end = getattr(self,'_next_decoder_cut_stop',None)
@@ -1460,6 +1475,9 @@ class StudioPlaybackFlowMixin:
                 and self._playback_buffers_ready(include_overlays=False))
 
     def _playback_buffers_ready(self, *, include_seek=True, include_audio=True, include_overlays=True) -> bool:
+        playing=getattr(self,'_edit_continuity',None)
+        if playing is not None and playing.active and not playing.checking and include_seek and include_audio:
+            return playing.ready(lambda: self._playback_buffers_ready(include_overlays=include_overlays))
         seek=getattr(self,'_caption_seek_preparation',None)
         if include_seek and seek is not None and seek.pending is not None:return False
         if include_seek and getattr(self, '_playback_mode', '') == 'cut_preview':

@@ -63,7 +63,8 @@ def caret_split_command(project, cue, text, cut):
     for key in (translation.RECORDS_KEY, translation.RENDER_KEY):
         shadow.generation_metadata.pop(key, None)
     shadow.__dict__.pop('_studio_state_runtime', None)
-    shadow.studio_state = dict(project.studio_state)
+    from ..projects.document_read import state_copy
+    shadow.studio_state = state_copy(project.studio_state)
     if KEY in shadow.studio_state:
         shadow.studio_state[KEY] = dict(shadow.studio_state[KEY], instances={
             cue.id: copy.deepcopy(shadow.studio_state[KEY].get('instances', {}).get(cue.id, {}))})

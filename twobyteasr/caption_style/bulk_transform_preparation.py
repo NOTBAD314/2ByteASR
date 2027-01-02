@@ -7,7 +7,7 @@ layout has not been measured yet is the plan prepared off the GUI thread
 """
 from dataclasses import replace
 import threading
-from time import perf_counter
+from time import perf_counter, sleep
 import weakref
 
 from PySide6.QtGui import QUndoCommand
@@ -49,11 +49,11 @@ def prepare_plan(revision, cue_ids, language, changes, *, mode='absolute', refer
                           cache=cache)
 
 
-def summarize_geometry(project, cues, language):
+def summarize_geometry(project, cues, language, first=None):
+    """The first caption's values and what differs from them (``first``: from the captions before these)."""
     from .caption_layer_transform import GEOMETRY, GeometryBatch
 
     batch = GeometryBatch(project)
-    first = None
     mixed = set()
     for cue in cues:
         value = batch.values(cue, 'original' if language == 'linked' else language)
@@ -69,10 +69,10 @@ def summarize_geometry(project, cues, language):
 
 
 def prepare_summary_job(payload):
-    revision, cue_ids, language = payload
+    revision, cue_ids, language, *before = payload
     project = _geometry_project(revision)
     lookup = {cue.id: cue for cue in project.cues}
-    return summarize_geometry(project, (lookup[key] for key in cue_ids if key in lookup), language)
+    return summarize_geometry(project, (lookup[key] for key in cue_ids if key in lookup), language, *before)
 
 
 def prepare_geometry_job(payload):
@@ -85,30 +85,110 @@ def prepare_geometry_job(payload):
     return measure(project, [lookup[key] for key in cue_ids if key in lookup])
 
 
-def _queue_measurement(panel, job, payload, completed, name):
+# A measurement takes about 5 ms for a caption with its translation, so minutes for a long
+# project. Saving, checking and the preview use the same worker process: it is taken for this
+# long at a time, and whoever waits for it goes first.
+PART_SECONDS = .3
+SMALLEST_PART, LARGEST_PART = 16, 8192
+# Without that process it runs beside the window, which gets Python back in between.
+BESIDE_THE_WINDOW_SECONDS = .02
+
+
+def _parts(revision, cue_ids):
+    """``part(at, count)``: these captions as a revision of their own, and their ids; None after the last."""
+    narrow = _geometry_revision(revision)
+    cues = {cue.id: cue for cue in narrow.cues}
+    ids = [key for key in cue_ids if key in cues]
+    translations = thaw_json(narrow.generation_metadata) if narrow.generation_metadata else None
+    translations = (translations or {}).get('translations') or {}
+    # Everything but the captions and their translations is the same for each part.
+    shared = replace(narrow, cues=(), generation_metadata=FrozenMap(()))
+    from ..timeline.studio_edit_sequence import source_cue_id_of
+
+    def part(at, count):
+        chosen = tuple(ids[at:at + count])
+        if not chosen:
+            return None
+        texts = {}
+        for key in chosen:
+            for name in (key, source_cue_id_of(key)):
+                if name in translations:
+                    texts[name] = translations[name]
+        return replace(shared, cues=tuple(cues[key] for key in chosen),
+                       generation_metadata=FrozenMap((('translations', freeze_json(texts)),))), chosen
+    return part
+
+
+def _measure_in_parts(job, revision, cue_ids, join, is_cancelled):
+    """``job`` over ``cue_ids``, part by part; ``join(part's answer)`` says whether to go on."""
+    from ..system.resident_worker import shared_worker
+
+    part = _parts(revision, cue_ids)
+    at, count = 0, SMALLEST_PART
+    while not is_cancelled() and (piece := part(at, count)) is not None:
+        payload, answer = (*piece, *join.arguments()), None
+        worker = shared_worker()
+        if worker is not None:
+            answer = worker.call("twobyteasr.caption_style.bulk_transform_preparation:" + job.__name__, payload,
+                                 discard_if=is_cancelled, lets_others_first=True)
+        if is_cancelled():
+            return
+        if answer is not None:
+            seconds, wanted, smallest = worker.last_ms / 1000, PART_SECONDS, SMALLEST_PART
+        else:
+            started = perf_counter()
+            answer = job(payload)
+            seconds, wanted, smallest = perf_counter() - started, BESIDE_THE_WINDOW_SECONDS, 1
+            sleep(seconds)
+        if not join(answer):
+            return
+        at += count
+        count = round(count * max(.25, min(4., wanted / max(seconds, .001))))
+        count = max(smallest, min(LARGEST_PART, count))
+
+
+class _Snapshot:
+    """Every caption's layers."""
+
+    def __init__(self):
+        self.value = {}
+
+    def arguments(self):
+        return ()
+
+    def __call__(self, answer):
+        self.value.update(answer)
+        return True
+
+
+class _Summary:
+    """The first caption's values, and which of them differ further on."""
+
+    def __init__(self, language):
+        self.language, self.value = language, (None, set())
+
+    def arguments(self):
+        return self.language, self.value[0]
+
+    def __call__(self, answer):
+        from .caption_layer_transform import GEOMETRY
+
+        self.value = answer[0], self.value[1] | answer[1]
+        return self.value[1] != GEOMETRY
+
+
+def _queue_measurement(panel, job, revision, cue_ids, join, completed, name):
     from PySide6.QtCore import QTimer
-    from shiboken6 import isValid
 
     cancelled = threading.Event()
     finished = threading.Event()
     answer = None
 
-    def is_cancelled():
-        return cancelled.is_set() or not isValid(panel)
-
     def prepare():
         nonlocal answer
         try:
-            from ..system.resident_worker import shared_worker
-
-            worker = shared_worker()
-            if worker is not None and not is_cancelled():
-                answer = worker.call(
-                    "twobyteasr.caption_style.bulk_transform_preparation:" + job.__name__,
-                    payload, cancel_check=is_cancelled,
-                )
-            if answer is None and not is_cancelled():
-                answer = job(payload)
+            _measure_in_parts(job, revision, cue_ids, join, cancelled.is_set)
+            answer = join.value
         except Exception:
             answer = None
         finally:
@@ -116,13 +196,16 @@ def _queue_measurement(panel, job, payload, completed, name):
 
     timer = QTimer(panel)
     timer.setInterval(16)
+    # The timer goes with the panel. Neither its call nor the thread holds the panel itself:
+    # a widget must die on this thread, and not because its own timer was the last to know it.
+    timer.destroyed.connect(lambda *_: cancelled.set())
 
     def collect():
         if not finished.is_set() and not cancelled.is_set():
             return
         timer.stop()
         timer.deleteLater()
-        if not cancelled.is_set() and isValid(panel):
+        if not cancelled.is_set():
             completed(answer)
 
     timer.timeout.connect(collect)
@@ -133,13 +216,13 @@ def _queue_measurement(panel, job, payload, completed, name):
 
 def queue_geometry_summary(panel, revision, cue_ids, language, completed):
     """Measure a large inspector selection without owning the GUI thread."""
-    return _queue_measurement(panel, prepare_summary_job, (_geometry_revision(revision), cue_ids, language),
+    return _queue_measurement(panel, prepare_summary_job, revision, cue_ids, _Summary(language),
                               completed, "caption-transform-summary")
 
 
 def queue_geometry_measurement(panel, revision, cue_ids, completed):
     """Measure both layers of many captions off the GUI thread; ``completed(snapshot or None)``."""
-    return _queue_measurement(panel, prepare_geometry_job, (_geometry_revision(revision), tuple(cue_ids)),
+    return _queue_measurement(panel, prepare_geometry_job, revision, tuple(cue_ids), _Snapshot(),
                               completed, "caption-transform-geometry")
 
 
@@ -222,7 +305,7 @@ class BulkTransformCommand(QUndoCommand):
         if state_before is not None:
             from copy import deepcopy
 
-            self._state_added = {key: deepcopy(value) for key, value in self.project.studio_state.items()
+            self._state_added = {key: deepcopy(self.project.studio_state[key]) for key in self.project.studio_state
                                  if key not in state_before}
         # The first publisher supplies its prepared summary. Later undo/redo
         # refresh the transform card for the current selection.

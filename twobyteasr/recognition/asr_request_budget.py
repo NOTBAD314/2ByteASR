@@ -10,6 +10,13 @@ class SubmissionUncertain(Exhausted):
     """A POST timed out without proof that the server rejected it."""
 
 
+class UnreadableReply(SubmissionUncertain):
+    """The server answered 200 in a shape that holds no transcript we can read.
+
+    It has been charged. The same request gets the same shape again, so the
+    range is left as a gap to re-run by hand instead of being paid for again."""
+
+
 class AccountRefused(RuntimeError):
     """The key or the balance was refused: the next request gets the same answer."""
 

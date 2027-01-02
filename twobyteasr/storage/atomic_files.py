@@ -4,16 +4,33 @@ Formerly ``twobyteasr/theme_persistence.py``: it started with theme drafts
 but is now the shared atomic writer for model, download, speaker and design
 records.
 """
+from contextlib import contextmanager
+from contextvars import ContextVar
 import os
 from pathlib import Path
 import time
 import uuid
 
+_check = ContextVar("replace_atomic_check", default=None)
+
+
+@contextmanager
+def checked_before_each_try(check):
+    """``check`` runs before every attempt: while a share lock is waited out another program can save the file."""
+    token = _check.set(check)
+    try:
+        yield
+    finally:
+        _check.reset(token)
+
 
 def replace_atomic(temporary, target):
     """Publish complete bytes, waiting out a Windows share lock (virus scanner, sync tool) for 0.6 s."""
+    check = _check.get()
     for attempt in range(7):
         try:
+            if check is not None:
+                check()
             from .guarded_publish import publish_if_guarded
             if not publish_if_guarded(temporary, target):
                 os.replace(temporary, target)

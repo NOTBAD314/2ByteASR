@@ -543,20 +543,47 @@ def _media_end(project):
 
 
 def _parse_json(content):
+    from ..providers.ai_providers import without_contradictions
+    read = without_contradictions(set())        # a key with two values answers nothing
     text = str(content or '').strip()
     if text.startswith('```'):
         text = re.sub(r'^```[a-zA-Z]*\s*|\s*```$', '', text)
     try:
-        value = json.loads(text)
+        value = json.loads(text, object_pairs_hook=read)
     except ValueError:
         match = re.search(r'\{.*\}', text, re.S)
         if not match:
             raise ValueError('AI 的回复不是 JSON') from None
-        value = json.loads(match.group(0))
+        value = json.loads(match.group(0), object_pairs_hook=read)
     rows = value.get('results') if isinstance(value, dict) else value
     if not isinstance(rows, list):
         raise ValueError('AI 的回复缺少 results 列表')
     return [row for row in rows if isinstance(row, dict)]
+
+
+def _by_id(rows, decision):
+    """The answer to each question. Two answers that decide differently are none: the item stays for a person."""
+    from ..providers.ai_providers import _same_json
+    answers = {}
+    for row in rows:
+        key = str(row.get('id'))
+        if key in answers and not _same_json(answers[key].get(decision), row.get(decision)):
+            answers[key] = {}
+        answers.setdefault(key, row)
+    return answers
+
+
+def _choice(value):
+    """The number of the chosen reading; 0.9 and true name none (they were read as 0 and 1)."""
+    if isinstance(value, str) and re.fullmatch(r'\s*-?\d{1,4}\s*', value):
+        return int(value)
+    if type(value) is int or type(value) is float and value.is_integer():
+        return int(value)
+    return -2
+
+
+LOCKED_REASON = '字幕已锁定，请先解锁'
+UNHEARD_REASON = '识别服务没有给出这一句的时间，AI 听不到声音，请试听后调整'
 
 
 class _Runner:
@@ -570,6 +597,13 @@ class _Runner:
         self.requests = 0
         self.resolved = set()
         self.models = {}
+        from ..studio.studio_text_tools import locked_caption_ids, locked_tracks
+        self.locked_ids, self.locked_tracks = locked_caption_ids(project), locked_tracks(project)
+
+    def locked(self, *cues):
+        """A result that comes back never changes a caption the user locked (decided 2026-12-27)."""
+        from ..studio.studio_text_tools import cue_locked
+        return any(cue is not None and cue_locked(cue, self.locked_ids) for cue in cues)
 
     def check(self):
         if self.cancelled():
@@ -636,7 +670,11 @@ def _fix_stage(runner, category, result):
         if status == 'proposals_pending':
             before = {cue.id: copy.deepcopy(cue) for cue in project.cues}
             touched = []
-            for row in executed.get('proposals') or ():
+            rows = executed.get('proposals') or ()
+            if runner.locked(*(_find(project, str(row.get('cue_id'))) for row in rows)):
+                result.leave(1, LOCKED_REASON)      # the suggestion waits, as in Studio
+                continue
+            for row in rows:
                 cue = _find(project, str(row.get('cue_id')))
                 if cue is None or cue.text != row.get('original'):
                     continue
@@ -733,6 +771,9 @@ def _fix_timing(runner, category, result, *, fast):
             result.leave(1, '字幕已经变了，找不到原来那条')
             continue
         cue = _find(project, ids[0])
+        if runner.locked(cue):
+            result.leave(1, LOCKED_REASON)
+            continue
         duration = cue.end_ms - cue.start_ms
         if fast:
             length = text_length(cue.text)
@@ -771,11 +812,19 @@ def _fix_boundary(runner, category, result):
         result.leave(category.capped, f'超过一次最多处理 {LIMITS["boundary"]} 条，先做了前 {LIMITS["boundary"]} 条')
     order = {cue.id: index for index, cue in enumerate(sorted(project.cues, key=lambda c: (c.start_ms, c.end_ms, c.id)))}
     ordered = sorted(project.cues, key=lambda c: (c.start_ms, c.end_ms, c.id))
-    wanted, owners = set(), {}
+    wanted, owners, waiting = set(), {}, set()
     for row in rows:
         ids = [key for key in row.get('cue_ids') or () if key in order]
         if not ids:
             result.leave(1, '字幕已经变了，找不到原来那条')
+            continue
+        if runner.locked(*(ordered[order[key]] for key in ids)):
+            result.leave(1, LOCKED_REASON)
+            waiting.add(id(row))
+            continue
+        if row.get('time_missing'):         # no word times: nothing here could measure this caption
+            result.leave(1, UNHEARD_REASON)
+            waiting.add(id(row))
             continue
         for key in ids:
             position = order[key]
@@ -788,7 +837,8 @@ def _fix_boundary(runner, category, result):
     runner.emit('boundary', 0, len(rows), '请 AI 重挑断点')
     runner.check()
     outcome = runner.refine(cues, project, runner.cancelled)
-    runner.requests += len(outcome.requests or ()) or 1
+    runner.requests += len(outcome.requests or ()) or (0 if getattr(outcome, 'recovered', None) else 1)
+    runner.line_breaks = outcome
     runner.check()
     actions = {action.cue_id: action for action in outcome.actions}
     positions = {cue.id: index for index, cue in enumerate(project.cues)}
@@ -798,7 +848,7 @@ def _fix_boundary(runner, category, result):
         action = actions.get(unit.cue.id)
         originals = [_find(project, cue.id) for cue in unit.originals]
         ids = {cue.id for cue in unit.originals}
-        if action is None or any(cue is None for cue in originals):
+        if action is None or any(cue is None for cue in originals) or runner.locked(*originals):
             continue
         if action.action == 'keep':
             handled |= ids
@@ -821,7 +871,7 @@ def _fix_boundary(runner, category, result):
             runner.change(result, 'boundary', before, after, note='AI 重挑断点（字没改）')
     for row in rows:
         ids = [key for key in row.get('cue_ids') or () if key in order]
-        if not ids:
+        if not ids or id(row) in waiting:
             continue
         if all(key in handled for key in ids):
             result.fixed += 1
@@ -845,6 +895,18 @@ SPEECH_SYSTEM = (
     '只返回 JSON：{"results":[{"id":"…","verdict":"speech","text":"…","reason":"一句话"}]}')
 
 
+def _reading_in_caption(project, current, reading):
+    """The chosen words with the punctuation, spaces and line breaks the caption already has.
+
+    A recognizer's reading has none of the marks a person typed; written as it
+    is, it deleted them together with the word it was chosen for."""
+    from ..glossary.studio_glossary_review import transplant_model_edits
+    from ..subtitle_rules.language_rules import language_scope, project_language
+    with language_scope(project_language(project)):
+        text = transplant_model_edits(current, reading)
+    return reading if text is None else text
+
+
 def _fix_text(runner, category, result):
     from ..subtitle_rules.studio_qc import review_candidates, terminology_from_project
     project = runner.project
@@ -862,6 +924,9 @@ def _fix_text(runner, category, result):
             result.leave(1, '这一项跨了几条字幕，兔白不敢拼，留给你')
             continue
         cue = _find(project, ids[0])
+        if runner.locked(cue):
+            result.leave(1, LOCKED_REASON)
+            continue
         candidates = [item.text for item in review_candidates(project, cue)
                       if not item.context_only and item.text and item.text != cue.text]
         if not candidates:
@@ -883,7 +948,7 @@ def _fix_text(runner, category, result):
         batch = items[start:start + TEXT_BATCH]
         runner.emit('text', start, len(items), '请 AI 对照几个模型的写法')
         try:
-            answers = {str(row.get('id')): row for row in runner.ask_json(TEXT_SYSTEM, dict(items=batch))}
+            answers = _by_id(runner.ask_json(TEXT_SYSTEM, dict(items=batch)), 'choice')
         except RepairCancelled:
             raise
         except Exception as exc:  # noqa: BLE001 - this batch stays for a person
@@ -893,18 +958,16 @@ def _fix_text(runner, category, result):
         for item in batch:
             row, cue, candidates = lookup[item['id']]
             answer = answers.get(item['id']) or {}
-            try:
-                choice = int(answer.get('choice'))
-            except (TypeError, ValueError):
-                choice = -2
+            choice = _choice(answer.get('choice'))
             if choice == -1:
                 result.fixed += 1
                 runner.resolved.add(row.get('issue_id'))
             elif 0 <= choice < len(candidates) and _find(project, cue.id) is cue:
                 before = _cue_row(cue)
-                cue.text = candidates[choice]
-                runner.change(result, 'text', [before], [_cue_row(cue)],
-                              note=str(answer.get('reason') or '对照几个模型后改用这个写法')[:80])
+                cue.text = _reading_in_caption(project, cue.text, candidates[choice])
+                if cue.text != before['text']:
+                    runner.change(result, 'text', [before], [_cue_row(cue)],
+                                  note=str(answer.get('reason') or '对照几个模型后改用这个写法')[:80])
                 result.fixed += 1
                 runner.resolved.add(row.get('issue_id'))
             else:
@@ -942,6 +1005,9 @@ def _fix_rejected(runner, category, result):
         if cue is None or cue.text.count(row['source']) != 1:
             result.leave(1, '字幕已经变了，找不到原来那条')
             continue
+        if runner.locked(cue):
+            result.leave(1, LOCKED_REASON)
+            continue
         readings = [item.text for item in review_candidates(project, cue)
                     if item.text and item.sources and 'Current' not in item.sources and not item.context_only]
         names = [term.canonical for term in terms if term.canonical == row['target']]
@@ -962,7 +1028,7 @@ def _fix_rejected(runner, category, result):
         batch = items[start:start + TEXT_BATCH]
         runner.emit('rejected', start, len(items), '请 AI 再看一次被拦下的改法')
         try:
-            answers = {str(row.get('id')): row for row in runner.ask_json(REJECTED_SYSTEM, dict(items=batch))}
+            answers = _by_id(runner.ask_json(REJECTED_SYSTEM, dict(items=batch)), 'decision')
         except RepairCancelled:
             raise
         except Exception as exc:  # noqa: BLE001 - this batch stays for a person
@@ -1159,7 +1225,7 @@ def _fix_speech(runner, category, result):
                         after=nxt.text if nxt else '', overlapping=[c.text for c in overlap])
                    for i, (row, text, prev, nxt, overlap) in enumerate(batch)]
         try:
-            answers = {str(r.get('id')): r for r in runner.ask_json(SPEECH_SYSTEM, dict(items=payload))}
+            answers = _by_id(runner.ask_json(SPEECH_SYSTEM, dict(items=payload)), 'verdict')
         except RepairCancelled:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -1188,8 +1254,12 @@ def _fix_speech(runner, category, result):
                 result.leave(1, '这段夹在两条字幕之间太窄，放不下新字幕')
                 continue
             neighbour = previous or following
+            speaker = neighbour.speaker_id if neighbour else (project.speakers[0].id if project.speakers else 'S00')
+            if speaker in runner.locked_tracks:         # it takes no caption in, as on the timeline
+                result.leave(1, '轨道已锁定，请先解锁')
+                continue
             cue = StudioCue(id='ai-' + uuid.uuid4().hex[:10], start_ms=low, end_ms=high, text=final,
-                            speaker_id=neighbour.speaker_id if neighbour else (project.speakers[0].id if project.speakers else 'S00'),
+                            speaker_id=speaker,
                             style_id=neighbour.style_id if neighbour else 'default', original_text=final)
             cue.validate()
             if any(other.start_ms < cue.end_ms and cue.start_ms < other.end_ms for other in project.cues):
@@ -1230,9 +1300,10 @@ def _default_transcribe(clip, regions, backend):
 
 
 def _default_refine(cues, project, cancelled):
+    from ..subtitle_rules.line_break_answers import LineBreakAnswers
     from ..subtitle_rules.sentence_refine import refine_cues_with_llm
     return refine_cues_with_llm(cues, project=project, runtime_settings=_settings(), cancel_check=cancelled,
-                                boundary_only=True, batch_size=40, max_attempts=2)
+                                boundary_only=True, batch_size=40, max_attempts=2, answers=LineBreakAnswers(project.project_id))
 
 
 def _default_stage_execute(project, report, unit, cancelled):
@@ -1306,6 +1377,9 @@ def run_repair(plan, selected, *, cancelled=lambda: False, progress=None, ask=No
     runner.check()
     for cue in project.cues:
         cue.validate()
+    answers = getattr(getattr(runner, 'line_breaks', None), 'answers', None)
+    if answers is not None:
+        answers.used(list(answers.questions))
     return RepairResult(project, results, set(filter(None, runner.resolved)), runner.requests,
                         started, time.monotonic() - clock, runner.models)
 
@@ -1345,9 +1419,12 @@ def text_change_ids(result):
 def commit_repair(plan, result, *, approved_text_ids=()):
     """Back up the original bytes, then save the repaired copy. Returns the record."""
     from ..projects import before_upgrade
+    from ..projects.project_disk import write_lock
+    from ..projects.save_lock import only_writer
     from ..projects.recognition_evidence_store import publish_staged
     from ..projects.studio_project import PROJECT_SUFFIX, load_project, save_project
     from ..projects.outside_step import OutsideStep
+    from ..storage.atomic_files import checked_before_each_try, replace_atomic
     required = text_change_ids(result)
     if required != set(approved_text_ids):
         raise ValueError('請先採用這次列出的文字建議')
@@ -1383,7 +1460,12 @@ def commit_repair(plan, result, *, approved_text_ids=()):
             raise ValueError('兔白保存前工程被改过，结果没有写入')
         publish_staged(staging, path)     # first: the project refers to these files
         before_upgrade.keep(path)
-        os.replace(staged, path)
+
+        def unchanged():                  # both steps above take time, and so does waiting for a held file
+            if file_identity(path) != plan.file_identity:
+                raise ValueError('兔白保存前工程被改过，结果没有写入')
+        with write_lock(path), only_writer(path), checked_before_each_try(unchanged):
+            replace_atomic(staged, path)
     _log('completion.ai_repair.saved', project, record)
     return record
 

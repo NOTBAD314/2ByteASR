@@ -335,6 +335,8 @@ def lyrics_words(project, cue) -> list[WordTime]:
     """
     from ..projects.subtitle_import import IMPORT_KEY
     source = ((project.generation_metadata.get(IMPORT_KEY) or {}).get("cues") or {}).get(cue.id) or {}
+    if now := _sung_at_this_speed(project, cue):
+        return now
     words = source.get("words") or ()
     if source.get("role") != "lyrics" or not words:
         return []
@@ -347,6 +349,14 @@ def lyrics_words(project, cue) -> list[WordTime]:
     begin = cue.start_ms - moved
     return [WordTime(t.start(), t.end(), int(w["start_ms"]) - begin, int(w["end_ms"]) - begin)
             for t, w in zip(terms, words)]
+
+
+def _sung_at_this_speed(project, cue) -> list[WordTime]:
+    """Lyrics on a clip at another speed are sung at other times than they were measured at. ``clip_speed`` notes them."""
+    receipt = ((project.studio_state.get("caption_timeline") or {}).get("instances") or {}).get(cue.id) or {}
+    times, terms = receipt.get("lyrics_word_times") or (), list(_TERMS.finditer(cue.text.replace("’", "'")))
+    begin = cue.start_ms - int(receipt.get("word_clock_offset_ms") or 0)
+    return [WordTime(t.start(), t.end(), a - begin, b - begin) for t, (a, b) in zip(terms, times)] if len(terms) == len(times) else []
 
 
 def measured_words(project, cue) -> tuple[list[WordTime], str]:

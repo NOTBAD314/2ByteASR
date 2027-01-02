@@ -245,6 +245,12 @@ def _save(path: Path, payload) -> None:
     save(path, payload)
 
 
+def _keep(path: Path, payload) -> bool:
+    """Save what MOSI has already answered; a full disk does not throw a paid answer away."""
+    from .cloud_asr_jobs import keep
+    return keep(path, payload)
+
+
 def validate_result(payload) -> None:
     """The result's shape. Times are checked per segment by ``usable_segments``."""
     if not isinstance(payload, dict):
@@ -262,6 +268,19 @@ REPAIR_KINDS = ('clipped', 'outside', 'reversed', 'invalid')
 
 def _seconds(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _placement(row: dict, duration: float) -> tuple[str, bool]:
+    """(what is wrong with a segment's time, whether it still has a place in the audio)."""
+    start, end = row.get('start'), row.get('end')
+    if not (_seconds(start) and _seconds(end)):
+        return 'invalid', False
+    if end < start:
+        return 'reversed', False
+    if start >= duration - .02 or end <= 0:
+        return 'outside', False
+    clipped = end > duration + END_TOLERANCE_SECONDS or start < -END_TOLERANCE_SECONDS
+    return ('clipped' if clipped else ''), True
 
 
 def usable_segments(payload, duration: float) -> tuple[list, dict]:
@@ -288,20 +307,12 @@ def usable_segments(payload, duration: float) -> tuple[list, dict]:
         if not str(row.get('text') or '').strip():
             continue
         repair['segments'] += 1
-        start, end = row.get('start'), row.get('end')
-        if not (_seconds(start) and _seconds(end)):
-            kind = 'invalid'
-        else:
-            start, end = float(start), float(end)
+        kind, placed = _placement(row, duration)
+        if kind != 'invalid':
+            start, end = float(row['start']), float(row['end'])
             latest = repair['latest_end']
             repair['latest_end'] = round(end if latest is None else max(latest, end), 3)
-            if end < start:
-                kind = 'reversed'
-            elif start >= duration - .02 or end <= 0:
-                kind = 'outside'
-            else:
-                kind = ('clipped' if end > duration + END_TOLERANCE_SECONDS or start < -END_TOLERANCE_SECONDS
-                        else '')
+            if placed:
                 kept.append(dict(row, start=max(0.0, start), end=min(float(duration), end)))
         if kind:
             repair[kind] += 1
@@ -451,8 +462,27 @@ def _remote_error(message: str, category: str, state: dict, segment) -> ASRProto
     return error
 
 
-def result_rows(payload, *, offset: float, duration: float) -> list:
-    """Provider segments -> reference rows on the task clock (offset added once)."""
+def set_aside(payload, duration: float) -> list:
+    """The segments with text that ``usable_segments`` leaves out, or clips to less time than their
+    words take, as MOSI sent them and with their place among the segments with text."""
+    from ..recognition.held_sentences import NO_TIME, OUTSIDE, as_sent, shortest_time
+    left_out, position = [], 0
+    for row in payload.get('segments') or []:
+        if not isinstance(row, dict) or not str(row.get('text') or '').strip():
+            continue
+        kind, placed = _placement(row, duration)
+        if not placed or kind == 'clipped' and min(duration, row['end']) - max(0, row['start']) < shortest_time(row['text']):
+            left_out.append(dict(position=position, text=str(row['text']), speaker=row.get('speaker'),
+                                 reason=NO_TIME if kind in ('invalid', 'reversed') else OUTSIDE,
+                                 sent_times=[[as_sent(row.get('start')), as_sent(row.get('end'))]]))
+        position += 1
+    return left_out
+
+
+def result_rows(payload, *, offset: float, duration: float, held=None, sent=None) -> list:
+    """Provider segments -> reference rows on the task clock (offset added once).
+
+    ``sent``: the result as it came; what has no place in it goes to ``held``."""
     from ..recognition.asr import _api_transcription_rows
     segments = []
     for row in payload.get('segments') or []:
@@ -466,7 +496,13 @@ def result_rows(payload, *, offset: float, duration: float) -> list:
         segments.append(segment)
     converted = {'text': str(payload.get('text') or ''), 'segments': segments, 'words': [],
                  'timestamp_source': 'mosi_native'}
-    return _api_transcription_rows(converted, dict(start=offset, end=offset + duration))
+    if held is not None and sent is not None:
+        converted['set_aside'] = aside = set_aside(sent, duration)
+        said = [row for row in sent.get('segments') or [] if isinstance(row, dict) and str(row.get('text') or '').strip()]
+        placed = [position for position, row in enumerate(said) if _placement(row, duration)[1]]
+        gone = {row['position'] for row in aside}
+        converted['segments'] = [row for row, position in zip(segments, placed) if position not in gone]
+    return _api_transcription_rows(converted, dict(start=offset, end=offset + duration), held)
 
 
 # 安全取消 stopped the upload before MOSI had the whole request: nothing was
@@ -562,9 +598,11 @@ def submit(audio, endpoint, *, client, state_path: Path, state: dict, check=lamb
     state.update(task_id=task_id, status=str(body.get('status') or 'PENDING'),
                  retry_after=int(retry_after) if isinstance(retry_after, (int, float)) else None,
                  submitted_at=time.time())
-    _save(state_path, state)
-    _record_event('remote_task_accepted', request_key=state_path.parent.name,state_path=str(state_path),
-        client_request_id=state['client_request_id'],task_id=task_id,status=state['status'])
+    try:
+        _save(state_path, state)
+    finally:       # MOSI has it, whether or not this disk could note it
+        _record_event('remote_task_accepted', request_key=state_path.parent.name,state_path=str(state_path),
+            client_request_id=state['client_request_id'],task_id=task_id,status=state['status'])
     return state
 
 
@@ -597,7 +635,7 @@ def poll(endpoint, *, client, state_path: Path, state: dict, duration: float, ch
             # ask the same task again with backoff, never submit again.
             network_failures += 1
             state.update(last_poll_error=type(exc).__name__, last_poll_at=time.time())
-            _save(state_path, state)
+            _keep(state_path, state)
             if network_failures > POLL_NETWORK_RETRIES or time.monotonic() >= deadline:
                 category = 'tls_certificate' if isinstance(exc, requests.exceptions.SSLError) else 'network'
                 raise ASRProtocolError(('HTTPS 证书校验失败' if category == 'tls_certificate' else '网络连接中断')
@@ -622,7 +660,7 @@ def poll(endpoint, *, client, state_path: Path, state: dict, duration: float, ch
         body = _json(response)
         if response.status_code == 404:
             state.update(status='UNKNOWN', last_poll_at=time.time())
-            _save(state_path, state)
+            _keep(state_path, state)
             raise _remote_error('MOSI 查不到这个任务（task_not_found）；未自动重新提交。', 'remote_unknown', state, segment)
         if response.status_code != 200:
             category, message = classify_http_error(response.status_code, body)
@@ -639,7 +677,7 @@ def poll(endpoint, *, client, state_path: Path, state: dict, duration: float, ch
             state['remote_error'] = redact_diagnostics(json.dumps({} if error is None else error, ensure_ascii=False))[:500]
             state['remote_reason'] = details['remote_reason'] = remote_reason(body)
             state['remote_blocked'] = guardrail_blocked(error)
-        _save(state_path, state)
+        _keep(state_path, state)
         progress(status, 0, 1, details)
         if status == 'FAILED':
             detail = failure_detail(state, segment)
@@ -729,6 +767,14 @@ def _submit_request(audio, endpoint, root: Path, state: dict, *, client, check, 
             if exc.category != 'rate_limited' or time.monotonic() >= deadline:
                 raise
             if on_rate_limit is not None:on_rate_limit()
+        except OSError as exc:
+            if not state.get('task_id'):
+                raise
+            # Accepted and paid; only its number could not be written. Wait for the answer now: a later
+            # start would know nothing but 「sent, answer unknown」.
+            import logging
+            logging.getLogger(__name__).warning('MOSI 任务编号未保存，继续等待本次结果：%s', exc)
+            return state
         finally:
             if timings is not None:
                 timings['encode_upload_submit_seconds'] += _phase_clock() - began
@@ -757,13 +803,13 @@ def _wait_request(audio, endpoint, root: Path, state: dict, *, client, check, pr
             # remote task, which may still finish and be billed.
             state['local_cancel_requested'] = True
             state['remote_cancel_supported'] = False
-            _save(state_path, state)
+            _keep(state_path, state)
             progress('local_cancel_remote_continues', 0, 1)
         raise
     finally:
         if timings is not None:
             timings['remote_wait_and_result_seconds'] = _phase_clock() - began
-    _save(raw_path, payload)
+    _keep(raw_path, payload)
     from .api_usage import record_api_call
     record_api_call(stage='asr', provider=endpoint.get('provider', ''), model=MODEL, request_mode='mosi_async',
                     usage=payload.get('usage') if isinstance(payload, dict) else None)
@@ -903,6 +949,16 @@ def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, 
                sleep=time.sleep, max_wait=7200.0, restart_terminal=False, on_rows=None,
                parallel=PARALLEL_REQUESTS, resplit_blocked=False, on_timing=None,
                upload_parallel=1, adaptive_ceiling=None) -> list:
+    """One process at a time runs a job (``JobLease``); see :func:`_transcribe`."""
+    from .cloud_asr_jobs import JobLease
+    with JobLease(check=check, progress=progress, sleep=sleep, max_wait=max_wait) as lease:
+        return _transcribe(audio, endpoint, cache_root, lease, client=client, check=check, progress=progress, sleep=sleep,
+                           max_wait=max_wait, restart_terminal=restart_terminal, on_rows=on_rows, parallel=parallel,
+                           on_timing=on_timing, upload_parallel=upload_parallel, adaptive_ceiling=adaptive_ceiling)
+
+
+def _transcribe(audio, endpoint, cache_root, lease, *, client, check, progress, sleep, max_wait, restart_terminal, on_rows,
+                parallel, on_timing, upload_parallel, adaptive_ceiling) -> list:
     """Run (or resume) all requests for the task audio; rows on the task clock.
 
     Requests are uploaded in order, one at a time, while at most ``parallel``
@@ -929,7 +985,9 @@ def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, 
     if not prepared and (samples.ndim != 1 or not len(samples) or not np.isfinite(samples).all()):
         raise ASRProtocolError('MOSS Pro 云端输入必须是有效的 16kHz 单声道音频。', 'input_limit')
     endpoint = dict(endpoint, url=normalize_api_base(endpoint.get('url')))
-    root = job_root(audio, endpoint, cache_root, same_request=same_requests(endpoint))
+    root = job_root(audio, endpoint, cache_root, same_request=same_requests(endpoint), lease=lease)
+    # 「重新提交」 was confirmed for the state seen before the wait, not for what the other run left.
+    restart_terminal = restart_terminal and not lease.waited
     prior=[]
     if prepared:
         ranges=samples.ranges
@@ -954,6 +1012,8 @@ def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, 
     from ..recognition.run_context import get_runtime_context
     requested_language = get_runtime_context().requested_language
     lock = threading.Lock()
+    from ..recognition import held_sentences
+    held = held_sentences.Ledger(provider=PROVIDER, model=MODEL)
     converted = [None] * total
     timings = [dict(provider=PROVIDER, model=MODEL, request_index=i, request_total=total,
                     audio_seconds=None, cache_hit=False, submit_requests=0, poll_requests=0,
@@ -975,17 +1035,20 @@ def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, 
         try:
             kept, repair = usable_segments(payload, (end - start) / 16000)
         except ASRProtocolError as exc:
+            if isinstance(payload.get('segments'), list):
+                result_rows(dict(payload, segments=[]), offset=start / 16000, duration=(end - start) / 16000, held=held, sent=payload)
             where = segment_label(segment)
             raise ASRProtocolError((where + '：' if where else '') + str(exc), exc.category) from None
         if timing_changed(repair):
             # MOSI's own result stays in result.json; what was clipped or
             # left out is kept beside it and reported (2026-10-25).
-            _save(folder / 'timing-repair.json', dict(repair, segment=[index + 1, total],
+            _keep(folder / 'timing-repair.json', dict(repair, segment=[index + 1, total],
                                                       range=[start / 16000, end / 16000]))
             _record_event('cloud_asr_timing_repaired', provider=PROVIDER, segment=[index + 1, total],
                           start=round(start / 16000, 3), end=round(end / 16000, 3),
                           **{key: value for key, value in repair.items() if key != 'examples'})
-        rows = result_rows(dict(payload, segments=kept), offset=start / 16000, duration=(end - start) / 16000)
+        rows = result_rows(dict(payload, segments=kept), offset=start / 16000, duration=(end - start) / 16000,
+                           held=held, sent=payload)
         from ..recognition.language_diagnostics import transcript_language_sample
         from ..subtitle_rules.language_rules import normalize_language, TASK_LANGUAGES
         detected = normalize_language(payload.get('language'))
@@ -1165,10 +1228,11 @@ def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, 
             done, pending = wait_futures(pending, timeout=.1, return_when=FIRST_COMPLETED)
             for future in done:
                 future.result()
+    held_sentences.announce(held.rows())
     if errors:
         raise errors[0]
     if total > 1:
-        _save(root / 'speaker-scope.json', dict(requests=total, cross_request_identity='unconfirmed',
+        _keep(root / 'speaker-scope.json', dict(requests=total, cross_request_identity='unconfirmed',
               note='每段请求的说话人编号只在该段内有效；跨段是否同一人需要人工确认。'))
     return [row for rows in converted for row in rows]
 

@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from . import held_sentences
 from .run_context import ContextExecutor as ThreadPoolExecutor
 
 from twobyteasr.recognition.run_context import get_runtime_context
@@ -725,6 +726,7 @@ def complete_media_run(
                             "asr_provisional_cues": list(getattr(runtime_context, "asr_provisional_cues", ()) or ()),
                             "speaker_recovery": dict(getattr(runtime_context, "speaker_recovery", {}) or {}),
                             "speech_coverage": copy.deepcopy(runtime_context.speech_coverage),
+                            **held_sentences.project_state(runtime_context, audio_seconds),
                             "transcript_acceptance": copy.deepcopy(getattr(runtime_context, "transcript_acceptance", {}) or {}),
                             "terminology_status": dict(getattr(runtime_context,"terminology_status",{}) or {}),
                             "polishing_summary": dict(getattr(runtime_context,"polishing_summary",{}) or {}),

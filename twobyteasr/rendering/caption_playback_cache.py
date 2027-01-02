@@ -360,13 +360,14 @@ def _caption_source_project(revision):
 
 
 def _caption_display_project(source, display):
+    from ..projects.document_read import EDIT_JOURNAL_KEY, state_copy
     from ..projects.studio_project import SubtitleProject
     from ..subtitle_rules.punctuation_style import mark_cues_styled
     project = SubtitleProject(project_id=source.project_id, media=source.media, cues=display,
         styles=source.styles, speakers=source.speakers, effects=source.effects,
         asr_evidence=source.asr_evidence,   # which word sources exist, not their rows
         style_recipes=source.style_recipes, generation_metadata=source.generation_metadata,
-        studio_state=dict(source.studio_state), render_settings=source.render_settings)
+        studio_state=state_copy(source.studio_state, without=(EDIT_JOURNAL_KEY,)), render_settings=source.render_settings)
     mark_cues_styled(project)  # visual snapshots of these cues must not style them again
     project._caption_display_materialized = True
     return project
@@ -537,6 +538,8 @@ class PlaybackCaptionCache(QObject):
         reference=getattr(cues,'_transport_owner',None)
         root=reference() if reference is not None else None
         if root is not None:
+            # The captions of a published revision are found in its tree: no second copy of all of them.
+            self._window_input, self._window_cues = None, {}
             from .caption_window_revision import for_ids
             return for_ids(revision,root,cue_ids)
         if isinstance(state, FrozenMap) and dict(state.items).get('show_speaker_names'):

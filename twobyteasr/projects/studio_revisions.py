@@ -41,9 +41,21 @@ class FieldChanges:
     deleted: frozenset
 
     def thaw(self):
-        value=thaw_json(self.source)
+        history=EDIT_JOURNAL_KEY not in self.deleted and all(key!=EDIT_JOURNAL_KEY for key,_ in self.replacements)
+        if isinstance(self.source,CaptionField) and self.source.key is None:
+            value=self.source.revision.field(self.source.name,history=history)
+        else:value=thaw_json(self.source)
         for key in self.deleted:value.pop(key,None)
-        for key,item in self.replacements:value[key]=thaw_json(item)
+        for key,item in self.replacements:
+            if key==EDIT_JOURNAL_KEY:
+                # Its long steps stay packed: a copy of the document shares them.
+                from .document_read import StudioState
+                from .edit_journal import held_graph
+                if (graph:=held_graph(item)) is not None:
+                    value=StudioState(value)
+                    value[key]=graph
+                    continue
+            value[key]=thaw_json(item)
         return value
 
     def without(self, key):
@@ -78,8 +90,7 @@ class CaptionField:
         return type(self),(self.revision,self.name,self.key)
 
     def thaw(self):
-        value = self.revision.field(self.name)
-        return value[self.key] if self.key is not None else value
+        return self.revision.field(self.name) if self.key is None else self.revision.value(self.name, self.key)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -576,11 +587,14 @@ class StudioRevisionStore:
         self.mapping_revision = 1
         self.visual_revision = 1
         self._cues = initial_root.tree if initial_root is not None else tuple(RenderCueDTO.capture(cue) for cue in project.cues)
-        self._manual_cue_memo = {}
+        # What each caption was written as, and its immutable copy. Two maps: a pair for every
+        # caption was one more object per caption that every full collection had to visit.
+        self._manual_cue_memo = written, captured = {}, {}
         import marshal
         for cue,dto in zip(project.cues,self._cues):
-            try:self._manual_cue_memo[cue.id]=(marshal.dumps(cue.__dict__,4),dto)
+            try:written[cue.id]=marshal.dumps(cue.__dict__,4)
             except (TypeError,ValueError):pass
+            else:captured[cue.id]=dto
         self._render_cues = self._capture_render_cues()
         self._timeline_cues = self._capture_timeline_cues()
         self._styles = tuple(RenderStyleDTO.capture(style) for style in project.styles)
@@ -656,9 +670,30 @@ class StudioRevisionStore:
         if isinstance(state,FieldDirectory):return state.frozen_map(history=history)
         if not history:
             if EDIT_JOURNAL_KEY in state:
-                state = {key: value for key, value in state.items() if key != EDIT_JOURNAL_KEY}
+                state = {key: state[key] for key in state if key != EDIT_JOURNAL_KEY}
             return self._frozen_state(state, '_render_state_memo', '_render_heavy_signatures')
-        return self._frozen_state(state, '_studio_state_memo', '_studio_heavy_signatures')
+        state, journal = self._packed_history(state)
+        frozen = self._frozen_state(state, '_studio_state_memo', '_studio_heavy_signatures')
+        if journal is None:
+            return frozen
+        # The same object while nothing changed, as ``_frozen_state`` gives.
+        whole = FrozenMap(tuple(sorted((*frozen.items, (EDIT_JOURNAL_KEY, journal)), key=lambda pair: pair[0])))
+        if whole != getattr(self, '_state_with_history', None):
+            self._state_with_history = whole
+        return self._state_with_history
+
+    def _packed_history(self, state):
+        """``(state without a packed history, that history as a save holds it)``, or ``(state, None)``.
+
+        A step that was frozen before keeps its object, so its text is not made again."""
+        from .document_read import StudioState
+        if not isinstance(state, StudioState) or state.history is None:
+            return state, None
+        from .edit_journal import JournalFreezer
+        freezer = getattr(self, '_history_freezer', None)
+        if freezer is None:
+            freezer = self._history_freezer = JournalFreezer()
+        return state.rest(), freezer.freeze(state.history)
 
     def _frozen_state(self, state, memo_name, signatures_name) -> FrozenJSON:
         import marshal
@@ -689,17 +724,17 @@ class StudioRevisionStore:
     def manual_save_cues(self):
         """Exact direct-write fence, sharing unchanged immutable cue DTOs."""
         import marshal
-        previous=self._manual_cue_memo
-        current={}
+        written,captured=self._manual_cue_memo
+        signatures,current={},{}
         result=[]
         for cue in self.project.cues:
             try:signature=marshal.dumps(cue.__dict__,4)
             except (TypeError,ValueError):signature=None
-            hit=previous.get(cue.id)
-            dto=hit[1] if signature is not None and hit is not None and hit[0]==signature else RenderCueDTO.capture(cue)
+            dto=captured[cue.id] if signature is not None and written.get(cue.id)==signature else RenderCueDTO.capture(cue)
             result.append(dto)
-            current[cue.id]=(signature,dto)
-        self._manual_cue_memo=current
+            signatures[cue.id]=signature
+            current[cue.id]=dto
+        self._manual_cue_memo=signatures,current
         return tuple(result)
 
     def _freeze_studio_state_sharing(self, state, memo=None) -> FrozenJSON:
@@ -849,10 +884,11 @@ class StudioRevisionStore:
             return FrozenMap(tuple(sorted(frozen.items())))
 
         captured = []
-        for name, value in sorted((self.project.studio_state or {}).items()):
+        state = self.project.studio_state or {}
+        for name in sorted(state):
             if name == EDIT_JOURNAL_KEY:
                 continue                       # saved with the project, never render state
-            before = old_state.get(name)
+            value, before = state[name], old_state.get(name)
             if name == KEY and isinstance(value, Mapping) and isinstance(before, FrozenMap):
                 old_timeline = dict(before.items)
                 timeline = []
@@ -1124,8 +1160,11 @@ class StudioRevisionStore:
             return self._frozen_studio_state() if state is not None else freeze_json(None)
         old=dict(previous.items)
         heavy={'caption_timeline','term_word_overrides'}
-        return FrozenMap(tuple((key, old[key] if key in heavy and key in old else _freeze_auxiliary(value, old.get(key)))
-                               for key,value in sorted(state.items())))
+        state,journal=self._packed_history(state)
+        frozen=[(key, old[key] if key in heavy and key in old else _freeze_auxiliary(value, old.get(key)))
+                for key,value in state.items()]
+        if journal is not None:frozen.append((EDIT_JOURNAL_KEY,journal))
+        return FrozenMap(tuple(sorted(frozen,key=lambda pair:pair[0])))
 
     @property
     def persistence(self) -> PersistenceRevision:

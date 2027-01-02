@@ -163,8 +163,14 @@ def transcribe(audio_path,chunks,*,publish_primary=False,cache_root=None,storage
     command=cloud_worker_command(detect_install_root())
     rows={row['id']:row for row in context.asr_provisional_cues}
     uploads=set()
+    from ..recognition import held_sentences
+    held=[]
     def forward(event):
         kind,payload=event['kind'],event['payload']
+        if kind==held_sentences.EVENT:
+            held.extend(payload.get('sentences') or ())
+            record_run_event(kind,role='primary' if publish_primary else 'review',**held_sentences.counted(held))
+            return
         if kind=='remote_submission_intent':uploads.add(payload.get('client_request_id'))
         if remote_cancel_receipt(event):
             record_run_event(kind, **payload)
@@ -223,11 +229,20 @@ def transcribe(audio_path,chunks,*,publish_primary=False,cache_root=None,storage
             message='上传音频并等待云端转写；本地独立证据可同时运行')
         record_run_event('cloud_worker_launch',launcher='frozen_app' if command[1:2]==['--asr-api-worker'] else 'app_interpreter',
             runtime=str(command[0]))
-        payload=asr._run_isolated_asr_worker(command,str(output),model_id='PRIMARY_API',
-            audio_input=str(audio_path),model_path='',entrypoint='asr_api_worker.py',
-            input_text=json.dumps(request,ensure_ascii=False),event_handler=forward,
-            timeout_seconds=worker_timeout(endpoint['model'],shape),
-            cancel_handler=lambda:(root/'cancel').write_text('local cancellation requested','utf8'))
+        try:
+            payload=asr._run_isolated_asr_worker(command,str(output),model_id='PRIMARY_API',
+                audio_input=str(audio_path),model_path='',entrypoint='asr_api_worker.py',
+                input_text=json.dumps(request,ensure_ascii=False),event_handler=forward,
+                timeout_seconds=worker_timeout(endpoint['model'],shape),
+                cancel_handler=lambda:(root/'cancel').write_text('local cancellation requested','utf8'))
+        except RuntimeError as exc:
+            if publish_primary and held:
+                held_sentences.deliver(held)
+                reason=held_sentences.explain(held)
+                if reason in str(exc):
+                    # The service answered; it did not refuse the request.
+                    raise RuntimeError(reason) from exc
+            raise
         rows=payload['results']
         if endpoint['model']==MOSI_MODEL and publish_primary and rows and not uploads:
             # 2026-12-21 (user: 「看着没有缓存」): the step looks the same when every
@@ -242,4 +257,9 @@ def transcribe(audio_path,chunks,*,publish_primary=False,cache_root=None,storage
             record_run_event('cloud_asr_blocked',role='primary' if publish_primary else 'review',requests=blocked)
             if not publish_primary:
                 rows=[row for row in rows if not row.get('cloud_gap')]
+        if publish_primary and held:
+            # A second opinion's sentence is evidence; one of the transcript itself must stay in sight.
+            held_sentences.deliver(held)
+            if not rows:
+                raise RuntimeError(held_sentences.explain(held))
         return rows

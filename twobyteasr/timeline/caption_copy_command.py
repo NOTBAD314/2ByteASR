@@ -167,6 +167,9 @@ class PasteCaptionsCommand(QUndoCommand):
             for key in ('words', 'word_base_words'):
                 for word in receipt.get(key, ()):
                     word['start_ms'] += delta; word['end_ms'] += delta
+            if 'lyrics_word_times' in receipt:
+                moved = delta + int(receipt.get('word_clock_offset_ms') or 0)
+                receipt['lyrics_word_times'] = [[a + moved, b + moved] for a, b in receipt['lyrics_word_times']]
             receipt['word_base_interval'] = [cue.start_ms, cue.end_ms]
             receipt['word_clock_offset_ms'] = 0
             if 'evidence_clock_offset_ms' in receipt:

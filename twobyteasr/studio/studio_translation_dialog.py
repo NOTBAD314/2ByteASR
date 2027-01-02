@@ -21,7 +21,7 @@ from ..i18n import bind_text, tr, user_text
 from .translation_dialog_parts import (LayoutButton, ScopeCard, StatusBar, build_translation_dialog_qss, chip,
                                        passive, step_badge)
 
-from ..subtitle_rules.recognition_translation import load_cache, save_cache  # noqa: E402
+from ..subtitle_rules.recognition_translation import load_cache, one_payer, save_cache, saving_progress  # noqa: E402
 
 # Derived per-cue states (subtitle_translation.STATUSES), in display order.
 STATUS_LABELS = (("untranslated", "未翻译"), ("done", "已翻译"), ("manual", "人工译文"),
@@ -1121,10 +1121,13 @@ class SubtitleTranslationDialog(QDialog):
                     progress(0, self._run_total, tr('正在载入本机翻译模型，第一次约需半分钟…'))
                     provider.start(self._cancel.is_set)
                 from ..providers.usage_ledger import usage_scope
-                with usage_scope(project_id=source.project_id, task_id=self._usage_task_id,
-                                 task_label=getattr(getattr(self.project, 'media', None), 'display_name', '')):
+                with one_payer(source.project_id, self._cancel.is_set, lambda: progress(
+                        0, self._run_total, tr('等待中'))), \
+                        usage_scope(project_id=source.project_id, task_id=self._usage_task_id,
+                                    task_label=getattr(getattr(self.project, 'media', None), 'display_name', '')):
+                    cache.update(load_cache())
                     result = translate(source, ids, provider, cancel_check=self._cancel.is_set,
-                                       progress=progress, cache=cache, suggest_for_manual=True,
+                                       progress=saving_progress(cache, progress), cache=cache, suggest_for_manual=True,
                                        event=record, **options)
                 try:
                     save_cache(cache)

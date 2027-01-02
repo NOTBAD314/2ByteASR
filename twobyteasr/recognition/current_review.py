@@ -53,6 +53,28 @@ def _task_step(row):
             and not str(row.get('text') or '').strip() and not row.get('source_segment_ids'))
 
 
+def _held_rows(project, job):
+    """What the recognizer said that is in no caption: one row per sentence, one for all in silence."""
+    from .held_sentences import CATEGORY, FILTERED, OPEN, QUIET_CATEGORY, REASONS, view
+    quiet = []
+    for held in view(project):
+        reason = REASONS.get(held['reason'], held['reason'])
+        row = dict(category=CATEGORY, target='held', cue_ids=[], held_ids=[held['id']], text=held['text'], detail=reason,
+                   timestamp=held['start_ms']/1000 if held['start_ms'] is not None else None, severity='review')
+        if held['status'] != OPEN:
+            yield dict(row, severity='info')
+        elif held['reason'] in FILTERED:
+            quiet.append(row)
+        else:
+            yield dict(row, issue_id=job+':review:'+_digest([CATEGORY, held['id']])[:24],
+                       input_version=_digest([held['id'], held['start_ms'], held['end_ms']]))
+    if quiet:
+        ids = sorted(key for row in quiet for key in row['held_ids'])
+        yield dict(quiet[0], category=QUIET_CATEGORY, held_ids=ids, text=' / '.join(row['text'] for row in quiet)[:400],
+                   input_version=_digest(ids),
+                   issue_id=job+':review:'+_digest([QUIET_CATEGORY])[:24])
+
+
 def current_review(project, report, *, units=None):
     from .processing_recovery import _input_text
     from ..subtitle_rules.review_evidence_policy import evidence_only_reason, note_only
@@ -96,11 +118,20 @@ def current_review(project, report, *, units=None):
             reasons.append(('阅读较快', f'约 {length/duration:.1f} 字/秒'))
         sources.extend(dict(category=category, detail=detail, cue_id=cue.id, text=cue.text,
                             timestamp=cue.start_ms/1000, severity='review') for category, detail in reasons)
+    for row in _held_rows(project, job):
+        settled = decisions.get(row.get('issue_id'), {})
+        if row.get('issue_id') and not (settled.get('input_version') == row['input_version']
+                                        and settled.get('status') in ('ignored', 'resolved')):
+            current[row['issue_id']] = row
+        else:
+            historical.append(row)
     if units is None and any(str(row.get('category') or '') in UNIT_STEPS and _task_step(row) for row in sources):
         from .processing_recovery import recover_units
         units = recover_units(project, report)
     with_units = {unit.get('stage') for unit in units or ()}
     for source in sources:
+        if source.get('held_sentence'):
+            continue                    # what the run noted; the project knows what became of it
         row = dict(source)
         category = str(row.get('category') or '')
         if _task_step(row):

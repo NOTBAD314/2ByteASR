@@ -65,16 +65,16 @@ def main() -> None:
     args = parser.parse_args()
     if args.model_key == "whisper_turbo":
         import subtitle_core  # initialize the shared recognition facade before importing its stages
+        from twobyteasr.recognition import held_sentences
         from twobyteasr.recognition.asr import NoRecognizedTextError, transcribe_whisper_reference
         from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
         job = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
-        with activate_runtime_context(RuntimeContext(requested_language=job["language"])):
+        with activate_runtime_context(RuntimeContext(requested_language=job["language"])), held_sentences.collecting() as held:
             try:
-                rows = transcribe_whisper_reference(job["path"], job["regions"], model_dir=args.model_dir)
+                answer = {"results": transcribe_whisper_reference(job["path"], job["regions"], model_dir=args.model_dir)}
             except NoRecognizedTextError:
-                _atomic_write(Path(args.output), {"results": [], "silent": True})
-            else:
-                _atomic_write(Path(args.output), {"results": rows})
+                answer = {"results": [], "silent": True}
+        _atomic_write(Path(args.output), {**answer, "held": held.rows()})
         return
     from twobyteasr.python_runtime_identity import interpreter_identity, save_identity
     import traceback

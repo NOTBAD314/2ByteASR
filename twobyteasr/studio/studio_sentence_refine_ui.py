@@ -25,6 +25,8 @@ class SentenceRefineWorker(QThread):
         self._cues = copy.deepcopy(list(cues))
         self._project = copy.deepcopy(project)
         self._settings = runtime_settings
+        from ..subtitle_rules.line_break_answers import LineBreakAnswers
+        self.answers = LineBreakAnswers(self._project.project_id, waits_for_words=True)
 
     def run(self) -> None:
         try:
@@ -62,6 +64,7 @@ class SentenceRefineWorker(QThread):
                     max_attempts=3,
                     max_extra_calls=min(32, max(4, len(self._cues) // 20 + 2)),
                     max_extra_tokens=min(100000, max(14000, 160 * len(self._cues))),
+                    answers=self.answers,
                 )
                 if (project_language_tag(self._project).split('-')[0] == 'zh'
                         and not self.isInterruptionRequested()):
@@ -83,6 +86,9 @@ class SentenceRefineWorker(QThread):
                 if self.isInterruptionRequested():
                     outcome.llm_status = 'cancelled'
                     outcome.actions.clear()
+                else:                       # an answer that still has no word times is asked for again next time
+                    self.answers.forget(key for key, row in outcome.results.items()
+                                        if row.get('category') == 'time_mapping_error')
                 outcome.alignment_receipts = aligned
                 # The task's input guard is the live pre-alignment state; new
                 # measured receipts only travel with accepted replacements.
@@ -281,6 +287,8 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
         from .studio_analysis_request import connect_result, retain_worker
         worker = SentenceRefineWorker(cues, self.project, settings)
         worker._diagnostic = self._refine_diagnostic
+        worker.answers.asked_again = self._refined_cue_id_set()
+        task.answers = worker.answers
         connect_result(self, worker, worker.progress, lambda event: self._subtitle_task_event(dict(task_id=task.task_id, event=event)))
         connect_result(self, worker, worker.finished_ok, lambda outcome: self._apply_sentence_refine(outcome, cues, task=task))
         connect_result(self, worker, worker.failed, lambda message: self._sentence_refine_failed(message, task=task))
@@ -550,6 +558,8 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
                                  for key in record.get('output_ids', ()))]
         self._mark_refined_cue_ids(processed, configuration=getattr(task, 'configuration', None))
         record_verified_history(self.project, task, previous_history)
+        if getattr(task, 'answers', None) is not None:
+            task.answers.used([key for key, row in task.rows.items() if row.get('status') in {'applied', 'unchanged'}])
         if replacements and 'command' in locals():
             command.refine_after = copy.deepcopy(self.project.studio_state['ai_sentence_refine'])
         self._persist_refine_status()

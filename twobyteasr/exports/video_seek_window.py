@@ -107,6 +107,9 @@ def video_seek_window(ffmpeg, job, source_path, source, *, reader=None):
             result = _probe_packets(ffmpeg, source_path, seek, source)
             detail['probe'] = 'bounded ffprobe'
         codec, origin, video_origin, times = result
+        # Both readers begin at the keyframe a decoder would begin at (see ``shared_input``).
+        if times and math.isfinite(times[0]):
+            job.export_context.setdefault('_video_seek_keyframes', {})[key] = times[0]
         # FFmpeg's input seek is relative to the container start, not the
         # first picture. OBS MP4 can start audio at zero and video ~49 ms
         # later. Well after that lead, a proven display predecessor is still

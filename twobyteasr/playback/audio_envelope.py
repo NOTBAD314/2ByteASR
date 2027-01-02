@@ -70,4 +70,6 @@ def envelope_filter(envelopes, *, origin_ms, end_ms=None, clock_rate=1., channel
     # aeval evaluates t for every sample; frame-evaluated volume introduced
     # audible steps at a short seam. Normalize layout before channel indexing.
     values='|'.join(f'val({index})*({expression})' for index in range(channels))
-    return f"aformat=channel_layouts={channels}c,aeval=exprs='{values}',"
+    # Without ``c`` aeval says "2 channels" and not stereo: the AAC encoder refused that, and every export with a
+    # fade fell back to painting frame by frame.
+    return f"aformat=channel_layouts={channels}c,aeval=exprs='{values}':c=same,"

@@ -1663,7 +1663,8 @@ class StudioHubMixin:
                 text=str((project.studio_state or {}).get("project_name") or path.stem),
             )
             if accepted and value.strip():
-                project.studio_state = dict(project.studio_state or {})
+                from ..projects.document_read import state_copy
+                project.studio_state = state_copy(project.studio_state or {})
                 project.studio_state["project_name"] = value.strip()
                 project.studio_state.pop("project_name_origin", None)
                 project.studio_state.pop("project_name_automatic", None)

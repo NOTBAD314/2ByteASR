@@ -149,8 +149,9 @@ def mix_args(ffmpeg, mix, start=0., *, weighted=False, effect=''):
         filters += [stereo+'[lr]', '[lr]asplit[raw][filter]', '[filter]'+K_FILTER+'[weighted]',
                     '[raw][weighted]join=inputs=2:channel_layout=quad:map=0.0-FL|0.1-FR|1.0-BL|1.1-BR[meter]']
     else: filters.append(stereo+(','+effect if effect else '')+'[meter]')
-    return [str(ffmpeg), '-hide_banner', '-nostdin', '-loglevel', 'error', '-xerror', *inputs,
-            '-filter_complex_threads', '1', '-filter_complex', ';'.join(filters), '-map', '[meter]']
+    from ..exports.export_filtergraph import script_long_filtergraph
+    return script_long_filtergraph([str(ffmpeg), '-hide_banner', '-nostdin', '-loglevel', 'error', '-xerror', *inputs,
+            '-filter_complex_threads', '1', '-filter_complex', ';'.join(filters), '-map', '[meter]'])
 
 
 def pcm_blocks(command, task, channels, frames):

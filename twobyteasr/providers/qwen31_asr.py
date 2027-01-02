@@ -262,9 +262,13 @@ class SentenceRevisions:
         for row in ordered:
             if not row.get('sentence_end'):
                 raise ASRProtocolError('Flash连接已结束，但仍有未完成句子', 'incomplete_result')
-            start, end = seconds(row.get('begin_time')), seconds(row.get('end_time'))
-            if not start <= end <= duration + .1:
-                raise ASRProtocolError('Flash句时间越出本请求范围')
+            try:
+                start, end = seconds(row.get('begin_time')), seconds(row.get('end_time'))
+                if not start <= end <= duration + .1:
+                    raise ASRProtocolError('Flash句时间越出本请求范围')
+            except ASRProtocolError as problem:
+                problem.refused_sentences = ordered          # the task's report names the ones without a usable time
+                raise
             segment = dict(start=start, end=min(end, duration), text=str(row.get('text', '')),
                            sentence_id=row['sentence_id'], channel_id=row.get('channel_id',0), timestamp_source='qwen31_native_sentence',
                            response_event=self.row_events[(row.get('channel_id', 0), row['sentence_id'])])

@@ -422,6 +422,14 @@ class CaptionTransformPanel(FoldCard):
             self._warming[1]()
             self._warming=None
 
+    def let_go(self):
+        """The page leaves its project: a measurement of all its captions would go on for it in the
+        worker that the next project needs, and keep it in memory until then."""
+        self._stop_warming()
+        if self._cancel_geometry_summary is not None:self._cancel_geometry_summary()
+        self._cancel_geometry_summary=self._geometry_summary=self._shown_summary=None
+        self._warm_failed=self._selection=None
+
     def _warm(self,targets):
         """Measure the selection's layouts off the GUI thread, once per project state."""
         from .bulk_transform_preparation import queue_geometry_measurement

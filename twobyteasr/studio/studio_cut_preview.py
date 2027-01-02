@@ -5,6 +5,7 @@ from pathlib import Path
 from subprocess import SubprocessError
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
+from time import monotonic
 
 from PySide6.QtCore import QObject, Qt, Signal, Slot
 
@@ -27,8 +28,11 @@ class StudioCutPreview(QObject):
         self.temp = None
         self.requested = None
         self.bound = None
+        self.loaded = None          # the list mpv has; after ``retune`` the bound one is another file
         self.ready = None
         self.worker = None
+        self.thread = None
+        self.outcome = None
         self.cancel = None
         self.pending_start = None
         self.completed.connect(self._completed, Qt.ConnectionType.QueuedConnection)
@@ -73,9 +77,11 @@ class StudioCutPreview(QObject):
         cancel = self.cancel = Event()
         edl = isinstance(request[1], project_edl.EditList)
         ffmpeg = None if edl else studio_ffmpeg_path()
-        retain = (self.bound[2],) if self.bound else ()
+        retain = (self.bound[2], self.loaded) if self.bound else ()
         temp = self.temp
         automatic = self.automatic
+
+        self.outcome = None
 
         def prepare():
             try:
@@ -89,12 +95,15 @@ class StudioCutPreview(QObject):
                 outcome = (request, '', 'superseded')
             except (OSError, ValueError, KeyError, RuntimeError, SubprocessError, StopIteration) as exc:
                 outcome = (request, '', f'{type(exc).__name__}: {exc}')
+            if self.worker is request:
+                self.outcome = outcome
             try:
                 self.completed.emit(outcome)
             except RuntimeError:
                 pass
 
-        Thread(target=prepare, name='studio-cut-preview', daemon=True).start()
+        self.thread = Thread(target=prepare, name='studio-cut-preview', daemon=True)
+        self.thread.start()
 
     @Slot(object)
     def _completed(self, outcome):
@@ -200,12 +209,53 @@ class StudioCutPreview(QObject):
         if not video.switch_media_at_async(path, '', source_seconds=project_ms/1000, project_ms=project_ms):
             return False
         video.set_media_time_mapping({}, has_video=True)
-        self.bound = self.ready
+        self.bound, self.loaded = self.ready, path
         transport_of(page).enter_cut_preview()
         video._duration_override = video._duration = spec.duration_ms/1000
         page._refresh_ass_preview()
         page._studio_trace('PLAYBACK_CUT_PREVIEW_BOUND', project_ms=project_ms,
                            clips=len(spec.runs), revision=plan.revision)
+        return True
+
+    def rebind(self, project_ms, timeout=.08):
+        """Playing on after an edit: take the edited plan's own list when it is there at once."""
+        project = self.page.project
+        if not self.automatic or project is None or self.current() is not None:
+            return False        # (a list that is loaded and still right only needs a seek)
+        if not self._prepared(project, timeout):
+            return False
+        previous, self.bound = self.bound, None
+        if self.bind(project_ms):
+            return True
+        self.bound = previous
+        return False
+
+    def _prepared(self, project, timeout):
+        """The list of the present plan, waited for a moment."""
+        self.refresh(project)
+        deadline = monotonic() + timeout
+        while self.ready is None and self.worker is not None:
+            self.thread.join(max(0., deadline - monotonic()))
+            outcome = self.outcome
+            if outcome is None or outcome[0] is not self.worker:
+                return False
+            self._completed(outcome)        # its queued signal finds another worker and is ignored
+        return self.ready is not None
+
+    def retune(self, timeout=.08):
+        """A track was muted, soloed or heard again: mpv keeps the pictures it plays, only their sound is another."""
+        project, bound = self.page.project, self.bound
+        if not self.automatic or project is None or bound is None or not isinstance(bound[1], project_edl.EditList):
+            return False
+        if self.current() is not None:
+            return True
+        spec = self.requested[1]
+        if (bound[0].project_identity != playback_plan(project).project_identity or not isinstance(spec, project_edl.EditList)
+                or (spec.track_id, spec.runs, spec.duration_ms) != (bound[1].track_id, bound[1].runs, bound[1].duration_ms)
+                or not self._prepared(project, timeout)):
+            return False
+        self.bound = self.ready
+        self.page._refresh_edit_playback_state()        # (the edit had put the page's clock on the single files)
         return True
 
     def abandon(self):

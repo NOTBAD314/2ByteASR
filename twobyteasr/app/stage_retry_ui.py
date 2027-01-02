@@ -4,7 +4,7 @@ import copy
 from pathlib import Path
 from PySide6.QtCore import QThread,Signal
 from PySide6.QtWidgets import QTreeWidget,QTreeWidgetItem
-from ..recognition.processing_recovery import recover_units,failure_summary,TERMINAL,input_matches,save_unit_states,capture_unit,ACTIVE_KEYS
+from ..recognition.processing_recovery import recover_units,failure_summary,TERMINAL,input_matches,save_unit_states,capture_unit,without_answers,ACTIVE_KEYS
 
 STAGES={'polish':'文字校对','grouping':'断句','translation':'翻译'}
 STATES={'running':'处理中','failed':'未完成','blocked':'缺少输入','completed':'已保存',
@@ -118,7 +118,7 @@ def open_failed_stage_review(studio,report,options=None):
             dialog._completion_retry_receipt['units'].append(saved);dialog._completion_retry_receipt['saved']=True
             show_unit(saved);refresh_preview();status()
         except Exception as exc:
-            errors.append(str(exc));failed_unit={**unit,'status':'failed','reason':str(exc),'last_attempt_input':unit.get('input')}
+            errors.append(str(exc));failed_unit=without_answers({**unit,'status':'failed','reason':str(exc),'last_attempt_input':unit.get('input')})
             if owns_project():
                 failed_unit['input']=capture_unit(project,failed_unit)
                 try:save_unit_states(project,report,[failed_unit],path=studio.project_path)

@@ -561,7 +561,9 @@ def _with_export_punctuation(project, mode):
     if mode not in MODES:
         raise ValueError("unsupported punctuation mode")
     view = copy.copy(project)
-    view.studio_state = {**project.studio_state, STATE_KEY: state_value(mode)}
+    from ..projects.document_read import state_copy
+    view.studio_state = state_copy(project.studio_state)
+    view.studio_state[STATE_KEY] = state_value(mode)
     return view
 
 
@@ -711,7 +713,9 @@ def _language_layer_project(project, layer: str, translation_first: bool = True)
     if "bilingual" not in project.studio_state and not current.legacy and layer == "bilingual":
         values.update(compact_defaults())
     values.update(mode=layer, order=order)
-    view.studio_state = dict(project.studio_state, bilingual=values, bilingual_mode=layer != "original")
+    from ..projects.document_read import state_copy
+    view.studio_state = state_copy(project.studio_state)
+    view.studio_state.update(bilingual=values, bilingual_mode=layer != "original")
     return view
 
 

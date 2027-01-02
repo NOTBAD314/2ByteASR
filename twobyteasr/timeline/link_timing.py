@@ -135,7 +135,21 @@ def _linked_clips(project, link):
 
     def family(name):
         return [pair for pair in clips if name and (pair[1].id == name or name in lineage.get(pair[1].id, []))]
-    return family(link.get("instance_id")) or family(link["clip_id"])
+    own, every = family(link.get("instance_id")), family(link["clip_id"])
+    if not own:
+        return every
+    # What plays on from that clip without a gap (two highlights side by side, a change of speed) belongs to it.
+    ends = {(id(track), at, source) for track, clip in own
+            for at, source in ((clip.timeline_in_ms, clip.source_in_ms), (clip.timeline_out_ms, clip.source_out_ms))}
+    known = {id(clip) for _track, clip in own}
+    for ahead in (False, True):
+        for track, clip in sorted(every, key=lambda pair: pair[1].timeline_in_ms, reverse=not ahead):
+            start, end = ((id(track), clip.timeline_in_ms, clip.source_in_ms), (id(track), clip.timeline_out_ms, clip.source_out_ms))
+            if id(clip) not in known and (start if ahead else end) in ends:
+                own.append((track, clip))
+                known.add(id(clip))
+                ends.update((start, end))
+    return own
 
 
 def _shown_at(clip, source_ms):

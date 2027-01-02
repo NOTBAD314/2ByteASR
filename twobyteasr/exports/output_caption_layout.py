@@ -16,8 +16,9 @@ def display_project(project, cues=None):
     shown = copy(project)
     shown.__dict__.pop('_studio_state_runtime', None)
     shown.cues = project_display_cues(project, cues)
-    shown.studio_state = dict(project.studio_state, bilingual={'mode': 'original'},
-                             bilingual_mode=False, show_speaker_names=False)
+    from ..projects.document_read import state_copy
+    shown.studio_state = state_copy(project.studio_state)
+    shown.studio_state.update(bilingual={'mode': 'original'}, bilingual_mode=False, show_speaker_names=False)
     from ..subtitle_rules.punctuation_style import mark_cues_styled
     mark_cues_styled(shown)
     return shown

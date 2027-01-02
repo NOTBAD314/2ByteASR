@@ -1345,7 +1345,8 @@ class SetCandidateRoleCommand(SpeakerStateCommand):
         metadata.update(values)
         self._metadata.apply(metadata, forward)
         project.generation_metadata = metadata
-        project.studio_state = dict(project.studio_state)
+        from ..projects.document_read import state_copy
+        project.studio_state = state_copy(project.studio_state)
         self._state.apply(project.studio_state, forward)
         order = self.after_order if forward else self.before_order
         if order is None:

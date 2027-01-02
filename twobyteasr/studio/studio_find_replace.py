@@ -121,6 +121,18 @@ def _dataclass_json(value):
     raise TypeError(f'Object of type {type(value).__name__} is not JSON serializable')
 
 
+def _state_to_compare(state):
+    """The settings with the edit history as the names of its steps: a step never changes once it is made,
+    and the text of a long history is most of the file."""
+    from ..projects.document_read import EDIT_JOURNAL_KEY, read_value_of, state_copy
+    result = state_copy(state, without=(EDIT_JOURNAL_KEY,))
+    history = read_value_of(state, EDIT_JOURNAL_KEY)
+    if history is not None:
+        known = isinstance(history, dict) and isinstance(history.get('nodes'), dict)
+        result[EDIT_JOURNAL_KEY] = [history.get('head'), sorted(history['nodes'])] if known else history
+    return result
+
+
 @dataclass(frozen=True)
 class PreviewBinding:
     project: object
@@ -149,7 +161,7 @@ class PreviewBinding:
         payload.pop('updated_at', None)
         state = payload.get('studio_state', {})
         if isinstance(state, dict):
-            state = payload['studio_state'] = dict(state)
+            state = payload['studio_state'] = _state_to_compare(state)
         for key in ('review_risks', 'last_selected_cue', 'playhead_ms', 'zoom',
                 'scroll_ms', 'bilingual_mode', 'follow_playhead',
                 'timeline_snap_enabled', 'timeline_tool',
@@ -163,7 +175,7 @@ class PreviewBinding:
         # deepcopy of every cue's nested presentation before JSON encoding.
         payload = {item.name:getattr(project,item.name) for item in fields(project)}
         payload.pop('updated_at',None)
-        state = dict(payload.get('studio_state',{}))
+        state = _state_to_compare(payload.get('studio_state',{}))
         for key in ('review_risks','last_selected_cue','playhead_ms','zoom','scroll_ms',
                     'bilingual_mode','follow_playhead','timeline_snap_enabled','timeline_tool',
                     'timeline_track_heights','layout'):

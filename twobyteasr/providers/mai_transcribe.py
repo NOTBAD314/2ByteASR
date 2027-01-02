@@ -206,32 +206,33 @@ def vercel_headers(endpoint) -> dict:
 
 
 def _seconds(value, scale=1.0):
-    try:
-        return float(value) * scale
-    except (TypeError, ValueError):
-        return None
+    from ..recognition.provider_values import seconds
+    value = seconds(value)
+    return None if value is None else value * scale
 
 
 def _azure_phrase_rows(phrases) -> tuple[list, list]:
+    from ..recognition.provider_values import rows_of, spoken
     segments, words = [], []
-    for phrase in phrases or ():
+    for phrase in rows_of(phrases):
         if not isinstance(phrase, dict):
             continue
         start = _seconds(phrase.get('offsetMilliseconds'), 0.001)
         length = _seconds(phrase.get('durationMilliseconds'), 0.001)
-        if start is None or length is None:
-            continue
+        # A phrase without a time keeps its text; the shared reader places it
+        # between its neighbours (recognition.provider_values).
         speaker = phrase.get('speaker')
-        segments.append({'start': start, 'end': start + length, 'text': str(phrase.get('text') or ''),
+        segments.append({'start': start, 'end': None if start is None or length is None else start + length,
+                         'text': spoken(phrase.get('text')),
                          **({'speaker': speaker} if speaker is not None else {})})
-        for word in phrase.get('words') or ():
+        for word in rows_of(phrase.get('words')):
             if not isinstance(word, dict):
                 continue
             w_start = _seconds(word.get('offsetMilliseconds'), 0.001)
             w_length = _seconds(word.get('durationMilliseconds'), 0.001)
             if w_start is None or w_length is None:
                 continue
-            words.append({'word': str(word.get('text') or ''), 'start': w_start, 'end': w_start + w_length,
+            words.append({'word': spoken(word.get('text')), 'start': w_start, 'end': w_start + w_length,
                           **({'speaker': speaker} if speaker is not None else {})})
     return segments, words
 
@@ -239,12 +240,13 @@ def _azure_phrase_rows(phrases) -> tuple[list, list]:
 def azure_to_verbose(payload) -> dict:
     """Azure fast-transcription JSON as the verbose_json shape the app reads."""
     payload = payload if isinstance(payload, dict) else {}
+    from ..recognition.provider_values import list_or_as_sent, rows_of, spoken
     segments, words = _azure_phrase_rows(payload.get('phrases'))
-    combined = payload.get('combinedPhrases') or []
-    text = ' '.join(str(item.get('text') or '') for item in combined if isinstance(item, dict)).strip()
+    combined = rows_of(payload.get('combinedPhrases'))
+    text = ' '.join(spoken(item.get('text')) for item in combined if isinstance(item, dict)).strip()
     if not text:
         text = ''.join(segment['text'] for segment in segments)
-    return {'text': text, 'segments': segments, 'words': words}
+    return {'text': text, 'segments': list_or_as_sent(payload.get('phrases'), segments), 'words': words}
 
 
 def vercel_to_verbose(payload) -> dict:
@@ -253,25 +255,27 @@ def vercel_to_verbose(payload) -> dict:
     Speaker labels exist only in ``providerMetadata.azure.phrases`` (Azure
     shape); the normalized ``segments``/``words`` carry seconds and no speaker.
     """
+    from ..recognition.provider_values import list_or_as_sent, rows_of, spoken
     payload = payload if isinstance(payload, dict) else {}
-    meta = ((payload.get('providerMetadata') or {}).get('azure') or {})
+    meta = payload.get('providerMetadata')
+    meta = meta.get('azure') if isinstance(meta, dict) else None
     if isinstance(meta, dict) and meta.get('phrases'):
         result = azure_to_verbose(meta)
-        result['text'] = str(payload.get('text') or result['text'])
+        result['text'] = spoken(payload.get('text')) or result['text']
         return result
 
     def rows(items, key):
         out = []
-        for item in items or ():
+        for item in rows_of(items):
             if not isinstance(item, dict):
                 continue
             start, end = _seconds(item.get('startSecond')), _seconds(item.get('endSecond'))
-            if start is None or end is None:
+            if key == 'word' and (start is None or end is None):
                 continue
-            out.append({key: str(item.get('text') or ''), 'start': start, 'end': end})
-        return out
+            out.append({key: spoken(item.get('text')), 'start': start, 'end': end})
+        return list_or_as_sent(items, out)
 
-    return {'text': str(payload.get('text') or ''), 'segments': rows(payload.get('segments'), 'text'),
+    return {'text': spoken(payload.get('text')), 'segments': rows(payload.get('segments'), 'text'),
             'words': rows(payload.get('words'), 'word')}
 
 

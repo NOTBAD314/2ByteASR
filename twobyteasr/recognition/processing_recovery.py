@@ -101,6 +101,29 @@ def input_matches(project,captured):
     return digest(actual)==captured.get('version')
 
 
+def without_answers(unit):
+    """``unit`` as it belongs in the project: an attempt's own answers are applied or dropped, never kept."""
+    return {key:value for key,value in unit.items() if key not in {'translation_result','replacements'}}
+
+
+def narrow_translation(project,unit):
+    """Leave in ``unit`` only the lines that still have no translation; returns them.
+
+    The records say who owns a line: one that is translated, or that a person wrote or cleared,
+    is not sent (and paid for) again and does not make the rest of its range look edited."""
+    from ..subtitle_rules.subtitle_translation import records_of
+    records=records_of(project);present={cue.id for cue in project.cues};left=[];done=set(unit.get('completed_cue_ids') or ())
+    for cue_id in unit.get('cue_ids') or ():
+        record=records.get(cue_id)
+        if record and record.get('status')!='failed' and (record.get('origin')=='manual' or str(record.get('text') or '').strip()):
+            done.add(cue_id)
+        elif cue_id in present:left.append(cue_id)
+    if left:
+        unit.update(cue_ids=left,completed_cue_ids=sorted(done),capture_by_id=True)
+        unit['input']=capture_unit(project,unit)
+    return left
+
+
 def _pending_grouping(project,report):
     """(batch, caption ids, reason) of every range delivered without AI line breaking."""
     metadata=project.generation_metadata
@@ -119,6 +142,28 @@ def _pending_grouping(project,report):
         if ids:yield str(row.get('batch_id')),ids,'断句没有完成，目前按识别出的原句分条'
 
 
+def _keep_word_changes(project,unit):
+    """Saved suggestions with only what the model changed.
+
+    Up to 1.3.3 a retry also saved the removal of the punctuation, spaces and
+    line breaks a person had typed (the proofreading service answers without
+    them). Such a project still offers it for adoption when it is opened."""
+    from ..glossary.studio_glossary_review import transplant_model_edits
+    from ..subtitle_rules.language_rules import language_scope,project_language
+    saved=unit.get('proposals')
+    if not saved:return
+    rows=[]
+    with language_scope(project_language(project)):
+        for row in saved:
+            original=str(row.get('original') or '')
+            text=transplant_model_edits(original,row.get('replacement') or '')
+            if text!=original:rows.append(row if text is None else {**row,'replacement':text})
+    if rows==saved:return
+    unit['proposals']=rows
+    if not rows and not unit.get('pending_projection'):
+        unit.update(status='completed_no_change',reason='文字校对已完成，无需修改当前文字')
+
+
 def _failed_translation_target(project,report):
     """The language of a translation that failed as a whole, or ''."""
     last=next((e for e in reversed(report.get('events') or ()) if e.get('event') in
@@ -134,7 +179,7 @@ def recover_units(project,report):
     """Never use final caption index or a bare segment:N as a failed identity."""
     report=report or {};meta=project.generation_metadata
     job=str(report.get('job_id') or meta.get('job_id') or project.project_id)
-    stored=copy.deepcopy((meta.get(KEY) or {}).get('units') or {})
+    stored={key:without_answers(unit) for key,unit in copy.deepcopy((meta.get(KEY) or {}).get('units') or {}).items()}
     summary=report.get('polishing_summary') or meta.get('polishing_summary') or {}
     failed=list(dict.fromkeys(summary.get('fallback_ids') or ()))
     if not failed:
@@ -217,6 +262,10 @@ def recover_units(project,report):
     translation_records=records_of(project)
     for cue_id,record in translation_records.items():
         if record.get('status')=='failed':
+            # A retry that once finished this line says nothing about a failure with other text.
+            finished=stored.get(f'{job}:translation:{cue_id}') or {}
+            if finished.get('status') in TERMINAL and finished.get('input') and not input_matches(project,finished['input']):
+                del stored[f'{job}:translation:{cue_id}']
             add_stage('translation',cue_id,[cue_id],record.get('error') or '翻译未完成',target=container_target(project))
     translation_events=[e for e in report.get('events',()) if e.get('event')=='subtitle_translation']
     old_translation_failed=int(translation_events[-1].get('failed',0) or 0) if translation_events else 0
@@ -231,12 +280,26 @@ def recover_units(project,report):
         add_stage('translation','missing-input',[],'原报告记有翻译失败，但工程没有保存译文记录及输入ID；请在双语面板明确选择字幕重新翻译')
     # New stage units retain their persisted identities.
     known={u['key'] for u in rows}
-    # A workbench caption that is no longer listed as failed was finished there meanwhile.
-    rows.extend(v for k,v in stored.items() if k not in known
-                and not (':grouping:refine-' in k and v.get('status') not in TERMINAL))
+    # A line that failed by itself has its own unit; its old range must not send it a second time.
+    alone={cue_id for cue_id,record in translation_records.items() if record.get('status')=='failed'}
+    for key,unit in stored.items():
+        if key in known:continue
+        # A workbench caption that is no longer listed as failed was finished there meanwhile.
+        if ':grouping:refine-' in key and unit.get('status') not in TERMINAL:continue
+        if unit.get('stage')=='translation' and unit.get('status') not in TERMINAL and key not in ACTIVE_KEYS:
+            whole=unit.get('cue_ids') or ()
+            left=narrow_translation(project,unit)
+            if left and alone.intersection(left):
+                left=[cue_id for cue_id in left if cue_id not in alone]
+                if not left:continue
+                unit.update(cue_ids=left);unit['input']=capture_unit(project,unit)
+            if left:unit.update(retryable=True,status='failed' if unit.get('status')=='blocked' else unit.get('status'))
+            elif whole:unit.update(status='completed',retryable=False,reason='这些字幕都已有译文，或已由你处理')
+        rows.append(unit)
     for unit in rows:
         if unit.get('status')=='running' and unit['key'] not in ACTIVE_KEYS:
             unit.update(status='failed',reason='上次重试已中断或窗口已关闭；保留当前文字，可继续重试')
+        elif unit.get('status')=='proposals_pending':_keep_word_changes(project,unit)
     # Multiple callbacks/events of one stable stage unit remain one task.
     return list({row['key']: row for row in rows}.values())
 
@@ -345,11 +408,11 @@ def save_unit_states(project,report,updates,*,path):
     """Successful states become visible only after the current project saves."""
     metadata=copy.deepcopy(project.generation_metadata)
     ledger=copy.deepcopy(metadata.get(KEY) or {'version':1,'units':{}})
-    ledger.setdefault('units',{})
+    ledger['units']={key:without_answers(unit) for key,unit in (ledger.get('units') or {}).items()}
     for unit in updates:
         if unit.get('project_id')!=str(project.project_id):raise ValueError('重试工程已改变')
         if unit.get('input') and not input_matches(project,unit['input']):raise ValueError('重试范围已被编辑；结果未覆盖新修改')
-        ledger['units'][unit['key']]=copy.deepcopy(unit)
+        ledger['units'][unit['key']]=copy.deepcopy(without_answers(unit))
     metadata[KEY]=ledger
     candidate=copy.copy(project);candidate.generation_metadata=metadata
     from ..projects.project_disk import save_candidate

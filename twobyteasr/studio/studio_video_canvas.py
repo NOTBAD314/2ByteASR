@@ -103,6 +103,7 @@ class MpvCanvas(
         self._base_time = 0.0
         self._playback_rate = 1.0
         self._source_rate_multiplier = 1.0
+        self._mapped_clip_rate = 1.0
         self._paused = True
         self._duration = 0.0
         self._duration_override = 0.0

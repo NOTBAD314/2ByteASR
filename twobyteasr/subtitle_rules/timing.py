@@ -901,6 +901,16 @@ def collect_review_items(segments, cues, speech_regions, firered_tokens=()):
     anchor_coverages = []
     for segment in segments:
         text = content_only(segment.text)
+        if ((getattr(segment, "caption_arbitration", None) or {}).get("provider_source") or {}).get("time_missing"):
+            add_review_item(
+                segment.start,
+                "边界待看",
+                "识别服务没有给出这一句的时间，字幕暂时放在前后两句之间；请试听后调整开头和结尾",
+                segment.text,
+                priority=2,
+                segment_id=segment.segment_id,
+                time_missing=True,
+            )
         if len(text) >= 3 and segment.confidence < REVIEW_LOW_CONFIDENCE:
             streaming=str(segment.primary_source).startswith('vibevoice_')
             add_review_item(

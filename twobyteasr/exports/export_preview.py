@@ -131,13 +131,14 @@ def run_streaming_with_preview(command, job, runner, *, warning=None, **kwargs):
         scale = STATIC_PREVIEW_SCALE if job.completion_metadata.get('caption_assets', {}).get('static') else PREVIEW_SCALE
         preview_graph = (f';{original}split=2[finalpreviewbase][previewfull];'
             '[previewfull]fps=2:round=up:start_time=0:eof_action=pass,'+scale+'[exportpreview]')
-        if '-/filter_complex' in command:
+        # The pictures' graph is the first; a long mix has one of its own behind it.
+        graph_at = next(i for i, option in enumerate(command) if option in ('-filter_complex', '-/filter_complex')) + 1
+        if command[graph_at - 1] == '-/filter_complex':
             # A long graph lives in a script file (many streamed caption windows).
             from pathlib import Path
-            script = Path(command[command.index('-/filter_complex') + 1])
+            script = Path(command[graph_at])
             script.write_text(script.read_text(encoding='utf-8') + preview_graph, encoding='utf-8')
         else:
-            graph_at = command.index('-filter_complex') + 1
             command[graph_at] += preview_graph
         command[map_at] = '[finalpreviewbase]'
         if job.duration_seconds:

@@ -262,6 +262,13 @@ def combine_lane_results(snapshot: dict, outputs: list, target, *, job_id: str, 
     if states:
         meta["asr_cue_states"] = states
     meta.pop("asr_replacement_mapping", None)
+    from . import held_sentences
+    meta.pop(held_sentences.KEY, None)
+    for _run, project in lanes:
+        held_sentences.add_runs(meta, project.generation_metadata.get(held_sentences.KEY))
+    # Sentences of the tracks that kept their captions. A run without a track heard the primary one.
+    held_sentences.add_runs(meta, held_sentences.of_tracks(
+        original.generation_metadata.get(held_sentences.KEY), lambda key: (key or primary) not in selected))
     inputs = {}
     for _run, project in lanes:
         inputs.update(copy.deepcopy(project.generation_metadata.get("input_source_identities") or {}))

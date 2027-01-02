@@ -148,7 +148,8 @@ def confirm_single_speaker_command(project, *, target_id=None, changed=None):
                     else:branch.pop(path[1],None)
                 if branch or old_roots[root]:metadata[root]=branch
                 else:metadata.pop(root,None)
-            state = dict(project.studio_state)
+            from .document_read import state_copy
+            state = state_copy(project.studio_state)
             for key,value in (('speaker_track_order',[target_id]),('speaker_roles',roles)):
                 present,desired = (True,value) if forward else old_view[key]
                 if present:state[key]=copy.deepcopy(desired)

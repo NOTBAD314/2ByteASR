@@ -54,6 +54,18 @@ def frame_partitions(duration, fps, count=2):
     return [(i*frames//count, (i+1)*frames//count) for i in range(count)]
 
 
+def on_keyframes(parts, gop):
+    """Move the seams to where one encoder would have put a keyframe anyway, so a seam adds none.
+
+    Short parts stay as they are: half a group of pictures would leave one worker with more than the other.
+    """
+    gop = gop if gop > 0 else 250           # FFmpeg's own distance for x264 and NVENC
+    if len(parts) < 2 or min(last-first for first, last in parts) < 8*gop:
+        return parts
+    edges = [parts[0][0], *(round(first/gop)*gop for first, _ in parts[1:]), parts[-1][1]]
+    return list(zip(edges, edges[1:]))
+
+
 def effect_partitions(job, rate, workers):
     spec = job.export_context.get('native_windows') or {}
     # The graphics card's own windows still count a last part of a frame as one more picture.
@@ -70,7 +82,7 @@ def effect_partitions(job, rate, workers):
                 for (a,b,_),n in zip(runs,slots) for j in range(n)]
     mask = spec.get('mask')
     if not mask or len(parts) < 2:
-        return parts
+        return on_keyframes(parts, job.settings.gop)
     frames = parts[-1][1]
     origin = Fraction(str(job.start_seconds or 0)) + spec['offset']
     edges = {math.ceil((Fraction(mask[key],1000)-origin)*rate) for key in ('start_ms','end_ms')}
@@ -151,7 +163,7 @@ def _join_video_packets(files, parts, rate, target, reserve, cancelled, opened, 
         audio_writer = audio_stream = pending = None
         if audio:
             mux = stack.enter_context(av.open(str(audio['path'])))
-            if len(mux.streams)!=1 or not mux.streams.audio or audio['mode']!='continuous_encode':
+            if len(mux.streams)!=1 or not mux.streams.audio or audio['mode'] not in ('continuous_encode','kept'):
                 raise ValueError('use FFmpeg for non-continuous audio')
             audio_stream = mux.streams.audio[0]
             if audio_stream.codec_context.name!='aac' or audio_stream.start_time!=0:
@@ -282,9 +294,19 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
         from .transition_cuda import partitions
         parts = partitions(transition_cuda, workers)
     smart = job.export_context.get('smart_gop')
+    copied = {}
     if smart:
         from .smart_gop import copy_run
-        parts = [(span.first,span.stop) for span in smart['spans']]
+        if windows:
+            from .reuse_last_film import inside
+            from .roughcut_windows import encoding_batches
+            windows = {}
+            for span in smart['spans']:
+                if span.source is None:
+                    windows.update(encoding_batches(inside(native['windows'],span.first,span.stop),workers,
+                                                    inline_raster=not job.ass_path))
+        copied = {(span.first,span.stop):span.source for span in smart['spans'] if span.source is not None}
+        parts = sorted([*copied, *(windows or [(span.first,span.stop) for span in smart['spans'] if span.source is None])])
     if static and 'count' in static:
         count = static['count']
         parts = [(i*count//workers, (i+1)*count//workers) for i in range(workers)]
@@ -317,7 +339,10 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
         observed = {path:(dev,ino,size,stamp) for path,dev,ino,size,stamp in original_sources}
         if any(observed.get(path)!=value for path,value in transition_cuda['identities'].items()):
             raise SourceChanged('源素材在 CUDA 时间窗建立后已改变，已停止发布')
-    if smart and not any(Path(path)==smart['path'] and (size,stamp)==smart['identity']
+    if smart and smart.get('last_film'):
+        from .reuse_last_film import check_windows, kept_sound, require_same_film
+        require_same_film(smart)
+    elif smart and not any(Path(path)==smart['path'] and (size,stamp)==smart['identity']
                          for path,_,_,size,stamp in original_sources):
         raise SourceChanged('源视频与已验证设置的版本不一致，已停止发布')
     if not first_sources:
@@ -335,14 +360,14 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
         return stopped.is_set() or bool(cancelled and cancelled())
     from .export_preview import preview_enabled
     live_preview = preview_enabled(job)
-    note_export('export_route', dict(route=('smart_gop' if smart else 'transition_cuda' if transition_cuda else 'static_cuda' if static else 'static_ffmpeg_cuda' if job.export_context.get('static_ffmpeg')
+    note_export('export_route', dict(route=('last_film' if smart and smart.get('last_film') else 'smart_gop' if smart else 'transition_cuda' if transition_cuda else 'static_cuda' if static else 'static_ffmpeg_cuda' if job.export_context.get('static_ffmpeg')
                               else 'static_cpu' if static_graph else 'parallel_native'), segments=workers,
         reason=(job.export_context.get('parallel_decision') or {}).get('reason') or 'explicit selection; exact frame ranges; continuous audio overlaps video',
         frame_partitions=parts, live_preview='first segment' if live_preview else 'completion poster only'))
     # The page shows the first segment's sampled frames on every parallel route. (Until 2026-12-08 only
     # the GPU window route did: a resized output, or a source that is not an MP4 on a local disk, left the
     # picture empty for the whole encode.) A queued job has no page and no callback.
-    if progress and workers > 1:
+    if progress and workers > 1 and not (smart and smart.get('last_film')):
         progress({'notice':'并行编码已启用：视频分成几段同时压制，画面显示的是第一段。' if live_preview else '并行编码已启用，完成后显示成片预览。'})
     # Warm the selected encoder's probe once before workers compete for it.
     encoder = job.settings.encoder if job.export_context.get('native_windows') else select_encoder(ffmpeg, job.settings)
@@ -361,6 +386,8 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
         counts, lock = [0]*len(parts), threading.Lock()
         from .parallel_audio_export import continuous_audio_command, audio_source_staging_plan, staged_audio_matches
         def prepare_audio_inputs():
+            if smart and smart.get('sound'):
+                return kept_sound(ffmpeg, smart, folder), None, 0
             audio = continuous_audio_command(ffmpeg, job, folder)
             staging, source_decision = audio_source_staging_plan(ffmpeg, job, audio, folder)
             note_export('parallel_audio_source_selection', source_decision)
@@ -416,7 +443,7 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
                 stream.close()
         resources.callback(close_segments)
         audio_expected = job.export_context['expected_output_audio'] if owned_workers else bool(audio)
-        packet_join = bool((transition_cuda or (native and (not audio_expected or windows))) and job.settings.container in {'mp4','mov'})
+        packet_join = bool((transition_cuda or (smart and smart.get('last_film')) or (native and (not audio_expected or windows))) and job.settings.container in {'mp4','mov'})
 
         def make_part(i, recovery=False):
             first, last = parts[i]
@@ -452,7 +479,7 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
 
         def encode(i,recovery=False):
             first,last=parts[i]
-            if smart and (source_frame := smart['spans'][i].source) is not None:
+            if smart and (source_frame := copied.get(parts[i])) is not None:
                 with export_phase('smart_gop_packet_copy', first_frame=first, last_frame=last):
                     copy_run(smart['path'], files[i], source_frame, last-first, rate, stop_requested)
                 return check_segment(i,recovery)
@@ -515,11 +542,11 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
             with lock:counts[i] = last-first
             return metadata
         native=job.export_context.get('native_windows') or {}
-        shared_device=(not windows and not native.get('shader_gpu') and native.get('regular') and not native.get('mask') and not native.get('geometry')
+        shared_device=(not windows and not smart and not native.get('shader_gpu') and native.get('regular') and not native.get('mask') and not native.get('geometry')
                        and not job.ass_path and not preview
                        and not job.export_context.get('diagnostic_filters'))
 
-        shared_shader = (native.get('shader_gpu') and not windows and not preview and
+        shared_shader = (native.get('shader_gpu') and not windows and not smart and not preview and
                          len(parts) == workers and len(parts) <= 4)
         def encode_shared_shader():
             from .gpu_parallel_command import shared_effect_command
@@ -595,7 +622,7 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
                 futures = [executor.submit(copy_context().run,encode_shared_shader)]
             elif shared_device:
                 futures = [executor.submit(copy_context().run,encode_shared_device)]
-            elif windows and any(windows[key][0]=='raster' for key in parts):
+            elif windows and not smart and any(windows[key][0]=='raster' for key in parts):
                 # Overlap one painter with the longest NVDEC batches. Keep the first
                 # preview available promptly and assemble receipts in timeline order.
                 order = sorted(range(len(parts)),key=lambda i:parts[i][1]-parts[i][0],reverse=True)
@@ -621,13 +648,15 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
                                 stopped.set()
                         if shutil.disk_usage(folder).free < 512*1024**2:
                             raise OSError('临时磁盘空间不足，已停止导出并保留原成片')
-                        with lock:done = sum(counts)
+                        with lock:
+                            done = sum(counts)
+                            fresh = done-sum(n for n,part in zip(counts,parts) if part in copied)
                         elapsed = max(.001, time.monotonic()-encoding_started)
                         if progress and time.monotonic()-last_report >= .5:
                             last_report = time.monotonic()
                             progress(export_progress('encode', message='并行合成与编码…',
                                 out_time_us=round(done/float(rate)*1e6), frame=str(done),
-                                fps=f'{done/elapsed:.2f}', speed=f'{done/float(rate)/elapsed:.3f}x',
+                                fps=f'{fresh/elapsed:.2f}', speed=f'{fresh/float(rate)/elapsed:.3f}x',
                                 duration_seconds=job.duration_seconds, indeterminate=False))
                         wait([f for f in all_futures if not f.done()],timeout=.1,return_when=FIRST_COMPLETED)
                     _check_cancelled(cancelled)
@@ -647,11 +676,13 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
             finally:
                 stopped.set()
         encode_elapsed = max(.001, time.monotonic()-encoding_started)
+        # A copied picture is no encoding speed: the page and the record count only what was encoded.
+        fresh = sum(b-a for a,b in parts if (a,b) not in copied)
         if progress:
             progress(export_progress('encode', message='并行视频编码完成',
                 out_time_us=round(job.duration_seconds*1e6), frame=str(sum(b-a for a,b in parts)),
-                fps=f'{sum(b-a for a,b in parts)/encode_elapsed:.2f}',
-                speed=f'{job.duration_seconds/encode_elapsed:.3f}x',
+                fps=f'{fresh/encode_elapsed:.2f}',
+                speed=f'{(fresh/float(rate) if copied else job.duration_seconds)/encode_elapsed:.3f}x',
                 duration_seconds=job.duration_seconds, indeterminate=False))
         if smart and not all(m.get('parameters') for m in metadata):
             raise RuntimeError('无法验证智能复制的编码参数')
@@ -662,6 +693,9 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
             if job.export_context.get('native_windows'):
                 raise NativeSegmentMismatch(f'编码分段规格不一致 {differences}')
             raise RuntimeError('并行导出分段的编码规格不一致，已停止发布')
+        if smart and smart.get('last_film'):
+            with export_phase('last_film_windows_check'):
+                note_export('last_film_windows', dict(compared=check_windows(smart, dict(zip(parts,files)), rate, cancelled)))
         _check_cancelled(cancelled)
         playlist = folder/'video.ffconcat'
         playlist.write_text('ffconcat version 1.0\n'+''.join(
@@ -792,11 +826,15 @@ def _render_segments(ffmpeg, job, *, first_sources, progress=None, cancelled=Non
             from .native_frame_windows import NativeRouteUnavailable
             if source_identity() != original_sources:
                 raise SourceChanged('导出期间源媒体已改变，已停止发布')
+            if smart and smart.get('last_film'):
+                require_same_film(smart)
             if not regular_video_samples(partial, partial.stat().st_size, rate, parts[-1][1]):
                 raise NativeRouteUnavailable('joined video sample times differ from the output grid')
         from .smart_gop import remember_output
         remember_output(partial, ffmpeg, job, cancelled)
         publish_output(partial, output, job, metadata, cancelled=cancelled)
-        note_export('parallel_video_finished', dict(segments=workers, encoded_frames=sum(b-a for a,b in parts)))
+        from .reuse_last_film import remember
+        remember(output, ffmpeg, job)
+        note_export('parallel_video_finished', dict(segments=workers, encoded_frames=fresh))
         notify_after_publication(job, progress, export_progress('mux', message='导出完成', percent=100))
     return output

@@ -20,7 +20,7 @@ from ..playback.chapter_progress_bar import follow_film
 from .selection_scope import kept_selection
 from .studio_edit_sequence import EditSequenceRuntime, VideoSegment, sequence_of, replace_runtime_sequence
 from .studio_media_pool import primary_video_track_id, track_by_id, asset_by_id
-from ..projects.studio_project import AudioClip, VideoClip, span_fits_speed, sync_linked_av_contract
+from ..projects.studio_project import AudioClip, VideoClip, normalize_clip_effects, span_fits_speed, sync_linked_av_contract
 from ..projects.studio_runtime_state import DirtyDomain as D, state_for, _json_snapshot, encode_snapshot
 
 
@@ -118,17 +118,18 @@ def _working_copy(project, *, independent=True, preserve_captions=False, ripple_
     working.media_pool = [further_sounds.own_notes(asset) for asset in project.media_pool]
     # studio_state/render_settings are JSON-shaped; the marshal round trip is
     # ~4x faster than deepcopy for thousands of caption receipts.
+    from ..projects.document_read import state_copy
     from .studio_caption_timeline import KEY
     receipts = project.studio_state.get(KEY)
     if preserve_captions and not ripple_receipts:
-        working.studio_state = _json_snapshot({k:v for k,v in project.studio_state.items() if k != KEY})
+        working.studio_state = _json_snapshot(state_copy(project.studio_state, without=(KEY,)))
         if receipts is not None:
             working.studio_state[KEY] = receipts
         working._media_only_captions = True
     elif ripple_receipts and isinstance(receipts,dict) and isinstance(receipts.get('instances'),dict):
         # Canonical ripple replaces every receipt it changes. The original
         # source archive and the untouched word lists remain read-only.
-        working.studio_state = _json_snapshot({k:v for k,v in project.studio_state.items() if k!=KEY})
+        working.studio_state = _json_snapshot(state_copy(project.studio_state, without=(KEY,)))
         working.studio_state[KEY] = dict(receipts, instances=dict(receipts['instances']))
     else:
         working.studio_state = _json_snapshot(project.studio_state)
@@ -218,10 +219,13 @@ def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
     for original in project.audio_tracks:
         if original.locked and original != sounds.get(original.id):
             raise ValueError(f'关联音轨 {original.name or original.id} 已锁定，请先解锁')
-    # The commit's validation numbers the picture lanes and puts every lane in time order.
+    # The commit's validation numbers the picture lanes, puts every lane in time order and
+    # writes out the effects a new clip does not say.
     # The step's history record has to describe that, or it can never be walked back.
     for index, track in enumerate(working.video_tracks):
         track.z_index = index
+        for clip in track.clips:
+            clip.effects = normalize_clip_effects(clip.effects)
     for track in (*working.video_tracks, *working.audio_tracks):
         track.clips.sort(key=lambda c: (c.timeline_in_ms, c.timeline_out_ms, c.id))
     from .studio_edit_sequence import timeline_duration_ms
@@ -640,7 +644,8 @@ def preview_clip_edit(project, drag, locked_speakers=()):
     # for every mouse event. The actual release still uses the full preflight.
     _editable(project, source)
     working = copy.copy(project)
-    working.studio_state = dict(project.studio_state)
+    from ..projects.document_read import state_copy
+    working.studio_state = state_copy(project.studio_state)
     videos, audios, groups, sequence = _snapshot(project)
     working.video_tracks, working.audio_tracks, working.av_track_groups = videos, audios, groups
     working._edit_sequence_runtime = EditSequenceRuntime(sequence)
@@ -1001,9 +1006,10 @@ class ClipEditCommand(QUndoCommand):
         settings_changed = project.render_settings != after.render_settings
         self.before_settings = encode_snapshot(project.render_settings) if settings_changed else None
         self.after_settings = encode_snapshot(after.render_settings) if settings_changed else None
+        from ..projects.document_read import read_value_of
         self.state_keys = {key for key in project.studio_state.keys() | after.studio_state.keys()
                            if key not in project.studio_state or key not in after.studio_state
-                           or project.studio_state[key] != after.studio_state[key]}
+                           or read_value_of(project.studio_state, key) != read_value_of(after.studio_state, key)}
         from .studio_caption_timeline import CaptionReceiptSplice, KEY
         self.receipt_patch = (CaptionReceiptSplice.capture(project.studio_state.get(KEY),after.studio_state.get(KEY))
                               if KEY in self.state_keys else None)
@@ -1156,6 +1162,12 @@ class ClipEditCommand(QUndoCommand):
         if cues is None and (self.state_keys or self.before_settings != self.after_settings):
             dirty |= D.PROJECT_METADATA
         page = self.page
+        playing = None
+        if page is not None and self.text() != '拆分视频片段':
+            from ..studio.edit_continuity import continuity_of
+            playing = continuity_of(page)
+            if playing is not None and not playing.begin():
+                playing = None
         # Only looked at when this edit changes them: reading lends the list and marks it as possibly edited.
         speakers, committed = project.speakers if self.speakers else None, False
         if page:
@@ -1262,6 +1274,9 @@ class ClipEditCommand(QUndoCommand):
                 page.timeline.refresh_media_graph()
             target = min(max(0, int(page.timeline.playhead_ms if playhead is None else playhead)), timeline_duration_ms(project))
             moved = target != int(page.timeline.playhead_ms)
+            if playing is not None:
+                was = self.playhead_before if snapshot is self._after else self.playhead_after
+                playing.edited(target, None if playhead is None or was is None else was)
             page.timeline.set_playhead(target)
             # A razor leaves the media frame intact. For any timing edit the
             # graph/clock must be resubmitted even when the project time stays.

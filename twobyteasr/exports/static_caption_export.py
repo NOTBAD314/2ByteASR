@@ -47,17 +47,18 @@ def _run_static_command(command, folder, runner, **kwargs):
                 kept_count += 1
             input_count += 1
     command = [value for index, value in enumerate(command) if index not in removed]
-    graph_at = command.index('-filter_complex')
-    graph = folder / 'captions.ffgraph'
     def relabel(match):
         original = int(match[1])
         if original not in labels:
             return match[0]
         label = labels[original]
         return f'[{label}{match[2] or ""}]' if label.isdigit() else f'[{label}]'
-    filters = re.sub(r'\[(\d+)(:[^\[\]]+)?\]', relabel, command[graph_at + 1])
-    graph.write_text(';'.join([*sources, filters]), encoding='utf-8')
-    command[graph_at:graph_at + 2] = ['-/filter_complex', graph.name]
+    # The pictures' graph is the first and takes the caption images; a long mix has one of its own.
+    graphs = [index for index, option in enumerate(command[:-1]) if option == '-filter_complex']
+    for graph_at, name, extra in zip(graphs, ('captions.ffgraph', 'sound.ffgraph'), (sources, [])):
+        filters = re.sub(r'\[(\d+)(:[^\[\]]+)?\]', relabel, command[graph_at + 1])
+        (folder / name).write_text(';'.join([*extra, filters]), encoding='utf-8')
+        command[graph_at:graph_at + 2] = ['-/filter_complex', name]
     for index, option in enumerate(command[:-1]):
         if option == '-map':
             value = command[index + 1]

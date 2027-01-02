@@ -88,7 +88,7 @@ def run(request: dict) -> list:
                         'asr_retry_sweep', 'asr_request_split', 'asr_batch_stopped', 'cloud_asr_timing_repaired', 'asr_phase_timing', 'asr_language_request',
                         'asr_shard_ready', 'mosi_scheduler', 'remote_submission_intent', 'remote_task_accepted',
                         'remote_submission_withdrawn',
-                        'filetrans_word_timing_repair'}:
+                        'filetrans_word_timing_repair', 'asr_sentences_held'}:
             return
         if kind == 'api_usage' and payload.get('stage') == 'asr':
             payload = dict(payload, stage=usage_stage)

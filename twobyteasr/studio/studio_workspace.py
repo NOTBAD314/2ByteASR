@@ -2078,6 +2078,7 @@ class StudioWorkspaceBuilder:
             bind_text(page.clip_selection_count, '已选 {count} 个片段', count=n) if n else page.clip_selection_count.clear()
             page.clip_selection_count.setVisible(bool(n))
         page.timeline.selection_count_changed.connect(show_clip_count)
+        page.speed_card.watch(page.timeline)
         from .studio_transition_ui import set_length, show_length, show_properties
         page.timeline.transition_selected.connect(lambda key:show_properties(page,key))
         page.timeline.transition_length_preview.connect(lambda key, ms: show_length(page, key, ms))
@@ -2985,6 +2986,9 @@ class StudioWorkspaceBuilder:
         page.video_fit_mode.hide()
         clip_layout.addWidget(motion_card)
         yield from _gui_slice.checkpoint()
+        from .clip_speed_card import SpeedCard
+        page.speed_card = SpeedCard(page, clip_layout)
+        yield from _gui_slice.checkpoint()
         # 2026-12-09: 裁剪 for a picture, 调整图层 for an adjustment layer; only one of them shows.
         from .layer_cards import LayerCards
         page.layer_cards = LayerCards(page, clip_layout)
@@ -3110,6 +3114,7 @@ class StudioWorkspaceBuilder:
             chroma_card.set_summary('已启用' if page.video_key_enabled.isChecked() else '未启用')
             for row in page._video_slider_rows:
                 row.sync()
+            page.speed_card.refresh()
             page.layer_cards.refresh()
             page.shape_card.refresh()
             page.text_card.refresh()

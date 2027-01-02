@@ -449,10 +449,11 @@ class ProjectStateRuntime:
 
 def encode_snapshot(value):
     """Seal a data-only transaction value without invoking extension copy hooks."""
-    from .document_read import FieldDirectory
+    from .document_read import FieldDirectory, StudioState
     from .recognition_evidence_store import EvidenceDirectory
     # Reads the attachments nobody has read yet. Outside the ``try``: a damaged one says so itself.
     if isinstance(value,(FieldDirectory,EvidenceDirectory)):value=value.copy()
+    if isinstance(value,StudioState):value=value.written()
     try:
         return marshal.dumps(value)
     except (ValueError, TypeError) as exc:
@@ -474,7 +475,17 @@ def encode_snapshot(value):
 
 def _json_snapshot(value):
     """Copy data only; never call extension/Qt object's deepcopy hooks."""
-    return marshal.loads(encode_snapshot(value))
+    from .document_read import FieldDirectory, StudioState
+    if isinstance(value, FieldDirectory) and value.name == 'studio_state':
+        value = value.copy()
+    copy = lambda part: marshal.loads(encode_snapshot(part))
+    if isinstance(value, StudioState):
+        return value.detached(copy)             # the steps of a packed history never change: shared
+    if type(value) is dict and 'nodes' in value:
+        from .edit_journal import packed, stored_graph
+        if packed(value):
+            return stored_graph(value, copy)
+    return copy(value)
 
 
 class StateTransaction(AbstractContextManager["StateTransaction"]):

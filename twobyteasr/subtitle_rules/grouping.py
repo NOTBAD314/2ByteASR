@@ -1975,16 +1975,20 @@ def group_subtitles(
     from .segmentation_profiles import current_profile,task_language_tag
     profile=current_profile()
     if profile.strategy!='cjk':
+        from .line_break_answers import KeptReplies
+        kept=KeptReplies(cache_context,snapshot) if snapshot and cache_context else None
         if profile.strategy=='eojeol':
             from .korean_segmentation import group_korean_with_ai,group_korean
-            result=group_korean_with_ai(segments,firered_tokens,snapshot) if use_ai else group_korean(segments,firered_tokens)
+            result=group_korean_with_ai(segments,firered_tokens,snapshot,kept=kept) if use_ai else group_korean(segments,firered_tokens)
         elif profile.strategy=='space':
             from .english_segmentation import group_english_with_ai,group_english
             from .european_text import lexicon
             lex=lexicon(profile.code) if profile.code!='en' else None
-            result=group_english_with_ai(segments,firered_tokens,snapshot,lexicon=lex) if use_ai else group_english(segments,firered_tokens,lexicon=lex)
+            result=group_english_with_ai(segments,firered_tokens,snapshot,lexicon=lex,kept=kept) if use_ai else group_english(segments,firered_tokens,lexicon=lex)
         else:
             result=retain_source_utterances(segments,profile)
+        if kept is not None:
+            kept.finished(result)
         if use_ai and profile.strategy != 'conservative':
             unresolved = {part['source_id'] for cue in result
                           if cue.grouping_origin == 'unresolved' for part in cue.source_spans}

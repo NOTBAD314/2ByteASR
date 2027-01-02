@@ -22,7 +22,8 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 from ..storage.half_characters import AS_JSON, whole
-from ..storage.atomic_files import replace_atomic
+from ..storage.atomic_files import checked_before_each_try, replace_atomic
+from .document_read import EDIT_JOURNAL_KEY, StudioState, read_value_of, state_copy
 from .field_flags import flag
 from .project_snapshot import copy_json_value
 
@@ -100,7 +101,7 @@ def _mapping(value: Any, *, owned: bool = False) -> dict[str, Any]:
     The copy is plain JSON data made in one C call (``copy_json_value``), not
     a per-node ``copy.deepcopy`` that runs object hooks and yields the GIL.
     """
-    if type(value) is dict:
+    if type(value) is dict or isinstance(value, StudioState):
         return value.copy() if owned else copy_json_value(value, field="project field")
     if not isinstance(value, Mapping):
         return {}
@@ -206,9 +207,23 @@ class VideoTransform:
             self.fit_mode = "contain"
 
 
+# A clip plays from a hundredth of its speed to a hundred times as fast. Everything that plays, draws or
+# exports a clip takes the speed from the clip, so this is the only limit there is.
+MIN_CLIP_SPEED, MAX_CLIP_SPEED = 0.01, 100.0
+_UNPROVED_SPEED = 8.0       # as much of a speed as is believed that the clip's own length does not bear out
+
+
 def span_fits_speed(timeline_ms: int, source_ms: int, rate: float) -> bool:
     """Both ends are rounded to whole milliseconds, so a span may be off by that much."""
     return abs(timeline_ms * rate - source_ms) <= max(1.0, rate)
+
+
+def _clip_speed(clip) -> float:
+    rate = max(MIN_CLIP_SPEED, min(MAX_CLIP_SPEED, float(clip.playback_rate or 1.0)))
+    if rate > _UNPROVED_SPEED and not span_fits_speed(
+            int(clip.timeline_out_ms or 0) - clip.timeline_in_ms, clip.source_out_ms - clip.source_in_ms, rate):
+        return _UNPROVED_SPEED
+    return rate
 
 
 @dataclass
@@ -233,7 +248,7 @@ class VideoClip:
         self.source_in_ms = max(0, int(self.source_in_ms or 0))
         self.source_out_ms = max(self.source_in_ms, int(self.source_out_ms or 0))
         self.timeline_in_ms = max(0, int(self.timeline_in_ms or 0))
-        self.playback_rate = max(0.01, min(8.0, float(self.playback_rate or 1.0)))
+        self.playback_rate = _clip_speed(self)
         expected_out = self.timeline_in_ms + int(
             round((self.source_out_ms - self.source_in_ms) / self.playback_rate)
         )
@@ -362,7 +377,7 @@ class AudioClip:
         self.source_in_ms = max(0, int(self.source_in_ms or 0))
         self.source_out_ms = max(self.source_in_ms, int(self.source_out_ms or 0))
         self.timeline_in_ms = max(0, int(self.timeline_in_ms or 0))
-        self.playback_rate = max(0.01, min(8.0, float(self.playback_rate or 1.0)))
+        self.playback_rate = _clip_speed(self)
         self.gain_db = max(-60.0, min(24.0, float(self.gain_db or 0.0)))
         expected_out = self.timeline_in_ms + round((self.source_out_ms - self.source_in_ms) / self.playback_rate)
         self.timeline_out_ms = max(self.timeline_in_ms, int(self.timeline_out_ms or expected_out))
@@ -1556,7 +1571,7 @@ class SubtitleProject:
         # never perform this runtime -> schema synchronization.
         persist_sequence(self)
         self.validate()
-        payload = asdict(self)
+        payload = _all_fields(self)
         # QC metrics are deterministic and can be rebuilt. P22 projects may
         # still contain this transient cache; do not keep growing project files.
         state = payload.get("studio_state", {})
@@ -1925,6 +1940,7 @@ def _atomic_json_blob_write(path: Path, content: str | Iterable[str]) -> dict[st
     """
 
     import time
+    from .edit_journal import PackedText
 
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(
@@ -1941,7 +1957,12 @@ def _atomic_json_blob_write(path: Path, content: str | Iterable[str]) -> dict[st
                     stream.write(content)
                 else:
                     for piece in content:
-                        stream.write(piece)
+                        if isinstance(piece, PackedText):
+                            stream.flush()
+                            for chunk in piece.chunks():
+                                stream.buffer.write(chunk)
+                        else:
+                            stream.write(piece)
                 stream.flush()
                 bytes_written = stream.buffer.tell()
             fsync_started = time.perf_counter()
@@ -2041,9 +2062,26 @@ def _frozen_nests_with_documents(state) -> dict:
 
 def _journal_in(payload):
     """The undo history in a payload's studio_state (studio_revisions.EDIT_JOURNAL_KEY), or None."""
-    from .studio_revisions import EDIT_JOURNAL_KEY
     state = payload.get("studio_state") if isinstance(payload, Mapping) else None
-    return state.get(EDIT_JOURNAL_KEY) if isinstance(state, Mapping) else None
+    return read_value_of(state, EDIT_JOURNAL_KEY) if isinstance(state, Mapping) else None
+
+
+def _taken_history(payload):
+    """Take a packed history out of what the project reader gave; None when there is none or it is plain."""
+    from .edit_journal import compact_graph, packed
+    state = payload.get("studio_state") if isinstance(payload, dict) else None
+    if not isinstance(state, dict) or not packed(state.get(EDIT_JOURNAL_KEY)):
+        return None
+    return compact_graph(state.pop(EDIT_JOURNAL_KEY))
+
+
+def _whole_history(history):
+    """``whole`` for a packed history: a step is only packed when there is no half character in its records."""
+    from .edit_journal import JournalRecords
+    return history and {**whole({key: value for key, value in history.items() if key != 'nodes'}), 'nodes': {
+        key: {**whole({**node, 'delta': None}), 'delta': node['delta']}
+        if isinstance(node, dict) and isinstance(node.get('delta'), JournalRecords) else whole(node)
+        for key, node in history['nodes'].items()}}
 
 
 def _document_folders_exist(kind, path) -> bool:
@@ -2125,6 +2163,28 @@ def save_project(project: SubtitleProject, path: str | os.PathLike[str], *, comp
     return target
 
 
+@dataclass
+class _Field:
+    value: Any
+
+
+def _all_fields(project: SubtitleProject) -> dict[str, Any]:
+    """``asdict(project)`` that leaves a packed edit history packed in the project itself."""
+    from .edit_journal import packed, written_graph
+    history = read_value_of(vars(project).get("studio_state") or {}, EDIT_JOURNAL_KEY)
+    if not packed(history):
+        return asdict(project)
+    payload = {}
+    for item in fields(project):
+        value = getattr(project, item.name)
+        if item.name == "studio_state":
+            rest = asdict(_Field(state_copy(value, without=(EDIT_JOURNAL_KEY,))))["value"]
+            payload[item.name] = {key: written_graph(history) if key == EDIT_JOURNAL_KEY else rest[key] for key in value}
+        else:
+            payload[item.name] = asdict(_Field(value))["value"]
+    return payload
+
+
 def borrowed_record(value):
     """Read dataclass fields synchronously. Mutable JSON fields still belong to the caller."""
     if is_dataclass(value):
@@ -2145,6 +2205,8 @@ def _private_project_payload(project: SubtitleProject) -> dict[str, Any]:
     them at the GUI document boundary without cloning the evidence graph.
     """
     payload = borrowed_record(project)
+    if isinstance(payload["studio_state"], StudioState):
+        payload["studio_state"] = payload["studio_state"].written()     # reading it all would unpack the project's own
     for track in payload["audio_tracks"]:
         _omit_unset_stream_ordinal(track)
     drop_unset_speaker_name_styles(payload)
@@ -2260,9 +2322,11 @@ _formal_target = ContextVar('formal_project_target', default=None)
 @contextmanager
 def _saving_formal(target):
     from .project_disk import SaveConflictError
+    from .save_lock import only_writer
     token = _formal_target.set(target)
     try:
-        yield
+        with only_writer(target):
+            yield
     except SaveConflictError:
         # This file belongs to the other writer, not our recovery chain.
         raise
@@ -2301,9 +2365,8 @@ def _publish_json(temporary, target):
         from . import before_upgrade
         before_upgrade.written(temporary)       # its size and time stay as they are when it is renamed
     if _formal_target.get() != target or not target.is_file():
-        if _formal_target.get() == target:
-            before_replace(temporary, target)
-        replace_atomic(temporary, target)
+        with checked_before_each_try(lambda: _formal_target.get() == target and before_replace(temporary, target)):
+            replace_atomic(temporary, target)
         return 0.0
     started = time.perf_counter()
     _finish_previous(target)
@@ -2323,8 +2386,8 @@ def _publish_json(temporary, target):
                     dst.flush()
                     os.fsync(dst.fileno())
         elapsed = time.perf_counter() - started
-        before_replace(temporary, target)
-        replace_atomic(temporary, target)
+        with checked_before_each_try(lambda: before_replace(temporary, target)):
+            replace_atomic(temporary, target)
     except BaseException:
         if staged and temporary.exists():
             pending.unlink(missing_ok=True)
@@ -2491,6 +2554,8 @@ def save_project_revision(
         _prefetch_evidence(cache, revision, caption_state=True, wait=True)
         if compact:
             from .frozen_json_text import _dto_list_part
+            if pinned_cues:
+                cache.prefetch_rows(revision.cues)
             parts = {key: _dto_list_part(revision.cues, cache) if key == 'cues' and pinned_cues else frozen_part(frozen[key], cache) if key in frozen else
                      [_compact_revision_cues(value, dump) if key == 'cues' and revision.content_token is not None else dump(value)]
                      for key, value in payload.items()}
@@ -2558,8 +2623,11 @@ def load_project(path: str | os.PathLike[str], *, apply_annotations=True, whole_
     from .media_graph_integrity import validate_autosave_integrity, graph_counts
     try:
         expected = validate_autosave_integrity(payload)
+        # A long history arrives packed. No step of an opening reads it, so it stays packed and beside the rest.
+        history = _taken_history(payload)
         if whole_text:
             payload = {key: value if key in _FILE_FIELDS else whole(value) for key, value in payload.items()}
+            history = _whole_history(history)
         # 2026-10-21: projects saved after a 「已选」 batch style edit carry one
         # dead derived style per subtitle; every later commit paid for all of them.
         # Drop them from the raw data: building them first cost seconds per open.
@@ -2567,6 +2635,8 @@ def load_project(path: str | os.PathLike[str], *, apply_annotations=True, whole_
         if isinstance(payload, dict):
             prune_unused_derived_payload(payload)
         project = SubtitleProject.from_dict(payload, owned=True)
+        if history is not None:
+            project.studio_state = StudioState(project.studio_state, history)
         if manifest:
             bind(project,manifest,project_path)
         if apply_annotations:
@@ -2609,7 +2679,7 @@ def load_project(path: str | os.PathLike[str], *, apply_annotations=True, whole_
         from .save_ownership import own_loaded_project
         own_loaded_project(project)
         project._studio_disk_version = disk_version
-        _clip_documents("adopt_for_open", payload, project_path, lambda: _journal_in(payload))
+        _clip_documents("adopt_for_open", payload, project_path, lambda: _journal_in(payload) if history is None else history)
         return project
     except (ValueError, KeyError, TypeError) as exc:
         raise ProjectValidationError(str(exc)) from exc
@@ -2819,7 +2889,7 @@ def library_project_snapshot(
             expected_count=expected_count,
             valid_style_ids={style.id for style in effective.styles},
         )
-    effective.studio_state = dict(effective.studio_state or {})
+    effective.studio_state = state_copy(effective.studio_state or {})
     if recovered_from:
         effective.studio_state["library_recovered_cues_from"] = recovered_from
     from ..timeline.studio_edit_sequence import ensure_edit_sequence
@@ -2881,7 +2951,7 @@ def repair_project_library_metadata(
         })
         changed = True
     if changed:
-        project.studio_state = dict(project.studio_state or {})
+        project.studio_state = state_copy(project.studio_state or {})
         project.studio_state["library_metadata_repaired_at"] = _utc_now()
         with writing(project_path, base) as ticket:
             if in_use(project_path):
@@ -3077,6 +3147,7 @@ def _save_frozen_autosave_revision(revision, project_path, base, *, session_id: 
             "video_tracks": graph["video_tracks"], "studio_state": _frozen_nests_with_documents(revision.studio_state)},
             target)
     _prefetch_evidence(cache, revision, caption_state=True, wait=True)
+    cache.prefetch_rows(revision.cues)
     parts = persistence_parts(revision, cache)
     rows = _evidence_row_texts(revision, cache)
     with _AUTOSAVE_TEXT_CACHES_LOCK:
@@ -3109,7 +3180,8 @@ def _save_frozen_autosave_revision(revision, project_path, base, *, session_id: 
     fingerprint_started = time.perf_counter()
     digest = hashlib.sha256()
     for chunk in _text_chunks(fingerprint):
-        digest.update(chunk.encode("utf-8", AS_JSON))
+        for data in (chunk.encode("utf-8", AS_JSON),) if isinstance(chunk, str) else chunk.chunks():
+            digest.update(data)
     _write_autosave_fingerprint_sidecar(
         target, {"project_id": revision.project_id}, fingerprint=digest.hexdigest(), generation=generation,
     )
@@ -3225,7 +3297,7 @@ def _prefetch_evidence(cache, revision, *, caption_state: bool = False, wait: bo
         if isinstance(metadata,FrozenBlob) and len(metadata.data)>=256*1024:blobs.append(metadata)
     with _AUTOSAVE_TEXT_CACHES_LOCK:
         sources = (*_AUTOSAVE_TEXT_CACHES.values(), *_FORMAL_TEXT_CACHES.values())
-    reused, characters = cache.reuse_from([*evidence_values, *blobs, *nodes, *fields], sources)
+    reused, characters = cache.reuse_from([*evidence_values, *blobs, *nodes, *fields, getattr(revision, 'cues', None)], sources)
     from ..diagnostics.save_trace import current as current_save_trace
     trace = current_save_trace()
     if trace:
@@ -3234,8 +3306,9 @@ def _prefetch_evidence(cache, revision, *, caption_state: bool = False, wait: bo
     cache.prefetch(evidence_values,wait=wait)
     if caption_state:
         cache.prefetch(blobs,wait=wait)
-        cache.prefetch_captions(fields,wait=wait)
+        # The history first: it goes through every edit up to now, and the captions of now are then known to the worker.
         cache.prefetch_journal(nodes,wait=wait)
+        cache.prefetch_captions(fields,wait=wait)
 
 
 def _evidence_row_texts(revision, cache) -> dict[str, str] | None:
@@ -3381,9 +3454,29 @@ def _apply_autosave_overlay(payload: dict, overlay: Mapping[str, Any]) -> dict:
 
 
 def _text_chunks(pieces, limit: int = 4 * 1024 * 1024):
-    """Join string pieces into chunks of about ``limit`` characters."""
+    """Join string pieces into chunks of about ``limit`` characters. Packed text stays packed."""
+    from .edit_journal import PackedText
     buffer, size = [], 0
     for piece in pieces:
+        if isinstance(piece, PackedText):
+            if buffer:
+                yield "".join(buffer)
+                buffer, size = [], 0
+            yield piece
+            continue
+        if len(piece) > limit:
+            # One step of a long film's history: encoding 50 MB in one go stops every thread meanwhile.
+            if buffer:
+                yield "".join(buffer)
+                buffer, size = [], 0
+            at = 0
+            while at < len(piece):
+                end = at + limit
+                if '\ud800' <= piece[end-1:end] <= '\udbff':
+                    end += 1                # two halves of one character are written as that character
+                yield piece[at:end]
+                at = end
+            continue
         buffer.append(piece)
         size += len(piece)
         if size >= limit:

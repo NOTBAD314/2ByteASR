@@ -19,6 +19,7 @@ from typing import Any, Callable, Iterable, Mapping
 
 from ..system.processes import popen_hidden_subprocess, sanitized_child_environment
 from ..diagnostics.playback_probe import mark as playback_mark
+from .playback_clock import decoder_speed
 from .platform_mpv import (
     native_video_arguments, open_mpv_ipc, unix_ipc_path, cleanup_unix_ipc,
     preview_scale_filter, preview_scale_value,
@@ -35,6 +36,8 @@ REDACTION_OVERLAY_ID = 5
 # How far after the container start an unprobed recording may put its first
 # video picture (FLV leads seen: 64 ms, ~1 s).
 UNPROBED_FIRST_PICTURE_LIMIT_S = 1.5
+# Paused and without a command for so long, mpv may take its time for a hidden subtitle track.
+SUBTITLE_QUIET_SECONDS = 1.
 
 
 class MpvUnavailableError(RuntimeError):
@@ -391,6 +394,7 @@ class _MpvCommandActor:
         self._source_generation = self.controller.source_epoch
         self._seek_target: float | None = None
         self._seek_poll_until = 0.0
+        self._last_request_at = time.monotonic()
         self._position_observation: dict[str, Any] = {
             "source": "unobserved",
             "source_generation": 0,
@@ -567,7 +571,12 @@ class _MpvCommandActor:
             self._reconnect_frame_anchor = None
             self._proven_frame_identity = None
         with self._properties_lock:
+            # mpv keeps its speed over a load and therefore does not report it again.
+            # Forgotten here it read as 1x, and the load after this one set the
+            # picture back to 1x under sound that went on faster.
+            kept = {k: v for k, v in self._properties.items() if k == 'speed' and reason == 'media_changed'}
             self._properties.clear()
+            self._properties.update(kept)
             self._position_observation = {'source': reason, 'position': None,
                 'source_generation': self.controller.source_epoch,
                 'actor_sequence': self._property_sequence,
@@ -846,7 +855,11 @@ class _MpvCommandActor:
             elif prepared['started']:
                 prepared['ready'] = True
         if name == 'seek':
-            self._seek_event_generation = self._source_generation
+            # mpv answers a seek command first and begins the seek then. What it
+            # says before that answer is about the seek this one replaces.
+            if getattr(self, '_seek_answered', True):
+                self._seek_event_generation = self._source_generation
+                self._seek_completed_generation = -1
         elif (name == 'playback-restart'
               and getattr(self, '_seek_event_generation', -1) == self._source_generation):
             self._seek_completed_generation = self._source_generation
@@ -1121,6 +1134,9 @@ class _MpvCommandActor:
         # every command. The actor owns that wait; the GUI never does for posts.
         deadline=time.monotonic()+max(.01,timeout)
         tracked = values[:1] in (['loadfile'], ['seek'], ['stop'])
+        seeks = category in {'loadfile', 'seek'}
+        if seeks:
+            self._seek_answered = False
         from ..diagnostics.event_log import emit
         identity = dict(command_id=values[0] if values else 'unknown', request_id=request_id,
             instance_id=getattr(self.controller, 'instance_id', None),
@@ -1158,6 +1174,8 @@ class _MpvCommandActor:
                      error_code=ipc_error_category(exc), **identity)
             raise
         finally:
+            if seeks:
+                self._seek_answered = True
             self._active_poll_receipt = previous
             sink = getattr(self, '_poll_attempt_sink', None)
             if sink is not None:
@@ -1230,6 +1248,9 @@ class _MpvCommandActor:
         if self.recovery_exhausted():
             return  # The canvas serializes bounded process replacement.
         try:
+            if (getattr(self.controller, '_subtitle_deferred', '') and self.property('pause') is True
+                    and time.monotonic() - self._last_request_at > SUBTITLE_QUIET_SECONDS):
+                self.controller.attach_deferred_subtitle()
             # _run drains observations before calling us. A current time-pos
             # event already answered the question, even while seeking. Keep a
             # periodic round trip to check that writes still work.
@@ -1336,6 +1357,7 @@ class _MpvCommandActor:
                 finally:
                     self._active_request = None
                     ended = time.perf_counter()
+                    self._last_request_at = time.monotonic()
                     with self._condition:
                         self._completed_count += 1
                         self._request_samples.append((1000*(request_started-request.submitted_at),
@@ -1453,6 +1475,8 @@ class MpvController:
         self._first_pictures: dict[str, float] = {}
         self._desired_subtitle_path = ''
         self._subtitle_visible = True
+        self._subtitle_deferred = ''        # a hidden track that waits, see set_subtitle_file
+        self._subtitle_shown_next = False
         self._desired_commands: dict[str, list[Any]] = {}
         self._desired_lock = threading.RLock()
         # Seek-observation epoch owned by the controller; it survives actor
@@ -1830,6 +1854,7 @@ class MpvController:
             actor = self._actor
             if actor is not None:
                 actor.begin_seek(generation, target)
+                actor._seek_answered = False    # its own events follow the answer
             # 2026-09-02 修复（EOF 二段）：EOF 后 mpv 停机（eof-reached），直接 seek 有时
             # 不出新帧（画面停在最后帧/黑屏）。先暂停再 seek，并强制步进一帧。
             # 注意 ``set`` 命令只接受字符串值（JSON 布尔会被 mpv 拒收并抛
@@ -1962,6 +1987,7 @@ class MpvController:
             actor = self._actor
             if actor is not None:
                 actor.begin_seek(generation, target)
+                actor._seek_answered = False    # its own events follow the answer
             if paused is not None:
                 self._clear_owned_overlays()
                 self._send(['set_property', 'pause', bool(paused)])
@@ -2098,6 +2124,7 @@ class MpvController:
                 return self._show_prepared_picture(actor, prepared['target'], generation, paused)
             if actor is not None:
                 actor.begin_seek(generation, target)
+                actor._seek_answered = False    # its own events follow the answer
             result = self._send(['seek', target, 'absolute+exact'])
             self._send(['set_property', 'pause', bool(paused)])
             with self._seek_apply_lock:
@@ -2140,8 +2167,15 @@ class MpvController:
     def post_set_paused(self, paused: bool, *, position_seconds: float | None = None) -> bool:
         value = bool(paused)
         command = ["set_property", "pause", value]
+        epoch = self._subtitle_binding_epoch
 
-        def perform() -> dict[str, Any]:
+        def perform() -> dict[str, Any] | None:
+            if epoch != self._subtitle_binding_epoch:
+                # The next film has begun to load. This one's position is history,
+                # the pause is not: without it the new film ran while the page held it.
+                with self._desired_lock:
+                    latest = self._desired_commands.get("pause", command)
+                return self._send(command) if value and latest == command else None
             # 2026-09-02 修复：EOF 停机态下解除暂停不会重启解码（黑屏无声）。
             # 播放请求时若已 eof：先回到当前显示位置（或片头）再播放。
             # 恢复命令用 set_property（set 只收字符串值，布尔会抛
@@ -2179,6 +2213,7 @@ class MpvController:
         return self._post(
             perform,
             coalesce_key="pause",
+            any_media=True,
         )
 
     @staticmethod
@@ -2218,7 +2253,7 @@ class MpvController:
         return accepted
 
     def post_set_speed(self, value: float) -> bool:
-        actual = min(8.0, max(0.1, float(value)))
+        actual = decoder_speed(value)
         command = ["set_property", "speed", actual]
         self._remember_desired("speed", command)
         return self._post(
@@ -2330,7 +2365,11 @@ class MpvController:
             # and flash the old, now-hidden track over still-visible captions.
             if before_visibility and self._subtitle_media_ready:
                 self._send(["set_property", "sub-visibility", False])
-            self.set_subtitle_file(path)
+            self._subtitle_shown_next = before_visibility
+            try:
+                self.set_subtitle_file(path)
+            finally:
+                self._subtitle_shown_next = False
         return self._post(bind, coalesce_key="subtitle-file", foreground=before_visibility)
 
     def post_set_subtitle_visible(self, visible: bool) -> bool:
@@ -2488,6 +2527,7 @@ class MpvController:
     def set_subtitle_file(self, ass_path: str | os.PathLike[str]) -> None:
         path = str(Path(ass_path).resolve())
         self._desired_subtitle_path = path
+        self._subtitle_deferred = ''
         if not self._subtitle_media_ready:
             return
         epoch = self._subtitle_binding_epoch
@@ -2532,6 +2572,16 @@ class MpvController:
                     self._studio_subtitle_sid = None
                     self._studio_subtitle_path = path
                 return
+        # libass reads the whole font folder for every track it opens (0.6 s and
+        # more). mpv does nothing else meanwhile: a pause, a seek or "play on"
+        # waits behind it. A hidden track (the page draws the captions itself) is
+        # opened when it is to be shown, or when the film is paused and nothing goes on.
+        if not self._subtitle_visible and not getattr(self, '_subtitle_shown_next', False):
+            self._send(['set_property', 'sid', 'no'])
+            self._subtitle_deferred = path
+            self._studio_subtitle_sid = None
+            self._studio_subtitle_path = path
+            return
         self._send(["sub-add", path, "select"])
         try:
             sid = self.get_property("sid")
@@ -2542,12 +2592,24 @@ class MpvController:
         self._studio_subtitle_sid = sid if sid not in {False, "no"} else None
         self._studio_subtitle_path = path
 
+    def attach_deferred_subtitle(self) -> None:
+        """Open the hidden track that waits, on the actor, while nobody waits for mpv."""
+        path = getattr(self, '_subtitle_deferred', '')
+        if path and path == self._desired_subtitle_path:
+            self._subtitle_shown_next = True
+            try:
+                self.set_subtitle_file(path)
+            finally:
+                self._subtitle_shown_next = False
+
     def set_subtitle_visible(self, visible: bool) -> None:
         value = bool(visible)
         self._subtitle_visible = value
         self._remember_desired(
             "subtitle-visibility", ["set_property", "sub-visibility", value]
         )
+        if value:
+            self.attach_deferred_subtitle()
         self._send(["set_property", "sub-visibility", value])
         self._record_visual_applied("subtitle", value)
 

@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 from operator import is_
 from sys import getrefcount
 
-from .document_read import EDIT_JOURNAL_KEY, FieldDirectory
+from .document_read import EDIT_JOURNAL_KEY, FieldDirectory, StudioState
 from .save_ownership import MUTABLE_FIELDS
 
 WATCH_LIMIT = 1500          # more captions still in use elsewhere: not at rest
@@ -78,6 +78,8 @@ def discard(prepared):
                     item.popitem() if isinstance(item, dict) else item.pop()
                 time.sleep(.001)
         elif isinstance(item, dict) and getrefcount(item) <= allowed:
+            if isinstance(item, StudioState):
+                item.drop_history()     # the new document has the same steps, and taking them out would write them all out
             while item:
                 stack.append((item.popitem()[1], 2))
         del item
@@ -118,7 +120,7 @@ def take(project, prepared, store, rebind):
     if not _unshared(attrs, owner):
         return 'in use'         # someone may still write to a whole dictionary
     plain = {name: attrs.pop(name) for name in _BANKS}
-    prepared.leftover.extend((plain, owner.banks, prepared.content, attrs.get('_caption_revision'), getattr(store, '_manual_cue_memo', None)))
+    prepared.leftover.extend((plain, owner.banks, prepared.content, attrs.get('_caption_revision'), *getattr(store, '_manual_cue_memo', ())))
     del attrs['cues']
     attrs.pop('_caption_view_state', None)
     attrs['_caption_revision'] = root
@@ -126,9 +128,12 @@ def take(project, prepared, store, rebind):
     for name, values in plain.items():
         bank = owner.banks[name] = FieldDirectory(root, name, owner)
         blobs = bank.blobs
-        for key, value in values.items():
+        for key in values:
+            if key == EDIT_JOURNAL_KEY:
+                continue
+            value = values[key]
             # The object itself stays the live value: a panel may hold it.
-            if (isinstance(value, (dict, list)) and key not in bank.structural and key != EDIT_JOURNAL_KEY
+            if (isinstance(value, (dict, list)) and key not in bank.structural
                     and len(blobs.get(key, b'')) <= LIVE_VALUE_BYTES):
                 dict.__setitem__(bank, key, value)
                 bank.live[key] = value
@@ -144,7 +149,7 @@ def take(project, prepared, store, rebind):
         owner.know_evidence('pin', frozen.asr_evidence, evidence)
     runtime.adopt_caption_root(project, root)
     store._cues = store._timeline_cues = root.tree
-    store._manual_cue_memo = {}
+    store._manual_cue_memo = {}, {}
     store._qc_base_current = False
     store.render = replace(store.materialize_render(), cues=(), timeline_cues=root.tree)
     rebind(runtime)

@@ -358,8 +358,12 @@ class CaptionTree(Sequence):
     def __deepcopy__(self, memo):
         return self
 
+    def owner(self):
+        """The revision these captions belong to, while somebody holds it."""
+        return self._transport_owner() if self._transport_owner is not None else None
+
     def __reduce__(self):
-        owner=self._transport_owner() if self._transport_owner is not None else None
+        owner=self.owner()
         if owner is not None:
             from .caption_revision_wire import tree_of
             return tree_of,(owner,)
